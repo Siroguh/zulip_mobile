@@ -1,8 +1,11 @@
 {
   "api": {
-    "covered": ["add-reaction", "delete-message", "delete-queue", "get-read-receipts", "remove-attachment", "remove-reaction"],
+    "covered": [
+      "add-reaction", "create-saved-snippet", "delete-draft", "delete-message", "delete-queue", "delete-saved-snippet",
+      "edit-saved-snippet", "get-drafts", "get-read-receipts", "get-saved-snippets", "remove-attachment", "remove-reaction"
+    ],
     "partial": [
-      "get-events", "get-message", "get-message-history", "get-messages", "get-own-user", "get-stream-topics", "get-subscriptions",
+      "create-drafts", "edit-draft", "get-events", "get-message", "get-message-history", "get-messages", "get-own-user", "get-stream-topics", "get-subscriptions",
       "get-attachments", "get-users", "register-queue", "render-message", "send-message", "update-message", "update-message-flags", "upload-file"
     ]
   },
@@ -13,7 +16,8 @@
       "logging-in", "logging-out", "marking-messages-as-read", "reading-conversations",
       "marking-messages-as-unread", "message-actions", "quote-or-forward-a-message", "read-receipts",
       "replying-to-messages", "search-for-messages", "star-a-message", "starting-a-new-direct-message", "view-a-messages-edit-history",
-      "manage-your-uploaded-files", "preview-your-message-before-sending", "share-and-upload-files", "view-messages-sent-by-a-user"
+      "manage-your-uploaded-files", "preview-your-message-before-sending", "saved-snippets", "share-and-upload-files",
+      "view-and-edit-your-message-drafts", "view-messages-sent-by-a-user"
     ]
   }
 }

@@ -33,13 +33,15 @@ Your own messages also offer Edit and Delete. Edits start from raw Markdown and 
 
 Tap **+** beside the composer to preview a draft with the organization's Markdown renderer or upload a file with Android's document picker. An upload immediately transfers the file to Zulip, then inserts a Markdown link. Send the message to share it. **My uploads** lets you reuse a link or permanently delete a file after confirmation. The demo only records file metadata and simulates basic formatting.
 
+Open **Server drafts** or **Saved snippets** from **+** or Account. New entries start with the current composition, if any. Saving creates an independent server copy. Edit or delete it from the list. Opening an addressed draft appends the text in its original conversation; inserting a snippet or an unaddressed draft uses the current conversation. Reopen a list to fetch changes from other clients. Snippets require Zulip 10.0, with editing from feature level 368.
+
 ## Verification
 
 From `android/`, run `./gradlew --configure-on-demand :core:test :server:test` for the JVM suites without the Android SDK. Run `scripts/check.sh` before pushing Android changes, then follow the [demo acceptance path](../shared/README.md#demo-acceptance-path) on an emulator. Keep real accounts out of tests and screenshots.
 
 ## Delivery
 
-POST bodies are single-use, including when a server asks for an immediate retry. If sending fails, check the thread with Refresh before resending. Drafts are held in memory per conversation until sent or signed out.
+POST bodies are single-use, including when a server asks for an immediate retry. If sending fails, check the thread with Refresh before resending. Local compositions are held in memory per conversation until sent or signed out. Only explicit saves create server drafts.
 
 ## Design sources
 

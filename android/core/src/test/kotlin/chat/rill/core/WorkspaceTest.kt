@@ -21,6 +21,9 @@ class WorkspaceTest {
         override suspend fun upload(file: Upload) = Attachment(file.name, "/user_uploads/1/a/b/file")
         override suspend fun files() = emptyList<OwnedFile>()
         override suspend fun removeFile(id: Long) = Unit
+        override suspend fun saved(kind: CollectionKind) = emptyList<SavedText>()
+        override suspend fun save(entry: SavedText) = entry.id ?: 1L
+        override suspend fun delete(kind: CollectionKind, id: Long) = Unit
         override suspend fun source(id: Long) = "original"
         override suspend fun revisions(id: Long) = emptyList<Revision>()
         override suspend fun readers(id: Long) = emptyList<Person>()
@@ -116,6 +119,26 @@ class WorkspaceTest {
         store.dispatch(Action.Open(first))
         store.composer.insert(Attachment("file", "/user_uploads/1/example"))
         assertEquals("Original\n[file](/user_uploads/1/example)\n", store.state.value.draft)
+    }
+
+    @Test fun `opening an addressed draft preserves both local compositions and never sends`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("local"))
+        store.library.use(SavedText.Draft(6, "local", first, 122))
+        assertEquals("local", store.state.value.draft)
+        store.dispatch(Action.Back)
+        store.dispatch(Action.Open(second))
+        store.dispatch(Action.Edit("other"))
+        store.library.use(SavedText.Draft(7, "remote", first, 123))
+        store.library.use(SavedText.Snippet(9, "**thanks**", "Closing"))
+        assertEquals(Screen.Thread(first), store.state.value.screen)
+        assertEquals("local\nremote\n**thanks**", store.state.value.draft)
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        assertEquals("other", store.state.value.draft)
+        assertEquals(0, client.sends)
     }
 
     @Test fun `drafts survive navigation and failed sends without leaking into other topics`() = runTest {

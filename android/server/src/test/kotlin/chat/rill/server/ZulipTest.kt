@@ -250,4 +250,53 @@ class ZulipTest {
             assertEquals(2, server.requestCount)
         }
     }
+
+    @Test fun `draft creation batches an array but replacement preserves the audience in one object`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            listOf("drafts", "subscriptions", "members").forEach { server.reply(fixture(it)) }
+            val drafts = client.saved(CollectionKind.Drafts).filterIsInstance<SavedText.Draft>()
+            assertEquals(listOf("channel:20:inbox layout", "dm:4,5", null), drafts.map { it.to?.key })
+            assertEquals("/api/v1/drafts", server.takeRequest().url.encodedPath)
+            repeat(2) { server.takeRequest() }
+            server.reply(fixture("draft-created"))
+            assertEquals(13L, client.save(drafts.first().copy(id = null)))
+            val create = java.net.URLDecoder.decode(server.takeRequest().body!!.utf8(), "UTF-8")
+            assertEquals("""drafts=[{"type":"stream","to":[20],"topic":"Inbox layout","content":"Notes","timestamp":1767078900}]""", create)
+            server.reply("""{"result":"success"}""")
+            client.save(drafts[1].copy(text = "A & B"))
+            val update = server.takeRequest()
+            assertEquals("PATCH", update.method)
+            assertEquals("/api/v1/drafts/11", update.url.encodedPath)
+            assertEquals("""draft={"type":"private","to":[4,5],"topic":"","content":"A & B","timestamp":1767078800}""",
+                java.net.URLDecoder.decode(update.body!!.utf8(), "UTF-8"))
+            server.reply("""{"result":"success"}""")
+            client.delete(CollectionKind.Drafts, 11)
+            assertEquals("DELETE", server.takeRequest().method)
+        }
+    }
+
+    @Test fun `snippets keep Markdown and use the returned ID for edits and deletion`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("snippets"))
+            val snippet = client.saved(CollectionKind.Snippets).single() as SavedText.Snippet
+            assertEquals("Hello **team**", snippet.text)
+            assertEquals("/api/v1/saved_snippets", server.takeRequest().url.encodedPath)
+            server.reply(fixture("snippet-created"))
+            val id = client.save(snippet.copy(id = null))
+            assertEquals(8L, id)
+            assertEquals("POST", server.takeRequest().method)
+            server.reply("""{"result":"success"}""")
+            client.save(snippet.copy(id = id, title = "New & old", text = "!"))
+            val patch = server.takeRequest()
+            assertEquals("PATCH", patch.method)
+            assertEquals("title=New+%26+old&content=%21", patch.body!!.utf8())
+            server.reply("""{"result":"success"}""")
+            client.delete(CollectionKind.Snippets, id)
+            val delete = server.takeRequest()
+            assertEquals("DELETE", delete.method)
+            assertEquals("/api/v1/saved_snippets/8", delete.url.encodedPath)
+        }
+    }
 }

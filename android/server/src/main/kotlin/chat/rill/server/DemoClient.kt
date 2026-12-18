@@ -3,7 +3,8 @@ package chat.rill.server
 import chat.rill.core.*
 
 /** A fresh, memory-only workspace each time the demo is opened. */
-class DemoClient(load: (String) -> String, private val now: () -> Long = { System.currentTimeMillis() / 1000 }) : ChatClient {
+class DemoClient(load: (String) -> String, private val now: () -> Long = { System.currentTimeMillis() / 1000 }) :
+    ChatClient, LibraryClient by DemoLibrary() {
     override val organization = "Northstar · Demo"
     override val me = json.decodeFromString<User>(load("profile.json")).person()
     private val channels = json.decodeFromString<Subscriptions>(load("subscriptions.json")).subscriptions.map(Stream::channel)

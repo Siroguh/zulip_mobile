@@ -1,0 +1,8 @@
+{
+  "result":"success","msg":"",
+  "drafts":[
+    {"id":12,"type":"stream","to":[20],"topic":"Inbox layout","content":"Notes","timestamp":1767078900},
+    {"id":11,"type":"private","to":[5,4],"topic":"","content":"Lunch?","timestamp":1767078800},
+    {"id":10,"type":"","to":[],"topic":"","content":"Outline","timestamp":1767078700}
+  ]
+}

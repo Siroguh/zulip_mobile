@@ -87,4 +87,16 @@
     <string name="preview_message">Preview message</string>
     <string name="delete_file">Delete file</string>
     <string name="file_warning">Permanently delete %1$s? Messages linking to this file will lose access. Linked messages: %2$d.</string>
+    <string name="server_drafts">Server drafts</string>
+    <string name="saved_snippets">Saved snippets</string>
+    <string name="new_draft">New draft</string>
+    <string name="new_snippet">New snippet</string>
+    <string name="saved_content">Message text</string>
+    <string name="snippet_title">Snippet title</string>
+    <string name="unaddressed">No destination</string>
+    <string name="insert">Insert</string>
+    <string name="open_draft">Open draft</string>
+    <string name="edit">Edit</string>
+    <string name="delete">Delete</string>
+    <string name="remove_saved">Delete this saved copy?</string>
 </resources>

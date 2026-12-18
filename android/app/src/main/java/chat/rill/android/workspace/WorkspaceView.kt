@@ -110,7 +110,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
             }
         }
         key(screen) {
-            if (screen is Screen.Thread) Transcript(state, client, store.composer, dispatch)
+            if (screen is Screen.Thread) Transcript(state, store)
             else Browser(state, client.me, if (screen is Screen.Results) "" else filter.orEmpty().trim(), dispatch)
         }
     }
@@ -118,10 +118,14 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
         composing = false
         dispatch(Action.Open(thread))
     }
+    LibraryDialog(store.library, (screen as? Screen.Thread)?.chat, state.draft)
     if (account) AlertDialog(onDismissRequest = { account = false }, containerColor = palette.surface,
         title = { Text(client.me.name, style = type.titleLarge) },
         text = { Column {
             Text(client.organization)
+            CollectionKind.entries.forEach { kind ->
+                TextButton({ account = false; store.library.open(kind) }) { Text(stringResource(kind.label)) }
+            }
             session.problem?.let { ProblemText(it) }
         } },
         confirmButton = { TextButton(signOut, enabled = !session.busy) {
