@@ -363,4 +363,43 @@ class ZulipTest {
         assertTrue(client.pending(ScheduleKind.Messages).isEmpty())
         assertEquals(1, client.messages(Feed.Chat(chat)).messages.size)
     }
+
+    @Test fun `topic moves only send changed fields and deletion follows explicit incomplete responses`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val thread = Conversation.Thread(Channel(20, "design"), "Inbox layout")
+            server.reply("""{"result":"success"}""")
+            client.move(Move(109, thread, thread.toggleResolved(), MoveRange.EntireTopic))
+            val resolve = server.takeRequest()
+            assertEquals("PATCH", resolve.method)
+            assertEquals("/api/v1/messages/109", resolve.url.encodedPath)
+            assertEquals("topic=✔ Inbox layout&propagate_mode=change_all&send_notification_to_old_thread=false&send_notification_to_new_thread=true",
+                java.net.URLDecoder.decode(resolve.body!!.utf8(), "UTF-8"))
+            server.reply("""{"result":"success"}""")
+            client.move(Move(109, thread, thread.copy(channel = Channel(10, "general")), MoveRange.FromHere, true, false))
+            assertEquals("stream_id=10&propagate_mode=change_later&send_notification_to_old_thread=true&send_notification_to_new_thread=false",
+                server.takeRequest().body!!.utf8())
+            server.reply(fixture("topic-deletion"))
+            server.reply("""{"result":"success","complete":true}""")
+            client.deleteTopic(thread)
+            repeat(2) {
+                val batch = server.takeRequest()
+                assertEquals("/api/v1/streams/20/delete_topic", batch.url.encodedPath)
+                assertEquals("topic_name=Inbox+layout", batch.body!!.utf8())
+            }
+        }
+    }
+
+    @Test fun `moving a suffix keeps unrelated messages and records the topic in edit history`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val source = Conversation.Thread(Channel(20, "design"), "Inbox layout")
+        val target = source.copy(topic = "Review")
+        client.move(Move(111, source, target, MoveRange.FromHere))
+        assertEquals(listOf(108L, 109L), client.messages(Feed.Chat(source)).messages.map { it.id })
+        assertEquals(listOf(111L, 113L), client.messages(Feed.Chat(target)).messages.map { it.id })
+        assertEquals(listOf("Inbox layout", "Review"), client.revisions(111).map { it.topic })
+        client.deleteTopic(target)
+        assertTrue(client.messages(Feed.Chat(target)).messages.isEmpty())
+        assertEquals(2, client.messages(Feed.Chat(source)).messages.size)
+    }
 }

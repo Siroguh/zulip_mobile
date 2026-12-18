@@ -63,7 +63,7 @@ data class Page(val messages: List<Message>, val oldest: Boolean, val newest: Bo
 /** A queue batch invalidates snapshots. REST remains authoritative for each narrow. */
 enum class Change { Registered, Disconnected, NewMessage, History, Channels, People }
 
-interface ChatClient : MessageClient, ComposerClient, LibraryClient, ScheduleClient {
+interface ChatClient : MessageClient, ComposerClient, LibraryClient, ScheduleClient, TopicClient {
     val me: Person
     val organization: String
     suspend fun channels(): List<Channel>

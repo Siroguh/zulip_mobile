@@ -71,6 +71,29 @@ class DemoClient(load: (String) -> String, private val now: () -> Long = { Syste
     override suspend fun removeFile(id: Long) { uploads.removeAll { it.id == id } }
 
     override suspend fun channels() = channels
+    override suspend fun move(move: Move) {
+        if (history.none { it.id == move.messageId && it.conversation.key == move.from.key }) throw ChatFailure(Problem.Server)
+        history = history.map { message ->
+            val selected = message.conversation.key == move.from.key && when (move.range) {
+                MoveRange.One -> message.id == move.messageId
+                MoveRange.FromHere -> message.id >= move.messageId
+                MoveRange.EntireTopic -> true
+            }
+            if (!selected) message else {
+                val edits = versions.getValue(message.id)
+                edits.add(Revision(me.id, now(), move.to.topic, edits.last().source))
+                message.copy(conversation = move.to, edited = true)
+            }
+        }
+    }
+
+    override suspend fun deleteTopic(thread: Conversation.Thread) {
+        history = history.filterNot {
+            val match = it.conversation.key == thread.key
+            if (match) versions.remove(it.id)
+            match
+        }
+    }
     override suspend fun people() = people
     override suspend fun topics(channel: Channel) = history.asReversed().mapNotNull { message ->
         val thread = message.conversation as? Conversation.Thread ?: return@mapNotNull null

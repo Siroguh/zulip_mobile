@@ -51,6 +51,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
                 Tool(R.drawable.ms_account_circle, stringResource(R.string.account)) { account = true }
             } else Tool(R.drawable.ms_chevron_left, stringResource(R.string.back), back)
             Header(screen, client.organization, Modifier.weight(1f))
+            if (screen is Screen.Thread) (screen.chat as? Conversation.Thread)?.let { TopicMenu(it, state, dispatch) }
             if (screen is Screen.Topics) {
                 Tool(R.drawable.ms_edit_square, stringResource(R.string.new_topic)) { composing = true }
             } else if (screen == Screen.Home(Tab.Direct)) {
@@ -121,6 +122,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
     }
     LibraryDialog(store.library, (screen as? Screen.Thread)?.chat, state.draft)
     ScheduleDialog(store.schedule)
+    state.moving?.let { MoveDialog(it, state, dispatch) }
     if (account) AlertDialog(onDismissRequest = { account = false }, containerColor = palette.surface,
         title = { Text(client.me.name, style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {

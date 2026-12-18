@@ -33,6 +33,8 @@ class WorkspaceTest {
             return 15L
         }
         override suspend fun unschedule(kind: ScheduleKind, id: Long) = Unit
+        override suspend fun move(move: Move) = Unit
+        override suspend fun deleteTopic(thread: Conversation.Thread) = Unit
         override suspend fun source(id: Long) = "original"
         override suspend fun revisions(id: Long) = emptyList<Revision>()
         override suspend fun readers(id: Long) = emptyList<Person>()
@@ -168,6 +170,24 @@ class WorkspaceTest {
         assertEquals(15L, store.schedule.state.value?.confirmed?.id)
         assertEquals("", store.state.value.draft)
         assertEquals(0, client.sends)
+    }
+
+    @Test fun `resolving a topic follows the rename and preserves both unsent drafts`() = runTest {
+        val store = WorkspaceStore(Client(), this)
+        store.dispatch(Action.Open(first.toggleResolved()))
+        store.dispatch(Action.Edit("previous"))
+        store.dispatch(Action.Back)
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("current"))
+        advanceUntilIdle()
+        store.dispatch(Action.ToggleResolved)
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(first.toggleResolved()), store.state.value.screen)
+        assertEquals("previous\n\ncurrent", store.state.value.draft)
+        store.dispatch(Action.ToggleResolved)
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(first), store.state.value.screen)
+        assertEquals("previous\n\ncurrent", store.state.value.draft)
     }
 
     @Test fun `drafts survive navigation and failed sends without leaking into other topics`() = runTest {

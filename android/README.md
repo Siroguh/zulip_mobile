@@ -29,6 +29,8 @@ Open the three-dot menu beside a message to star it, mark it unread, quote it in
 
 Your own messages also offer Edit and Delete. Edits start from raw Markdown and include the previous content hash so servers supporting conflict detection can reject stale edits. Deletion requires confirmation. Organization permissions and time limits apply. Demo changes are local and reset on exit.
 
+The topic header menu offers resolve/reopen, rename, move and permanent deletion. Moving a whole topic follows the destination with your unsent text. **Move messages** on an individual channel message can also move just that message or the conversation from there onward. Select a subscribed channel, topic name and which topics should receive a notice. Zulip enforces the organization's permissions. The demo records moves in edit history without generating bot notices.
+
 ## Message tools
 
 Tap **+** beside the composer to preview a draft with the organization's Markdown renderer or upload a file with Android's document picker. An upload immediately transfers the file to Zulip, then inserts a Markdown link. Send the message to share it. **My uploads** lets you reuse a link or permanently delete a file after confirmation. The demo only records file metadata and simulates basic formatting.

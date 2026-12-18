@@ -25,6 +25,7 @@ data class Workspace(
     val draft: String = "",
     val sending: Boolean = false,
     val inspection: Inspection? = null,
+    val moving: MoveEditor? = null,
     val changing: Long? = null,
     val problem: Problem? = null,
 ) {
@@ -58,6 +59,12 @@ sealed interface Action {
     data object CloseInspection : Action
     data class ChangeMessage(val id: Long, val change: MessageChange) : Action
     data class Remind(val id: Long) : Action
+    data class StartMove(val id: Long, val range: MoveRange) : Action
+    data class EditMove(val move: Move) : Action
+    data object CancelMove : Action
+    data object ConfirmMove : Action
+    data object ToggleResolved : Action
+    data object DeleteTopic : Action
     data object SendLater : Action
     data object DismissError : Action
 }
@@ -127,6 +134,19 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
                 if (!current.sending && current.draft.isNotBlank()) schedule.create(DeliveryTarget.Message(chat), current.draft)
             }
             is Action.Remind -> schedule.create(DeliveryTarget.Reminder(action.id))
+            is Action.StartMove -> startMove(action.id, action.range)
+            is Action.EditMove -> current.moving?.let { current = current.copy(moving = it.copy(move = action.move)) }
+            Action.CancelMove -> if (current.changing == null) {
+                inspection?.cancel()
+                current = current.copy(moving = null, problem = null)
+            }
+            Action.ConfirmMove -> current.moving?.let { changeTopic(it.move) }
+            Action.ToggleResolved -> {
+                val thread = (current.screen as? Screen.Thread)?.chat as? Conversation.Thread ?: return
+                val id = current.messages.lastOrNull()?.id ?: return
+                if (thread.topic.isNotEmpty()) changeTopic(Move(id, thread, thread.toggleResolved(), MoveRange.EntireTopic))
+            }
+            Action.DeleteTopic -> changeTopic(null)
             is Action.Seen -> markRead(action.ids)
             is Action.Inspect -> inspect(action.id, action.detail)
             Action.CloseInspection -> {
@@ -169,7 +189,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         schedule.close()
         val key = (next.screen as? Screen.Thread)?.chat?.key
         current = next.copy(draft = drafts[key].orEmpty(), sending = pendingSend != null, problem = null,
-            inspection = null, changing = current.changing)
+            inspection = null, moving = null, changing = current.changing)
         load()
     }
 
@@ -257,6 +277,58 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
             } finally {
                 pendingSend = null
                 current = current.copy(sending = false)
+            }
+        }
+    }
+
+    private fun startMove(id: Long, range: MoveRange) {
+        val thread = (current.screen as? Screen.Thread)?.chat as? Conversation.Thread ?: return
+        if (current.changing != null || current.messages.none { it.id == id }) return
+        inspection?.cancel()
+        current = current.copy(moving = MoveEditor(Move(id, thread, thread, range)), problem = null)
+        inspection = scope.launch {
+            try {
+                val channels = (client.channels() + thread.channel).distinctBy { it.id }.sortedBy { it.name.lowercase() }
+                ensureActive()
+                current = current.copy(moving = current.moving?.copy(channels = channels))
+            } catch (e: Exception) {
+                ensureActive()
+                current = current.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)
+            }
+        }
+    }
+
+    private fun changeTopic(move: Move?) {
+        val screen = current.screen as? Screen.Thread ?: return
+        val thread = screen.chat as? Conversation.Thread ?: return
+        val id = move?.messageId ?: current.messages.lastOrNull()?.id ?: return
+        if (current.changing != null || pendingSend != null || move != null && move.from != thread) return
+        inspection?.cancel()
+        current = current.copy(changing = id, problem = null)
+        scope.launch {
+            try {
+                if (move == null) client.deleteTopic(thread) else client.move(move)
+                ensureActive()
+                if (move?.range == MoveRange.EntireTopic && thread.key != move.to.key) {
+                    drafts.remove(thread.key)?.let { draft ->
+                        drafts[move.to.key] = listOfNotNull(drafts[move.to.key], draft).joinToString("\n\n")
+                    }
+                }
+                if (current.screen == screen) {
+                    when {
+                        move == null -> dispatch(Action.Back)
+                        move.range == MoveRange.EntireTopic -> show(Workspace(screen = Screen.Thread(move.to, screen.target)))
+                        else -> {
+                            current = current.copy(moving = null)
+                            load(silent = true, reconcile = true)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                ensureActive()
+                current = current.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)
+            } finally {
+                current = current.copy(changing = null)
             }
         }
     }

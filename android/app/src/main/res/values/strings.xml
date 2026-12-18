@@ -113,4 +113,18 @@
     <string name="keep">Keep</string>
     <string name="future_time">Choose a time in the future.</string>
     <string name="failed_delivery">Delivery failed</string>
+    <string name="topic_actions">Topic actions</string>
+    <string name="resolve">Resolve topic</string>
+    <string name="unresolve">Reopen topic</string>
+    <string name="move_topic">Rename or move topic</string>
+    <string name="delete_topic">Delete topic</string>
+    <string name="confirm_delete_topic">Permanently delete every message in %1$s, including older messages?</string>
+    <string name="move_messages">Move messages</string>
+    <string name="move">Move</string>
+    <string name="this_message">Only this message</string>
+    <string name="from_here">This and later messages</string>
+    <string name="whole_topic">Entire topic</string>
+    <string name="notify_old">Notify the old topic</string>
+    <string name="notify_new">Notify the new topic</string>
+    <string name="move_audience">People in the destination channel will be able to read the moved messages.</string>
 </resources>
