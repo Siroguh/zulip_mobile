@@ -58,7 +58,8 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
             Screen.Directory -> items(people, key = { it.id }) { person ->
                 if (state.recipients != null) RecipientRow(person, state.recipients.orEmpty().any { it.id == person.id },
                     availability.description(person), dispatch)
-                else SimpleRow(R.drawable.ms_account_circle, person.name, detail = availability.description(person)) {
+                else SimpleRow(R.drawable.ms_account_circle, person.name, detail = availability.description(person),
+                    profile = { dispatch(Action.ViewProfile(person)) }) {
                     dispatch(Action.Open(Conversation.Direct.of(listOf(person), me)))
                 }
             }
@@ -95,11 +96,12 @@ internal fun Older(loading: Boolean, dispatch: (Action) -> Unit) {
 
 @Composable
 private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null, options: ChannelOptions? = null,
-                      detail: String = "", onClick: () -> Unit) {
+                      detail: String = "", profile: (() -> Unit)? = null, onClick: () -> Unit) {
     val muted = policy == TopicVisibility.Muted || options?.muted == true
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Symbol(icon, color = palette.onSurfaceVariant)
+        if (profile != null) Tool(icon, stringResource(R.string.profile_of, title), profile)
+        else Symbol(icon, color = palette.onSurfaceVariant)
         Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
             Text(title, style = type.bodyLarge, color = if (muted) palette.onSurfaceVariant else palette.onSurface)
             if (detail.isNotEmpty()) Text(detail, style = type.bodySmall, color = palette.onSurfaceVariant)

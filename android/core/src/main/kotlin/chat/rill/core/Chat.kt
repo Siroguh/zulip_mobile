@@ -80,7 +80,7 @@ sealed interface Change {
     data class Online(val items: Map<Long, LastSeen>) : Change
 }
 
-interface ChatClient : MessageClient, ComposerClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient {
+interface ChatClient : MessageClient, ComposerClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient {
     val me: Person
     val organization: String
     suspend fun topics(channel: Channel): List<Topic>

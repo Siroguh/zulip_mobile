@@ -12,6 +12,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | --- | --- | --- |
 | `profile.json` | `users/me` | User 1 is the signed-in person. |
 | `members.json` | `users` | New direct messages use user IDs. |
+| `user-card.json`, `profile-fields.json`, `user-channels.json` | `users/{id}`, `users/{email}`, `realm/profile_fields`, `users/{id}/channels` | Show only delivery email, resolve custom fields and intersect channel IDs with visible active channels. |
 | `subscriptions.json` | `users/me/subscriptions` | Channels can be public or private. |
 | `streams.json`, `stream-info.json` | `streams`, `streams/70` | Discover public and web-public channels, exclude archived entries, verify a name before changing membership. |
 | `subscribers.json`, `channel-created.json` | `streams/70/members`, `POST channels/create` | Resolve subscriber IDs and use the newly created channel ID. |
@@ -51,6 +52,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 ## Demo acceptance path
 
 - Open **Try Demo Workspace**. The first result is `design → Inbox layout`, with two unread replies. Open it and go back; its unread indicator should clear.
+- Tap Maya’s name in Inbox layout. Check her team, collaborator, visible subscriptions and sender search. Look up `maya@example.org` under New direct message and start a DM from the card.
 - In the first 15 seconds of the demo, `Inbox layout` shows Maya typing and Lee editing. Disable incoming indicators under Account → Privacy, background and resume, and check that both stay hidden.
 - Set a status with an emoji under Account. Verify it in the direct message directory, switch off online visibility, then clear the status. Maya should be online and Theo idle.
 - In that thread, tap the party reaction twice. Its count should go from one to two and back. Edit your message and verify the original and new text in Edit history. Mark the message unread; the topic should again have an unread indicator.

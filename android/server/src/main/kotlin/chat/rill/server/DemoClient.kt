@@ -11,6 +11,18 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override val organization = "Northstar · Demo"
     override val me = json.decodeFromString<User>(load("profile.json")).person()
     private val people = json.decodeFromString<Members>(load("members.json")).members.map(User::person)
+    private val fields = json.decodeFromString<ProfileFields>(load("profile-fields.json")).fields
+    private val maya = json.decodeFromString<UserCard>(load("user-card.json")).user
+    private val users = people.associateBy(Person::id)
+    override suspend fun profile(id: Long): Profile {
+        val person = users[id] ?: throw ChatFailure(Problem.Server)
+        val user = if (id == maya.id) maya else ProfileUser(id, person.name, email = "${person.name.substringBefore(' ').lowercase()}@example.org",
+            role = if (id == me.id) 100 else 400, timezone = "Europe/London", joined = "2025-01-19T13:00:00+00:00")
+        return user.profile(fields, users)
+    }
+    override suspend fun profileByEmail(email: String) = people.map { profile(it.id) }.firstOrNull { it.email.equals(email, true) }
+        ?: throw ChatFailure(Problem.Server)
+    override suspend fun userChannels(id: Long) = discover().map { it.channel }.filter { users[id] in subscribers(it.id) }
     private var history = json.decodeFromString<Messages>(load("messages.json")).page(me).messages.let { messages ->
         val offset = now() - messages.last().timestamp - 120
         messages.map { it.copy(timestamp = it.timestamp + offset) }

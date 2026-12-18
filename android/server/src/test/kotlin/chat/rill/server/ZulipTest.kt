@@ -31,6 +31,35 @@ class ZulipTest {
         }
     }
 
+    @Test fun `profile fields are ordered and resolve references without exposing a substitute API address`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("user-card"))
+            server.reply(fixture("profile-fields"))
+            server.reply(fixture("members"))
+            val profile = client.profile(2)
+            val url = server.takeRequest().url
+            assertEquals("/api/v1/users/2", url.encodedPath)
+            assertEquals("true", url.queryParameter("include_custom_profile_fields"))
+            assertEquals("/api/v1/realm/profile_fields", server.takeRequest().url.encodedPath)
+            assertEquals("/api/v1/users", server.takeRequest().url.encodedPath)
+            assertEquals(UserRole.Moderator, profile.role)
+            assertEquals("maya@example.org", profile.email)
+            assertEquals(listOf("she/her", "Design", "Lee Patel", "Design systems and accessibility."), profile.fields.map { it.display })
+            server.reply(fixture("user-card").replace("\"maya@example.org\"", "null"))
+            server.reply(fixture("profile-fields"))
+            server.reply(fixture("members"))
+            assertNull(client.profileByEmail("user+2@demo.example.org").email)
+            assertEquals("user+2@demo.example.org", server.takeRequest().url.pathSegments.last())
+            repeat(2) { server.takeRequest() }
+            server.reply(fixture("user-channels"))
+            server.reply(fixture("streams"))
+            assertEquals(listOf("research"), client.userChannels(2).map { it.name })
+            assertEquals("/api/v1/users/2/channels", server.takeRequest().url.encodedPath)
+            assertEquals("true", server.takeRequest().url.queryParameter("include_all"))
+        }
+    }
+
     @Test fun `preserves the DM participant set when narrowing and replying`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

@@ -34,6 +34,12 @@ class WorkspaceTest {
         }
         var directory = listOf(me)
         override suspend fun people() = directory
+        override suspend fun profile(id: Long): Profile {
+            if (id == 2L) withContext(NonCancellable) { delay(300) }
+            return Profile(directory.single { it.id == id })
+        }
+        override suspend fun profileByEmail(email: String) = profile(me.id)
+        override suspend fun userChannels(id: Long) = listOf(channel)
         override suspend fun render(text: String) = text
         override suspend fun upload(file: Upload) = Attachment(file.name, "/user_uploads/1/a/b/file")
         override suspend fun files() = emptyList<OwnedFile>()
@@ -263,6 +269,28 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(emptyList<Delivery>(), store.schedule.state.value?.items)
         sync.cancelAndJoin()
+    }
+
+    @Test fun `a late card cannot replace another profile or reopen after navigating`() = runTest {
+        val client = Client()
+        val maya = Person(2, "Maya")
+        client.directory = listOf(client.me, maya)
+        val store = WorkspaceStore(client, this)
+        store.dispatch(Action.ViewProfile(maya))
+        runCurrent()
+        store.profiles.open(client.me.id)
+        advanceUntilIdle()
+        assertEquals(client.me, store.profiles.state.value?.profile?.person)
+        store.profiles.channels()
+        advanceUntilIdle()
+        assertEquals(listOf(channel), store.profiles.state.value?.channels)
+        store.profiles.back()
+        assertEquals(client.me, store.profiles.state.value?.profile?.person)
+        store.profiles.open(maya.id)
+        runCurrent()
+        store.dispatch(Action.Find("sender:2"))
+        advanceUntilIdle()
+        assertNull(store.profiles.state.value)
     }
 
     @Test fun `group selection survives directory changes and cannot silently omit an unavailable recipient`() = runTest {

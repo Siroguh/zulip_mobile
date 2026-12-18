@@ -1,0 +1,9 @@
+{
+  "result":"success","msg":"",
+  "custom_fields":[
+    {"id":2,"name":"Team","type":3,"order":2,"field_data":"{\"ux\":{\"text\":\"Design\",\"order\":\"1\"},\"dev\":{\"text\":\"Engineering\",\"order\":\"2\"}}"},
+    {"id":1,"name":"Pronouns","type":8,"order":1,"hint":"How people should refer to you"},
+    {"id":3,"name":"Collaborators","type":6,"order":3},
+    {"id":4,"name":"About","type":2,"order":4,"hint":"What you work on"}
+  ]
+}

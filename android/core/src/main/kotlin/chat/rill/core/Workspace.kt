@@ -53,6 +53,7 @@ sealed interface Action {
     data class OpenChannel(val channel: Channel) : Action
     data class Open(val chat: Conversation, val target: Long? = null) : Action
     data class Find(val text: String) : Action
+    data class ViewProfile(val person: Person) : Action
     data object NewDirect : Action
     data object NewGroup : Action
     data class ToggleRecipient(val person: Person) : Action
@@ -97,6 +98,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     private var pendingSend: String? = null
     val typing = Typing(client, scope)
     val availability = Availability(client, scope)
+    val profiles = Profiles(client, scope)
     private var refreshGeneration = 0L
     val channels = Channels(client, scope, optionsChanged = { subscription ->
         current = current.copy(subscriptions = current.subscriptions + (subscription.channel.id to subscription))
@@ -138,6 +140,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
                 show(Workspace(screen = Screen.Home(action.tab)))
             }
             is Action.OpenChannel -> push(Screen.Topics(action.channel))
+            is Action.ViewProfile -> profiles.open(action.person.id)
             Action.NewDirect -> push(Screen.Directory)
             Action.NewGroup -> {
                 val chat = (current.screen as? Screen.Thread)?.chat as? Conversation.Direct
@@ -277,6 +280,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
 
     private fun show(next: Workspace) {
         typing.stop()
+        profiles.close()
         inspection?.cancel()
         channels.close()
         composer.close()

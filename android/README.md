@@ -25,6 +25,10 @@ Search on Recent or Direct filters loaded conversations as you type. Submit with
 
 While the workspace is resumed, a Zulip event queue updates the visible feed, topics, channel list, or directory. The client reconciles the visible snapshot after registration and reconnects with backoff on network errors. Edits, deletions, flags and reactions refresh up to the latest 1,000 loaded messages; earlier pages can be loaded again. A banner indicates interrupted live updates. Use Refresh to request a snapshot manually. This build has no background notifications or persistent message cache.
 
+## Profiles
+
+Tap a sender’s name, use **View profile** in the message menu, or tap the person icon beside a name in **New direct message**. Enter an email there for an explicit lookup. Profiles show the role, availability, local time, visible email address and custom fields. Use **Direct message** to open a conversation, **Messages sent** to search by user ID, or **Subscribed channels** for visible active channels (Zulip 12.0 feature level 440). Your own card is under **Account → My profile**.
+
 ## Availability, typing and privacy
 
 Use **Account → Set status** to share a short message and an optional emoji. To remove both, select **Clear status → Save**. Status and online, idle or offline indicators appear in the direct message directory and one-to-one conversations. Foreground sessions use incremental presence updates (Zulip 9.0 feature level 263) and server timeouts. Zulip enforces invisible mode; switch off **Show when I’m online** under Privacy.

@@ -120,7 +120,14 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
                 }
             }
         }
-        if (screen == Screen.Directory) RecipientBar(state, dispatch)
+        if (screen == Screen.Directory) {
+            val email = filter.orEmpty().trim()
+            if (state.recipients == null && '@' in email) {
+                TextButton({ store.profiles.lookup(email) }, Modifier.padding(horizontal = 8.dp)) {
+                    Text(stringResource(R.string.lookup_email))
+                }
+            } else RecipientBar(state, dispatch)
+        }
         if (state.loading || state.markingRange) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
         else HorizontalDivider(color = palette.outlineVariant)
         if (disconnected) Text(stringResource(R.string.disconnected), color = palette.onSurfaceVariant,
@@ -145,6 +152,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
     LibraryDialog(store.library, (screen as? Screen.Thread)?.chat, state.draft)
     ScheduleDialog(store.schedule)
     ChannelDialog(store.channels, client.me)
+    ProfileDialog(store, state, availability)
     state.moving?.let { MoveDialog(it, state, dispatch) }
     val editor = editingStatus
     if (editor != null) StatusDialog(editor, store.availability)
@@ -155,6 +163,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
             Text(client.organization)
             val status = availability.description(client.me)
             if (status.isNotEmpty()) Text(status, style = type.bodySmall, modifier = Modifier.padding(vertical = 6.dp))
+            TextButton({ account = false; store.profiles.open(client.me.id) }) { Text(stringResource(R.string.my_profile)) }
             TextButton(store.availability::open) { Text(stringResource(R.string.set_status)) }
             TextButton({ privacy = true }) { Text(stringResource(R.string.privacy)) }
             CollectionKind.entries.forEach { kind ->
