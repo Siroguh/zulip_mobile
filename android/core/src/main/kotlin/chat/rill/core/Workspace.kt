@@ -88,7 +88,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         }
     }
 
-    suspend fun refreshWhileVisible() {
+    fun startRefreshing() = scope.launch {
         while (true) {
             if (request?.isActive != true && current.feed != null && current.problem == null) load(silent = true)
             delay(15_000)

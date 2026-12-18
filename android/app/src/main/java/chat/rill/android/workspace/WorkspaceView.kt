@@ -1,0 +1,131 @@
+package chat.rill.android.workspace
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.*
+import chat.rill.android.R
+import chat.rill.android.account.Session
+import chat.rill.android.ui.*
+import chat.rill.core.*
+
+@Composable
+fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) {
+    val state by store.state.collectAsStateWithLifecycle()
+    val dispatch = store::dispatch
+    val client = store.client
+    var account by remember { mutableStateOf(false) }
+    val screen = state.screen
+    var filter by remember(screen) { mutableStateOf<String?>(if (screen == Screen.Directory) "" else null) }
+    val filtering = filter != null && screen != Screen.Directory
+    val back = { if (filtering) filter = null else dispatch(Action.Back) }
+    BackHandler(screen !is Screen.Home || filtering, back)
+    LifecycleResumeEffect(store) {
+        val job = store.startRefreshing()
+        onPauseOrDispose { job.cancel() }
+    }
+    Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (screen is Screen.Home) {
+                Tool(R.drawable.ms_account_circle, stringResource(R.string.account)) { account = true }
+            } else Tool(R.drawable.ms_chevron_left, stringResource(R.string.back), back)
+            Header(screen, client.organization, Modifier.weight(1f))
+            if (screen !is Screen.Thread && screen != Screen.Directory) {
+                Tool(R.drawable.ms_search, stringResource(R.string.search)) { filter = if (filter == null) "" else null }
+            }
+            Tool(R.drawable.ms_refresh, stringResource(R.string.refresh)) { dispatch(Action.Refresh) }
+        }
+        if (screen is Screen.Home) Tabs(screen.tab, dispatch)
+        filter?.let { value ->
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(focus) { focus.requestFocus() }
+            val hint = when {
+                screen == Screen.Directory -> R.string.filter_people
+                screen is Screen.Topics -> R.string.filter_topics
+                state.feed == null -> R.string.filter_channels
+                else -> R.string.search_hint
+            }
+            Field(value, { filter = it }, stringResource(hint),
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(focus), icon = R.drawable.ms_search) {
+                Tool(R.drawable.ms_close, stringResource(R.string.close)) { back() }
+            }
+        }
+        if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+        else HorizontalDivider(color = palette.outlineVariant)
+        state.problem?.let { error ->
+            Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                ProblemText(error, Modifier.weight(1f).padding(vertical = 10.dp))
+                Tool(R.drawable.ms_close, stringResource(R.string.close)) { dispatch(Action.DismissError) }
+            }
+        }
+        key(screen) {
+            if (screen is Screen.Thread) Transcript(state, client, dispatch)
+            else Browser(state, client.me, filter.orEmpty().trim(), dispatch)
+        }
+    }
+    if (account) AlertDialog(onDismissRequest = { account = false }, containerColor = palette.surface,
+        title = { Text(client.me.name, style = type.titleLarge) },
+        text = { Column {
+            Text(client.organization)
+            session.problem?.let { ProblemText(it) }
+        } },
+        confirmButton = { TextButton(signOut, enabled = !session.busy) {
+            Text(stringResource(if (session.demo) R.string.leave_demo else R.string.sign_out), color = palette.error)
+        } },
+        dismissButton = { TextButton({ account = false }) { Text(stringResource(R.string.close)) } })
+}
+
+@Composable
+private fun Header(screen: Screen, organization: String, modifier: Modifier) {
+    val title = when (screen) {
+        is Screen.Home -> organization
+        is Screen.Topics -> screen.channel.name
+        is Screen.Thread -> screen.chat.title.ifEmpty { stringResource(R.string.no_topic) }
+        Screen.Directory -> stringResource(R.string.directory)
+    }
+    Column(modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
+        Text(title, style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (screen is Screen.Thread) {
+            val channel = (screen.chat as? Conversation.Thread)?.channel
+            Text(channel?.let { "# ${it.name}" } ?: stringResource(R.string.direct_messages),
+                style = type.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = palette.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun Tabs(active: Tab, dispatch: (Action) -> Unit) {
+    Row(Modifier.fillMaxWidth().selectableGroup()) {
+        Tab.entries.forEach { tab ->
+            val (icon, label) = when (tab) {
+                Tab.Recent -> R.drawable.ms_inbox to R.string.recent
+                Tab.Channels -> R.drawable.ms_tag to R.string.channels
+                Tab.Direct -> R.drawable.ms_chat_bubble to R.string.direct
+            }
+            val selected = active == tab
+            val color = if (selected) palette.onSurface else palette.onSurfaceVariant
+            Box(Modifier.weight(1f).selectable(selected, role = Role.Tab) {
+                if (!selected) dispatch(Action.Select(tab))
+            }.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Symbol(icon, Modifier.size(18.dp), color)
+                    Text(stringResource(label), style = type.titleSmall, color = color)
+                }
+                if (selected) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth(.8f).height(2.dp).background(color))
+            }
+        }
+    }
+}

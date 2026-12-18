@@ -26,4 +26,26 @@
     <string name="server_error">Couldn’t load data from this Zulip server.</string>
     <string name="storage_error">Couldn’t access secure storage. Please try again.</string>
     <string name="send_error">Couldn’t confirm delivery. Your draft is saved. Check the conversation before resending.</string>
+    <string name="recent">Recent</string>
+    <string name="channels">Channels</string>
+    <string name="direct">Direct</string>
+    <string name="direct_messages">Direct messages</string>
+    <string name="no_topic">(no topic)</string>
+    <string name="account">Account</string>
+    <string name="back">Back</string>
+    <string name="refresh">Refresh</string>
+    <string name="search">Filter</string>
+    <string name="search_hint">Filter loaded conversations</string>
+    <string name="filter_channels">Filter channels</string>
+    <string name="filter_topics">Filter topics</string>
+    <string name="filter_people">Find a person</string>
+    <string name="no_matches">No matches</string>
+    <string name="empty">Nothing here yet</string>
+    <string name="older">Load older messages</string>
+    <string name="unread">Unread</string>
+    <string name="you">You</string>
+    <string name="preview">%1$s: %2$s</string>
+    <string name="latest">Jump to latest</string>
+    <string name="directory">New direct message</string>
+    <string name="private_channel">Private channel</string>
 </resources>

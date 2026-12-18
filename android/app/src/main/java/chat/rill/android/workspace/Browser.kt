@@ -1,0 +1,116 @@
+package chat.rill.android.workspace
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import chat.rill.android.R
+import chat.rill.android.ui.*
+import chat.rill.core.*
+
+@Composable
+internal fun Browser(state: Workspace, me: Person, query: String, dispatch: (Action) -> Unit) {
+    val groups = remember(state.messages, query) {
+        state.messages.asReversed().groupBy { it.conversation.key }.values.filter { messages ->
+            val chat = messages.first().conversation
+            query.isEmpty() || chat.title.contains(query, true) ||
+                (chat is Conversation.Thread && chat.channel.name.contains(query, true)) ||
+                messages.any { it.sender.name.contains(query, true) || preview(it.html).contains(query, true) }
+        }
+    }
+    val channels = remember(state.channels, query) { state.channels.filter { it.name.contains(query, true) } }
+    val topics = remember(state.topics, query) { state.topics.filter { it.name.contains(query, true) } }
+    val people = remember(state.people, query) { state.people.filter { it.name.contains(query, true) } }
+    LazyColumn(Modifier.fillMaxSize()) {
+        when (val screen = state.screen) {
+            is Screen.Topics -> items(topics, key = { it.lastMessageId }) { topic ->
+                SimpleRow(R.drawable.ms_chat_bubble, topic.name.ifEmpty { stringResource(R.string.no_topic) }) {
+                    dispatch(Action.Open(Conversation.Thread(screen.channel, topic.name)))
+                }
+            }
+            Screen.Directory -> items(people, key = { it.id }) { person ->
+                SimpleRow(R.drawable.ms_account_circle, person.name) {
+                    dispatch(Action.Open(Conversation.Direct.of(listOf(person), me)))
+                }
+            }
+            else -> if (state.feed == null) {
+                items(channels, key = { it.id }) { channel ->
+                    SimpleRow(if (channel.private) R.drawable.ms_lock_fill else R.drawable.ms_tag, channel.name) {
+                        dispatch(Action.OpenChannel(channel))
+                    }
+                }
+            } else {
+                items(groups, key = { it.first().conversation.key }) { messages ->
+                    ConversationRow(messages.first(), messages.any { it.unread }, me) {
+                        dispatch(Action.Open(messages.first().conversation))
+                    }
+                }
+            }
+        }
+        if (groups.isEmpty() && channels.isEmpty() && topics.isEmpty() && people.isEmpty() && !state.loading && state.problem == null) {
+            item { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+                Text(stringResource(if (query.isBlank()) R.string.empty else R.string.no_matches), color = palette.onSurfaceVariant)
+            } }
+        }
+        if (state.more) item { Older(state.loading, dispatch) }
+    }
+}
+
+@Composable
+internal fun Older(loading: Boolean, dispatch: (Action) -> Unit) {
+    TextButton({ dispatch(Action.Older) }, Modifier.fillMaxWidth(), enabled = !loading, shape = control) {
+        Text(stringResource(R.string.older), style = type.titleSmall)
+    }
+}
+
+@Composable
+private fun SimpleRow(icon: Int, title: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Symbol(icon, color = palette.onSurfaceVariant)
+        Text(title, Modifier.weight(1f).padding(vertical = 12.dp), style = type.bodyLarge)
+        Symbol(R.drawable.ms_chevron_right, color = palette.onSurfaceVariant)
+    }
+    HorizontalDivider(Modifier.padding(start = 49.dp), color = palette.outlineVariant)
+}
+
+@Composable
+private fun ConversationRow(message: Message, unread: Boolean, me: Person, onClick: () -> Unit) {
+    val chat = message.conversation
+    val channel = (chat as? Conversation.Thread)?.channel
+    val muted = palette.onSurfaceVariant
+    val unreadDescription = stringResource(R.string.unread)
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Symbol(when {
+                channel != null -> R.drawable.ms_tag
+                chat is Conversation.Direct && chat.people.size > 1 -> R.drawable.ms_group
+                else -> R.drawable.ms_chat_bubble
+            }, Modifier.size(16.dp), muted)
+            Text(channel?.name ?: stringResource(R.string.direct_messages), Modifier.weight(1f),
+                color = muted, style = type.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(timeLabel(message.timestamp), color = muted, style = type.labelSmall)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(chat.title.ifEmpty { stringResource(R.string.no_topic) }, Modifier.weight(1f), style = type.titleMedium,
+                fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (unread) Box(Modifier.padding(start = 8.dp).size(8.dp).background(palette.secondary, CircleShape)
+                .semantics { contentDescription = unreadDescription })
+        }
+        val from = if (message.sender.id == me.id) stringResource(R.string.you) else message.sender.name.substringBefore(' ')
+        Text(stringResource(R.string.preview, from, remember(message.html) { preview(message.html) }),
+            color = muted, style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    HorizontalDivider(Modifier.padding(start = 16.dp), color = palette.outlineVariant)
+}
