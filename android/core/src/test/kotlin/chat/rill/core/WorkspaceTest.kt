@@ -16,6 +16,17 @@ class WorkspaceTest {
         override val me = Person(1, "Alex")
         override val organization = "Demo"
         override suspend fun channels() = listOf(channel)
+        override suspend fun channelInfo(id: Long) = ChannelInfo(channel)
+        override suspend fun discover() = listOf(ChannelInfo(channel), ChannelInfo(Channel(20, "research")))
+        override suspend fun subscribers(id: Long) = listOf(me)
+        override suspend fun subscribe(channel: Channel, join: Boolean, user: Person?) = Unit
+        var creations = 0
+        override suspend fun createChannel(input: NewChannel): Channel {
+            creations++
+            delay(100)
+            if (fail) throw ChatFailure(Problem.Forbidden)
+            return Channel(30, input.name, input.private)
+        }
         override suspend fun people() = listOf(me)
         override suspend fun render(text: String) = text
         override suspend fun upload(file: Upload) = Attachment(file.name, "/user_uploads/1/a/b/file")
@@ -139,6 +150,33 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(listOf(channel), store.state.value.channels)
         assertTrue(store.state.value.messages.isEmpty())
+    }
+
+    @Test fun `channel discovery excludes subscriptions and creation keeps input on failure`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        store.dispatch(Action.Select(Tab.Channels))
+        store.channels.browse()
+        advanceUntilIdle()
+        val browse = store.channels.state.value!!.panel as ChannelPanel.Browse
+        assertEquals("research", browse.available.single().channel.name)
+        val input = NewChannel("  Operations  ", "Planning", private = true)
+        store.channels.edit(input)
+        client.fail = true
+        store.channels.create()
+        store.channels.create()
+        store.channels.back()
+        advanceUntilIdle()
+        assertEquals(1, client.creations)
+        assertEquals(ChannelPanel.Create(input), store.channels.state.value?.panel)
+        assertEquals(Problem.Forbidden, store.channels.state.value?.problem)
+        client.fail = false
+        store.channels.create()
+        advanceUntilIdle()
+        assertNull(store.channels.state.value)
+        assertEquals(Screen.Topics(Channel(30, "Operations", true)), store.state.value.screen)
+        store.dispatch(Action.Back)
+        assertEquals(Screen.Home(Tab.Channels), store.state.value.screen)
     }
 
     @Test fun `explicit unread wins over a pending read and quote preserves the current draft`() = runTest {

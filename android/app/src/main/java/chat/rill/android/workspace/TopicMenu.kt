@@ -16,7 +16,7 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
-internal fun ConversationMenu(state: Workspace, dispatch: (Action) -> Unit) {
+internal fun ConversationMenu(state: Workspace, channels: Channels, dispatch: (Action) -> Unit) {
     val screen = state.screen
     val thread = (screen as? Screen.Thread)?.chat as? Conversation.Thread
     var menu by remember(screen) { mutableStateOf(false) }
@@ -30,6 +30,8 @@ internal fun ConversationMenu(state: Workspace, dispatch: (Action) -> Unit) {
         Tool(R.drawable.ms_more_vert, stringResource(if (thread == null) R.string.view_actions else R.string.topic_actions)) { menu = true }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = palette.surface,
             shape = MaterialTheme.shapes.large) {
+            if (screen is Screen.Topics) DropdownMenuItem(text = { Text(stringResource(R.string.channel_info)) },
+                onClick = { menu = false; channels.details(screen.channel, joined = true) })
             DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_read)) }, enabled = available,
                 onClick = { menu = false; read = true })
             if (screen !is Screen.Home) DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_unread)) }, enabled = available,
@@ -74,7 +76,7 @@ internal fun ConversationMenu(state: Workspace, dispatch: (Action) -> Unit) {
 }
 
 @Composable
-private fun Option(value: Boolean, label: Int, enabled: Boolean, change: (Boolean) -> Unit) {
+internal fun Option(value: Boolean, label: Int, enabled: Boolean, change: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().toggleable(value, enabled, Role.Checkbox, onValueChange = change).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Checkbox(value, null, enabled = enabled)

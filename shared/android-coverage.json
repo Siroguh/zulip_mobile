@@ -3,12 +3,13 @@
     "covered": [
       "add-reaction", "create-saved-snippet", "delete-draft", "delete-message", "delete-queue", "delete-saved-snippet",
       "edit-saved-snippet", "get-drafts", "get-read-receipts", "get-saved-snippets", "remove-attachment", "remove-reaction",
-      "create-message-reminder", "delete-reminder", "delete-scheduled-message", "delete-topic", "get-reminders", "get-scheduled-messages", "update-user-topic"
+      "create-message-reminder", "delete-reminder", "delete-scheduled-message", "delete-topic", "get-reminders", "get-scheduled-messages", "update-user-topic",
+      "get-subscribers"
     ],
     "partial": [
       "create-drafts", "create-scheduled-message", "update-scheduled-message", "edit-draft", "get-events", "get-message", "get-message-history", "get-messages", "get-own-user", "get-stream-topics", "get-subscriptions",
       "get-attachments", "get-users", "register-queue", "render-message", "send-message", "update-message", "update-message-flags",
-      "update-message-flags-for-narrow", "upload-file"
+      "update-message-flags-for-narrow", "upload-file", "create-channel", "get-streams", "get-stream-by-id", "subscribe", "unsubscribe"
     ]
   },
   "help": {
@@ -20,7 +21,9 @@
       "replying-to-messages", "search-for-messages", "star-a-message", "starting-a-new-direct-message", "view-a-messages-edit-history",
       "manage-your-uploaded-files", "preview-your-message-before-sending", "saved-snippets", "share-and-upload-files",
       "schedule-a-message", "schedule-a-reminder", "view-and-edit-your-message-drafts", "view-messages-sent-by-a-user",
-      "delete-a-topic", "follow-a-topic", "move-content-to-another-topic", "mute-a-topic", "rename-a-topic", "resolve-a-topic", "topic-notifications"
+      "delete-a-topic", "follow-a-topic", "move-content-to-another-topic", "mute-a-topic", "rename-a-topic", "resolve-a-topic", "topic-notifications",
+      "create-a-channel", "subscribe-users-to-a-channel", "unsubscribe-from-a-channel", "unsubscribe-users-from-a-channel",
+      "view-channel-information", "view-channel-subscribers"
     ]
   }
 }

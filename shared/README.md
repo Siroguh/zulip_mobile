@@ -13,6 +13,8 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `profile.json` | `users/me` | User 1 is the signed-in person. |
 | `members.json` | `users` | New direct messages use user IDs. |
 | `subscriptions.json` | `users/me/subscriptions` | Channels can be public or private. |
+| `streams.json`, `stream-info.json` | `streams`, `streams/70` | Discover public and web-public channels, exclude archived entries, verify a name before changing membership. |
+| `subscribers.json`, `channel-created.json` | `streams/70/members`, `POST channels/create` | Resolve subscriber IDs and use the newly created channel ID. |
 | `messages.json` | `messages` | Channel, empty-topic, group and one-to-one messages, HTML, and mixed read flags. |
 | `queue.json` | `POST register` | Start long polling with the server cursor and timeout. |
 | `events.json` | `events` | A batch of changes followed by a heartbeat. |
@@ -54,6 +56,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 - Mute a topic, check Recent and the channel topic list, then follow it and search for `is:followed`. Reset it to the channel default.
 - Mark unread from the second message in a topic. Check the unread search, mark the whole result read and verify the search is empty.
 - Under **Channels → design**, create `Release review`, send a message, and return. The topic should now be first. An empty thread should never create a topic on the server.
+- Browse and join `research`, then leave it. Create a private channel, add Maya, verify the subscriber list and remove her. Check that leaving the private channel removes it from discovery.
 - Under **Direct**, start a message with Maya Chen. Check that the existing group message opens with Sam Rivera and Nora Park and replies stay in that group.
 - Change appearance, rotate or open the keyboard mid-draft. The destination and text should survive. Leave the demo from the account button, reopen it and confirm demo changes are gone.
 

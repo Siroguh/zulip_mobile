@@ -68,6 +68,70 @@ class ZulipTest {
         }
     }
 
+    @Test fun `channel membership validates the name and distinguishes self from other subscribers`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("streams"))
+            val catalog = client.discover()
+            assertEquals(listOf(70L, 80L), catalog.map { it.channel.id })
+            assertTrue(catalog.last().webPublic)
+            assertEquals("/api/v1/streams", server.takeRequest().url.encodedPath)
+            val research = catalog.first().channel
+            server.reply(fixture("subscribers"))
+            server.reply(fixture("members"))
+            val members = client.subscribers(research.id)
+            assertEquals(listOf("Maya Chen", "Lee Patel"), members.map { it.name })
+            assertEquals("/api/v1/streams/70/members", server.takeRequest().url.encodedPath)
+            server.takeRequest()
+            server.reply(fixture("stream-info"))
+            server.reply("""{"result":"success","subscribed":{"1":["research"]},"already_subscribed":{}}""")
+            client.subscribe(research, true)
+            assertEquals("/api/v1/streams/70", server.takeRequest().url.encodedPath)
+            val join = server.takeRequest()
+            assertEquals("/api/v1/users/me/subscriptions", join.url.encodedPath)
+            assertEquals("POST", join.method)
+            assertEquals("""subscriptions=[{"name":"research"}]""", java.net.URLDecoder.decode(join.body!!.utf8(), "UTF-8"))
+            server.reply(fixture("stream-info"))
+            server.reply("""{"result":"success","removed":["research"],"not_removed":[]}""")
+            client.subscribe(research, false, members.first())
+            server.takeRequest()
+            val leave = server.takeRequest()
+            assertEquals("DELETE", leave.method)
+            assertEquals("""subscriptions=["research"]&principals=[2]""", java.net.URLDecoder.decode(leave.body!!.utf8(), "UTF-8"))
+            server.reply(fixture("stream-info"))
+            val before = server.requestCount
+            assertTrue(runCatching { client.subscribe(research.copy(name = "old name"), true) }.exceptionOrNull() is ChatFailure)
+            assertEquals(before + 1, server.requestCount)
+        }
+    }
+
+    @Test fun `private creation subscribes self and never announces a private name`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("channel-created"))
+            val created = client.createChannel(NewChannel("Review", "A & B", private = true, announce = true))
+            assertEquals(Channel(91, "Review", true), created)
+            val request = server.takeRequest()
+            assertEquals("/api/v1/channels/create", request.url.encodedPath)
+            assertEquals("name=Review&description=A+%26+B&subscribers=%5B1%5D&invite_only=true&history_public_to_subscribers=false",
+                request.body!!.utf8())
+        }
+    }
+
+    @Test fun `demo private membership is separate from other channels and leaving hides discovery`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val private = client.createChannel(NewChannel("Notes", private = true))
+        val maya = client.people().single { it.id == 2L }
+        assertEquals(listOf(client.me), client.subscribers(private.id))
+        client.subscribe(private, true, maya)
+        assertTrue(maya in client.subscribers(private.id))
+        client.subscribe(private, false, maya)
+        assertTrue(maya in client.subscribers(20))
+        client.subscribe(private, false)
+        assertFalse(private in client.channels())
+        assertFalse(client.discover().any { it.channel == private })
+    }
+
     @Test fun `refuses redirects instead of forwarding authorization`() = runBlocking {
         MockWebServer().use { server ->
             server.start()

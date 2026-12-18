@@ -52,12 +52,14 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
             } else Tool(R.drawable.ms_chevron_left, stringResource(R.string.back), back)
             Header(state, client.organization, Modifier.weight(1f))
             if (screen is Screen.Thread || screen is Screen.Topics || screen is Screen.Results || screen == Screen.Home(Tab.Recent)) {
-                ConversationMenu(state, dispatch)
+                ConversationMenu(state, store.channels, dispatch)
             }
             if (screen is Screen.Topics) {
                 Tool(R.drawable.ms_edit_square, stringResource(R.string.new_topic)) { composing = true }
             } else if (screen == Screen.Home(Tab.Direct)) {
                 Tool(R.drawable.ms_edit_square, stringResource(R.string.directory)) { dispatch(Action.NewDirect) }
+            } else if (screen == Screen.Home(Tab.Channels)) {
+                Tool(R.drawable.ms_add, stringResource(R.string.browse_channels), store.channels::browse)
             }
             if (screen !is Screen.Thread && screen != Screen.Directory) {
                 Tool(R.drawable.ms_search, stringResource(if (state.feed == null) R.string.search else R.string.search_messages)) {
@@ -125,6 +127,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
     }
     LibraryDialog(store.library, (screen as? Screen.Thread)?.chat, state.draft)
     ScheduleDialog(store.schedule)
+    ChannelDialog(store.channels, client.me)
     state.moving?.let { MoveDialog(it, state, dispatch) }
     if (account) AlertDialog(onDismissRequest = { account = false }, containerColor = palette.surface,
         title = { Text(client.me.name, style = type.titleLarge) },

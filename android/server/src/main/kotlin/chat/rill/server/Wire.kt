@@ -22,8 +22,13 @@ internal data class User(
     @SerialName("stream_id") val id: Long,
     val name: String,
     @SerialName("invite_only") val private: Boolean = false,
+    val description: String = "",
+    @SerialName("is_web_public") val webPublic: Boolean = false,
+    @SerialName("history_public_to_subscribers") val sharedHistory: Boolean = !private,
+    @SerialName("is_archived") val archived: Boolean = false,
 ) {
     fun channel() = Channel(id, name, private)
+    fun info() = ChannelInfo(channel(), description, webPublic, sharedHistory)
 }
 
 @Serializable internal data class Topics(val topics: List<Subject>)

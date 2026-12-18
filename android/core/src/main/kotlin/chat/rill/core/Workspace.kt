@@ -86,6 +86,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     private var inspection: Job? = null
     private val reads = mutableMapOf<Long, Job>()
     private var pendingSend: String? = null
+    val channels = Channels(client, scope) { joined ->
+        if (joined == null) dispatch(Action.Back) else dispatch(Action.OpenChannel(joined))
+    }
     val schedule = Schedule(client, scope) { chat, text ->
         if (drafts[chat.key] == text) {
             drafts.remove(chat.key)
@@ -201,6 +204,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
 
     private fun show(next: Workspace) {
         inspection?.cancel()
+        channels.close()
         composer.close()
         library.close()
         schedule.close()

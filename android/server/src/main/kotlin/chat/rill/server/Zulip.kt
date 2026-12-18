@@ -118,8 +118,8 @@ private class ZulipClient(
     override val me: Person,
     override val organization: String,
 ) : ChatClient, MessageClient by MessageApi(api), ComposerClient by ComposerApi(api),
-    LibraryClient by LibraryApi(api, me), ScheduleClient by ScheduleApi(api, me), TopicClient by TopicApi(api) {
-    override suspend fun channels() = api.get<Subscriptions>("users/me/subscriptions").subscriptions.map(Stream::channel)
+    LibraryClient by LibraryApi(api, me), ScheduleClient by ScheduleApi(api, me), TopicClient by TopicApi(api),
+    ChannelClient by ChannelApi(api, me) {
     override suspend fun people() = api.get<Members>("users").members.filter { it.active }.map(User::person)
     override suspend fun topics(channel: Channel) = api.get<Topics>("users/me/${channel.id}/topics",
         mapOf("allow_empty_topic_name" to "true")).topics.map { Topic(it.name, it.maxId) }

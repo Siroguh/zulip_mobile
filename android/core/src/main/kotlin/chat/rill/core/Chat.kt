@@ -74,10 +74,9 @@ sealed interface Change {
     data class Visibility(val topics: Map<String, TopicVisibility>) : Change
 }
 
-interface ChatClient : MessageClient, ComposerClient, LibraryClient, ScheduleClient, TopicClient {
+interface ChatClient : MessageClient, ComposerClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient {
     val me: Person
     val organization: String
-    suspend fun channels(): List<Channel>
     suspend fun topics(channel: Channel): List<Topic>
     suspend fun people(): List<Person>
     suspend fun messages(feed: Feed, position: Position = Position.Latest, limit: Int = 75): Page

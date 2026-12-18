@@ -1,0 +1,8 @@
+{
+  "result":"success","msg":"",
+  "streams":[
+    {"stream_id":70,"name":"research","invite_only":false,"description":"Discuss interviews and field notes.","history_public_to_subscribers":true},
+    {"stream_id":80,"name":"changelog","invite_only":false,"description":"Release announcements.","is_web_public":true,"history_public_to_subscribers":true},
+    {"stream_id":90,"name":"archive","is_archived":true}
+  ]
+}

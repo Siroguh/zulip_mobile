@@ -4,10 +4,9 @@ import chat.rill.core.*
 
 /** A fresh, memory-only workspace each time the demo is opened. */
 class DemoClient(load: (String) -> String, private val now: () -> Long = { System.currentTimeMillis() / 1000 }) :
-    ChatClient, LibraryClient by DemoLibrary() {
+    ChatClient, LibraryClient by DemoLibrary(), ChannelClient by DemoChannels(load) {
     override val organization = "Northstar · Demo"
     override val me = json.decodeFromString<User>(load("profile.json")).person()
-    private val channels = json.decodeFromString<Subscriptions>(load("subscriptions.json")).subscriptions.map(Stream::channel)
     private val people = json.decodeFromString<Members>(load("members.json")).members.map(User::person)
     private var history = json.decodeFromString<Messages>(load("messages.json")).page(me).messages.let { messages ->
         val offset = now() - messages.last().timestamp - 120
@@ -70,7 +69,6 @@ class DemoClient(load: (String) -> String, private val now: () -> Long = { Syste
     }
     override suspend fun removeFile(id: Long) { uploads.removeAll { it.id == id } }
 
-    override suspend fun channels() = channels
     private val policies = mutableMapOf<String, TopicVisibility>()
     override suspend fun visibility(thread: Conversation.Thread, value: TopicVisibility) { policies[thread.key] = value }
     override suspend fun move(move: Move) {
