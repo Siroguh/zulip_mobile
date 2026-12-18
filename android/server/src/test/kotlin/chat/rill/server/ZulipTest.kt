@@ -1,0 +1,78 @@
+package chat.rill.server
+
+import chat.rill.core.*
+import kotlinx.coroutines.runBlocking
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import org.junit.Assert.*
+import org.junit.Test
+
+class ZulipTest {
+    private val account = Account.create("office.example.org/", "alex@example.org", "test-key")
+    private fun fixture(name: String) = javaClass.getResource("/$name.json")!!.readText()
+    private fun MockWebServer.reply(body: String) = enqueue(MockResponse.Builder().body(body).build())
+    private suspend fun MockWebServer.login(): ChatClient {
+        start()
+        reply(fixture("profile"))
+        val client = Zulip().connect(account, url("/").toString().dropLast(1))
+        val request = takeRequest()
+        assertEquals("/api/v1/users/me", request.url.encodedPath)
+        assertTrue(request.headers["Authorization"]!!.startsWith("Basic "))
+        return client
+    }
+
+    @Test fun `requires an HTTPS origin without embedded credentials or paths`() {
+        assertEquals("https://office.example.org", account.origin)
+        for (invalid in listOf("http://example.org", "https://a@b.org", "example.org/?q=1", "example.org/login")) {
+            assertThrows(ChatFailure::class.java) { Account.create(invalid, account.email, account.key) }
+        }
+    }
+
+    @Test fun `preserves the DM participant set when narrowing and replying`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("messages"))
+            val page = client.messages(Feed.Recent)
+            server.takeRequest()
+            val group = page.messages.single { it.id == 105L }.conversation
+            assertEquals("dm:4,5", group.key)
+            server.reply("""{"messages":[],"found_oldest":true}""")
+            client.messages(Feed.Chat(group), before = 105)
+            val url = server.takeRequest().url
+            assertEquals("105", url.queryParameter("anchor"))
+            assertEquals("false", url.queryParameter("include_anchor"))
+            assertEquals("""[{"operator":"dm","operand":[4,5]}]""", url.queryParameter("narrow"))
+            server.reply("""{"id":114}""")
+            assertEquals(114L, client.send(group, "a & b"))
+            val post = server.takeRequest()
+            assertEquals("POST", post.method)
+            assertEquals("type=direct&to=%5B4%2C5%5D&content=a+%26+b", post.body!!.utf8())
+        }
+    }
+
+    @Test fun `preserves empty topics and channel IDs`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("subscriptions"))
+            val support = client.channels().single { it.id == 60L }
+            server.takeRequest()
+            server.reply("""{"topics":[{"name":"","max_id":102}]}""")
+            val thread = Conversation.Thread(support, client.topics(support).single().name)
+            assertEquals("/api/v1/users/me/60/topics", server.takeRequest().url.encodedPath)
+            server.reply("""{"id":115}""")
+            client.send(thread, "hi")
+            assertEquals("type=channel&to=60&topic=&content=hi", server.takeRequest().body!!.utf8())
+        }
+    }
+
+    @Test fun `refuses redirects instead of forwarding authorization`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "/other").build())
+            server.reply(fixture("profile"))
+            val failure = runCatching { Zulip().connect(account, server.url("/").toString().dropLast(1)) }.exceptionOrNull()
+            assertTrue(failure is ChatFailure)
+            assertEquals(1, server.requestCount)
+        }
+    }
+}

@@ -1,0 +1,120 @@
+package chat.rill.server
+
+import chat.rill.core.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.*
+import okhttp3.*
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+class Account(val origin: String, val email: String, val key: String) {
+    companion object {
+        fun create(address: String, email: String, key: String): Account {
+            val input = address.trim()
+            val url = (if ("://" in input) input else "https://$input").toHttpUrlOrNull()
+            if (url == null || !url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() ||
+                url.encodedPath != "/" || url.query != null || url.fragment != null || '@' in input || '\\' in input
+            ) throw ChatFailure(Problem.Address)
+            if ('@' !in email || ':' in email || key.isBlank()) throw ChatFailure(Problem.Credentials)
+            return Account(url.toString().removeSuffix("/"), email.trim(), key.trim())
+        }
+    }
+}
+
+class Zulip(private val http: OkHttpClient = OkHttpClient()) {
+    suspend fun connect(account: Account): ChatClient {
+        val safe = Account.create(account.origin, account.email, account.key)
+        return connect(safe, safe.origin)
+    }
+
+    internal suspend fun connect(account: Account, origin: String): ChatClient {
+        val api = Api(http.newBuilder().followRedirects(false).retryOnConnectionFailure(false)
+            .callTimeout(25, TimeUnit.SECONDS).build(), origin, account)
+        val me = api.get<User>("users/me").person()
+        return ZulipClient(api, me, origin.removePrefix("https://"))
+    }
+}
+
+private class Api(val http: OkHttpClient, origin: String, account: Account) {
+    val base = "$origin/api/v1/"
+    private val auth = Credentials.basic(account.email, account.key, Charsets.UTF_8)
+
+    suspend inline fun <reified T> get(path: String, params: Map<String, String> = emptyMap()): T {
+        val url = requireNotNull((base + path).toHttpUrlOrNull()).newBuilder()
+        params.forEach { (key, value) -> url.addQueryParameter(key, value) }
+        return execute(Request.Builder().url(url.build()))
+    }
+
+    suspend fun post(path: String, params: Map<String, String>): JsonObject {
+        val form = FormBody.Builder()
+        params.forEach { (key, value) -> form.add(key, value) }
+        return execute(Request.Builder().url(base + path).post(form.build()))
+    }
+
+    suspend inline fun <reified T> execute(builder: Request.Builder): T = withContext(Dispatchers.IO) {
+        val request = builder.header("Authorization", auth).header("User-Agent", "Rill-Android/0.1").build()
+        val text = http.newCall(request).awaitText()
+        try {
+            json.decodeFromString<T>(text)
+        } catch (_: IllegalArgumentException) {
+            throw ChatFailure(Problem.Server)
+        }
+    }
+}
+
+private suspend fun Call.awaitText(): String = suspendCancellableCoroutine { continuation ->
+    continuation.invokeOnCancellation { cancel() }
+    enqueue(object : Callback {
+        override fun onFailure(call: Call, e: IOException) = continuation.resumeWithException(ChatFailure(Problem.Network))
+        override fun onResponse(call: Call, response: Response) {
+            response.use {
+                if (!it.isSuccessful) {
+                    val problem = when (it.code) {
+                        401 -> Problem.Credentials
+                        403 -> Problem.Forbidden
+                        429 -> Problem.RateLimit
+                        else -> Problem.Server
+                    }
+                    continuation.resumeWithException(ChatFailure(problem))
+                    return
+                }
+                try {
+                    continuation.resume(it.body.string())
+                } catch (e: IOException) {
+                    onFailure(call, e)
+                }
+            }
+        }
+    })
+}
+
+private class ZulipClient(
+    private val api: Api,
+    override val me: Person,
+    override val organization: String,
+) : ChatClient {
+    override suspend fun channels() = api.get<Subscriptions>("users/me/subscriptions").subscriptions.map(Stream::channel)
+    override suspend fun people() = api.get<Members>("users").members.filter { it.active }.map(User::person)
+    override suspend fun topics(channel: Channel) = api.get<Topics>("users/me/${channel.id}/topics",
+        mapOf("allow_empty_topic_name" to "true")).topics.map { Topic(it.name, it.maxId) }
+
+    override suspend fun messages(feed: Feed, before: Long?): Page = api.get<Messages>("messages", mapOf(
+        "anchor" to (before?.toString() ?: "newest"), "num_before" to "75", "num_after" to "0",
+        "include_anchor" to (before == null).toString(), "allow_empty_topic_name" to "true",
+        "apply_markdown" to "true", "narrow" to feed.narrow().toString(),
+    )).page(me)
+
+    override suspend fun send(to: Conversation, text: String): Long =
+        api.post("messages", to.destination() + ("content" to text)).getValue("id").jsonPrimitive.long
+
+    override suspend fun markRead(ids: List<Long>) {
+        if (ids.isNotEmpty()) api.post("messages/flags", mapOf(
+            "op" to "add", "flag" to "read", "messages" to json.encodeToString(ids),
+        ))
+    }
+}

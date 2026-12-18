@@ -1,0 +1,87 @@
+package chat.rill.server
+
+import chat.rill.core.*
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.*
+
+internal val json = Json { ignoreUnknownKeys = true }
+
+@Serializable
+internal data class User(
+    @SerialName("user_id") val id: Long,
+    @SerialName("full_name") val name: String,
+    @SerialName("is_active") val active: Boolean = true,
+) {
+    fun person() = Person(id, name)
+}
+
+@Serializable internal data class Members(val members: List<User>)
+@Serializable internal data class Subscriptions(val subscriptions: List<Stream>)
+@Serializable internal data class Stream(
+    @SerialName("stream_id") val id: Long,
+    val name: String,
+    @SerialName("invite_only") val private: Boolean = false,
+) {
+    fun channel() = Channel(id, name, private)
+}
+
+@Serializable internal data class Topics(val topics: List<Subject>)
+@Serializable internal data class Subject(val name: String, @SerialName("max_id") val maxId: Long)
+@Serializable internal data class Messages(
+    val messages: List<WireMessage>,
+    @SerialName("found_oldest") val oldest: Boolean,
+) {
+    fun page(me: Person) = Page(messages.map { it.message(me) }, oldest)
+}
+
+@Serializable
+internal data class WireMessage(
+    val id: Long,
+    val type: String,
+    val content: String,
+    val timestamp: Long,
+    val subject: String = "",
+    val flags: List<String> = emptyList(),
+    @SerialName("stream_id") val streamId: Long? = null,
+    @SerialName("sender_id") val senderId: Long,
+    @SerialName("sender_full_name") val senderName: String,
+    @SerialName("display_recipient") val recipient: JsonElement,
+) {
+    fun message(me: Person): Message {
+        val to = when (type) {
+            "stream" -> Conversation.Thread(Channel(requireNotNull(streamId), recipient.jsonPrimitive.content), subject)
+            "private" -> Conversation.Direct.of(recipient.jsonArray.map {
+                val row = it.jsonObject
+                Person(row.getValue("id").jsonPrimitive.long, row.getValue("full_name").jsonPrimitive.content)
+            }, me)
+            else -> throw ChatFailure(Problem.Server)
+        }
+        return Message(id, Person(senderId, senderName), to, timestamp, content, "read" !in flags)
+    }
+}
+
+private fun Conversation.Direct.ids() = JsonArray(people.map { JsonPrimitive(it.id) })
+
+internal fun Feed.narrow() = buildJsonArray {
+    fun term(operator: String, operand: JsonElement) = add(buildJsonObject {
+        put("operator", operator)
+        put("operand", operand)
+    })
+    when (this@narrow) {
+        Feed.Recent -> Unit
+        Feed.Directs -> term("is", JsonPrimitive("dm"))
+        is Feed.Chat -> when (val chat = conversation) {
+            is Conversation.Direct -> term("dm", chat.ids())
+            is Conversation.Thread -> {
+                term("channel", JsonPrimitive(chat.channel.id))
+                term("topic", JsonPrimitive(chat.topic))
+            }
+        }
+    }
+}
+
+internal fun Conversation.destination(): Map<String, String> = when (this) {
+    is Conversation.Direct -> mapOf("type" to "direct", "to" to ids().toString())
+    is Conversation.Thread -> mapOf("type" to "channel", "to" to channel.id.toString(), "topic" to topic)
+}
