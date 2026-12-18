@@ -29,6 +29,10 @@ Open the three-dot menu beside a message to star it, mark it unread, quote it in
 
 Your own messages also offer Edit and Delete. Edits start from raw Markdown and include the previous content hash so servers supporting conflict detection can reject stale edits. Deletion requires confirmation. Organization permissions and time limits apply. Demo changes are local and reset on exit.
 
+## Message tools
+
+Tap **+** beside the composer to preview a draft with the organization's Markdown renderer or upload a file with Android's document picker. An upload immediately transfers the file to Zulip, then inserts a Markdown link. Send the message to share it. **My uploads** lets you reuse a link or permanently delete a file after confirmation. The demo only records file metadata and simulates basic formatting.
+
 ## Verification
 
 From `android/`, run `./gradlew --configure-on-demand :core:test :server:test` for the JVM suites without the Android SDK. Run `scripts/check.sh` before pushing Android changes, then follow the [demo acceptance path](../shared/README.md#demo-acceptance-path) on an emulator. Keep real accounts out of tests and screenshots.

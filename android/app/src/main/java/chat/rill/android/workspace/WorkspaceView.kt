@@ -110,7 +110,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
             }
         }
         key(screen) {
-            if (screen is Screen.Thread) Transcript(state, client, dispatch)
+            if (screen is Screen.Thread) Transcript(state, client, store.composer, dispatch)
             else Browser(state, client.me, if (screen is Screen.Results) "" else filter.orEmpty().trim(), dispatch)
         }
     }

@@ -19,7 +19,23 @@ class DemoClient(load: (String) -> String, private val now: () -> Long = { Syste
         message.id to mutableListOf(Revision(message.sender.id, message.timestamp, message.topic, source))
     }.toMutableMap()
     private val Message.topic get() = (conversation as? Conversation.Thread)?.topic.orEmpty()
-    private fun render(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>")
+    private val uploads = mutableListOf<OwnedFile>()
+    private var nextFileId = 1L
+
+    override suspend fun render(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        .replace(Regex("""\*\*([^*\n]+)\*\*"""), "<strong>$1</strong>")
+        .replace(Regex("`([^`\n]+)`"), "<code>$1</code>").replace("\n", "<br>")
+
+    override suspend fun upload(file: Upload): Attachment {
+        val id = nextFileId++
+        val attachment = Attachment(file.name, "/user_uploads/1/demo/$id/file")
+        uploads.add(OwnedFile(id, attachment, file.size ?: 0, now(), emptyList()))
+        return attachment
+    }
+    override suspend fun files() = uploads.map { file ->
+        file.copy(uses = history.filter { it.html.contains(file.attachment.url) }.map { it.id })
+    }
+    override suspend fun removeFile(id: Long) { uploads.removeAll { it.id == id } }
 
     override suspend fun channels() = channels
     override suspend fun people() = people
@@ -64,7 +80,12 @@ class DemoClient(load: (String) -> String, private val now: () -> Long = { Syste
                 "resolved" -> message.topic.startsWith("✔ ")
                 else -> false
             }
-            "has" -> value == "reaction" && message.reactions.isNotEmpty()
+            "has" -> when (value) {
+                "reaction" -> message.reactions.isNotEmpty()
+                "attachment" -> message.html.contains("/user_uploads/")
+                "link" -> message.html.contains("https://") || message.html.contains("/user_uploads/")
+                else -> false
+            }
             else -> false
         }
     }

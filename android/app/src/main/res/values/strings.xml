@@ -80,4 +80,11 @@
     <string name="delete_message">Delete message</string>
     <string name="confirm_delete">Permanently delete this message?</string>
     <string name="save">Save</string>
+    <string name="composer_tools">Message tools</string>
+    <string name="upload_file">Upload a file</string>
+    <string name="uploads">My uploads</string>
+    <string name="attach">Attach to draft</string>
+    <string name="preview_message">Preview message</string>
+    <string name="delete_file">Delete file</string>
+    <string name="file_warning">Permanently delete %1$s? Messages linking to this file will lose access. Linked messages: %2$d.</string>
 </resources>

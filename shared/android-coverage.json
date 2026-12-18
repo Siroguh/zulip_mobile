@@ -1,9 +1,9 @@
 {
   "api": {
-    "covered": ["add-reaction", "delete-message", "delete-queue", "get-read-receipts", "remove-reaction"],
+    "covered": ["add-reaction", "delete-message", "delete-queue", "get-read-receipts", "remove-attachment", "remove-reaction"],
     "partial": [
       "get-events", "get-message", "get-message-history", "get-messages", "get-own-user", "get-stream-topics", "get-subscriptions",
-      "get-users", "register-queue", "send-message", "update-message", "update-message-flags"
+      "get-attachments", "get-users", "register-queue", "render-message", "send-message", "update-message", "update-message-flags", "upload-file"
     ]
   },
   "help": {
@@ -13,7 +13,7 @@
       "logging-in", "logging-out", "marking-messages-as-read", "reading-conversations",
       "marking-messages-as-unread", "message-actions", "quote-or-forward-a-message", "read-receipts",
       "replying-to-messages", "search-for-messages", "star-a-message", "starting-a-new-direct-message", "view-a-messages-edit-history",
-      "view-messages-sent-by-a-user"
+      "manage-your-uploaded-files", "preview-your-message-before-sending", "share-and-upload-files", "view-messages-sent-by-a-user"
     ]
   }
 }

@@ -20,7 +20,7 @@ import chat.rill.core.*
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun ColumnScope.Transcript(state: Workspace, client: ChatClient, dispatch: (Action) -> Unit) {
+internal fun ColumnScope.Transcript(state: Workspace, client: ChatClient, composer: ComposerTools, dispatch: (Action) -> Unit) {
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val owner = LocalLifecycleOwner.current
@@ -64,9 +64,14 @@ internal fun ColumnScope.Transcript(state: Workspace, client: ChatClient, dispat
         }
     }
     state.inspection?.let { InspectionDialog(it, state, dispatch) }
-    Composer(state) { action ->
-        if (action == Action.Send && messages.isNotEmpty()) scope.launch { list.scrollToItem(0) }
-        dispatch(action)
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        ComposerMenu(composer, client.organization, state.draft)
+        Box(Modifier.weight(1f)) {
+            Composer(state) { action ->
+                if (action == Action.Send && messages.isNotEmpty()) scope.launch { list.scrollToItem(0) }
+                dispatch(action)
+            }
+        }
     }
 }
 

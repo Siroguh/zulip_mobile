@@ -215,4 +215,39 @@ class ZulipTest {
         assertEquals(113L, client.messages(query, Position.After(111)).messages.single().id)
         assertEquals(108L, client.messages(query, Position.Before(109)).messages.single().id)
     }
+
+    @Test fun `file upload streams one part and safely inserts the server filename`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("upload"))
+            val upload = client.upload(Upload("notes.txt", "text/plain", null) { "demo notes".byteInputStream() })
+            val request = server.takeRequest()
+            assertEquals("/api/v1/user_uploads", request.url.encodedPath)
+            assertTrue(request.headers["Content-Type"]!!.startsWith("multipart/form-data;"))
+            val body = request.body!!.utf8()
+            assertTrue(body.contains("name=\"filename\"; filename=\"notes.txt\""))
+            assertTrue(body.contains("demo notes"))
+            assertEquals("[Review notes.txt](/user_uploads/1/ab/example/notes.txt)", upload.markdown())
+            server.reply(fixture("attachments"))
+            val files = client.files()
+            assertEquals(listOf(1767078900L, 1767078100L), files.map { it.created })
+            assertEquals(listOf(109L), files.first().uses)
+            assertEquals("/api/v1/attachments", server.takeRequest().url.encodedPath)
+            server.reply("""{"result":"success"}""")
+            client.removeFile(8)
+            val delete = server.takeRequest()
+            assertEquals("DELETE", delete.method)
+            assertEquals("/api/v1/attachments/8", delete.url.encodedPath)
+        }
+    }
+
+    @Test fun `preview renders Markdown without posting a message`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("rendered"))
+            assertEquals("<p><strong>Hello</strong></p>", client.render("**Hello**"))
+            assertEquals("/api/v1/messages/render", server.takeRequest().url.encodedPath)
+            assertEquals(2, server.requestCount)
+        }
+    }
 }

@@ -73,6 +73,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     private var inspection: Job? = null
     private val reads = mutableMapOf<Long, Job>()
     private var pendingSend: String? = null
+    val composer = ComposerTools(client, scope) { link ->
+        val prefix = current.draft.let { if (it.isBlank() || it.endsWith('\n')) it else "$it\n" }
+        dispatch(Action.Edit("$prefix$link\n"))
+    }
 
     init { load() }
 
@@ -141,6 +145,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
 
     private fun show(next: Workspace) {
         inspection?.cancel()
+        composer.close()
         val key = (next.screen as? Screen.Thread)?.chat?.key
         current = next.copy(draft = drafts[key].orEmpty(), sending = pendingSend != null, problem = null,
             inspection = null, changing = current.changing)

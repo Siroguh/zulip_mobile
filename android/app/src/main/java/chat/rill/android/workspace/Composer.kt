@@ -19,7 +19,7 @@ import chat.rill.core.*
 internal fun Composer(state: Workspace, dispatch: (Action) -> Unit) {
     val ready = state.draft.isNotBlank() && !state.sending
     Field(state.draft, { dispatch(Action.Edit(it)) }, stringResource(R.string.message),
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(start = 2.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
         keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), maxLines = 6) {
         IconButton({ dispatch(Action.Send) }, enabled = ready, modifier = Modifier.size(48.dp)) {
             Surface(shape = control, color = if (ready) palette.primary else palette.surfaceContainerHigh) {

@@ -17,6 +17,10 @@ class WorkspaceTest {
         override val organization = "Demo"
         override suspend fun channels() = listOf(channel)
         override suspend fun people() = listOf(me)
+        override suspend fun render(text: String) = text
+        override suspend fun upload(file: Upload) = Attachment(file.name, "/user_uploads/1/a/b/file")
+        override suspend fun files() = emptyList<OwnedFile>()
+        override suspend fun removeFile(id: Long) = Unit
         override suspend fun source(id: Long) = "original"
         override suspend fun revisions(id: Long) = emptyList<Revision>()
         override suspend fun readers(id: Long) = emptyList<Person>()
@@ -96,6 +100,22 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertTrue(client.read.isEmpty())
         assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+    }
+
+    @Test fun `leaving a conversation cancels pending composer work without attaching to another draft`() = runTest {
+        val store = WorkspaceStore(Client(), this)
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("Original"))
+        store.composer.upload { Upload("notes.txt", null, null) { error("unused") } }
+        store.dispatch(Action.Back)
+        store.dispatch(Action.Open(second))
+        advanceUntilIdle()
+        assertNull(store.composer.panel.value)
+        assertEquals("", store.state.value.draft)
+        store.dispatch(Action.Back)
+        store.dispatch(Action.Open(first))
+        store.composer.insert(Attachment("file", "/user_uploads/1/example"))
+        assertEquals("Original\n[file](/user_uploads/1/example)\n", store.state.value.draft)
     }
 
     @Test fun `drafts survive navigation and failed sends without leaking into other topics`() = runTest {
