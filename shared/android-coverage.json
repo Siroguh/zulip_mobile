@@ -4,7 +4,8 @@
       "add-reaction", "create-saved-snippet", "delete-draft", "delete-message", "delete-queue", "delete-saved-snippet",
       "edit-saved-snippet", "get-drafts", "get-read-receipts", "get-saved-snippets", "remove-attachment", "remove-reaction",
       "create-message-reminder", "delete-reminder", "delete-scheduled-message", "delete-topic", "get-reminders", "get-scheduled-messages", "update-user-topic",
-      "get-subscribers", "archive-stream", "get-stream-email-address", "set-typing-status", "set-typing-status-for-message-edit"
+      "get-subscribers", "archive-stream", "get-stream-email-address", "set-typing-status", "set-typing-status-for-message-edit",
+      "update-profile-data", "remove-profile-data"
     ],
     "partial": [
       "create-drafts", "create-scheduled-message", "update-scheduled-message", "edit-draft", "get-events", "get-message", "get-message-history", "get-messages", "get-own-user", "get-stream-topics", "get-subscriptions",
@@ -28,7 +29,7 @@
       "view-channel-information", "view-channel-subscribers", "channel-notifications", "change-the-color-of-a-channel", "mute-a-channel", "pin-a-channel",
       "archive-a-channel", "change-the-channel-description", "change-the-privacy-of-a-channel", "general-chat-channels",
       "message-a-channel-by-email", "rename-a-channel", "require-topics", "typing-notifications", "status-and-availability",
-      "user-cards", "user-list", "view-someones-profile"
+      "user-cards", "user-list", "view-someones-profile", "edit-your-profile"
     ]
   }
 }

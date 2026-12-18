@@ -60,6 +60,27 @@ class ZulipTest {
         }
     }
 
+    @Test fun `profile changes encode references as IDs and clear only the requested fields`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val about = ProfileField(4, "About", FieldKind.Paragraph, "A & B")
+            val team = ProfileField(2, "Team", FieldKind.Choice, "")
+            val collaborators = ProfileField(3, "Collaborators", FieldKind.People, "", people = listOf(Person(2, "Maya")))
+            server.reply("""{"result":"success"}""")
+            client.updateProfile(listOf(about, team, collaborators))
+            val patch = server.takeRequest()
+            assertEquals("/api/v1/users/me/profile_data", patch.url.encodedPath)
+            assertEquals("PATCH", patch.method)
+            assertEquals("""data=[{"id":4,"value":"A & B"},{"id":2,"value":null},{"id":3,"value":[2]}]""",
+                java.net.URLDecoder.decode(patch.body!!.utf8(), "UTF-8"))
+            server.reply("""{"result":"success"}""")
+            client.updateProfile(listOf(team, collaborators.copy(people = emptyList())))
+            val clear = server.takeRequest()
+            assertEquals("DELETE", clear.method)
+            assertEquals("data=[2,3]", java.net.URLDecoder.decode(clear.body!!.utf8(), "UTF-8"))
+        }
+    }
+
     @Test fun `preserves the DM participant set when narrowing and replying`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

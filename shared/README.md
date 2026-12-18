@@ -53,6 +53,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 
 - Open **Try Demo Workspace**. The first result is `design → Inbox layout`, with two unread replies. Open it and go back; its unread indicator should clear.
 - Tap Maya’s name in Inbox layout. Check her team, collaborator, visible subscriptions and sender search. Look up `maya@example.org` under New direct message and start a DM from the card.
+- Under My profile, edit Team, Collaborators and About together. Reopen, clear Team and Collaborators and save; About should remain.
 - In the first 15 seconds of the demo, `Inbox layout` shows Maya typing and Lee editing. Disable incoming indicators under Account → Privacy, background and resume, and check that both stay hidden.
 - Set a status with an emoji under Account. Verify it in the direct message directory, switch off online visibility, then clear the status. Maya should be online and Theo idle.
 - In that thread, tap the party reaction twice. Its count should go from one to two and back. Edit your message and verify the original and new text in Edit history. Mark the message unread; the topic should again have an unread indicator.

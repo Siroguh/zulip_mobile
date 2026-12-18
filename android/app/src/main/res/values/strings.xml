@@ -88,6 +88,13 @@
     <string name="no_topic">(no topic)</string>
     <string name="account">Account</string>
     <string name="my_profile">My profile</string>
+    <string name="edit_profile">Edit profile</string>
+    <string name="required_profile_field">%1$s (required)</string>
+    <string name="clear_field">Clear %1$s</string>
+    <string name="select_option">Select an option</string>
+    <string name="select_people">Select people</string>
+    <string name="select_date">Select a date</string>
+    <string name="done">Done</string>
     <string name="view_profile">View profile</string>
     <string name="profile_of">View profile for %1$s</string>
     <string name="lookup_email">Look up by email</string>

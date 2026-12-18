@@ -11,6 +11,8 @@ data class ProfileField(
     val hint: String = "", val options: Map<String, String> = emptyMap(), val people: List<Person> = emptyList(),
     val editable: Boolean = true, val required: Boolean = false,
 ) {
+    val canEdit get() = editable && kind != FieldKind.Unknown
+    val empty get() = if (kind == FieldKind.People) people.isEmpty() else value.isBlank()
     val display get() = when (kind) {
         FieldKind.People -> people.joinToString { it.name }
         FieldKind.Choice -> options[value] ?: value
@@ -28,11 +30,24 @@ interface ProfileClient {
     suspend fun profile(id: Long): Profile
     suspend fun profileByEmail(email: String): Profile
     suspend fun userChannels(id: Long): List<Channel>
+    suspend fun updateProfile(changes: List<ProfileField>)
+}
+
+data class ProfileEditor(val original: List<ProfileField>, val fields: List<ProfileField> = original,
+                         val directory: List<Person> = emptyList(), val saving: Boolean = false) {
+    val changes get() = fields.filterIndexed { index, field ->
+        val before = original[index]
+        if (field.kind == FieldKind.People) field.people.map { it.id } != before.people.map { it.id }
+        else field.value.trim() != before.value.trim()
+    }.map { it.copy(value = it.value.trim()) }
+    val valid get() = changes.isNotEmpty() && fields.none { it.required && it.empty } &&
+        changes.all { it.empty || it.kind != FieldKind.Choice || it.value in it.options }
 }
 
 data class ProfileState(
     val profile: Profile? = null, val channels: List<Channel>? = null,
     val busy: Boolean = false, val problem: Problem? = null,
+    val editor: ProfileEditor? = null,
 )
 
 class Profiles(private val client: ChatClient, private val scope: CoroutineScope) {
@@ -47,7 +62,8 @@ class Profiles(private val client: ChatClient, private val scope: CoroutineScope
 
     fun back() {
         val panel = mutable.value ?: return
-        if (panel.channels != null) {
+        if (panel.editor?.saving == true) return
+        if (panel.channels != null || panel.editor != null) {
             request?.cancel()
             mutable.value = ProfileState(panel.profile)
         } else close()
@@ -60,6 +76,43 @@ class Profiles(private val client: ChatClient, private val scope: CoroutineScope
         val profile = mutable.value?.profile ?: return
         load(ProfileState(profile, emptyList())) {
             ProfileState(profile, client.userChannels(profile.person.id).sortedBy { it.name.lowercase() })
+        }
+    }
+
+    fun edit() {
+        val profile = mutable.value?.profile?.takeIf { it.person.id == client.me.id } ?: return
+        val editor = ProfileEditor(profile.fields.filter { it.canEdit })
+        val panel = ProfileState(profile, editor = editor)
+        if (editor.fields.none { it.kind == FieldKind.People }) mutable.value = panel
+        else load(panel) { panel.copy(editor = editor.copy(directory = client.people().sortedBy { it.name.lowercase() })) }
+    }
+
+    fun change(input: ProfileField) {
+        val panel = mutable.value?.takeUnless { it.busy } ?: return
+        val editor = panel.editor ?: return
+        val fields = editor.fields.map { field ->
+            if (field.id != input.id) field
+            else if (field.kind == FieldKind.People) field.copy(people = input.people.distinctBy { it.id })
+            else field.copy(value = input.value)
+        }
+        mutable.value = panel.copy(editor = editor.copy(fields = fields), problem = null)
+    }
+
+    fun save() {
+        val panel = mutable.value?.takeUnless { it.busy } ?: return
+        val profile = panel.profile?.takeIf { it.person.id == client.me.id } ?: return
+        val editor = panel.editor?.takeIf { it.valid } ?: return
+        val updates = editor.changes.associateBy { it.id }
+        mutable.value = panel.copy(editor = editor.copy(saving = true), busy = true, problem = null)
+        request = scope.launch {
+            try {
+                client.updateProfile(updates.values.toList())
+                ensureActive()
+                mutable.value = ProfileState(profile.copy(fields = profile.fields.map { updates[it.id] ?: it }))
+            } catch (failure: ChatFailure) {
+                ensureActive()
+                mutable.value = panel.copy(problem = failure.problem)
+            }
         }
     }
 

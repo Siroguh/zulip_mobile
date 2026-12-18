@@ -14,11 +14,17 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private val fields = json.decodeFromString<ProfileFields>(load("profile-fields.json")).fields
     private val maya = json.decodeFromString<UserCard>(load("user-card.json")).user
     private val users = people.associateBy(Person::id)
+    private val personalFields = mutableMapOf<Long, ProfileField>()
+    override suspend fun updateProfile(changes: List<ProfileField>) {
+        changes.forEach { personalFields[it.id] = it }
+    }
     override suspend fun profile(id: Long): Profile {
         val person = users[id] ?: throw ChatFailure(Problem.Server)
         val user = if (id == maya.id) maya else ProfileUser(id, person.name, email = "${person.name.substringBefore(' ').lowercase()}@example.org",
             role = if (id == me.id) 100 else 400, timezone = "Europe/London", joined = "2025-01-19T13:00:00+00:00")
-        return user.profile(fields, users)
+        val profile = user.profile(fields, users)
+        if (id != me.id) return profile
+        return profile.copy(fields = profile.fields.map { personalFields[it.id] ?: it })
     }
     override suspend fun profileByEmail(email: String) = people.map { profile(it.id) }.firstOrNull { it.email.equals(email, true) }
         ?: throw ChatFailure(Problem.Server)

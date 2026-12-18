@@ -56,6 +56,24 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 }
 
 internal class ProfileApi(private val api: Api) : ProfileClient {
+    override suspend fun updateProfile(changes: List<ProfileField>) {
+        require(changes.isNotEmpty() && changes.all { it.canEdit && !(it.required && it.empty) })
+        val remove = changes.all { it.empty }
+        val data = buildJsonArray {
+            for (field in changes) {
+                if (remove) add(field.id) else addJsonObject {
+                    put("id", field.id)
+                    when {
+                        field.empty -> put("value", JsonNull)
+                        field.kind == FieldKind.People -> putJsonArray("value") { field.people.forEach { add(it.id) } }
+                        else -> put("value", field.value)
+                    }
+                }
+            }
+        }
+        api.form<JsonObject>(if (remove) "DELETE" else "PATCH", "users/me/profile_data", mapOf("data" to data.toString()))
+    }
+
     override suspend fun profile(id: Long) = fetch(id.toString()).also {
         if (it.person.id != id) throw ChatFailure(Problem.Server)
     }

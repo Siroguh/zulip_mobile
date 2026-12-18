@@ -78,7 +78,8 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                 }
             }
         }
-        if (groups.isEmpty() && channels.isEmpty() && topics.isEmpty() && people.isEmpty() && !state.loading && state.problem == null) {
+        val lookingUpEmail = state.screen == Screen.Directory && state.recipients == null && '@' in query
+        if (!lookingUpEmail && groups.isEmpty() && channels.isEmpty() && topics.isEmpty() && people.isEmpty() && !state.loading && state.problem == null) {
             item { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
                 Text(stringResource(if (query.isBlank()) R.string.empty else R.string.no_matches), color = palette.onSurfaceVariant)
             } }

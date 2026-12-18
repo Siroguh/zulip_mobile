@@ -24,6 +24,10 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
     val panel = state ?: return
     val profile = panel.profile
     val channels = panel.channels
+    panel.editor?.let {
+        EditProfileDialog(it, panel.busy, panel.problem, profiles)
+        return
+    }
     AlertDialog(onDismissRequest = profiles::back, containerColor = palette.surface,
         title = { Text(if (channels != null) stringResource(R.string.profile_channels)
             else profile?.person?.name ?: stringResource(R.string.view_profile), style = type.titleLarge) },
@@ -55,7 +59,10 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                     else {
                         val status = availability.description(person)
                         if (status.isNotEmpty() && profile.role != UserRole.Bot) Text(status)
-                        ActionButton(stringResource(R.string.profile_dm)) {
+                        if (person.id == store.client.me.id && profile.fields.any { it.canEdit }) {
+                            ActionButton(stringResource(R.string.edit_profile), onClick = profiles::edit)
+                        }
+                        ActionButton(stringResource(R.string.profile_dm), secondary = person.id == store.client.me.id) {
                             val chat = Conversation.Direct.of(listOf(person), store.client.me)
                             if ((workspace.screen as? Screen.Thread)?.chat?.key == chat.key) profiles.close()
                             else store.dispatch(Action.Open(chat))

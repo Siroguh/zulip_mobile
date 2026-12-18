@@ -34,9 +34,16 @@ class WorkspaceTest {
         }
         var directory = listOf(me)
         override suspend fun people() = directory
+        var fields = emptyList<ProfileField>()
+        val updatesToProfile = mutableListOf<List<ProfileField>>()
+        override suspend fun updateProfile(changes: List<ProfileField>) {
+            delay(100)
+            if (fail) throw ChatFailure(Problem.Forbidden)
+            updatesToProfile.add(changes)
+        }
         override suspend fun profile(id: Long): Profile {
             if (id == 2L) withContext(NonCancellable) { delay(300) }
-            return Profile(directory.single { it.id == id })
+            return Profile(directory.single { it.id == id }, fields = fields)
         }
         override suspend fun profileByEmail(email: String) = profile(me.id)
         override suspend fun userChannels(id: Long) = listOf(channel)
@@ -269,6 +276,42 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(emptyList<Delivery>(), store.schedule.state.value?.items)
         sync.cancelAndJoin()
+    }
+
+    @Test fun `only editable changes to my own profile are submitted and errors keep input`() = runTest {
+        val client = Client()
+        val team = ProfileField(2, "Team", FieldKind.Choice, "ux", options = mapOf("ux" to "Design"), required = true)
+        val about = ProfileField(4, "About", FieldKind.Paragraph, "")
+        val locked = ProfileField(5, "Office", FieldKind.ShortText, "Remote", editable = false)
+        client.fields = listOf(team, about, locked)
+        client.directory = listOf(client.me, Person(2, "Maya"))
+        val profiles = Profiles(client, this)
+        profiles.open(2)
+        advanceUntilIdle()
+        profiles.edit()
+        assertNull(profiles.state.value?.editor)
+        profiles.open(1)
+        advanceUntilIdle()
+        profiles.edit()
+        profiles.change(locked.copy(value = "Somewhere"))
+        profiles.change(team.copy(value = ""))
+        profiles.change(about.copy(value = " Testing "))
+        profiles.save()
+        advanceUntilIdle()
+        assertTrue(client.updatesToProfile.isEmpty())
+        profiles.change(team)
+        client.fail = true
+        profiles.save()
+        profiles.back()
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, profiles.state.value?.problem)
+        assertEquals(" Testing ", profiles.state.value?.editor?.fields?.last()?.value)
+        client.fail = false
+        profiles.save()
+        profiles.save()
+        advanceUntilIdle()
+        assertEquals(listOf(about.copy(value = "Testing")), client.updatesToProfile.single())
+        assertEquals(locked, profiles.state.value?.profile?.fields?.last())
     }
 
     @Test fun `a late card cannot replace another profile or reopen after navigating`() = runTest {
