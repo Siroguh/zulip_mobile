@@ -47,5 +47,11 @@
     <string name="preview">%1$s: %2$s</string>
     <string name="latest">Jump to latest</string>
     <string name="directory">New direct message</string>
-    <string name="private_channel">Private channel</string>
+    <string name="message">Write a message…</string>
+    <string name="send">Send</string>
+    <string name="new_topic">New topic</string>
+    <string name="new_in">New topic in #%1$s</string>
+    <string name="topic_name">Topic name</string>
+    <string name="continue_label">Continue</string>
+    <string name="cancel">Cancel</string>
 </resources>

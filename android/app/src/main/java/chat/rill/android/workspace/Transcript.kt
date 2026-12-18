@@ -48,6 +48,10 @@ internal fun ColumnScope.Transcript(state: Workspace, client: ChatClient, dispat
             Tool(R.drawable.ms_arrow_downward, stringResource(R.string.latest)) { scope.launch { list.scrollToItem(0) } }
         }
     }
+    Composer(state) { action ->
+        if (action == Action.Send && messages.isNotEmpty()) scope.launch { list.scrollToItem(0) }
+        dispatch(action)
+    }
 }
 
 @Composable

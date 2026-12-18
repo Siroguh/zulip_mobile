@@ -28,6 +28,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
     val client = store.client
     var account by remember { mutableStateOf(false) }
     val screen = state.screen
+    var composing by remember(screen) { mutableStateOf(false) }
     var filter by remember(screen) { mutableStateOf<String?>(if (screen == Screen.Directory) "" else null) }
     val filtering = filter != null && screen != Screen.Directory
     val back = { if (filtering) filter = null else dispatch(Action.Back) }
@@ -43,6 +44,11 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
                 Tool(R.drawable.ms_account_circle, stringResource(R.string.account)) { account = true }
             } else Tool(R.drawable.ms_chevron_left, stringResource(R.string.back), back)
             Header(screen, client.organization, Modifier.weight(1f))
+            if (screen is Screen.Topics) {
+                Tool(R.drawable.ms_edit_square, stringResource(R.string.new_topic)) { composing = true }
+            } else if (screen == Screen.Home(Tab.Direct)) {
+                Tool(R.drawable.ms_edit_square, stringResource(R.string.directory)) { dispatch(Action.NewDirect) }
+            }
             if (screen !is Screen.Thread && screen != Screen.Directory) {
                 Tool(R.drawable.ms_search, stringResource(R.string.search)) { filter = if (filter == null) "" else null }
             }
@@ -75,6 +81,10 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
             if (screen is Screen.Thread) Transcript(state, client, dispatch)
             else Browser(state, client.me, filter.orEmpty().trim(), dispatch)
         }
+    }
+    if (composing && screen is Screen.Topics) NewTopic(screen.channel, close = { composing = false }) { thread ->
+        composing = false
+        dispatch(Action.Open(thread))
     }
     if (account) AlertDialog(onDismissRequest = { account = false }, containerColor = palette.surface,
         title = { Text(client.me.name, style = type.titleLarge) },
