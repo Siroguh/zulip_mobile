@@ -68,6 +68,8 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
                         dispatch(Action.Open(Conversation.Thread(screen.channel, "")))
                     else composing = true
                 }
+            } else if (screen == Screen.Directory && state.recipients != null) {
+                TextButton({ dispatch(Action.OpenGroup) }, enabled = state.groupReady) { Text(stringResource(R.string.continue_label)) }
             } else if (screen == Screen.Home(Tab.Direct)) {
                 Tool(R.drawable.ms_edit_square, stringResource(R.string.directory)) { dispatch(Action.NewDirect) }
             } else if (screen == Screen.Home(Tab.Channels)) {
@@ -101,7 +103,8 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
                 Modifier.padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(focus), icon = R.drawable.ms_search,
                 keyboard = KeyboardOptions(imeAction = if (state.feed != null) ImeAction.Search else ImeAction.Done),
                 actions = KeyboardActions(onSearch = { submit(value) })) {
-                Tool(R.drawable.ms_close, stringResource(R.string.close)) { back() }
+                if (screen != Screen.Directory) Tool(R.drawable.ms_close, stringResource(R.string.close)) { back() }
+                else if (value.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { filter = "" }
             }
             if (state.feed != null) {
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
@@ -117,6 +120,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
                 }
             }
         }
+        if (screen == Screen.Directory) RecipientBar(state, dispatch)
         if (state.loading || state.markingRange) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
         else HorizontalDivider(color = palette.outlineVariant)
         if (disconnected) Text(stringResource(R.string.disconnected), color = palette.onSurfaceVariant,
@@ -175,7 +179,7 @@ private fun Header(state: Workspace, organization: String, availability: Availab
         is Screen.Results -> screen.query.text
         is Screen.Topics -> screen.channel.name
         is Screen.Thread -> screen.chat.title.ifEmpty { stringResource(R.string.no_topic) }
-        Screen.Directory -> stringResource(R.string.directory)
+        Screen.Directory -> stringResource(if (state.recipients == null) R.string.directory else R.string.new_group)
     }
     Column(modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
         Text(title, style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

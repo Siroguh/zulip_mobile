@@ -32,7 +32,8 @@ class WorkspaceTest {
             if (fail) throw ChatFailure(Problem.Forbidden)
             return Channel(30, input.name, input.private)
         }
-        override suspend fun people() = listOf(me)
+        var directory = listOf(me)
+        override suspend fun people() = directory
         override suspend fun render(text: String) = text
         override suspend fun upload(file: Upload) = Attachment(file.name, "/user_uploads/1/a/b/file")
         override suspend fun files() = emptyList<OwnedFile>()
@@ -262,6 +263,42 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(emptyList<Delivery>(), store.schedule.state.value?.items)
         sync.cancelAndJoin()
+    }
+
+    @Test fun `group selection survives directory changes and cannot silently omit an unavailable recipient`() = runTest {
+        val client = Client()
+        val a = Person(3, "Sam")
+        val b = Person(2, "Sam")
+        client.directory = listOf(a, b, client.me)
+        val store = WorkspaceStore(client, this)
+        store.dispatch(Action.Select(Tab.Direct))
+        store.dispatch(Action.NewDirect)
+        advanceUntilIdle()
+        store.dispatch(Action.Open(Conversation.Direct.of(listOf(a), client.me)))
+        store.dispatch(Action.Edit("private"))
+        store.dispatch(Action.NewGroup)
+        advanceUntilIdle()
+        assertEquals(listOf(a), store.state.value.recipients)
+        store.dispatch(Action.ToggleRecipient(client.me))
+        store.dispatch(Action.ToggleRecipient(b))
+        assertTrue(store.state.value.groupReady)
+        client.directory = listOf(b)
+        store.dispatch(Action.Refresh)
+        advanceUntilIdle()
+        store.dispatch(Action.OpenGroup)
+        assertEquals(Screen.Directory, store.state.value.screen)
+        assertEquals(listOf(a, b), store.state.value.recipients)
+        client.directory = listOf(b, a.copy(name = "Sam Lee"))
+        store.dispatch(Action.Refresh)
+        advanceUntilIdle()
+        store.dispatch(Action.OpenGroup)
+        val chat = (store.state.value.screen as Screen.Thread).chat
+        assertEquals("dm:2,3", chat.key)
+        assertEquals("Sam, Sam Lee", chat.title)
+        assertEquals("", store.state.value.draft)
+        assertEquals(0, client.sends)
+        store.dispatch(Action.Back)
+        assertEquals("private", store.state.value.draft)
     }
 
     @Test fun `a late inbox response cannot replace the channel list`() = runTest {

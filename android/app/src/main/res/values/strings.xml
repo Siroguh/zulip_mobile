@@ -129,6 +129,13 @@
     <string name="preview">%1$s: %2$s</string>
     <string name="latest">Jump to latest</string>
     <string name="directory">New direct message</string>
+    <string name="new_group">New group message</string>
+    <string name="new_group_with">Start a group with these people</string>
+    <string name="clear_search">Clear search</string>
+    <string name="choose_recipients">Choose at least two people.</string>
+    <string name="separate_group">Only the selected people will be in this conversation.</string>
+    <string name="remove_recipient">Remove %1$s</string>
+    <string name="recipients_unavailable">Remove unavailable recipients before continuing.</string>
     <string name="message">Write a message…</string>
     <string name="send">Send</string>
     <string name="new_topic">New topic</string>

@@ -19,6 +19,7 @@ data class Workspace(
     val subscriptions: Map<Long, Subscription> = emptyMap(),
     val topics: List<Topic> = emptyList(),
     val people: List<Person> = emptyList(),
+    val recipients: List<Person>? = null,
     val more: Boolean = false,
     val newer: Boolean = false,
     val loading: Boolean = true,
@@ -33,6 +34,7 @@ data class Workspace(
 ) {
     val channels get() = subscriptions.values.sortedWith(compareByDescending<Subscription> { it.options.pinned }
         .thenBy { it.options.muted }.thenBy { it.channel.name.lowercase() }).map { it.channel }
+    val groupReady get() = !loading && recipients != null && recipients.size >= 2 && recipients.all { it in people }
 
     val feed: Feed? get() = when (screen) {
         is Screen.Home -> when (screen.tab) {
@@ -52,6 +54,9 @@ sealed interface Action {
     data class Open(val chat: Conversation, val target: Long? = null) : Action
     data class Find(val text: String) : Action
     data object NewDirect : Action
+    data object NewGroup : Action
+    data class ToggleRecipient(val person: Person) : Action
+    data object OpenGroup : Action
     data object Back : Action
     data object Refresh : Action
     data object Older : Action
@@ -134,6 +139,26 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
             }
             is Action.OpenChannel -> push(Screen.Topics(action.channel))
             Action.NewDirect -> push(Screen.Directory)
+            Action.NewGroup -> {
+                val chat = (current.screen as? Screen.Thread)?.chat as? Conversation.Direct
+                if (current.screen != Screen.Directory && chat == null) return
+                if (chat != null) push(Screen.Directory)
+                current = current.copy(recipients = chat?.people.orEmpty().filterNot { it.id == client.me.id })
+            }
+            is Action.ToggleRecipient -> {
+                val selected = current.recipients ?: return
+                val person = action.person
+                current = current.copy(recipients = when {
+                    selected.any { it.id == person.id } -> selected.filterNot { it.id == person.id }
+                    person in current.people && person.id != client.me.id -> selected + person
+                    else -> selected
+                })
+            }
+            Action.OpenGroup -> if (current.groupReady) {
+                val chat = Conversation.Direct.of(current.recipients.orEmpty(), client.me)
+                if ((history.lastOrNull()?.screen as? Screen.Thread)?.chat?.key == chat.key) dispatch(Action.Back)
+                else dispatch(Action.Open(chat))
+            }
             is Action.Open -> {
                 if (current.screen == Screen.Directory) show(Workspace(screen = Screen.Thread(action.chat)))
                 else push(Screen.Thread(action.chat, action.target))
@@ -292,7 +317,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
                     screen == Screen.Directory -> {
                         val people = client.people().sortedBy { it.name.lowercase() }
                         ensureActive()
-                        current = current.copy(people = people)
+                        val byId = people.associateBy(Person::id)
+                        current = current.copy(people = people, recipients = current.recipients?.map { byId[it.id] ?: it })
                     }
                     else -> {
                         val subscriptions = client.subscriptions().associateBy { it.channel.id }

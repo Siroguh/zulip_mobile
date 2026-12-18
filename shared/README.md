@@ -66,6 +66,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 - Pin and mute a channel. Check the list order and muted label, follow one topic in that channel and verify it reappears in Recent. Check that unedited notification settings still show their defaults.
 - Rename a channel, change its topic policy, and check that cancelling a wider audience leaves visibility unchanged. Archive and restore it, then check its earlier messages.
 - Under **Direct**, start a message with Maya Chen. Check that the existing group message opens with Sam Rivera and Nora Park and replies stay in that group.
+- Choose **New group message**. Select Sam and Nora across separate searches and check that Continue opens their existing history. Add Maya from View actions, and verify the resulting conversation starts empty and Back returns to the original draft.
 - Change appearance, rotate or open the keyboard mid-draft. The destination and text should survive. Leave the demo from the account button, reopen it and confirm demo changes are gone.
 
 Reference: [Zulip REST API](https://zulip.com/api/), [narrows](https://zulip.com/api/construct-narrow), [send message](https://zulip.com/api/send-message), [read flags](https://zulip.com/api/update-message-flags).

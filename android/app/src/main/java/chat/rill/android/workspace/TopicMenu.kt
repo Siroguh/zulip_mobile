@@ -34,6 +34,8 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, dispatch: (A
                 onClick = { menu = false; channels.details(screen.channel, joined = true) })
             if (screen is Screen.Topics) DropdownMenuItem(text = { Text(stringResource(R.string.channel_preferences)) },
                 onClick = { menu = false; channels.options(screen.channel) })
+            if (screen is Screen.Thread && screen.chat is Conversation.Direct) DropdownMenuItem(
+                text = { Text(stringResource(R.string.new_group_with)) }, onClick = { menu = false; dispatch(Action.NewGroup) })
             DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_read)) }, enabled = available,
                 onClick = { menu = false; read = true })
             if (screen !is Screen.Home) DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_unread)) }, enabled = available,

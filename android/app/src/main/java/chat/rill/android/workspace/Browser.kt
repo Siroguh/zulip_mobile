@@ -39,7 +39,9 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
             channel != null && policy(channel, it) == TopicVisibility.Muted
         }
     }
-    val people = remember(state.people, query) { state.people.filter { it.name.contains(query, true) } }
+    val people = remember(state.people, query, state.recipients != null) {
+        state.people.filter { (state.recipients == null || it.id != me.id) && it.name.contains(query, true) }
+    }
     LazyColumn(Modifier.fillMaxSize()) {
         when (val screen = state.screen) {
             is Screen.Results -> items(state.messages.asReversed(), key = { it.id }) { message ->
@@ -54,7 +56,9 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                 }
             }
             Screen.Directory -> items(people, key = { it.id }) { person ->
-                SimpleRow(R.drawable.ms_account_circle, person.name, detail = availability.description(person)) {
+                if (state.recipients != null) RecipientRow(person, state.recipients.orEmpty().any { it.id == person.id },
+                    availability.description(person), dispatch)
+                else SimpleRow(R.drawable.ms_account_circle, person.name, detail = availability.description(person)) {
                     dispatch(Action.Open(Conversation.Direct.of(listOf(person), me)))
                 }
             }
