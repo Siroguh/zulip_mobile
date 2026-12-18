@@ -1,0 +1,86 @@
+package chat.rill.core
+
+import kotlinx.coroutines.*
+import kotlinx.coroutines.test.*
+import org.junit.Assert.*
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class WorkspaceTest {
+    private val channel = Channel(10, "design")
+    private val first = Conversation.Thread(channel, "Inbox")
+    private val second = Conversation.Thread(channel, "Typography")
+
+    private inner class Client : ChatClient {
+        override val me = Person(1, "Alex")
+        override val organization = "Demo"
+        override suspend fun channels() = listOf(channel)
+        override suspend fun people() = listOf(me)
+        override suspend fun topics(channel: Channel) = listOf(Topic(first.topic, 2))
+        val read = mutableListOf<Long>()
+        override suspend fun markRead(ids: List<Long>) { read.addAll(ids) }
+        var sends = 0
+        var fail = false
+        override suspend fun send(to: Conversation, text: String): Long {
+            sends++
+            delay(100)
+            if (fail) throw ChatFailure(Problem.Network)
+            return 4L
+        }
+        var newest = 3L
+        override suspend fun messages(feed: Feed, before: Long?): Page {
+            if (feed == Feed.Recent) withContext(NonCancellable) { delay(300) }
+            val ids = if (before == null) (newest - 1)..newest else 1L..<before
+            return Page(ids.map { Message(it, me, first, 0, "hello", it != 2L) }, before != null)
+        }
+    }
+
+    @Test fun `a late inbox response cannot replace the channel list`() = runTest {
+        val store = WorkspaceStore(Client(), this)
+        runCurrent()
+        store.dispatch(Action.Select(Tab.Channels))
+        advanceUntilIdle()
+        assertEquals(listOf(channel), store.state.value.channels)
+        assertTrue(store.state.value.messages.isEmpty())
+    }
+
+    @Test fun `drafts survive navigation and failed sends without leaking into other topics`() = runTest {
+        val client = Client().apply { fail = true }
+        val store = WorkspaceStore(client, this)
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("draft"))
+        store.dispatch(Action.Send)
+        store.dispatch(Action.Send)
+        advanceUntilIdle()
+        assertEquals(1, client.sends)
+        assertEquals(Problem.Send, store.state.value.problem)
+        store.dispatch(Action.Back)
+        store.dispatch(Action.Open(second))
+        assertEquals("", store.state.value.draft)
+        store.dispatch(Action.Back)
+        store.dispatch(Action.Open(first))
+        assertEquals("draft", store.state.value.draft)
+        client.fail = false
+        store.dispatch(Action.Send)
+        store.dispatch(Action.Edit("next draft"))
+        advanceUntilIdle()
+        assertEquals("next draft", store.state.value.draft)
+    }
+
+    @Test fun `refresh preserves overlapping history and only marks visible unread messages`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        store.dispatch(Action.Older)
+        advanceUntilIdle()
+        client.newest = 4
+        store.dispatch(Action.Refresh)
+        advanceUntilIdle()
+        assertEquals(listOf(1L, 2L, 3L, 4L), store.state.value.messages.map { it.id })
+        assertFalse(store.state.value.more)
+        store.dispatch(Action.Seen(listOf(2, 3, 500)))
+        advanceUntilIdle()
+        assertEquals(listOf(3L), client.read)
+    }
+}

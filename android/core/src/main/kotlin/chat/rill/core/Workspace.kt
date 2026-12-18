@@ -1,0 +1,200 @@
+package chat.rill.core
+
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+
+enum class Tab { Recent, Channels, Direct }
+
+sealed interface Screen {
+    data class Home(val tab: Tab) : Screen
+    data class Topics(val channel: Channel) : Screen
+    data object Directory : Screen
+    data class Thread(val chat: Conversation) : Screen
+}
+
+data class Workspace(
+    val screen: Screen = Screen.Home(Tab.Recent),
+    val messages: List<Message> = emptyList(),
+    val channels: List<Channel> = emptyList(),
+    val topics: List<Topic> = emptyList(),
+    val people: List<Person> = emptyList(),
+    val more: Boolean = false,
+    val loading: Boolean = true,
+    val draft: String = "",
+    val sending: Boolean = false,
+    val problem: Problem? = null,
+) {
+    val feed: Feed? get() = when (screen) {
+        is Screen.Home -> when (screen.tab) {
+            Tab.Recent -> Feed.Recent
+            Tab.Direct -> Feed.Directs
+            Tab.Channels -> null
+        }
+        is Screen.Thread -> Feed.Chat(screen.chat)
+        else -> null
+    }
+}
+
+sealed interface Action {
+    data class Select(val tab: Tab) : Action
+    data class OpenChannel(val channel: Channel) : Action
+    data class Open(val chat: Conversation) : Action
+    data object NewDirect : Action
+    data object Back : Action
+    data object Refresh : Action
+    data object Older : Action
+    data class Edit(val text: String) : Action
+    data object Send : Action
+    data class Seen(val ids: List<Long>) : Action
+    data object DismissError : Action
+}
+
+/** Serialized on the UI dispatcher. Each workspace owns its requests and unsent drafts. */
+class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) {
+    private val mutable = MutableStateFlow(Workspace())
+    val state = mutable.asStateFlow()
+    private var current by mutable::value
+    private val history = ArrayDeque<Workspace>()
+    private val drafts = mutableMapOf<String, String>()
+    private var request: Job? = null
+    private val marking = mutableSetOf<Long>()
+    private var pendingSend: String? = null
+
+    init { load() }
+
+    fun dispatch(action: Action) {
+        when (action) {
+            is Action.Select -> {
+                history.clear()
+                show(Workspace(screen = Screen.Home(action.tab)))
+            }
+            is Action.OpenChannel -> push(Screen.Topics(action.channel))
+            Action.NewDirect -> push(Screen.Directory)
+            is Action.Open -> {
+                if (current.screen == Screen.Directory) show(Workspace(screen = Screen.Thread(action.chat)))
+                else push(Screen.Thread(action.chat))
+            }
+            Action.Back -> history.removeLastOrNull()?.let(::show)
+            Action.Refresh -> load()
+            Action.Older -> if (current.more && request?.isActive != true) load(older = true)
+            is Action.Edit -> {
+                val key = (current.screen as? Screen.Thread)?.chat?.key ?: return
+                if (action.text.isEmpty()) drafts.remove(key) else drafts[key] = action.text
+                current = current.copy(draft = action.text)
+            }
+            Action.Send -> send()
+            is Action.Seen -> markRead(action.ids)
+            Action.DismissError -> current = current.copy(problem = null)
+        }
+    }
+
+    suspend fun refreshWhileVisible() {
+        while (true) {
+            if (request?.isActive != true && current.feed != null && current.problem == null) load(silent = true)
+            delay(15_000)
+        }
+    }
+
+    private fun push(screen: Screen) {
+        history.addLast(current)
+        show(Workspace(screen = screen))
+    }
+
+    private fun show(next: Workspace) {
+        val key = (next.screen as? Screen.Thread)?.chat?.key
+        current = next.copy(draft = drafts[key].orEmpty(), sending = pendingSend != null, problem = null)
+        load()
+    }
+
+    private fun load(older: Boolean = false, silent: Boolean = false) {
+        request?.cancel()
+        val screen = current.screen
+        val feed = current.feed
+        val anchor = if (older) current.messages.firstOrNull()?.id else null
+        current = current.copy(loading = !silent, problem = null)
+        request = scope.launch {
+            try {
+                when {
+                    feed != null -> {
+                        val page = client.messages(feed, anchor)
+                        ensureActive()
+                        current = current.merge(page, older)
+                    }
+                    screen is Screen.Topics -> {
+                        val topics = client.topics(screen.channel).sortedByDescending { it.lastMessageId }
+                        ensureActive()
+                        current = current.copy(topics = topics)
+                    }
+                    screen == Screen.Directory -> {
+                        val people = client.people().sortedBy { it.name.lowercase() }
+                        ensureActive()
+                        current = current.copy(people = people)
+                    }
+                    else -> {
+                        val channels = client.channels().sortedBy { it.name.lowercase() }
+                        ensureActive()
+                        current = current.copy(channels = channels)
+                    }
+                }
+                current = current.copy(loading = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ensureActive()
+                current = current.copy(loading = false, problem = (e as? ChatFailure)?.problem ?: Problem.Server)
+            }
+        }
+    }
+
+    private fun Workspace.merge(page: Page, older: Boolean): Workspace {
+        if (older) return copy(messages = (page.messages + messages).distinctBy { it.id }, more = !page.oldest && page.messages.isNotEmpty())
+        val first = page.messages.firstOrNull()?.id
+        val overlap = messages.indexOfFirst { it.id == first }
+        // Only retain older pages when the server snapshot and our window overlap.
+        if (!page.oldest && overlap >= 0) return copy(messages = messages.take(overlap) + page.messages)
+        return copy(messages = page.messages, more = !page.oldest && first != null)
+    }
+
+    private fun send() {
+        val chat = (current.screen as? Screen.Thread)?.chat ?: return
+        val text = current.draft
+        if (pendingSend != null || text.isBlank()) return
+        pendingSend = chat.key
+        current = current.copy(sending = true, problem = null)
+        scope.launch {
+            try {
+                client.send(chat, text)
+                if (drafts[chat.key] == text) drafts.remove(chat.key)
+                if ((current.screen as? Screen.Thread)?.chat?.key == chat.key) {
+                    current = current.copy(draft = drafts[chat.key].orEmpty())
+                }
+                load(silent = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                current = current.copy(problem = Problem.Send)
+            } finally {
+                pendingSend = null
+                current = current.copy(sending = false)
+            }
+        }
+    }
+
+    private fun markRead(visible: List<Long>) {
+        if (current.screen !is Screen.Thread) return
+        val ids = current.messages.filter { it.unread && it.id in visible && marking.add(it.id) }.map { it.id }
+        if (ids.isEmpty()) return
+        scope.launch {
+            try {
+                client.markRead(ids)
+                current = current.copy(messages = current.messages.map { if (it.id in ids) it.copy(unread = false) else it })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Leave unread flags intact; the next visible snapshot can retry.
+            } finally {
+                marking.removeAll(ids.toSet())
+            }
+        }
+    }
+}
