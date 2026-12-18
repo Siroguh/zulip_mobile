@@ -34,6 +34,7 @@
     <string name="account">Account</string>
     <string name="back">Back</string>
     <string name="refresh">Refresh</string>
+    <string name="disconnected">Live updates paused. Use Refresh to check for messages.</string>
     <string name="search">Filter</string>
     <string name="search_hint">Filter loaded conversations</string>
     <string name="filter_channels">Filter channels</string>

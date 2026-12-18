@@ -41,25 +41,27 @@ class Zulip(private val http: OkHttpClient = OkHttpClient()) {
     }
 }
 
-private class Api(val http: OkHttpClient, origin: String, account: Account) {
+internal class Api(val http: OkHttpClient, origin: String, account: Account) {
     val base = "$origin/api/v1/"
     private val auth = Credentials.basic(account.email, account.key, Charsets.UTF_8)
 
-    suspend inline fun <reified T> get(path: String, params: Map<String, String> = emptyMap()): T {
+    suspend inline fun <reified T> get(path: String, params: Map<String, String> = emptyMap(), client: OkHttpClient = http): T {
         val url = requireNotNull((base + path).toHttpUrlOrNull()).newBuilder()
         params.forEach { (key, value) -> url.addQueryParameter(key, value) }
-        return execute(Request.Builder().url(url.build()))
+        return execute(Request.Builder().url(url.build()), client)
     }
 
-    suspend fun post(path: String, params: Map<String, String>): JsonObject {
+    suspend fun post(path: String, params: Map<String, String>): JsonObject = form("POST", path, params)
+
+    suspend inline fun <reified T> form(method: String, path: String, params: Map<String, String>): T {
         val form = FormBody.Builder()
         params.forEach { (key, value) -> form.add(key, value) }
-        return execute(Request.Builder().url(base + path).post(OneShotForm(form.build())))
+        return execute(Request.Builder().url(base + path).method(method, OneShotForm(form.build())))
     }
 
-    suspend inline fun <reified T> execute(builder: Request.Builder): T = withContext(Dispatchers.IO) {
+    suspend inline fun <reified T> execute(builder: Request.Builder, client: OkHttpClient = http): T = withContext(Dispatchers.IO) {
         val request = builder.header("Authorization", auth).header("User-Agent", "Rill-Android/0.1").build()
-        val text = http.newCall(request).awaitText()
+        val text = client.newCall(request).awaitText()
         try {
             json.decodeFromString<T>(text)
         } catch (_: IllegalArgumentException) {
@@ -69,20 +71,29 @@ private class Api(val http: OkHttpClient, origin: String, account: Account) {
 }
 
 // Even with connection retries off, OkHttp can replay a 503 with Retry-After: 0.
-private class OneShotForm(private val form: FormBody) : RequestBody() {
+internal class OneShotForm(private val form: FormBody) : RequestBody() {
     override fun isOneShot() = true
     override fun contentType() = form.contentType()
     override fun contentLength() = form.contentLength()
     override fun writeTo(sink: BufferedSink) = form.writeTo(sink)
 }
 
-private suspend fun Call.awaitText(): String = suspendCancellableCoroutine { continuation ->
+internal suspend fun Call.awaitText(): String = suspendCancellableCoroutine { continuation ->
     continuation.invokeOnCancellation { cancel() }
     enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) = continuation.resumeWithException(ChatFailure(Problem.Network))
         override fun onResponse(call: Call, response: Response) {
             response.use {
                 if (!it.isSuccessful) {
+                    if (it.code == 400 && call.request().url.encodedPath == "/api/v1/events") {
+                        val expired = runCatching {
+                            json.parseToJsonElement(it.body.string()).jsonObject["code"]?.jsonPrimitive?.content == "BAD_EVENT_QUEUE_ID"
+                        }.getOrDefault(false)
+                        if (expired) {
+                            continuation.resumeWithException(ExpiredQueue())
+                            return
+                        }
+                    }
                     val problem = when (it.code) {
                         401 -> Problem.Credentials
                         403 -> Problem.Forbidden
@@ -112,8 +123,10 @@ private class ZulipClient(
     override suspend fun topics(channel: Channel) = api.get<Topics>("users/me/${channel.id}/topics",
         mapOf("allow_empty_topic_name" to "true")).topics.map { Topic(it.name, it.maxId) }
 
-    override suspend fun messages(feed: Feed, before: Long?): Page = api.get<Messages>("messages", mapOf(
-        "anchor" to (before?.toString() ?: "newest"), "num_before" to "75", "num_after" to "0",
+    override fun changes() = api.eventChanges()
+
+    override suspend fun messages(feed: Feed, before: Long?, limit: Int): Page = api.get<Messages>("messages", mapOf(
+        "anchor" to (before?.toString() ?: "newest"), "num_before" to limit.toString(), "num_after" to "0",
         "include_anchor" to (before == null).toString(), "allow_empty_topic_name" to "true",
         "apply_markdown" to "true", "narrow" to feed.narrow().toString(),
     )).page(me)

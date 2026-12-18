@@ -24,6 +24,7 @@ import chat.rill.core.*
 @Composable
 fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) {
     val state by store.state.collectAsStateWithLifecycle()
+    val disconnected by store.disconnected.collectAsStateWithLifecycle()
     val dispatch = store::dispatch
     val client = store.client
     var account by remember { mutableStateOf(false) }
@@ -71,6 +72,9 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
         }
         if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
         else HorizontalDivider(color = palette.outlineVariant)
+        if (disconnected) Text(stringResource(R.string.disconnected), color = palette.onSurfaceVariant,
+            style = type.bodySmall, modifier = Modifier.fillMaxWidth().background(palette.surfaceContainerHigh)
+                .padding(horizontal = 16.dp, vertical = 8.dp))
         state.problem?.let { error ->
             Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 ProblemText(error, Modifier.weight(1f).padding(vertical = 10.dp))

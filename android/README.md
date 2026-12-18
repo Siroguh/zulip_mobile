@@ -19,7 +19,7 @@ Choose **Try Demo Workspace** for a local session using [the shared fixtures](..
 
 Recent and Direct group the newest 75 messages by conversation. Load older pages at the end of the list. Filters search loaded data. Open a channel to see all its topics. Use the compose icon on a channel or on Direct to start a conversation. Only visible unread messages in an open, foreground thread are marked read.
 
-Message lists refresh every 15 seconds while the workspace is in the foreground. Refresh manually after an error. This build has no background notifications or persistent message cache.
+While the workspace is resumed, a Zulip event queue updates the visible feed, topics, channel list, or directory. The client reconciles the visible snapshot after registration and reconnects with backoff on network errors. Edits, deletions, flags and reactions refresh up to the latest 1,000 loaded messages; earlier pages can be loaded again. A banner indicates interrupted live updates. Use Refresh to request a snapshot manually. This build has no background notifications or persistent message cache.
 
 ## Verification
 

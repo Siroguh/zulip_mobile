@@ -53,6 +53,8 @@ sealed interface Action {
 class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) {
     private val mutable = MutableStateFlow(Workspace())
     val state = mutable.asStateFlow()
+    private val offline = MutableStateFlow(false)
+    val disconnected = offline.asStateFlow()
     private var current by mutable::value
     private val history = ArrayDeque<Workspace>()
     private val drafts = mutableMapOf<String, String>()
@@ -89,9 +91,21 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     }
 
     fun startRefreshing() = scope.launch {
-        while (true) {
-            if (request?.isActive != true && current.feed != null && current.problem == null) load(silent = true)
-            delay(15_000)
+        client.changes().collect { changes ->
+            offline.value = Change.Disconnected in changes
+            if (offline.value) return@collect
+            // Let an in-flight page finish. A snapshot started before registration can
+            // miss messages, so always reconcile again after acquiring a new queue.
+            while (request?.isActive == true) request?.join()
+            val changed = Change.History in changes || Change.NewMessage in changes
+            val relevant = when (current.screen) {
+                is Screen.Topics -> changed || Change.Channels in changes
+                Screen.Directory -> Change.People in changes
+                else -> if (current.feed == null) Change.Channels in changes else changed || Change.Channels in changes
+            }
+            if (Change.Registered in changes || relevant) {
+                load(silent = true, reconcile = Change.Registered in changes || Change.History in changes || Change.Channels in changes)
+            }
         }
     }
 
@@ -106,19 +120,21 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         load()
     }
 
-    private fun load(older: Boolean = false, silent: Boolean = false) {
+    private fun load(older: Boolean = false, silent: Boolean = false, reconcile: Boolean = false) {
         request?.cancel()
         val screen = current.screen
         val feed = current.feed
         val anchor = if (older) current.messages.firstOrNull()?.id else null
-        current = current.copy(loading = !silent, problem = null)
+        val limit = if (reconcile) current.messages.size.coerceIn(75, 1000) else 75
+        current = current.copy(loading = !silent, problem = current.problem?.takeIf { silent && it == Problem.Send })
         request = scope.launch {
             try {
                 when {
                     feed != null -> {
-                        val page = client.messages(feed, anchor)
+                        val page = client.messages(feed, anchor, limit)
                         ensureActive()
-                        current = current.merge(page, older)
+                        current = if (reconcile) current.copy(messages = page.messages, more = !page.oldest && page.messages.isNotEmpty())
+                            else current.merge(page, older)
                     }
                     screen is Screen.Topics -> {
                         val topics = client.topics(screen.channel).sortedByDescending { it.lastMessageId }

@@ -8,6 +8,9 @@
 | `members.json` | `users` | New direct messages use user IDs. |
 | `subscriptions.json` | `users/me/subscriptions` | Channels can be public or private. |
 | `messages.json` | `messages` | Channel, empty-topic, group and one-to-one messages, HTML, and mixed read flags. |
+| `queue.json` | `POST register` | Start long polling with the server cursor and timeout. |
+| `events.json` | `events` | A batch of changes followed by a heartbeat. |
+| `expired-queue.json` | `events` (400) | Re-register after the server discards a queue. |
 
 ## Behavior to preserve across platforms
 
@@ -17,6 +20,7 @@
 4. For earlier history, anchor at the oldest loaded ID and exclude it. Refresh the newest page separately. Don't invent continuity if the pages don't overlap.
 5. Mark only unread IDs displayed in a foreground transcript. Never bulk-mark a channel because its topic list was opened.
 6. Preserve unsent text by conversation. A successful send clears only the submitted draft. An uncertain delivery must not cause an automatic second POST.
+7. Acquire a foreground [event queue](https://zulip.com/api/register-queue) before reconciling the visible snapshot. Advance the cursor through [heartbeats](https://zulip.com/api/get-events), ignore replays, re-register on `BAD_EVENT_QUEUE_ID`, and release the queue on pause or sign-out. Demo sessions never contact a server.
 
 ## Demo acceptance path
 

@@ -1,6 +1,7 @@
 package chat.rill.core
 
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -28,11 +29,41 @@ class WorkspaceTest {
             return 4L
         }
         var newest = 3L
-        override suspend fun messages(feed: Feed, before: Long?): Page {
+        val updates = MutableSharedFlow<Set<Change>>()
+        override fun changes() = updates
+        var fetches = 0
+        override suspend fun messages(feed: Feed, before: Long?, limit: Int): Page {
+            fetches++
             if (feed == Feed.Recent) withContext(NonCancellable) { delay(300) }
             val ids = if (before == null) (newest - 1)..newest else 1L..<before
             return Page(ids.map { Message(it, me, first, 0, "hello", it != 2L) }, before != null)
         }
+    }
+
+    @Test fun `registration closes the initial snapshot gap and foreground events preserve drafts`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered))
+        advanceUntilIdle()
+        assertEquals(2, client.fetches)
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("in progress"))
+        advanceUntilIdle()
+        client.newest = 4
+        client.updates.emit(setOf(Change.People))
+        advanceUntilIdle()
+        assertEquals(3L, store.state.value.messages.last().id)
+        client.updates.emit(setOf(Change.NewMessage, Change.History))
+        advanceUntilIdle()
+        assertEquals(4L, store.state.value.messages.last().id)
+        assertEquals("in progress", store.state.value.draft)
+        sync.cancelAndJoin()
+        client.newest = 5
+        client.updates.emit(setOf(Change.NewMessage))
+        advanceUntilIdle()
+        assertEquals(4L, store.state.value.messages.last().id)
     }
 
     @Test fun `a late inbox response cannot replace the channel list`() = runTest {

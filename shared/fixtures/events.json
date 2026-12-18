@@ -1,0 +1,8 @@
+{
+  "result":"success","msg":"",
+  "events":[
+    {"id":2,"type":"reaction","op":"add","message_id":113,"emoji_name":"tada","emoji_code":"1f389","reaction_type":"unicode_emoji","user_id":2},
+    {"id":3,"type":"update_message_flags","op":"add","flag":"read","messages":[111,113],"all":false},
+    {"id":4,"type":"heartbeat"}
+  ]
+}

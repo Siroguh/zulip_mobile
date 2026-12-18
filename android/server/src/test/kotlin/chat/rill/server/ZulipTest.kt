@@ -2,6 +2,9 @@ package chat.rill.server
 
 import chat.rill.core.*
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.Assert.*
@@ -85,6 +88,45 @@ class ZulipTest {
             val result = runCatching { client.send(chat, "hello") }
             assertEquals(2, server.requestCount) // profile + exactly one send
             assertTrue(result.exceptionOrNull() is ChatFailure)
+        }
+    }
+
+    @Test fun `event queue acknowledges heartbeats, ignores replays and closes on cancellation`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("queue"))
+            server.reply(fixture("events"))
+            server.reply("""{"events":[{"id":3,"type":"reaction"},{"id":5,"type":"heartbeat"}]}""")
+            server.reply("""{"events":[{"id":6,"type":"stream"}]}""")
+            server.reply("""{"result":"success"}""")
+            val changes = withTimeout(5_000) { client.changes().take(3).toList() }
+            assertEquals(listOf(setOf(Change.Registered), setOf(Change.History), setOf(Change.Channels)), changes)
+            val registration = server.takeRequest()
+            assertEquals("/api/v1/register", registration.url.encodedPath)
+            assertEquals("POST", registration.method)
+            for (cursor in listOf("-1", "4", "5")) {
+                val url = server.takeRequest().url
+                assertEquals("/api/v1/events", url.encodedPath)
+                assertEquals("demo-queue", url.queryParameter("queue_id"))
+                assertEquals(cursor, url.queryParameter("last_event_id"))
+            }
+            val cleanup = server.takeRequest()
+            assertEquals("DELETE", cleanup.method)
+            assertEquals("queue_id=demo-queue", cleanup.body!!.utf8())
+        }
+    }
+
+    @Test fun `an expired queue is replaced rather than polled again`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("queue"))
+            server.enqueue(MockResponse.Builder().code(400).body(fixture("expired-queue")).build())
+            server.reply(fixture("queue").replace("demo-queue", "replacement"))
+            server.reply("""{"result":"success"}""")
+            val changes = withTimeout(6_000) { client.changes().take(3).toList() }
+            assertEquals(listOf(setOf(Change.Registered), setOf(Change.Disconnected), setOf(Change.Registered)), changes)
+            assertEquals(listOf("POST", "GET", "POST"), List(3) { server.takeRequest().method })
+            assertEquals("queue_id=replacement", server.takeRequest().body!!.utf8())
         }
     }
 }

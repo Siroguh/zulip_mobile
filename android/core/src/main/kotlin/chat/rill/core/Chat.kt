@@ -1,5 +1,8 @@
 package chat.rill.core
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+
 data class Person(val id: Long, val name: String)
 data class Channel(val id: Long, val name: String, val private: Boolean = false)
 data class Topic(val name: String, val lastMessageId: Long)
@@ -45,13 +48,17 @@ sealed interface Feed {
 
 data class Page(val messages: List<Message>, val oldest: Boolean)
 
+/** A queue batch invalidates snapshots. REST remains authoritative for each narrow. */
+enum class Change { Registered, Disconnected, NewMessage, History, Channels, People }
+
 interface ChatClient {
     val me: Person
     val organization: String
     suspend fun channels(): List<Channel>
     suspend fun topics(channel: Channel): List<Topic>
     suspend fun people(): List<Person>
-    suspend fun messages(feed: Feed, before: Long? = null): Page
+    suspend fun messages(feed: Feed, before: Long? = null, limit: Int = 75): Page
+    fun changes(): Flow<Set<Change>> = emptyFlow()
     suspend fun send(to: Conversation, text: String): Long
     suspend fun markRead(ids: List<Long>)
 }

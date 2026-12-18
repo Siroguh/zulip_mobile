@@ -20,7 +20,7 @@ class DemoClient(load: (String) -> String, private val now: () -> Long = { Syste
         if (thread.channel.id == channel.id) Topic(thread.topic, message.id) else null
     }.distinctBy { it.name.lowercase() }
 
-    override suspend fun messages(feed: Feed, before: Long?): Page {
+    override suspend fun messages(feed: Feed, before: Long?, limit: Int): Page {
         val matches = history.filter { message ->
             (before == null || message.id < before) && when (feed) {
                 Feed.Recent -> true
@@ -28,7 +28,7 @@ class DemoClient(load: (String) -> String, private val now: () -> Long = { Syste
                 is Feed.Chat -> message.conversation.key == feed.conversation.key
             }
         }
-        return Page(matches.takeLast(75), matches.size <= 75)
+        return Page(matches.takeLast(limit), matches.size <= limit)
     }
 
     override suspend fun send(to: Conversation, text: String): Long {
