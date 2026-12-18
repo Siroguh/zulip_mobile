@@ -12,3 +12,9 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 Requires Android 13 (API 33) or newer.
+
+## Design sources
+
+The palette, type ramp, controls, rounded Material Symbols and OpenMono follow
+[OpenCode Mobile at 4336aa0](https://github.com/anomalyco/opencode-mobile/tree/4336aa02e4174c05d1c0fdbc519bc9d23b1c8f4e/android/core/src/main).
+Inter comes from Google Fonts. License notices ship in `app/src/main/assets/licenses/`.
