@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">Rill</string>
+    <string name="sign_in">Sign In</string>
+    <string name="signing_in">Connecting…</string>
+    <string name="sign_out">Sign Out</string>
+    <string name="demo">Try Demo Workspace</string>
+    <string name="leave_demo">Leave Demo</string>
+    <string name="intro">Connect to your Zulip organization with your email and personal API key.</string>
+    <string name="address">Organization URL</string>
+    <string name="address_hint">https://your-team.zulipchat.com</string>
+    <string name="email">Email address</string>
+    <string name="email_hint">you@example.com</string>
+    <string name="key">API key</string>
+    <string name="key_hint">Paste your API key</string>
+    <string name="show_key">Show API key</string>
+    <string name="hide_key">Hide API key</string>
+    <string name="find_key">Where do I find my API key?</string>
+    <string name="key_help">In the Zulip web app, open Settings → Account &amp; privacy → Manage your API key. Verify your identity, then copy your personal API key here.\n\nRill encrypts your account details on this device. Signing out removes them.</string>
+    <string name="close">Close</string>
+    <string name="retry">Retry</string>
+    <string name="address_error">Enter your organization’s HTTPS address without a path, for example https://team.zulipchat.com.</string>
+    <string name="credentials_error">Check your Zulip email address and API key.</string>
+    <string name="forbidden_error">Your account doesn’t have permission to do that.</string>
+    <string name="rate_error">Zulip is limiting requests. Try again in a minute.</string>
+    <string name="network_error">Couldn’t reach Zulip. Check your connection and organization URL.</string>
+    <string name="server_error">Couldn’t load data from this Zulip server.</string>
+    <string name="storage_error">Couldn’t access secure storage. Please try again.</string>
+    <string name="send_error">Couldn’t confirm delivery. Your draft is saved. Check the conversation before resending.</string>
+</resources>

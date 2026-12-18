@@ -16,6 +16,7 @@ android {
     }
 
     buildFeatures { compose = true }
+    sourceSets["main"].assets.srcDir("../../shared/fixtures")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -23,6 +24,10 @@ android {
 }
 
 dependencies {
+    implementation(project(":core"))
+    implementation(project(":server"))
+    implementation(libs.datastore)
+    implementation(libs.coroutines)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material)
     implementation(libs.activity)

@@ -1,0 +1,27 @@
+package chat.rill.android.ui
+
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import chat.rill.android.R
+import chat.rill.core.Problem
+
+@Composable
+fun ProblemText(problem: Problem, modifier: Modifier = Modifier) {
+    val message = when (problem) {
+        Problem.Address -> R.string.address_error
+        Problem.Credentials -> R.string.credentials_error
+        Problem.Forbidden -> R.string.forbidden_error
+        Problem.RateLimit -> R.string.rate_error
+        Problem.Network -> R.string.network_error
+        Problem.Server -> R.string.server_error
+        Problem.Storage -> R.string.storage_error
+        Problem.Send -> R.string.send_error
+    }
+    Text(stringResource(message), modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        style = type.bodyMedium, color = palette.error)
+}
