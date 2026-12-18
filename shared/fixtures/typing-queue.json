@@ -1,0 +1,8 @@
+{
+  "queue_id":"typing-demo","last_event_id":-1,"zulip_feature_level":419,
+  "server_typing_started_wait_period_milliseconds":8000,
+  "server_typing_stopped_wait_period_milliseconds":4000,
+  "server_typing_started_expiry_period_milliseconds":12000,
+  "user_settings":{"send_stream_typing_notifications":false,"send_private_typing_notifications":true,
+    "receives_typing_notifications":true,"presence_enabled":false,"send_read_receipts":true}
+}

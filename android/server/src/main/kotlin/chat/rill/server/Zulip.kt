@@ -124,7 +124,12 @@ private class ZulipClient(
     override suspend fun topics(channel: Channel) = api.get<Topics>("users/me/${channel.id}/topics",
         mapOf("allow_empty_topic_name" to "true")).topics.map { Topic(it.name, it.maxId) }
 
-    override fun changes() = api.eventChanges()
+    override fun changes() = api.eventChanges(me)
+    override suspend fun typing(target: TypingTarget, start: Boolean) = api.sendTyping(target, start)
+    override suspend fun setPrivacy(setting: Privacy, value: Boolean) {
+        val result = api.form<JsonObject>("PATCH", "settings", mapOf(setting.property to value.toString()))
+        if (!result["ignored_parameters_unsupported"]?.jsonArray.isNullOrEmpty()) throw ChatFailure(Problem.Server)
+    }
 
     override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
         val (anchor, before, after) = when (position) {

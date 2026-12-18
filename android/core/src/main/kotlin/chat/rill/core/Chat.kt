@@ -73,6 +73,8 @@ sealed interface Change {
     data class Saved(val kind: CollectionKind) : Change
     data class Pending(val kind: ScheduleKind) : Change
     data class Visibility(val topics: Map<String, TopicVisibility>) : Change
+    data class PrivacySettings(val settings: Map<Privacy, Boolean>, val timing: TypingTiming? = null) : Change
+    data class Typing(val updates: Map<Typist, Boolean>) : Change
 }
 
 interface ChatClient : MessageClient, ComposerClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient {
@@ -82,6 +84,8 @@ interface ChatClient : MessageClient, ComposerClient, LibraryClient, ScheduleCli
     suspend fun people(): List<Person>
     suspend fun messages(feed: Feed, position: Position = Position.Latest, limit: Int = 75): Page
     fun changes(): Flow<Set<Change>> = emptyFlow()
+    suspend fun typing(target: TypingTarget, start: Boolean)
+    suspend fun setPrivacy(setting: Privacy, value: Boolean)
     suspend fun send(to: Conversation, text: String): Long
     suspend fun markRead(ids: List<Long>)
     suspend fun markRange(feed: Feed, read: Boolean, start: Long? = null)

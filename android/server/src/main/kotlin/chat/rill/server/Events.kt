@@ -7,6 +7,8 @@ import chat.rill.core.ChatFailure
 import chat.rill.core.Problem
 import chat.rill.core.TopicVisibility
 import chat.rill.core.topicKey
+import chat.rill.core.Person
+import chat.rill.core.TypingTiming
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.SerialName
@@ -23,6 +25,11 @@ private data class Registration(
     @SerialName("event_queue_longpoll_timeout_seconds") val timeout: Long = 90,
     @SerialName("user_topics") val topics: List<Policy> = emptyList(),
     val subscriptions: List<Stream>? = null,
+    @SerialName("user_settings") val settings: JsonObject? = null,
+    @SerialName("zulip_feature_level") val level: Int = 0,
+    @SerialName("server_typing_started_wait_period_milliseconds") val repeatMs: Long = 10_000,
+    @SerialName("server_typing_stopped_wait_period_milliseconds") val stopMs: Long = 5_000,
+    @SerialName("server_typing_started_expiry_period_milliseconds") val expiryMs: Long = 15_000,
 )
 
 @Serializable private data class Policy(
@@ -38,13 +45,7 @@ private fun List<Policy>.visibility() = associate { topicKey(it.channel, it.topi
     else -> TopicVisibility.Default
 } }
 
-@Serializable private data class Events(val events: List<Event>)
-@Serializable private data class Event(
-    val id: Long, val type: String,
-    @SerialName("stream_id") val channel: Long? = null,
-    @SerialName("topic_name") val topic: String? = null,
-    @SerialName("visibility_policy") val policy: Int? = null,
-)
+@Serializable private data class Events(val events: List<JsonObject>)
 
 private val interests = mapOf(
     "message" to Change.NewMessage,
@@ -62,15 +63,15 @@ private val interests = mapOf(
 )
 
 private suspend fun Api.register() = form<Registration>("POST", "register", mapOf(
-    "event_types" to json.encodeToString(interests.keys.toList() + "user_topic"),
-    "fetch_event_types" to "[\"realm\",\"user_topic\",\"subscription\"]",
+    "event_types" to json.encodeToString(interests.keys.toList() + listOf("user_topic", "user_settings", "typing", "typing_edit_message")),
+    "fetch_event_types" to "[\"realm\",\"user_topic\",\"subscription\",\"user_settings\"]",
     "include_subscribers" to "false",
-    "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true}""",
+    "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true,"stream_typing_notifications":true,"user_settings_object":true}""",
     "apply_markdown" to "true",
 ))
 
 /** Each foreground collector owns a queue. Only acknowledge events after handing them off. */
-internal fun Api.eventChanges() = flow {
+internal fun Api.eventChanges(me: Person) = flow {
     var backoff = 1_000L
     while (currentCoroutineContext().isActive) {
         var registration: Registration? = null
@@ -84,23 +85,30 @@ internal fun Api.eventChanges() = flow {
             var cursor = queue.cursor
             emit(buildSet {
                 add(Change.Registered)
+                queue.settings?.let { add(Change.PrivacySettings(it.privacy(), TypingTiming(queue.repeatMs.coerceAtLeast(250),
+                    queue.stopMs.coerceAtLeast(250), queue.expiryMs.coerceAtLeast(250), queue.level >= 361))) }
                 if (queue.topics.isNotEmpty()) add(Change.Visibility(queue.topics.visibility()))
                 queue.subscriptions?.let { add(Change.Subscriptions(it.filterNot(Stream::archived).map(Stream::subscription))) }
             })
             while (currentCoroutineContext().isActive) {
                 val batch = get<Events>("events", mapOf(
                     "queue_id" to queue.queue, "last_event_id" to cursor.toString(),
-                ), poller).events.filter { it.id > cursor }
+                ), poller).events.filter { (it.number("id") ?: throw ChatFailure(Problem.Server)) > cursor }
                 backoff = 1_000L
-                val changes = batch.mapNotNull { interests[it.type] }.toMutableSet<Change>()
+                val changes = batch.mapNotNull { interests[it.string("type")] }.toMutableSet<Change>()
+                val settings = batch.privacyUpdates()
+                if (settings.isNotEmpty()) changes.add(Change.PrivacySettings(settings))
+                val typing = batch.mapNotNull { it.typingUpdate(me) }.toMap()
+                if (typing.isNotEmpty()) changes.add(Change.Typing(typing))
                 val topics = batch.mapNotNull { event ->
-                    if (event.type == "user_topic" && event.channel != null && event.topic != null && event.policy != null)
-                        Policy(event.channel, event.topic, event.policy) else null
+                    if (event.string("type") != "user_topic") return@mapNotNull null
+                    Policy(event.number("stream_id") ?: return@mapNotNull null, event.string("topic_name") ?: return@mapNotNull null,
+                        event.number("visibility_policy")?.toInt() ?: return@mapNotNull null)
                 }
                 if (topics.isNotEmpty()) changes.add(Change.Visibility(topics.visibility()))
                 if (changes.isNotEmpty()) emit(changes)
                 // Heartbeats and unknown future event types still advance the cursor.
-                if (batch.isNotEmpty()) cursor = batch.maxOf { it.id } else delay(500)
+                if (batch.isNotEmpty()) cursor = batch.maxOf { it.number("id")!! } else delay(500)
             }
         } catch (_: ExpiredQueue) {
             expired = true

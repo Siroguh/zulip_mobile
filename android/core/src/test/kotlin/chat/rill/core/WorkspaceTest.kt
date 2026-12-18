@@ -77,6 +77,9 @@ class WorkspaceTest {
         var newest = 3L
         val updates = MutableSharedFlow<Set<Change>>()
         override fun changes() = updates
+        val indicators = mutableListOf<Pair<TypingTarget, Boolean>>()
+        override suspend fun typing(target: TypingTarget, start: Boolean) { indicators.add(target to start) }
+        override suspend fun setPrivacy(setting: Privacy, value: Boolean) { if (fail) throw ChatFailure(Problem.Network) }
         var fetches = 0
         override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
             val before = (position as? Position.Before)?.id
@@ -85,6 +88,71 @@ class WorkspaceTest {
             val ids = if (before == null) (newest - 1)..newest else 1L..<before
             return Page(ids.map { Message(it, me, first, 0, "hello", it != 2L) }, before != null)
         }
+    }
+
+    @Test fun `typing starts only after permission and stops on idle, privacy changes and pause`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        store.dispatch(Action.Open(first))
+        val sync = store.startRefreshing()
+        runCurrent()
+        store.dispatch(Action.Edit("draft"))
+        store.dispatch(Action.Typing())
+        runCurrent()
+        assertTrue(client.indicators.isEmpty())
+        client.updates.emit(setOf(Change.Registered, Change.PrivacySettings(mapOf(Privacy.ChannelTyping to true),
+            TypingTiming(1000, 800, 2000, true))))
+        runCurrent()
+        val target = TypingTarget(first)
+        store.dispatch(Action.Typing())
+        advanceTimeBy(600)
+        store.dispatch(Action.Typing())
+        advanceTimeBy(801)
+        assertEquals(listOf(target to true, target to true, target to false), client.indicators)
+        store.dispatch(Action.Typing(3))
+        runCurrent()
+        client.updates.emit(setOf(Change.PrivacySettings(mapOf(Privacy.ChannelTyping to false))))
+        runCurrent()
+        store.dispatch(Action.Typing())
+        advanceTimeBy(2000)
+        assertEquals(listOf(TypingTarget(first, 3) to true, TypingTarget(first, 3) to false), client.indicators.drop(3))
+        client.fail = true
+        store.typing.setPrivacy(Privacy.ChannelTyping, true)
+        runCurrent()
+        assertEquals(Problem.Network, store.typing.privacy.value.problem)
+        assertEquals(false, store.typing.privacy.value.settings[Privacy.ChannelTyping])
+        client.fail = false
+        store.typing.setPrivacy(Privacy.ChannelTyping, true)
+        runCurrent()
+        store.dispatch(Action.Typing())
+        runCurrent()
+        sync.cancelAndJoin()
+        runCurrent()
+        assertEquals(listOf(target to true, target to false), client.indicators.takeLast(2))
+        assertEquals("draft", store.state.value.draft)
+    }
+
+    @Test fun `typing expiry is per sender and message and does not reload the transcript`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.PrivacySettings(mapOf(Privacy.ReceiveTyping to true), TypingTiming())))
+        advanceUntilIdle()
+        val before = client.fetches
+        val person = Typist(first.key, 2)
+        val editor = Typist(first.key, 2, 3)
+        client.updates.emit(setOf(Change.Typing(mapOf(person to true, editor to true, Typist(first.key, 1) to true))))
+        advanceTimeBy(10_000)
+        assertEquals(setOf(person, editor), store.typing.active.value)
+        client.updates.emit(setOf(Change.Typing(mapOf(editor to true))))
+        advanceTimeBy(5001)
+        assertEquals(setOf(editor), store.typing.active.value)
+        client.updates.emit(setOf(Change.Typing(mapOf(editor to false))))
+        runCurrent()
+        assertTrue(store.typing.active.value.isEmpty())
+        assertEquals(before, client.fetches)
+        sync.cancelAndJoin()
     }
 
     @Test fun `registration closes the initial snapshot gap and foreground events preserve drafts`() = runTest {

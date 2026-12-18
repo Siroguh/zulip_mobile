@@ -34,6 +34,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
     val dispatch = store::dispatch
     val client = store.client
     var account by remember { mutableStateOf(false) }
+    var privacy by remember { mutableStateOf(false) }
     val screen = state.screen
     var composing by remember(screen) { mutableStateOf(false) }
     var filter by remember(screen) { mutableStateOf<String?>(if (screen == Screen.Directory) "" else null) }
@@ -134,10 +135,12 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
     ScheduleDialog(store.schedule)
     ChannelDialog(store.channels, client.me)
     state.moving?.let { MoveDialog(it, state, dispatch) }
-    if (account) AlertDialog(onDismissRequest = { account = false }, containerColor = palette.surface,
+    if (privacy) PrivacyDialog(store.typing) { privacy = false }
+    else if (account) AlertDialog(onDismissRequest = { account = false }, containerColor = palette.surface,
         title = { Text(client.me.name, style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(client.organization)
+            TextButton({ privacy = true }) { Text(stringResource(R.string.privacy)) }
             CollectionKind.entries.forEach { kind ->
                 TextButton({ account = false; store.library.open(kind) }) { Text(stringResource(kind.label)) }
             }

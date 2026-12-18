@@ -125,7 +125,8 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
             when (val info = view.info) {
                 null -> CircularProgressIndicator(Modifier.size(24.dp).align(Alignment.CenterHorizontally))
                 is MessageInfo.Source -> if (view.detail == Detail.Edit) {
-                    Field(edit, { edit = it }, stringResource(R.string.message), maxLines = 9, enabled = state.changing == null)
+                    Field(edit, { edit = it; dispatch(Action.Typing(view.id)) }, stringResource(R.string.message),
+                        maxLines = 9, enabled = state.changing == null)
                 } else SelectionContainer { Text(info.text, style = type.bodyMedium, fontFamily = mono) }
                 is MessageInfo.Readers -> {
                     if (info.people.isEmpty()) Text(stringResource(R.string.no_receipts))

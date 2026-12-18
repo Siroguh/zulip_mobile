@@ -276,6 +276,44 @@ class ZulipTest {
         }
     }
 
+    @Test fun `typing uses the right recipients and the last event per person and target`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("typing-queue"))
+            server.reply(fixture("typing-events"))
+            server.reply("""{"result":"success"}""")
+            val batches = withTimeout(5_000) { client.changes().take(2).toList() }
+            val config = batches.first().filterIsInstance<Change.PrivacySettings>().single()
+            assertEquals(TypingTiming(8000, 4000, 12000, true), config.timing)
+            assertEquals(false, config.settings[Privacy.ChannelTyping])
+            assertEquals(true, config.settings[Privacy.DirectTyping])
+            val inbox = topicKey(20, "Inbox layout")
+            assertEquals(setOf(Change.PrivacySettings(mapOf(Privacy.DirectTyping to false)),
+                Change.Typing(mapOf(Typist(inbox, 2) to false, Typist("dm:4,5", 4) to true,
+                    Typist(inbox, 6, 111) to true, Typist("dm:3", 3, 112) to true))), batches.last())
+            val registration = server.takeRequest().body!!.utf8()
+            assertTrue("stream_typing_notifications" in registration && "typing_edit_message" in registration)
+            repeat(2) { server.takeRequest() }
+            repeat(4) { server.reply("""{"result":"success"}""") }
+            val dm = Conversation.Direct.of(listOf(Person(5, "Nora"), client.me, Person(4, "Sam")), client.me)
+            client.typing(TypingTarget(dm), true)
+            val start = server.takeRequest()
+            assertEquals("/api/v1/typing", start.url.encodedPath)
+            assertEquals("type=direct&to=%5B4%2C5%5D&op=start", start.body!!.utf8())
+            client.typing(TypingTarget(Conversation.Thread(Channel(20,"design"), "")), false)
+            assertEquals("type=channel&stream_id=20&topic=&op=stop", server.takeRequest().body!!.utf8())
+            client.typing(TypingTarget(dm, 105), true)
+            val edit = server.takeRequest()
+            assertEquals("/api/v1/messages/105/typing", edit.url.encodedPath)
+            assertEquals("op=start", edit.body!!.utf8())
+            client.setPrivacy(Privacy.DirectTyping, false)
+            val request = server.takeRequest()
+            assertEquals("PATCH", request.method)
+            assertEquals("/api/v1/settings", request.url.encodedPath)
+            assertEquals("send_private_typing_notifications=false", request.body!!.utf8())
+        }
+    }
+
     @Test fun `collection events invalidate only the corresponding lists`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

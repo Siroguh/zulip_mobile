@@ -1,0 +1,10 @@
+{
+  "events":[
+    {"id":1,"type":"typing","op":"start","sender":{"user_id":2},"message_type":"stream","stream_id":20,"topic":"Inbox layout"},
+    {"id":2,"type":"typing","op":"start","sender":{"user_id":4},"message_type":"direct","recipients":[{"user_id":5},{"user_id":1},{"user_id":4}]},
+    {"id":3,"type":"typing","op":"stop","sender":{"user_id":2},"message_type":"stream","stream_id":20,"topic":"Inbox Layout"},
+    {"id":4,"type":"typing_edit_message","op":"start","sender_id":6,"message_id":111,"recipient":{"type":"channel","channel_id":20,"topic":"Inbox layout"}},
+    {"id":5,"type":"user_settings","op":"update","property":"send_private_typing_notifications","value":false},
+    {"id":6,"type":"typing_edit_message","op":"start","sender_id":3,"message_id":112,"recipient":{"type":"direct","user_ids":[1,3]}}
+  ]
+}

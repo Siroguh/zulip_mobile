@@ -1,6 +1,8 @@
 package chat.rill.server
 
 import chat.rill.core.*
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.flow
 
 /** A fresh, memory-only workspace each time the demo is opened. */
 class DemoClient private constructor(load: (String) -> String, private val now: () -> Long, private val directory: DemoChannels) :
@@ -24,6 +26,16 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var nextFileId = 1L
     private val outbox = mutableMapOf<Long, Delivery>()
     private var nextDeliveryId = 1L
+    private var privacy = Privacy.entries.associateWith { true }
+    override suspend fun setPrivacy(setting: Privacy, value: Boolean) { privacy = privacy + (setting to value) }
+    override suspend fun typing(target: TypingTarget, start: Boolean) = Unit
+    override fun changes() = flow {
+        emit(setOf<Change>(Change.Registered, Change.PrivacySettings(privacy, TypingTiming(supportsEdits = true)),
+            Change.Subscriptions(subscriptions()), Change.Visibility(policies.toMap())))
+        val inbox = topicKey(20, "Inbox layout")
+        emit(setOf(Change.Typing(mapOf(Typist(inbox, 2) to true, Typist(inbox, 6, 111) to true))))
+        awaitCancellation()
+    }
 
     override suspend fun pending(kind: ScheduleKind): List<Delivery> {
         deliverDue()

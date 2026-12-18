@@ -13,6 +13,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
@@ -27,7 +28,17 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
     val scope = rememberCoroutineScope()
     val owner = LocalLifecycleOwner.current
     val messages = state.messages
-    val target = (state.screen as Screen.Thread).target
+    val screen = state.screen as Screen.Thread
+    val target = screen.target
+    val active by store.typing.active.collectAsStateWithLifecycle()
+    val typists = remember(screen.chat.key, active, messages) {
+        val here = active.filter { it.key == screen.chat.key }
+        val participants = (screen.chat as? Conversation.Direct)?.people.orEmpty()
+        here.groupBy({ it.editing }) { actor ->
+            participants.find { it.id == actor.sender }?.name
+                ?: messages.find { it.sender.id == actor.sender }?.sender?.name ?: "#${actor.sender}"
+        }
+    }
     var positioned by remember { mutableStateOf(target == null) }
     LaunchedEffect(owner, list, messages) {
         if (!positioned && messages.isNotEmpty()) {
@@ -51,7 +62,10 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
             }
             items(messages.asReversed(), key = { it.id }) { message ->
                 val highlight = if (message.id == target) Modifier.background(palette.secondary.copy(alpha = .09f), control) else Modifier
-                Box(highlight) { MessageRow(message, client, state.changing != null || state.markingRange, dispatch) }
+                Column(highlight) {
+                    MessageRow(message, client, state.changing != null || state.markingRange, dispatch)
+                    typists[message.id]?.let { TypingLabel(it, editing = true) }
+                }
             }
             if (state.more) item { Older(state.loading, dispatch) }
         }
@@ -66,6 +80,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
         }
     }
     state.inspection?.let { InspectionDialog(it, state, dispatch) }
+    typists[null]?.let { Box(Modifier.padding(horizontal = 16.dp)) { TypingLabel(it, editing = false) } }
     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         ComposerMenu(store.composer, store.library, client.organization, state.draft) { dispatch(Action.SendLater) }
         Box(Modifier.weight(1f)) {
@@ -75,6 +90,18 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
             }
         }
     }
+}
+
+@Composable
+private fun TypingLabel(names: List<String>, editing: Boolean) {
+    val label = when {
+        editing && names.size == 1 -> R.string.editing_message
+        editing -> R.string.editing_together
+        names.size == 1 -> R.string.typing_message
+        else -> R.string.typing_together
+    }
+    Text(stringResource(label, names.joinToString()), style = type.bodySmall, color = palette.onSurfaceVariant,
+        maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable

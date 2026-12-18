@@ -58,6 +58,7 @@ sealed interface Action {
     data object Newer : Action
     data object Latest : Action
     data class Edit(val text: String) : Action
+    data class Typing(val editing: Long? = null) : Action
     data object Send : Action
     data class Seen(val ids: List<Long>) : Action
     data class MarkRange(val read: Boolean, val start: Long? = null) : Action
@@ -89,6 +90,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     private var inspection: Job? = null
     private val reads = mutableMapOf<Long, Job>()
     private var pendingSend: String? = null
+    val typing = Typing(client, scope)
+    private var refreshGeneration = 0L
     val channels = Channels(client, scope, optionsChanged = { subscription ->
         current = current.copy(subscriptions = current.subscriptions + (subscription.channel.id to subscription))
     }, channelChanged = { info ->
@@ -148,9 +151,15 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
                 val key = (current.screen as? Screen.Thread)?.chat?.key ?: return
                 if (action.text.isEmpty()) drafts.remove(key) else drafts[key] = action.text
                 current = current.copy(draft = action.text)
+                if (action.text.isEmpty()) typing.stop()
+            }
+            is Action.Typing -> {
+                val chat = (current.screen as? Screen.Thread)?.chat ?: return
+                if (action.editing != null || current.draft.isNotEmpty()) typing.activity(TypingTarget(chat, action.editing))
             }
             Action.Send -> send()
             Action.SendLater -> {
+                typing.stop()
                 val chat = (current.screen as? Screen.Thread)?.chat ?: return
                 if (!current.sending && current.draft.isNotBlank()) schedule.create(DeliveryTarget.Message(chat), current.draft)
             }
@@ -173,6 +182,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
             is Action.MarkRange -> markRange(action)
             is Action.Inspect -> inspect(action.id, action.detail)
             Action.CloseInspection -> {
+                typing.stop()
                 inspection?.cancel()
                 current = current.copy(inspection = null)
             }
@@ -182,9 +192,13 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     }
 
     fun startRefreshing() = scope.launch {
-        client.changes().collect { changes ->
+        val generation = ++refreshGeneration
+        typing.reset()
+        client.changes().onCompletion { if (refreshGeneration == generation) typing.reset() }.collect { changes ->
+            typing.apply(changes)
             offline.value = Change.Disconnected in changes
             if (offline.value) return@collect
+            if (changes.all { it is Change.Typing || it is Change.PrivacySettings }) return@collect
             library.state.value?.let {
                 if (Change.Registered in changes || Change.Saved(it.kind) in changes) library.invalidate()
             }
@@ -229,6 +243,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     }
 
     private fun show(next: Workspace) {
+        typing.stop()
         inspection?.cancel()
         channels.close()
         composer.close()
@@ -304,6 +319,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         val chat = (current.screen as? Screen.Thread)?.chat ?: return
         val text = current.draft
         if (pendingSend != null || text.isBlank()) return
+        typing.stop()
         pendingSend = chat.key
         current = current.copy(sending = true, problem = null)
         scope.launch {
@@ -402,6 +418,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     }
 
     private fun inspect(id: Long, detail: Detail) {
+        if (detail == Detail.Edit) typing.stop()
         val message = current.messages.firstOrNull { it.id == id } ?: return
         inspection?.cancel()
         current = current.copy(inspection = Inspection(id, detail), problem = null)
@@ -427,6 +444,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     }
 
     private fun changeMessage(id: Long, change: MessageChange) {
+        if (change is MessageChange.Edit) typing.stop()
         if (current.changing != null || current.messages.none { it.id == id }) return
         val screen = current.screen
         current = current.copy(changing = id, problem = null)
