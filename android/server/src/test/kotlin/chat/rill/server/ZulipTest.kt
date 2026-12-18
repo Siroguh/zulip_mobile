@@ -170,6 +170,64 @@ class ZulipTest {
         assertFalse(client.discover().any { it.channel == private })
     }
 
+    @Test fun `channel edits send only changed settings and unarchive uses PATCH`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("stream-info"))
+            val info = client.channelInfo(70)
+            server.takeRequest()
+            assertEquals(TopicPolicy.AllowEmpty, info.topics)
+            server.reply("""{"result":"success"}""")
+            client.editChannel(info, info.withAccess(ChannelAccess.Private).copy(topics = TopicPolicy.RequireName))
+            val edit = server.takeRequest()
+            assertEquals("PATCH", edit.method)
+            assertEquals("/api/v1/streams/70", edit.url.encodedPath)
+            assertEquals("is_private=true&history_public_to_subscribers=false&topics_policy=disable_empty_topic", edit.body!!.utf8())
+            server.reply("""{"result":"success","ignored_parameters_unsupported":["topics_policy"]}""")
+            assertTrue(runCatching { client.editChannel(info, info.copy(topics = TopicPolicy.GeneralOnly)) }.isFailure)
+            server.takeRequest()
+            server.reply(fixture("channel-email"))
+            assertEquals("research.demo@example.org", client.channelEmail(70))
+            assertEquals("/api/v1/streams/70/email_address", server.takeRequest().url.encodedPath)
+            server.reply("""{"result":"success"}""")
+            client.archive(70, true)
+            assertEquals("DELETE", server.takeRequest().method)
+            server.reply(fixture("streams"))
+            assertEquals(90L, client.archivedChannels().single().channel.id)
+            assertEquals("false", server.takeRequest().url.queryParameter("exclude_archived"))
+            server.reply("""{"result":"success"}""")
+            client.archive(90, false)
+            val restore = server.takeRequest()
+            assertEquals("PATCH", restore.method)
+            assertEquals("/api/v1/streams/90", restore.url.encodedPath)
+            assertEquals("is_archived=false", restore.body!!.utf8())
+        }
+    }
+
+    @Test fun `archiving preserves history and subscription but blocks scheduled sends until restored`() = runBlocking {
+        var clock = 1767079000L
+        val client = DemoClient({ fixture(it.removeSuffix(".json")) }) { clock }
+        val info = client.channelInfo(20)
+        val channel = info.channel.copy(name = "Product")
+        client.editChannel(info, info.copy(channel = channel))
+        val thread = Conversation.Thread(channel, "Inbox layout")
+        val feed = Feed.Chat(thread)
+        assertEquals(thread, client.messages(feed).messages.first().conversation)
+        val draft = Delivery(DeliveryTarget.Message(thread), "Delayed", clock + 60)
+        val id = client.schedule(draft)
+        client.archive(channel.id, true)
+        clock += 90
+        assertEquals(4, client.messages(feed).messages.size)
+        assertTrue(client.pending(ScheduleKind.Messages).single().failed)
+        assertFalse(channel in client.channels())
+        assertTrue(runCatching { client.deleteTopic(thread) }.isFailure)
+        client.archive(channel.id, false)
+        assertTrue(channel in client.channels())
+        client.schedule(draft.copy(id = id, at = clock + 60))
+        clock += 60
+        assertEquals(5, client.messages(feed).messages.size)
+    }
+
     @Test fun `refuses redirects instead of forwarding authorization`() = runBlocking {
         MockWebServer().use { server ->
             server.start()

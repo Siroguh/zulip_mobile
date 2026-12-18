@@ -91,6 +91,15 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     private var pendingSend: String? = null
     val channels = Channels(client, scope, optionsChanged = { subscription ->
         current = current.copy(subscriptions = current.subscriptions + (subscription.channel.id to subscription))
+    }, channelChanged = { info ->
+        if (info == null) {
+            if (current.screen is Screen.Topics) dispatch(Action.Back) else load()
+        } else {
+            val id = info.channel.id
+            val updated = Subscription(info.channel, current.subscriptions[id]?.options ?: ChannelOptions(), info.topics)
+            current = current.copy(screen = Screen.Topics(info.channel), subscriptions = current.subscriptions + (id to updated))
+            load()
+        }
     }) { joined ->
         if (joined == null) dispatch(Action.Back) else dispatch(Action.OpenChannel(joined))
     }

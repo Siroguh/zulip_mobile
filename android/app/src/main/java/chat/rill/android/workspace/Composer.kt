@@ -32,7 +32,7 @@ internal fun Composer(state: Workspace, dispatch: (Action) -> Unit) {
 }
 
 @Composable
-internal fun NewTopic(channel: Channel, close: () -> Unit, open: (Conversation.Thread) -> Unit) {
+internal fun NewTopic(channel: Channel, allowEmpty: Boolean, close: () -> Unit, open: (Conversation.Thread) -> Unit) {
     var title by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     AlertDialog(onDismissRequest = close, containerColor = palette.surface,
@@ -42,8 +42,8 @@ internal fun NewTopic(channel: Channel, close: () -> Unit, open: (Conversation.T
             LaunchedEffect(Unit) { focus.requestFocus() }
         },
         confirmButton = {
-            TextButton({ open(Conversation.Thread(channel, title.trim())) }, enabled = title.isNotBlank()) {
-                Text(stringResource(R.string.continue_label))
+            TextButton({ open(Conversation.Thread(channel, title.trim())) }, enabled = allowEmpty || title.isNotBlank()) {
+                Text(stringResource(if (allowEmpty && title.isBlank()) R.string.no_topic else R.string.continue_label))
             }
         },
         dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel)) } })

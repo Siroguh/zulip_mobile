@@ -15,6 +15,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `subscriptions.json` | `users/me/subscriptions` | Channels can be public or private. |
 | `streams.json`, `stream-info.json` | `streams`, `streams/70` | Discover public and web-public channels, exclude archived entries, verify a name before changing membership. |
 | `subscribers.json`, `channel-created.json` | `streams/70/members`, `POST channels/create` | Resolve subscriber IDs and use the newly created channel ID. |
+| `channel-email.json` | `streams/70/email_address` | The email gateway address is requested on demand. |
 | `messages.json` | `messages` | Channel, empty-topic, group and one-to-one messages, HTML, and mixed read flags. |
 | `queue.json` | `POST register` | Start long polling with the server cursor and timeout. |
 | `subscribed-queue.json` | `POST register` | Seed mute, pin and color before opening the channel list. |
@@ -59,6 +60,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 - Under **Channels → design**, create `Release review`, send a message, and return. The topic should now be first. An empty thread should never create a topic on the server.
 - Browse and join `research`, then leave it. Create a private channel, add Maya, verify the subscriber list and remove her. Check that leaving the private channel removes it from discovery.
 - Pin and mute a channel. Check the list order and muted label, follow one topic in that channel and verify it reappears in Recent. Check that unedited notification settings still show their defaults.
+- Rename a channel, change its topic policy, and check that cancelling a wider audience leaves visibility unchanged. Archive and restore it, then check its earlier messages.
 - Under **Direct**, start a message with Maya Chen. Check that the existing group message opens with Sam Rivera and Nora Park and replies stay in that group.
 - Change appearance, rotate or open the keyboard mid-draft. The destination and text should survive. Leave the demo from the account button, reopen it and confirm demo changes are gone.
 

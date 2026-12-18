@@ -45,12 +45,16 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
 
     private suspend fun deliverDue() {
-        for (delivery in outbox.values.filter { it.at <= now() }.sortedBy { it.at }) {
-            outbox.remove(delivery.id)
-            when (val target = delivery.target) {
-                is DeliveryTarget.Message -> send(target.chat, delivery.content)
-                is DeliveryTarget.Reminder -> send(Conversation.Direct.of(listOf(me), me),
-                    "#${target.messageId} ${delivery.content}\n${versions[target.messageId]?.last()?.source.orEmpty()}")
+        for (delivery in outbox.values.filter { !it.failed && it.at <= now() }.sortedBy { it.at }) {
+            try {
+                when (val target = delivery.target) {
+                    is DeliveryTarget.Message -> send(target.chat, delivery.content)
+                    is DeliveryTarget.Reminder -> send(Conversation.Direct.of(listOf(me), me),
+                        "#${target.messageId} ${delivery.content}\n${versions[target.messageId]?.last()?.source.orEmpty()}")
+                }
+                outbox.remove(delivery.id)
+            } catch (_: ChatFailure) {
+                outbox[requireNotNull(delivery.id)] = delivery.copy(failed = true)
             }
         }
     }
@@ -72,7 +76,28 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
 
     private val policies = mutableMapOf<String, TopicVisibility>()
     override suspend fun visibility(thread: Conversation.Thread, value: TopicVisibility) { policies[thread.key] = value }
+    override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) {
+        if (updated.topics == TopicPolicy.GeneralOnly && topics(original.channel).any { it.name.isNotEmpty() })
+            throw ChatFailure(Problem.Forbidden)
+        directory.editChannel(original, updated)
+        history = history.map { message ->
+            val chat = message.conversation as? Conversation.Thread
+            if (chat?.channel?.id == original.channel.id) message.copy(conversation = chat.copy(channel = updated.channel)) else message
+        }
+    }
+
+    private suspend fun checkTarget(thread: Conversation.Thread) {
+        directory.checkActive(thread.channel.id)
+        when (channelInfo(thread.channel.id).topics) {
+            TopicPolicy.RequireName -> if (thread.topic.isBlank()) throw ChatFailure(Problem.Forbidden)
+            TopicPolicy.GeneralOnly -> if (thread.topic.isNotEmpty()) throw ChatFailure(Problem.Forbidden)
+            else -> Unit
+        }
+    }
+
     override suspend fun move(move: Move) {
+        directory.checkActive(move.from.channel.id)
+        checkTarget(move.to)
         if (history.none { it.id == move.messageId && it.conversation.key == move.from.key }) throw ChatFailure(Problem.Server)
         history = history.map { message ->
             val selected = message.conversation.key == move.from.key && when (move.range) {
@@ -89,6 +114,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
 
     override suspend fun deleteTopic(thread: Conversation.Thread) {
+        directory.checkActive(thread.channel.id)
         history = history.filterNot {
             val match = it.conversation.key == thread.key
             if (match) versions.remove(it.id)
@@ -162,6 +188,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
 
     override suspend fun send(to: Conversation, text: String): Long {
+        if (to is Conversation.Thread) checkTarget(to)
         val id = nextId++
         val message = Message(id, me, to, now(), render(text), false)
         history = history + message
@@ -185,6 +212,9 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
 
     override suspend fun change(id: Long, change: MessageChange) {
         val message = history.single { it.id == id }
+        if (change is MessageChange.Edit || change == MessageChange.Delete) {
+            (message.conversation as? Conversation.Thread)?.let { directory.checkActive(it.channel.id) }
+        }
         val updated = when (change) {
             MessageChange.Unread -> message.copy(unread = true)
             is MessageChange.Star -> message.copy(starred = change.enabled)

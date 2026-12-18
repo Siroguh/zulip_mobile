@@ -1,1 +1,1 @@
-{"result":"success","msg":"","stream":{"stream_id":70,"name":"research","invite_only":false,"description":"Discuss interviews and field notes.","history_public_to_subscribers":true}}
+{"result":"success","msg":"","stream":{"stream_id":70,"name":"research","invite_only":false,"description":"Discuss interviews and field notes.","history_public_to_subscribers":true,"topics_policy":"allow_empty_topic"}}

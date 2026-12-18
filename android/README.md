@@ -31,6 +31,8 @@ From a channel’s topic list, choose **View actions → Channel information** t
 
 **View actions → Channel preferences** can pin, mute, set a personal hex color and override desktop, sound, push, email or wildcard notifications on the server. Default means the channel inherits your account setting. Only changed options are submitted. Pinned channels come first. Muted channels are hidden from Recent except for followed or explicitly unmuted topics. The notification preferences affect Zulip delivery settings; this Android build does not yet register for push delivery.
 
+**Channel information → Edit channel** changes the name, description, visibility, private history and topic policy. Expanding access to history requires confirmation. General-chat-only channels open the empty topic directly from New topic. Channel information also offers the channel email address and archiving. **Channels → + → Archived channels** lets you unarchive (Zulip 11.0 feature level 388). Archived history stays readable. The demo retains failed scheduled messages for rescheduling after unarchiving.
+
 ## Message actions
 
 Open the three-dot menu beside a message to star it, mark it unread, quote it into the current draft, inspect its Markdown, check available read receipts or see its edit history. Marking a message unread returns to the previous screen to preserve the unread flag. Use Add reaction for quick emoji or enter an emoji name. Tap an existing reaction to add or remove your vote. Named custom emoji are shown as `:name:`.

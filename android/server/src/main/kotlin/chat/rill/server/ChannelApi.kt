@@ -8,6 +8,7 @@ import kotlinx.serialization.json.*
 @Serializable private data class StreamDetails(val stream: Stream)
 @Serializable private data class Subscribers(val subscribers: List<Long>)
 @Serializable private data class CreatedChannel(val id: Long)
+@Serializable private data class ChannelEmail(val email: String)
 
 internal class ChannelApi(private val api: Api, private val me: Person) : ChannelClient {
     override suspend fun subscriptions() = api.get<Subscriptions>("users/me/subscriptions").subscriptions
@@ -43,6 +44,39 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
 
     override suspend fun discover() = api.get<Streams>("streams", mapOf("include_web_public" to "true"))
         .streams.filterNot { it.archived }.map(Stream::info)
+
+    override suspend fun archivedChannels() = api.get<Streams>("streams", mapOf("include_all" to "true", "exclude_archived" to "false"))
+        .streams.filter { it.archived }.map(Stream::info)
+
+    override suspend fun archive(id: Long, archived: Boolean) {
+        if (archived) api.form<JsonObject>("DELETE", "streams/$id", emptyMap())
+        else update(id, mapOf("is_archived" to "false"))
+    }
+
+    override suspend fun channelEmail(id: Long) = api.get<ChannelEmail>("streams/$id/email_address").email
+
+    override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) {
+        require(original.channel.id == updated.channel.id)
+        val fields = buildMap {
+            if (updated.channel.name != original.channel.name) put("new_name", updated.channel.name)
+            if (updated.description != original.description) put("description", updated.description)
+            if (original.channel.private != updated.channel.private) put("is_private", updated.channel.private.toString())
+            if (original.webPublic != updated.webPublic) put("is_web_public", updated.webPublic.toString())
+            if (original.sharedHistory != updated.sharedHistory) put("history_public_to_subscribers", updated.sharedHistory.toString())
+            if (updated.topics != original.topics) put("topics_policy", when (updated.topics) {
+                TopicPolicy.Inherit -> "inherit"
+                TopicPolicy.AllowEmpty -> "allow_empty_topic"
+                TopicPolicy.RequireName -> "disable_empty_topic"
+                TopicPolicy.GeneralOnly -> "empty_topic_only"
+            })
+        }
+        if (fields.isNotEmpty()) update(original.channel.id, fields)
+    }
+
+    private suspend fun update(id: Long, fields: Map<String, String>) {
+        val response = api.form<JsonObject>("PATCH", "streams/$id", fields)
+        if (!response["ignored_parameters_unsupported"]?.jsonArray.isNullOrEmpty()) throw ChatFailure(Problem.Server)
+    }
 
     override suspend fun channelInfo(id: Long): ChannelInfo {
         val stream = api.get<StreamDetails>("streams/$id").stream

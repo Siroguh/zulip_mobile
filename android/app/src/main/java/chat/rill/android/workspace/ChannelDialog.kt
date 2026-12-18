@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,12 +25,27 @@ internal fun ChannelDialog(channels: Channels, me: Person) {
     val state = current ?: return
     val panel = state.panel
     val enabled = !state.busy
+    if (panel is ChannelPanel.Edit) {
+        EditChannel(panel, state, channels)
+        return
+    }
+    var archive by remember(panel) { mutableStateOf<Channel?>(null) }
+    archive?.let { channel ->
+        ArchiveConfirmation(channel, panel is ChannelPanel.Archived, { archive = null }) {
+            archive = null
+            channels.archive(channel)
+        }
+        return
+    }
     var leaving by remember(panel) { mutableStateOf(false) }
     var selected by remember(panel) { mutableStateOf<Person?>(null) }
     val person = selected
     val title = when (panel) {
         is ChannelPanel.Loading -> "#${panel.channel.name}"
         is ChannelPanel.Options -> stringResource(R.string.channel_preferences)
+        is ChannelPanel.Edit -> stringResource(R.string.edit_channel)
+        is ChannelPanel.Email -> stringResource(R.string.channel_email)
+        is ChannelPanel.Archived -> stringResource(R.string.archived_channels)
         is ChannelPanel.Browse -> stringResource(R.string.browse_channels)
         is ChannelPanel.Create -> stringResource(R.string.create_channel)
         is ChannelPanel.Details -> "#${panel.info.channel.name}"
@@ -61,7 +77,12 @@ internal fun ChannelDialog(channels: Channels, me: Person) {
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.problem?.let { ProblemText(it) }
             when (panel) {
-                is ChannelPanel.Loading -> Unit
+                is ChannelPanel.Loading, is ChannelPanel.Edit -> Unit
+                is ChannelPanel.Email -> {
+                    Text("#${panel.details.info.channel.name}", style = type.titleSmall)
+                    SelectionContainer { Text(panel.address, style = type.bodyMedium) }
+                    Text(stringResource(R.string.channel_email_note), style = type.bodySmall)
+                }
                 is ChannelPanel.Options -> ChannelPreferences(panel, enabled, channels::editOptions)
                 is ChannelPanel.Create -> ChannelEditor(panel.input, enabled, channels::edit)
                 is ChannelPanel.Details -> Column(Modifier.verticalScroll(rememberScrollState()),
@@ -75,15 +96,28 @@ internal fun ChannelDialog(channels: Channels, me: Person) {
                     if (info.description.isNotBlank()) Text(info.description, style = type.bodyMedium)
                     Text(stringResource(if (info.sharedHistory) R.string.shared_history else R.string.no_history), style = type.bodySmall)
                     ActionButton(stringResource(R.string.subscribers), enabled, secondary = true) { channels.members() }
+                    if (panel.joined) {
+                        ActionButton(stringResource(R.string.channel_email), enabled, secondary = true, onClick = channels::email)
+                        ActionButton(stringResource(R.string.edit_channel), enabled, secondary = true) { channels.editChannel(info) }
+                        TextButton({ archive = info.channel }, enabled = enabled) {
+                            Text(stringResource(R.string.archive_channel), color = palette.error)
+                        }
+                    }
                 }
-                is ChannelPanel.Browse -> {
+                is ChannelPanel.Browse, is ChannelPanel.Archived -> {
                     var query by remember { mutableStateOf("") }
+                    val available = if (panel is ChannelPanel.Browse) panel.available else (panel as ChannelPanel.Archived).items
+                    if (panel is ChannelPanel.Browse) TextButton(channels::archived, enabled = enabled) {
+                        Text(stringResource(R.string.archived_channels))
+                    }
                     Field(query, { query = it }, stringResource(R.string.filter_channels), icon = R.drawable.ms_search)
-                    val results = panel.available.filter { it.channel.name.contains(query.trim(), true) || it.description.contains(query.trim(), true) }
+                    val results = available.filter { it.channel.name.contains(query.trim(), true) || it.description.contains(query.trim(), true) }
                     if (enabled && results.isEmpty() && state.problem == null) Text(stringResource(R.string.no_matches))
                     LazyColumn(Modifier.heightIn(max = 380.dp)) {
                         items(results, key = { it.channel.id }) { info ->
-                            Column(Modifier.fillMaxWidth().clickable { channels.details(info.channel, joined = false) }
+                            Column(Modifier.fillMaxWidth().clickable(enabled) {
+                                if (panel is ChannelPanel.Archived) archive = info.channel else channels.details(info.channel, joined = false)
+                            }
                                 .heightIn(min = 48.dp).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("#${info.channel.name}", style = type.titleSmall, color = palette.onSurface)
                                 if (info.description.isNotBlank()) Text(info.description, style = type.bodySmall,
@@ -115,6 +149,7 @@ internal fun ChannelDialog(channels: Channels, me: Person) {
             }
         } }, confirmButton = {
             when (panel) {
+                is ChannelPanel.Edit, is ChannelPanel.Email, is ChannelPanel.Archived -> Unit
                 is ChannelPanel.Loading -> if (enabled) TextButton({
                     if (panel.options) channels.options(panel.channel) else channels.details(panel.channel, panel.joined)
                 }) { Text(stringResource(R.string.retry)) }
@@ -137,6 +172,7 @@ internal fun ChannelDialog(channels: Channels, me: Person) {
         }, dismissButton = { TextButton(channels::back) {
             Text(stringResource(when {
                 panel is ChannelPanel.Create || panel is ChannelPanel.Options -> R.string.cancel
+                panel is ChannelPanel.Archived || panel is ChannelPanel.Email -> R.string.back
                 panel is ChannelPanel.Members || panel is ChannelPanel.Details && !panel.joined -> R.string.back
                 else -> R.string.close
             }))

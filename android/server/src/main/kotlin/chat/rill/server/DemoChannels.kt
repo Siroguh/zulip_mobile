@@ -6,20 +6,35 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient {
     private val people = json.decodeFromString<Members>(load("members.json")).members.map(User::person)
     private val me = json.decodeFromString<User>(load("profile.json")).person()
     private val joined = json.decodeFromString<Subscriptions>(load("subscriptions.json")).subscriptions
-    private val catalog = (joined + json.decodeFromString<Streams>(load("streams.json")).streams)
-        .filterNot { it.archived }.associate { it.id to it.info() }.toMutableMap()
+    private val streams = joined + json.decodeFromString<Streams>(load("streams.json")).streams
+    private val catalog = streams.associate { it.id to it.info() }.toMutableMap()
+    private val archived = streams.filter { it.archived }.mapTo(mutableSetOf()) { it.id }
     private val members = catalog.keys.associateWith { id ->
         if (joined.any { it.id == id }) people.toMutableSet() else (people - me).toMutableSet()
     }.toMutableMap()
 
     private val preferences = joined.associate { it.id to it.subscription().options }.toMutableMap()
     fun options(id: Long) = preferences[id] ?: ChannelOptions()
-    override suspend fun subscriptions() = catalog.values.filter { me in members.getValue(it.channel.id) }
-        .map { Subscription(it.channel, options(it.channel.id)) }
+    override suspend fun subscriptions() = catalog.values.filter { it.channel.id !in archived && me in members.getValue(it.channel.id) }
+        .map { Subscription(it.channel, options(it.channel.id), it.topics) }
     override suspend fun updateOptions(original: Subscription, options: ChannelOptions) {
         preferences[original.channel.id] = options
     }
-    override suspend fun discover() = catalog.values.filter { !it.channel.private || me in members.getValue(it.channel.id) }
+    override suspend fun discover() = catalog.values.filter { it.channel.id !in archived && (!it.channel.private || me in members.getValue(it.channel.id)) }
+    override suspend fun archivedChannels() = archived.map { catalog.getValue(it) }
+    override suspend fun archive(id: Long, archived: Boolean) {
+        if (archived) this.archived.add(id) else this.archived.remove(id)
+    }
+    fun checkActive(id: Long) {
+        if (id in archived) throw ChatFailure(Problem.Forbidden)
+    }
+    override suspend fun channelEmail(id: Long) = "channel-$id@example.org"
+    override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) {
+        checkActive(original.channel.id)
+        if (catalog.values.any { it.channel.id != original.channel.id && it.channel.name.equals(updated.channel.name, true) })
+            throw ChatFailure(Problem.Server)
+        catalog[original.channel.id] = updated
+    }
     override suspend fun channelInfo(id: Long) = catalog.getValue(id)
     override suspend fun subscribers(id: Long) = members.getValue(id).toList()
 

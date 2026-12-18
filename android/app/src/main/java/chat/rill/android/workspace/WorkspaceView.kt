@@ -55,7 +55,11 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
                 ConversationMenu(state, store.channels, dispatch)
             }
             if (screen is Screen.Topics) {
-                Tool(R.drawable.ms_edit_square, stringResource(R.string.new_topic)) { composing = true }
+                Tool(R.drawable.ms_edit_square, stringResource(R.string.new_topic)) {
+                    if (state.subscriptions[screen.channel.id]?.topics == TopicPolicy.GeneralOnly)
+                        dispatch(Action.Open(Conversation.Thread(screen.channel, "")))
+                    else composing = true
+                }
             } else if (screen == Screen.Home(Tab.Direct)) {
                 Tool(R.drawable.ms_edit_square, stringResource(R.string.directory)) { dispatch(Action.NewDirect) }
             } else if (screen == Screen.Home(Tab.Channels)) {
@@ -121,7 +125,8 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
             else Browser(state, client.me, if (screen is Screen.Results) "" else filter.orEmpty().trim(), dispatch)
         }
     }
-    if (composing && screen is Screen.Topics) NewTopic(screen.channel, close = { composing = false }) { thread ->
+    if (composing && screen is Screen.Topics) NewTopic(screen.channel,
+        allowEmpty = state.subscriptions[screen.channel.id]?.topics == TopicPolicy.AllowEmpty, close = { composing = false }) { thread ->
         composing = false
         dispatch(Action.Open(thread))
     }

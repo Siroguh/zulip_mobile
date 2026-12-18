@@ -21,6 +21,10 @@ class WorkspaceTest {
         override suspend fun discover() = listOf(ChannelInfo(channel), ChannelInfo(Channel(20, "research")))
         override suspend fun subscribers(id: Long) = listOf(me)
         override suspend fun subscribe(channel: Channel, join: Boolean, user: Person?) = Unit
+        override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) = Unit
+        override suspend fun channelEmail(id: Long) = "demo@example.org"
+        override suspend fun archivedChannels() = emptyList<ChannelInfo>()
+        override suspend fun archive(id: Long, archived: Boolean) = Unit
         var creations = 0
         override suspend fun createChannel(input: NewChannel): Channel {
             creations++
@@ -178,6 +182,17 @@ class WorkspaceTest {
         assertEquals(Screen.Topics(Channel(30, "Operations", true)), store.state.value.screen)
         store.dispatch(Action.Back)
         assertEquals(Screen.Home(Tab.Channels), store.state.value.screen)
+    }
+
+    @Test fun `channel access expansion covers protected history, members and anonymous readers`() {
+        val public = ChannelInfo(channel)
+        val private = public.withAccess(ChannelAccess.Private)
+        val web = public.withAccess(ChannelAccess.Web)
+        assertTrue(private.copy(sharedHistory = true).broadensAccess(private))
+        assertTrue(public.broadensAccess(private.copy(sharedHistory = true)))
+        assertTrue(web.broadensAccess(public))
+        assertFalse(public.broadensAccess(web))
+        assertFalse(private.broadensAccess(public))
     }
 
     @Test fun `subscription snapshots apply to recent and explicit topic preferences win over a muted channel`() = runTest {

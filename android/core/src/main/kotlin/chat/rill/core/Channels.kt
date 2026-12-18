@@ -8,6 +8,7 @@ data class ChannelInfo(
     val description: String = "",
     val webPublic: Boolean = false,
     val sharedHistory: Boolean = true,
+    val topics: TopicPolicy = TopicPolicy.Inherit,
 )
 
 data class NewChannel(
@@ -27,6 +28,10 @@ interface ChannelClient {
     suspend fun subscribers(id: Long): List<Person>
     suspend fun subscribe(channel: Channel, join: Boolean, user: Person? = null)
     suspend fun createChannel(input: NewChannel): Channel
+    suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo)
+    suspend fun channelEmail(id: Long): String
+    suspend fun archivedChannels(): List<ChannelInfo>
+    suspend fun archive(id: Long, archived: Boolean)
 }
 
 sealed interface ChannelPanel {
@@ -34,6 +39,12 @@ sealed interface ChannelPanel {
     data class Browse(val available: List<ChannelInfo> = emptyList()) : ChannelPanel
     data class Create(val input: NewChannel = NewChannel()) : ChannelPanel
     data class Details(val info: ChannelInfo, val joined: Boolean) : ChannelPanel
+    data class Edit(val original: ChannelInfo, val input: ChannelInfo = original) : ChannelPanel {
+        val trimmed get() = input.copy(channel = input.channel.copy(name = input.channel.name.trim()))
+        val valid get() = input.channel.name.isNotBlank() && original != trimmed
+    }
+    data class Email(val details: Details, val address: String) : ChannelPanel
+    data class Archived(val items: List<ChannelInfo> = emptyList()) : ChannelPanel
     data class Members(val details: Details, val people: List<Person>, val adding: Boolean) : ChannelPanel
     data class Options(val original: Subscription, val input: ChannelOptions = original.options) : ChannelPanel {
         val valid get() = input != original.options && (input.color == original.options.color || input.validColor)
@@ -46,6 +57,7 @@ class Channels(
     private val client: ChatClient,
     private val scope: CoroutineScope,
     private val optionsChanged: (Subscription) -> Unit,
+    private val channelChanged: (ChannelInfo?) -> Unit,
     private val membershipChanged: (Channel?) -> Unit,
 ) {
     private val mutable = MutableStateFlow<ChannelState?>(null)
@@ -65,6 +77,9 @@ class Channels(
         close()
         when (panel) {
             is ChannelPanel.Members -> mutable.value = ChannelState(panel.details)
+            is ChannelPanel.Edit -> mutable.value = ChannelState(ChannelPanel.Details(panel.original, true))
+            is ChannelPanel.Email -> mutable.value = ChannelState(panel.details)
+            is ChannelPanel.Archived -> browse()
             is ChannelPanel.Details -> if (!panel.joined) browse()
             is ChannelPanel.Loading -> if (!panel.joined) browse()
             else -> Unit
@@ -88,6 +103,50 @@ class Channels(
 
     fun edit(input: NewChannel) {
         if (mutable.value?.busy != true) mutable.value = ChannelState(ChannelPanel.Create(input))
+    }
+
+    fun editChannel(input: ChannelInfo) {
+        val panel = mutable.value?.takeUnless { it.busy }?.panel ?: return
+        val original = when (panel) {
+            is ChannelPanel.Details -> panel.info.takeIf { panel.joined }
+            is ChannelPanel.Edit -> panel.original
+            else -> null
+        } ?: return
+        if (input.channel.id == original.channel.id) mutable.value = ChannelState(ChannelPanel.Edit(original, input))
+    }
+
+    fun saveChannel() {
+        val panel = mutable.value?.panel as? ChannelPanel.Edit ?: return
+        if (!panel.valid) return
+        run(write = true) {
+            client.editChannel(panel.original, panel.trimmed)
+            currentCoroutineContext().ensureActive()
+            channelChanged(panel.trimmed)
+            null
+        }
+    }
+
+    fun email() {
+        val details = mutable.value?.panel as? ChannelPanel.Details ?: return
+        run { ChannelPanel.Email(details, client.channelEmail(details.info.channel.id)) }
+    }
+
+    fun archived() {
+        close()
+        mutable.value = ChannelState(ChannelPanel.Archived())
+        run { ChannelPanel.Archived(client.archivedChannels().sortedBy { it.channel.name.lowercase() }) }
+    }
+
+    fun archive(channel: Channel) {
+        val panel = mutable.value?.panel
+        val restoring = panel is ChannelPanel.Archived && panel.items.any { it.channel == channel }
+        if (!restoring && (panel !is ChannelPanel.Details || !panel.joined || panel.info.channel != channel)) return
+        run(write = true) {
+            client.archive(channel.id, !restoring)
+            currentCoroutineContext().ensureActive()
+            channelChanged(null)
+            null
+        }
     }
 
     fun options(channel: Channel) {
