@@ -30,6 +30,13 @@ import chat.rill.core.*
 @Composable
 fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) {
     val state by store.state.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalMutedUsers provides state.mutedUsers) {
+        WorkspaceContent(store, session, state, signOut)
+    }
+}
+
+@Composable
+private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Workspace, signOut: () -> Unit) {
     val disconnected by store.disconnected.collectAsStateWithLifecycle()
     val dispatch = store::dispatch
     val client = store.client
@@ -48,7 +55,8 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
     val filtering = filter != null && screen != Screen.Directory
     val back = { if (filtering) filter = null else dispatch(Action.Back) }
     BackHandler(screen !is Screen.Home || filtering, back)
-    LifecycleResumeEffect(store) {
+    var reconnect by remember(store) { mutableIntStateOf(0) }
+    LifecycleResumeEffect(store, reconnect) {
         val job = store.startRefreshing()
         onPauseOrDispose { job.cancel() }
     }
@@ -80,7 +88,10 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
                     filter = if (filter == null) (screen as? Screen.Results)?.query?.text.orEmpty() else null
                 }
             }
-            Tool(R.drawable.ms_refresh, stringResource(R.string.refresh)) { dispatch(Action.Refresh) }
+            Tool(R.drawable.ms_refresh, stringResource(R.string.refresh)) {
+                if (disconnected) reconnect++
+                dispatch(Action.Refresh)
+            }
         }
         if (screen is Screen.Home) Tabs(screen.tab, dispatch)
         filter?.let { value ->
@@ -128,9 +139,9 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
                 }
             } else RecipientBar(state, dispatch)
         }
-        if (state.loading || state.markingRange) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+        if (state.loading || state.markingRange || !state.mutesLoaded) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
         else HorizontalDivider(color = palette.outlineVariant)
-        if (disconnected) Text(stringResource(R.string.disconnected), color = palette.onSurfaceVariant,
+        if (disconnected) Text(stringResource(if (state.mutesLoaded) R.string.disconnected else R.string.waiting_for_settings), color = palette.onSurfaceVariant,
             style = type.bodySmall, modifier = Modifier.fillMaxWidth().background(palette.surfaceContainerHigh)
                 .padding(horizontal = 16.dp, vertical = 8.dp))
         state.problem?.let { error ->
@@ -139,7 +150,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
                 Tool(R.drawable.ms_close, stringResource(R.string.close)) { dispatch(Action.DismissError) }
             }
         }
-        key(screen) {
+        if (state.mutesLoaded || screen is Screen.Topics || screen == Screen.Home(Tab.Channels)) key(screen) {
             if (screen is Screen.Thread) Transcript(state, store)
             else Browser(state, client.me, availability, if (screen is Screen.Results) "" else filter.orEmpty().trim(), dispatch)
         }
@@ -152,7 +163,8 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
     LibraryDialog(store.library, (screen as? Screen.Thread)?.chat, state.draft)
     ScheduleDialog(store.schedule)
     ChannelDialog(store.channels, client.me)
-    ProfileDialog(store, state, availability)
+    val mutePanel by store.mutes.panel.collectAsStateWithLifecycle()
+    mutePanel?.let { MuteDialog(it, state.mutedUsers, store.mutes) } ?: ProfileDialog(store, state, availability)
     state.moving?.let { MoveDialog(it, state, dispatch) }
     val editor = editingStatus
     if (editor != null) StatusDialog(editor, store.availability)
@@ -166,6 +178,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
             TextButton({ account = false; store.profiles.open(client.me.id) }) { Text(stringResource(R.string.my_profile)) }
             TextButton(store.availability::open) { Text(stringResource(R.string.set_status)) }
             TextButton({ privacy = true }) { Text(stringResource(R.string.privacy)) }
+            TextButton({ account = false; store.mutes.list() }, enabled = state.mutesLoaded) { Text(stringResource(R.string.muted_users)) }
             CollectionKind.entries.forEach { kind ->
                 TextButton({ account = false; store.library.open(kind) }) { Text(stringResource(kind.label)) }
             }
@@ -187,7 +200,7 @@ private fun Header(state: Workspace, organization: String, availability: Availab
         is Screen.Home -> organization
         is Screen.Results -> screen.query.text
         is Screen.Topics -> screen.channel.name
-        is Screen.Thread -> screen.chat.title.ifEmpty { stringResource(R.string.no_topic) }
+        is Screen.Thread -> screen.chat.displayTitle()
         Screen.Directory -> stringResource(if (state.recipients == null) R.string.directory else R.string.new_group)
     }
     Column(modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
@@ -200,7 +213,7 @@ private fun Header(state: Workspace, organization: String, availability: Availab
                 TopicVisibility.Unmuted -> R.string.unmuted
                 else -> null
             }
-            val person = (screen.chat as? Conversation.Direct)?.people?.singleOrNull()
+            val person = (screen.chat as? Conversation.Direct)?.people?.singleOrNull()?.takeUnless { it.id in state.mutedUsers }
             val subtitle = channel?.let { "# ${it.name}" } ?: person?.let { availability.description(it) }?.takeIf { it.isNotEmpty() }
                 ?: stringResource(R.string.direct_messages)
             Text(if (label == null) subtitle else "$subtitle · ${stringResource(label)}",

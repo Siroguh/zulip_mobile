@@ -20,13 +20,14 @@ import chat.rill.core.*
 
 @Composable
 internal fun Browser(state: Workspace, me: Person, availability: AvailabilityState, query: String, dispatch: (Action) -> Unit) {
-    val groups = remember(state.messages, state.policies, state.subscriptions, query, state.screen) {
-        state.messages.asReversed().groupBy { it.conversation.key }.values.filter { messages ->
+    val visible = remember(state.messages, state.screen, state.mutedUsers) { state.browsableMessages() }
+    val groups = remember(visible, state.policies, state.subscriptions, query, state.screen, state.mutedUsers) {
+        visible.asReversed().groupBy { it.conversation.key }.values.filter { messages ->
             val chat = messages.first().conversation
             if (query.isEmpty()) state.screen is Screen.Results || chat.visibility(state.policies, state.subscriptions) != TopicVisibility.Muted
-            else chat.title.contains(query, true) ||
-                (chat is Conversation.Thread && chat.channel.name.contains(query, true)) ||
-                messages.any { it.sender.name.contains(query, true) || preview(it.html).contains(query, true) }
+            else (chat is Conversation.Thread && (chat.title.contains(query, true) || chat.channel.name.contains(query, true))) ||
+                (chat is Conversation.Direct && chat.people.any { it.id !in state.mutedUsers && it.name.contains(query, true) }) ||
+                messages.any { it.sender.id !in state.mutedUsers && (it.sender.name.contains(query, true) || preview(it.html).contains(query, true)) }
         }
     }
     val channels = remember(state.subscriptions, query, state.screen) {
@@ -39,13 +40,13 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
             channel != null && policy(channel, it) == TopicVisibility.Muted
         }
     }
-    val people = remember(state.people, query, state.recipients != null) {
-        state.people.filter { (state.recipients == null || it.id != me.id) && it.name.contains(query, true) }
+    val people = remember(state.people, query, state.recipients != null, state.mutedUsers) {
+        state.people.filter { it.id !in state.mutedUsers && (state.recipients == null || it.id != me.id) && it.name.contains(query, true) }
     }
     LazyColumn(Modifier.fillMaxSize()) {
         when (val screen = state.screen) {
-            is Screen.Results -> items(state.messages.asReversed(), key = { it.id }) { message ->
-                ConversationRow(message, message.unread, me, expanded = true) {
+            is Screen.Results -> items(visible.asReversed(), key = { it.id }) { message ->
+                ConversationRow(message, message.unread && message.sender.id !in state.mutedUsers, me, expanded = true) {
                     dispatch(Action.Open(message.conversation, message.id))
                 }
             }
@@ -72,7 +73,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                 }
             } else {
                 items(groups, key = { it.first().conversation.key }) { messages ->
-                    ConversationRow(messages.first(), messages.any { it.unread }, me, availability = availability) {
+                    ConversationRow(messages.first(), messages.any { it.unread && it.sender.id !in state.mutedUsers }, me, availability = availability) {
                         dispatch(Action.Open(messages.first().conversation))
                     }
                 }
@@ -120,6 +121,7 @@ private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null,
 private fun ConversationRow(message: Message, unread: Boolean, me: Person, expanded: Boolean = false,
                             availability: AvailabilityState? = null, onClick: () -> Unit) {
     val chat = message.conversation
+    val hidden = LocalMutedUsers.current
     val channel = (chat as? Conversation.Thread)?.channel
     val muted = palette.onSurfaceVariant
     val unreadDescription = stringResource(R.string.unread)
@@ -131,21 +133,24 @@ private fun ConversationRow(message: Message, unread: Boolean, me: Person, expan
                 chat is Conversation.Direct && chat.people.size > 1 -> R.drawable.ms_group
                 else -> R.drawable.ms_chat_bubble
             }, Modifier.size(16.dp), muted)
-            val person = (chat as? Conversation.Direct)?.people?.singleOrNull()
+            val person = (chat as? Conversation.Direct)?.people?.singleOrNull()?.takeUnless { it.id in hidden }
             val status = if (person == null) null else availability?.description(person)?.takeIf { it.isNotEmpty() }
             Text(channel?.name ?: status ?: stringResource(R.string.direct_messages), Modifier.weight(1f),
                 color = muted, style = type.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(timeLabel(message.timestamp), color = muted, style = type.labelSmall)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(chat.title.ifEmpty { stringResource(R.string.no_topic) }, Modifier.weight(1f), style = type.titleMedium,
+            Text(chat.displayTitle(), Modifier.weight(1f), style = type.titleMedium,
                 fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (unread) Box(Modifier.padding(start = 8.dp).size(8.dp).background(palette.secondary, CircleShape)
                 .semantics { contentDescription = unreadDescription })
         }
-        val from = if (message.sender.id == me.id) stringResource(R.string.you) else message.sender.name.substringBefore(' ')
-        Text(stringResource(R.string.preview, from, remember(message.html) { preview(message.html) }),
-            color = muted, style = type.bodyMedium, maxLines = if (expanded) 4 else 1, overflow = TextOverflow.Ellipsis)
+        if (message.sender.id in hidden) Text(stringResource(R.string.muted_message), color = muted, style = type.bodyMedium)
+        else {
+            val from = if (message.sender.id == me.id) stringResource(R.string.you) else message.sender.name.substringBefore(' ')
+            Text(stringResource(R.string.preview, from, remember(message.html) { preview(message.html) }),
+                color = muted, style = type.bodyMedium, maxLines = if (expanded) 4 else 1, overflow = TextOverflow.Ellipsis)
+        }
     }
     HorizontalDivider(Modifier.padding(start = 16.dp), color = palette.outlineVariant)
 }

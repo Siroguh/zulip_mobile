@@ -32,8 +32,8 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
     val screen = state.screen as Screen.Thread
     val target = screen.target
     val active by store.typing.active.collectAsStateWithLifecycle()
-    val typists = remember(screen.chat.key, active, messages) {
-        val here = active.filter { it.key == screen.chat.key }
+    val typists = remember(screen.chat.key, active, messages, state.mutedUsers) {
+        val here = active.filter { it.key == screen.chat.key && it.sender !in state.mutedUsers }
         val participants = (screen.chat as? Conversation.Direct)?.people.orEmpty()
         here.groupBy({ it.editing }) { actor ->
             participants.find { it.id == actor.sender }?.name
@@ -64,7 +64,15 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
             items(messages.asReversed(), key = { it.id }) { message ->
                 val highlight = if (message.id == target) Modifier.background(palette.secondary.copy(alpha = .09f), control) else Modifier
                 Column(highlight) {
-                    MessageRow(message, client, state.changing != null || state.markingRange, dispatch)
+                    val muted = message.sender.id in state.mutedUsers
+                    var revealed by remember(muted, message.html) { mutableStateOf(false) }
+                    if (muted) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.muted_message), Modifier.weight(1f), color = palette.onSurfaceVariant, style = type.bodyMedium)
+                        TextButton({ revealed = !revealed }) {
+                            Text(stringResource(if (revealed) R.string.hide_message else R.string.reveal_message))
+                        }
+                    }
+                    if (!muted || revealed) MessageRow(message, client, state.changing != null || state.markingRange, dispatch)
                     typists[message.id]?.let { TypingLabel(it, editing = true) }
                 }
             }
@@ -81,6 +89,12 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
         }
     }
     state.inspection?.let { InspectionDialog(it, state, dispatch) }
+    if (screen.chat.mutedDirect(state.mutedUsers)) {
+        TextButton({ store.mutes.ask((screen.chat as Conversation.Direct).people.single()) }, Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.unmute_user))
+        }
+        return
+    }
     typists[null]?.let { Box(Modifier.padding(horizontal = 16.dp)) { TypingLabel(it, editing = false) } }
     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         ComposerMenu(store.composer, store.library, client.organization, state.draft) { dispatch(Action.SendLater) }

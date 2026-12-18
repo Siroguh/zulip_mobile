@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonArray
 import java.util.concurrent.TimeUnit
 
 internal class ExpiredQueue : Exception()
@@ -39,6 +40,7 @@ private data class Registration(
     @SerialName("server_timestamp") val timestamp: Double? = null,
     @SerialName("presence_last_update_id") val presenceCursor: Long? = null,
     val presences: JsonObject? = null,
+    @SerialName("muted_users") val muted: List<JsonObject>? = null,
 )
 
 @Serializable private data class Policy(
@@ -72,8 +74,8 @@ private val interests = mapOf(
 )
 
 private suspend fun Api.register() = form<Registration>("POST", "register", mapOf(
-    "event_types" to json.encodeToString(interests.keys.toList() + listOf("user_topic", "user_settings", "typing", "typing_edit_message", "presence", "user_status")),
-    "fetch_event_types" to json.encodeToString(listOf("realm", "user_topic", "subscription", "user_settings", "presence", "user_status")),
+    "event_types" to json.encodeToString(interests.keys.toList() + listOf("user_topic", "user_settings", "typing", "typing_edit_message", "presence", "user_status", "muted_users")),
+    "fetch_event_types" to json.encodeToString(listOf("realm", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users")),
     "include_subscribers" to "false",
     "slim_presence" to "true",
     "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true,"stream_typing_notifications":true,"user_settings_object":true,"simplified_presence_events":true}""",
@@ -95,6 +97,7 @@ internal fun Api.eventChanges(me: Person) = flow {
             var cursor = queue.cursor
             emit(buildSet {
                 add(Change.Registered)
+                queue.muted?.let { add(Change.MutedUsers(it.mapNotNull { user -> user.number("id") }.toSet())) }
                 queue.statuses?.let { add(Change.Statuses(it.mapValues { (_, status) -> status.userStatus() })) }
                 if (!queue.disabled && queue.presences != null && queue.timestamp != null && queue.presenceCursor != null) {
                     val page = PresencePage(queue.presences.lastSeen(), queue.timestamp.toLong(), queue.presenceCursor)
@@ -111,6 +114,8 @@ internal fun Api.eventChanges(me: Person) = flow {
                 ), poller).events.filter { (it.number("id") ?: throw ChatFailure(Problem.Server)) > cursor }
                 backoff = 1_000L
                 val changes = batch.mapNotNull { interests[it.string("type")] }.toMutableSet<Change>()
+                val muted = batch.lastOrNull { it.string("type") == "muted_users" }?.get("muted_users") as? JsonArray
+                if (muted != null) changes.add(Change.MutedUsers(muted.mapNotNull { (it as? JsonObject)?.number("id") }.toSet()))
                 changes.addAll(batch.availabilityUpdates())
                 val settings = batch.privacyUpdates()
                 if (settings.isNotEmpty()) changes.add(Change.PrivacySettings(settings))

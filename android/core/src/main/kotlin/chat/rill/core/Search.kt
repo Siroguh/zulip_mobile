@@ -8,7 +8,8 @@ data class Search(val text: String) {
         val words = mutableListOf<String>()
         for (match in token.findAll(text)) {
             val word = match.value
-            val operator = word.removePrefix("-").substringBefore(':')
+            val prefix = word.removePrefix("-").substringBefore(':')
+            val operator = if (prefix == "dm-with") "dm" else prefix
             val value = word.substringAfter(':', "")
             if (operator in operators && value.isNotEmpty()) {
                 add(Term(operator, value.removeSurrounding("\""), word.startsWith('-')))

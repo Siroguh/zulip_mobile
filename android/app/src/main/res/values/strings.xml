@@ -133,6 +133,7 @@
     <string name="back">Back</string>
     <string name="refresh">Refresh</string>
     <string name="disconnected">Live updates paused. Use Refresh to check for messages.</string>
+    <string name="waiting_for_settings">Couldn’t load your muted users. Use Refresh to reconnect and show messages.</string>
     <string name="search">Filter</string>
     <string name="search_messages">Search messages</string>
     <string name="search_all">Search all messages</string>
@@ -232,6 +233,16 @@
     <string name="default_topic">Use channel default</string>
     <string name="followed">Followed</string>
     <string name="muted">Muted</string>
+    <string name="muted_users">Muted users</string>
+    <string name="mute_user">Mute user</string>
+    <string name="unmute_user">Unmute user</string>
+    <string name="muted_user">Muted user</string>
+    <string name="no_muted_users">You haven’t muted anyone.</string>
+    <string name="confirm_mute_user">Mute %1$s? Zulip will mark their messages as read, hide them and stop notifications for their messages. You can unmute them in Account.</string>
+    <string name="confirm_unmute_user">Show messages from %1$s again? New messages will follow your notification settings.</string>
+    <string name="muted_message">Message from a muted user</string>
+    <string name="reveal_message">Reveal</string>
+    <string name="hide_message">Hide message</string>
     <string name="unmuted">Unmuted</string>
     <string name="resolve">Resolve topic</string>
     <string name="unresolve">Reopen topic</string>

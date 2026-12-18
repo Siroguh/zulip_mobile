@@ -94,6 +94,10 @@ class WorkspaceTest {
         val indicators = mutableListOf<Pair<TypingTarget, Boolean>>()
         override suspend fun typing(target: TypingTarget, start: Boolean) { indicators.add(target to start) }
         override suspend fun setPrivacy(setting: Privacy, value: Boolean) { if (fail) throw ChatFailure(Problem.Network) }
+        override suspend fun muteUser(id: Long, mute: Boolean) {
+            delay(100)
+            if (fail) throw ChatFailure(Problem.Network)
+        }
         val polls = mutableListOf<Pair<Long, Boolean>>()
         override suspend fun presence(cursor: Long, input: Boolean): PresencePage {
             polls.add(cursor to input)
@@ -276,6 +280,49 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(emptyList<Delivery>(), store.schedule.state.value?.items)
         sync.cancelAndJoin()
+    }
+
+    @Test fun `muting follows account snapshots across navigation and dismisses stale confirmations`() = runTest {
+        val client = Client()
+        val maya = Person(2, "Maya")
+        client.directory = listOf(client.me, maya)
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.MutedUsers(setOf(2L))))
+        advanceUntilIdle()
+        store.dispatch(Action.NewDirect)
+        advanceUntilIdle()
+        assertEquals(setOf(2L), store.state.value.mutedUsers)
+        store.mutes.ask(maya)
+        assertEquals(false, store.mutes.panel.value?.mute)
+        client.updates.emit(setOf(Change.MutedUsers(emptySet())))
+        runCurrent()
+        assertNull(store.mutes.panel.value)
+        store.dispatch(Action.Back)
+        assertTrue(store.state.value.mutedUsers.isEmpty())
+        store.mutes.ask(maya)
+        client.fail = true
+        store.mutes.confirm()
+        advanceUntilIdle()
+        assertEquals(Problem.Network, store.mutes.panel.value?.problem)
+        assertTrue(store.state.value.mutedUsers.isEmpty())
+        client.fail = false
+        store.mutes.confirm()
+        advanceUntilIdle()
+        assertEquals(setOf(2L), store.state.value.mutedUsers)
+        sync.cancel()
+    }
+
+    @Test fun `only explicit DM searches include muted one to one messages and groups stay accessible`() {
+        val me = Person(1, "Alex")
+        val other = Person(2, "Sam")
+        val private = Message(10, me, Conversation.Direct.of(listOf(other), me), 0, "hello", false)
+        val group = private.copy(id = 11, conversation = Conversation.Direct.of(listOf(other, Person(3, "Sam")), me))
+        val state = Workspace(messages = listOf(private, group), mutedUsers = setOf(2))
+        assertEquals(listOf(group), state.browsableMessages())
+        assertEquals(listOf(group), state.copy(screen = Screen.Results(Search("-dm:3"))).browsableMessages())
+        assertEquals(listOf(private), state.copy(messages = listOf(private), screen = Screen.Results(Search("dm-with:2"))).browsableMessages())
     }
 
     @Test fun `only editable changes to my own profile are submitted and errors keep input`() = runTest {

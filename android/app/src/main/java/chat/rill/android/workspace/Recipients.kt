@@ -29,7 +29,7 @@ internal fun RecipientBar(state: Workspace, dispatch: (Action) -> Unit) {
         }
         return
     }
-    val unavailable = !state.loading && selected.any { it !in state.people }
+    val unavailable = !state.loading && selected.any { it !in state.people || it.id in state.mutedUsers }
     Text(stringResource(when {
         unavailable -> R.string.recipients_unavailable
         selected.size < 2 -> R.string.choose_recipients
@@ -39,13 +39,14 @@ internal fun RecipientBar(state: Workspace, dispatch: (Action) -> Unit) {
     if (selected.isNotEmpty()) LazyRow(contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(selected, key = Person::id) { person ->
-            val label = stringResource(R.string.remove_recipient, person.name)
+            val name = if (person.id in state.mutedUsers) stringResource(R.string.muted_user) else person.name
+            val label = stringResource(R.string.remove_recipient, name)
             InputChip(selected = true, onClick = { dispatch(Action.ToggleRecipient(person)) },
                 modifier = Modifier.semantics { contentDescription = label }, shape = control,
                 colors = InputChipDefaults.inputChipColors(selectedContainerColor = palette.surfaceContainerHigh,
                     selectedTrailingIconColor = palette.onSurfaceVariant),
                 border = BorderStroke(1.dp, palette.outlineVariant),
-                label = { Text(person.name, color = if (!state.loading && person !in state.people) palette.error else palette.onSurface) },
+                label = { Text(name, color = if (person.id in state.mutedUsers || !state.loading && person !in state.people) palette.error else palette.onSurface) },
                 trailingIcon = { Symbol(R.drawable.ms_close, Modifier.size(16.dp)) })
         }
     }

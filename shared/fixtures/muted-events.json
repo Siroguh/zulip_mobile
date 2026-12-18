@@ -1,0 +1,4 @@
+{"events":[
+  {"id":10,"type":"muted_users","muted_users":[{"id":2,"timestamp":1767078900},{"id":3,"timestamp":1767078910}]},
+  {"id":11,"type":"muted_users","muted_users":[{"id":3,"timestamp":1767078910}]}
+]}

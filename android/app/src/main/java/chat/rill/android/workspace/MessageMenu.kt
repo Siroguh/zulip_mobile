@@ -130,8 +130,9 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
                         maxLines = 9, enabled = state.changing == null)
                 } else SelectionContainer { Text(info.text, style = type.bodyMedium, fontFamily = mono) }
                 is MessageInfo.Readers -> {
-                    if (info.people.isEmpty()) Text(stringResource(R.string.no_receipts))
-                    info.people.forEach { Text(it.name, style = type.bodyLarge) }
+                    val visible = info.people.filterNot { it.id in state.mutedUsers }
+                    if (visible.isEmpty()) Text(stringResource(R.string.no_receipts))
+                    visible.forEach { Text(it.name, style = type.bodyLarge) }
                 }
                 is MessageInfo.History -> info.revisions.forEach { version ->
                     Text(listOfNotNull(timeLabel(version.timestamp, true), version.author?.let { "#$it" },

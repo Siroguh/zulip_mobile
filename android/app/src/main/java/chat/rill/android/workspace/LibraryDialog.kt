@@ -25,7 +25,7 @@ internal val CollectionKind.label get() = when (this) {
 @Composable
 internal fun destinationLabel(to: Conversation?) = when (to) {
     is Conversation.Thread -> "#${to.channel.name} › ${to.topic.ifBlank { stringResource(R.string.no_topic) }}"
-    is Conversation.Direct -> to.title
+    is Conversation.Direct -> to.displayTitle()
     null -> stringResource(R.string.unaddressed)
 }
 

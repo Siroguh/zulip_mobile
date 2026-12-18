@@ -19,6 +19,8 @@ data class Workspace(
     val subscriptions: Map<Long, Subscription> = emptyMap(),
     val topics: List<Topic> = emptyList(),
     val people: List<Person> = emptyList(),
+    val mutedUsers: Set<Long> = emptySet(),
+    val mutesLoaded: Boolean = false,
     val recipients: List<Person>? = null,
     val more: Boolean = false,
     val newer: Boolean = false,
@@ -34,7 +36,7 @@ data class Workspace(
 ) {
     val channels get() = subscriptions.values.sortedWith(compareByDescending<Subscription> { it.options.pinned }
         .thenBy { it.options.muted }.thenBy { it.channel.name.lowercase() }).map { it.channel }
-    val groupReady get() = !loading && recipients != null && recipients.size >= 2 && recipients.all { it in people }
+    val groupReady get() = !loading && recipients != null && recipients.size >= 2 && recipients.all { it in people && it.id !in mutedUsers }
 
     val feed: Feed? get() = when (screen) {
         is Screen.Home -> when (screen.tab) {
@@ -99,6 +101,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     val typing = Typing(client, scope)
     val availability = Availability(client, scope)
     val profiles = Profiles(client, scope)
+    val mutes = UserMutes(client, scope) { ids ->
+        val chat = (current.screen as? Screen.Thread)?.chat
+        if (chat?.mutedDirect(ids) == true) typing.stop()
+        val viewing = current.inspection?.id
+        val hide = viewing != null && current.messages.any { it.id == viewing && it.sender.id in ids }
+        if (hide) inspection?.cancel()
+        current = current.copy(mutedUsers = ids, mutesLoaded = true, inspection = current.inspection.takeUnless { hide })
+    }
     private var refreshGeneration = 0L
     val channels = Channels(client, scope, optionsChanged = { subscription ->
         current = current.copy(subscriptions = current.subscriptions + (subscription.channel.id to subscription))
@@ -153,7 +163,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
                 val person = action.person
                 current = current.copy(recipients = when {
                     selected.any { it.id == person.id } -> selected.filterNot { it.id == person.id }
-                    person in current.people && person.id != client.me.id -> selected + person
+                    person in current.people && person.id != client.me.id && person.id !in current.mutedUsers -> selected + person
                     else -> selected
                 })
             }
@@ -184,6 +194,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
             }
             is Action.Typing -> {
                 val chat = (current.screen as? Screen.Thread)?.chat ?: return
+                if (chat.mutedDirect(current.mutedUsers)) return
                 if (action.editing != null || current.draft.isNotEmpty()) typing.activity(TypingTarget(chat, action.editing))
             }
             Action.Send -> send()
@@ -232,6 +243,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         }.collect { changes ->
             typing.apply(changes)
             availability.apply(changes)
+            val muted = changes.filterIsInstance<Change.MutedUsers>().singleOrNull()
+            if (muted != null) mutes.apply(muted.ids)
+            else if (Change.Registered in changes && !current.mutesLoaded) mutes.apply(emptySet())
             offline.value = Change.Disconnected in changes
             if (offline.value) return@collect
             if (changes.all { it is Change.Typing || it is Change.PrivacySettings || it is Change.Online || it is Change.Statuses }) return@collect
@@ -289,7 +303,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         val key = (next.screen as? Screen.Thread)?.chat?.key
         current = next.copy(draft = drafts[key].orEmpty(), sending = pendingSend != null, problem = null,
             inspection = null, moving = null, changing = current.changing, policies = current.policies,
-            markingRange = current.markingRange, subscriptions = current.subscriptions)
+            markingRange = current.markingRange, subscriptions = current.subscriptions,
+            mutedUsers = current.mutedUsers, mutesLoaded = current.mutesLoaded)
         load()
     }
 

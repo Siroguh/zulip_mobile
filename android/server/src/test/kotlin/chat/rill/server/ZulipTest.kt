@@ -364,6 +364,28 @@ class ZulipTest {
         }
     }
 
+    @Test fun `account mute events replace the entire set and requests identify users by ID`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("muted-queue"))
+            server.reply(fixture("muted-events"))
+            server.reply("""{"result":"success"}""")
+            val batches = withTimeout(5_000) { client.changes().take(2).toList() }
+            assertEquals(setOf(Change.Registered, Change.MutedUsers(setOf(2))), batches.first())
+            assertEquals(setOf(Change.MutedUsers(setOf(3))), batches.last())
+            val form = server.takeRequest().body!!.utf8()
+            assertEquals(2, Regex("muted_users").findAll(form).count())
+            repeat(2) { server.takeRequest() }
+            for (method in listOf("POST", "DELETE")) {
+                server.reply("""{"result":"success"}""")
+                client.muteUser(2, method == "POST")
+                val request = server.takeRequest()
+                assertEquals(method, request.method)
+                assertEquals("/api/v1/users/me/muted_users/2", request.url.encodedPath)
+            }
+        }
+    }
+
     @Test fun `modern presence reuses the registration cursor and status clearing removes the emoji`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

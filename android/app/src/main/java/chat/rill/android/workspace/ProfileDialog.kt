@@ -45,6 +45,7 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                     }) { Text("# ${channel.name}") }
                 } else if (profile != null && channels == null) {
                     val person = profile.person
+                    val muted = person.id in workspace.mutedUsers
                     val role = when (profile.role) {
                         UserRole.Owner -> R.string.role_owner
                         UserRole.Administrator -> R.string.role_admin
@@ -56,13 +57,13 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                     }
                     role?.let { Text(stringResource(it), style = type.titleSmall) }
                     if (!profile.active) Text(stringResource(R.string.profile_inactive), color = palette.error)
-                    else {
+                    else if (!muted) {
                         val status = availability.description(person)
                         if (status.isNotEmpty() && profile.role != UserRole.Bot) Text(status)
                         if (person.id == store.client.me.id && profile.fields.any { it.canEdit }) {
                             ActionButton(stringResource(R.string.edit_profile), onClick = profiles::edit)
                         }
-                        ActionButton(stringResource(R.string.profile_dm), secondary = person.id == store.client.me.id) {
+                        ActionButton(stringResource(R.string.profile_dm), enabled = workspace.mutesLoaded, secondary = person.id == store.client.me.id) {
                             val chat = Conversation.Direct.of(listOf(person), store.client.me)
                             if ((workspace.screen as? Screen.Thread)?.chat?.key == chat.key) profiles.close()
                             else store.dispatch(Action.Open(chat))
@@ -85,7 +86,14 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                     } }
                 }
             }
-        } }, confirmButton = { TextButton(profiles::back) {
+        } }, dismissButton = {
+            if (channels == null && profile != null && profile.person.id != store.client.me.id && workspace.mutesLoaded) {
+                val muted = profile.person.id in workspace.mutedUsers
+                TextButton({ store.mutes.ask(profile.person) }) {
+                    Text(stringResource(if (muted) R.string.unmute_user else R.string.mute_user))
+                }
+            }
+        }, confirmButton = { TextButton(profiles::back) {
             Text(stringResource(if (channels == null) R.string.close else R.string.back))
         } })
 }

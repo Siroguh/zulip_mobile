@@ -24,6 +24,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `availability-queue.json`, `availability-events.json`, `presence.json` | `POST register`, `events`, `POST users/me/presence` | Merge live presence, incremental polling and status changes; age online and idle timestamps against server time. |
 | `events.json` | `events` | A batch of changes followed by a heartbeat. |
 | `collection-events.json` | `events` | Refresh saved text and delivery lists after remote changes, deferring while editing. |
+| `muted-queue.json`, `muted-events.json` | `POST register`, `events` | Treat each muted-user list as a full replacement; the final event in a batch wins. |
 | `expired-queue.json` | `events` (400) | Re-register after the server discards a queue. |
 | `message-source.json` | `messages/109?apply_markdown=false` | Raw Markdown for editing and quoting. |
 | `edit-history.json` | `messages/109/history` | Ordered snapshots, including a null historical editor. |
@@ -54,6 +55,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 - Open **Try Demo Workspace**. The first result is `design → Inbox layout`, with two unread replies. Open it and go back; its unread indicator should clear.
 - Tap Maya’s name in Inbox layout. Check her team, collaborator, visible subscriptions and sender search. Look up `maya@example.org` under New direct message and start a DM from the card.
 - Under My profile, edit Team, Collaborators and About together. Reopen, clear Team and Collaborators and save; About should remain.
+- Mute Maya from her profile. Verify that her replies and previews are hidden and she no longer appears in New direct message. Reveal and re-hide a reply, then unmute her in Account.
 - In the first 15 seconds of the demo, `Inbox layout` shows Maya typing and Lee editing. Disable incoming indicators under Account → Privacy, background and resume, and check that both stay hidden.
 - Set a status with an emoji under Account. Verify it in the direct message directory, switch off online visibility, then clear the status. Maya should be online and Theo idle.
 - In that thread, tap the party reaction twice. Its count should go from one to two and back. Edit your message and verify the original and new text in Edit history. Mark the message unread; the topic should again have an unread indicator.

@@ -78,6 +78,7 @@ sealed interface Change {
     data class Statuses(val items: Map<Long, UserStatus>) : Change
     data class PresenceStart(val config: PresenceConfig) : Change
     data class Online(val items: Map<Long, LastSeen>) : Change
+    data class MutedUsers(val ids: Set<Long>) : Change
 }
 
 interface ChatClient : MessageClient, ComposerClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient {
@@ -89,6 +90,7 @@ interface ChatClient : MessageClient, ComposerClient, LibraryClient, ScheduleCli
     fun changes(): Flow<Set<Change>> = emptyFlow()
     suspend fun typing(target: TypingTarget, start: Boolean)
     suspend fun setPrivacy(setting: Privacy, value: Boolean)
+    suspend fun muteUser(id: Long, mute: Boolean)
     suspend fun send(to: Conversation, text: String): Long
     suspend fun markRead(ids: List<Long>)
     suspend fun markRange(feed: Feed, read: Boolean, start: Long? = null)

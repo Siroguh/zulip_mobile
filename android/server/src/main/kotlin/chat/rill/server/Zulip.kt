@@ -125,6 +125,9 @@ private class ZulipClient(
         mapOf("allow_empty_topic_name" to "true")).topics.map { Topic(it.name, it.maxId) }
 
     override fun changes() = api.eventChanges(me)
+    override suspend fun muteUser(id: Long, mute: Boolean) {
+        api.form<JsonObject>(if (mute) "POST" else "DELETE", "users/me/muted_users/$id", emptyMap())
+    }
     override suspend fun typing(target: TypingTarget, start: Boolean) = api.sendTyping(target, start)
     override suspend fun setPrivacy(setting: Privacy, value: Boolean) {
         val result = api.form<JsonObject>("PATCH", "settings", mapOf(setting.property to value.toString()))
