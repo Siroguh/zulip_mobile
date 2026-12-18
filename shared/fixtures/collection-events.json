@@ -1,0 +1,9 @@
+{
+  "result":"success","msg":"",
+  "events":[
+    {"id":9,"type":"drafts","op":"remove","draft_id":17},
+    {"id":10,"type":"saved_snippets","op":"remove","saved_snippet_id":11},
+    {"id":11,"type":"scheduled_messages","op":"remove","scheduled_message_id":7},
+    {"id":12,"type":"reminders","op":"remove","reminder_id":42}
+  ]
+}

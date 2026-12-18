@@ -72,7 +72,7 @@ internal fun ScheduleDialog(schedule: Schedule) {
     val state = current ?: return
     val editing = state.editing
     val confirmed = state.confirmed
-    var deleting by remember(state.kind) { mutableStateOf<Delivery?>(null) }
+    var deleting by remember(state.kind, state.items, state.busy) { mutableStateOf<Delivery?>(null) }
     val selected = deleting
     if (selected != null) {
         AlertDialog(onDismissRequest = { deleting = null }, containerColor = palette.surface,

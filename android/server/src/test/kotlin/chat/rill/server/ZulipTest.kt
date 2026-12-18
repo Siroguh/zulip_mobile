@@ -116,6 +116,20 @@ class ZulipTest {
         }
     }
 
+    @Test fun `collection events invalidate only the corresponding lists`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("queue"))
+            server.reply(fixture("collection-events"))
+            server.reply("""{"result":"success"}""")
+            val changes = withTimeout(5_000) { client.changes().take(2).toList() }
+            assertEquals(setOf(Change.Saved(CollectionKind.Drafts), Change.Saved(CollectionKind.Snippets),
+                Change.Pending(ScheduleKind.Messages), Change.Pending(ScheduleKind.Reminders)), changes.last())
+            val body = server.takeRequest().body!!.utf8()
+            for (event in listOf("drafts", "saved_snippets", "scheduled_messages", "reminders")) assertTrue(event in body)
+        }
+    }
+
     @Test fun `an expired queue is replaced rather than polled again`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

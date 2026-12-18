@@ -39,7 +39,7 @@ private fun SavedText.label() = when (this) {
 internal fun LibraryDialog(library: Library, chat: Conversation?, draft: String) {
     val current by library.state.collectAsStateWithLifecycle()
     val state = current ?: return
-    var deleting by remember(state.kind) { mutableStateOf<SavedText?>(null) }
+    var deleting by remember(state.kind, state.entries, state.busy) { mutableStateOf<SavedText?>(null) }
     val selected = deleting
     if (selected != null) {
         AlertDialog(onDismissRequest = { deleting = null }, containerColor = palette.surface,

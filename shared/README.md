@@ -16,6 +16,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `messages.json` | `messages` | Channel, empty-topic, group and one-to-one messages, HTML, and mixed read flags. |
 | `queue.json` | `POST register` | Start long polling with the server cursor and timeout. |
 | `events.json` | `events` | A batch of changes followed by a heartbeat. |
+| `collection-events.json` | `events` | Refresh saved text and delivery lists after remote changes, deferring while editing. |
 | `expired-queue.json` | `events` (400) | Re-register after the server discards a queue. |
 | `message-source.json` | `messages/109?apply_markdown=false` | Raw Markdown for editing and quoting. |
 | `edit-history.json` | `messages/109/history` | Ordered snapshots, including a null historical editor. |

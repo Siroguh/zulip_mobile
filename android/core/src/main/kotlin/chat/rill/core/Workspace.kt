@@ -168,6 +168,12 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         client.changes().collect { changes ->
             offline.value = Change.Disconnected in changes
             if (offline.value) return@collect
+            library.state.value?.let {
+                if (Change.Registered in changes || Change.Saved(it.kind) in changes) library.invalidate()
+            }
+            schedule.state.value?.let {
+                if (Change.Registered in changes || Change.Pending(it.kind) in changes) schedule.invalidate()
+            }
             if (Change.Registered in changes || changes.any { it is Change.Visibility }) {
                 val base = if (Change.Registered in changes) emptyMap() else current.policies
                 val updates = changes.filterIsInstance<Change.Visibility>().flatMap { it.topics.toList() }

@@ -38,9 +38,11 @@ class Library(private val client: LibraryClient, private val scope: CoroutineSco
     private val mutable = MutableStateFlow<LibraryState?>(null)
     val state = mutable.asStateFlow()
     private var request: Job? = null
+    private var stale = false
 
     fun close() {
         request?.cancel()
+        stale = false
         mutable.value = null
     }
 
@@ -52,6 +54,19 @@ class Library(private val client: LibraryClient, private val scope: CoroutineSco
 
     fun refresh() = run { state -> state.copy(entries = client.saved(state.kind)) }
 
+    internal fun invalidate() {
+        stale = true
+        refreshIfReady()
+    }
+
+    private fun refreshIfReady() {
+        val state = mutable.value ?: return
+        if (stale && !state.busy && state.editing == null) {
+            stale = false
+            refresh()
+        }
+    }
+
     fun edit(entry: SavedText) {
         if (mutable.value?.busy == true) return
         mutable.value = (mutable.value ?: LibraryState(entry.kind)).copy(editing = entry, problem = null)
@@ -59,8 +74,10 @@ class Library(private val client: LibraryClient, private val scope: CoroutineSco
 
     fun back() {
         val state = mutable.value ?: return
-        if (state.editing != null && !state.busy && state.entries.isNotEmpty()) {
+        if (state.editing != null && state.busy) return
+        if (state.editing != null && (state.entries.isNotEmpty() || stale)) {
             mutable.value = state.copy(editing = null, problem = null)
+            refreshIfReady()
         } else close()
     }
 
@@ -96,6 +113,7 @@ class Library(private val client: LibraryClient, private val scope: CoroutineSco
                 val next = block(state)
                 ensureActive()
                 mutable.value = next
+                refreshIfReady()
             } catch (e: Exception) {
                 ensureActive()
                 mutable.value = state.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)

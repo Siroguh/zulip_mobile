@@ -69,6 +69,8 @@ sealed interface Change {
     data object History : Change
     data object Channels : Change
     data object People : Change
+    data class Saved(val kind: CollectionKind) : Change
+    data class Pending(val kind: ScheduleKind) : Change
     data class Visibility(val topics: Map<String, TopicVisibility>) : Change
 }
 

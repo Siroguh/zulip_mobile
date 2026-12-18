@@ -39,7 +39,9 @@ Use the same menu to follow, mute, explicitly unmute a topic or return to its ch
 
 Tap **+** beside the composer to preview a draft with the organization's Markdown renderer or upload a file with Android's document picker. An upload immediately transfers the file to Zulip, then inserts a Markdown link. Send the message to share it. **My uploads** lets you reuse a link or permanently delete a file after confirmation. The demo only records file metadata and simulates basic formatting.
 
-Open **Server drafts** or **Saved snippets** from **+** or Account. New entries start with the current composition, if any. Saving creates an independent server copy. Edit or delete it from the list. Opening an addressed draft appends the text in its original conversation; inserting a snippet or an unaddressed draft uses the current conversation. Reopen a list to fetch changes from other clients. Snippets require Zulip 10.0, with editing from feature level 368.
+Open **Server drafts** or **Saved snippets** from **+** or Account. New entries start with the current composition, if any. Saving creates an independent server copy. Edit or delete it from the list. Opening an addressed draft appends the text in its original conversation; inserting a snippet or an unaddressed draft uses the current conversation. Snippets require Zulip 10.0, with editing from feature level 368.
+
+Open lists of drafts, snippets, scheduled messages and reminders refresh on reconnect and when Zulip reports changes from another device. While editing, refresh waits for you to finish or cancel.
 
 Use **+ → Send later** to schedule a message or **Remind me** on an existing message to set a personal reminder. Pick a date and time in the device time zone. Zulip schedules delivery on the server. Account lists pending and failed deliveries; edit scheduled messages or cancel either kind there. Reminders require Zulip 11.0, with notes from feature level 415. Demo deliveries run when you next refresh messages or the outbox in the same session.
 

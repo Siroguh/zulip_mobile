@@ -21,10 +21,12 @@ class WorkspaceTest {
         override suspend fun upload(file: Upload) = Attachment(file.name, "/user_uploads/1/a/b/file")
         override suspend fun files() = emptyList<OwnedFile>()
         override suspend fun removeFile(id: Long) = Unit
-        override suspend fun saved(kind: CollectionKind) = emptyList<SavedText>()
+        var savedItems = emptyList<SavedText>()
+        override suspend fun saved(kind: CollectionKind) = savedItems.filter { it.kind == kind }
         override suspend fun save(entry: SavedText) = entry.id ?: 1L
         override suspend fun delete(kind: CollectionKind, id: Long) = Unit
-        override suspend fun pending(kind: ScheduleKind) = emptyList<Delivery>()
+        var deliveries = emptyList<Delivery>()
+        override suspend fun pending(kind: ScheduleKind) = deliveries.filter { it.kind == kind }
         var scheduled = 0
         override suspend fun schedule(delivery: Delivery): Long {
             scheduled++
@@ -93,6 +95,41 @@ class WorkspaceTest {
         client.updates.emit(setOf(Change.NewMessage))
         advanceUntilIdle()
         assertEquals(4L, store.state.value.messages.last().id)
+    }
+
+    @Test fun `remote updates refresh open lists but wait for editors to close`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        store.library.open(CollectionKind.Snippets)
+        advanceUntilIdle()
+        val entry = SavedText.Snippet(4, "original", "Welcome")
+        client.savedItems = listOf(entry)
+        client.updates.emit(setOf(Change.Saved(CollectionKind.Snippets)))
+        advanceUntilIdle()
+        assertEquals(entry, store.library.state.value?.entries?.single())
+        store.library.edit(entry.copy(text = "local"))
+        client.savedItems = emptyList()
+        client.updates.emit(setOf(Change.Saved(CollectionKind.Snippets)))
+        advanceUntilIdle()
+        assertEquals("local", store.library.state.value?.editing?.text)
+        store.library.back()
+        advanceUntilIdle()
+        assertEquals(emptyList<SavedText>(), store.library.state.value?.entries)
+        store.library.close()
+        val delivery = Delivery(DeliveryTarget.Message(first), "later", 3165826990L, 3)
+        client.deliveries = listOf(delivery)
+        store.schedule.open(ScheduleKind.Messages)
+        advanceUntilIdle()
+        store.schedule.edit(delivery.copy(content = "unfinished"))
+        client.deliveries = emptyList()
+        client.updates.emit(setOf(Change.Registered))
+        advanceUntilIdle()
+        assertEquals("unfinished", store.schedule.state.value?.editing?.content)
+        store.schedule.back()
+        advanceUntilIdle()
+        assertEquals(emptyList<Delivery>(), store.schedule.state.value?.items)
+        sync.cancelAndJoin()
     }
 
     @Test fun `a late inbox response cannot replace the channel list`() = runTest {

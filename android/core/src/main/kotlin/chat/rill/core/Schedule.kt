@@ -47,16 +47,31 @@ class Schedule(
     private val mutable = MutableStateFlow<ScheduleState?>(null)
     val state = mutable.asStateFlow()
     private var request: Job? = null
+    private var stale = false
 
     fun close() {
         request?.cancel()
+        stale = false
         mutable.value = null
     }
 
     fun open(kind: ScheduleKind) {
         close()
         mutable.value = ScheduleState(kind)
-        run { it.copy(items = client.pending(kind).sortedBy(Delivery::at)) }
+        invalidate()
+    }
+
+    internal fun invalidate() {
+        stale = true
+        refreshIfReady()
+    }
+
+    private fun refreshIfReady() {
+        val state = mutable.value ?: return
+        if (stale && !state.busy && state.editing == null && state.confirmed == null) {
+            stale = false
+            run { it.copy(items = client.pending(it.kind).sortedBy(Delivery::at)) }
+        }
     }
 
     fun create(target: DeliveryTarget, content: String = "") {
@@ -74,6 +89,7 @@ class Schedule(
         val state = mutable.value ?: return
         if (state.busy && state.editing != null) return
         if (state.editing?.id != null) mutable.value = state.copy(editing = null, problem = null) else close()
+        refreshIfReady()
     }
 
     fun save() {
@@ -102,6 +118,7 @@ class Schedule(
                 val next = block(state)
                 ensureActive()
                 mutable.value = next
+                refreshIfReady()
             } catch (e: Exception) {
                 ensureActive()
                 mutable.value = state.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)

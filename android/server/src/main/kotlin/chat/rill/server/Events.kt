@@ -1,6 +1,8 @@
 package chat.rill.server
 
 import chat.rill.core.Change
+import chat.rill.core.CollectionKind
+import chat.rill.core.ScheduleKind
 import chat.rill.core.ChatFailure
 import chat.rill.core.Problem
 import chat.rill.core.TopicVisibility
@@ -52,6 +54,10 @@ private val interests = mapOf(
     "subscription" to Change.Channels,
     "stream" to Change.Channels,
     "realm_user" to Change.People,
+    "drafts" to Change.Saved(CollectionKind.Drafts),
+    "saved_snippets" to Change.Saved(CollectionKind.Snippets),
+    "scheduled_messages" to Change.Pending(ScheduleKind.Messages),
+    "reminders" to Change.Pending(ScheduleKind.Reminders),
 )
 
 private suspend fun Api.register() = form<Registration>("POST", "register", mapOf(
