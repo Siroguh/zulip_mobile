@@ -24,6 +24,15 @@ class WorkspaceTest {
         override suspend fun saved(kind: CollectionKind) = emptyList<SavedText>()
         override suspend fun save(entry: SavedText) = entry.id ?: 1L
         override suspend fun delete(kind: CollectionKind, id: Long) = Unit
+        override suspend fun pending(kind: ScheduleKind) = emptyList<Delivery>()
+        var scheduled = 0
+        override suspend fun schedule(delivery: Delivery): Long {
+            scheduled++
+            delay(100)
+            if (fail) throw ChatFailure(Problem.Network)
+            return 15L
+        }
+        override suspend fun unschedule(kind: ScheduleKind, id: Long) = Unit
         override suspend fun source(id: Long) = "original"
         override suspend fun revisions(id: Long) = emptyList<Revision>()
         override suspend fun readers(id: Long) = emptyList<Person>()
@@ -138,6 +147,26 @@ class WorkspaceTest {
         store.dispatch(Action.Back)
         advanceUntilIdle()
         assertEquals("other", store.state.value.draft)
+        assertEquals(0, client.sends)
+    }
+
+    @Test fun `a schedule tap is single flight and failure keeps the draft for recovery`() = runTest {
+        val client = Client().apply { fail = true }
+        val store = WorkspaceStore(client, this)
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("Later"))
+        store.dispatch(Action.SendLater)
+        store.schedule.save()
+        store.schedule.save()
+        advanceUntilIdle()
+        assertEquals(1, client.scheduled)
+        assertEquals(Problem.Network, store.schedule.state.value?.problem)
+        assertEquals("Later", store.state.value.draft)
+        client.fail = false
+        store.schedule.save()
+        advanceUntilIdle()
+        assertEquals(15L, store.schedule.state.value?.confirmed?.id)
+        assertEquals("", store.state.value.draft)
         assertEquals(0, client.sends)
     }
 

@@ -35,6 +35,8 @@ Tap **+** beside the composer to preview a draft with the organization's Markdow
 
 Open **Server drafts** or **Saved snippets** from **+** or Account. New entries start with the current composition, if any. Saving creates an independent server copy. Edit or delete it from the list. Opening an addressed draft appends the text in its original conversation; inserting a snippet or an unaddressed draft uses the current conversation. Reopen a list to fetch changes from other clients. Snippets require Zulip 10.0, with editing from feature level 368.
 
+Use **+ → Send later** to schedule a message or **Remind me** on an existing message to set a personal reminder. Pick a date and time in the device time zone. Zulip schedules delivery on the server. Account lists pending and failed deliveries; edit scheduled messages or cancel either kind there. Reminders require Zulip 11.0, with notes from feature level 415. Demo deliveries run when you next refresh messages or the outbox in the same session.
+
 ## Verification
 
 From `android/`, run `./gradlew --configure-on-demand :core:test :server:test` for the JVM suites without the Android SDK. Run `scripts/check.sh` before pushing Android changes, then follow the [demo acceptance path](../shared/README.md#demo-acceptance-path) on an emulator. Keep real accounts out of tests and screenshots.

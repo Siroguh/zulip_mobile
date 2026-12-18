@@ -42,7 +42,7 @@ private fun ContentResolver.document(uri: Uri): Upload {
 }
 
 @Composable
-internal fun ComposerMenu(tools: ComposerTools, library: Library, organization: String, draft: String) {
+internal fun ComposerMenu(tools: ComposerTools, library: Library, organization: String, draft: String, sendLater: () -> Unit) {
     val panel by tools.panel.collectAsStateWithLifecycle()
     val resolver = LocalContext.current.applicationContext.contentResolver
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -60,6 +60,8 @@ internal fun ComposerMenu(tools: ComposerTools, library: Library, organization: 
             DropdownMenuItem(text = { Text(stringResource(R.string.uploads)) }, onClick = { menu = false; tools.files() })
             DropdownMenuItem(text = { Text(stringResource(R.string.preview_message)) }, enabled = draft.isNotBlank(),
                 onClick = { menu = false; tools.preview(draft) })
+            DropdownMenuItem(text = { Text(stringResource(R.string.send_later)) }, enabled = draft.isNotBlank(),
+                onClick = { menu = false; sendLater() })
             HorizontalDivider(color = palette.outlineVariant)
             CollectionKind.entries.forEach { kind ->
                 DropdownMenuItem(text = { Text(stringResource(kind.label)) }, onClick = { menu = false; library.open(kind) })

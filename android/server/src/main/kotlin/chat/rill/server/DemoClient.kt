@@ -22,6 +22,38 @@ class DemoClient(load: (String) -> String, private val now: () -> Long = { Syste
     private val Message.topic get() = (conversation as? Conversation.Thread)?.topic.orEmpty()
     private val uploads = mutableListOf<OwnedFile>()
     private var nextFileId = 1L
+    private val outbox = mutableMapOf<Long, Delivery>()
+    private var nextDeliveryId = 1L
+
+    override suspend fun pending(kind: ScheduleKind): List<Delivery> {
+        deliverDue()
+        return outbox.values.filter { it.kind == kind }.sortedBy { it.at }
+    }
+
+    override suspend fun schedule(delivery: Delivery): Long {
+        deliverDue()
+        if (delivery.at <= now() || delivery.id != null && delivery.id !in outbox) throw ChatFailure(Problem.Server)
+        val id = delivery.id ?: nextDeliveryId++
+        outbox[id] = delivery.copy(id = id, failed = false)
+        return id
+    }
+
+    override suspend fun unschedule(kind: ScheduleKind, id: Long) {
+        deliverDue()
+        if (outbox[id]?.kind != kind) throw ChatFailure(Problem.Server)
+        outbox.remove(id)
+    }
+
+    private suspend fun deliverDue() {
+        for (delivery in outbox.values.filter { it.at <= now() }.sortedBy { it.at }) {
+            outbox.remove(delivery.id)
+            when (val target = delivery.target) {
+                is DeliveryTarget.Message -> send(target.chat, delivery.content)
+                is DeliveryTarget.Reminder -> send(Conversation.Direct.of(listOf(me), me),
+                    "#${target.messageId} ${delivery.content}\n${versions[target.messageId]?.last()?.source.orEmpty()}")
+            }
+        }
+    }
 
     override suspend fun render(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         .replace(Regex("""\*\*([^*\n]+)\*\*"""), "<strong>$1</strong>")
@@ -46,6 +78,7 @@ class DemoClient(load: (String) -> String, private val now: () -> Long = { Syste
     }.distinctBy { it.name.lowercase() }
 
     override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
+        deliverDue()
         val matches = history.filter { message ->
             when (feed) {
                 Feed.Recent -> true

@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.selection.selectable
@@ -119,12 +120,16 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
         dispatch(Action.Open(thread))
     }
     LibraryDialog(store.library, (screen as? Screen.Thread)?.chat, state.draft)
+    ScheduleDialog(store.schedule)
     if (account) AlertDialog(onDismissRequest = { account = false }, containerColor = palette.surface,
         title = { Text(client.me.name, style = type.titleLarge) },
-        text = { Column {
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(client.organization)
             CollectionKind.entries.forEach { kind ->
                 TextButton({ account = false; store.library.open(kind) }) { Text(stringResource(kind.label)) }
+            }
+            ScheduleKind.entries.forEach { kind ->
+                TextButton({ account = false; store.schedule.open(kind) }) { Text(stringResource(kind.label)) }
             }
             session.problem?.let { ProblemText(it) }
         } },

@@ -67,7 +67,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
     }
     state.inspection?.let { InspectionDialog(it, state, dispatch) }
     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        ComposerMenu(store.composer, store.library, client.organization, state.draft)
+        ComposerMenu(store.composer, store.library, client.organization, state.draft) { dispatch(Action.SendLater) }
         Box(Modifier.weight(1f)) {
             Composer(state) { action ->
                 if (action == Action.Send && messages.isNotEmpty()) scope.launch { list.scrollToItem(0) }

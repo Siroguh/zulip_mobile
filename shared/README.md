@@ -25,6 +25,8 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `attachments.json` | `attachments` | References and second/millisecond upload dates. |
 | `drafts.json`, `draft-created.json` | `drafts` (GET, POST) | Channel, group and unaddressed drafts; batched create IDs. |
 | `snippets.json`, `snippet-created.json` | `saved_snippets` (GET, POST) | Reusable Markdown and newly assigned snippet IDs. |
+| `scheduled.json`, `scheduled-created.json` | `scheduled_messages` (GET, POST) | Failed channel sends, group recipients and scheduled IDs. |
+| `reminders.json`, `reminder-created.json` | `reminders` (GET, POST) | Reminder IDs are separate from their target message IDs. |
 
 ## Behavior to preserve across platforms
 
@@ -43,6 +45,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 - Search for `mockups` and submit. Open the match in `Inbox layout` and return to the search results. The Starred shortcut in a fresh demo should show `Weekly planning`.
 - Preview an unsent message, pick a test document, and confirm its link appears after the original text. Reuse it from My uploads, then remove the file and verify that the list is empty.
 - Create a saved snippet, insert it into a thread, and save a server draft. Open that draft from Account and check that it returns to the original destination without sending or overwriting local text.
+- Schedule a message for later, edit it and unschedule it. Set a reminder on an existing message, check it under Account and cancel it. Neither should immediately post in the thread.
 - Under **Channels → design**, create `Release review`, send a message, and return. The topic should now be first. An empty thread should never create a topic on the server.
 - Under **Direct**, start a message with Maya Chen. Check that the existing group message opens with Sam Rivera and Nora Park and replies stay in that group.
 - Change appearance, rotate or open the keyboard mid-draft. The destination and text should survive. Leave the demo from the account button, reopen it and confirm demo changes are gone.

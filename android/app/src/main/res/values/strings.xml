@@ -99,4 +99,18 @@
     <string name="edit">Edit</string>
     <string name="delete">Delete</string>
     <string name="remove_saved">Delete this saved copy?</string>
+    <string name="send_later">Send later</string>
+    <string name="scheduled_messages">Scheduled messages</string>
+    <string name="remind_me">Remind me</string>
+    <string name="reminders">Reminders</string>
+    <string name="reminder_note">Optional note</string>
+    <string name="reminder_for">Reminder for message #%1$d</string>
+    <string name="schedule">Schedule</string>
+    <string name="scheduled">Scheduled</string>
+    <string name="edit_scheduled">Edit scheduled message</string>
+    <string name="cancel_delivery">Cancel this delivery?</string>
+    <string name="unschedule">Unschedule</string>
+    <string name="keep">Keep</string>
+    <string name="future_time">Choose a time in the future.</string>
+    <string name="failed_delivery">Delivery failed</string>
 </resources>

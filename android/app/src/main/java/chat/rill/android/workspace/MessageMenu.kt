@@ -61,6 +61,7 @@ internal fun MessageMenu(message: Message, own: Boolean, busy: Boolean, dispatch
             item(R.string.react) { popup = Popup.Reaction }
             item(if (message.starred) R.string.unstar else R.string.star) { apply(MessageChange.Star(!message.starred)) }
             item(R.string.quote) { inspect(Detail.Quote) }
+            item(R.string.remind_me) { popup = null; dispatch(Action.Remind(message.id)) }
             item(R.string.mark_unread) { apply(MessageChange.Unread) }
             HorizontalDivider(color = palette.outlineVariant)
             item(R.string.source) { inspect(Detail.Source) }

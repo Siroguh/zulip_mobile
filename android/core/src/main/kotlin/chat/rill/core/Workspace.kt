@@ -57,6 +57,8 @@ sealed interface Action {
     data class Inspect(val id: Long, val detail: Detail) : Action
     data object CloseInspection : Action
     data class ChangeMessage(val id: Long, val change: MessageChange) : Action
+    data class Remind(val id: Long) : Action
+    data object SendLater : Action
     data object DismissError : Action
 }
 
@@ -73,6 +75,12 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     private var inspection: Job? = null
     private val reads = mutableMapOf<Long, Job>()
     private var pendingSend: String? = null
+    val schedule = Schedule(client, scope) { chat, text ->
+        if (drafts[chat.key] == text) {
+            drafts.remove(chat.key)
+            if ((current.screen as? Screen.Thread)?.chat?.key == chat.key) current = current.copy(draft = "")
+        }
+    }
     val library = Library(client, scope) { entry ->
         val to = (entry as? SavedText.Draft)?.to
         if (to != null && (current.screen as? Screen.Thread)?.chat?.key != to.key) dispatch(Action.Open(to))
@@ -114,6 +122,11 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
                 current = current.copy(draft = action.text)
             }
             Action.Send -> send()
+            Action.SendLater -> {
+                val chat = (current.screen as? Screen.Thread)?.chat ?: return
+                if (!current.sending && current.draft.isNotBlank()) schedule.create(DeliveryTarget.Message(chat), current.draft)
+            }
+            is Action.Remind -> schedule.create(DeliveryTarget.Reminder(action.id))
             is Action.Seen -> markRead(action.ids)
             is Action.Inspect -> inspect(action.id, action.detail)
             Action.CloseInspection -> {
@@ -153,6 +166,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         inspection?.cancel()
         composer.close()
         library.close()
+        schedule.close()
         val key = (next.screen as? Screen.Thread)?.chat?.key
         current = next.copy(draft = drafts[key].orEmpty(), sending = pendingSend != null, problem = null,
             inspection = null, changing = current.changing)

@@ -1,0 +1,7 @@
+{
+  "result":"success","msg":"",
+  "scheduled_messages":[
+    {"scheduled_message_id":7,"scheduled_delivery_timestamp":1767078900,"type":"stream","to":20,"topic":"Inbox layout","content":"Notes","rendered_content":"<p>Notes</p>","failed":true},
+    {"scheduled_message_id":8,"scheduled_delivery_timestamp":3165826990,"type":"private","to":[5,4],"content":"Lunch?","rendered_content":"<p>Lunch?</p>","failed":false}
+  ]
+}

@@ -299,4 +299,68 @@ class ZulipTest {
             assertEquals("/api/v1/saved_snippets/8", delete.url.encodedPath)
         }
     }
+
+    @Test fun `schedule distinguishes numeric channel IDs from group arrays and handles failed deliveries`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            listOf("scheduled", "subscriptions", "members").forEach { server.reply(fixture(it)) }
+            val pending = client.pending(ScheduleKind.Messages)
+            assertEquals("/api/v1/scheduled_messages", server.takeRequest().url.encodedPath)
+            repeat(2) { server.takeRequest() }
+            assertTrue(pending.first().failed)
+            server.reply("""{"result":"success"}""")
+            client.schedule(pending.first().copy(at = 3165826990L))
+            val update = server.takeRequest()
+            assertEquals("PATCH", update.method)
+            assertEquals("/api/v1/scheduled_messages/7", update.url.encodedPath)
+            assertEquals("scheduled_delivery_timestamp=3165826990&type=channel&to=20&topic=Inbox+layout&content=Notes", update.body!!.utf8())
+            server.reply(fixture("scheduled-created"))
+            val id = client.schedule(pending.last().copy(id = null))
+            assertEquals(9L, id)
+            val create = server.takeRequest()
+            assertEquals("POST", create.method)
+            assertTrue(create.body!!.utf8().contains("type=direct&to=%5B4%2C5%5D"))
+            server.reply("""{"result":"success"}""")
+            client.unschedule(ScheduleKind.Messages, id)
+            val delete = server.takeRequest()
+            assertEquals("DELETE", delete.method)
+            assertEquals("/api/v1/scheduled_messages/9", delete.url.encodedPath)
+        }
+    }
+
+    @Test fun `a reminder references the original message but cancellation uses the reminder ID`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("reminder-created"))
+            val reminder = Delivery(DeliveryTarget.Reminder(109), "Review", 3165826990L)
+            val id = client.schedule(reminder)
+            val create = server.takeRequest()
+            assertEquals("/api/v1/reminders", create.url.encodedPath)
+            assertEquals("scheduled_delivery_timestamp=3165826990&message_id=109&note=Review", create.body!!.utf8())
+            server.reply(fixture("reminders"))
+            assertEquals(reminder.copy(id = id), client.pending(ScheduleKind.Reminders).single())
+            server.takeRequest()
+            server.reply("""{"result":"success"}""")
+            client.unschedule(ScheduleKind.Reminders, id)
+            val delete = server.takeRequest()
+            assertEquals("DELETE", delete.method)
+            assertEquals("/api/v1/reminders/42", delete.url.encodedPath)
+        }
+    }
+
+    @Test fun `demo sends only due messages once and honors cancellation`() = runBlocking {
+        var clock = 1767079000L
+        val client = DemoClient({ fixture(it.removeSuffix(".json")) }) { clock }
+        val chat = Conversation.Thread(Channel(20, "design"), "Tomorrow")
+        val delivery = Delivery(DeliveryTarget.Message(chat), "Later", clock + 60)
+        val id = client.schedule(delivery)
+        client.unschedule(ScheduleKind.Messages, client.schedule(delivery.copy(content = "Cancelled")))
+        client.schedule(delivery.copy(id = id, at = clock + 90))
+        clock += 60
+        assertTrue(client.messages(Feed.Chat(chat)).messages.isEmpty())
+        clock += 30
+        assertEquals("Later", client.messages(Feed.Chat(chat)).messages.single().html)
+        assertTrue(client.pending(ScheduleKind.Messages).isEmpty())
+        assertEquals(1, client.messages(Feed.Chat(chat)).messages.size)
+    }
 }
