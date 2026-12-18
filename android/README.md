@@ -21,6 +21,12 @@ Recent and Direct group the newest 75 messages by conversation. Load older pages
 
 While the workspace is resumed, a Zulip event queue updates the visible feed, topics, channel list, or directory. The client reconciles the visible snapshot after registration and reconnects with backoff on network errors. Edits, deletions, flags and reactions refresh up to the latest 1,000 loaded messages; earlier pages can be loaded again. A banner indicates interrupted live updates. Use Refresh to request a snapshot manually. This build has no background notifications or persistent message cache.
 
+## Message actions
+
+Open the three-dot menu beside a message to star it, mark it unread, quote it into the current draft, inspect its Markdown, check available read receipts or see its edit history. Marking a message unread returns to the previous screen to preserve the unread flag. Use Add reaction for quick emoji or enter an emoji name. Tap an existing reaction to add or remove your vote. Named custom emoji are shown as `:name:`.
+
+Your own messages also offer Edit and Delete. Edits start from raw Markdown and include the previous content hash so servers supporting conflict detection can reject stale edits. Deletion requires confirmation. Organization permissions and time limits apply. Demo changes are local and reset on exit.
+
 ## Verification
 
 From `android/`, run `./gradlew --configure-on-demand :core:test :server:test` for the JVM suites without the Android SDK. Run `scripts/check.sh` before pushing Android changes, then follow the [demo acceptance path](../shared/README.md#demo-acceptance-path) on an emulator. Keep real accounts out of tests and screenshots.

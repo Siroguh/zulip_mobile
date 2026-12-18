@@ -1,0 +1,143 @@
+package chat.rill.android.workspace
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import chat.rill.android.R
+import chat.rill.android.ui.*
+import chat.rill.core.*
+
+private val quickEmoji = listOf(
+    Emoji("+1", "1f44d"), Emoji("heart", "2764"), Emoji("tada", "1f389"),
+    Emoji("joy", "1f602"), Emoji("eyes", "1f440"), Emoji("check", "2705"),
+)
+
+@Composable
+internal fun Reactions(message: Message, me: Person, busy: Boolean, dispatch: (Action) -> Unit) {
+    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        message.reactions.groupBy { it.emoji.key }.values.forEach { votes ->
+            val mine = votes.firstOrNull { it.userId == me.id }
+            val emoji = (mine ?: votes.first()).emoji
+            val label = stringResource(if (mine == null) R.string.add_reaction else R.string.remove_reaction, emoji.name)
+            Surface(onClick = { dispatch(Action.ChangeMessage(message.id, MessageChange.React(emoji, mine == null))) },
+                modifier = Modifier.semantics { contentDescription = label }, shape = control, enabled = !busy,
+                color = palette.surfaceContainer, border = BorderStroke(1.dp, if (mine != null) palette.secondary else palette.outlineVariant)) {
+                Text("${emoji.label}  ${votes.size}", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = type.bodyMedium)
+            }
+        }
+    }
+}
+
+private enum class Popup { Menu, Reaction, Delete }
+
+@Composable
+internal fun MessageMenu(message: Message, own: Boolean, busy: Boolean, dispatch: (Action) -> Unit) {
+    var popup by remember(message.id) { mutableStateOf<Popup?>(null) }
+    fun apply(change: MessageChange) {
+        popup = null
+        dispatch(Action.ChangeMessage(message.id, change))
+    }
+    fun inspect(detail: Detail) {
+        popup = null
+        dispatch(Action.Inspect(message.id, detail))
+    }
+    Box {
+        Tool(R.drawable.ms_more_vert, stringResource(R.string.actions_for, message.sender.name)) { popup = Popup.Menu }
+        DropdownMenu(expanded = popup == Popup.Menu, onDismissRequest = { popup = null },
+            shape = MaterialTheme.shapes.large, containerColor = palette.surface) {
+            @Composable fun item(label: Int, click: () -> Unit) {
+                DropdownMenuItem(text = { Text(stringResource(label), style = type.bodyLarge,
+                    color = if (label == R.string.delete_message) palette.error else palette.onSurface) },
+                    enabled = !busy, onClick = click)
+            }
+            item(R.string.react) { popup = Popup.Reaction }
+            item(if (message.starred) R.string.unstar else R.string.star) { apply(MessageChange.Star(!message.starred)) }
+            item(R.string.quote) { inspect(Detail.Quote) }
+            item(R.string.mark_unread) { apply(MessageChange.Unread) }
+            HorizontalDivider(color = palette.outlineVariant)
+            item(R.string.source) { inspect(Detail.Source) }
+            item(R.string.history) { inspect(Detail.History) }
+            item(R.string.readers) { inspect(Detail.Readers) }
+            if (own) {
+                HorizontalDivider(color = palette.outlineVariant)
+                item(R.string.edit_message) { inspect(Detail.Edit) }
+                item(R.string.delete_message) { popup = Popup.Delete }
+            }
+        }
+    }
+    if (popup == Popup.Reaction) {
+        var name by remember { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { popup = null }, containerColor = palette.surface,
+            title = { Text(stringResource(R.string.react), style = type.titleLarge) },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
+                    quickEmoji.forEach { emoji ->
+                        IconButton({ apply(MessageChange.React(emoji, true)) }, Modifier.semantics { contentDescription = emoji.name }) {
+                            Text(emoji.label, style = type.headlineLarge)
+                        }
+                    }
+                }
+                Field(name, { name = it }, stringResource(R.string.emoji_name))
+            } },
+            confirmButton = {
+                val value = name.trim().trim(':')
+                TextButton({ apply(MessageChange.React(Emoji(value), true)) }, enabled = value.isNotBlank()) {
+                    Text(stringResource(R.string.react))
+                }
+            }, dismissButton = { TextButton({ popup = null }) { Text(stringResource(R.string.cancel)) } })
+    }
+    if (popup == Popup.Delete) AlertDialog(onDismissRequest = { popup = null }, containerColor = palette.surface,
+        title = { Text(stringResource(R.string.confirm_delete), style = type.titleLarge) },
+        text = { Text(preview(message.html), style = type.bodyMedium, maxLines = 5) },
+        confirmButton = { TextButton({ apply(MessageChange.Delete) }) { Text(stringResource(R.string.delete_message), color = palette.error) } },
+        dismissButton = { TextButton({ popup = null }) { Text(stringResource(R.string.cancel)) } })
+}
+
+@Composable
+internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Action) -> Unit) {
+    val title = when (view.detail) {
+        Detail.Edit -> R.string.edit_message
+        Detail.Source -> R.string.source
+        Detail.History -> R.string.history
+        Detail.Readers -> R.string.readers
+        Detail.Quote -> R.string.quote
+    }
+    val original = (view.info as? MessageInfo.Source)?.text
+    var edit by remember(view.id, original) { mutableStateOf(original.orEmpty()) }
+    fun close() { if (state.changing == null) dispatch(Action.CloseInspection) }
+    AlertDialog(onDismissRequest = ::close, containerColor = palette.surface,
+        title = { Text(stringResource(title), style = type.titleLarge) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            when (val info = view.info) {
+                null -> CircularProgressIndicator(Modifier.size(24.dp).align(Alignment.CenterHorizontally))
+                is MessageInfo.Source -> if (view.detail == Detail.Edit) {
+                    Field(edit, { edit = it }, stringResource(R.string.message), maxLines = 9, enabled = state.changing == null)
+                } else SelectionContainer { Text(info.text, style = type.bodyMedium, fontFamily = mono) }
+                is MessageInfo.Readers -> {
+                    if (info.people.isEmpty()) Text(stringResource(R.string.no_receipts))
+                    info.people.forEach { Text(it.name, style = type.bodyLarge) }
+                }
+                is MessageInfo.History -> info.revisions.forEach { version ->
+                    Text(listOfNotNull(timeLabel(version.timestamp, true), version.author?.let { "#$it" },
+                        version.topic.takeIf { it.isNotBlank() }).joinToString(" · "), style = type.labelSmall)
+                    SelectionContainer { Text(version.source, style = type.bodyMedium) }
+                    HorizontalDivider(color = palette.outlineVariant)
+                }
+            }
+            state.problem?.let { ProblemText(it) }
+        } },
+        confirmButton = {
+            if (view.detail == Detail.Edit && original != null) {
+                TextButton({ dispatch(Action.ChangeMessage(view.id, MessageChange.Edit(original, edit))) },
+                    enabled = state.changing == null && edit.isNotBlank() && edit != original) { Text(stringResource(R.string.save)) }
+            }
+        }, dismissButton = { TextButton(::close, enabled = state.changing == null) { Text(stringResource(R.string.close)) } })
+}

@@ -22,6 +22,8 @@ data class Workspace(
     val loading: Boolean = true,
     val draft: String = "",
     val sending: Boolean = false,
+    val inspection: Inspection? = null,
+    val changing: Long? = null,
     val problem: Problem? = null,
 ) {
     val feed: Feed? get() = when (screen) {
@@ -46,6 +48,9 @@ sealed interface Action {
     data class Edit(val text: String) : Action
     data object Send : Action
     data class Seen(val ids: List<Long>) : Action
+    data class Inspect(val id: Long, val detail: Detail) : Action
+    data object CloseInspection : Action
+    data class ChangeMessage(val id: Long, val change: MessageChange) : Action
     data object DismissError : Action
 }
 
@@ -59,7 +64,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     private val history = ArrayDeque<Workspace>()
     private val drafts = mutableMapOf<String, String>()
     private var request: Job? = null
-    private val marking = mutableSetOf<Long>()
+    private var inspection: Job? = null
+    private val reads = mutableMapOf<Long, Job>()
     private var pendingSend: String? = null
 
     init { load() }
@@ -86,6 +92,12 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
             }
             Action.Send -> send()
             is Action.Seen -> markRead(action.ids)
+            is Action.Inspect -> inspect(action.id, action.detail)
+            Action.CloseInspection -> {
+                inspection?.cancel()
+                current = current.copy(inspection = null)
+            }
+            is Action.ChangeMessage -> changeMessage(action.id, action.change)
             Action.DismissError -> current = current.copy(problem = null)
         }
     }
@@ -115,8 +127,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     }
 
     private fun show(next: Workspace) {
+        inspection?.cancel()
         val key = (next.screen as? Screen.Thread)?.chat?.key
-        current = next.copy(draft = drafts[key].orEmpty(), sending = pendingSend != null, problem = null)
+        current = next.copy(draft = drafts[key].orEmpty(), sending = pendingSend != null, problem = null,
+            inspection = null, changing = current.changing)
         load()
     }
 
@@ -196,11 +210,60 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         }
     }
 
+    private fun inspect(id: Long, detail: Detail) {
+        val message = current.messages.firstOrNull { it.id == id } ?: return
+        inspection?.cancel()
+        current = current.copy(inspection = Inspection(id, detail), problem = null)
+        inspection = scope.launch {
+            try {
+                val info = when (detail) {
+                    Detail.Readers -> MessageInfo.Readers(client.readers(id))
+                    Detail.History -> MessageInfo.History(client.revisions(id))
+                    else -> MessageInfo.Source(client.source(id))
+                }
+                ensureActive()
+                if (detail == Detail.Quote && info is MessageInfo.Source) {
+                    val quote = info.text.lines().joinToString("\n") { "> $it" }
+                    val prefix = current.draft.let { if (it.isEmpty()) "" else "$it\n\n" }
+                    dispatch(Action.Edit("$prefix${message.sender.name} wrote:\n$quote\n\n"))
+                    current = current.copy(inspection = null)
+                } else current = current.copy(inspection = Inspection(id, detail, info))
+            } catch (e: Exception) {
+                ensureActive()
+                current = current.copy(inspection = null, problem = (e as? ChatFailure)?.problem ?: Problem.Server)
+            }
+        }
+    }
+
+    private fun changeMessage(id: Long, change: MessageChange) {
+        if (current.changing != null || current.messages.none { it.id == id }) return
+        val screen = current.screen
+        current = current.copy(changing = id, problem = null)
+        scope.launch {
+            try {
+                // A mark-as-read already in flight must not undo the user's explicit unread action.
+                if (change == MessageChange.Unread) reads[id]?.join()
+                client.change(id, change)
+                ensureActive()
+                if (current.screen == screen) {
+                    current = current.copy(inspection = null)
+                    if (change == MessageChange.Unread && screen is Screen.Thread) dispatch(Action.Back)
+                    else load(silent = true, reconcile = true)
+                }
+            } catch (e: Exception) {
+                ensureActive()
+                current = current.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)
+            } finally {
+                current = current.copy(changing = null)
+            }
+        }
+    }
+
     private fun markRead(visible: List<Long>) {
         if (current.screen !is Screen.Thread) return
-        val ids = current.messages.filter { it.unread && it.id in visible && marking.add(it.id) }.map { it.id }
+        val ids = current.messages.filter { it.unread && it.id in visible && it.id != current.changing && it.id !in reads }.map { it.id }
         if (ids.isEmpty()) return
-        scope.launch {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 client.markRead(ids)
                 current = current.copy(messages = current.messages.map { if (it.id in ids) it.copy(unread = false) else it })
@@ -209,8 +272,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
             } catch (_: Exception) {
                 // Leave unread flags intact; the next visible snapshot can retry.
             } finally {
-                marking.removeAll(ids.toSet())
+                ids.forEach { reads.remove(it) }
             }
         }
+        ids.forEach { reads[it] = job }
+        job.start()
     }
 }

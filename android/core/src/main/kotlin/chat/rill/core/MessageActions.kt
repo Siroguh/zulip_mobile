@@ -1,0 +1,38 @@
+package chat.rill.core
+
+data class Emoji(val name: String, val code: String = "", val type: String = "unicode_emoji") {
+    val key get() = type to code.ifEmpty { name }
+    val label: String get() {
+        if (type != "unicode_emoji" || code.isEmpty()) return ":$name:"
+        return runCatching { code.split('-').joinToString("") { String(Character.toChars(it.toInt(16))) } }
+            .getOrElse { ":$name:" }
+    }
+}
+
+data class Reaction(val emoji: Emoji, val userId: Long)
+data class Revision(val author: Long?, val timestamp: Long, val topic: String, val source: String)
+
+sealed interface MessageChange {
+    data class Star(val enabled: Boolean) : MessageChange
+    data object Unread : MessageChange
+    data class React(val emoji: Emoji, val add: Boolean) : MessageChange
+    data class Edit(val original: String, val replacement: String) : MessageChange
+    data object Delete : MessageChange
+}
+
+enum class Detail { Source, Edit, History, Readers, Quote }
+
+sealed interface MessageInfo {
+    data class Source(val text: String) : MessageInfo
+    data class History(val revisions: List<Revision>) : MessageInfo
+    data class Readers(val people: List<Person>) : MessageInfo
+}
+
+interface MessageClient {
+    suspend fun source(id: Long): String
+    suspend fun revisions(id: Long): List<Revision>
+    suspend fun readers(id: Long): List<Person>
+    suspend fun change(id: Long, change: MessageChange)
+}
+
+data class Inspection(val id: Long, val detail: Detail, val info: MessageInfo? = null)

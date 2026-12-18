@@ -1,0 +1,62 @@
+package chat.rill.server
+
+import chat.rill.core.*
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import java.security.MessageDigest
+
+@Serializable private data class Single(val message: Raw)
+@Serializable private data class Raw(val content: String)
+@Serializable private data class EditHistory(@SerialName("message_history") val history: List<Snapshot>)
+@Serializable private data class Snapshot(
+    @SerialName("user_id") val author: Long?,
+    val timestamp: Long,
+    val topic: String,
+    val content: String,
+)
+@Serializable private data class Receipts(@SerialName("user_ids") val ids: List<Long>)
+
+internal suspend fun Api.flags(ids: List<Long>, flag: String, add: Boolean) {
+    if (ids.isNotEmpty()) post("messages/flags", mapOf(
+        "op" to if (add) "add" else "remove", "flag" to flag, "messages" to json.encodeToString(ids),
+    ))
+}
+
+internal class MessageApi(private val api: Api) : MessageClient {
+    override suspend fun source(id: Long) = api.get<Single>("messages/$id", mapOf("apply_markdown" to "false")).message.content
+
+    override suspend fun revisions(id: Long) = api.get<EditHistory>("messages/$id/history").history.map {
+        Revision(it.author, it.timestamp, it.topic, it.content)
+    }
+
+    override suspend fun readers(id: Long): List<Person> {
+        val ids = api.get<Receipts>("messages/$id/read_receipts").ids
+        if (ids.isEmpty()) return emptyList()
+        val names = api.get<Members>("users").members.associateBy { it.id }
+        return ids.map { names[it]?.person() ?: Person(it, "#$it") }
+    }
+
+    override suspend fun change(id: Long, change: MessageChange) {
+        val path = "messages/$id"
+        when (change) {
+            MessageChange.Unread -> api.flags(listOf(id), "read", false)
+            is MessageChange.Star -> api.flags(listOf(id), "starred", change.enabled)
+            is MessageChange.React -> {
+                val fields = buildMap {
+                    put("emoji_name", change.emoji.name)
+                    if (change.emoji.code.isNotEmpty()) {
+                        put("emoji_code", change.emoji.code)
+                        put("reaction_type", change.emoji.type)
+                    }
+                }
+                api.form<JsonObject>(if (change.add) "POST" else "DELETE", "$path/reactions", fields)
+            }
+            is MessageChange.Edit -> api.form<JsonObject>("PATCH", path, mapOf(
+                "content" to change.replacement,
+                "prev_content_sha256" to MessageDigest.getInstance("SHA-256").digest(change.original.toByteArray()).toHexString(),
+            ))
+            MessageChange.Delete -> api.form<JsonObject>("DELETE", path, emptyMap())
+        }
+    }
+}

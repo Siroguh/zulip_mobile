@@ -1,0 +1,7 @@
+{
+  "result":"success","msg":"",
+  "message_history":[
+    {"user_id":null,"timestamp":1767078100,"topic":"Inbox layout","content":"Hi","rendered_content":"<p>Hi</p>"},
+    {"user_id":1,"timestamp":1767078420,"topic":"Inbox layout","content":"Hello","rendered_content":"<p>Hello</p>","prev_content":"Hi"}
+  ]
+}

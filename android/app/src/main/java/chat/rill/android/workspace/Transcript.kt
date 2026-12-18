@@ -36,7 +36,7 @@ internal fun ColumnScope.Transcript(state: Workspace, client: ChatClient, dispat
         LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = true,
             contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.Bottom)) {
             items(messages.asReversed(), key = { it.id }) { message ->
-                MessageRow(message, client)
+                MessageRow(message, client, state.changing != null, dispatch)
             }
             if (state.more) item { Older(state.loading, dispatch) }
         }
@@ -48,6 +48,7 @@ internal fun ColumnScope.Transcript(state: Workspace, client: ChatClient, dispat
             Tool(R.drawable.ms_arrow_downward, stringResource(R.string.latest)) { scope.launch { list.scrollToItem(0) } }
         }
     }
+    state.inspection?.let { InspectionDialog(it, state, dispatch) }
     Composer(state) { action ->
         if (action == Action.Send && messages.isNotEmpty()) scope.launch { list.scrollToItem(0) }
         dispatch(action)
@@ -55,15 +56,22 @@ internal fun ColumnScope.Transcript(state: Workspace, client: ChatClient, dispat
 }
 
 @Composable
-private fun MessageRow(message: Message, client: ChatClient) {
+private fun MessageRow(message: Message, client: ChatClient, busy: Boolean, dispatch: (Action) -> Unit) {
     val own = message.sender.id == client.me.id
-    val fill = if (own) Modifier.background(palette.surfaceContainerHigh, MaterialTheme.shapes.large).padding(12.dp) else Modifier
-    Column(Modifier.fillMaxWidth().then(fill), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val fill = if (own) Modifier.background(palette.surfaceContainerHigh, MaterialTheme.shapes.large).padding(start = 12.dp, bottom = 12.dp) else Modifier
+    Column(Modifier.fillMaxWidth().then(fill)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (own) stringResource(R.string.you) else message.sender.name,
                 Modifier.weight(1f, fill = false), style = type.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(timeLabel(message.timestamp, full = true), style = type.labelSmall, color = palette.onSurfaceVariant)
+            if (message.edited) Text(stringResource(R.string.edited), style = type.labelSmall, color = palette.onSurfaceVariant)
+            if (message.starred) Text("★", color = palette.secondary)
+            Spacer(Modifier.weight(0.01f))
+            MessageMenu(message, own, busy, dispatch)
         }
-        SelectionContainer { MessageText(message.html, client.organization) }
+        Box(Modifier.padding(end = if (own) 12.dp else 0.dp)) {
+            SelectionContainer { MessageText(message.html, client.organization) }
+        }
+        if (message.reactions.isNotEmpty()) Reactions(message, client.me, busy, dispatch)
     }
 }

@@ -12,6 +12,14 @@ class DemoClient(load: (String) -> String, private val now: () -> Long = { Syste
         val offset = now() - messages.last().timestamp - 120
         messages.map { it.copy(timestamp = it.timestamp + offset) }
     }
+    private var nextId = history.last().id + 1
+    private val versions = history.associate { message ->
+        val source = message.html.removePrefix("<p>").removeSuffix("</p>")
+            .replace("<strong>", "**").replace("</strong>", "**").replace("<code>", "`").replace("</code>", "`")
+        message.id to mutableListOf(Revision(message.sender.id, message.timestamp, message.topic, source))
+    }.toMutableMap()
+    private val Message.topic get() = (conversation as? Conversation.Thread)?.topic.orEmpty()
+    private fun render(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>")
 
     override suspend fun channels() = channels
     override suspend fun people() = people
@@ -32,13 +40,47 @@ class DemoClient(load: (String) -> String, private val now: () -> Long = { Syste
     }
 
     override suspend fun send(to: Conversation, text: String): Long {
-        val id = history.last().id + 1
-        val html = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>")
-        history = history + Message(id, me, to, now(), html, false)
+        val id = nextId++
+        val message = Message(id, me, to, now(), render(text), false)
+        history = history + message
+        versions[id] = mutableListOf(Revision(me.id, message.timestamp, message.topic, text))
         return id
     }
 
     override suspend fun markRead(ids: List<Long>) {
         history = history.map { if (it.id in ids) it.copy(unread = false) else it }
+    }
+
+    override suspend fun source(id: Long) = versions.getValue(id).last().source
+    override suspend fun revisions(id: Long) = versions.getValue(id).toList()
+    override suspend fun readers(id: Long): List<Person> {
+        val message = history.single { it.id == id }
+        val recipients = (message.conversation as? Conversation.Direct)?.people ?: people
+        return (recipients + me).distinctBy { it.id }.filterNot {
+            it == message.sender || it == me && message.unread
+        }
+    }
+
+    override suspend fun change(id: Long, change: MessageChange) {
+        val message = history.single { it.id == id }
+        val updated = when (change) {
+            MessageChange.Unread -> message.copy(unread = true)
+            is MessageChange.Star -> message.copy(starred = change.enabled)
+            is MessageChange.React -> {
+                val others = message.reactions.filterNot { it.userId == me.id && it.emoji.key == change.emoji.key }
+                message.copy(reactions = if (change.add) others + Reaction(change.emoji, me.id) else others)
+            }
+            is MessageChange.Edit -> {
+                if (message.sender != me || source(id) != change.original) throw ChatFailure(Problem.Forbidden)
+                versions.getValue(id).add(Revision(me.id, now(), message.topic, change.replacement))
+                message.copy(html = render(change.replacement), edited = true)
+            }
+            MessageChange.Delete -> {
+                if (message.sender != me) throw ChatFailure(Problem.Forbidden)
+                versions.remove(id)
+                null
+            }
+        }
+        history = history.mapNotNull { if (it.id == id) updated else it }
     }
 }

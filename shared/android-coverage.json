@@ -1,17 +1,18 @@
 {
   "api": {
-    "covered": ["delete-queue"],
+    "covered": ["add-reaction", "delete-message", "delete-queue", "get-read-receipts", "remove-reaction"],
     "partial": [
-      "get-events", "get-messages", "get-own-user", "get-stream-topics", "get-subscriptions",
-      "get-users", "register-queue", "send-message", "update-message-flags"
+      "get-events", "get-message", "get-message-history", "get-messages", "get-own-user", "get-stream-topics", "get-subscriptions",
+      "get-users", "register-queue", "send-message", "update-message", "update-message-flags"
     ]
   },
   "help": {
-    "covered": [],
+    "covered": ["view-the-markdown-source-of-a-message"],
     "partial": [
-      "dark-theme", "direct-messages", "finding-a-conversation-to-read", "list-of-topics",
+      "dark-theme", "delete-a-message", "direct-messages", "edit-a-message", "emoji-reactions", "finding-a-conversation-to-read", "list-of-topics",
       "logging-in", "logging-out", "marking-messages-as-read", "reading-conversations",
-      "replying-to-messages", "starting-a-new-direct-message"
+      "marking-messages-as-unread", "message-actions", "quote-or-forward-a-message", "read-receipts",
+      "replying-to-messages", "star-a-message", "starting-a-new-direct-message", "view-a-messages-edit-history"
     ]
   }
 }

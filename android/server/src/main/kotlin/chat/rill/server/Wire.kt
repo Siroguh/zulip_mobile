@@ -43,6 +43,8 @@ internal data class WireMessage(
     val timestamp: Long,
     val subject: String = "",
     val flags: List<String> = emptyList(),
+    val reactions: List<WireReaction> = emptyList(),
+    @SerialName("last_edit_timestamp") val lastEdit: Long? = null,
     @SerialName("stream_id") val streamId: Long? = null,
     @SerialName("sender_id") val senderId: Long,
     @SerialName("sender_full_name") val senderName: String,
@@ -57,8 +59,19 @@ internal data class WireMessage(
             }, me)
             else -> throw ChatFailure(Problem.Server)
         }
-        return Message(id, Person(senderId, senderName), to, timestamp, content, "read" !in flags)
+        return Message(id, Person(senderId, senderName), to, timestamp, content, "read" !in flags,
+            starred = "starred" in flags, reactions = reactions.map(WireReaction::reaction), edited = lastEdit != null,
+            mentioned = "mentioned" in flags)
     }
+}
+
+@Serializable internal data class WireReaction(
+    @SerialName("emoji_name") val name: String,
+    @SerialName("emoji_code") val code: String,
+    @SerialName("reaction_type") val type: String,
+    @SerialName("user_id") val userId: Long,
+) {
+    fun reaction() = Reaction(Emoji(name, code, type), userId)
 }
 
 private fun Conversation.Direct.ids() = JsonArray(people.map { JsonPrimitive(it.id) })

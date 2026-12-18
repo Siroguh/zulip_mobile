@@ -117,7 +117,7 @@ private class ZulipClient(
     private val api: Api,
     override val me: Person,
     override val organization: String,
-) : ChatClient {
+) : ChatClient, MessageClient by MessageApi(api) {
     override suspend fun channels() = api.get<Subscriptions>("users/me/subscriptions").subscriptions.map(Stream::channel)
     override suspend fun people() = api.get<Members>("users").members.filter { it.active }.map(User::person)
     override suspend fun topics(channel: Channel) = api.get<Topics>("users/me/${channel.id}/topics",
@@ -134,9 +134,5 @@ private class ZulipClient(
     override suspend fun send(to: Conversation, text: String): Long =
         api.post("messages", to.destination() + ("content" to text)).getValue("id").jsonPrimitive.long
 
-    override suspend fun markRead(ids: List<Long>) {
-        if (ids.isNotEmpty()) api.post("messages/flags", mapOf(
-            "op" to "add", "flag" to "read", "messages" to json.encodeToString(ids),
-        ))
-    }
+    override suspend fun markRead(ids: List<Long>) = api.flags(ids, "read", true)
 }

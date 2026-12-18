@@ -17,9 +17,15 @@ class WorkspaceTest {
         override val organization = "Demo"
         override suspend fun channels() = listOf(channel)
         override suspend fun people() = listOf(me)
+        override suspend fun source(id: Long) = "original"
+        override suspend fun revisions(id: Long) = emptyList<Revision>()
+        override suspend fun readers(id: Long) = emptyList<Person>()
+        override suspend fun change(id: Long, change: MessageChange) {
+            if (change == MessageChange.Unread) read.remove(id)
+        }
         override suspend fun topics(channel: Channel) = listOf(Topic(first.topic, 2))
         val read = mutableListOf<Long>()
-        override suspend fun markRead(ids: List<Long>) { read.addAll(ids) }
+        override suspend fun markRead(ids: List<Long>) { delay(100); read.addAll(ids) }
         var sends = 0
         var fail = false
         override suspend fun send(to: Conversation, text: String): Long {
@@ -73,6 +79,22 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(listOf(channel), store.state.value.channels)
         assertTrue(store.state.value.messages.isEmpty())
+    }
+
+    @Test fun `explicit unread wins over a pending read and quote preserves the current draft`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        store.dispatch(Action.Edit("draft"))
+        store.dispatch(Action.Inspect(3, Detail.Quote))
+        advanceUntilIdle()
+        assertEquals("draft\n\nAlex wrote:\n> original\n\n", store.state.value.draft)
+        store.dispatch(Action.Seen(listOf(3)))
+        store.dispatch(Action.ChangeMessage(3, MessageChange.Unread))
+        advanceUntilIdle()
+        assertTrue(client.read.isEmpty())
+        assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
     }
 
     @Test fun `drafts survive navigation and failed sends without leaking into other topics`() = runTest {

@@ -129,4 +129,52 @@ class ZulipTest {
             assertEquals("queue_id=replacement", server.takeRequest().body!!.utf8())
         }
     }
+
+    @Test fun `editing uses raw Markdown and the hash of the unmodified original`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("message-source"))
+            val original = client.source(109)
+            assertEquals("false", server.takeRequest().url.queryParameter("apply_markdown"))
+            server.reply("""{"result":"success"}""")
+            client.change(109, MessageChange.Edit(original, "new & improved"))
+            val patch = server.takeRequest()
+            assertEquals("PATCH", patch.method)
+            assertEquals("/api/v1/messages/109", patch.url.encodedPath)
+            assertEquals("content=new+%26+improved&prev_content_sha256=185f8db32271fe25f561a6fc938b2e264306ec304eda518007d1764826381969", patch.body!!.utf8())
+            server.reply(fixture("edit-history"))
+            assertEquals(listOf("Hi", "Hello"), client.revisions(109).map { it.source })
+            server.reply(fixture("readers"))
+            server.reply(fixture("members"))
+            assertEquals(listOf("Maya Chen", "Lee Patel"), client.readers(109).map { it.name })
+        }
+    }
+
+    @Test fun `reactions keep namespace and flags target a single message`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("messages"))
+            val messages = client.messages(Feed.Recent).messages
+            server.takeRequest()
+            assertTrue(messages.single { it.id == 110L }.starred)
+            val emoji = messages.last().reactions.single().emoji
+            assertEquals("🎉", emoji.label)
+            for (add in listOf(true, false)) {
+                server.reply("""{"result":"success"}""")
+                client.change(113, MessageChange.React(emoji, add))
+                val request = server.takeRequest()
+                assertEquals(if (add) "POST" else "DELETE", request.method)
+                assertEquals("/api/v1/messages/113/reactions", request.url.encodedPath)
+                assertEquals("emoji_name=tada&emoji_code=1f389&reaction_type=unicode_emoji", request.body!!.utf8())
+            }
+            server.reply("""{"result":"success"}""")
+            client.change(113, MessageChange.Unread)
+            assertEquals("op=remove&flag=read&messages=%5B113%5D", server.takeRequest().body!!.utf8())
+            server.reply("""{"result":"success"}""")
+            client.change(109, MessageChange.Delete)
+            val deleted = server.takeRequest()
+            assertEquals("DELETE", deleted.method)
+            assertEquals("/api/v1/messages/109", deleted.url.encodedPath)
+        }
+    }
 }
