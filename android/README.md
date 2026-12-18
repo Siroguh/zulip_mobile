@@ -13,6 +13,18 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 Requires Android 13 (API 33) or newer.
 
+## First run
+
+Choose **Try Demo Workspace** for a local session using [the shared fixtures](../shared/README.md). For a real account, use the HTTPS origin of a recent Zulip server, the account email and its personal API key. Rill uses the `channel` send type introduced in Zulip 9.0. It verifies the profile before encrypting the account in DataStore with an Android Keystore key. The session is excluded from backup and device transfer. Sign out from the account button at the top left.
+
+Recent and Direct group the newest 75 messages by conversation. Load older pages at the end of the list. Filters search loaded data. Open a channel to see all its topics. Use the compose icon on a channel or on Direct to start a conversation. Only visible unread messages in an open, foreground thread are marked read.
+
+Message lists refresh every 15 seconds while the workspace is in the foreground. Refresh manually after an error. This build has no background notifications or persistent message cache.
+
+## Verification
+
+From `android/`, run `./gradlew --configure-on-demand :core:test :server:test` for the JVM suites without the Android SDK. Run `scripts/check.sh` before pushing Android changes, then follow the [demo acceptance path](../shared/README.md#demo-acceptance-path) on an emulator. Keep real accounts out of tests and screenshots.
+
 ## Delivery
 
 POST bodies are single-use, including when a server asks for an immediate retry. If sending fails, check the thread with Refresh before resending. Drafts are held in memory per conversation until sent or signed out.

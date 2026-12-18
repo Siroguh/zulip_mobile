@@ -1,0 +1,28 @@
+# Zulip client contract
+
+`fixtures/` contains synthetic, successful Zulip responses for one organization. These files are used by both the Android demo and loopback tests. Keep them free of production content, credentials and personal information. A native iOS target can bundle the same files as test resources.
+
+| Fixture | `GET /api/v1/…` | What it exercises |
+| --- | --- | --- |
+| `profile.json` | `users/me` | User 1 is the signed-in person. |
+| `members.json` | `users` | New direct messages use user IDs. |
+| `subscriptions.json` | `users/me/subscriptions` | Channels can be public or private. |
+| `messages.json` | `messages` | Channel, empty-topic, group and one-to-one messages, HTML, and mixed read flags. |
+
+## Behavior to preserve across platforms
+
+1. Connect to the supplied HTTPS origin with the user's email and API key. Authenticate `users/me` before saving anything. Never follow a redirect with credentials. Clear the session on sign-out.
+2. Read recent messages in ascending ID order. Show conversations by newest activity, grouping channels by ID and case-insensitive topic and direct messages by sorted participant IDs excluding self (except a self-DM). Never use display names as keys.
+3. Keep empty topic names as `""` in transport. Show a localized fallback in the UI. Use `allow_empty_topic_name=true` on both message and topic requests.
+4. For earlier history, anchor at the oldest loaded ID and exclude it. Refresh the newest page separately. Don't invent continuity if the pages don't overlap.
+5. Mark only unread IDs displayed in a foreground transcript. Never bulk-mark a channel because its topic list was opened.
+6. Preserve unsent text by conversation. A successful send clears only the submitted draft. An uncertain delivery must not cause an automatic second POST.
+
+## Demo acceptance path
+
+- Open **Try Demo Workspace**. The first result is `design → Inbox layout`, with two unread replies. Open it and go back; its unread indicator should clear.
+- Under **Channels → design**, create `Release review`, send a message, and return. The topic should now be first. An empty thread should never create a topic on the server.
+- Under **Direct**, start a message with Maya Chen. Check that the existing group message opens with Sam Rivera and Nora Park and replies stay in that group.
+- Change appearance, rotate or open the keyboard mid-draft. The destination and text should survive. Leave the demo from the account button, reopen it and confirm demo changes are gone.
+
+Reference: [Zulip REST API](https://zulip.com/api/), [narrows](https://zulip.com/api/construct-narrow), [send message](https://zulip.com/api/send-message), [read flags](https://zulip.com/api/update-message-flags).
