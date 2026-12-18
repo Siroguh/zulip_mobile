@@ -1,0 +1,8 @@
+{
+  "result":"success","msg":"",
+  "events":[
+    {"id":1,"type":"user_topic","stream_id":20,"topic_name":"Inbox layout","visibility_policy":1,"last_updated":1767078900},
+    {"id":2,"type":"user_topic","stream_id":20,"topic_name":"inbox layout","visibility_policy":0,"last_updated":1767078910},
+    {"id":3,"type":"user_topic","stream_id":30,"topic_name":"","visibility_policy":2,"last_updated":1767078920}
+  ]
+}

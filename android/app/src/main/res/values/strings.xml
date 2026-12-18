@@ -114,6 +114,13 @@
     <string name="future_time">Choose a time in the future.</string>
     <string name="failed_delivery">Delivery failed</string>
     <string name="topic_actions">Topic actions</string>
+    <string name="follow_topic">Follow topic</string>
+    <string name="mute_topic">Mute topic</string>
+    <string name="unmute_topic">Unmute topic</string>
+    <string name="default_topic">Use channel default</string>
+    <string name="followed">Followed</string>
+    <string name="muted">Muted</string>
+    <string name="unmuted">Unmuted</string>
     <string name="resolve">Resolve topic</string>
     <string name="unresolve">Reopen topic</string>
     <string name="move_topic">Rename or move topic</string>

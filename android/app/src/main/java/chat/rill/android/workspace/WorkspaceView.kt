@@ -50,7 +50,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
             if (screen is Screen.Home) {
                 Tool(R.drawable.ms_account_circle, stringResource(R.string.account)) { account = true }
             } else Tool(R.drawable.ms_chevron_left, stringResource(R.string.back), back)
-            Header(screen, client.organization, Modifier.weight(1f))
+            Header(state, client.organization, Modifier.weight(1f))
             if (screen is Screen.Thread) (screen.chat as? Conversation.Thread)?.let { TopicMenu(it, state, dispatch) }
             if (screen is Screen.Topics) {
                 Tool(R.drawable.ms_edit_square, stringResource(R.string.new_topic)) { composing = true }
@@ -93,7 +93,8 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
                     if (value.isNotBlank()) AssistChip(onClick = { submit(value) },
                         label = { Text(stringResource(R.string.search_all), style = type.labelMedium) })
                     for ((label, operator) in listOf(R.string.starred to "is:starred", R.string.mentions to "is:mentioned",
-                        R.string.unread to "is:unread", R.string.sent_by_me to "sender:me", R.string.files to "has:attachment")) {
+                        R.string.unread to "is:unread", R.string.followed to "is:followed", R.string.muted to "is:muted",
+                        R.string.sent_by_me to "sender:me", R.string.files to "has:attachment")) {
                         AssistChip(onClick = { submit("$operator $value") },
                             label = { Text(stringResource(label), style = type.labelMedium) })
                     }
@@ -142,7 +143,8 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
 }
 
 @Composable
-private fun Header(screen: Screen, organization: String, modifier: Modifier) {
+private fun Header(state: Workspace, organization: String, modifier: Modifier) {
+    val screen = state.screen
     val title = when (screen) {
         is Screen.Home -> organization
         is Screen.Results -> screen.query.text
@@ -154,7 +156,14 @@ private fun Header(screen: Screen, organization: String, modifier: Modifier) {
         Text(title, style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (screen is Screen.Thread) {
             val channel = (screen.chat as? Conversation.Thread)?.channel
-            Text(channel?.let { "# ${it.name}" } ?: stringResource(R.string.direct_messages),
+            val label = when (state.policies[screen.chat.key]) {
+                TopicVisibility.Followed -> R.string.followed
+                TopicVisibility.Muted -> R.string.muted
+                TopicVisibility.Unmuted -> R.string.unmuted
+                else -> null
+            }
+            val subtitle = channel?.let { "# ${it.name}" } ?: stringResource(R.string.direct_messages)
+            Text(if (label == null) subtitle else "$subtitle · ${stringResource(label)}",
                 style = type.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = palette.onSurfaceVariant)
         }
     }

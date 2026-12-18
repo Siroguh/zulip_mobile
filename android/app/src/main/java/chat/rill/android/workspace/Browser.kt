@@ -20,16 +20,22 @@ import chat.rill.core.*
 
 @Composable
 internal fun Browser(state: Workspace, me: Person, query: String, dispatch: (Action) -> Unit) {
-    val groups = remember(state.messages, query) {
+    val groups = remember(state.messages, state.policies, query) {
         state.messages.asReversed().groupBy { it.conversation.key }.values.filter { messages ->
             val chat = messages.first().conversation
-            query.isEmpty() || chat.title.contains(query, true) ||
+            if (query.isEmpty()) state.policies[chat.key] != TopicVisibility.Muted
+            else chat.title.contains(query, true) ||
                 (chat is Conversation.Thread && chat.channel.name.contains(query, true)) ||
                 messages.any { it.sender.name.contains(query, true) || preview(it.html).contains(query, true) }
         }
     }
     val channels = remember(state.channels, query) { state.channels.filter { it.name.contains(query, true) } }
-    val topics = remember(state.topics, query) { state.topics.filter { it.name.contains(query, true) } }
+    val channelId = (state.screen as? Screen.Topics)?.channel?.id
+    val topics = remember(state.topics, state.policies, query, channelId) {
+        state.topics.filter { it.name.contains(query, true) }.sortedBy {
+            channelId != null && state.policies[topicKey(channelId, it.name)] == TopicVisibility.Muted
+        }
+    }
     val people = remember(state.people, query) { state.people.filter { it.name.contains(query, true) } }
     LazyColumn(Modifier.fillMaxSize()) {
         when (val screen = state.screen) {
@@ -39,7 +45,8 @@ internal fun Browser(state: Workspace, me: Person, query: String, dispatch: (Act
                 }
             }
             is Screen.Topics -> items(topics, key = { it.lastMessageId }) { topic ->
-                SimpleRow(R.drawable.ms_chat_bubble, topic.name.ifEmpty { stringResource(R.string.no_topic) }) {
+                val policy = state.policies[topicKey(screen.channel.id, topic.name)]
+                SimpleRow(R.drawable.ms_chat_bubble, topic.name.ifEmpty { stringResource(R.string.no_topic) }, policy) {
                     dispatch(Action.Open(Conversation.Thread(screen.channel, topic.name)))
                 }
             }
@@ -79,11 +86,14 @@ internal fun Older(loading: Boolean, dispatch: (Action) -> Unit) {
 }
 
 @Composable
-private fun SimpleRow(icon: Int, title: String, onClick: () -> Unit) {
+private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Symbol(icon, color = palette.onSurfaceVariant)
-        Text(title, Modifier.weight(1f).padding(vertical = 12.dp), style = type.bodyLarge)
+        Text(title, Modifier.weight(1f).padding(vertical = 12.dp), style = type.bodyLarge,
+            color = if (policy == TopicVisibility.Muted) palette.onSurfaceVariant else palette.onSurface)
+        if (policy == TopicVisibility.Followed) Text(stringResource(R.string.followed), style = type.labelSmall, color = palette.secondary)
+        if (policy == TopicVisibility.Muted) Text(stringResource(R.string.muted), style = type.labelSmall, color = palette.onSurfaceVariant)
         Symbol(R.drawable.ms_chevron_right, color = palette.onSurfaceVariant)
     }
     HorizontalDivider(Modifier.padding(start = 49.dp), color = palette.outlineVariant)

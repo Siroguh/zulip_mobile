@@ -31,6 +31,8 @@ Your own messages also offer Edit and Delete. Edits start from raw Markdown and 
 
 The topic header menu offers resolve/reopen, rename, move and permanent deletion. Moving a whole topic follows the destination with your unsent text. **Move messages** on an individual channel message can also move just that message or the conversation from there onward. Select a subscribed channel, topic name and which topics should receive a notice. Zulip enforces the organization's permissions. The demo records moves in edit history without generating bot notices.
 
+Use the same menu to follow, mute, explicitly unmute a topic or return to its channel default. Recent hides explicitly muted topics unless filtering. The channel list of topics keeps them at the bottom. Find followed or muted messages with `is:followed` or `is:muted`. Topic preferences are loaded when connecting and kept current by foreground events.
+
 ## Message tools
 
 Tap **+** beside the composer to preview a draft with the organization's Markdown renderer or upload a file with Android's document picker. An upload immediately transfers the file to Zulip, then inserts a Markdown link. Send the message to share it. **My uploads** lets you reuse a link or permanently delete a file after confirmation. The demo only records file metadata and simulates basic formatting.

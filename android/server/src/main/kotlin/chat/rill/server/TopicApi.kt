@@ -7,6 +7,17 @@ import kotlinx.serialization.json.JsonObject
 @Serializable private data class Deletion(val complete: Boolean)
 
 internal class TopicApi(private val api: Api) : TopicClient {
+    override suspend fun visibility(thread: Conversation.Thread, value: TopicVisibility) {
+        val code = when (value) {
+            TopicVisibility.Default -> 0
+            TopicVisibility.Muted -> 1
+            TopicVisibility.Unmuted -> 2
+            TopicVisibility.Followed -> 3
+        }
+        api.post("user_topics", mapOf("stream_id" to thread.channel.id.toString(), "topic" to thread.topic,
+            "visibility_policy" to code.toString()))
+    }
+
     override suspend fun move(move: Move) {
         val fields = buildMap {
             if (move.from.channel.id != move.to.channel.id) put("stream_id", move.to.channel.id.toString())

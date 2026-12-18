@@ -26,6 +26,7 @@ data class Workspace(
     val sending: Boolean = false,
     val inspection: Inspection? = null,
     val moving: MoveEditor? = null,
+    val policies: Map<String, TopicVisibility> = emptyMap(),
     val changing: Long? = null,
     val problem: Problem? = null,
 ) {
@@ -64,6 +65,7 @@ sealed interface Action {
     data object CancelMove : Action
     data object ConfirmMove : Action
     data object ToggleResolved : Action
+    data class SetVisibility(val value: TopicVisibility) : Action
     data object DeleteTopic : Action
     data object SendLater : Action
     data object DismissError : Action
@@ -147,6 +149,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
                 if (thread.topic.isNotEmpty()) changeTopic(Move(id, thread, thread.toggleResolved(), MoveRange.EntireTopic))
             }
             Action.DeleteTopic -> changeTopic(null)
+            is Action.SetVisibility -> setVisibility(action.value)
             is Action.Seen -> markRead(action.ids)
             is Action.Inspect -> inspect(action.id, action.detail)
             Action.CloseInspection -> {
@@ -162,6 +165,11 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         client.changes().collect { changes ->
             offline.value = Change.Disconnected in changes
             if (offline.value) return@collect
+            if (Change.Registered in changes || changes.any { it is Change.Visibility }) {
+                val base = if (Change.Registered in changes) emptyMap() else current.policies
+                val updates = changes.filterIsInstance<Change.Visibility>().flatMap { it.topics.toList() }
+                current = current.copy(policies = (base + updates).filterValues { it != TopicVisibility.Default })
+            }
             // Let an in-flight page finish. A snapshot started before registration can
             // miss messages, so always reconcile again after acquiring a new queue.
             while (request?.isActive == true) request?.join()
@@ -189,7 +197,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         schedule.close()
         val key = (next.screen as? Screen.Thread)?.chat?.key
         current = next.copy(draft = drafts[key].orEmpty(), sending = pendingSend != null, problem = null,
-            inspection = null, moving = null, changing = current.changing)
+            inspection = null, moving = null, changing = current.changing, policies = current.policies)
         load()
     }
 
@@ -277,6 +285,26 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
             } finally {
                 pendingSend = null
                 current = current.copy(sending = false)
+            }
+        }
+    }
+
+    private fun setVisibility(value: TopicVisibility) {
+        val thread = (current.screen as? Screen.Thread)?.chat as? Conversation.Thread ?: return
+        if (current.changing != null) return
+        current = current.copy(changing = current.messages.lastOrNull()?.id ?: 0L, problem = null)
+        scope.launch {
+            try {
+                client.visibility(thread, value)
+                ensureActive()
+                val policies = if (value == TopicVisibility.Default) current.policies - thread.key
+                    else current.policies + (thread.key to value)
+                current = current.copy(policies = policies)
+            } catch (e: Exception) {
+                ensureActive()
+                current = current.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)
+            } finally {
+                current = current.copy(changing = null)
             }
         }
     }

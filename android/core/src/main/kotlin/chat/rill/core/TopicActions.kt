@@ -2,6 +2,10 @@ package chat.rill.core
 
 enum class MoveRange { One, FromHere, EntireTopic }
 
+enum class TopicVisibility { Default, Muted, Unmuted, Followed }
+
+fun topicKey(channelId: Long, name: String) = "channel:$channelId:${name.lowercase()}"
+
 data class Move(
     val messageId: Long,
     val from: Conversation.Thread,
@@ -12,6 +16,7 @@ data class Move(
 )
 
 interface TopicClient {
+    suspend fun visibility(thread: Conversation.Thread, value: TopicVisibility)
     suspend fun move(move: Move)
     suspend fun deleteTopic(thread: Conversation.Thread)
 }

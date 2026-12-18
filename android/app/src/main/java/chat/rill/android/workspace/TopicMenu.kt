@@ -21,10 +21,18 @@ internal fun TopicMenu(thread: Conversation.Thread, state: Workspace, dispatch: 
     var deleting by remember(thread) { mutableStateOf(false) }
     val anchor = state.messages.lastOrNull()?.id
     val ready = anchor != null && state.changing == null && !state.sending
+    val policy = state.policies[thread.key] ?: TopicVisibility.Default
     Box {
         Tool(R.drawable.ms_more_vert, stringResource(R.string.topic_actions)) { menu = true }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = palette.surface,
             shape = MaterialTheme.shapes.large) {
+            val policies = listOf(TopicVisibility.Followed to R.string.follow_topic, TopicVisibility.Muted to R.string.mute_topic,
+                TopicVisibility.Unmuted to R.string.unmute_topic, TopicVisibility.Default to R.string.default_topic)
+            policies.filterNot { it.first == policy }.forEach { (value, label) ->
+                DropdownMenuItem(text = { Text(stringResource(label)) }, enabled = state.changing == null,
+                    onClick = { menu = false; dispatch(Action.SetVisibility(value)) })
+            }
+            HorizontalDivider(color = palette.outlineVariant)
             DropdownMenuItem(text = { Text(stringResource(if (thread.resolved) R.string.unresolve else R.string.resolve)) },
                 enabled = ready && thread.topic.isNotEmpty(), onClick = { menu = false; dispatch(Action.ToggleResolved) })
             DropdownMenuItem(text = { Text(stringResource(R.string.move_topic)) }, enabled = ready,

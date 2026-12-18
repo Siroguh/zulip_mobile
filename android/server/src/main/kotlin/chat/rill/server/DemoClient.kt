@@ -71,6 +71,8 @@ class DemoClient(load: (String) -> String, private val now: () -> Long = { Syste
     override suspend fun removeFile(id: Long) { uploads.removeAll { it.id == id } }
 
     override suspend fun channels() = channels
+    private val policies = mutableMapOf<String, TopicVisibility>()
+    override suspend fun visibility(thread: Conversation.Thread, value: TopicVisibility) { policies[thread.key] = value }
     override suspend fun move(move: Move) {
         if (history.none { it.id == move.messageId && it.conversation.key == move.from.key }) throw ChatFailure(Problem.Server)
         history = history.map { message ->
@@ -135,6 +137,8 @@ class DemoClient(load: (String) -> String, private val now: () -> Long = { Syste
                 "mentioned" -> message.mentioned
                 "dm" -> chat is Conversation.Direct
                 "resolved" -> message.topic.startsWith("✔ ")
+                "followed" -> policies[chat.key] == TopicVisibility.Followed
+                "muted" -> policies[chat.key] == TopicVisibility.Muted
                 else -> false
             }
             "has" -> when (value) {

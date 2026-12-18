@@ -402,4 +402,25 @@ class ZulipTest {
         assertTrue(client.messages(Feed.Chat(target)).messages.isEmpty())
         assertEquals(2, client.messages(Feed.Chat(source)).messages.size)
     }
+
+    @Test fun `registration loads followed topics and the last policy change wins across casing`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("queue").trim().dropLast(1) +
+                ""","user_topics":[{"stream_id":20,"topic_name":"Inbox layout","visibility_policy":3,"last_updated":1767078888}]}""")
+            server.reply(fixture("topic-events"))
+            server.reply("""{"result":"success"}""")
+            val changes = withTimeout(5_000) { client.changes().take(2).toList() }
+            val key = "channel:20:inbox layout"
+            assertEquals(setOf(Change.Registered, Change.Visibility(mapOf(key to TopicVisibility.Followed))), changes.first())
+            assertEquals(Change.Visibility(mapOf(key to TopicVisibility.Default, "channel:30:" to TopicVisibility.Unmuted)), changes.last().single())
+            assertTrue(server.takeRequest().body!!.utf8().contains("user_topic"))
+            repeat(2) { server.takeRequest() }
+            server.reply("""{"result":"success"}""")
+            client.visibility(Conversation.Thread(Channel(20, "design"), "Inbox layout"), TopicVisibility.Muted)
+            val mute = server.takeRequest()
+            assertEquals("/api/v1/user_topics", mute.url.encodedPath)
+            assertEquals("stream_id=20&topic=Inbox+layout&visibility_policy=1", mute.body!!.utf8())
+        }
+    }
 }

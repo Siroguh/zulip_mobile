@@ -34,6 +34,7 @@ class WorkspaceTest {
         }
         override suspend fun unschedule(kind: ScheduleKind, id: Long) = Unit
         override suspend fun move(move: Move) = Unit
+        override suspend fun visibility(thread: Conversation.Thread, value: TopicVisibility) = Unit
         override suspend fun deleteTopic(thread: Conversation.Thread) = Unit
         override suspend fun source(id: Long) = "original"
         override suspend fun revisions(id: Long) = emptyList<Revision>()
@@ -188,6 +189,24 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(Screen.Thread(first), store.state.value.screen)
         assertEquals("previous\n\ncurrent", store.state.value.draft)
+    }
+
+    @Test fun `policy changes survive navigation and reconnect replaces stale visibility`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.SetVisibility(TopicVisibility.Muted))
+        advanceUntilIdle()
+        store.dispatch(Action.Back)
+        assertEquals(TopicVisibility.Muted, store.state.value.policies[first.key])
+        client.updates.emit(setOf(Change.Visibility(mapOf(second.key to TopicVisibility.Followed))))
+        advanceUntilIdle()
+        assertEquals(2, store.state.value.policies.size)
+        client.updates.emit(setOf(Change.Registered))
+        advanceUntilIdle()
+        assertTrue(store.state.value.policies.isEmpty())
+        sync.cancelAndJoin()
     }
 
     @Test fun `drafts survive navigation and failed sends without leaking into other topics`() = runTest {

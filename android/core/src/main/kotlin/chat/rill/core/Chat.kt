@@ -13,7 +13,7 @@ sealed interface Conversation {
 
     data class Thread(val channel: Channel, val topic: String) : Conversation {
         override val title get() = topic
-        override val key get() = "channel:${channel.id}:${topic.lowercase()}"
+        override val key get() = topicKey(channel.id, topic)
     }
 
     // Exclude the current user except for a conversation with oneself.
@@ -61,7 +61,15 @@ sealed interface Position {
 data class Page(val messages: List<Message>, val oldest: Boolean, val newest: Boolean = true)
 
 /** A queue batch invalidates snapshots. REST remains authoritative for each narrow. */
-enum class Change { Registered, Disconnected, NewMessage, History, Channels, People }
+sealed interface Change {
+    data object Registered : Change
+    data object Disconnected : Change
+    data object NewMessage : Change
+    data object History : Change
+    data object Channels : Change
+    data object People : Change
+    data class Visibility(val topics: Map<String, TopicVisibility>) : Change
+}
 
 interface ChatClient : MessageClient, ComposerClient, LibraryClient, ScheduleClient, TopicClient {
     val me: Person

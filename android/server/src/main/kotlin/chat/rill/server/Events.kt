@@ -3,6 +3,8 @@ package chat.rill.server
 import chat.rill.core.Change
 import chat.rill.core.ChatFailure
 import chat.rill.core.Problem
+import chat.rill.core.TopicVisibility
+import chat.rill.core.topicKey
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.SerialName
@@ -17,10 +19,29 @@ private data class Registration(
     @SerialName("queue_id") val queue: String,
     @SerialName("last_event_id") val cursor: Long,
     @SerialName("event_queue_longpoll_timeout_seconds") val timeout: Long = 90,
+    @SerialName("user_topics") val topics: List<Policy> = emptyList(),
 )
 
+@Serializable private data class Policy(
+    @SerialName("stream_id") val channel: Long,
+    @SerialName("topic_name") val topic: String,
+    @SerialName("visibility_policy") val value: Int,
+)
+
+private fun List<Policy>.visibility() = associate { topicKey(it.channel, it.topic) to when (it.value) {
+    1 -> TopicVisibility.Muted
+    2 -> TopicVisibility.Unmuted
+    3 -> TopicVisibility.Followed
+    else -> TopicVisibility.Default
+} }
+
 @Serializable private data class Events(val events: List<Event>)
-@Serializable private data class Event(val id: Long, val type: String)
+@Serializable private data class Event(
+    val id: Long, val type: String,
+    @SerialName("stream_id") val channel: Long? = null,
+    @SerialName("topic_name") val topic: String? = null,
+    @SerialName("visibility_policy") val policy: Int? = null,
+)
 
 private val interests = mapOf(
     "message" to Change.NewMessage,
@@ -34,8 +55,8 @@ private val interests = mapOf(
 )
 
 private suspend fun Api.register() = form<Registration>("POST", "register", mapOf(
-    "event_types" to json.encodeToString(interests.keys.toList()),
-    "fetch_event_types" to "[\"realm\"]",
+    "event_types" to json.encodeToString(interests.keys.toList() + "user_topic"),
+    "fetch_event_types" to "[\"realm\",\"user_topic\"]",
     "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true}""",
     "apply_markdown" to "true",
 ))
@@ -53,13 +74,21 @@ internal fun Api.eventChanges() = flow {
             val poller = http.newBuilder().callTimeout(timeout, TimeUnit.SECONDS)
                 .readTimeout(timeout, TimeUnit.SECONDS).build()
             var cursor = queue.cursor
-            emit(setOf(Change.Registered))
+            emit(buildSet {
+                add(Change.Registered)
+                if (queue.topics.isNotEmpty()) add(Change.Visibility(queue.topics.visibility()))
+            })
             while (currentCoroutineContext().isActive) {
                 val batch = get<Events>("events", mapOf(
                     "queue_id" to queue.queue, "last_event_id" to cursor.toString(),
                 ), poller).events.filter { it.id > cursor }
                 backoff = 1_000L
-                val changes = batch.mapNotNull { interests[it.type] }.toSet()
+                val changes = batch.mapNotNull { interests[it.type] }.toMutableSet<Change>()
+                val topics = batch.mapNotNull { event ->
+                    if (event.type == "user_topic" && event.channel != null && event.topic != null && event.policy != null)
+                        Policy(event.channel, event.topic, event.policy) else null
+                }
+                if (topics.isNotEmpty()) changes.add(Change.Visibility(topics.visibility()))
                 if (changes.isNotEmpty()) emit(changes)
                 // Heartbeats and unknown future event types still advance the cursor.
                 if (batch.isNotEmpty()) cursor = batch.maxOf { it.id } else delay(500)

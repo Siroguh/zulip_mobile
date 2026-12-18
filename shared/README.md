@@ -28,6 +28,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `scheduled.json`, `scheduled-created.json` | `scheduled_messages` (GET, POST) | Failed channel sends, group recipients and scheduled IDs. |
 | `reminders.json`, `reminder-created.json` | `reminders` (GET, POST) | Reminder IDs are separate from their target message IDs. |
 | `topic-deletion.json` | `POST streams/20/delete_topic` | Repeat only on explicit incomplete success. |
+| `topic-events.json` | `events` | Last change wins for a case-insensitive topic; policy 0 clears an override. |
 
 ## Behavior to preserve across platforms
 
@@ -48,6 +49,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 - Create a saved snippet, insert it into a thread, and save a server draft. Open that draft from Account and check that it returns to the original destination without sending or overwriting local text.
 - Schedule a message for later, edit it and unschedule it. Set a reminder on an existing message, check it under Account and cancel it. Neither should immediately post in the thread.
 - Resolve and reopen a topic with an unsent draft. Rename the topic, move one message to another channel and check the remaining history. Delete a demo topic and verify it disappears.
+- Mute a topic, check Recent and the channel topic list, then follow it and search for `is:followed`. Reset it to the channel default.
 - Under **Channels → design**, create `Release review`, send a message, and return. The topic should now be first. An empty thread should never create a topic on the server.
 - Under **Direct**, start a message with Maya Chen. Check that the existing group message opens with Sam Rivera and Nora Park and replies stay in that group.
 - Change appearance, rotate or open the keyboard mid-draft. The destination and text should survive. Leave the demo from the account button, reopen it and confirm demo changes are gone.
