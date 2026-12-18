@@ -1,6 +1,6 @@
 # Rill for Android
 
-A native Android client for Zulip. Kotlin, Jetpack Compose and Material 3, following the [OpenCode Android](https://github.com/anomalyco/opencode-mobile/tree/dev/android) design system.
+A native Android client for Zulip. Kotlin, Jetpack Compose and Material 3 Expressive, following the [OpenCode Android](https://github.com/anomalyco/opencode-mobile/tree/dev/android) design system. The app follows the device's light or dark appearance.
 
 ## Build
 

@@ -61,8 +61,9 @@ val type @Composable get() = MaterialTheme.typography
 val control @Composable get() = MaterialTheme.shapes.medium
 
 @Composable
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 fun RillTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) dark else light, typography = typography, shapes = shapes) {
+    MaterialExpressiveTheme(colorScheme = if (isSystemInDarkTheme()) dark else light, typography = typography, shapes = shapes) {
         Surface(color = palette.surface) { ProvideTextStyle(type.bodyLarge, content) }
     }
 }
