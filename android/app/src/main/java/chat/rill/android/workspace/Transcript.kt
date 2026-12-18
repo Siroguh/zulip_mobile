@@ -32,6 +32,8 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
     val screen = state.screen as Screen.Thread
     val target = screen.target
     val active by store.typing.active.collectAsStateWithLifecycle()
+    val reasons by store.reports.options.collectAsStateWithLifecycle()
+    val report by store.reports.state.collectAsStateWithLifecycle()
     val typists = remember(screen.chat.key, active, messages, state.mutedUsers) {
         val here = active.filter { it.key == screen.chat.key && it.sender !in state.mutedUsers }
         val participants = (screen.chat as? Conversation.Direct)?.people.orEmpty()
@@ -72,7 +74,8 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
                             Text(stringResource(if (revealed) R.string.hide_message else R.string.reveal_message))
                         }
                     }
-                    if (!muted || revealed) MessageRow(message, client, state.changing != null || state.markingRange, dispatch)
+                    if (!muted || revealed) MessageRow(message, client, state.changing != null || state.markingRange, dispatch,
+                        if (reasons.isEmpty()) null else { { store.reports.open(message) } })
                     typists[message.id]?.let { TypingLabel(it, editing = true) }
                 }
             }
@@ -89,6 +92,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
         }
     }
     state.inspection?.let { InspectionDialog(it, state, dispatch) }
+    report?.let { ReportDialog(it, reasons, store.reports) }
     if (screen.chat.mutedDirect(state.mutedUsers)) {
         TextButton({ store.mutes.ask((screen.chat as Conversation.Direct).people.single()) }, Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.unmute_user))
@@ -120,7 +124,7 @@ private fun TypingLabel(names: List<String>, editing: Boolean) {
 }
 
 @Composable
-private fun MessageRow(message: Message, client: ChatClient, busy: Boolean, dispatch: (Action) -> Unit) {
+private fun MessageRow(message: Message, client: ChatClient, busy: Boolean, dispatch: (Action) -> Unit, report: (() -> Unit)?) {
     val own = message.sender.id == client.me.id
     val fill = if (own) Modifier.background(palette.surfaceContainerHigh, MaterialTheme.shapes.large).padding(start = 12.dp, bottom = 12.dp) else Modifier
     Column(Modifier.fillMaxWidth().then(fill)) {
@@ -134,7 +138,7 @@ private fun MessageRow(message: Message, client: ChatClient, busy: Boolean, disp
                 if (message.edited) Text(stringResource(R.string.edited), style = type.labelSmall, color = palette.onSurfaceVariant)
                 if (message.starred) Text("★", color = palette.secondary)
             }
-            MessageMenu(message, own, busy, dispatch)
+            MessageMenu(message, own, busy, dispatch, report)
         }
         Box(Modifier.padding(end = if (own) 12.dp else 0.dp)) {
             SelectionContainer { MessageText(message.html, client.organization) }

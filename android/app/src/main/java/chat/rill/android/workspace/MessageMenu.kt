@@ -39,7 +39,7 @@ internal fun Reactions(message: Message, me: Person, busy: Boolean, dispatch: (A
 private enum class Popup { Menu, Reaction, Delete }
 
 @Composable
-internal fun MessageMenu(message: Message, own: Boolean, busy: Boolean, dispatch: (Action) -> Unit) {
+internal fun MessageMenu(message: Message, own: Boolean, busy: Boolean, dispatch: (Action) -> Unit, report: (() -> Unit)?) {
     var popup by remember(message.id) { mutableStateOf<Popup?>(null) }
     fun apply(change: MessageChange) {
         popup = null
@@ -73,6 +73,7 @@ internal fun MessageMenu(message: Message, own: Boolean, busy: Boolean, dispatch
             item(R.string.source) { inspect(Detail.Source) }
             item(R.string.history) { inspect(Detail.History) }
             item(R.string.readers) { inspect(Detail.Readers) }
+            if (report != null) item(R.string.report_message) { popup = null; report() }
             if (own) {
                 HorizontalDivider(color = palette.outlineVariant)
                 item(R.string.edit_message) { inspect(Detail.Edit) }

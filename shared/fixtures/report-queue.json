@@ -1,0 +1,10 @@
+{
+  "queue_id":"moderation-demo", "last_event_id":-1, "zulip_feature_level":440,
+  "realm_moderation_request_channel_id":99,
+  "server_report_message_types":[
+    {"key":"harassment","name":"Harassment"},
+    {"key":"spam","name":"Spam"},
+    {"key":"norms","name":"Community guidelines"},
+    {"key":"other","name":"Other"}
+  ]
+}

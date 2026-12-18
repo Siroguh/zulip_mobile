@@ -79,6 +79,7 @@ sealed interface Change {
     data class PresenceStart(val config: PresenceConfig) : Change
     data class Online(val items: Map<Long, LastSeen>) : Change
     data class MutedUsers(val ids: Set<Long>) : Change
+    data class Moderation(val types: Map<String, String>) : Change
 }
 
 interface ChatClient : MessageClient, ComposerClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient {

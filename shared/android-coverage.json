@@ -5,7 +5,7 @@
       "edit-saved-snippet", "get-drafts", "get-read-receipts", "get-saved-snippets", "remove-attachment", "remove-reaction",
       "create-message-reminder", "delete-reminder", "delete-scheduled-message", "delete-topic", "get-reminders", "get-scheduled-messages", "update-user-topic",
       "get-subscribers", "archive-stream", "get-stream-email-address", "set-typing-status", "set-typing-status-for-message-edit",
-      "update-profile-data", "remove-profile-data", "mute-user", "unmute-user"
+      "update-profile-data", "remove-profile-data", "mute-user", "unmute-user", "report-message"
     ],
     "partial": [
       "create-drafts", "create-scheduled-message", "update-scheduled-message", "edit-draft", "get-events", "get-message", "get-message-history", "get-messages", "get-own-user", "get-stream-topics", "get-subscriptions",
@@ -16,7 +16,7 @@
     ]
   },
   "help": {
-    "covered": ["view-the-markdown-source-of-a-message"],
+    "covered": ["view-the-markdown-source-of-a-message", "report-a-message"],
     "partial": [
       "dark-theme", "delete-a-message", "direct-messages", "edit-a-message", "emoji-reactions", "finding-a-conversation-to-read", "list-of-topics",
       "logging-in", "logging-out", "marking-messages-as-read", "reading-conversations",

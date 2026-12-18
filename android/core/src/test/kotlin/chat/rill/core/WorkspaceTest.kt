@@ -71,6 +71,12 @@ class WorkspaceTest {
         override suspend fun source(id: Long) = "original"
         override suspend fun revisions(id: Long) = emptyList<Revision>()
         override suspend fun readers(id: Long) = emptyList<Person>()
+        var reports = 0
+        override suspend fun report(id: Long, reason: String, description: String) {
+            reports++
+            delay(100)
+            if (fail) throw ChatFailure(Problem.Network)
+        }
         override suspend fun change(id: Long, change: MessageChange) {
             if (change == MessageChange.Unread) read.remove(id)
         }
@@ -280,6 +286,43 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(emptyList<Delivery>(), store.schedule.state.value?.items)
         sync.cancelAndJoin()
+    }
+
+    @Test fun `reporting uses configured reasons, counts code points and keeps failed submissions editable`() = runTest {
+        val client = Client()
+        val reports = Reports(client, this)
+        val message = Message(201, Person(2, "Sam"), first, 0, "hello", false)
+        reports.open(message)
+        assertNull(reports.state.value)
+        reports.configure(mapOf("other" to "Other", "spam" to "Spam"))
+        reports.open(message)
+        reports.edit("other", " ")
+        reports.submit()
+        val limit = "🌳".repeat(1000)
+        reports.edit("other", limit + "!")
+        reports.submit()
+        advanceUntilIdle()
+        assertEquals(0, client.reports)
+        reports.edit("other", limit)
+        client.fail = true
+        reports.submit()
+        reports.submit()
+        reports.close()
+        advanceUntilIdle()
+        assertEquals(1, client.reports)
+        assertEquals(Problem.Network, reports.state.value?.problem)
+        assertEquals(limit, reports.state.value?.description)
+        reports.configure(mapOf("spam" to "Spam"))
+        assertFalse(reports.state.value!!.valid)
+        reports.edit("spam", "")
+        client.fail = false
+        reports.submit()
+        advanceUntilIdle()
+        assertTrue(reports.state.value!!.submitted)
+        reports.close()
+        reports.open(message)
+        reports.configure(emptyMap())
+        assertNull(reports.state.value)
     }
 
     @Test fun `muting follows account snapshots across navigation and dismisses stale confirmations`() = runTest {

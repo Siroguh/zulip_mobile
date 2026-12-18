@@ -51,6 +51,8 @@ From a channel’s topic list, choose **View actions → Channel information** t
 
 ## Message actions
 
+Where the organization enables moderation requests (Zulip 11.0 feature level 382 or newer), choose **Report message** from a message’s menu. Review the selected message, choose a reason and add up to 1,000 characters of context. **Other** requires a description. Moderators receive the selected message and report; reporting grants no additional access to the conversation. The demo simulates submission locally.
+
 Open the three-dot menu beside a message to star it, mark it unread, quote it into the current draft, inspect its Markdown, check available read receipts or see its edit history. Marking a message unread returns to the previous screen to preserve the unread flag. Use Add reaction for quick emoji or enter an emoji name. Tap an existing reaction to add or remove your vote. Named custom emoji are shown as `:name:`.
 
 Your own messages also offer Edit and Delete. Edits start from raw Markdown and include the previous content hash so servers supporting conflict detection can reject stale edits. Deletion requires confirmation. Organization permissions and time limits apply. Demo changes are local and reset on exit.

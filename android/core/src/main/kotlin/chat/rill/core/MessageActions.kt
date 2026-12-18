@@ -32,6 +32,7 @@ interface MessageClient {
     suspend fun source(id: Long): String
     suspend fun revisions(id: Long): List<Revision>
     suspend fun readers(id: Long): List<Person>
+    suspend fun report(id: Long, reason: String, description: String)
     suspend fun change(id: Long, change: MessageChange)
 }
 

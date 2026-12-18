@@ -46,6 +46,11 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var nextDeliveryId = 1L
     private var privacy = Privacy.entries.associateWith { true }
     private val mutedUsers = mutableSetOf<Long>()
+    private val reasons = json.decodeFromString<DemoModeration>(load("report-queue.json")).types.associate { it.key to it.name }
+    override suspend fun report(id: Long, reason: String, description: String) {
+        if (history.none { it.id == id } || reason !in reasons || reason == "other" && description.isBlank())
+            throw ChatFailure(Problem.Server)
+    }
     override suspend fun muteUser(id: Long, mute: Boolean) {
         if (id == me.id || id !in users) throw ChatFailure(Problem.Forbidden)
         if (mute) {
@@ -64,7 +69,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun typing(target: TypingTarget, start: Boolean) = Unit
     override fun changes() = flow {
         emit(setOf<Change>(Change.Registered, Change.MutedUsers(mutedUsers.toSet()), Change.PrivacySettings(privacy, TypingTiming(supportsEdits = true)),
-            Change.Subscriptions(subscriptions()), Change.Visibility(policies.toMap()), Change.Statuses(statuses),
+            Change.Subscriptions(subscriptions()), Change.Visibility(policies.toMap()), Change.Statuses(statuses), Change.Moderation(reasons),
             Change.PresenceStart(PresenceConfig(presence(-1, false), 60, 140))))
         val inbox = topicKey(20, "Inbox layout")
         emit(setOf(Change.Typing(mapOf(Typist(inbox, 2) to true, Typist(inbox, 6, 111) to true))))

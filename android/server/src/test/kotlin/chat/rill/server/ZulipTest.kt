@@ -364,6 +364,29 @@ class ZulipTest {
         }
     }
 
+    @Test fun `reporting tracks the moderation channel and sends the selected reason and optional context`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("report-queue"))
+            server.reply(fixture("moderation-events"))
+            server.reply("""{"result":"success"}""")
+            val batches = withTimeout(5_000) { client.changes().take(2).toList() }
+            val types = batches.first().filterIsInstance<Change.Moderation>().single().types
+            assertEquals("Community guidelines", types["norms"])
+            assertEquals(setOf(Change.Moderation(emptyMap())), batches.last())
+            repeat(3) { server.takeRequest() }
+            server.reply("""{"result":"success"}""")
+            client.report(109, "other", "A & B")
+            val request = server.takeRequest()
+            assertEquals("POST", request.method)
+            assertEquals("/api/v1/messages/109/report", request.url.encodedPath)
+            assertEquals("report_type=other&description=A & B", java.net.URLDecoder.decode(request.body!!.utf8(), "UTF-8"))
+            server.reply("""{"result":"success"}""")
+            client.report(110, "spam", "")
+            assertEquals("report_type=spam", server.takeRequest().body!!.utf8())
+        }
+    }
+
     @Test fun `account mute events replace the entire set and requests identify users by ID`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

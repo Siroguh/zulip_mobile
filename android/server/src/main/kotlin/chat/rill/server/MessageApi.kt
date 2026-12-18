@@ -24,6 +24,13 @@ internal suspend fun Api.flags(ids: List<Long>, flag: String, add: Boolean) {
 }
 
 internal class MessageApi(private val api: Api) : MessageClient {
+    override suspend fun report(id: Long, reason: String, description: String) {
+        api.post("messages/$id/report", buildMap {
+            put("report_type", reason)
+            if (description.isNotBlank()) put("description", description)
+        })
+    }
+
     override suspend fun source(id: Long) = api.get<Single>("messages/$id", mapOf("apply_markdown" to "false")).message.content
 
     override suspend fun revisions(id: Long) = api.get<EditHistory>("messages/$id/history").history.map {
