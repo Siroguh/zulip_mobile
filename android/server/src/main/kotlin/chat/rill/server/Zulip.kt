@@ -7,6 +7,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okio.BufferedSink
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -53,7 +54,7 @@ private class Api(val http: OkHttpClient, origin: String, account: Account) {
     suspend fun post(path: String, params: Map<String, String>): JsonObject {
         val form = FormBody.Builder()
         params.forEach { (key, value) -> form.add(key, value) }
-        return execute(Request.Builder().url(base + path).post(form.build()))
+        return execute(Request.Builder().url(base + path).post(OneShotForm(form.build())))
     }
 
     suspend inline fun <reified T> execute(builder: Request.Builder): T = withContext(Dispatchers.IO) {
@@ -65,6 +66,14 @@ private class Api(val http: OkHttpClient, origin: String, account: Account) {
             throw ChatFailure(Problem.Server)
         }
     }
+}
+
+// Even with connection retries off, OkHttp can replay a 503 with Retry-After: 0.
+private class OneShotForm(private val form: FormBody) : RequestBody() {
+    override fun isOneShot() = true
+    override fun contentType() = form.contentType()
+    override fun contentLength() = form.contentLength()
+    override fun writeTo(sink: BufferedSink) = form.writeTo(sink)
 }
 
 private suspend fun Call.awaitText(): String = suspendCancellableCoroutine { continuation ->

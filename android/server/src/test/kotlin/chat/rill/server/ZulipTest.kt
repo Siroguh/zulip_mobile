@@ -75,4 +75,16 @@ class ZulipTest {
             assertEquals(1, server.requestCount)
         }
     }
+
+    @Test fun `does not replay a message on an immediate retry response`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val chat = Conversation.Thread(Channel(20, "design"), "Layout")
+            server.enqueue(MockResponse.Builder().code(503).addHeader("Retry-After", "0").build())
+            server.reply("""{"id":114}""")
+            val result = runCatching { client.send(chat, "hello") }
+            assertEquals(2, server.requestCount) // profile + exactly one send
+            assertTrue(result.exceptionOrNull() is ChatFailure)
+        }
+    }
 }

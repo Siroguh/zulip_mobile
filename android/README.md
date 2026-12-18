@@ -13,6 +13,10 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 Requires Android 13 (API 33) or newer.
 
+## Delivery
+
+POST bodies are single-use, including when a server asks for an immediate retry. If sending fails, check the thread with Refresh before resending. Drafts are held in memory per conversation until sent or signed out.
+
 ## Design sources
 
 The palette, type ramp, controls, rounded Material Symbols and OpenMono follow
