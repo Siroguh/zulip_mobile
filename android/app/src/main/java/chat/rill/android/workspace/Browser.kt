@@ -20,20 +20,23 @@ import chat.rill.core.*
 
 @Composable
 internal fun Browser(state: Workspace, me: Person, query: String, dispatch: (Action) -> Unit) {
-    val groups = remember(state.messages, state.policies, query) {
+    val groups = remember(state.messages, state.policies, state.subscriptions, query, state.screen) {
         state.messages.asReversed().groupBy { it.conversation.key }.values.filter { messages ->
             val chat = messages.first().conversation
-            if (query.isEmpty()) state.policies[chat.key] != TopicVisibility.Muted
+            if (query.isEmpty()) state.screen is Screen.Results || chat.visibility(state.policies, state.subscriptions) != TopicVisibility.Muted
             else chat.title.contains(query, true) ||
                 (chat is Conversation.Thread && chat.channel.name.contains(query, true)) ||
                 messages.any { it.sender.name.contains(query, true) || preview(it.html).contains(query, true) }
         }
     }
-    val channels = remember(state.channels, query) { state.channels.filter { it.name.contains(query, true) } }
-    val channelId = (state.screen as? Screen.Topics)?.channel?.id
-    val topics = remember(state.topics, state.policies, query, channelId) {
+    val channels = remember(state.subscriptions, query, state.screen) {
+        if (state.screen == Screen.Home(Tab.Channels)) state.channels.filter { it.name.contains(query, true) } else emptyList()
+    }
+    val channel = (state.screen as? Screen.Topics)?.channel
+    fun policy(channel: Channel, topic: Topic) = Conversation.Thread(channel, topic.name).visibility(state.policies, state.subscriptions)
+    val topics = remember(state.topics, state.policies, state.subscriptions, query, channel) {
         state.topics.filter { it.name.contains(query, true) }.sortedBy {
-            channelId != null && state.policies[topicKey(channelId, it.name)] == TopicVisibility.Muted
+            channel != null && policy(channel, it) == TopicVisibility.Muted
         }
     }
     val people = remember(state.people, query) { state.people.filter { it.name.contains(query, true) } }
@@ -45,7 +48,7 @@ internal fun Browser(state: Workspace, me: Person, query: String, dispatch: (Act
                 }
             }
             is Screen.Topics -> items(topics, key = { it.lastMessageId }) { topic ->
-                val policy = state.policies[topicKey(screen.channel.id, topic.name)]
+                val policy = policy(screen.channel, topic)
                 SimpleRow(R.drawable.ms_chat_bubble, topic.name.ifEmpty { stringResource(R.string.no_topic) }, policy) {
                     dispatch(Action.Open(Conversation.Thread(screen.channel, topic.name)))
                 }
@@ -57,7 +60,8 @@ internal fun Browser(state: Workspace, me: Person, query: String, dispatch: (Act
             }
             else -> if (state.feed == null) {
                 items(channels, key = { it.id }) { channel ->
-                    SimpleRow(if (channel.private) R.drawable.ms_lock_fill else R.drawable.ms_tag, channel.name) {
+                    SimpleRow(if (channel.private) R.drawable.ms_lock_fill else R.drawable.ms_tag, channel.name,
+                        options = state.subscriptions[channel.id]?.options) {
                         dispatch(Action.OpenChannel(channel))
                     }
                 }
@@ -86,14 +90,17 @@ internal fun Older(loading: Boolean, dispatch: (Action) -> Unit) {
 }
 
 @Composable
-private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null, onClick: () -> Unit) {
+private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null, options: ChannelOptions? = null, onClick: () -> Unit) {
+    val muted = policy == TopicVisibility.Muted || options?.muted == true
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Symbol(icon, color = palette.onSurfaceVariant)
         Text(title, Modifier.weight(1f).padding(vertical = 12.dp), style = type.bodyLarge,
-            color = if (policy == TopicVisibility.Muted) palette.onSurfaceVariant else palette.onSurface)
+            color = if (muted) palette.onSurfaceVariant else palette.onSurface)
+        if (options != null) ChannelColor(options)
+        if (options?.pinned == true) Text(stringResource(R.string.pinned), style = type.labelSmall, color = palette.secondary)
         if (policy == TopicVisibility.Followed) Text(stringResource(R.string.followed), style = type.labelSmall, color = palette.secondary)
-        if (policy == TopicVisibility.Muted) Text(stringResource(R.string.muted), style = type.labelSmall, color = palette.onSurfaceVariant)
+        if (muted) Text(stringResource(R.string.muted), style = type.labelSmall, color = palette.onSurfaceVariant)
         Symbol(R.drawable.ms_chevron_right, color = palette.onSurfaceVariant)
     }
     HorizontalDivider(Modifier.padding(start = 49.dp), color = palette.outlineVariant)

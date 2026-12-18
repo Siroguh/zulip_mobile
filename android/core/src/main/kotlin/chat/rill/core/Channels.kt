@@ -19,7 +19,9 @@ data class NewChannel(
 )
 
 interface ChannelClient {
-    suspend fun channels(): List<Channel>
+    suspend fun subscriptions(): List<Subscription>
+    suspend fun channels(): List<Channel> = subscriptions().map { it.channel }
+    suspend fun updateOptions(original: Subscription, options: ChannelOptions)
     suspend fun discover(): List<ChannelInfo>
     suspend fun channelInfo(id: Long): ChannelInfo
     suspend fun subscribers(id: Long): List<Person>
@@ -28,10 +30,14 @@ interface ChannelClient {
 }
 
 sealed interface ChannelPanel {
+    data class Loading(val channel: Channel, val joined: Boolean, val options: Boolean = false) : ChannelPanel
     data class Browse(val available: List<ChannelInfo> = emptyList()) : ChannelPanel
     data class Create(val input: NewChannel = NewChannel()) : ChannelPanel
     data class Details(val info: ChannelInfo, val joined: Boolean) : ChannelPanel
     data class Members(val details: Details, val people: List<Person>, val adding: Boolean) : ChannelPanel
+    data class Options(val original: Subscription, val input: ChannelOptions = original.options) : ChannelPanel {
+        val valid get() = input != original.options && (input.color == original.options.color || input.validColor)
+    }
 }
 
 data class ChannelState(val panel: ChannelPanel, val busy: Boolean = false, val problem: Problem? = null)
@@ -39,6 +45,7 @@ data class ChannelState(val panel: ChannelPanel, val busy: Boolean = false, val 
 class Channels(
     private val client: ChatClient,
     private val scope: CoroutineScope,
+    private val optionsChanged: (Subscription) -> Unit,
     private val membershipChanged: (Channel?) -> Unit,
 ) {
     private val mutable = MutableStateFlow<ChannelState?>(null)
@@ -59,6 +66,7 @@ class Channels(
         when (panel) {
             is ChannelPanel.Members -> mutable.value = ChannelState(panel.details)
             is ChannelPanel.Details -> if (!panel.joined) browse()
+            is ChannelPanel.Loading -> if (!panel.joined) browse()
             else -> Unit
         }
     }
@@ -74,12 +82,39 @@ class Channels(
 
     fun details(channel: Channel, joined: Boolean) {
         close()
-        mutable.value = ChannelState(ChannelPanel.Details(ChannelInfo(channel), joined))
+        mutable.value = ChannelState(ChannelPanel.Loading(channel, joined))
         run { ChannelPanel.Details(client.channelInfo(channel.id), joined) }
     }
 
     fun edit(input: NewChannel) {
         if (mutable.value?.busy != true) mutable.value = ChannelState(ChannelPanel.Create(input))
+    }
+
+    fun options(channel: Channel) {
+        close()
+        mutable.value = ChannelState(ChannelPanel.Loading(channel, joined = true, options = true))
+        run {
+            val subscription = client.subscriptions().singleOrNull { it.channel.id == channel.id }
+                ?: throw ChatFailure(Problem.Forbidden)
+            ChannelPanel.Options(subscription)
+        }
+    }
+
+    fun editOptions(input: ChannelOptions) {
+        val state = mutable.value?.takeUnless { it.busy } ?: return
+        val panel = state.panel as? ChannelPanel.Options ?: return
+        mutable.value = ChannelState(panel.copy(input = input))
+    }
+
+    fun saveOptions() {
+        val panel = mutable.value?.panel as? ChannelPanel.Options ?: return
+        if (!panel.valid) return
+        run(write = true) {
+            client.updateOptions(panel.original, panel.input)
+            currentCoroutineContext().ensureActive()
+            optionsChanged(panel.original.copy(options = panel.input))
+            null
+        }
     }
 
     fun create() {

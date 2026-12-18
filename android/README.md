@@ -29,6 +29,8 @@ Use **Channels → +** to search available channels by name or description, insp
 
 From a channel’s topic list, choose **View actions → Channel information** to see its description, history policy and subscribers, or to leave. Search subscribers to remove a person or choose **Add subscribers** to invite someone from the organization. Membership changes are subject to server permissions. The demo keeps changes in memory.
 
+**View actions → Channel preferences** can pin, mute, set a personal hex color and override desktop, sound, push, email or wildcard notifications on the server. Default means the channel inherits your account setting. Only changed options are submitted. Pinned channels come first. Muted channels are hidden from Recent except for followed or explicitly unmuted topics. The notification preferences affect Zulip delivery settings; this Android build does not yet register for push delivery.
+
 ## Message actions
 
 Open the three-dot menu beside a message to star it, mark it unread, quote it into the current draft, inspect its Markdown, check available read receipts or see its edit history. Marking a message unread returns to the previous screen to preserve the unread flag. Use Add reaction for quick emoji or enter an emoji name. Tap an existing reaction to add or remove your vote. Named custom emoji are shown as `:name:`.

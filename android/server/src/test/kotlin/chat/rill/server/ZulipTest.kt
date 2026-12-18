@@ -105,6 +105,44 @@ class ZulipTest {
         }
     }
 
+    @Test fun `channel preferences preserve inherited alerts and only submit changed properties`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("subscriptions"))
+            val design = client.subscriptions().single { it.channel.id == 20L }
+            server.takeRequest()
+            val options = design.options
+            assertEquals(mapOf(ChannelAlert.Desktop to false, ChannelAlert.Email to true), options.alerts)
+            assertEquals("#6996cf", options.color)
+            server.reply("""{"result":"success"}""")
+            client.updateOptions(design, options.copy(muted = true, color = "#11aaff", alerts = options.alerts + (ChannelAlert.Push to false)))
+            val update = server.takeRequest()
+            assertEquals("POST", update.method)
+            assertEquals("/api/v1/users/me/subscriptions/properties", update.url.encodedPath)
+            assertEquals("""subscription_data=[{"stream_id":20,"property":"is_muted","value":true},{"stream_id":20,"property":"color","value":"#11aaff"},{"stream_id":20,"property":"push_notifications","value":false}]""",
+                java.net.URLDecoder.decode(update.body!!.utf8(), "UTF-8"))
+            server.reply(fixture("subscribed-queue"))
+            server.reply("""{"result":"success"}""")
+            val initial = withTimeout(5_000) { client.changes().take(1).toList().single() }
+            val subscription = initial.filterIsInstance<Change.Subscriptions>().single().items.single()
+            assertTrue(subscription.options.pinned && subscription.options.muted)
+            assertEquals(design.channel, subscription.channel)
+        }
+    }
+
+    @Test fun `demo muted search respects followed and explicitly unmuted topics`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val design = client.subscriptions().single { it.channel.id == 20L }
+        client.updateOptions(design, design.options.copy(muted = true))
+        val muted = Feed.Results(Search("is:muted"))
+        val thread = Conversation.Thread(design.channel, "Inbox layout")
+        assertTrue(client.messages(muted).messages.any { it.conversation.key == thread.key })
+        for (policy in listOf(TopicVisibility.Followed, TopicVisibility.Unmuted)) {
+            client.visibility(thread, policy)
+            assertEquals(listOf("Type scale"), client.messages(muted).messages.map { it.conversation.title })
+        }
+    }
+
     @Test fun `private creation subscribes self and never announces a private name`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

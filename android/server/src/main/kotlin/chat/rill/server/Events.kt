@@ -22,6 +22,7 @@ private data class Registration(
     @SerialName("last_event_id") val cursor: Long,
     @SerialName("event_queue_longpoll_timeout_seconds") val timeout: Long = 90,
     @SerialName("user_topics") val topics: List<Policy> = emptyList(),
+    val subscriptions: List<Stream>? = null,
 )
 
 @Serializable private data class Policy(
@@ -62,7 +63,8 @@ private val interests = mapOf(
 
 private suspend fun Api.register() = form<Registration>("POST", "register", mapOf(
     "event_types" to json.encodeToString(interests.keys.toList() + "user_topic"),
-    "fetch_event_types" to "[\"realm\",\"user_topic\"]",
+    "fetch_event_types" to "[\"realm\",\"user_topic\",\"subscription\"]",
+    "include_subscribers" to "false",
     "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true}""",
     "apply_markdown" to "true",
 ))
@@ -83,6 +85,7 @@ internal fun Api.eventChanges() = flow {
             emit(buildSet {
                 add(Change.Registered)
                 if (queue.topics.isNotEmpty()) add(Change.Visibility(queue.topics.visibility()))
+                queue.subscriptions?.let { add(Change.Subscriptions(it.filterNot(Stream::archived).map(Stream::subscription))) }
             })
             while (currentCoroutineContext().isActive) {
                 val batch = get<Events>("events", mapOf(

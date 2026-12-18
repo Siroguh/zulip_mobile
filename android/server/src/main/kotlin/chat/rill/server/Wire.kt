@@ -26,9 +26,24 @@ internal data class User(
     @SerialName("is_web_public") val webPublic: Boolean = false,
     @SerialName("history_public_to_subscribers") val sharedHistory: Boolean = !private,
     @SerialName("is_archived") val archived: Boolean = false,
+    @SerialName("pin_to_top") val pinned: Boolean = false,
+    @SerialName("is_muted") val muted: Boolean = false,
+    val color: String = "",
+    @SerialName("desktop_notifications") val desktop: Boolean? = null,
+    @SerialName("audible_notifications") val sound: Boolean? = null,
+    @SerialName("push_notifications") val push: Boolean? = null,
+    @SerialName("email_notifications") val email: Boolean? = null,
+    @SerialName("wildcard_mentions_notify") val wildcard: Boolean? = null,
 ) {
     fun channel() = Channel(id, name, private)
     fun info() = ChannelInfo(channel(), description, webPublic, sharedHistory)
+    fun subscription() = Subscription(channel(), ChannelOptions(pinned, muted, color, buildMap {
+        desktop?.let { put(ChannelAlert.Desktop, it) }
+        sound?.let { put(ChannelAlert.Sound, it) }
+        push?.let { put(ChannelAlert.Push, it) }
+        email?.let { put(ChannelAlert.Email, it) }
+        wildcard?.let { put(ChannelAlert.Wildcard, it) }
+    }))
 }
 
 @Serializable internal data class Topics(val topics: List<Subject>)

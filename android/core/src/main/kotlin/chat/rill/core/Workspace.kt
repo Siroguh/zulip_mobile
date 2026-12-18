@@ -16,7 +16,7 @@ sealed interface Screen {
 data class Workspace(
     val screen: Screen = Screen.Home(Tab.Recent),
     val messages: List<Message> = emptyList(),
-    val channels: List<Channel> = emptyList(),
+    val subscriptions: Map<Long, Subscription> = emptyMap(),
     val topics: List<Topic> = emptyList(),
     val people: List<Person> = emptyList(),
     val more: Boolean = false,
@@ -31,6 +31,9 @@ data class Workspace(
     val changing: Long? = null,
     val problem: Problem? = null,
 ) {
+    val channels get() = subscriptions.values.sortedWith(compareByDescending<Subscription> { it.options.pinned }
+        .thenBy { it.options.muted }.thenBy { it.channel.name.lowercase() }).map { it.channel }
+
     val feed: Feed? get() = when (screen) {
         is Screen.Home -> when (screen.tab) {
             Tab.Recent -> Feed.Recent
@@ -86,7 +89,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     private var inspection: Job? = null
     private val reads = mutableMapOf<Long, Job>()
     private var pendingSend: String? = null
-    val channels = Channels(client, scope) { joined ->
+    val channels = Channels(client, scope, optionsChanged = { subscription ->
+        current = current.copy(subscriptions = current.subscriptions + (subscription.channel.id to subscription))
+    }) { joined ->
         if (joined == null) dispatch(Action.Back) else dispatch(Action.OpenChannel(joined))
     }
     val schedule = Schedule(client, scope) { chat, text ->
@@ -185,6 +190,18 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
             // Let an in-flight page finish. A snapshot started before registration can
             // miss messages, so always reconcile again after acquiring a new queue.
             while (request?.isActive == true) request?.join()
+            changes.filterIsInstance<Change.Subscriptions>().singleOrNull()?.let { snapshot ->
+                current = current.copy(subscriptions = snapshot.items.associateBy { it.channel.id })
+            }
+            if (Change.Channels in changes && current.screen != Screen.Home(Tab.Channels)) {
+                try {
+                    val subscriptions = client.subscriptions().associateBy { it.channel.id }
+                    ensureActive()
+                    current = current.copy(subscriptions = subscriptions)
+                } catch (e: ChatFailure) {
+                    current = current.copy(problem = e.problem)
+                }
+            }
             val changed = Change.History in changes || Change.NewMessage in changes
             val relevant = when (current.screen) {
                 is Screen.Topics -> changed || Change.Channels in changes
@@ -211,7 +228,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         val key = (next.screen as? Screen.Thread)?.chat?.key
         current = next.copy(draft = drafts[key].orEmpty(), sending = pendingSend != null, problem = null,
             inspection = null, moving = null, changing = current.changing, policies = current.policies,
-            markingRange = current.markingRange)
+            markingRange = current.markingRange, subscriptions = current.subscriptions)
         load()
     }
 
@@ -246,9 +263,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
                         current = current.copy(people = people)
                     }
                     else -> {
-                        val channels = client.channels().sortedBy { it.name.lowercase() }
+                        val subscriptions = client.subscriptions().associateBy { it.channel.id }
                         ensureActive()
-                        current = current.copy(channels = channels)
+                        current = current.copy(subscriptions = subscriptions)
                     }
                 }
                 current = current.copy(loading = false)

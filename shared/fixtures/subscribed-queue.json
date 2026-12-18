@@ -1,0 +1,4 @@
+{
+  "result":"success","msg":"","queue_id":"demo-queue","last_event_id":-1,
+  "subscriptions":[{"stream_id":20,"name":"design","pin_to_top":true,"is_muted":true,"color":"#6996cf"}]
+}

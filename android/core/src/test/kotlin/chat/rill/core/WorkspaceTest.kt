@@ -15,7 +15,8 @@ class WorkspaceTest {
     private inner class Client : ChatClient {
         override val me = Person(1, "Alex")
         override val organization = "Demo"
-        override suspend fun channels() = listOf(channel)
+        override suspend fun subscriptions() = listOf(Subscription(channel))
+        override suspend fun updateOptions(original: Subscription, options: ChannelOptions) = Unit
         override suspend fun channelInfo(id: Long) = ChannelInfo(channel)
         override suspend fun discover() = listOf(ChannelInfo(channel), ChannelInfo(Channel(20, "research")))
         override suspend fun subscribers(id: Long) = listOf(me)
@@ -177,6 +178,27 @@ class WorkspaceTest {
         assertEquals(Screen.Topics(Channel(30, "Operations", true)), store.state.value.screen)
         store.dispatch(Action.Back)
         assertEquals(Screen.Home(Tab.Channels), store.state.value.screen)
+    }
+
+    @Test fun `subscription snapshots apply to recent and explicit topic preferences win over a muted channel`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        advanceUntilIdle()
+        val pinned = Subscription(Channel(40, "zebra"), ChannelOptions(pinned = true))
+        val muted = Subscription(channel, ChannelOptions(muted = true))
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(muted, pinned))))
+        advanceUntilIdle()
+        assertEquals(listOf(pinned.channel, channel), store.state.value.channels)
+        assertEquals(TopicVisibility.Muted, first.visibility(emptyMap(), store.state.value.subscriptions))
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.SetVisibility(TopicVisibility.Followed))
+        advanceUntilIdle()
+        store.dispatch(Action.Back)
+        val home = store.state.value
+        assertEquals(TopicVisibility.Followed, first.visibility(home.policies, home.subscriptions))
+        assertEquals(TopicVisibility.Muted, second.visibility(home.policies, home.subscriptions))
+        sync.cancelAndJoin()
     }
 
     @Test fun `explicit unread wins over a pending read and quote preserves the current draft`() = runTest {

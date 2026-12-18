@@ -12,7 +12,13 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient {
         if (joined.any { it.id == id }) people.toMutableSet() else (people - me).toMutableSet()
     }.toMutableMap()
 
-    override suspend fun channels() = catalog.values.filter { me in members.getValue(it.channel.id) }.map { it.channel }
+    private val preferences = joined.associate { it.id to it.subscription().options }.toMutableMap()
+    fun options(id: Long) = preferences[id] ?: ChannelOptions()
+    override suspend fun subscriptions() = catalog.values.filter { me in members.getValue(it.channel.id) }
+        .map { Subscription(it.channel, options(it.channel.id)) }
+    override suspend fun updateOptions(original: Subscription, options: ChannelOptions) {
+        preferences[original.channel.id] = options
+    }
     override suspend fun discover() = catalog.values.filter { !it.channel.private || me in members.getValue(it.channel.id) }
     override suspend fun channelInfo(id: Long) = catalog.getValue(id)
     override suspend fun subscribers(id: Long) = members.getValue(id).toList()

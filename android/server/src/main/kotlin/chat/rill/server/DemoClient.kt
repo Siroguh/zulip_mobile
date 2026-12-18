@@ -3,8 +3,9 @@ package chat.rill.server
 import chat.rill.core.*
 
 /** A fresh, memory-only workspace each time the demo is opened. */
-class DemoClient(load: (String) -> String, private val now: () -> Long = { System.currentTimeMillis() / 1000 }) :
-    ChatClient, LibraryClient by DemoLibrary(), ChannelClient by DemoChannels(load) {
+class DemoClient private constructor(load: (String) -> String, private val now: () -> Long, private val directory: DemoChannels) :
+    ChatClient, LibraryClient by DemoLibrary(), ChannelClient by directory {
+    constructor(load: (String) -> String, now: () -> Long = { System.currentTimeMillis() / 1000 }) : this(load, now, DemoChannels(load))
     override val organization = "Northstar · Demo"
     override val me = json.decodeFromString<User>(load("profile.json")).person()
     private val people = json.decodeFromString<Members>(load("members.json")).members.map(User::person)
@@ -143,7 +144,11 @@ class DemoClient(load: (String) -> String, private val now: () -> Long = { Syste
                 "dm" -> chat is Conversation.Direct
                 "resolved" -> message.topic.startsWith("✔ ")
                 "followed" -> policies[chat.key] == TopicVisibility.Followed
-                "muted" -> policies[chat.key] == TopicVisibility.Muted
+                "muted" -> chat is Conversation.Thread && when (policies[chat.key]) {
+                    TopicVisibility.Muted -> true
+                    TopicVisibility.Unmuted, TopicVisibility.Followed -> false
+                    else -> directory.options(chat.channel.id).muted
+                }
                 else -> false
             }
             "has" -> when (value) {

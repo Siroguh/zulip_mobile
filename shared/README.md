@@ -17,6 +17,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `subscribers.json`, `channel-created.json` | `streams/70/members`, `POST channels/create` | Resolve subscriber IDs and use the newly created channel ID. |
 | `messages.json` | `messages` | Channel, empty-topic, group and one-to-one messages, HTML, and mixed read flags. |
 | `queue.json` | `POST register` | Start long polling with the server cursor and timeout. |
+| `subscribed-queue.json` | `POST register` | Seed mute, pin and color before opening the channel list. |
 | `events.json` | `events` | A batch of changes followed by a heartbeat. |
 | `collection-events.json` | `events` | Refresh saved text and delivery lists after remote changes, deferring while editing. |
 | `expired-queue.json` | `events` (400) | Re-register after the server discards a queue. |
@@ -57,6 +58,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 - Mark unread from the second message in a topic. Check the unread search, mark the whole result read and verify the search is empty.
 - Under **Channels → design**, create `Release review`, send a message, and return. The topic should now be first. An empty thread should never create a topic on the server.
 - Browse and join `research`, then leave it. Create a private channel, add Maya, verify the subscriber list and remove her. Check that leaving the private channel removes it from discovery.
+- Pin and mute a channel. Check the list order and muted label, follow one topic in that channel and verify it reappears in Recent. Check that unedited notification settings still show their defaults.
 - Under **Direct**, start a message with Maya Chen. Check that the existing group message opens with Sam Rivera and Nora Park and replies stay in that group.
 - Change appearance, rotate or open the keyboard mid-draft. The destination and text should survive. Leave the demo from the account button, reopen it and confirm demo changes are gone.
 

@@ -161,7 +161,7 @@ private fun Header(state: Workspace, organization: String, modifier: Modifier) {
         Text(title, style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (screen is Screen.Thread) {
             val channel = (screen.chat as? Conversation.Thread)?.channel
-            val label = when (state.policies[screen.chat.key]) {
+            val label = when (screen.chat.visibility(state.policies, state.subscriptions)) {
                 TopicVisibility.Followed -> R.string.followed
                 TopicVisibility.Muted -> R.string.muted
                 TopicVisibility.Unmuted -> R.string.unmuted

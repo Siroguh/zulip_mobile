@@ -28,6 +28,8 @@ internal fun ChannelDialog(channels: Channels, me: Person) {
     var selected by remember(panel) { mutableStateOf<Person?>(null) }
     val person = selected
     val title = when (panel) {
+        is ChannelPanel.Loading -> "#${panel.channel.name}"
+        is ChannelPanel.Options -> stringResource(R.string.channel_preferences)
         is ChannelPanel.Browse -> stringResource(R.string.browse_channels)
         is ChannelPanel.Create -> stringResource(R.string.create_channel)
         is ChannelPanel.Details -> "#${panel.info.channel.name}"
@@ -59,6 +61,8 @@ internal fun ChannelDialog(channels: Channels, me: Person) {
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.problem?.let { ProblemText(it) }
             when (panel) {
+                is ChannelPanel.Loading -> Unit
+                is ChannelPanel.Options -> ChannelPreferences(panel, enabled, channels::editOptions)
                 is ChannelPanel.Create -> ChannelEditor(panel.input, enabled, channels::edit)
                 is ChannelPanel.Details -> Column(Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -111,6 +115,12 @@ internal fun ChannelDialog(channels: Channels, me: Person) {
             }
         } }, confirmButton = {
             when (panel) {
+                is ChannelPanel.Loading -> if (enabled) TextButton({
+                    if (panel.options) channels.options(panel.channel) else channels.details(panel.channel, panel.joined)
+                }) { Text(stringResource(R.string.retry)) }
+                is ChannelPanel.Options -> TextButton(channels::saveOptions, enabled = enabled && panel.valid) {
+                    Text(stringResource(R.string.save))
+                }
                 is ChannelPanel.Browse -> TextButton({ channels.edit(NewChannel()) }, enabled = enabled) {
                     Text(stringResource(R.string.create_channel))
                 }
@@ -126,7 +136,7 @@ internal fun ChannelDialog(channels: Channels, me: Person) {
             }
         }, dismissButton = { TextButton(channels::back) {
             Text(stringResource(when {
-                panel is ChannelPanel.Create -> R.string.cancel
+                panel is ChannelPanel.Create || panel is ChannelPanel.Options -> R.string.cancel
                 panel is ChannelPanel.Members || panel is ChannelPanel.Details && !panel.joined -> R.string.back
                 else -> R.string.close
             }))

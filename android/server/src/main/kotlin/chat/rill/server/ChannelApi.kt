@@ -10,8 +10,36 @@ import kotlinx.serialization.json.*
 @Serializable private data class CreatedChannel(val id: Long)
 
 internal class ChannelApi(private val api: Api, private val me: Person) : ChannelClient {
-    override suspend fun channels() = api.get<Subscriptions>("users/me/subscriptions").subscriptions
-        .filterNot { it.archived }.map(Stream::channel)
+    override suspend fun subscriptions() = api.get<Subscriptions>("users/me/subscriptions").subscriptions
+        .filterNot { it.archived }.map(Stream::subscription)
+
+    override suspend fun updateOptions(original: Subscription, options: ChannelOptions) {
+        val before = original.options
+        val changes = buildJsonArray {
+            fun change(name: String, value: JsonPrimitive) = add(buildJsonObject {
+                put("stream_id", original.channel.id)
+                put("property", name)
+                put("value", value)
+            })
+            if (before.pinned != options.pinned) change("pin_to_top", JsonPrimitive(options.pinned))
+            if (before.muted != options.muted) change("is_muted", JsonPrimitive(options.muted))
+            if (before.color != options.color) {
+                require(options.validColor)
+                change("color", JsonPrimitive(options.color))
+            }
+            for ((alert, value) in options.alerts) if (value != before.alerts[alert]) {
+                val property = when (alert) {
+                    ChannelAlert.Desktop -> "desktop_notifications"
+                    ChannelAlert.Sound -> "audible_notifications"
+                    ChannelAlert.Push -> "push_notifications"
+                    ChannelAlert.Email -> "email_notifications"
+                    ChannelAlert.Wildcard -> "wildcard_mentions_notify"
+                }
+                change(property, JsonPrimitive(value))
+            }
+        }
+        if (changes.isNotEmpty()) api.post("users/me/subscriptions/properties", mapOf("subscription_data" to changes.toString()))
+    }
 
     override suspend fun discover() = api.get<Streams>("streams", mapOf("include_web_public" to "true"))
         .streams.filterNot { it.archived }.map(Stream::info)

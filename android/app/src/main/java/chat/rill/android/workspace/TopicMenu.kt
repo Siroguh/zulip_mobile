@@ -32,6 +32,8 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, dispatch: (A
             shape = MaterialTheme.shapes.large) {
             if (screen is Screen.Topics) DropdownMenuItem(text = { Text(stringResource(R.string.channel_info)) },
                 onClick = { menu = false; channels.details(screen.channel, joined = true) })
+            if (screen is Screen.Topics) DropdownMenuItem(text = { Text(stringResource(R.string.channel_preferences)) },
+                onClick = { menu = false; channels.options(screen.channel) })
             DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_read)) }, enabled = available,
                 onClick = { menu = false; read = true })
             if (screen !is Screen.Home) DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_unread)) }, enabled = available,

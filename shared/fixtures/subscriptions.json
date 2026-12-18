@@ -2,7 +2,7 @@
   "result":"success","msg":"",
   "subscriptions":[
     {"stream_id":10,"name":"general","invite_only":false},
-    {"stream_id":20,"name":"design","invite_only":false,"description":"Product design and interaction patterns."},
+    {"stream_id":20,"name":"design","invite_only":false,"description":"Product design and interaction patterns.","is_muted":false,"pin_to_top":false,"color":"#6996cf","push_notifications":null,"desktop_notifications":false,"email_notifications":true},
     {"stream_id":30,"name":"engineering","invite_only":false},
     {"stream_id":40,"name":"releases","invite_only":true},
     {"stream_id":50,"name":"random","invite_only":false},
