@@ -91,6 +91,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     private val reads = mutableMapOf<Long, Job>()
     private var pendingSend: String? = null
     val typing = Typing(client, scope)
+    val availability = Availability(client, scope)
     private var refreshGeneration = 0L
     val channels = Channels(client, scope, optionsChanged = { subscription ->
         current = current.copy(subscriptions = current.subscriptions + (subscription.channel.id to subscription))
@@ -194,11 +195,18 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     fun startRefreshing() = scope.launch {
         val generation = ++refreshGeneration
         typing.reset()
-        client.changes().onCompletion { if (refreshGeneration == generation) typing.reset() }.collect { changes ->
+        availability.reset()
+        client.changes().onCompletion {
+            if (refreshGeneration == generation) {
+                typing.reset()
+                availability.reset()
+            }
+        }.collect { changes ->
             typing.apply(changes)
+            availability.apply(changes)
             offline.value = Change.Disconnected in changes
             if (offline.value) return@collect
-            if (changes.all { it is Change.Typing || it is Change.PrivacySettings }) return@collect
+            if (changes.all { it is Change.Typing || it is Change.PrivacySettings || it is Change.Online || it is Change.Statuses }) return@collect
             library.state.value?.let {
                 if (Change.Registered in changes || Change.Saved(it.kind) in changes) library.invalidate()
             }

@@ -1,0 +1,131 @@
+package chat.rill.core
+
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+
+data class UserStatus(val text: String = "", val emoji: Emoji? = null) {
+    val length get() = text.codePointCount(0, text.length)
+    val label get() = listOfNotNull(emoji?.label, text.takeIf { it.isNotBlank() }).joinToString(" ")
+}
+
+enum class Presence { Active, Idle, Offline }
+data class LastSeen(val active: Long = 0, val idle: Long = 0)
+data class PresencePage(val users: Map<Long, LastSeen>, val serverTime: Long, val cursor: Long)
+data class PresenceConfig(val page: PresencePage, val interval: Long, val threshold: Long)
+data class AvailabilityState(
+    val online: Map<Long, Presence>? = null,
+    val statuses: Map<Long, UserStatus> = emptyMap(),
+) {
+    fun presence(id: Long) = online?.let { it[id] ?: Presence.Offline }
+}
+
+data class StatusEditor(val input: UserStatus, val saving: Boolean = false, val problem: Problem? = null)
+
+interface AvailabilityClient {
+    suspend fun presence(cursor: Long, input: Boolean): PresencePage
+    suspend fun setStatus(status: UserStatus)
+}
+
+class Availability(private val client: ChatClient, private val scope: CoroutineScope,
+                   private val seconds: () -> Long = { System.nanoTime() / 1_000_000_000 }) {
+    private val mutable = MutableStateFlow(AvailabilityState())
+    val state = mutable.asStateFlow()
+    private val edit = MutableStateFlow<StatusEditor?>(null)
+    val editor = edit.asStateFlow()
+    private var polling: Job? = null
+    private var expiry: Job? = null
+    private var config: PresenceConfig? = null
+    private var offset = 0L
+    private var input = false
+    private val seen = mutableMapOf<Long, LastSeen>()
+
+    fun interaction() { input = true }
+
+    internal fun reset() {
+        polling?.cancel()
+        expiry?.cancel()
+        config = null
+        seen.clear()
+        mutable.value = mutable.value.copy(online = null)
+    }
+
+    internal fun apply(changes: Set<Change>) {
+        if (Change.Disconnected in changes || Change.Registered in changes) reset()
+        for (change in changes) when (change) {
+            is Change.Statuses -> {
+                val base = if (Change.Registered in changes) emptyMap() else mutable.value.statuses
+                mutable.value = mutable.value.copy(statuses = (base + change.items).filterValues { it != UserStatus() })
+            }
+            is Change.PresenceStart -> start(change.config)
+            is Change.Online -> merge(change.items)
+            else -> Unit
+        }
+    }
+
+    private fun start(settings: PresenceConfig) {
+        config = settings
+        offset = settings.page.serverTime - seconds()
+        merge(settings.page.users)
+        polling = scope.launch {
+            var cursor = settings.page.cursor
+            while (isActive) {
+                val interacted = input
+                input = false
+                try {
+                    val page = client.presence(cursor, interacted)
+                    ensureActive()
+                    cursor = page.cursor
+                    offset = page.serverTime - seconds()
+                    merge(page.users)
+                } catch (_: ChatFailure) {
+                    // Retain the cursor. Local expirations continue when a poll fails.
+                }
+                delay(settings.interval.coerceAtLeast(1) * 1000)
+            }
+        }
+    }
+
+    private fun merge(users: Map<Long, LastSeen>) {
+        val settings = config ?: return
+        users.forEach { (id, value) ->
+            val old = seen[id] ?: LastSeen()
+            seen[id] = LastSeen(maxOf(old.active, value.active), maxOf(old.idle, value.idle))
+        }
+        expiry?.cancel()
+        val cutoff = seconds() + offset - settings.threshold
+        val current = mutableMapOf<Long, Presence>()
+        var next = Long.MAX_VALUE
+        seen.entries.removeAll { (id, time) ->
+            val active = time.active > cutoff
+            val timestamp = if (active) time.active else time.idle
+            if (timestamp <= cutoff) true else {
+                current[id] = if (active) Presence.Active else Presence.Idle
+                next = minOf(next, timestamp - cutoff)
+                false
+            }
+        }
+        mutable.value = mutable.value.copy(online = current)
+        if (current.isNotEmpty()) expiry = scope.launch { delay(next * 1000); merge(emptyMap()) }
+    }
+
+    fun open() { edit.value = StatusEditor(mutable.value.statuses[client.me.id] ?: UserStatus()) }
+    fun close() { if (edit.value?.saving != true) edit.value = null }
+    fun change(status: UserStatus) {
+        if (edit.value?.saving == false) edit.value = StatusEditor(status)
+    }
+    fun save() {
+        val editor = edit.value?.takeUnless { it.saving || it.input.length > 60 } ?: return
+        val status = editor.input.copy(text = editor.input.text.trim())
+        edit.value = editor.copy(saving = true, problem = null)
+        scope.launch {
+            try {
+                client.setStatus(status)
+                ensureActive()
+                apply(setOf(Change.Statuses(mapOf(client.me.id to status))))
+                edit.value = null
+            } catch (e: ChatFailure) {
+                edit.value = editor.copy(problem = e.problem)
+            }
+        }
+    }
+}

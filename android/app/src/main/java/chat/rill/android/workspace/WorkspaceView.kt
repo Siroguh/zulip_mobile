@@ -33,6 +33,13 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
     val disconnected by store.disconnected.collectAsStateWithLifecycle()
     val dispatch = store::dispatch
     val client = store.client
+    val activity by store.availability.state.collectAsStateWithLifecycle()
+    val privacyState by store.typing.privacy.collectAsStateWithLifecycle()
+    val editingStatus by store.availability.editor.collectAsStateWithLifecycle()
+    val availability = remember(activity, privacyState) {
+        if (privacyState.settings[Privacy.Presence] == false) activity.copy(online = activity.online?.minus(client.me.id))
+        else activity
+    }
     var account by remember { mutableStateOf(false) }
     var privacy by remember { mutableStateOf(false) }
     val screen = state.screen
@@ -51,7 +58,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
             if (screen is Screen.Home) {
                 Tool(R.drawable.ms_account_circle, stringResource(R.string.account)) { account = true }
             } else Tool(R.drawable.ms_chevron_left, stringResource(R.string.back), back)
-            Header(state, client.organization, Modifier.weight(1f))
+            Header(state, client.organization, availability, Modifier.weight(1f))
             if (screen is Screen.Thread || screen is Screen.Topics || screen is Screen.Results || screen == Screen.Home(Tab.Recent)) {
                 ConversationMenu(state, store.channels, dispatch)
             }
@@ -123,7 +130,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
         }
         key(screen) {
             if (screen is Screen.Thread) Transcript(state, store)
-            else Browser(state, client.me, if (screen is Screen.Results) "" else filter.orEmpty().trim(), dispatch)
+            else Browser(state, client.me, availability, if (screen is Screen.Results) "" else filter.orEmpty().trim(), dispatch)
         }
     }
     if (composing && screen is Screen.Topics) NewTopic(screen.channel,
@@ -135,11 +142,16 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
     ScheduleDialog(store.schedule)
     ChannelDialog(store.channels, client.me)
     state.moving?.let { MoveDialog(it, state, dispatch) }
-    if (privacy) PrivacyDialog(store.typing) { privacy = false }
+    val editor = editingStatus
+    if (editor != null) StatusDialog(editor, store.availability)
+    else if (privacy) PrivacyDialog(store.typing) { privacy = false }
     else if (account) AlertDialog(onDismissRequest = { account = false }, containerColor = palette.surface,
         title = { Text(client.me.name, style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(client.organization)
+            val status = availability.description(client.me)
+            if (status.isNotEmpty()) Text(status, style = type.bodySmall, modifier = Modifier.padding(vertical = 6.dp))
+            TextButton(store.availability::open) { Text(stringResource(R.string.set_status)) }
             TextButton({ privacy = true }) { Text(stringResource(R.string.privacy)) }
             CollectionKind.entries.forEach { kind ->
                 TextButton({ account = false; store.library.open(kind) }) { Text(stringResource(kind.label)) }
@@ -156,7 +168,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
 }
 
 @Composable
-private fun Header(state: Workspace, organization: String, modifier: Modifier) {
+private fun Header(state: Workspace, organization: String, availability: AvailabilityState, modifier: Modifier) {
     val screen = state.screen
     val title = when (screen) {
         is Screen.Home -> organization
@@ -175,7 +187,9 @@ private fun Header(state: Workspace, organization: String, modifier: Modifier) {
                 TopicVisibility.Unmuted -> R.string.unmuted
                 else -> null
             }
-            val subtitle = channel?.let { "# ${it.name}" } ?: stringResource(R.string.direct_messages)
+            val person = (screen.chat as? Conversation.Direct)?.people?.singleOrNull()
+            val subtitle = channel?.let { "# ${it.name}" } ?: person?.let { availability.description(it) }?.takeIf { it.isNotEmpty() }
+                ?: stringResource(R.string.direct_messages)
             Text(if (label == null) subtitle else "$subtitle · ${stringResource(label)}",
                 style = type.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = palette.onSurfaceVariant)
         }

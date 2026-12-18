@@ -20,6 +20,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `queue.json` | `POST register` | Start long polling with the server cursor and timeout. |
 | `subscribed-queue.json` | `POST register` | Seed mute, pin and color before opening the channel list. |
 | `typing-queue.json`, `typing-events.json` | `POST register`, `events` | Read notification permissions and timers, then match typing and editing to the conversation and sender. |
+| `availability-queue.json`, `availability-events.json`, `presence.json` | `POST register`, `events`, `POST users/me/presence` | Merge live presence, incremental polling and status changes; age online and idle timestamps against server time. |
 | `events.json` | `events` | A batch of changes followed by a heartbeat. |
 | `collection-events.json` | `events` | Refresh saved text and delivery lists after remote changes, deferring while editing. |
 | `expired-queue.json` | `events` (400) | Re-register after the server discards a queue. |
@@ -51,6 +52,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 
 - Open **Try Demo Workspace**. The first result is `design → Inbox layout`, with two unread replies. Open it and go back; its unread indicator should clear.
 - In the first 15 seconds of the demo, `Inbox layout` shows Maya typing and Lee editing. Disable incoming indicators under Account → Privacy, background and resume, and check that both stay hidden.
+- Set a status with an emoji under Account. Verify it in the direct message directory, switch off online visibility, then clear the status. Maya should be online and Theo idle.
 - In that thread, tap the party reaction twice. Its count should go from one to two and back. Edit your message and verify the original and new text in Edit history. Mark the message unread; the topic should again have an unread indicator.
 - Search for `mockups` and submit. Open the match in `Inbox layout` and return to the search results. The Starred shortcut in a fresh demo should show `Weekly planning`.
 - Preview an unsent message, pick a test document, and confirm its link appears after the original text. Reuse it from My uploads, then remove the file and verify that the list is empty.

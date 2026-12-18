@@ -27,11 +27,19 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private val outbox = mutableMapOf<Long, Delivery>()
     private var nextDeliveryId = 1L
     private var privacy = Privacy.entries.associateWith { true }
+    private var statuses = mapOf(2L to UserStatus("Design review", Emoji("art", "1f3a8")), 3L to UserStatus("In a meeting"))
+    override suspend fun setStatus(status: UserStatus) { statuses = statuses + (me.id to status) }
+    override suspend fun presence(cursor: Long, input: Boolean): PresencePage {
+        val time = now()
+        return PresencePage(mapOf(1L to LastSeen(time, time), 2L to LastSeen(time - 10, time),
+            3L to LastSeen(time - 300, time), 5L to LastSeen(time - 60, time)), time, cursor + 1)
+    }
     override suspend fun setPrivacy(setting: Privacy, value: Boolean) { privacy = privacy + (setting to value) }
     override suspend fun typing(target: TypingTarget, start: Boolean) = Unit
     override fun changes() = flow {
         emit(setOf<Change>(Change.Registered, Change.PrivacySettings(privacy, TypingTiming(supportsEdits = true)),
-            Change.Subscriptions(subscriptions()), Change.Visibility(policies.toMap())))
+            Change.Subscriptions(subscriptions()), Change.Visibility(policies.toMap()), Change.Statuses(statuses),
+            Change.PresenceStart(PresenceConfig(presence(-1, false), 60, 140))))
         val inbox = topicKey(20, "Inbox layout")
         emit(setOf(Change.Typing(mapOf(Typist(inbox, 2) to true, Typist(inbox, 6, 111) to true))))
         awaitCancellation()

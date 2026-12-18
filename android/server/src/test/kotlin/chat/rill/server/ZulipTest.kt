@@ -314,6 +314,38 @@ class ZulipTest {
         }
     }
 
+    @Test fun `modern presence reuses the registration cursor and status clearing removes the emoji`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("availability-queue"))
+            server.reply(fixture("availability-events"))
+            server.reply("""{"result":"success"}""")
+            val batches = withTimeout(5_000) { client.changes().take(2).toList() }
+            val config = batches.first().filterIsInstance<Change.PresenceStart>().single().config
+            assertEquals(70L, config.interval)
+            assertEquals(160L, config.threshold)
+            assertEquals(42L, config.page.cursor)
+            assertEquals("🎨 Design review", batches.first().filterIsInstance<Change.Statuses>().single().items.getValue(2).label)
+            assertEquals(setOf(Change.Statuses(mapOf(2L to UserStatus())), Change.Online(mapOf(
+                3L to LastSeen(1767078901, 1767078901), 5L to LastSeen(idle = 1767078901)))), batches.last())
+            val registration = server.takeRequest().body!!.utf8()
+            assertTrue("slim_presence=true" in registration && "simplified_presence_events" in registration)
+            repeat(2) { server.takeRequest() }
+            server.reply(fixture("presence"))
+            val page = client.presence(config.page.cursor, true)
+            assertEquals(45L, page.cursor)
+            assertEquals(1767078960L, page.users.getValue(3).active)
+            val request = server.takeRequest()
+            assertEquals("/api/v1/users/me/presence", request.url.encodedPath)
+            assertEquals("status=active&last_update_id=42&new_user_input=true", request.body!!.utf8())
+            server.reply("""{"result":"success"}""")
+            client.setStatus(UserStatus())
+            val clear = server.takeRequest()
+            assertEquals("/api/v1/users/me/status", clear.url.encodedPath)
+            assertEquals("status_text=&emoji_name=&emoji_code=&reaction_type=", clear.body!!.utf8())
+        }
+    }
+
     @Test fun `collection events invalidate only the corresponding lists`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

@@ -19,7 +19,7 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
-internal fun Browser(state: Workspace, me: Person, query: String, dispatch: (Action) -> Unit) {
+internal fun Browser(state: Workspace, me: Person, availability: AvailabilityState, query: String, dispatch: (Action) -> Unit) {
     val groups = remember(state.messages, state.policies, state.subscriptions, query, state.screen) {
         state.messages.asReversed().groupBy { it.conversation.key }.values.filter { messages ->
             val chat = messages.first().conversation
@@ -54,7 +54,7 @@ internal fun Browser(state: Workspace, me: Person, query: String, dispatch: (Act
                 }
             }
             Screen.Directory -> items(people, key = { it.id }) { person ->
-                SimpleRow(R.drawable.ms_account_circle, person.name) {
+                SimpleRow(R.drawable.ms_account_circle, person.name, detail = availability.description(person)) {
                     dispatch(Action.Open(Conversation.Direct.of(listOf(person), me)))
                 }
             }
@@ -67,7 +67,7 @@ internal fun Browser(state: Workspace, me: Person, query: String, dispatch: (Act
                 }
             } else {
                 items(groups, key = { it.first().conversation.key }) { messages ->
-                    ConversationRow(messages.first(), messages.any { it.unread }, me) {
+                    ConversationRow(messages.first(), messages.any { it.unread }, me, availability = availability) {
                         dispatch(Action.Open(messages.first().conversation))
                     }
                 }
@@ -90,13 +90,16 @@ internal fun Older(loading: Boolean, dispatch: (Action) -> Unit) {
 }
 
 @Composable
-private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null, options: ChannelOptions? = null, onClick: () -> Unit) {
+private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null, options: ChannelOptions? = null,
+                      detail: String = "", onClick: () -> Unit) {
     val muted = policy == TopicVisibility.Muted || options?.muted == true
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Symbol(icon, color = palette.onSurfaceVariant)
-        Text(title, Modifier.weight(1f).padding(vertical = 12.dp), style = type.bodyLarge,
-            color = if (muted) palette.onSurfaceVariant else palette.onSurface)
+        Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
+            Text(title, style = type.bodyLarge, color = if (muted) palette.onSurfaceVariant else palette.onSurface)
+            if (detail.isNotEmpty()) Text(detail, style = type.bodySmall, color = palette.onSurfaceVariant)
+        }
         if (options != null) ChannelColor(options)
         if (options?.pinned == true) Text(stringResource(R.string.pinned), style = type.labelSmall, color = palette.secondary)
         if (policy == TopicVisibility.Followed) Text(stringResource(R.string.followed), style = type.labelSmall, color = palette.secondary)
@@ -107,7 +110,8 @@ private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null,
 }
 
 @Composable
-private fun ConversationRow(message: Message, unread: Boolean, me: Person, expanded: Boolean = false, onClick: () -> Unit) {
+private fun ConversationRow(message: Message, unread: Boolean, me: Person, expanded: Boolean = false,
+                            availability: AvailabilityState? = null, onClick: () -> Unit) {
     val chat = message.conversation
     val channel = (chat as? Conversation.Thread)?.channel
     val muted = palette.onSurfaceVariant
@@ -120,7 +124,9 @@ private fun ConversationRow(message: Message, unread: Boolean, me: Person, expan
                 chat is Conversation.Direct && chat.people.size > 1 -> R.drawable.ms_group
                 else -> R.drawable.ms_chat_bubble
             }, Modifier.size(16.dp), muted)
-            Text(channel?.name ?: stringResource(R.string.direct_messages), Modifier.weight(1f),
+            val person = (chat as? Conversation.Direct)?.people?.singleOrNull()
+            val status = if (person == null) null else availability?.description(person)?.takeIf { it.isNotEmpty() }
+            Text(channel?.name ?: status ?: stringResource(R.string.direct_messages), Modifier.weight(1f),
                 color = muted, style = type.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(timeLabel(message.timestamp), color = muted, style = type.labelSmall)
         }

@@ -1,0 +1,7 @@
+{
+  "queue_id":"availability-demo","last_event_id":-1,"zulip_feature_level":419,
+  "server_timestamp":1767078900.4,"presence_last_update_id":42,
+  "server_presence_ping_interval_seconds":70,"server_presence_offline_threshold_seconds":160,
+  "presences":{"2":{"active_timestamp":1767078890,"idle_timestamp":1767078900}},
+  "user_status":{"2":{"status_text":"Design review","emoji_name":"art","emoji_code":"1f3a8","reaction_type":"unicode_emoji"}}
+}

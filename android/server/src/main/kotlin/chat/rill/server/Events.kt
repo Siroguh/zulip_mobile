@@ -9,6 +9,8 @@ import chat.rill.core.TopicVisibility
 import chat.rill.core.topicKey
 import chat.rill.core.Person
 import chat.rill.core.TypingTiming
+import chat.rill.core.PresenceConfig
+import chat.rill.core.PresencePage
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.SerialName
@@ -30,6 +32,13 @@ private data class Registration(
     @SerialName("server_typing_started_wait_period_milliseconds") val repeatMs: Long = 10_000,
     @SerialName("server_typing_stopped_wait_period_milliseconds") val stopMs: Long = 5_000,
     @SerialName("server_typing_started_expiry_period_milliseconds") val expiryMs: Long = 15_000,
+    @SerialName("user_status") val statuses: Map<Long, JsonObject>? = null,
+    @SerialName("realm_presence_disabled") val disabled: Boolean = false,
+    @SerialName("server_presence_ping_interval_seconds") val interval: Long = 60,
+    @SerialName("server_presence_offline_threshold_seconds") val threshold: Long = 140,
+    @SerialName("server_timestamp") val timestamp: Double? = null,
+    @SerialName("presence_last_update_id") val presenceCursor: Long? = null,
+    val presences: JsonObject? = null,
 )
 
 @Serializable private data class Policy(
@@ -63,10 +72,11 @@ private val interests = mapOf(
 )
 
 private suspend fun Api.register() = form<Registration>("POST", "register", mapOf(
-    "event_types" to json.encodeToString(interests.keys.toList() + listOf("user_topic", "user_settings", "typing", "typing_edit_message")),
-    "fetch_event_types" to "[\"realm\",\"user_topic\",\"subscription\",\"user_settings\"]",
+    "event_types" to json.encodeToString(interests.keys.toList() + listOf("user_topic", "user_settings", "typing", "typing_edit_message", "presence", "user_status")),
+    "fetch_event_types" to json.encodeToString(listOf("realm", "user_topic", "subscription", "user_settings", "presence", "user_status")),
     "include_subscribers" to "false",
-    "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true,"stream_typing_notifications":true,"user_settings_object":true}""",
+    "slim_presence" to "true",
+    "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true,"stream_typing_notifications":true,"user_settings_object":true,"simplified_presence_events":true}""",
     "apply_markdown" to "true",
 ))
 
@@ -85,6 +95,11 @@ internal fun Api.eventChanges(me: Person) = flow {
             var cursor = queue.cursor
             emit(buildSet {
                 add(Change.Registered)
+                queue.statuses?.let { add(Change.Statuses(it.mapValues { (_, status) -> status.userStatus() })) }
+                if (!queue.disabled && queue.presences != null && queue.timestamp != null && queue.presenceCursor != null) {
+                    val page = PresencePage(queue.presences.lastSeen(), queue.timestamp.toLong(), queue.presenceCursor)
+                    add(Change.PresenceStart(PresenceConfig(page, queue.interval, queue.threshold)))
+                }
                 queue.settings?.let { add(Change.PrivacySettings(it.privacy(), TypingTiming(queue.repeatMs.coerceAtLeast(250),
                     queue.stopMs.coerceAtLeast(250), queue.expiryMs.coerceAtLeast(250), queue.level >= 361))) }
                 if (queue.topics.isNotEmpty()) add(Change.Visibility(queue.topics.visibility()))
@@ -96,6 +111,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 ), poller).events.filter { (it.number("id") ?: throw ChatFailure(Problem.Server)) > cursor }
                 backoff = 1_000L
                 val changes = batch.mapNotNull { interests[it.string("type")] }.toMutableSet<Change>()
+                changes.addAll(batch.availabilityUpdates())
                 val settings = batch.privacyUpdates()
                 if (settings.isNotEmpty()) changes.add(Change.PrivacySettings(settings))
                 val typing = batch.mapNotNull { it.typingUpdate(me) }.toMap()

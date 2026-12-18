@@ -80,6 +80,13 @@ class WorkspaceTest {
         val indicators = mutableListOf<Pair<TypingTarget, Boolean>>()
         override suspend fun typing(target: TypingTarget, start: Boolean) { indicators.add(target to start) }
         override suspend fun setPrivacy(setting: Privacy, value: Boolean) { if (fail) throw ChatFailure(Problem.Network) }
+        val polls = mutableListOf<Pair<Long, Boolean>>()
+        override suspend fun presence(cursor: Long, input: Boolean): PresencePage {
+            polls.add(cursor to input)
+            if (fail) throw ChatFailure(Problem.Network)
+            return PresencePage(mapOf(2L to LastSeen(980, 1000)), 1000, cursor + 1)
+        }
+        override suspend fun setStatus(status: UserStatus) { if (fail) throw ChatFailure(Problem.Network) }
         var fetches = 0
         override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
             val before = (position as? Position.Before)?.id
@@ -153,6 +160,47 @@ class WorkspaceTest {
         assertTrue(store.typing.active.value.isEmpty())
         assertEquals(before, client.fetches)
         sync.cancelAndJoin()
+    }
+
+    @Test fun `presence ages using server time even during failed polls and stops on pause`() = runTest {
+        val client = Client()
+        val availability = Availability(client, this) { currentTime / 1000 }
+        val page = PresencePage(mapOf(3L to LastSeen(998, 999)), 1000, 7)
+        availability.interaction()
+        availability.apply(setOf(Change.Registered, Change.PresenceStart(PresenceConfig(page, 15, 30))))
+        runCurrent()
+        assertEquals(Presence.Active, availability.state.value.presence(2))
+        assertEquals(Presence.Active, availability.state.value.presence(3))
+        client.fail = true
+        advanceTimeBy(11_000)
+        assertEquals(Presence.Idle, availability.state.value.presence(2))
+        availability.apply(setOf(Change.Online(mapOf(3L to LastSeen(1011, 1011)))))
+        advanceTimeBy(20_000)
+        assertEquals(Presence.Offline, availability.state.value.presence(2))
+        assertEquals(Presence.Active, availability.state.value.presence(3))
+        availability.reset()
+        advanceTimeBy(60_000)
+        assertEquals(listOf(7L to true, 8L to false, 8L to false), client.polls)
+        assertNull(availability.state.value.presence(3))
+    }
+
+    @Test fun `status editing preserves local input on remote updates and failed saves and counts code points`() = runTest {
+        val client = Client()
+        val availability = Availability(client, this)
+        availability.open()
+        val status = UserStatus("🎨".repeat(60))
+        availability.change(status)
+        availability.apply(setOf(Change.Statuses(mapOf(1L to UserStatus("Working")))))
+        client.fail = true
+        availability.save()
+        advanceUntilIdle()
+        assertEquals(Problem.Network, availability.editor.value?.problem)
+        assertEquals(status, availability.editor.value?.input)
+        client.fail = false
+        availability.save()
+        advanceUntilIdle()
+        assertEquals(status, availability.state.value.statuses[1])
+        assertNull(availability.editor.value)
     }
 
     @Test fun `registration closes the initial snapshot gap and foreground events preserve drafts`() = runTest {

@@ -75,9 +75,12 @@ sealed interface Change {
     data class Visibility(val topics: Map<String, TopicVisibility>) : Change
     data class PrivacySettings(val settings: Map<Privacy, Boolean>, val timing: TypingTiming? = null) : Change
     data class Typing(val updates: Map<Typist, Boolean>) : Change
+    data class Statuses(val items: Map<Long, UserStatus>) : Change
+    data class PresenceStart(val config: PresenceConfig) : Change
+    data class Online(val items: Map<Long, LastSeen>) : Change
 }
 
-interface ChatClient : MessageClient, ComposerClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient {
+interface ChatClient : MessageClient, ComposerClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient {
     val me: Person
     val organization: String
     suspend fun topics(channel: Channel): List<Topic>

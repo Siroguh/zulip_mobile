@@ -1,0 +1,62 @@
+package chat.rill.android.workspace
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import chat.rill.android.R
+import chat.rill.android.ui.*
+import chat.rill.core.*
+
+@Composable
+internal fun AvailabilityState.description(person: Person): String {
+    val presence = when (presence(person.id)) {
+        Presence.Active -> stringResource(R.string.online)
+        Presence.Idle -> stringResource(R.string.idle)
+        Presence.Offline -> stringResource(R.string.offline)
+        null -> null
+    }
+    return listOfNotNull(presence, statuses[person.id]?.label).joinToString(" · ")
+}
+
+private val emojiChoices = listOf(Emoji("calendar", "1f4c6"), Emoji("headphones", "1f3a7"), Emoji("coffee", "2615"),
+    Emoji("house", "1f3e0"), Emoji("bus", "1f68c"), Emoji("car", "1f697"), Emoji("palm_tree", "1f334"), Emoji("zzz", "1f4a4"))
+
+@Composable
+internal fun StatusDialog(editor: StatusEditor, availability: Availability) {
+    val input = editor.input
+    val enabled = !editor.saving
+    val valid = input.length <= 60
+    AlertDialog(onDismissRequest = availability::close, containerColor = palette.surface,
+        title = { Text(stringResource(R.string.set_status), style = type.titleLarge) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (editor.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+            editor.problem?.let { ProblemText(it) }
+            Field(input.text, { availability.change(input.copy(text = it)) }, stringResource(R.string.status_text), enabled = enabled)
+            Text("${input.length} / 60", style = type.labelSmall, color = if (valid) palette.onSurfaceVariant else palette.error)
+            Text(stringResource(R.string.status_emoji), style = type.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (emoji in (listOfNotNull(input.emoji?.takeUnless { it in emojiChoices }) + emojiChoices)) {
+                    val selected = input.emoji == emoji
+                    Surface(selected = selected, enabled = enabled, shape = control, onClick = {
+                        availability.change(input.copy(emoji = if (selected) null else emoji))
+                    }, modifier = Modifier.semantics { contentDescription = emoji.name },
+                        border = if (selected) BorderStroke(1.dp, palette.primary) else null,
+                        color = if (selected) palette.surfaceContainerHigh else palette.surface) {
+                        Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                            Text(emoji.label, style = type.titleLarge)
+                        }
+                    }
+                }
+            }
+            TextButton({ availability.change(UserStatus()) }, enabled = enabled && input != UserStatus()) {
+                Text(stringResource(R.string.clear_status))
+            }
+        } }, confirmButton = { TextButton(availability::save, enabled = enabled && valid) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(availability::close, enabled = enabled) { Text(stringResource(R.string.cancel)) } })
+}
