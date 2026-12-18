@@ -33,6 +33,11 @@ internal fun Browser(state: Workspace, me: Person, query: String, dispatch: (Act
     val people = remember(state.people, query) { state.people.filter { it.name.contains(query, true) } }
     LazyColumn(Modifier.fillMaxSize()) {
         when (val screen = state.screen) {
+            is Screen.Results -> items(state.messages.asReversed(), key = { it.id }) { message ->
+                ConversationRow(message, message.unread, me, expanded = true) {
+                    dispatch(Action.Open(message.conversation, message.id))
+                }
+            }
             is Screen.Topics -> items(topics, key = { it.lastMessageId }) { topic ->
                 SimpleRow(R.drawable.ms_chat_bubble, topic.name.ifEmpty { stringResource(R.string.no_topic) }) {
                     dispatch(Action.Open(Conversation.Thread(screen.channel, topic.name)))
@@ -85,7 +90,7 @@ private fun SimpleRow(icon: Int, title: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ConversationRow(message: Message, unread: Boolean, me: Person, onClick: () -> Unit) {
+private fun ConversationRow(message: Message, unread: Boolean, me: Person, expanded: Boolean = false, onClick: () -> Unit) {
     val chat = message.conversation
     val channel = (chat as? Conversation.Thread)?.channel
     val muted = palette.onSurfaceVariant
@@ -110,7 +115,7 @@ private fun ConversationRow(message: Message, unread: Boolean, me: Person, onCli
         }
         val from = if (message.sender.id == me.id) stringResource(R.string.you) else message.sender.name.substringBefore(' ')
         Text(stringResource(R.string.preview, from, remember(message.html) { preview(message.html) }),
-            color = muted, style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            color = muted, style = type.bodyMedium, maxLines = if (expanded) 4 else 1, overflow = TextOverflow.Ellipsis)
     }
     HorizontalDivider(Modifier.padding(start = 16.dp), color = palette.outlineVariant)
 }

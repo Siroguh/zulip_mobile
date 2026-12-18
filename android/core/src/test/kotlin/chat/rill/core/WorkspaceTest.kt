@@ -38,7 +38,8 @@ class WorkspaceTest {
         val updates = MutableSharedFlow<Set<Change>>()
         override fun changes() = updates
         var fetches = 0
-        override suspend fun messages(feed: Feed, before: Long?, limit: Int): Page {
+        override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
+            val before = (position as? Position.Before)?.id
             fetches++
             if (feed == Feed.Recent) withContext(NonCancellable) { delay(300) }
             val ids = if (before == null) (newest - 1)..newest else 1L..<before

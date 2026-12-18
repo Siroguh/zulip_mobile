@@ -31,8 +31,9 @@ internal data class User(
 @Serializable internal data class Messages(
     val messages: List<WireMessage>,
     @SerialName("found_oldest") val oldest: Boolean,
+    @SerialName("found_newest") val newest: Boolean = true,
 ) {
-    fun page(me: Person) = Page(messages.map { it.message(me) }, oldest)
+    fun page(me: Person) = Page(messages.map { it.message(me) }, oldest, newest)
 }
 
 @Serializable
@@ -76,14 +77,30 @@ internal data class WireMessage(
 
 private fun Conversation.Direct.ids() = JsonArray(people.map { JsonPrimitive(it.id) })
 
-internal fun Feed.narrow() = buildJsonArray {
-    fun term(operator: String, operand: JsonElement) = add(buildJsonObject {
+internal fun Feed.narrow(me: Person) = buildJsonArray {
+    fun term(operator: String, operand: JsonElement, negated: Boolean = false) = add(buildJsonObject {
         put("operator", operator)
         put("operand", operand)
+        if (negated) put("negated", true)
     })
     when (this@narrow) {
         Feed.Recent -> Unit
         Feed.Directs -> term("is", JsonPrimitive("dm"))
+        is Feed.Results -> query.terms.forEach { filter ->
+            val operand = filter.operand
+            val value = when (filter.operator) {
+                "sender", "mentions", "dm-including" -> when {
+                    operand == "me" -> JsonPrimitive(me.id)
+                    else -> operand.toLongOrNull()?.let { JsonPrimitive(it) } ?: JsonPrimitive(operand)
+                }
+                "dm" -> {
+                    val ids = operand.split(',').map { if (it == "me") me.id else it.toLongOrNull() }
+                    if (ids.all { it != null }) JsonArray(ids.map { JsonPrimitive(it) }) else JsonPrimitive(operand)
+                }
+                else -> JsonPrimitive(operand)
+            }
+            term(filter.operator, value, filter.negated)
+        }
         is Feed.Chat -> when (val chat = conversation) {
             is Conversation.Direct -> term("dm", chat.ids())
             is Conversation.Thread -> {

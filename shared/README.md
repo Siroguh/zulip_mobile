@@ -35,6 +35,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 
 - Open **Try Demo Workspace**. The first result is `design → Inbox layout`, with two unread replies. Open it and go back; its unread indicator should clear.
 - In that thread, tap the party reaction twice. Its count should go from one to two and back. Edit your message and verify the original and new text in Edit history. Mark the message unread; the topic should again have an unread indicator.
+- Search for `mockups` and submit. Open the match in `Inbox layout` and return to the search results. The Starred shortcut in a fresh demo should show `Weekly planning`.
 - Under **Channels → design**, create `Release review`, send a message, and return. The topic should now be first. An empty thread should never create a topic on the server.
 - Under **Direct**, start a message with Maya Chen. Check that the existing group message opens with Sam Rivera and Nora Park and replies stay in that group.
 - Change appearance, rotate or open the keyboard mid-draft. The destination and text should survive. Leave the demo from the account button, reopen it and confirm demo changes are gone.

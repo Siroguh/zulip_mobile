@@ -40,7 +40,7 @@ class ZulipTest {
             val group = page.messages.single { it.id == 105L }.conversation
             assertEquals("dm:4,5", group.key)
             server.reply("""{"messages":[],"found_oldest":true}""")
-            client.messages(Feed.Chat(group), before = 105)
+            client.messages(Feed.Chat(group), Position.Before(105))
             val url = server.takeRequest().url
             assertEquals("105", url.queryParameter("anchor"))
             assertEquals("false", url.queryParameter("include_anchor"))
@@ -176,5 +176,43 @@ class ZulipTest {
             assertEquals("DELETE", deleted.method)
             assertEquals("/api/v1/messages/109", deleted.url.encodedPath)
         }
+    }
+
+    @Test fun `search preserves phrases, negation, numeric sender and URL text`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("messages"))
+            client.messages(Feed.Results(Search("channel:design topic:\"Inbox layout\" -has:image sender:me https://example.org \"dark mode\"")))
+            val url = server.takeRequest().url
+            assertEquals("""[{"operator":"channel","operand":"design"},{"operator":"topic","operand":"Inbox layout"},{"operator":"has","operand":"image","negated":true},{"operator":"sender","operand":1},{"operator":"search","operand":"https://example.org \"dark mode\""}]""",
+                url.queryParameter("narrow"))
+            server.reply(fixture("messages").replace("\"found_newest\":true", "\"found_newest\":false"))
+            val thread = Feed.Chat(Conversation.Thread(Channel(20, "design"), "Inbox layout"))
+            assertFalse(client.messages(thread, Position.Around(109)).newest)
+            val target = server.takeRequest().url
+            assertEquals("109", target.queryParameter("anchor"))
+            assertEquals("true", target.queryParameter("include_anchor"))
+            assertEquals("37", target.queryParameter("num_after"))
+            server.reply(fixture("messages"))
+            client.messages(thread, Position.After(113))
+            val after = server.takeRequest().url
+            assertEquals("false", after.queryParameter("include_anchor"))
+            assertEquals("0", after.queryParameter("num_before"))
+            assertEquals("75", after.queryParameter("num_after"))
+        }
+    }
+
+    @Test fun `demo search reflects changes and paginates both directions around a hit`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val stars = Feed.Results(Search("is:starred"))
+        assertEquals(110L, client.messages(stars).messages.single().id)
+        client.change(110, MessageChange.Star(false))
+        assertTrue(client.messages(stars).messages.isEmpty())
+        val query = Feed.Results(Search("channel:design topic:\"Inbox layout\""))
+        val page = client.messages(query, Position.Around(109), 3)
+        assertEquals(listOf(108L, 109L, 111L), page.messages.map { it.id })
+        assertFalse(page.newest)
+        assertEquals(113L, client.messages(query, Position.After(111)).messages.single().id)
+        assertEquals(108L, client.messages(query, Position.Before(109)).messages.single().id)
     }
 }

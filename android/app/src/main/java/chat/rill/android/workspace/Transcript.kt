@@ -25,7 +25,14 @@ internal fun ColumnScope.Transcript(state: Workspace, client: ChatClient, dispat
     val scope = rememberCoroutineScope()
     val owner = LocalLifecycleOwner.current
     val messages = state.messages
+    val target = (state.screen as Screen.Thread).target
+    var positioned by remember { mutableStateOf(target == null) }
     LaunchedEffect(owner, list, messages) {
+        if (!positioned && messages.isNotEmpty()) {
+            val index = messages.asReversed().indexOfFirst { it.id == target }
+            if (index >= 0) list.scrollToItem(index + if (state.newer) 1 else 0)
+            positioned = true
+        }
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             snapshotFlow { list.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Long } }.collect { ids ->
                 dispatch(Action.Seen(ids))
@@ -35,8 +42,14 @@ internal fun ColumnScope.Transcript(state: Workspace, client: ChatClient, dispat
     Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = true,
             contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.Bottom)) {
+            if (state.newer) item {
+                TextButton({ dispatch(Action.Newer) }, Modifier.fillMaxWidth(), enabled = !state.loading) {
+                    Text(stringResource(R.string.newer))
+                }
+            }
             items(messages.asReversed(), key = { it.id }) { message ->
-                MessageRow(message, client, state.changing != null, dispatch)
+                val highlight = if (message.id == target) Modifier.background(palette.secondary.copy(alpha = .09f), control) else Modifier
+                Box(highlight) { MessageRow(message, client, state.changing != null, dispatch) }
             }
             if (state.more) item { Older(state.loading, dispatch) }
         }
@@ -44,8 +57,10 @@ internal fun ColumnScope.Transcript(state: Workspace, client: ChatClient, dispat
             Text(stringResource(R.string.empty), Modifier.align(Alignment.Center), color = palette.onSurfaceVariant)
         }
         val away by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
-        if (away) Surface(Modifier.align(Alignment.BottomEnd).padding(12.dp), shape = control, color = palette.surfaceContainerHigh) {
-            Tool(R.drawable.ms_arrow_downward, stringResource(R.string.latest)) { scope.launch { list.scrollToItem(0) } }
+        if (away || state.newer) Surface(Modifier.align(Alignment.BottomEnd).padding(12.dp), shape = control, color = palette.surfaceContainerHigh) {
+            Tool(R.drawable.ms_arrow_downward, stringResource(R.string.latest)) {
+                if (state.newer) dispatch(Action.Latest) else scope.launch { list.scrollToItem(0) }
+            }
         }
     }
     state.inspection?.let { InspectionDialog(it, state, dispatch) }
@@ -61,12 +76,13 @@ private fun MessageRow(message: Message, client: ChatClient, busy: Boolean, disp
     val fill = if (own) Modifier.background(palette.surfaceContainerHigh, MaterialTheme.shapes.large).padding(start = 12.dp, bottom = 12.dp) else Modifier
     Column(Modifier.fillMaxWidth().then(fill)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (own) stringResource(R.string.you) else message.sender.name,
-                Modifier.weight(1f, fill = false), style = type.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(timeLabel(message.timestamp, full = true), style = type.labelSmall, color = palette.onSurfaceVariant)
-            if (message.edited) Text(stringResource(R.string.edited), style = type.labelSmall, color = palette.onSurfaceVariant)
-            if (message.starred) Text("★", color = palette.secondary)
-            Spacer(Modifier.weight(0.01f))
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (own) stringResource(R.string.you) else message.sender.name,
+                    Modifier.weight(1f, fill = false), style = type.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(timeLabel(message.timestamp, full = true), style = type.labelSmall, color = palette.onSurfaceVariant)
+                if (message.edited) Text(stringResource(R.string.edited), style = type.labelSmall, color = palette.onSurfaceVariant)
+                if (message.starred) Text("★", color = palette.secondary)
+            }
             MessageMenu(message, own, busy, dispatch)
         }
         Box(Modifier.padding(end = if (own) 12.dp else 0.dp)) {

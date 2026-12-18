@@ -28,15 +28,45 @@ class DemoClient(load: (String) -> String, private val now: () -> Long = { Syste
         if (thread.channel.id == channel.id) Topic(thread.topic, message.id) else null
     }.distinctBy { it.name.lowercase() }
 
-    override suspend fun messages(feed: Feed, before: Long?, limit: Int): Page {
+    override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
         val matches = history.filter { message ->
-            (before == null || message.id < before) && when (feed) {
+            when (feed) {
                 Feed.Recent -> true
                 Feed.Directs -> message.conversation is Conversation.Direct
                 is Feed.Chat -> message.conversation.key == feed.conversation.key
+                is Feed.Results -> feed.query.terms.all { matches(message, it) != it.negated }
             }
         }
-        return Page(matches.takeLast(limit), matches.size <= limit)
+        val page = when (position) {
+            Position.Latest -> matches.takeLast(limit)
+            is Position.Before -> matches.filter { it.id < position.id }.takeLast(limit)
+            is Position.After -> matches.filter { it.id > position.id }.take(limit)
+            is Position.Around -> matches.filter { it.id < position.id }.takeLast(limit / 2) +
+                matches.filter { it.id >= position.id }.take(limit / 2 + 1)
+        }
+        return Page(page, page.firstOrNull() == matches.firstOrNull(), page.lastOrNull() == matches.lastOrNull())
+    }
+
+    private fun matches(message: Message, term: Term): Boolean {
+        val value = term.operand
+        val chat = message.conversation
+        return when (term.operator) {
+            "search" -> message.html.contains(value.trim('"'), true) || message.topic.contains(value.trim('"'), true)
+            "channel" -> chat is Conversation.Thread && chat.channel.name.equals(value, true)
+            "topic" -> message.topic.equals(value, true)
+            "sender" -> if (value == "me") message.sender == me else message.sender.name.equals(value, true) || message.sender.id.toString() == value
+            "dm" -> chat is Conversation.Direct && (chat.key == "dm:$value" || chat.title.equals(value, true))
+            "is" -> when (value) {
+                "starred" -> message.starred
+                "unread" -> message.unread
+                "mentioned" -> message.mentioned
+                "dm" -> chat is Conversation.Direct
+                "resolved" -> message.topic.startsWith("✔ ")
+                else -> false
+            }
+            "has" -> value == "reaction" && message.reactions.isNotEmpty()
+            else -> false
+        }
     }
 
     override suspend fun send(to: Conversation, text: String): Long {

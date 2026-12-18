@@ -9,7 +9,8 @@ sealed interface Screen {
     data class Home(val tab: Tab) : Screen
     data class Topics(val channel: Channel) : Screen
     data object Directory : Screen
-    data class Thread(val chat: Conversation) : Screen
+    data class Thread(val chat: Conversation, val target: Long? = null) : Screen
+    data class Results(val query: Search) : Screen
 }
 
 data class Workspace(
@@ -19,6 +20,7 @@ data class Workspace(
     val topics: List<Topic> = emptyList(),
     val people: List<Person> = emptyList(),
     val more: Boolean = false,
+    val newer: Boolean = false,
     val loading: Boolean = true,
     val draft: String = "",
     val sending: Boolean = false,
@@ -33,6 +35,7 @@ data class Workspace(
             Tab.Channels -> null
         }
         is Screen.Thread -> Feed.Chat(screen.chat)
+        is Screen.Results -> Feed.Results(screen.query)
         else -> null
     }
 }
@@ -40,11 +43,14 @@ data class Workspace(
 sealed interface Action {
     data class Select(val tab: Tab) : Action
     data class OpenChannel(val channel: Channel) : Action
-    data class Open(val chat: Conversation) : Action
+    data class Open(val chat: Conversation, val target: Long? = null) : Action
+    data class Find(val text: String) : Action
     data object NewDirect : Action
     data object Back : Action
     data object Refresh : Action
     data object Older : Action
+    data object Newer : Action
+    data object Latest : Action
     data class Edit(val text: String) : Action
     data object Send : Action
     data class Seen(val ids: List<Long>) : Action
@@ -80,11 +86,18 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
             Action.NewDirect -> push(Screen.Directory)
             is Action.Open -> {
                 if (current.screen == Screen.Directory) show(Workspace(screen = Screen.Thread(action.chat)))
-                else push(Screen.Thread(action.chat))
+                else push(Screen.Thread(action.chat, action.target))
+            }
+            is Action.Find -> {
+                if (action.text.isBlank()) return
+                val results = Screen.Results(Search(action.text.trim()))
+                if (current.screen is Screen.Results) show(Workspace(screen = results)) else push(results)
             }
             Action.Back -> history.removeLastOrNull()?.let(::show)
             Action.Refresh -> load()
-            Action.Older -> if (current.more && request?.isActive != true) load(older = true)
+            Action.Older -> if (current.more && request?.isActive != true) load(Position.Before(current.messages.first().id))
+            Action.Newer -> if (current.newer && request?.isActive != true) load(Position.After(current.messages.last().id))
+            Action.Latest -> (current.screen as? Screen.Thread)?.let { show(Workspace(screen = it.copy(target = null))) }
             is Action.Edit -> {
                 val key = (current.screen as? Screen.Thread)?.chat?.key ?: return
                 if (action.text.isEmpty()) drafts.remove(key) else drafts[key] = action.text
@@ -134,21 +147,25 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         load()
     }
 
-    private fun load(older: Boolean = false, silent: Boolean = false, reconcile: Boolean = false) {
+    private fun load(pagePosition: Position? = null, silent: Boolean = false, reconcile: Boolean = false) {
         request?.cancel()
         val screen = current.screen
         val feed = current.feed
-        val anchor = if (older) current.messages.firstOrNull()?.id else null
-        val limit = if (reconcile) current.messages.size.coerceIn(75, 1000) else 75
+        val target = (screen as? Screen.Thread)?.target
+        val position = pagePosition ?: when {
+            target != null && current.messages.isEmpty() -> Position.Around(target)
+            current.newer -> Position.Around(current.messages[current.messages.size / 2].id)
+            else -> Position.Latest
+        }
+        val limit = if (reconcile || position is Position.Around) current.messages.size.coerceIn(75, 999) else 75
         current = current.copy(loading = !silent, problem = current.problem?.takeIf { silent && it == Problem.Send })
         request = scope.launch {
             try {
                 when {
                     feed != null -> {
-                        val page = client.messages(feed, anchor, limit)
+                        val page = client.messages(feed, position, limit)
                         ensureActive()
-                        current = if (reconcile) current.copy(messages = page.messages, more = !page.oldest && page.messages.isNotEmpty())
-                            else current.merge(page, older)
+                        current = current.merge(page, position, reconcile)
                     }
                     screen is Screen.Topics -> {
                         val topics = client.topics(screen.channel).sortedByDescending { it.lastMessageId }
@@ -176,13 +193,17 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         }
     }
 
-    private fun Workspace.merge(page: Page, older: Boolean): Workspace {
-        if (older) return copy(messages = (page.messages + messages).distinctBy { it.id }, more = !page.oldest && page.messages.isNotEmpty())
+    private fun Workspace.merge(page: Page, position: Position, reconcile: Boolean): Workspace {
+        val before = !page.oldest && page.messages.isNotEmpty()
+        val after = !page.newest && page.messages.isNotEmpty()
+        if (position is Position.Before) return copy(messages = (page.messages + messages).distinctBy { it.id }, more = before)
+        if (position is Position.After) return copy(messages = (messages + page.messages).distinctBy { it.id }, newer = after)
+        if (position is Position.Around || reconcile) return copy(messages = page.messages, more = before, newer = after)
         val first = page.messages.firstOrNull()?.id
         val overlap = messages.indexOfFirst { it.id == first }
         // Only retain older pages when the server snapshot and our window overlap.
         if (!page.oldest && overlap >= 0) return copy(messages = messages.take(overlap) + page.messages)
-        return copy(messages = page.messages, more = !page.oldest && first != null)
+        return copy(messages = page.messages, more = before, newer = after)
     }
 
     private fun send() {
@@ -197,6 +218,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
                 if (drafts[chat.key] == text) drafts.remove(chat.key)
                 if ((current.screen as? Screen.Thread)?.chat?.key == chat.key) {
                     current = current.copy(draft = drafts[chat.key].orEmpty())
+                    if (current.newer) {
+                        dispatch(Action.Latest)
+                        return@launch
+                    }
                 }
                 load(silent = true)
             } catch (e: CancellationException) {

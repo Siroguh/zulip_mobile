@@ -36,6 +36,13 @@
     <string name="refresh">Refresh</string>
     <string name="disconnected">Live updates paused. Use Refresh to check for messages.</string>
     <string name="search">Filter</string>
+    <string name="search_messages">Search messages</string>
+    <string name="search_all">Search all messages</string>
+    <string name="starred">Starred</string>
+    <string name="mentions">Mentions</string>
+    <string name="sent_by_me">Sent by me</string>
+    <string name="files">Files</string>
+    <string name="newer">Load newer messages</string>
     <string name="search_hint">Filter loaded conversations</string>
     <string name="filter_channels">Filter channels</string>
     <string name="filter_topics">Filter topics</string>

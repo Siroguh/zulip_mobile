@@ -48,9 +48,17 @@ sealed interface Feed {
     data object Recent : Feed
     data object Directs : Feed
     data class Chat(val conversation: Conversation) : Feed
+    data class Results(val query: Search) : Feed
 }
 
-data class Page(val messages: List<Message>, val oldest: Boolean)
+sealed interface Position {
+    data object Latest : Position
+    data class Before(val id: Long) : Position
+    data class Around(val id: Long) : Position
+    data class After(val id: Long) : Position
+}
+
+data class Page(val messages: List<Message>, val oldest: Boolean, val newest: Boolean = true)
 
 /** A queue batch invalidates snapshots. REST remains authoritative for each narrow. */
 enum class Change { Registered, Disconnected, NewMessage, History, Channels, People }
@@ -61,7 +69,7 @@ interface ChatClient : MessageClient {
     suspend fun channels(): List<Channel>
     suspend fun topics(channel: Channel): List<Topic>
     suspend fun people(): List<Person>
-    suspend fun messages(feed: Feed, before: Long? = null, limit: Int = 75): Page
+    suspend fun messages(feed: Feed, position: Position = Position.Latest, limit: Int = 75): Page
     fun changes(): Flow<Set<Change>> = emptyFlow()
     suspend fun send(to: Conversation, text: String): Long
     suspend fun markRead(ids: List<Long>)

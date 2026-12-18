@@ -17,7 +17,9 @@ Requires Android 13 (API 33) or newer.
 
 Choose **Try Demo Workspace** for a local session using [the shared fixtures](../shared/README.md). For a real account, use the HTTPS origin of a recent Zulip server, the account email and its personal API key. Rill uses the `channel` send type introduced in Zulip 9.0. It verifies the profile before encrypting the account in DataStore with an Android Keystore key. The session is excluded from backup and device transfer. Sign out from the account button at the top left.
 
-Recent and Direct group the newest 75 messages by conversation. Load older pages at the end of the list. Filters search loaded data. Open a channel to see all its topics. Use the compose icon on a channel or on Direct to start a conversation. Only visible unread messages in an open, foreground thread are marked read.
+Recent and Direct group the newest 75 messages by conversation. Load older pages at the end of the list. Open a channel to see all its topics. Use the compose icon on a channel or on Direct to start a conversation. Only visible unread messages in an open, foreground thread are marked read.
+
+Search on Recent or Direct filters loaded conversations as you type. Submit with the keyboard or **Search all messages** to search the organization. Tap Starred, Mentions, Unread, Sent by me or Files for a shortcut. Combine terms such as `channel:design topic:"Inbox layout" -has:image` or `sender:me is:starred`; use IDs or emails for people. Results are individual messages. Opening a hit loads its context with paging in both directions. Demo search is a local approximation, without full-text indexing.
 
 While the workspace is resumed, a Zulip event queue updates the visible feed, topics, channel list, or directory. The client reconciles the visible snapshot after registration and reconnects with backoff on network errors. Edits, deletions, flags and reactions refresh up to the latest 1,000 loaded messages; earlier pages can be loaded again. A banner indicates interrupted live updates. Use Refresh to request a snapshot manually. This build has no background notifications or persistent message cache.
 

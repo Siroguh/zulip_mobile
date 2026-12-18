@@ -125,11 +125,19 @@ private class ZulipClient(
 
     override fun changes() = api.eventChanges()
 
-    override suspend fun messages(feed: Feed, before: Long?, limit: Int): Page = api.get<Messages>("messages", mapOf(
-        "anchor" to (before?.toString() ?: "newest"), "num_before" to limit.toString(), "num_after" to "0",
-        "include_anchor" to (before == null).toString(), "allow_empty_topic_name" to "true",
-        "apply_markdown" to "true", "narrow" to feed.narrow().toString(),
-    )).page(me)
+    override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
+        val (anchor, before, after) = when (position) {
+            Position.Latest -> Triple("newest", limit, 0)
+            is Position.Before -> Triple(position.id.toString(), limit, 0)
+            is Position.After -> Triple(position.id.toString(), 0, limit)
+            is Position.Around -> Triple(position.id.toString(), limit / 2, limit / 2)
+        }
+        return api.get<Messages>("messages", mapOf(
+            "anchor" to anchor, "num_before" to before.toString(), "num_after" to after.toString(),
+            "include_anchor" to (position == Position.Latest || position is Position.Around).toString(),
+            "allow_empty_topic_name" to "true", "apply_markdown" to "true", "narrow" to feed.narrow(me).toString(),
+        )).page(me)
+    }
 
     override suspend fun send(to: Conversation, text: String): Long =
         api.post("messages", to.destination() + ("content" to text)).getValue("id").jsonPrimitive.long

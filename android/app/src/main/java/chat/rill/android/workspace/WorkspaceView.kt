@@ -3,6 +3,10 @@ package chat.rill.android.workspace
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
@@ -12,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,7 +56,9 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
                 Tool(R.drawable.ms_edit_square, stringResource(R.string.directory)) { dispatch(Action.NewDirect) }
             }
             if (screen !is Screen.Thread && screen != Screen.Directory) {
-                Tool(R.drawable.ms_search, stringResource(R.string.search)) { filter = if (filter == null) "" else null }
+                Tool(R.drawable.ms_search, stringResource(if (state.feed == null) R.string.search else R.string.search_messages)) {
+                    filter = if (filter == null) (screen as? Screen.Results)?.query?.text.orEmpty() else null
+                }
             }
             Tool(R.drawable.ms_refresh, stringResource(R.string.refresh)) { dispatch(Action.Refresh) }
         }
@@ -60,14 +67,35 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
             val focus = remember { FocusRequester() }
             LaunchedEffect(focus) { focus.requestFocus() }
             val hint = when {
+                screen is Screen.Results -> R.string.search_messages
                 screen == Screen.Directory -> R.string.filter_people
                 screen is Screen.Topics -> R.string.filter_topics
                 state.feed == null -> R.string.filter_channels
                 else -> R.string.search_hint
             }
+            fun submit(query: String) {
+                if (state.feed != null && query.isNotBlank()) {
+                    filter = null
+                    dispatch(Action.Find(query))
+                }
+            }
             Field(value, { filter = it }, stringResource(hint),
-                Modifier.padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(focus), icon = R.drawable.ms_search) {
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(focus), icon = R.drawable.ms_search,
+                keyboard = KeyboardOptions(imeAction = if (state.feed != null) ImeAction.Search else ImeAction.Done),
+                actions = KeyboardActions(onSearch = { submit(value) })) {
                 Tool(R.drawable.ms_close, stringResource(R.string.close)) { back() }
+            }
+            if (state.feed != null) {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (value.isNotBlank()) AssistChip(onClick = { submit(value) },
+                        label = { Text(stringResource(R.string.search_all), style = type.labelMedium) })
+                    for ((label, operator) in listOf(R.string.starred to "is:starred", R.string.mentions to "is:mentioned",
+                        R.string.unread to "is:unread", R.string.sent_by_me to "sender:me", R.string.files to "has:attachment")) {
+                        AssistChip(onClick = { submit("$operator $value") },
+                            label = { Text(stringResource(label), style = type.labelMedium) })
+                    }
+                }
             }
         }
         if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
@@ -83,7 +111,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
         }
         key(screen) {
             if (screen is Screen.Thread) Transcript(state, client, dispatch)
-            else Browser(state, client.me, filter.orEmpty().trim(), dispatch)
+            else Browser(state, client.me, if (screen is Screen.Results) "" else filter.orEmpty().trim(), dispatch)
         }
     }
     if (composing && screen is Screen.Topics) NewTopic(screen.channel, close = { composing = false }) { thread ->
@@ -106,6 +134,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
 private fun Header(screen: Screen, organization: String, modifier: Modifier) {
     val title = when (screen) {
         is Screen.Home -> organization
+        is Screen.Results -> screen.query.text
         is Screen.Topics -> screen.channel.name
         is Screen.Thread -> screen.chat.title.ifEmpty { stringResource(R.string.no_topic) }
         Screen.Directory -> stringResource(R.string.directory)
