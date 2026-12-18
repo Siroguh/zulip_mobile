@@ -1,0 +1,14 @@
+when:
+  - event: push
+    branch: main
+  - event: pull_request
+    branch: main
+
+engine: microvm
+image: nixos
+dependencies:
+  - jdk17
+
+steps:
+  - name: Test workspace and Zulip protocol
+    command: android/gradlew -p android --configure-on-demand --no-daemon :core:test :server:test
