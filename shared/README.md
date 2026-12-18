@@ -1,8 +1,14 @@
 # Zulip client contract
 
-`fixtures/` contains synthetic, successful Zulip responses for one organization. These files are used by both the Android demo and loopback tests. Keep them free of production content, credentials and personal information. A native iOS target can bundle the same files as test resources.
+`fixtures/` contains synthetic Zulip responses for one organization. These files are used by the Android demo and loopback tests. Keep them free of production content, credentials and personal information. A native iOS target can bundle the same files as test resources.
 
-| Fixture | `GET /api/v1/…` | What it exercises |
+## Tracking parity
+
+Run `python shared/parity.py --missing` with PyYAML installed to compare [reviewed Android coverage](android-coverage.json) to the pinned Zulip OpenAPI operations and the current help-center index. Omit `--missing` for counts. `--spec` and `--help-index` accept local snapshots for offline review.
+
+Mark a surface partial if any options or user flows remain missing; move it to covered after verifying the behavior. An unreviewed item has no coverage claim. The two indexes overlap and include administration, integration and platform-specific guides. They are discovery aids, not a percent-complete metric or a substitute for testing the web client's behavior.
+
+| Fixture | `/api/v1/…` (GET unless noted) | What it exercises |
 | --- | --- | --- |
 | `profile.json` | `users/me` | User 1 is the signed-in person. |
 | `members.json` | `users` | New direct messages use user IDs. |

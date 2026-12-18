@@ -1,0 +1,17 @@
+{
+  "api": {
+    "covered": ["delete-queue"],
+    "partial": [
+      "get-events", "get-messages", "get-own-user", "get-stream-topics", "get-subscriptions",
+      "get-users", "register-queue", "send-message", "update-message-flags"
+    ]
+  },
+  "help": {
+    "covered": [],
+    "partial": [
+      "dark-theme", "direct-messages", "finding-a-conversation-to-read", "list-of-topics",
+      "logging-in", "logging-out", "marking-messages-as-read", "reading-conversations",
+      "replying-to-messages", "starting-a-new-direct-message"
+    ]
+  }
+}
