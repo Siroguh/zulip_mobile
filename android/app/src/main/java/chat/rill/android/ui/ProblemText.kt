@@ -21,6 +21,7 @@ fun ProblemText(problem: Problem, modifier: Modifier = Modifier) {
         Problem.Server -> R.string.server_error
         Problem.Storage -> R.string.storage_error
         Problem.Send -> R.string.send_error
+        Problem.Unsubscribed -> R.string.unsubscribed_error
     }
     Text(stringResource(message), modifier.semantics { liveRegion = LiveRegionMode.Polite },
         style = type.bodyMedium, color = palette.error)

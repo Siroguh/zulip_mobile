@@ -16,20 +16,30 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
-internal fun TopicMenu(thread: Conversation.Thread, state: Workspace, dispatch: (Action) -> Unit) {
-    var menu by remember(thread) { mutableStateOf(false) }
-    var deleting by remember(thread) { mutableStateOf(false) }
+internal fun ConversationMenu(state: Workspace, dispatch: (Action) -> Unit) {
+    val screen = state.screen
+    val thread = (screen as? Screen.Thread)?.chat as? Conversation.Thread
+    var menu by remember(screen) { mutableStateOf(false) }
+    var deleting by remember(screen) { mutableStateOf(false) }
+    var read by remember(screen) { mutableStateOf<Boolean?>(null) }
     val anchor = state.messages.lastOrNull()?.id
-    val ready = anchor != null && state.changing == null && !state.sending
-    val policy = state.policies[thread.key] ?: TopicVisibility.Default
+    val available = state.changing == null && !state.markingRange
+    val ready = anchor != null && available && !state.sending
+    val policy = state.policies[thread?.key] ?: TopicVisibility.Default
     Box {
-        Tool(R.drawable.ms_more_vert, stringResource(R.string.topic_actions)) { menu = true }
+        Tool(R.drawable.ms_more_vert, stringResource(if (thread == null) R.string.view_actions else R.string.topic_actions)) { menu = true }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = palette.surface,
             shape = MaterialTheme.shapes.large) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_read)) }, enabled = available,
+                onClick = { menu = false; read = true })
+            if (screen !is Screen.Home) DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_unread)) }, enabled = available,
+                onClick = { menu = false; read = false })
+            if (thread == null) return@DropdownMenu
+            HorizontalDivider(color = palette.outlineVariant)
             val policies = listOf(TopicVisibility.Followed to R.string.follow_topic, TopicVisibility.Muted to R.string.mute_topic,
                 TopicVisibility.Unmuted to R.string.unmute_topic, TopicVisibility.Default to R.string.default_topic)
             policies.filterNot { it.first == policy }.forEach { (value, label) ->
-                DropdownMenuItem(text = { Text(stringResource(label)) }, enabled = state.changing == null,
+                DropdownMenuItem(text = { Text(stringResource(label)) }, enabled = available,
                     onClick = { menu = false; dispatch(Action.SetVisibility(value)) })
             }
             HorizontalDivider(color = palette.outlineVariant)
@@ -41,7 +51,21 @@ internal fun TopicMenu(thread: Conversation.Thread, state: Workspace, dispatch: 
                 onClick = { menu = false; deleting = true })
         }
     }
-    if (deleting) AlertDialog(onDismissRequest = { deleting = false }, containerColor = palette.surface,
+    read?.let { value ->
+        val scope = when (screen) {
+            is Screen.Topics -> "#${screen.channel.name}"
+            is Screen.Results -> screen.query.text
+            is Screen.Thread -> destinationLabel(screen.chat)
+            else -> stringResource(R.string.whole_organization)
+        }
+        AlertDialog(onDismissRequest = { read = null }, containerColor = palette.surface,
+            title = { Text(stringResource(if (value) R.string.mark_all_read else R.string.mark_all_unread), style = type.titleLarge) },
+            text = { Text(stringResource(R.string.range_scope, scope)) },
+            confirmButton = { TextButton({ read = null; dispatch(Action.MarkRange(value)) }, enabled = available) {
+                Text(stringResource(R.string.continue_label))
+            } }, dismissButton = { TextButton({ read = null }) { Text(stringResource(R.string.cancel)) } })
+    }
+    if (deleting && thread != null) AlertDialog(onDismissRequest = { deleting = false }, containerColor = palette.surface,
         title = { Text(stringResource(R.string.delete_topic), style = type.titleLarge) },
         text = { Text(stringResource(R.string.confirm_delete_topic, destinationLabel(thread))) },
         confirmButton = { TextButton({ deleting = false; dispatch(Action.DeleteTopic) }, enabled = ready) {

@@ -29,6 +29,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `reminders.json`, `reminder-created.json` | `reminders` (GET, POST) | Reminder IDs are separate from their target message IDs. |
 | `topic-deletion.json` | `POST streams/20/delete_topic` | Repeat only on explicit incomplete success. |
 | `topic-events.json` | `events` | Last change wins for a case-insensitive topic; policy 0 clears an override. |
+| `flag-batch.json` | `POST messages/flags/narrow` | Resume after the last processed ID, not the last changed flag. |
 
 ## Behavior to preserve across platforms
 
@@ -50,6 +51,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 - Schedule a message for later, edit it and unschedule it. Set a reminder on an existing message, check it under Account and cancel it. Neither should immediately post in the thread.
 - Resolve and reopen a topic with an unsent draft. Rename the topic, move one message to another channel and check the remaining history. Delete a demo topic and verify it disappears.
 - Mute a topic, check Recent and the channel topic list, then follow it and search for `is:followed`. Reset it to the channel default.
+- Mark unread from the second message in a topic. Check the unread search, mark the whole result read and verify the search is empty.
 - Under **Channels → design**, create `Release review`, send a message, and return. The topic should now be first. An empty thread should never create a topic on the server.
 - Under **Direct**, start a message with Maya Chen. Check that the existing group message opens with Sam Rivera and Nora Park and replies stay in that group.
 - Change appearance, rotate or open the keyboard mid-draft. The destination and text should survive. Leave the demo from the account button, reopen it and confirm demo changes are gone.

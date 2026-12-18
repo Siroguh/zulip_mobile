@@ -45,6 +45,9 @@ class WorkspaceTest {
         override suspend fun topics(channel: Channel) = listOf(Topic(first.topic, 2))
         val read = mutableListOf<Long>()
         override suspend fun markRead(ids: List<Long>) { delay(100); read.addAll(ids) }
+        override suspend fun markRange(feed: Feed, read: Boolean, start: Long?) {
+            if (!read) this.read.removeAll { start == null || it >= start }
+        }
         var sends = 0
         var fail = false
         override suspend fun send(to: Conversation, text: String): Long {
@@ -207,6 +210,19 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertTrue(store.state.value.policies.isEmpty())
         sync.cancelAndJoin()
+    }
+
+    @Test fun `unread from here waits for visible reads and leaves the thread`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        store.dispatch(Action.Seen(listOf(3)))
+        store.dispatch(Action.MarkRange(false, 3))
+        store.dispatch(Action.Seen(listOf(3)))
+        advanceUntilIdle()
+        assertTrue(client.read.isEmpty())
+        assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
     }
 
     @Test fun `drafts survive navigation and failed sends without leaking into other topics`() = runTest {

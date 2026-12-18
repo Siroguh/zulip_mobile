@@ -63,6 +63,7 @@ internal fun MessageMenu(message: Message, own: Boolean, busy: Boolean, dispatch
             item(R.string.quote) { inspect(Detail.Quote) }
             item(R.string.remind_me) { popup = null; dispatch(Action.Remind(message.id)) }
             item(R.string.mark_unread) { apply(MessageChange.Unread) }
+            item(R.string.unread_from) { popup = null; dispatch(Action.MarkRange(false, message.id)) }
             if (message.conversation is Conversation.Thread) item(R.string.move_messages) {
                 popup = null
                 dispatch(Action.StartMove(message.id, MoveRange.One))

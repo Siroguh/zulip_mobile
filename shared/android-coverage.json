@@ -7,7 +7,8 @@
     ],
     "partial": [
       "create-drafts", "create-scheduled-message", "update-scheduled-message", "edit-draft", "get-events", "get-message", "get-message-history", "get-messages", "get-own-user", "get-stream-topics", "get-subscriptions",
-      "get-attachments", "get-users", "register-queue", "render-message", "send-message", "update-message", "update-message-flags", "upload-file"
+      "get-attachments", "get-users", "register-queue", "render-message", "send-message", "update-message", "update-message-flags",
+      "update-message-flags-for-narrow", "upload-file"
     ]
   },
   "help": {

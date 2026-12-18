@@ -86,6 +86,7 @@ internal fun Feed.narrow(me: Person) = buildJsonArray {
     when (this@narrow) {
         Feed.Recent -> Unit
         Feed.Directs -> term("is", JsonPrimitive("dm"))
+        is Feed.ChannelHistory -> term("channel", JsonPrimitive(channel.id))
         is Feed.Results -> query.terms.forEach { filter ->
             val operand = filter.operand
             val value = when (filter.operator) {

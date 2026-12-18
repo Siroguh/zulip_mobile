@@ -51,7 +51,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
             }
             items(messages.asReversed(), key = { it.id }) { message ->
                 val highlight = if (message.id == target) Modifier.background(palette.secondary.copy(alpha = .09f), control) else Modifier
-                Box(highlight) { MessageRow(message, client, state.changing != null, dispatch) }
+                Box(highlight) { MessageRow(message, client, state.changing != null || state.markingRange, dispatch) }
             }
             if (state.more) item { Older(state.loading, dispatch) }
         }

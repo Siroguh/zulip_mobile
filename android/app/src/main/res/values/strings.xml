@@ -114,6 +114,13 @@
     <string name="future_time">Choose a time in the future.</string>
     <string name="failed_delivery">Delivery failed</string>
     <string name="topic_actions">Topic actions</string>
+    <string name="view_actions">View actions</string>
+    <string name="mark_all_read">Mark all as read</string>
+    <string name="mark_all_unread">Mark all as unread</string>
+    <string name="unread_from">Mark as unread from here</string>
+    <string name="range_scope">This affects all messages in %1$s, including older history.</string>
+    <string name="whole_organization">the entire organization</string>
+    <string name="unsubscribed_error">Zulip skipped messages in channels you aren’t subscribed to.</string>
     <string name="follow_topic">Follow topic</string>
     <string name="mute_topic">Mute topic</string>
     <string name="unmute_topic">Unmute topic</string>

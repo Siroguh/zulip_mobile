@@ -144,4 +144,5 @@ private class ZulipClient(
         api.post("messages", to.destination() + ("content" to text)).getValue("id").jsonPrimitive.long
 
     override suspend fun markRead(ids: List<Long>) = api.flags(ids, "read", true)
+    override suspend fun markRange(feed: Feed, read: Boolean, start: Long?) = api.markRange(feed, me, read, start)
 }

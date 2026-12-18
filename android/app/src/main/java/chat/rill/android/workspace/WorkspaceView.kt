@@ -51,7 +51,9 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
                 Tool(R.drawable.ms_account_circle, stringResource(R.string.account)) { account = true }
             } else Tool(R.drawable.ms_chevron_left, stringResource(R.string.back), back)
             Header(state, client.organization, Modifier.weight(1f))
-            if (screen is Screen.Thread) (screen.chat as? Conversation.Thread)?.let { TopicMenu(it, state, dispatch) }
+            if (screen is Screen.Thread || screen is Screen.Topics || screen is Screen.Results || screen == Screen.Home(Tab.Recent)) {
+                ConversationMenu(state, dispatch)
+            }
             if (screen is Screen.Topics) {
                 Tool(R.drawable.ms_edit_square, stringResource(R.string.new_topic)) { composing = true }
             } else if (screen == Screen.Home(Tab.Direct)) {
@@ -101,7 +103,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) 
                 }
             }
         }
-        if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+        if (state.loading || state.markingRange) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
         else HorizontalDivider(color = palette.outlineVariant)
         if (disconnected) Text(stringResource(R.string.disconnected), color = palette.onSurfaceVariant,
             style = type.bodySmall, modifier = Modifier.fillMaxWidth().background(palette.surfaceContainerHigh)

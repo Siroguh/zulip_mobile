@@ -102,16 +102,23 @@ class DemoClient(load: (String) -> String, private val now: () -> Long = { Syste
         if (thread.channel.id == channel.id) Topic(thread.topic, message.id) else null
     }.distinctBy { it.name.lowercase() }
 
+    private fun matches(message: Message, feed: Feed) = when (feed) {
+        Feed.Recent -> true
+        Feed.Directs -> message.conversation is Conversation.Direct
+        is Feed.ChannelHistory -> (message.conversation as? Conversation.Thread)?.channel?.id == feed.channel.id
+        is Feed.Chat -> message.conversation.key == feed.conversation.key
+        is Feed.Results -> feed.query.terms.all { matches(message, it) != it.negated }
+    }
+
+    override suspend fun markRange(feed: Feed, read: Boolean, start: Long?) {
+        history = history.map { message ->
+            if ((start == null || message.id >= start) && matches(message, feed)) message.copy(unread = !read) else message
+        }
+    }
+
     override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
         deliverDue()
-        val matches = history.filter { message ->
-            when (feed) {
-                Feed.Recent -> true
-                Feed.Directs -> message.conversation is Conversation.Direct
-                is Feed.Chat -> message.conversation.key == feed.conversation.key
-                is Feed.Results -> feed.query.terms.all { matches(message, it) != it.negated }
-            }
-        }
+        val matches = history.filter { matches(it, feed) }
         val page = when (position) {
             Position.Latest -> matches.takeLast(limit)
             is Position.Before -> matches.filter { it.id < position.id }.takeLast(limit)

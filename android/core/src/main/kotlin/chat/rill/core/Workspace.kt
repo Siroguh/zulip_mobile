@@ -27,6 +27,7 @@ data class Workspace(
     val inspection: Inspection? = null,
     val moving: MoveEditor? = null,
     val policies: Map<String, TopicVisibility> = emptyMap(),
+    val markingRange: Boolean = false,
     val changing: Long? = null,
     val problem: Problem? = null,
 ) {
@@ -56,6 +57,7 @@ sealed interface Action {
     data class Edit(val text: String) : Action
     data object Send : Action
     data class Seen(val ids: List<Long>) : Action
+    data class MarkRange(val read: Boolean, val start: Long? = null) : Action
     data class Inspect(val id: Long, val detail: Detail) : Action
     data object CloseInspection : Action
     data class ChangeMessage(val id: Long, val change: MessageChange) : Action
@@ -151,6 +153,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
             Action.DeleteTopic -> changeTopic(null)
             is Action.SetVisibility -> setVisibility(action.value)
             is Action.Seen -> markRead(action.ids)
+            is Action.MarkRange -> markRange(action)
             is Action.Inspect -> inspect(action.id, action.detail)
             Action.CloseInspection -> {
                 inspection?.cancel()
@@ -197,7 +200,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         schedule.close()
         val key = (next.screen as? Screen.Thread)?.chat?.key
         current = next.copy(draft = drafts[key].orEmpty(), sending = pendingSend != null, problem = null,
-            inspection = null, moving = null, changing = current.changing, policies = current.policies)
+            inspection = null, moving = null, changing = current.changing, policies = current.policies,
+            markingRange = current.markingRange)
         load()
     }
 
@@ -212,7 +216,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
             else -> Position.Latest
         }
         val limit = if (reconcile || position is Position.Around) current.messages.size.coerceIn(75, 999) else 75
-        current = current.copy(loading = !silent, problem = current.problem?.takeIf { silent && it == Problem.Send })
+        current = current.copy(loading = !silent, problem = current.problem?.takeIf { silent && it in setOf(Problem.Send, Problem.Unsubscribed) })
         request = scope.launch {
             try {
                 when {
@@ -410,8 +414,31 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         }
     }
 
+    private fun markRange(action: Action.MarkRange) {
+        val screen = current.screen
+        val feed = if (screen is Screen.Topics) Feed.ChannelHistory(screen.channel) else current.feed ?: return
+        if (current.markingRange || current.changing != null || !action.read && feed == Feed.Recent) return
+        current = current.copy(markingRange = true, problem = null)
+        scope.launch {
+            try {
+                if (!action.read) reads.values.toSet().joinAll()
+                client.markRange(feed, action.read, action.start)
+                ensureActive()
+                if (current.screen == screen && !action.read && screen is Screen.Thread) dispatch(Action.Back)
+                else load(silent = true, reconcile = true)
+            } catch (e: Exception) {
+                ensureActive()
+                val problem = (e as? ChatFailure)?.problem ?: Problem.Server
+                if (problem == Problem.Unsubscribed) load(silent = true, reconcile = true)
+                current = current.copy(problem = problem)
+            } finally {
+                current = current.copy(markingRange = false)
+            }
+        }
+    }
+
     private fun markRead(visible: List<Long>) {
-        if (current.screen !is Screen.Thread) return
+        if (current.screen !is Screen.Thread || current.markingRange) return
         val ids = current.messages.filter { it.unread && it.id in visible && it.id != current.changing && it.id !in reads }.map { it.id }
         if (ids.isEmpty()) return
         val job = scope.launch(start = CoroutineStart.LAZY) {

@@ -423,4 +423,33 @@ class ZulipTest {
             assertEquals("stream_id=20&topic=Inbox+layout&visibility_policy=1", mute.body!!.utf8())
         }
     }
+
+    @Test fun `mark unread from here advances over processed IDs even if only some flags changed`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("flag-batch"))
+            server.reply("""{"last_processed_id":113,"found_newest":true,"ignored_because_not_subscribed_channels":[20]}""")
+            val feed = Feed.Chat(Conversation.Thread(Channel(20, "design"), "Inbox layout"))
+            val failure = runCatching { client.markRange(feed, false, 109) }.exceptionOrNull()
+            assertEquals(Problem.Unsubscribed, (failure as ChatFailure).problem)
+            for ((anchor, include) in listOf(109 to true, 111 to false)) {
+                val request = server.takeRequest()
+                assertEquals("/api/v1/messages/flags/narrow", request.url.encodedPath)
+                val body = java.net.URLDecoder.decode(request.body!!.utf8(), "UTF-8")
+                assertTrue(body.startsWith("anchor=$anchor&include_anchor=$include&num_before=0&num_after=1000"))
+                assertTrue(body.endsWith("""narrow=[{"operator":"channel","operand":20},{"operator":"topic","operand":"Inbox layout"}]&op=remove&flag=read"""))
+            }
+        }
+    }
+
+    @Test fun `a channel read does not clear unrelated conversations`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val channel = Channel(20, "design")
+        client.markRange(Feed.ChannelHistory(channel), true)
+        val unread = Feed.Results(Search("is:unread"))
+        val other = client.messages(unread).messages.map { it.id }
+        assertTrue(110L in other && 113L !in other)
+        client.markRange(Feed.Chat(Conversation.Thread(channel, "Inbox layout")), false, 111)
+        assertEquals(listOf(111L, 113L), client.messages(unread).messages.map { it.id }.filterNot { it in other })
+    }
 }

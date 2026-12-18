@@ -49,6 +49,7 @@ sealed interface Feed {
     data object Directs : Feed
     data class Chat(val conversation: Conversation) : Feed
     data class Results(val query: Search) : Feed
+    data class ChannelHistory(val channel: Channel) : Feed
 }
 
 sealed interface Position {
@@ -81,7 +82,8 @@ interface ChatClient : MessageClient, ComposerClient, LibraryClient, ScheduleCli
     fun changes(): Flow<Set<Change>> = emptyFlow()
     suspend fun send(to: Conversation, text: String): Long
     suspend fun markRead(ids: List<Long>)
+    suspend fun markRange(feed: Feed, read: Boolean, start: Long? = null)
 }
 
-enum class Problem { Address, Credentials, Forbidden, RateLimit, Network, Server, Storage, Send }
+enum class Problem { Address, Credentials, Forbidden, RateLimit, Network, Server, Storage, Send, Unsubscribed }
 class ChatFailure(val problem: Problem) : Exception(problem.name)
