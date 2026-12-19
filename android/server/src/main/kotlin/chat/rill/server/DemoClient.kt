@@ -27,6 +27,21 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private val deletedPictures = mutableSetOf<Long>()
     private val people get() = accounts.values.filter { it.active }.map(User::person)
     override suspend fun organizationUsers() = accounts.values.map(User::entry)
+    private val pendingInvites = json.decodeFromString<InviteResponse>(load("invites.json")).snapshot()
+    private val revoked = mutableSetOf<InviteKey>()
+    override suspend fun invitations(): InvitationList {
+        val role = currentRole()
+        val items = pendingInvites.items.filter { it.key !in revoked && it.manageable(me.id, role) }
+        return InvitationList(items, items.mapNotNull { item -> pendingInvites.link(item.key)?.let { item.key to it } }.toMap())
+    }
+    override suspend fun revokeInvitation(key: InviteKey) {
+        if (invitations().items.none { it.key == key }) throw ChatFailure(Problem.Forbidden)
+        revoked.add(key)
+        userUpdates.emit(setOf(Change.Invitations))
+    }
+    override suspend fun resendInvitation(id: Long) {
+        if (invitations().items.none { it.key == InviteKey(id, false) }) throw ChatFailure(Problem.Forbidden)
+    }
     private var retention = RetentionPolicy(MessageRetention.Forever, true)
     override suspend fun organizationRetention() = retention
     override suspend fun setOrganizationRetention(value: MessageRetention) {

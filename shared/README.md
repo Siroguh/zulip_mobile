@@ -10,6 +10,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 
 | Fixture | `/api/v1/…` (GET unless noted) | What it exercises |
 | --- | --- | --- |
+| `invites.json`, `invitation-events.json` | `invites`, `POST invites/{id}/resend`, `DELETE invites/{id}`, `DELETE invites/multiuse/{id}` | Key by both `is_multiuse` and `id`. Refresh after `invites_changed` and recheck access before copying a same-organization link, resending once or revoking. Keep `link_url` out of screen state. |
 | `server-settings.json`, `login.json` | `server_settings`, `POST fetch_api_key` | Check available login methods without Authorization. Allow LDAP usernames when advertised. Exchange the unmodified password for the returned email and key at the entered origin, then verify the profile. |
 | `profile.json` | `users/me` | User 1 is the signed-in person. |
 | `last-owner.json` | `DELETE users/me` | Confirm the organization and identity. For `CANNOT_DEACTIVATE_LAST_USER`, distinguish the only owner from the last active user by `is_last_owner`. Remove the active local account only on explicit success. |

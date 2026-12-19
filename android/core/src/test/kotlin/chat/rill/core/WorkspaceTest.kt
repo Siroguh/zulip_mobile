@@ -15,6 +15,9 @@ class WorkspaceTest {
     private inner class Client : ChatClient {
         override val me = Person(1, "Alex")
         override val organization = "Demo"
+        override suspend fun invitations() = InvitationList(emptyList(), emptyMap())
+        override suspend fun resendInvitation(id: Long) = Unit
+        override suspend fun revokeInvitation(key: InviteKey) = Unit
         override suspend fun createCall(options: CallOptions, name: String, voice: Boolean): String {
             delay(100)
             if (fail) throw ChatFailure(Problem.Forbidden)
@@ -2063,6 +2066,101 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(listOf(channel), store.state.value.channels)
         assertTrue(store.state.value.messages.isEmpty())
+    }
+
+    @Test fun `invitation reviews recheck access, remote revocations and expiration before disclosing a link`() = runTest {
+        val base = Client()
+        var role = UserRole.Owner
+        var now = 100L
+        val link = Invitation(InviteKey(1, true), null, UserRole.Guest, 5, 80, 120, false)
+        val owner = link.copy(key = InviteKey(1, false), email = "owner@example.org", role = UserRole.Owner)
+        var items = listOf(link, owner)
+        var url = "https://demo.example.org/join/example/"
+        var copies = 0
+        var revocations = 0
+        val client = object : ChatClient by base {
+            override val webOrigin = "https://demo.example.org"
+            override suspend fun currentRole() = role
+            override suspend fun organizationUsers() = listOf(OrganizationUser(me, role, true))
+            override suspend fun invitations(): InvitationList {
+                delay(10)
+                return InvitationList(items, mapOf(link.key to url))
+            }
+            override suspend fun revokeInvitation(key: InviteKey) { revocations++ }
+        }
+        val store = Invitations(client, this) { now }
+        store.open()
+        advanceUntilIdle()
+        store.review(owner, InviteAction.Revoke)
+        role = UserRole.Administrator
+        store.confirm { fail() }
+        advanceUntilIdle()
+        assertEquals(0, revocations)
+        assertEquals(listOf(link), store.state.value!!.items)
+        store.review(link, InviteAction.Resend)
+        assertNull(store.state.value!!.review)
+        store.review(link, InviteAction.Copy)
+        store.confirm { assertEquals(url, it); copies++ }
+        advanceUntilIdle()
+        assertEquals(InviteNotice.Copied, store.state.value!!.notice)
+        url = "https://demo.example.org.evil.example/join/example/"
+        store.review(link, InviteAction.Copy)
+        store.confirm { copies++ }
+        advanceUntilIdle()
+        assertEquals(Problem.Server, store.state.value!!.problem)
+        url = "https://demo.example.org/join/example/"
+        store.review(link, InviteAction.Copy)
+        items = emptyList()
+        store.apply(setOf(Change.Invitations))
+        advanceUntilIdle()
+        assertEquals(InviteNotice.Changed, store.state.value!!.notice)
+        assertNull(store.state.value!!.review)
+        items = listOf(link)
+        store.open()
+        advanceUntilIdle()
+        store.review(link, InviteAction.Copy)
+        store.confirm { copies++ }
+        now = 120
+        advanceUntilIdle()
+        assertTrue(store.state.value!!.items.isEmpty())
+        now = 101
+        store.open()
+        advanceUntilIdle()
+        store.review(link, InviteAction.Copy)
+        store.confirm { copies++ }
+        runCurrent()
+        store.close()
+        advanceUntilIdle()
+        assertNull(store.state.value)
+        assertEquals(1, copies)
+    }
+
+    @Test fun `resend is single shot when a response is lost and invitation events arrive during the request`() = runTest {
+        val base = Client()
+        var calls = 0
+        val email = Invitation(InviteKey(2, false), "jo@example.org", UserRole.Member, 1, 100, null, true)
+        val client = object : ChatClient by base {
+            override suspend fun invitations() = InvitationList(listOf(email), emptyMap())
+            override suspend fun resendInvitation(id: Long) {
+                assertEquals(2L, id)
+                calls++
+                delay(20)
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val store = Invitations(client, this)
+        store.open()
+        advanceUntilIdle()
+        store.review(email, InviteAction.Resend)
+        store.confirm { fail() }
+        runCurrent()
+        store.confirm { fail() }
+        store.apply(setOf(Change.Invitations))
+        advanceUntilIdle()
+        assertEquals(1, calls)
+        assertEquals(InviteNotice.Unconfirmed, store.state.value!!.notice)
+        assertNull(store.state.value!!.review)
+        assertFalse(store.state.value.toString().contains(email.email!!))
     }
 
     @Test fun `default channel reviews track permissions, server changes and uncertain writes without replay`() = runTest {

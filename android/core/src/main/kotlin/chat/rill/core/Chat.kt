@@ -81,6 +81,7 @@ sealed interface Change {
     data class Retention(val policy: RetentionPolicy?) : Change
     data class Topics(val rules: TopicRules) : Change
     data object DefaultChannels : Change
+    data object Invitations : Change
     data class Subscriptions(val items: List<Subscription>) : Change
     data object People : Change
     data class BotService(val id: Long) : Change
@@ -115,7 +116,7 @@ sealed interface Change {
     data object CanHideLinkPreviews : Change
 }
 
-interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient, GroupClient, ViewClient, FolderClient, EmojiClient, AccountClient {
+interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient, GroupClient, ViewClient, FolderClient, EmojiClient, AccountClient, InvitationClient {
     val me: Person
     val organization: String
     val webOrigin: String get() = "https://$organization"

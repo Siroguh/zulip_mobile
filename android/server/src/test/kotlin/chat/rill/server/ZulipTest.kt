@@ -1163,6 +1163,47 @@ class ZulipTest {
         }
     }
 
+    @Test fun `pending invitations separate overlapping ids and subscribe to invitation invalidations`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue"))
+            server.reply(fixture("invitation-events"))
+            server.reply("""{"result":"success"}""")
+            val changes = withTimeout(5_000) { client.changes().take(2).toList().last() }
+            assertTrue(Change.Invitations in changes)
+            assertTrue(server.takeRequest().body!!.utf8().contains("invites_changed"))
+            repeat(2) { server.takeRequest() }
+            server.reply(fixture("invites"))
+            val pending = client.invitations()
+            val (mail, link, legacy) = pending.items
+            assertEquals("/api/v1/invites", server.takeRequest().url.encodedPath)
+            assertEquals(mail.key.id, link.key.id)
+            assertNull(mail.expires)
+            assertEquals(UserRole.Moderator, legacy.role)
+            assertTrue(legacy.notify)
+            assertFalse(link.notify)
+            assertNull(pending.link(mail.key))
+            assertTrue(pending.link(link.key)!!.startsWith("https://demo.example.org/join/"))
+            assertFalse(pending.toString().contains("syntheticinvite"))
+            repeat(3) { server.reply("""{"result":"success"}""") }
+            client.resendInvitation(mail.key.id)
+            client.revokeInvitation(link.key)
+            client.revokeInvitation(mail.key)
+            for ((method, path) in listOf("POST" to "1/resend", "DELETE" to "multiuse/1", "DELETE" to "1")) {
+                val request = server.takeRequest()
+                assertEquals(method, request.method)
+                assertEquals("/api/v1/invites/$path", request.url.encodedPath)
+                assertEquals(0L, request.bodySize)
+            }
+        }
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val (mail, link) = demo.invitations().items
+        demo.revokeInvitation(link.key)
+        assertNull(demo.invitations().link(link.key))
+        demo.resendInvitation(mail.key.id)
+        assertTrue(mail in demo.invitations().items)
+    }
+
     @Test fun `default channel discovery requires explicit flags and changes use numeric ids without touching membership`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
