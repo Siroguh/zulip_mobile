@@ -86,18 +86,26 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
             Tool(R.drawable.ms_close, stringResource(R.string.close_formatting)) { formatting = false }
         }
     }
+    val chat = (state.screen as Screen.Thread).chat
+    val issue = state.topicIssue(chat)
+    if (issue != null && chat is Conversation.Thread) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(issue.label(state.topicRules), Modifier.weight(1f), style = type.bodySmall, color = palette.error)
+            TextButton({ dispatch(Action.OpenChannel(chat.channel)) }) { Text(stringResource(R.string.channel_topics)) }
+        }
+    }
     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         ComposerMenu(store.composer, store.library, store.client.organization, state.draft,
             emoji = { emojiPicker = true },
-            call = if (calls == null || state.sending) null else { { store.calls.open((state.screen as Screen.Thread).chat) } },
+            call = if (calls == null || state.sending) null else { { store.calls.open(chat) } },
             widget = { if (state.draft.isBlank() && !state.sending) change(TextFieldValue(it, TextRange(it.length))) },
             format = { dismissed = true; formatting = true }, globalTime = { timePicker = true }, mention = {
                 edit { selection ->
                     val previous = selection.text.getOrNull(selection.start - 1)
                     selection.insert(if (previous == null || previous.isWhitespace()) "@" else " @")
                 }
-            }, sendLater = { dispatch(Action.SendLater) })
-        MessageField(value, state.sending, Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
+            }, sendLater = if (issue != null || state.sending) null else { { dispatch(Action.SendLater) } })
+        MessageField(value, state.sending, issue == null, Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
             if (!event.isCtrlPressed || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             when (event.key) {
                 Key.B -> apply(Format.Bold)
@@ -112,8 +120,8 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
 }
 
 @Composable
-private fun MessageField(value: TextFieldValue, sending: Boolean, modifier: Modifier, change: (TextFieldValue) -> Unit, send: () -> Unit) {
-    val ready = value.text.isNotBlank() && !sending
+private fun MessageField(value: TextFieldValue, sending: Boolean, allowed: Boolean, modifier: Modifier, change: (TextFieldValue) -> Unit, send: () -> Unit) {
+    val ready = allowed && value.text.isNotBlank() && !sending
     Field(value, change, stringResource(R.string.message),
         modifier.padding(start = 2.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
         keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), maxLines = 6) {
@@ -161,18 +169,25 @@ private fun GlobalTimePicker(close: () -> Unit, insert: (ZonedDateTime) -> Unit)
 }
 
 @Composable
-internal fun NewTopic(channel: Channel, allowEmpty: Boolean, close: () -> Unit, open: (Conversation.Thread) -> Unit) {
+internal fun NewTopic(channel: Channel, rules: TopicRules, policy: TopicPolicy, close: () -> Unit, open: (Conversation.Thread) -> Unit) {
     var title by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
+    val name = rules.canonical(title)
+    val issue = rules.issue(title, policy)
+    val known = name.isNotEmpty() || policy != TopicPolicy.Inherit || rules.allowEmpty != null
     AlertDialog(onDismissRequest = close, containerColor = palette.surface,
         title = { Text(stringResource(R.string.new_in, channel.name), style = type.titleLarge) },
         text = {
-            Field(title, { title = it }, stringResource(R.string.topic_name), Modifier.focusRequester(focus))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Field(title, { title = it }, stringResource(R.string.topic_name), Modifier.focusRequester(focus))
+                if (issue != null && title.isNotEmpty()) Text(issue.label(rules), color = palette.error, style = type.bodySmall)
+            }
             LaunchedEffect(Unit) { focus.requestFocus() }
         },
         confirmButton = {
-            TextButton({ open(Conversation.Thread(channel, title.trim())) }, enabled = allowEmpty || title.isNotBlank()) {
-                Text(stringResource(if (allowEmpty && title.isBlank()) R.string.no_topic else R.string.continue_label))
+            TextButton({ open(Conversation.Thread(channel, name)) }, enabled = known && issue == null) {
+                Text(if (known && name.isEmpty() && issue == null) stringResource(R.string.open_empty_topic, LocalEmptyTopic.current)
+                    else stringResource(R.string.continue_label))
             }
         },
         dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel)) } })

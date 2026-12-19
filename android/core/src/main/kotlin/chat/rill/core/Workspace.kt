@@ -19,6 +19,7 @@ data class Workspace(
     val messages: List<Message> = emptyList(),
     val subscriptions: Map<Long, Subscription> = emptyMap(),
     val topics: List<Topic> = emptyList(),
+    val topicRules: TopicRules = TopicRules(),
     val people: List<Person> = emptyList(),
     val mutedUsers: Set<Long> = emptySet(),
     val mutesLoaded: Boolean = false,
@@ -178,7 +179,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             else -> dispatch(Action.OpenChannel(joined))
         }
     }
-    val schedule = Schedule(client, scope) { chat, text ->
+    val schedule = Schedule(client, scope, canSend = { current.topicIssue(it) == null }) { chat, text ->
         if (drafts[chat.key] == text) {
             drafts.remove(chat.key)
             if ((current.screen as? Screen.Thread)?.chat?.key == chat.key) current = current.copy(draft = "")
@@ -316,14 +317,15 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             is Action.Typing -> {
                 val chat = (current.screen as? Screen.Thread)?.chat ?: return
-                if (chat.mutedDirect(current.mutedUsers)) return
+                if (chat.mutedDirect(current.mutedUsers) || action.editing == null && current.topicIssue(chat) != null) return
                 if (action.editing != null || current.draft.isNotEmpty()) typing.activity(TypingTarget(chat, action.editing))
             }
             Action.Send -> send()
             Action.SendLater -> {
                 typing.stop()
                 val chat = (current.screen as? Screen.Thread)?.chat ?: return
-                if (!current.sending && current.draft.isNotBlank()) schedule.create(DeliveryTarget.Message(chat), current.draft)
+                if (!current.sending && current.draft.isNotBlank() && current.topicIssue(chat) == null)
+                    schedule.create(DeliveryTarget.Message(chat), current.draft)
             }
             is Action.Remind -> schedule.create(DeliveryTarget.Reminder(action.id))
             is Action.StartMove -> startMove(action.id, action.range)
@@ -371,6 +373,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             users.apply(changes)
             defaults.apply(changes)
             channels.apply(changes)
+            val rules = changes.filterIsInstance<Change.Topics>().singleOrNull()?.rules
+            if (rules != null || Change.Registered in changes) current = current.copy(topicRules = rules ?: TopicRules())
             if (Change.Registered in changes) current = current.copy(canHideLinkPreviews = Change.CanHideLinkPreviews in changes)
             val avatar = changes.filterIsInstance<Change.AvatarSettings>().singleOrNull()
             val provider = changes.filterIsInstance<Change.Calls>().singleOrNull()
@@ -428,6 +432,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     current = current.copy(problem = e.problem)
                 }
             }
+            if (current.topicIssue((current.screen as? Screen.Thread)?.chat) != null) typing.stop()
             // A server-side narrow may gain older messages when a topic becomes visible.
             val visibilityChanged = changes.any { it is Change.Visibility } && (current.feed as? Feed.Results)?.query?.terms?.any {
                 it.operator == "in" && it.operand == "home" || it.operator == "is" && it.operand in setOf("muted", "followed")
@@ -469,7 +474,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val key = (next.screen as? Screen.Thread)?.chat?.key
         current = next.copy(draft = drafts[key].orEmpty(), sending = pendingSend != null, sentId = null, problem = null,
             inspection = null, moving = null, changing = current.changing, policies = current.policies,
-            markingRange = current.markingRange, subscriptions = current.subscriptions,
+            markingRange = current.markingRange, subscriptions = current.subscriptions, topicRules = current.topicRules,
             canHideLinkPreviews = current.canHideLinkPreviews,
             mutedUsers = current.mutedUsers, mutesLoaded = current.mutesLoaded)
         load()
@@ -553,7 +558,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private fun send() {
         val chat = (current.screen as? Screen.Thread)?.chat ?: return
         val text = current.draft
-        if (pendingSend != null || text.isBlank()) return
+        if (pendingSend != null || text.isBlank() || current.topicIssue(chat) != null) return
         typing.stop()
         pendingSend = chat.key
         current = current.copy(sending = true, problem = null)
@@ -617,7 +622,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
     }
 
-    private fun changeTopic(move: Move?) {
+    private fun changeTopic(requested: Move?) {
+        val move = requested?.let { it.copy(to = current.destination(it) ?: return) }
         val screen = current.screen as? Screen.Thread ?: return
         val thread = screen.chat as? Conversation.Thread ?: return
         val id = move?.messageId ?: current.messages.lastOrNull()?.id ?: return

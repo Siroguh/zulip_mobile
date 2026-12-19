@@ -166,6 +166,9 @@
     <string name="direct">Direct</string>
     <string name="direct_messages">Direct messages</string>
     <string name="no_topic">(no topic)</string>
+    <string name="open_empty_topic">Open %1$s</string>
+    <string name="channel_requires_topic">This channel requires a topic name.</string>
+    <string name="channel_general_only">This channel only allows messages in %1$s.</string>
     <string name="account">Account</string>
     <string name="my_profile">My profile</string>
     <string name="edit_profile">Edit profile</string>

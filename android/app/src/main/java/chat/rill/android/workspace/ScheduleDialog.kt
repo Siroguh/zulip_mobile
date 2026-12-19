@@ -67,10 +67,11 @@ private fun DeliveryEditor(item: Delivery, busy: Boolean, edit: (Delivery) -> Un
 }
 
 @Composable
-internal fun ScheduleDialog(schedule: Schedule) {
+internal fun ScheduleDialog(schedule: Schedule, workspace: Workspace) {
     val current by schedule.state.collectAsStateWithLifecycle()
     val state = current ?: return
     val editing = state.editing
+    val issue = workspace.topicIssue((editing?.target as? DeliveryTarget.Message)?.chat)
     val confirmed = state.confirmed
     var deleting by remember(state.kind, state.items, state.busy) { mutableStateOf<Delivery?>(null) }
     val selected = deleting
@@ -94,6 +95,7 @@ internal fun ScheduleDialog(schedule: Schedule) {
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.problem?.let { ProblemText(it) }
+            if (issue != null) Text(issue.label(workspace.topicRules), color = palette.error, style = type.bodySmall)
             when {
                 confirmed != null -> Text("${confirmed.label()}\n${timeLabel(confirmed.at, true)}")
                 editing != null -> DeliveryEditor(editing, state.busy, schedule::edit)
@@ -118,7 +120,7 @@ internal fun ScheduleDialog(schedule: Schedule) {
             }
         } }, confirmButton = {
             when {
-                editing != null -> TextButton(schedule::save, enabled = !state.busy && editing.at > Instant.now().epochSecond &&
+                editing != null -> TextButton(schedule::save, enabled = issue == null && !state.busy && editing.at > Instant.now().epochSecond &&
                     (editing.kind == ScheduleKind.Reminders || editing.content.isNotBlank())) {
                     Text(stringResource(if (editing.id == null) R.string.schedule else R.string.save))
                 }

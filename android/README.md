@@ -121,7 +121,9 @@ From a channel’s topic list, choose **View actions → Channel information** t
 
 **View actions → Channel preferences** can pin, mute, set a personal hex color and override desktop, sound, push, email or wildcard notifications on the server. Default means the channel inherits your account setting. Only changed options are submitted. Pinned channels come first. Muted channels are hidden from Recent except for followed or explicitly unmuted topics. The notification preferences affect Zulip delivery settings; this Android build does not yet register for push delivery.
 
-**Channel information → Edit channel** changes the name, description, visibility, private history and topic policy. Expanding access to history requires confirmation. General-chat-only channels open the empty topic directly from New topic. Channel information also offers the channel email address and archiving. **Channels → + → Archived channels** lets you unarchive (Zulip 11.0 feature level 388). Archived history stays readable. The demo retains failed scheduled messages for rescheduling after unarchiving.
+**Channel information → Edit channel** changes the name, description, visibility, private history and topic policy. Expanding access to history requires confirmation. Channel information also offers the channel email address and archiving. **Channels → + → Archived channels** lets you unarchive (Zulip 11.0 feature level 388). Archived history stays readable. The demo retains failed scheduled messages for rescheduling after unarchiving.
+
+**Topics → New topic** opens general chat when the topic name is blank and the channel permits it. The organization supplies the display name, the default rule and the topic length limit. A channel can override that rule or allow only general chat. Existing history and unsent text stay available when a rule changes. Sending, scheduling and moving messages respect the updated destination rules. Filter topics or Recent by the displayed name, or use `topic:""` in a server search.
 
 ## Message actions
 

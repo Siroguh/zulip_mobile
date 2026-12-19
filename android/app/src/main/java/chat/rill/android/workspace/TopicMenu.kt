@@ -15,6 +15,15 @@ import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
 
+internal val LocalEmptyTopic = compositionLocalOf { "" }
+
+@Composable
+internal fun TopicIssue.label(rules: TopicRules) = when (this) {
+    TopicIssue.Required -> stringResource(R.string.channel_requires_topic)
+    TopicIssue.GeneralOnly -> stringResource(R.string.channel_general_only, LocalEmptyTopic.current)
+    TopicIssue.TooLong -> stringResource(R.string.topic_too_long, rules.limit)
+}
+
 @Composable
 internal fun ConversationMenu(state: Workspace, channels: Channels, views: NavigationViews, viewState: ViewState,
                               featureLevel: Int, dispatch: (Action) -> Unit) {
@@ -87,7 +96,8 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
             }
             HorizontalDivider(color = palette.outlineVariant)
             DropdownMenuItem(text = { Text(stringResource(if (thread.resolved) R.string.unresolve else R.string.resolve)) },
-                enabled = ready && thread.topic.isNotEmpty(), onClick = { menu = false; dispatch(Action.ToggleResolved) })
+                enabled = ready && thread.topic.isNotEmpty() && state.topicIssue(thread.toggleResolved()) == null,
+                onClick = { menu = false; dispatch(Action.ToggleResolved) })
             DropdownMenuItem(text = { Text(stringResource(R.string.move_topic)) }, enabled = ready,
                 onClick = { menu = false; anchor?.let { dispatch(Action.StartMove(it, MoveRange.EntireTopic)) } })
             DropdownMenuItem(text = { Text(stringResource(R.string.delete_topic), color = palette.error) }, enabled = ready,
@@ -137,7 +147,8 @@ internal fun MoveDialog(editor: MoveEditor, state: Workspace, dispatch: (Action)
     val move = editor.move
     val enabled = state.changing == null && !state.sending
     val target = move.to
-    val changed = target.topic != move.from.topic || target.channel.id != move.from.channel.id
+    val destination = state.destination(move)
+    val issue = state.topicIssue(target)
     fun close() = dispatch(Action.CancelMove)
     fun edit(next: Move) = dispatch(Action.EditMove(next))
     var channelMenu by remember { mutableStateOf(false) }
@@ -165,17 +176,20 @@ internal fun MoveDialog(editor: MoveEditor, state: Workspace, dispatch: (Action)
                     editor.channels.forEach { channel ->
                         DropdownMenuItem(text = { Text("#${channel.name}") }, onClick = {
                             channelMenu = false
-                            edit(move.copy(to = target.copy(channel = channel)))
+                            val name = if (state.topicPolicy(channel) == TopicPolicy.GeneralOnly) "" else target.topic
+                            edit(move.copy(to = Conversation.Thread(channel, name)))
                         })
                     }
                 }
             }
             Field(target.topic, { edit(move.copy(to = target.copy(topic = it))) }, stringResource(R.string.topic_name), enabled = enabled)
+            if (issue != null) Text(issue.label(state.topicRules), style = type.bodySmall, color = palette.error)
+            else if (destination?.topic == "") Text(destinationLabel(destination), style = type.bodySmall)
             if (target.channel.id != move.from.channel.id) Text(stringResource(R.string.move_audience), style = type.bodySmall)
             Option(move.notifyOld, R.string.notify_old, enabled) { edit(move.copy(notifyOld = it)) }
             Option(move.notifyNew, R.string.notify_new, enabled) { edit(move.copy(notifyNew = it)) }
             state.problem?.let { ProblemText(it) }
-        } }, confirmButton = { TextButton({ dispatch(Action.ConfirmMove) }, enabled = enabled && changed) {
+        } }, confirmButton = { TextButton({ dispatch(Action.ConfirmMove) }, enabled = enabled && destination != null) {
             Text(stringResource(R.string.move))
         } }, dismissButton = { TextButton(::close, enabled = enabled) { Text(stringResource(R.string.cancel)) } })
 }

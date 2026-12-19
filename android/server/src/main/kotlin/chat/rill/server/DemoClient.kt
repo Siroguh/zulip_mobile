@@ -33,6 +33,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private val groupRules = json.decodeFromString<kotlinx.serialization.json.JsonObject>(load("group-rules.json")).groupRules()
     private var groups = json.decodeFromString<GroupList>(load("user-groups.json")).groups.map(GroupWire::group)
     private val botPolicy = BotPolicy(GroupPermission(emptySet(), setOf(10L)), GroupPermission(emptySet(), setOf(12L)), domain = "demo.example.org")
+    private val topicRules = TopicRules("general chat", allowEmpty = true, limit = 60, noTopicAlias = true)
     private val demoKeys = mutableMapOf<Long, BotKey>()
     private val webhooks = mutableMapOf<Long, WebhookService>()
     private val integrations by lazy { json.parseToJsonElement(load("integration-queue.json")).jsonObject.integrations() }
@@ -328,6 +329,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.EmojiList(custom),
             Change.EmojiPolicy(GroupPermission(emptySet(), setOf(10L))),
             Change.UserPolicy(510, GroupPermission(emptySet(), setOf(10L)), botPolicy),
+            Change.Topics(topicRules),
             Change.ChannelCreation(ChannelCreationPolicy(GroupPermission(emptySet(), setOf(9L)), GroupPermission(emptySet(), setOf(9L)),
                 GroupPermission(emptySet(), setOf(10L)), null, webEnabled = true, spectators = true, nameLimit = 60, descriptionLimit = 1024)),
             Change.AvatarSettings(5, false),
@@ -438,11 +440,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
 
     private suspend fun checkTarget(thread: Conversation.Thread) {
         directory.checkActive(thread.channel.id)
-        when (channelInfo(thread.channel.id).topics) {
-            TopicPolicy.RequireName -> if (thread.topic.isBlank()) throw ChatFailure(Problem.Forbidden)
-            TopicPolicy.GeneralOnly -> if (thread.topic.isNotEmpty()) throw ChatFailure(Problem.Forbidden)
-            else -> Unit
-        }
+        if (topicRules.issue(thread.topic, channelInfo(thread.channel.id).topics) != null) throw ChatFailure(Problem.Forbidden)
     }
 
     override suspend fun move(move: Move) {
@@ -519,7 +517,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             "search" -> message.html.contains(value.trim('"'), true) || message.topic.contains(value.trim('"'), true)
             "channel" -> chat is Conversation.Thread && (chat.channel.name.equals(value, true) || chat.channel.id.toString() == value)
             "in" -> value == "all" || (value == "home" && !matches(message, Term("is", "muted")))
-            "topic" -> message.topic.equals(value, true)
+            "topic" -> chat is Conversation.Thread && chat.topic.equals(value, true)
             "sender" -> if (value == "me") message.sender == me else message.sender.name.equals(value, true) || message.sender.id.toString() == value
             "dm" -> chat is Conversation.Direct && (chat.key == "dm:$value" || chat.title.equals(value, true) || value == "me" && chat.people == listOf(me))
             "dm-including" -> chat is Conversation.Direct && (value == "me" || chat.people.any { it.id.toString() == value })

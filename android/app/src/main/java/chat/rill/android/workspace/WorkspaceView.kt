@@ -36,6 +36,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, switchAccount: () -> 
     val preferences by store.preferences.state.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalMutedUsers provides state.mutedUsers, LocalDownloads provides store.downloads,
         LocalEmoji provides emoji,
+        LocalEmptyTopic provides (state.topicRules.emptyLabel ?: stringResource(R.string.no_topic)),
         LocalClock provides rememberClock(preferences),
         LocalThumbnails provides remember(store) { ThumbnailCache() },
         LocalProfiles provides store.profiles, LocalUserGroups provides store.groups, LocalConversationLinks provides store.links) {
@@ -86,8 +87,10 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 ConversationMenu(state, store.channels, store.views, views, preferences.featureLevel, dispatch)
             }
             if (screen is Screen.Topics) {
-                Tool(R.drawable.ms_edit_square, stringResource(R.string.new_topic)) {
-                    if (state.subscriptions[screen.channel.id]?.topics == TopicPolicy.GeneralOnly)
+                val generalOnly = state.topicPolicy(screen.channel) == TopicPolicy.GeneralOnly
+                Tool(R.drawable.ms_edit_square, if (generalOnly) stringResource(R.string.open_empty_topic, LocalEmptyTopic.current)
+                    else stringResource(R.string.new_topic)) {
+                    if (generalOnly)
                         dispatch(Action.Open(Conversation.Thread(screen.channel, "")))
                     else composing = true
                 }
@@ -183,13 +186,13 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 folders, preferences, store.folders::open, store.defaults::open)
         }
     }
-    if (composing && screen is Screen.Topics) NewTopic(screen.channel,
-        allowEmpty = state.subscriptions[screen.channel.id]?.topics == TopicPolicy.AllowEmpty, close = { composing = false }) { thread ->
+    if (composing && screen is Screen.Topics) NewTopic(screen.channel, state.topicRules, state.topicPolicy(screen.channel),
+        close = { composing = false }) { thread ->
         composing = false
         dispatch(Action.Open(thread))
     }
     LibraryDialog(store.library, (screen as? Screen.Thread)?.chat, state.draft)
-    ScheduleDialog(store.schedule)
+    ScheduleDialog(store.schedule, state)
     DownloadDialog(store.downloads, state, client.organization, session.demo)
     AlertWordsDialog(store.alerts)
     EmojiManagement(store.emoji, client.me.id)

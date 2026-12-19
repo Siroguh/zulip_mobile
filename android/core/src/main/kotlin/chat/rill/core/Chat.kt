@@ -78,6 +78,7 @@ sealed interface Change {
     data object History : Change
     data object Channels : Change
     data class ChannelCreation(val policy: ChannelCreationPolicy) : Change
+    data class Topics(val rules: TopicRules) : Change
     data object DefaultChannels : Change
     data class Subscriptions(val items: List<Subscription>) : Change
     data object People : Change

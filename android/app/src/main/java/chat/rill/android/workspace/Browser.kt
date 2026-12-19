@@ -22,11 +22,12 @@ import chat.rill.core.*
 internal fun Browser(state: Workspace, me: Person, availability: AvailabilityState, query: String, dispatch: (Action) -> Unit,
                      folders: FolderState, preferences: PreferenceState, openFolders: () -> Unit, openDefaults: () -> Unit) {
     val visible = remember(state.messages, state.screen, state.mutedUsers) { state.browsableMessages() }
-    val groups = remember(visible, state.policies, state.subscriptions, query, state.screen, state.mutedUsers) {
+    val emptyTopic = LocalEmptyTopic.current
+    val groups = remember(visible, state.policies, state.subscriptions, query, state.screen, state.mutedUsers, emptyTopic) {
         visible.asReversed().groupBy { it.conversation.key }.values.filter { messages ->
             val chat = messages.first().conversation
             if (query.isEmpty()) state.screen is Screen.Results || chat.visibility(state.policies, state.subscriptions) != TopicVisibility.Muted
-            else (chat is Conversation.Thread && (chat.title.contains(query, true) || chat.channel.name.contains(query, true))) ||
+            else (chat is Conversation.Thread && (chat.title.ifEmpty { emptyTopic }.contains(query, true) || chat.channel.name.contains(query, true))) ||
                 (chat is Conversation.Direct && chat.people.any { it.id !in state.mutedUsers && it.name.contains(query, true) }) ||
                 messages.any { it.sender.id !in state.mutedUsers && (it.sender.name.contains(query, true) || !it.collapsed && it.preview.contains(query, true)) }
         }
@@ -40,8 +41,8 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
     var collapsed by remember { mutableStateOf(emptySet<Long>()) }
     val channel = (state.screen as? Screen.Topics)?.channel
     fun policy(channel: Channel, topic: Topic) = Conversation.Thread(channel, topic.name).visibility(state.policies, state.subscriptions)
-    val topics = remember(state.topics, state.policies, state.subscriptions, query, channel) {
-        state.topics.filter { it.name.contains(query, true) }.sortedBy {
+    val topics = remember(state.topics, state.policies, state.subscriptions, query, channel, emptyTopic) {
+        state.topics.filter { it.name.ifEmpty { emptyTopic }.contains(query, true) }.sortedBy {
             channel != null && policy(channel, it) == TopicVisibility.Muted
         }
     }
@@ -88,7 +89,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
             }
             is Screen.Topics -> items(topics, key = { it.lastMessageId }) { topic ->
                 val policy = policy(screen.channel, topic)
-                SimpleRow(R.drawable.ms_chat_bubble, topic.name.ifEmpty { stringResource(R.string.no_topic) }, policy) {
+                SimpleRow(R.drawable.ms_chat_bubble, topic.name.ifEmpty { emptyTopic }, policy) {
                     dispatch(Action.Open(Conversation.Thread(screen.channel, topic.name)))
                 }
             }

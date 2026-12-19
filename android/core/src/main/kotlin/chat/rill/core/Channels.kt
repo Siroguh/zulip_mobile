@@ -293,6 +293,7 @@ class Channels(
             currentCoroutineContext().ensureActive()
             if (panel is ChannelPanel.Members) panel.copy(people = panel.people - requireNotNull(person))
             else {
+                if (joining) optionsChanged(Subscription(channel, topics = details.info.topics, folder = details.info.folder))
                 membershipChanged(channel.takeIf { joining })
                 null
             }

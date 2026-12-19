@@ -193,7 +193,8 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
                 }
                 is MessageInfo.History -> info.revisions.forEach { version ->
                     Text(listOfNotNull(timeLabel(version.timestamp, true), version.author?.let { "#$it" },
-                        version.topic.takeIf { it.isNotBlank() }).joinToString(" · "), style = type.labelSmall)
+                        if ((state.screen as? Screen.Thread)?.chat is Conversation.Thread) version.topic.ifEmpty { LocalEmptyTopic.current }
+                        else null).joinToString(" · "), style = type.labelSmall)
                     SelectionContainer { Text(version.source, style = type.bodyMedium) }
                     HorizontalDivider(color = palette.outlineVariant)
                 }

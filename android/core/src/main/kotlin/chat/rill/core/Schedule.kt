@@ -42,6 +42,7 @@ class Schedule(
     private val client: ScheduleClient,
     private val scope: CoroutineScope,
     private val now: () -> Long = { System.currentTimeMillis() / 1000 },
+    private val canSend: (Conversation) -> Boolean = { true },
     private val submitted: (Conversation, String) -> Unit,
 ) {
     private val mutable = MutableStateFlow<ScheduleState?>(null)
@@ -94,7 +95,7 @@ class Schedule(
 
     fun save() {
         val item = mutable.value?.editing ?: return
-        if (item.at <= now() || item.target is DeliveryTarget.Message && item.content.isBlank()) return
+        if (item.at <= now() || item.target is DeliveryTarget.Message && (item.content.isBlank() || !canSend(item.target.chat))) return
         run { state ->
             val saved = item.copy(id = client.schedule(item), failed = false)
             currentCoroutineContext().ensureActive()

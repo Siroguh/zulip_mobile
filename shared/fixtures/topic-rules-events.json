@@ -1,0 +1,4 @@
+{"events":[
+  {"id":1,"type":"realm","op":"update_dict","property":"default","data":{"topics_policy":"disable_empty_topic","mandatory_topics":true}},
+  {"id":2,"type":"realm","op":"update","property":"mandatory_topics","value":false}
+]}

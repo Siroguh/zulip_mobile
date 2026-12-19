@@ -1088,6 +1088,33 @@ class ZulipTest {
         }
     }
 
+    @Test fun `general chat respects current and legacy organization policies without using display names on the wire`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            suspend fun rules(queue: String, events: String): List<TopicRules> {
+                server.reply(queue)
+                server.reply(events)
+                server.reply("""{"result":"success"}""")
+                val batches = withTimeout(5_000) { client.changes().take(2).toList() }
+                assertTrue(server.takeRequest().body!!.utf8().contains("empty_topic_name"))
+                repeat(2) { server.takeRequest() }
+                return batches.map { it.filterIsInstance<Change.Topics>().single().rules }
+            }
+            val modern = TopicRules("general chat", true, 80, true)
+            assertEquals(listOf(modern, modern.copy(allowEmpty = false)), rules(fixture("topic-rules-queue"), fixture("topic-rules-events")))
+            val legacy = TopicRules("(no topic)", false, 60, false)
+            assertEquals(listOf(legacy, legacy.copy(allowEmpty = true)), rules(
+                """{"queue_id":"old","last_event_id":-1,"zulip_feature_level":334,"realm_empty_topic_display_name":"(no topic)","realm_mandatory_topics":true}""",
+                """{"events":[{"id":1,"type":"realm","op":"update_dict","data":{"mandatory_topics":false}}]}"""))
+        }
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val empty = Conversation.Thread(Channel(20, "design"), "")
+        val sent = demo.send(empty, "Hi")
+        val results = demo.messages(Feed.Results(Search("topic:\"\"")), Position.Latest, 75).messages
+        assertTrue(results.all { (it.conversation as? Conversation.Thread)?.topic == "" })
+        assertEquals(sent, results.last().id)
+    }
+
     @Test fun `preserves empty topics and channel IDs`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

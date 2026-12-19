@@ -16,7 +16,7 @@ internal val LocalMutedUsers = compositionLocalOf { emptySet<Long>() }
 
 @Composable
 internal fun Conversation.displayTitle(): String {
-    if (this !is Conversation.Direct) return title.ifEmpty { stringResource(R.string.no_topic) }
+    if (this !is Conversation.Direct) return title.ifEmpty { LocalEmptyTopic.current }
     val ids = LocalMutedUsers.current
     val hidden = stringResource(R.string.muted_user)
     return people.joinToString { if (it.id in ids) hidden else it.name }

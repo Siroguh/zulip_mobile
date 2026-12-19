@@ -11,6 +11,7 @@ import chat.rill.core.ScheduleKind
 import chat.rill.core.ChatFailure
 import chat.rill.core.Problem
 import chat.rill.core.TopicVisibility
+import chat.rill.core.TopicRules
 import chat.rill.core.topicKey
 import chat.rill.core.Person
 import chat.rill.core.TypingTiming
@@ -63,6 +64,10 @@ private data class Registration(
     @SerialName("password_max_length") val maximum: Int? = null,
     @SerialName("zulip_version") val version: String? = null,
     @SerialName("zulip_feature_level") val level: Int = 0,
+    @SerialName("max_topic_length") val topicLength: Int? = null,
+    @SerialName("realm_empty_topic_display_name") val emptyTopic: String? = null,
+    @SerialName("realm_topics_policy") val topicPolicy: String? = null,
+    @SerialName("realm_mandatory_topics") val mandatory: Boolean? = null,
     @SerialName("max_stream_name_length") val channelName: Int? = null,
     @SerialName("max_stream_description_length") val channelDescription: Int? = null,
     @SerialName("realm_can_create_public_channel_group") val publicChannels: JsonElement? = null,
@@ -177,6 +182,16 @@ private suspend fun Api.register() = form<Registration>("POST", "register", mapO
     "apply_markdown" to "true",
 ))
 
+private fun Registration.topicRules(): TopicRules {
+    val empty = when {
+        level < 334 -> false
+        level < 392 -> mandatory == false
+        else -> topicPolicy == "allow_empty_topic"
+    }
+    return TopicRules(emptyTopic?.takeIf { level >= 334 && it.isNotBlank() }, empty,
+        topicLength?.takeIf { it > 0 } ?: 60, noTopicAlias = level >= 370)
+}
+
 /** Each foreground collector owns a queue. Only acknowledge events after handing them off. */
 internal fun Api.eventChanges(me: Person) = flow {
     var backoff = 1_000L
@@ -195,6 +210,7 @@ internal fun Api.eventChanges(me: Person) = flow {
             val statuses = queue.statuses.orEmpty().mapValuesTo(mutableMapOf()) { it.value.userStatus() }
             val rules = if (queue.level >= 326) (queue.options as? JsonObject)?.groupRules().orEmpty() else emptyMap()
             var groupSettings = Change.GroupSettings(queue.create?.permission(), queue.manage?.permission(), rules)
+            var topicRules = queue.topicRules()
             var creation = if (queue.level >= 417 && queue.channelName != null && queue.channelDescription != null)
                 ChannelCreationPolicy(queue.publicChannels?.permission(), queue.privateChannels?.permission(),
                     queue.webChannels?.permission(), queue.channelTopics?.permission(), queue.webEnabled, queue.spectators,
@@ -209,6 +225,8 @@ internal fun Api.eventChanges(me: Person) = flow {
                 queue.zoom, queue.webex, queue.google)
             emit(buildSet {
                 add(Change.Registered)
+                if (queue.topicLength != null || queue.emptyTopic != null || queue.topicPolicy != null || queue.mandatory != null)
+                    add(Change.Topics(topicRules))
                 creation?.let { add(Change.ChannelCreation(it)) }
                 if (queue.level > 0) add(userPolicy)
                 if (account.nameRestricted != null || account.emailRestricted != null || account.password || account.version != null)
@@ -263,6 +281,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 val before = groupSettings
                 val previousUserPolicy = userPolicy
                 val previousCreation = creation
+                val previousTopics = topicRules
                 val previousOptions = notifications
                 val previousAvatar = avatar
                 val previousAccount = account
@@ -277,7 +296,17 @@ internal fun Api.eventChanges(me: Person) = flow {
                         else -> null
                     }
                     (setting("video_chat_provider") as? JsonPrimitive)?.let { calls.provider = it.intOrNull }
-                    if (setting("topics_policy") != null) changes.add(Change.Channels)
+                    if (queue.level >= 392) {
+                        (setting("topics_policy") as? JsonPrimitive)?.let {
+                            topicRules = topicRules.copy(allowEmpty = it.content == "allow_empty_topic")
+                            changes.add(Change.Channels)
+                        }
+                    } else if (queue.level >= 334) {
+                        (setting("mandatory_topics") as? JsonPrimitive)?.booleanOrNull?.let {
+                            topicRules = topicRules.copy(allowEmpty = !it)
+                            changes.add(Change.Channels)
+                        }
+                    }
                     setting("can_delete_any_message_group")?.let { userPolicy = userPolicy.copy(deleteMessages = it.permission()) }
                     val bots = userPolicy.bots
                     userPolicy = userPolicy.copy(bots = if (queue.level < 344) bots.copy(
@@ -308,6 +337,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                         digest = flag("digest_emails_enabled") ?: notifications.digest)
                 }
                 if (groupSettings != before) changes.add(groupSettings)
+                if (topicRules != previousTopics) changes.add(Change.Topics(topicRules))
                 if (creation != previousCreation) creation?.let { changes.add(Change.ChannelCreation(it)) }
                 if (userPolicy != previousUserPolicy) changes.add(userPolicy)
                 newPolicy?.let { changes.add(it) }

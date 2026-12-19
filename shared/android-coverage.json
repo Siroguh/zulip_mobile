@@ -27,7 +27,7 @@
     "covered": ["view-the-markdown-source-of-a-message", "report-a-message", "collapse-a-message",
       "change-the-time-format", "view-the-exact-time-a-message-was-sent", "configure-where-you-land", "deactivate-your-account", "find-administrators",
       "deactivate-or-reactivate-a-bot", "manage-a-bot", "generate-integration-url", "set-default-channels-for-new-users",
-      "enable-mobile-notifications-by-default"],
+      "enable-mobile-notifications-by-default", "general-chat-topic"],
     "partial": [
       "dark-theme", "delete-a-message", "direct-messages", "edit-a-message", "emoji-reactions", "finding-a-conversation-to-read", "list-of-topics",
       "logging-in", "logging-out", "switching-between-organizations", "marking-messages-as-read", "reading-conversations",

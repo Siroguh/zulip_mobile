@@ -1,0 +1,9 @@
+{
+  "queue_id":"topic-rules", "last_event_id":-1, "zulip_feature_level":392,
+  "max_topic_length":80, "realm_empty_topic_display_name":"general chat",
+  "realm_topics_policy":"allow_empty_topic", "realm_mandatory_topics":false,
+  "subscriptions":[
+    {"stream_id":10,"name":"general","topics_policy":"inherit"},
+    {"stream_id":20,"name":"design","topics_policy":"disable_empty_topic"}
+  ]
+}
