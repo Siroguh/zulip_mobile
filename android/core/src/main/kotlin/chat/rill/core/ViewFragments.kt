@@ -49,7 +49,7 @@ private fun String.peopleOperand(operator: String) = this == "me" || isId() ||
     (operator == "dm" && split(',').all { it.isId() })
 
 fun Search.viewFragment(channels: List<Channel>): String? {
-    if (terms.isEmpty()) return null
+    if (anchored || terms.isEmpty()) return null
     val parts = mutableListOf("narrow")
     for (term in terms) {
         val value = term.operand
@@ -92,5 +92,5 @@ private fun fragmentSearch(fragment: String): Search? {
             (if (term.negated) "-" else "") + term.operator + ":" + operand
         }
     }
-    return Search(text).takeIf { it.terms == terms }
+    return Search(text).takeIf { it.terms == terms && it.issue(Int.MAX_VALUE) == null }
 }

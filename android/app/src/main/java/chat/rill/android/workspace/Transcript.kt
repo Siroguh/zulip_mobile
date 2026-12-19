@@ -22,7 +22,7 @@ import chat.rill.core.*
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
+internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, searching: Boolean) {
     val client = store.client
     val dispatch = store::dispatch
     val list = rememberLazyListState()
@@ -152,7 +152,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
     }
     state.inspection?.let { InspectionDialog(it, state, dispatch, store.calls, client.me) }
     report?.let { ReportDialog(it, reasons, store.reports) }
-    if (screen == null) return
+    if (screen == null || searching) return
     if (screen.chat.mutedDirect(state.mutedUsers)) {
         TextButton({ store.mutes.ask((screen.chat as Conversation.Direct).people.single()) }, Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.unmute_user))

@@ -51,7 +51,7 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
             if (screen is Screen.Home || screen is Screen.Results || screen is Screen.Timeline) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.views)) }, onClick = { menu = false; views.open() })
             }
-            if (screen is Screen.Results && viewState.configured != null) {
+            if (screen is Screen.Results && !screen.query.anchored && viewState.configured != null) {
                 val existing = viewState.items.firstOrNull { it.query == screen.query }
                 val fragment = existing?.fragment ?: screen.query.viewFragment(state.channels)
                 val known = existing != null || viewState.items.any { it.fragment == fragment }
@@ -87,6 +87,7 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                 DropdownMenuItem(text = { Text(stringResource(R.string.jump_to)) }, enabled = available && !state.sending,
                     onClick = { menu = false; jumping = true })
             }
+            if (screen is Screen.Results && screen.query.anchored) return@DropdownMenu
             DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_read)) }, enabled = available,
                 onClick = { menu = false; read = true })
             if (screen !is Screen.Home) DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_unread)) }, enabled = available,
@@ -114,7 +115,7 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
         val scope = when (screen) {
             is Screen.Topics -> "#${screen.channel.name}"
             is Screen.Timeline -> screen.channel?.let { stringResource(R.string.whole_channel, it.name) } ?: stringResource(R.string.combined_feed)
-            is Screen.Results -> screen.query.text
+            is Screen.Results -> screen.query.scope?.let { "${destinationLabel(it)} · ${screen.query.text}" } ?: screen.query.text
             is Screen.Thread -> destinationLabel(screen.chat)
             else -> stringResource(R.string.whole_organization)
         }

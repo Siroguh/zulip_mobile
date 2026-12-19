@@ -166,7 +166,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
         val noMessages = if (inInbox) entries.isEmpty() && inbox?.incomplete != true else if (recent) rows.isEmpty() else groups.isEmpty()
         if (!lookingUpEmail && noMessages && channels.isEmpty() && topics.isEmpty() && people.isEmpty() && !state.loading && state.problem == null) {
             item { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
-                val filtered = query.isNotBlank() || channel != null && state.topicFilter != TopicFilter() || recent && state.recentFilter.active
+                val filtered = state.screen is Screen.Results && !inInbox || query.isNotBlank() || channel != null && state.topicFilter != TopicFilter() || recent && state.recentFilter.active
                 Text(stringResource(if (filtered) R.string.no_matches else R.string.empty), color = palette.onSurfaceVariant)
             } }
         }

@@ -2400,6 +2400,24 @@ class ZulipTest {
         }
     }
 
+    @Test fun `conversation search sends exact topic and DM identities with numeric id filters and separate anchors`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val channel = Channel(20, "design")
+            val dm = Conversation.Direct.of(listOf(Person(4, "Robin"), client.me, Person(2, "Sam")), client.me)
+            for (chat in listOf(Conversation.Thread(channel, ""), Conversation.Thread(channel, "\" -sender:me"), dm)) {
+                val query = Search("near:109 -id:111", chat)
+                server.reply(fixture("messages"))
+                client.messages(Feed.Results(query), query.initialPosition()!!)
+                val url = server.takeRequest().url
+                assertEquals("109", url.queryParameter("anchor"))
+                val expected = Feed.Chat(chat).narrow(client.me).toString().dropLast(1) +
+                    """,{"operator":"id","operand":111,"negated":true}]"""
+                assertEquals(expected, url.queryParameter("narrow"))
+            }
+        }
+    }
+
     @Test fun `computed message anchors use the same narrow, include context and send dates as instants`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
@@ -2443,6 +2461,9 @@ class ZulipTest {
         client.change(110, MessageChange.Star(false))
         assertTrue(client.messages(stars).messages.isEmpty())
         val query = Feed.Results(Search("channel:design topic:\"Inbox layout\""))
+        val inbox = Conversation.Thread(Channel(20, "design"), "Inbox layout")
+        assertEquals(109L, client.messages(Feed.Results(Search("id:109", inbox))).messages.single().id)
+        assertTrue(client.messages(Feed.Results(Search("id:110", inbox))).messages.isEmpty())
         val page = client.messages(query, Position.Around(109), 3)
         assertEquals(listOf(108L, 109L, 111L), page.messages.map { it.id })
         assertFalse(page.newest)

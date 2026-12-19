@@ -4057,6 +4057,59 @@ class WorkspaceTest {
         assertFalse(store.state.value.newer)
     }
 
+    @Test fun `search positions preserve conversation scope without broadening saved views or bulk flags`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("Unfinished reply"))
+        advanceUntilIdle()
+        val row = store.state.value.messages.first()
+        val positions = mutableListOf<Position>()
+        client.pageFor = { feed, position ->
+            if (feed is Feed.Results) {
+                positions.add(position)
+                assertEquals(listOf(Term("channel", "10"), Term("topic", "Inbox"), Term("is", "starred")), feed.query.terms)
+            }
+            Page(listOf(row.copy(id = 10L), row.copy(id = 12L)), false, false)
+        }
+        store.dispatch(Action.Find("date:2026-03-08 is:starred", first))
+        store.dispatch(Action.Find("channel:20 is:starred", first))
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(first), store.state.value.screen)
+        store.dispatch(Action.Find("near:11 is:starred", first))
+        advanceUntilIdle()
+        val query = (store.state.value.screen as Screen.Results).query
+        assertNull(query.viewFragment(listOf(channel)))
+        assertEquals(12L, store.state.value.feedAnchor)
+        client.read.add(12L)
+        store.dispatch(Action.MarkRange(false))
+        store.dispatch(Action.Older)
+        advanceUntilIdle()
+        store.dispatch(Action.Newer)
+        advanceUntilIdle()
+        assertEquals(listOf(12L), client.read)
+        assertEquals(listOf(Position.Around(11), Position.Before(10), Position.After(12)), positions)
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        assertEquals("Unfinished reply", store.state.value.draft)
+    }
+
+    @Test fun `search distinguishes filters from position directives and validates calendar dates before submitting`() {
+        val date = Search("date:2026-03-08 sender:me")
+        assertEquals(SearchIssue.UnsupportedDate, date.issue(444))
+        assertNull(date.issue(445))
+        assertEquals(Position.Date(java.time.Instant.parse("2026-03-08T05:00:00Z").epochSecond),
+            date.initialPosition(java.time.ZoneId.of("America/New_York")))
+        assertEquals(listOf(Term("sender", "me")), date.terms)
+        assertEquals(SearchIssue.InvalidDate, Search("date:2025-02-29").issue(445))
+        assertEquals(SearchIssue.MultipleAnchors, Search("near:12 date:2026-01-02").issue(445))
+        for (invalid in listOf("id:", "id:0", "near:abc", "-near:2", "id:999999999999999999999"))
+            assertEquals(SearchIssue.InvalidId, Search(invalid).issue(445))
+        assertEquals(listOf(Term("search", "\"near:42\"")), Search("\"near:42\"").terms)
+        assertEquals("narrow/id/12", Search("id:12").viewFragment(emptyList()))
+        assertFalse(NavigationView("narrow/id/bad", true).supported)
+    }
+
     @Test fun `date jumps respect server support, retain the narrow and ignore cancelled responses`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

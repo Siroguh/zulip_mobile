@@ -89,7 +89,7 @@ sealed interface Action {
     data class Open(val chat: Conversation, val target: Long? = null) : Action
     data class OpenUnread(val key: String) : Action
     data object NextUnread : Action
-    data class Find(val text: String) : Action
+    data class Find(val text: String, val scope: Conversation? = null) : Action
     data class ViewProfile(val person: Person) : Action
     data class ReplyMention(val person: Person) : Action
     data object NewDirect : Action
@@ -355,7 +355,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             is Action.Find -> {
                 if (action.text.isBlank()) return
-                val results = Screen.Results(Search(action.text.trim()))
+                val query = Search(action.text.trim(), action.scope)
+                if (query.issue(preferences.state.value.featureLevel) != null) return
+                val results = Screen.Results(query)
                 if (current.screen is Screen.Results) show(Workspace(screen = results)) else push(results)
             }
             Action.Back -> history.removeLastOrNull()?.let(::show)
@@ -621,7 +623,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             try {
                 when {
                     feed != null -> {
+                        val searchPosition = if (current.messages.isEmpty() && current.jump == 0L && pagePosition == null)
+                            (screen as? Screen.Results)?.query?.initialPosition() else null
                         val position = pagePosition ?: when {
+                            searchPosition != null -> searchPosition
                             current.messages.isEmpty() && target != null && current.jump == 0L -> Position.Around(target)
                             current.messages.isEmpty() && current.jump == 0L && screen is Screen.Thread && screen.firstUnread -> Position.FirstUnread
                             current.messages.isEmpty() && current.jump == 0L && (screen is Screen.Thread || screen is Screen.Timeline) ->
@@ -632,7 +637,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                         val limit = if (reconcile || position is Position.Around) current.messages.size.coerceIn(75, 999) else 75
                         val page = client.messages(feed, position, limit)
                         ensureActive()
-                        val jump = position is Position.Date || position == Position.FirstUnread || pagePosition == Position.Latest
+                        val jump = searchPosition != null || position is Position.Date || position == Position.FirstUnread || pagePosition == Position.Latest
                         val updated = current.merge(page, position, reconcile || jump)
                         current = if (jump) updated.atAnchor(page, position) else updated
                         if (screen is Screen.Results && screen.inbox) resolveInboxNames()
@@ -668,6 +673,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private fun Workspace.atAnchor(page: Page, position: Position): Workspace {
         val rows = if (screen is Screen.Results) browsableMessages() else transcriptMessages()
         val id = when (position) {
+            is Position.Around -> position.id
             is Position.Date -> page.anchor ?: rows.firstOrNull { it.timestamp >= position.at }?.id
             Position.FirstUnread -> page.anchor ?: rows.firstOrNull { it.unread }?.id
             else -> null
@@ -945,6 +951,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     private fun markRange(action: Action.MarkRange) {
         val screen = current.screen
+        // A position-only search can have an empty narrow, covering the whole organization.
+        if (screen is Screen.Results && screen.query.anchored) return
         val feed = if (screen is Screen.Topics) Feed.ChannelHistory(screen.channel) else current.feed ?: return
         if (current.markingRange || current.changing != null || !action.read && feed == Feed.Recent) return
         current = current.copy(markingRange = true, problem = null)

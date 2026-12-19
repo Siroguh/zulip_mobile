@@ -643,6 +643,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         val value = term.operand
         val chat = message.conversation
         return when (term.operator) {
+            "id" -> message.id == value.toLongOrNull()
             "search" -> message.html.contains(value.trim('"'), true) || message.topic.contains(value.trim('"'), true)
             "channel" -> chat is Conversation.Thread && (chat.channel.name.equals(value, true) || chat.channel.id.toString() == value)
             "in" -> value == "all" || (value == "home" && !matches(message, Term("is", "muted")))

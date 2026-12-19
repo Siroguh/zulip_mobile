@@ -73,6 +73,12 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     var time by remember { mutableStateOf(false) }
     var navigation by remember { mutableStateOf(false) }
     val screen = state.screen
+    val searchScope = when (screen) {
+        is Screen.Thread -> screen.chat
+        is Screen.Results -> screen.query.scope
+        else -> null
+    }
+    var searchIssue by remember(screen) { mutableStateOf<SearchIssue?>(null) }
     val recent = screen == Screen.Home(Tab.Recent)
     @Composable fun filters() = RecentFilters(state.recentFilter, folders.active) { dispatch(Action.FilterRecent(it)) }
     var composing by remember(screen) { mutableStateOf(false) }
@@ -83,6 +89,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         else -> null
     }) }
     fun updateFilter(value: TextFieldValue?) {
+        searchIssue = null
         filter = value
         if (screen is Screen.Topics) dispatch(Action.FilterTopics(state.topicFilter.copy(query = value?.text.orEmpty())))
         if (recent) dispatch(Action.FilterRecent(state.recentFilter.copy(query = value?.text.orEmpty())))
@@ -120,8 +127,12 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             } else if (screen == Screen.Home(Tab.Channels)) {
                 Tool(R.drawable.ms_add, stringResource(R.string.browse_channels), store.channels::browse)
             }
-            if (screen !is Screen.Thread && screen != Screen.Directory) {
-                Tool(R.drawable.ms_search, stringResource(if (state.feed == null) R.string.search else R.string.search_messages)) {
+            if (screen != Screen.Directory) {
+                Tool(R.drawable.ms_search, stringResource(when {
+                    searchScope != null -> R.string.search_conversation
+                    state.feed == null -> R.string.search
+                    else -> R.string.search_messages
+                })) {
                     val initial = when (screen) {
                         is Screen.Results -> screen.query.text
                         is Screen.Timeline -> screen.channel?.let { "channel:${it.id} " } ?: "in:home "
@@ -142,16 +153,19 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             val focus = remember { FocusRequester() }
             LaunchedEffect(focus) { if (!recent && screen !is Screen.Topics || value.isEmpty()) focus.requestFocus() }
             val hint = when {
+                searchScope != null -> R.string.search_conversation
                 screen is Screen.Results || screen is Screen.Timeline -> R.string.search_messages
                 screen == Screen.Directory -> R.string.filter_people
                 screen is Screen.Topics -> R.string.filter_topics
                 state.feed == null -> R.string.filter_channels
                 else -> R.string.search_hint
             }
-            fun submit(query: String) {
+            fun submit(query: String, scope: Conversation? = searchScope) {
                 if (state.feed != null && query.isNotBlank()) {
+                    searchIssue = Search(query.trim(), scope).issue(preferences.featureLevel)
+                    if (searchIssue != null) return
                     filter = null
-                    dispatch(Action.Find(query))
+                    dispatch(Action.Find(query, scope))
                 }
             }
             Field(input, ::updateFilter, stringResource(hint),
@@ -162,6 +176,8 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 else if (value.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { filter = TextFieldValue() }
             }
             if (state.feed != null) {
+                searchIssue?.let { Text(stringResource(it.label), Modifier.padding(horizontal = 16.dp),
+                    style = type.bodySmall, color = palette.error) }
                 val link = remember(value, client) {
                     if ('#' in value) conversationLink(value.trim(), client.webOrigin) else null
                 }
@@ -170,8 +186,15 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                     if (recent) filters()
                     if (link != null) AssistChip(onClick = { updateFilter(null); store.links.open(link) },
                         label = { Text(stringResource(R.string.open_link), style = type.labelMedium) })
-                    if (value.isNotBlank()) AssistChip(onClick = { submit(value) },
+                    if (value.isNotBlank() && searchScope != null) AssistChip(onClick = { submit(value) },
+                        label = { Text(stringResource(R.string.search_here), style = type.labelMedium) })
+                    if (value.isNotBlank()) AssistChip(onClick = { submit(value, null) },
                         label = { Text(stringResource(R.string.search_all), style = type.labelMedium) })
+                    SearchFilters(preferences.featureLevel, searchScope != null) { prefix ->
+                        val text = if (value.isBlank()) prefix else "${value.trimEnd()} $prefix"
+                        updateFilter(TextFieldValue(text, TextRange(text.length)))
+                        focus.requestFocus()
+                    }
                     for ((label, operator) in listOf(R.string.starred to "is:starred", R.string.mentions to "is:mentioned",
                         R.string.unread to "is:unread", R.string.followed to "is:followed", R.string.muted to "is:muted",
                         R.string.sent_by_me to "sender:me", R.string.files to "has:attachment")) {
@@ -212,7 +235,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             }
         }
         if (state.mutesLoaded || screen is Screen.Topics || screen == Screen.Home(Tab.Channels)) key(screen) {
-            if (screen is Screen.Thread || screen is Screen.Timeline) Transcript(state, store)
+            if (screen is Screen.Thread || screen is Screen.Timeline) Transcript(state, store, searching = filtering)
             else Browser(state, client.me, availability, if (screen is Screen.Results) "" else filter?.text.orEmpty().trim(), dispatch,
                 folders, preferences, inbox, store.folders::open, store.defaults::open)
         }
@@ -311,6 +334,9 @@ private fun Header(state: Workspace, organization: String, availability: Availab
     }
     Column(modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
         Text(title, style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (screen is Screen.Results) screen.query.scope?.let {
+            Text(destinationLabel(it), style = type.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = palette.onSurfaceVariant)
+        }
         if (screen is Screen.Timeline) screen.channel?.let {
             Text("# ${it.name}", style = type.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = palette.onSurfaceVariant)
         }
