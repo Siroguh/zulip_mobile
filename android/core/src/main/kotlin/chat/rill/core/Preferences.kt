@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.*
 
 enum class Preference {
     Clock24, ProfileZone, SuggestZone,
-    ChannelFolders, InboxFolders,
+    ChannelView, ChannelFolders, InboxFolders,
     DirectDesktop, DirectSound, DirectEmail, DirectPush, PushWhileOnline,
     ChannelDesktop, ChannelSound, ChannelEmail, ChannelPush, ChannelWildcard,
     FollowedDesktop, FollowedSound, FollowedEmail, FollowedPush, FollowedWildcard,
@@ -17,6 +17,9 @@ enum class Preference {
 sealed interface Setting {
     data class Toggle(val enabled: Boolean) : Setting
     data class TimeZone(val id: String) : Setting
+    enum class ChannelView(val code: Int, val since: Int) : Setting {
+        TopTopic(1, 269), Feed(2, 269), Topics(3, 383), TopUnread(4, 401),
+    }
     data class Sound(val name: String) : Setting
     data class Delay(val seconds: Int) : Setting
     enum class Policy : Setting {
@@ -46,12 +49,15 @@ data class NotificationOptions(val sounds: List<String>, val push: Boolean, val 
 data class PreferenceState(
     val values: Map<Preference, Setting> = emptyMap(),
     val notifications: NotificationOptions? = null,
+    val featureLevel: Int = 0,
     val saving: Preference? = null,
     val failed: Preference? = null,
     val problem: Problem? = null,
 ) {
     fun enabled(key: Preference) = (values[key] as? Setting.Toggle)?.enabled
     val profileZone get() = (values[Preference.ProfileZone] as? Setting.TimeZone)?.id
+    val channelView get() = values[Preference.ChannelView] as? Setting.ChannelView
+    val channelChoices get() = Setting.ChannelView.entries.filter { it.since <= featureLevel }
     fun available(key: Preference) = key in values && notifications?.supports(key) != false
 }
 
@@ -65,6 +71,7 @@ class Preferences(private val client: ChatClient, private val scope: CoroutineSc
     internal fun apply(change: Change.Preferences, replace: Boolean) {
         if (replace || current.saving in change.values) received = true
         current = current.copy(values = if (replace) change.values else current.values + change.values,
+            featureLevel = if (replace) change.featureLevel else current.featureLevel,
             notifications = change.notifications ?: current.notifications.takeUnless { replace })
     }
 
@@ -73,6 +80,7 @@ class Preferences(private val client: ChatClient, private val scope: CoroutineSc
         if (current.saving != null || !current.available(key) || before == value || before::class != value::class) return
         when (value) {
             is Setting.Toggle -> Unit
+            is Setting.ChannelView -> if (value !in current.channelChoices) return
             is Setting.TimeZone -> if (key != Preference.ProfileZone || value.id !in java.time.ZoneId.getAvailableZoneIds()) return
             is Setting.Policy -> if (value !in key.policies) return
             is Setting.Delay -> if (value.seconds !in 1..604800) return

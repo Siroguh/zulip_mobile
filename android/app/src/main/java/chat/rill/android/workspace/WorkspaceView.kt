@@ -63,6 +63,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     var privacy by remember { mutableStateOf(false) }
     var notifications by remember { mutableStateOf(false) }
     var time by remember { mutableStateOf(false) }
+    var navigation by remember { mutableStateOf(false) }
     val screen = state.screen
     var composing by remember(screen) { mutableStateOf(false) }
     var filter by remember(screen) { mutableStateOf(if (screen == Screen.Directory) TextFieldValue() else null) }
@@ -204,6 +205,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     else if (privacy) PrivacyDialog(store.typing) { privacy = false }
     else if (notifications) NotificationDialog(preferences, store.preferences::set) { notifications = false }
     else if (time) TimeSettings(preferences, store.preferences::set) { time = false }
+    else if (navigation) NavigationSettings(preferences, store.preferences::set) { navigation = false }
     else if (account) AlertDialog(onDismissRequest = { account = false }, containerColor = palette.surface,
         title = { Text(client.me.name, style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -218,6 +220,9 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             TextButton({ privacy = true }) { Text(stringResource(R.string.privacy)) }
             TextButton({ notifications = true }) { Text(stringResource(R.string.notifications)) }
             TextButton({ time = true }) { Text(stringResource(R.string.time_settings)) }
+            if (preferences.channelView != null && preferences.channelChoices.isNotEmpty()) {
+                TextButton({ navigation = true }) { Text(stringResource(R.string.navigation_settings)) }
+            }
             TextButton({ account = false; store.alerts.open() }) { Text(stringResource(R.string.alert_words)) }
             TextButton({ account = false; store.emoji.open() }) { Text(stringResource(R.string.custom_emoji)) }
             TextButton({ account = false; store.mutes.list() }, enabled = state.mutesLoaded) { Text(stringResource(R.string.muted_users)) }

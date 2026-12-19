@@ -49,7 +49,7 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
             val channel = (screen as? Screen.Topics)?.channel ?: thread?.channel
             if (channel != null) DropdownMenuItem(text = { Text(stringResource(R.string.channel_feed)) },
                 onClick = { menu = false; dispatch(Action.OpenFeed(channel)) })
-            if (screen is Screen.Timeline) screen.channel?.let { source ->
+            (thread?.channel ?: (screen as? Screen.Timeline)?.channel)?.let { source ->
                 if (source.id in state.subscriptions) DropdownMenuItem(text = { Text(stringResource(R.string.channel_topics)) },
                     onClick = { menu = false; dispatch(Action.OpenChannel(source)) })
             }

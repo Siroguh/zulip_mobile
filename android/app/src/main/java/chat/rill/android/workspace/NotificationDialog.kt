@@ -98,7 +98,7 @@ internal fun NotificationDialog(state: PreferenceState, set: (Preference, Settin
                                     is Setting.Sound -> SelectSetting(label, value.name, state.notifications?.sounds.orEmpty(), enabled,
                                         { it }) { set(preference, Setting.Sound(it)) }
                                     is Setting.Delay -> EmailBatching(value, enabled) { set(preference, it) }
-                                    is Setting.TimeZone -> Unit
+                                    is Setting.TimeZone, is Setting.ChannelView -> Unit
                                 }
                                 if (state.failed == preference) state.problem?.let { ProblemText(it) }
                             }
@@ -110,7 +110,7 @@ internal fun NotificationDialog(state: PreferenceState, set: (Preference, Settin
 }
 
 @Composable
-private fun <T> SelectSetting(label: Int, selected: T, choices: List<T>, enabled: Boolean,
+internal fun <T> SelectSetting(label: Int, selected: T, choices: List<T>, enabled: Boolean,
                               describe: @Composable (T) -> String, choose: (T) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {

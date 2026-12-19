@@ -322,6 +322,24 @@ class ZulipTest {
         }
     }
 
+    @Test fun `channel destination settings preserve explicit wire codes and feature level`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue"))
+            server.reply(fixture("preferences-events"))
+            server.reply("""{"result":"success"}""")
+            val (initial, updates) = withTimeout(5_000) { client.changes().take(2).toList() }
+                .map { it.filterIsInstance<Change.Preferences>().single() }
+            repeat(3) { server.takeRequest() }
+            assertEquals(510, initial.featureLevel)
+            assertEquals(Setting.ChannelView.Topics, initial.values[Preference.ChannelView])
+            assertEquals(Setting.ChannelView.TopUnread, updates.values[Preference.ChannelView])
+            server.reply("""{"result":"success"}""")
+            client.setPreference(Preference.ChannelView, Setting.ChannelView.Feed)
+            assertEquals("web_channel_default_view=2", server.takeRequest().body!!.utf8())
+        }
+    }
+
     @Test fun `grouping in inbox and channel list sync independently with the web client`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

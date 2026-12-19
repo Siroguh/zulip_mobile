@@ -1,6 +1,7 @@
 package chat.rill.android.workspace
 
 import android.content.ClipData
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,6 +31,7 @@ internal fun rememberCopyLink(): (String) -> Unit {
 internal fun ConversationLinkDialog(links: ConversationLinks) {
     val state by links.state.collectAsStateWithLifecycle()
     val request = state ?: return
+    BackHandler(onBack = links::cancel)
     val problem = request.problem
     var visible by remember(request) { mutableStateOf(problem != null) }
     LaunchedEffect(request) { delay(250); visible = true }

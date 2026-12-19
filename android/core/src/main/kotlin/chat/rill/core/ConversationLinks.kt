@@ -28,6 +28,9 @@ sealed interface ConversationLink {
     data class Anchored(val id: Long, val highlight: Boolean, val direct: Direct?) : ConversationLink
 }
 
+/** A Channels-tab selection has a configurable destination. Explicit topic and feed actions bypass it. */
+internal data class ChannelSelection(val channel: Channel, val unread: Boolean) : ConversationLink
+
 private fun String.positiveId() = takeIf { all { it in '0'..'9' } }?.toLongOrNull()?.takeIf { it > 0 }
 
 /** Recognize complete conversation narrows only. Never reinterpret a different realm's IDs. */
@@ -62,6 +65,7 @@ fun conversationLink(href: String, origin: String): ConversationLink? {
 data class LinkRequest(val link: ConversationLink, val problem: Problem? = null)
 
 class ConversationLinks(private val client: ChatClient, private val scope: CoroutineScope,
+                        private val policies: () -> Map<String, TopicVisibility>,
                         private val navigate: (Screen) -> Unit) {
     private val mutable = MutableStateFlow<LinkRequest?>(null)
     val state = mutable.asStateFlow()
@@ -97,6 +101,7 @@ class ConversationLinks(private val client: ChatClient, private val scope: Corou
     }
 
     private suspend fun resolve(link: ConversationLink): Screen = when (link) {
+        is ChannelSelection -> selectTopic(link)
         is ConversationLink.ChannelLink -> {
             val channel = client.channelInfo(link.id).channel
             if (link.topic == null) Screen.Topics(channel) else Screen.Thread(Conversation.Thread(channel, link.topic))
@@ -116,5 +121,33 @@ class ConversationLinks(private val client: ChatClient, private val scope: Corou
             } else if (link.direct != null) throw ChatFailure(Problem.Forbidden)
             Screen.Thread(chat, link.id.takeIf { link.highlight })
         }
+    }
+
+    private suspend fun selectTopic(selection: ChannelSelection): Screen {
+        val channel = selection.channel
+        val topics = client.topics(channel).sortedByDescending { it.lastMessageId }
+            .map { Conversation.Thread(channel, it.name) }
+        currentCoroutineContext().ensureActive()
+        fun visible() = topics.filterNot { policies()[it.key] == TopicVisibility.Muted }
+        if (selection.unread && visible().isNotEmpty()) {
+            // A topic's newest message may already be read. Rank by the topic list, not by
+            // the date of the newest unread message, and don't assume one page is complete.
+            val feed = Feed.Results(Search("channel:${channel.id} is:unread"))
+            val unread = mutableMapOf<String, Long>()
+            var before: Long? = null
+            while (true) {
+                val page = client.messages(feed, before?.let(Position::Before) ?: Position.Latest, 250)
+                currentCoroutineContext().ensureActive()
+                for (message in page.messages.asReversed()) if (message.unread) unread[message.conversation.key] = message.id
+                val candidates = visible()
+                val next = page.messages.firstOrNull()?.id
+                if (page.oldest || next == null || before != null && next >= before || candidates.firstOrNull()?.key in unread) {
+                    candidates.firstOrNull { it.key in unread }?.let { return Screen.Thread(it, unread[it.key]) }
+                    break
+                }
+                before = next
+            }
+        }
+        return visible().firstOrNull()?.let { Screen.Thread(it) } ?: Screen.Timeline(channel)
     }
 }

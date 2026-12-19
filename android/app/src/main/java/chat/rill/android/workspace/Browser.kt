@@ -93,7 +93,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                 fun rows(entries: List<Channel>) {
                     items(entries, key = { it.id }) { channel ->
                         SimpleRow(if (channel.private) R.drawable.ms_lock_fill else R.drawable.ms_tag, channel.name,
-                            options = state.subscriptions[channel.id]?.options) { dispatch(Action.OpenChannel(channel)) }
+                            options = state.subscriptions[channel.id]?.options) { dispatch(Action.SelectChannel(channel)) }
                     }
                 }
                 val (pins, rest) = channels.partition { state.subscriptions[it.id]?.options?.pinned == true }

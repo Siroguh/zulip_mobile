@@ -146,7 +146,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.AvatarSettings(5, false),
             Change.CanHideLinkPreviews,
             Change.Calls(CallOptions(CallProvider.Jitsi, voice = true, jitsi = "https://meet.example.org")),
-            Change.Preferences(preferences, NotificationOptions(initialSettings.sounds(), push = true, digest = true, cloud = true)),
+            Change.Preferences(preferences, NotificationOptions(initialSettings.sounds(), push = true, digest = true, cloud = true), 510),
             Change.Folders(folders(), FolderLimits(60, 1024, true)),
             Change.GroupSettings(GroupPermission(setOf(me.id), emptySet()), GroupPermission(setOf(me.id), emptySet()), groupRules),
             Change.PresenceStart(PresenceConfig(presence(-1, false), 60, 140))))

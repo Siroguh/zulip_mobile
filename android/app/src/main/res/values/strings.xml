@@ -102,6 +102,11 @@
     <string name="confirm_restore">Unarchive #%1$s and allow new messages again?</string>
     <string name="channel_access">Who can read this channel</string>
     <string name="channel_topics">Topics</string>
+    <string name="navigation_settings">Navigation</string>
+    <string name="channel_opens">When I tap a channel</string>
+    <string name="top_topic">Top topic</string>
+    <string name="top_unread_topic">Top unread topic</string>
+    <string name="channel_opens_hint">Also applies to the Zulip web sidebar. Top unread topic opens the most recent topic when you’re caught up. Use the channel or topic menu to see all topics.</string>
     <string name="organization_default">Organization default</string>
     <string name="allow_empty">Topic names optional</string>
     <string name="topic_required">Require topic names</string>

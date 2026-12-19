@@ -69,6 +69,7 @@ data class Workspace(
 
 sealed interface Action {
     data class Select(val tab: Tab) : Action
+    data class SelectChannel(val channel: Channel) : Action
     data class OpenChannel(val channel: Channel) : Action
     data class OpenFeed(val channel: Channel) : Action
     data class Open(val chat: Conversation, val target: Long? = null) : Action
@@ -130,7 +131,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     val emoji = EmojiManager(client, scope)
     val downloads = Downloads(client, scope)
     val calls = CallLinks(client, scope)
-    val links = ConversationLinks(client, scope) { screen ->
+    val links = ConversationLinks(client, scope, { current.policies }) { screen ->
         if (folders.state.value.open) folders.back()
         composer.close()
         if (screen is Screen.Topics && screen.channel.id !in current.subscriptions) {
@@ -203,6 +204,16 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
             is Action.Select -> {
                 history.clear()
                 show(Workspace(screen = Screen.Home(action.tab)))
+            }
+            is Action.SelectChannel -> {
+                val channel = action.channel
+                val view = preferences.state.value.channelView
+                when {
+                    current.subscriptions[channel.id]?.topics == TopicPolicy.GeneralOnly -> push(Screen.Thread(Conversation.Thread(channel, "")))
+                    view == Setting.ChannelView.Feed -> push(Screen.Timeline(channel))
+                    view == null || view == Setting.ChannelView.Topics -> push(Screen.Topics(channel))
+                    else -> links.open(ChannelSelection(channel, view == Setting.ChannelView.TopUnread))
+                }
             }
             is Action.OpenChannel -> push(Screen.Topics(action.channel))
             is Action.OpenFeed -> push(Screen.Timeline(action.channel))

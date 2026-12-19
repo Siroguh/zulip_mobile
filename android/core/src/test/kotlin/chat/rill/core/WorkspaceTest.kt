@@ -157,7 +157,9 @@ class WorkspaceTest {
             }
             if (change == MessageChange.Unread) read.remove(id)
         }
-        override suspend fun topics(channel: Channel) = listOf(Topic(first.topic, 2))
+        var channelTopics = listOf(Topic(first.topic, 2))
+        var unreadPages = emptyMap<Position, Page>()
+        override suspend fun topics(channel: Channel) = channelTopics
         val read = mutableListOf<Long>()
         override suspend fun markRead(ids: List<Long>) { delay(100); read.addAll(ids) }
         override suspend fun markRange(feed: Feed, read: Boolean, start: Long?) {
@@ -206,6 +208,10 @@ class WorkspaceTest {
         override suspend fun setStatus(status: UserStatus) { if (fail) throw ChatFailure(Problem.Network) }
         var fetches = 0
         override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
+            if (feed == Feed.Results(Search("channel:10 is:unread")) && unreadPages.isNotEmpty()) {
+                delay(50)
+                return unreadPages.getValue(position)
+            }
             val before = (position as? Position.Before)?.id
             fetches++
             if (feed == Feed.Recent) withContext(NonCancellable) { delay(300) }
@@ -1107,6 +1113,70 @@ class WorkspaceTest {
         store.links.open(ConversationLink.Anchored(2, true, ConversationLink.Direct(setOf(2))))
         advanceUntilIdle()
         assertEquals(Screen.Thread(client.linked, 2), store.state.value.screen)
+    }
+
+    @Test fun `channel navigation supports only server choices and explicit destinations bypass the default`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val key = Preference.ChannelView
+        val settings = store.preferences
+        val initial = Change.Preferences(mapOf(key to Setting.ChannelView.TopTopic), featureLevel = 382)
+        settings.apply(initial, true)
+        settings.set(key, Setting.ChannelView.Topics)
+        assertNull(settings.state.value.saving)
+        settings.apply(initial.copy(featureLevel = 383), true)
+        settings.set(key, Setting.ChannelView.TopUnread)
+        assertNull(settings.state.value.saving)
+        settings.set(key, Setting.ChannelView.Topics)
+        advanceUntilIdle()
+        store.dispatch(Action.SelectChannel(channel))
+        assertEquals(Screen.Topics(channel), store.state.value.screen)
+        settings.apply(Change.Preferences(mapOf(key to Setting.ChannelView.Feed)), false)
+        assertEquals(383, settings.state.value.featureLevel)
+        store.dispatch(Action.SelectChannel(channel))
+        assertEquals(Screen.Timeline(channel), store.state.value.screen)
+        store.dispatch(Action.OpenChannel(channel))
+        assertEquals(Screen.Topics(channel), store.state.value.screen)
+        settings.apply(initial, true)
+        client.channelTopics = emptyList()
+        store.dispatch(Action.SelectChannel(channel))
+        advanceUntilIdle()
+        assertEquals(Screen.Timeline(channel), store.state.value.screen)
+    }
+
+    @Test fun `top unread ranks across pages, skips muted topics, falls back and cancels stale navigation`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing()
+        store.dispatch(Action.Select(Tab.Channels))
+        advanceUntilIdle()
+        client.channelTopics = listOf(Topic(second.topic, 7), Topic(first.topic, 11))
+        val row = Message(7, client.me, second, 0, "hello", true)
+        client.unreadPages = mapOf(Position.Latest to Page(listOf(row), false),
+            Position.Before(7) to Page(listOf(row.copy(id = 1, conversation = first), row.copy(id = 3, conversation = first)), true))
+        store.preferences.apply(Change.Preferences(mapOf(Preference.ChannelView to Setting.ChannelView.TopUnread), featureLevel = 401), true)
+        store.dispatch(Action.SelectChannel(channel))
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(first, 1), store.state.value.screen)
+        store.dispatch(Action.Back)
+        assertEquals(Screen.Home(Tab.Channels), store.state.value.screen)
+        store.dispatch(Action.SelectChannel(channel))
+        runCurrent()
+        client.updates.emit(setOf(Change.Visibility(mapOf(first.key to TopicVisibility.Muted))))
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(second, 7), store.state.value.screen)
+        store.dispatch(Action.Back)
+        client.unreadPages = mapOf(Position.Latest to Page(emptyList(), true))
+        store.dispatch(Action.SelectChannel(channel))
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(second), store.state.value.screen)
+        store.dispatch(Action.Back)
+        store.dispatch(Action.SelectChannel(channel))
+        runCurrent()
+        store.dispatch(Action.Select(Tab.Direct))
+        advanceUntilIdle()
+        assertEquals(Screen.Home(Tab.Direct), store.state.value.screen)
+        job.cancel()
     }
 
     @Test fun `channel feed keeps raw cursors while hiding explicitly muted topics and their files`() {
