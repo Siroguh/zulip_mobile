@@ -84,6 +84,8 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
             if (original.webPublic != updated.webPublic) put("is_web_public", updated.webPublic.toString())
             if (original.sharedHistory != updated.sharedHistory) put("history_public_to_subscribers", updated.sharedHistory.toString())
             if (updated.topics != original.topics) put("topics_policy", updated.topics.wire)
+            if (updated.defaultPush != original.defaultPush && updated.defaultPush != null)
+                put("default_push_notifications", updated.defaultPush.toString())
         }
         if (fields.isNotEmpty()) update(original.channel.id, fields)
     }
@@ -132,6 +134,7 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
                 if (input.defaultChannel) put("is_default_stream", "true")
             }
             if (input.topics != TopicPolicy.Inherit) put("topics_policy", input.topics.wire)
+            if (input.defaultPush) put("default_push_notifications", "true")
         }
         val result = api.form<CreatedChannel>("POST", "channels/create", fields)
         return Channel(result.id, input.name, input.private)

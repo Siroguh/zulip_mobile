@@ -2110,6 +2110,58 @@ class WorkspaceTest {
         sync.cancel()
     }
 
+    @Test fun `mobile channel defaults require current admin authority and reconcile lost responses without toggling twice`() = runTest {
+        val base = Client()
+        var target = ChannelInfo(channel, defaultPush = false)
+        var changes = 0
+        val client = object : ChatClient by base {
+            override suspend fun channelInfo(id: Long) = target
+            override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) {
+                assertEquals(target, original)
+                assertEquals(original.copy(defaultPush = true), updated)
+                changes++
+                target = updated
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val channels = store.channels
+        fun details() = channels.state.value!!.panel as ChannelPanel.Details
+        base.admin = true
+        channels.apply(setOf(Change.UserPolicy(506)))
+        channels.details(channel, joined = false)
+        advanceUntilIdle()
+        assertFalse(details().canSetPush)
+        channels.apply(setOf(Change.UserPolicy(507)))
+        advanceUntilIdle()
+        val review = details()
+        assertTrue(review.canSetPush)
+        base.admin = false
+        channels.changeDefaultPush(review)
+        advanceUntilIdle()
+        assertFalse(details().canSetPush)
+        assertEquals(0, changes)
+        base.admin = true
+        channels.apply(setOf(Change.People))
+        advanceUntilIdle()
+        target = target.copy(defaultPush = true)
+        channels.changeDefaultPush(details())
+        advanceUntilIdle()
+        assertEquals(0, changes)
+        assertEquals(target, details().info)
+        target = target.copy(defaultPush = false)
+        channels.apply(setOf(Change.Channels))
+        advanceUntilIdle()
+        val current = details()
+        channels.changeDefaultPush(current)
+        channels.changeDefaultPush(current)
+        advanceUntilIdle()
+        assertEquals(1, changes)
+        assertEquals(true, details().info.defaultPush)
+        assertNull(channels.state.value!!.problem)
+        assertFalse(details().joined)
+    }
+
     @Test fun `channel access expansion covers protected history, members and anonymous readers`() {
         val public = ChannelInfo(channel)
         val private = public.withAccess(ChannelAccess.Private)

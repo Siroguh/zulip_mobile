@@ -75,6 +75,10 @@
     <string name="reset_channel_topics">Your permissions changed. Select Organization default for topics.</string>
     <string name="choose_another_folder">This folder is unavailable. Choose a different folder or no folder.</string>
     <string name="default_for_new_members">Subscribe new members by default</string>
+    <string name="default_push">Mobile push for new subscribers</string>
+    <string name="enable_default_push_note">Turn on mobile push notifications for people subscribing for the first time, even if their account default is off. Current and returning subscribers keep their preferences.</string>
+    <string name="disable_default_push_note">Use each person’s account setting for mobile push when they first subscribe. Current and returning subscribers keep their preferences.</string>
+    <string name="clear_default_push">You can no longer set mobile push defaults. Clear this option to continue.</string>
     <string name="clear_default_channel">Only administrators can set default channels. Clear this option to continue.</string>
     <string name="channel_folders">Channel folders</string>
     <string name="default_channels">Default channels</string>

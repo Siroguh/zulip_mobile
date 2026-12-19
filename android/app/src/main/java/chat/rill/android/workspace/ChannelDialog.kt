@@ -43,6 +43,17 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
         return
     }
     var leaving by remember(panel) { mutableStateOf(false) }
+    var pushReview by remember(panel) { mutableStateOf(false) }
+    if (pushReview && panel is ChannelPanel.Details) {
+        val disabling = panel.info.defaultPush == true
+        AlertDialog(onDismissRequest = { pushReview = false }, containerColor = palette.surface,
+            title = { Text("#${panel.info.channel.name}", style = type.titleLarge) },
+            text = { Text(stringResource(if (disabling) R.string.disable_default_push_note else R.string.enable_default_push_note)) },
+            confirmButton = { TextButton({ pushReview = false; channels.changeDefaultPush(panel) }, enabled = enabled) {
+                Text(stringResource(R.string.save))
+            } }, dismissButton = { TextButton({ pushReview = false }) { Text(stringResource(R.string.cancel)) } })
+        return
+    }
     var selected by remember(panel) { mutableStateOf<Person?>(null) }
     val person = selected
     val title = when (panel) {
@@ -101,6 +112,7 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
                     if (info.description.isNotBlank()) Text(info.description, style = type.bodyMedium)
                     folders.find { it.id == info.folder }?.let { Text(stringResource(R.string.folder_label, it.name), style = type.bodySmall) }
                     Text(stringResource(if (info.sharedHistory) R.string.shared_history else R.string.no_history), style = type.bodySmall)
+                    if (panel.canSetPush) Option(info.defaultPush == true, R.string.default_push, enabled) { pushReview = true }
                     if (panel.joined || !info.channel.private) ActionButton(stringResource(R.string.channel_feed), enabled, secondary = true) {
                         openFeed(info.channel)
                     }

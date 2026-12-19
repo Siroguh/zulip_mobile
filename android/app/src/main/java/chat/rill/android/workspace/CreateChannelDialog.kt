@@ -31,6 +31,7 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
                 Text("#${input.name.trim()}", style = type.titleMedium)
                 if (input.access == ChannelAccess.Web) Text(stringResource(R.string.confirm_web_access, input.name.trim()))
                 if (input.defaultChannel) Text(stringResource(R.string.default_channels_note))
+                if (input.defaultPush) Text(stringResource(R.string.enable_default_push_note))
                 if (input.announce) Text(stringResource(R.string.announce_channel))
             } else Column(Modifier.fillMaxWidth().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -64,6 +65,10 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
                             Option(input.defaultChannel, R.string.default_for_new_members, enabled) { channels.edit(input.copy(defaultChannel = it)) }
                             if (!choices.defaults) Text(stringResource(R.string.clear_default_channel), color = palette.error)
                         }
+                    }
+                    if (choices.defaultPush || input.defaultPush) {
+                        Option(input.defaultPush, R.string.default_push, enabled) { channels.edit(input.copy(defaultPush = it)) }
+                        if (!choices.defaultPush) Text(stringResource(R.string.clear_default_push), color = palette.error)
                     }
                 }
             }

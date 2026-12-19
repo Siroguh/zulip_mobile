@@ -1274,6 +1274,39 @@ class ZulipTest {
         assertEquals(TopicPolicy.GeneralOnly, demo.channelInfo(created.id).topics)
     }
 
+    @Test fun `default push is separate from personal preferences and applied to first time subscribers only`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("stream-info"))
+            val info = client.channelInfo(70)
+            server.takeRequest()
+            assertEquals(false, info.defaultPush)
+            server.reply("""{"result":"success"}""")
+            client.editChannel(info, info.copy(defaultPush = true))
+            val toggle = server.takeRequest()
+            assertEquals("PATCH", toggle.method)
+            assertEquals("/api/v1/streams/70", toggle.url.encodedPath)
+            assertEquals("default_push_notifications=true", toggle.body!!.utf8())
+            server.reply(fixture("channel-created"))
+            client.createChannel(NewChannel("Urgent", defaultPush = true))
+            assertTrue(server.takeRequest().body!!.utf8().contains("&default_push_notifications=true"))
+        }
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val research = client.channelInfo(70)
+        client.editChannel(research, research.copy(defaultPush = true))
+        client.subscribe(research.channel, true)
+        suspend fun subscription() = client.subscriptions().single { it.channel.id == 70L }
+        assertEquals(true, subscription().options.alerts[ChannelAlert.Push])
+        client.updateOptions(subscription(), ChannelOptions(alerts = mapOf(ChannelAlert.Push to false)))
+        client.subscribe(research.channel, false)
+        client.subscribe(research.channel, true)
+        assertEquals(false, subscription().options.alerts[ChannelAlert.Push])
+        val before = client.subscriptions()
+        val design = client.channelInfo(20)
+        client.editChannel(design, design.copy(defaultPush = true))
+        assertEquals(before, client.subscriptions())
+    }
+
     @Test fun `channel edits send only changed settings and unarchive uses PATCH`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

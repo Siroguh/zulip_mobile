@@ -7,7 +7,7 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
     private var me = json.decodeFromString<User>(load("profile.json")).person()
     private val joined = json.decodeFromString<Subscriptions>(load("subscriptions.json")).subscriptions
     private val streams = joined + json.decodeFromString<Streams>(load("streams.json")).streams
-    private val catalog = streams.associate { it.id to it.info() }.toMutableMap()
+    private val catalog = streams.associate { it.id to it.info().copy(defaultPush = it.defaultPush ?: false) }.toMutableMap()
     private val defaults = mutableSetOf(10L)
     private val archived = streams.filter { it.archived }.mapTo(mutableSetOf()) { it.id }
     private val members = catalog.keys.associateWith { id ->
@@ -74,16 +74,23 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
 
     override suspend fun subscribe(channel: Channel, join: Boolean, user: Person?) {
         val group = members.getValue(channel.id)
-        if (join) group.add(user ?: me) else group.remove(user ?: me)
+        if (join) {
+            group.add(user ?: me)
+            if (user == null && channel.id !in preferences) preferences[channel.id] = initialOptions(channel.id)
+        } else group.remove(user ?: me)
     }
+
+    private fun initialOptions(id: Long) = if (catalog.getValue(id).defaultPush == true)
+        ChannelOptions(alerts = mapOf(ChannelAlert.Push to true)) else ChannelOptions()
 
     override suspend fun createChannel(input: NewChannel): Channel {
         if (catalog.values.any { it.channel.name.equals(input.name, true) }) throw ChatFailure(Problem.Server)
         val channel = Channel(catalog.keys.max() + 1, input.name, input.private)
         catalog[channel.id] = ChannelInfo(channel, input.description, input.access == ChannelAccess.Web,
-            !input.private || input.sharedHistory, input.topics, input.folder)
+            !input.private || input.sharedHistory, input.topics, input.folder, input.defaultPush)
         if (input.defaultChannel && !input.private) defaults.add(channel.id)
         members[channel.id] = mutableSetOf(me)
+        preferences[channel.id] = initialOptions(channel.id)
         return channel
     }
 }

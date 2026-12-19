@@ -51,6 +51,7 @@ internal fun userRole(role: Int, bot: Boolean) = if (bot) UserRole.Bot else when
     val description: String = "",
     @SerialName("is_web_public") val webPublic: Boolean = false,
     @SerialName("is_default") val isDefault: Boolean? = null,
+    @SerialName("default_push_notifications") val defaultPush: Boolean? = null,
     @SerialName("history_public_to_subscribers") val sharedHistory: Boolean = !private,
     @SerialName("is_archived") val archived: Boolean = false,
     @SerialName("topics_policy") val policy: String = "inherit",
@@ -71,7 +72,7 @@ internal fun userRole(role: Int, bot: Boolean) = if (bot) UserRole.Bot else when
         "empty_topic_only" -> TopicPolicy.GeneralOnly
         else -> TopicPolicy.Inherit
     }
-    fun info() = ChannelInfo(channel(), description, webPublic, sharedHistory, topics, folder)
+    fun info() = ChannelInfo(channel(), description, webPublic, sharedHistory, topics, folder, defaultPush)
     fun subscription() = Subscription(channel(), ChannelOptions(pinned, muted, color, buildMap {
         desktop?.let { put(ChannelAlert.Desktop, it) }
         sound?.let { put(ChannelAlert.Sound, it) }
