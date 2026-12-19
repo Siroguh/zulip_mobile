@@ -142,9 +142,15 @@ private fun MessageRow(message: Message, client: ChatClient, busy: Boolean, disp
             }
             MessageMenu(message, own, busy, dispatch, report)
         }
-        Box(Modifier.padding(end = if (own) 12.dp else 0.dp)) {
-            SelectionContainer { MessageText(message.html, client.organization, alerts) }
+        if (message.collapsed) {
+            TextButton({ dispatch(Action.ChangeMessage(message.id, MessageChange.Collapse(false))) }, enabled = !busy) {
+                Text(stringResource(R.string.expand_message))
+            }
+        } else {
+            Box(Modifier.padding(end = if (own) 12.dp else 0.dp)) {
+                SelectionContainer { MessageText(message.html, client.organization, alerts) }
+            }
+            if (message.reactions.isNotEmpty()) Reactions(message, client.me, busy, dispatch)
         }
-        if (message.reactions.isNotEmpty()) Reactions(message, client.me, busy, dispatch)
     }
 }

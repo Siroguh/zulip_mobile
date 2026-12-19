@@ -89,7 +89,7 @@ internal data class WireMessage(
         }
         return Message(id, Person(senderId, senderName), to, timestamp, content, "read" !in flags,
             starred = "starred" in flags, reactions = reactions.map(WireReaction::reaction), edited = lastEdit != null,
-            mentioned = "mentioned" in flags, alerted = "has_alert_word" in flags)
+            mentioned = "mentioned" in flags, alerted = "has_alert_word" in flags, collapsed = "collapsed" in flags)
     }
 }
 

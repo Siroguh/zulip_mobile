@@ -306,6 +306,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         val updated = when (change) {
             MessageChange.Unread -> message.copy(unread = true)
             is MessageChange.Star -> message.copy(starred = change.enabled)
+            is MessageChange.Collapse -> message.copy(collapsed = change.enabled)
             is MessageChange.React -> {
                 val others = message.reactions.filterNot { it.userId == me.id && it.emoji.key == change.emoji.key }
                 message.copy(reactions = if (change.add) others + Reaction(change.emoji, me.id) else others)

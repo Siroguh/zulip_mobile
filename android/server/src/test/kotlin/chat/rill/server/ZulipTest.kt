@@ -536,6 +536,16 @@ class ZulipTest {
             server.reply("""{"result":"success"}""")
             client.change(113, MessageChange.Unread)
             assertEquals("op=remove&flag=read&messages=%5B113%5D", server.takeRequest().body!!.utf8())
+            for (op in listOf("add", "remove")) {
+                server.reply("""{"result":"success"}""")
+                client.change(113, MessageChange.Collapse(op == "add"))
+                assertEquals("op=$op&flag=collapsed&messages=%5B113%5D", server.takeRequest().body!!.utf8())
+            }
+            server.reply(fixture("messages").replace("\"has_alert_word\"", "\"collapsed\",\"has_alert_word\""))
+            val collapsed = client.messages(Feed.Recent).messages.single { it.collapsed }
+            assertEquals(113L, collapsed.id)
+            assertTrue(collapsed.alerted)
+            server.takeRequest()
             server.reply("""{"result":"success"}""")
             client.change(109, MessageChange.Delete)
             val deleted = server.takeRequest()

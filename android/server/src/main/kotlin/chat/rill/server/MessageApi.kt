@@ -49,6 +49,7 @@ internal class MessageApi(private val api: Api) : MessageClient {
         when (change) {
             MessageChange.Unread -> api.flags(listOf(id), "read", false)
             is MessageChange.Star -> api.flags(listOf(id), "starred", change.enabled)
+            is MessageChange.Collapse -> api.flags(listOf(id), "collapsed", change.enabled)
             is MessageChange.React -> {
                 val fields = buildMap {
                     put("emoji_name", change.emoji.name)

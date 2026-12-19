@@ -53,6 +53,8 @@ From a channel’s topic list, choose **View actions → Channel information** t
 
 ## Message actions
 
+**Collapse message** hides the body, reactions and conversation preview for your account. Choose **Show more** under the sender’s name to restore it. Both changes sync with Zulip.
+
 Where the organization enables moderation requests (Zulip 11.0 feature level 382 or newer), choose **Report message** from a message’s menu. Review the selected message, choose a reason and add up to 1,000 characters of context. **Other** requires a description. Moderators receive the selected message and report; reporting grants no additional access to the conversation. The demo simulates submission locally.
 
 Open the three-dot menu beside a message to star it, mark it unread, quote it into the current draft, inspect its Markdown, check available read receipts or see its edit history. Marking a message unread returns to the previous screen to preserve the unread flag. Use Add reaction for quick emoji or enter an emoji name. Tap an existing reaction to add or remove your vote. Named custom emoji are shown as `:name:`.

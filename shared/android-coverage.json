@@ -17,7 +17,7 @@
     ]
   },
   "help": {
-    "covered": ["view-the-markdown-source-of-a-message", "report-a-message"],
+    "covered": ["view-the-markdown-source-of-a-message", "report-a-message", "collapse-a-message"],
     "partial": [
       "dark-theme", "delete-a-message", "direct-messages", "edit-a-message", "emoji-reactions", "finding-a-conversation-to-read", "list-of-topics",
       "logging-in", "logging-out", "marking-messages-as-read", "reading-conversations",

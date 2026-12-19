@@ -27,7 +27,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
             if (query.isEmpty()) state.screen is Screen.Results || chat.visibility(state.policies, state.subscriptions) != TopicVisibility.Muted
             else (chat is Conversation.Thread && (chat.title.contains(query, true) || chat.channel.name.contains(query, true))) ||
                 (chat is Conversation.Direct && chat.people.any { it.id !in state.mutedUsers && it.name.contains(query, true) }) ||
-                messages.any { it.sender.id !in state.mutedUsers && (it.sender.name.contains(query, true) || preview(it.html).contains(query, true)) }
+                messages.any { it.sender.id !in state.mutedUsers && (it.sender.name.contains(query, true) || !it.collapsed && preview(it.html).contains(query, true)) }
         }
     }
     val channels = remember(state.subscriptions, query, state.screen) {
@@ -146,6 +146,7 @@ private fun ConversationRow(message: Message, unread: Boolean, me: Person, expan
                 .semantics { contentDescription = unreadDescription })
         }
         if (message.sender.id in hidden) Text(stringResource(R.string.muted_message), color = muted, style = type.bodyMedium)
+        else if (message.collapsed) Text(stringResource(R.string.collapsed_message), color = muted, style = type.bodyMedium)
         else {
             val from = if (message.sender.id == me.id) stringResource(R.string.you) else message.sender.name.substringBefore(' ')
             Text(stringResource(R.string.preview, from, remember(message.html) { preview(message.html) }),

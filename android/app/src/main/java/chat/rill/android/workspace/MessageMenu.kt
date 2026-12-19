@@ -63,6 +63,9 @@ internal fun MessageMenu(message: Message, own: Boolean, busy: Boolean, dispatch
             item(R.string.quote) { inspect(Detail.Quote) }
             item(R.string.view_profile) { popup = null; dispatch(Action.ViewProfile(message.sender)) }
             item(R.string.remind_me) { popup = null; dispatch(Action.Remind(message.id)) }
+            item(if (message.collapsed) R.string.expand_message else R.string.collapse_message) {
+                apply(MessageChange.Collapse(!message.collapsed))
+            }
             item(R.string.mark_unread) { apply(MessageChange.Unread) }
             item(R.string.unread_from) { popup = null; dispatch(Action.MarkRange(false, message.id)) }
             if (message.conversation is Conversation.Thread) item(R.string.move_messages) {

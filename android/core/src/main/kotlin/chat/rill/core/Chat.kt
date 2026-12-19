@@ -43,6 +43,7 @@ data class Message(
     val edited: Boolean = false,
     val mentioned: Boolean = false,
     val alerted: Boolean = false,
+    val collapsed: Boolean = false,
 )
 
 sealed interface Feed {
