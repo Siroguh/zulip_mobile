@@ -1985,6 +1985,16 @@ class WorkspaceTest {
         assertEquals(true, PreferenceState(values, featureLevel = 125).reactionNames)
     }
 
+    @Test fun `emoticon settings are available independently of reaction name support`() {
+        val values = mapOf(Preference.Emoticons to Setting.Toggle(false))
+        assertFalse(PreferenceState(values, featureLevel = 79).available(Preference.Emoticons))
+        val state = PreferenceState(values, featureLevel = 80)
+        assertTrue(state.emojiSettings)
+        assertEquals(false, state.emoticons)
+        assertNull(state.reactionNames)
+        assertFalse(PreferenceState(featureLevel = 525).emojiSettings)
+    }
+
     @Test fun `reaction names batch visible IDs, cancel stale loads and recover without losing identities`() = runTest {
         val calls = mutableListOf<Set<Long>>()
         var fail = false

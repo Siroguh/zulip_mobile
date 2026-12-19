@@ -13,9 +13,19 @@ private fun String.escaped() = replace("&", "&amp;").replace("<", "&lt;").replac
 private val token = Regex("""`([^`]+)`|<time:([^>]+)>|\[([^\]]+)]\(((?:https?://|/user_uploads/|#narrow/)[^\s)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*|~~([^~]+)~~|@(_?)(?:\*\*([^*|]+)(?:\|(\d+))?\*\*|\*([^*]+)\*)|(?<![^\s'"({/<])#\*\*([^*>]+)(?:>([^*]*?)(?:@([0-9]+))?)?\*\*""")
 
 private val emojiToken = Regex(""":([\p{L}0-9_+-]+):""")
+// Match Zulip's token boundaries. Translate to Unicode before escaping HTML, never into custom shortcodes.
+private val emoticonNames = mapOf(":)" to "slight_smile", "(:" to "slight_smile", ":(" to "frown", "<3" to "heart",
+    ":|" to "neutral", ":/" to "confused", ";)" to "wink", ":D" to "smile", ":o" to "open_mouth", ":O" to "open_mouth",
+    ":p" to "stuck_out_tongue", ":P" to "stuck_out_tongue")
+private const val terminal = ",.;?!()\\[\\] \"'\\n\\t"
+private val emoticon = Regex("(?<![^$terminal])(?:${emoticonNames.keys.joinToString("|", transform = Regex::escape)})(?![^$terminal])")
+
 private fun inlineDemo(line: String, directory: List<UserGroup>, custom: Map<String, CustomEmoji>, shortcuts: LinkShortcuts,
-                       channelLink: (String, String?) -> String?): String = buildString {
-    fun withEmoji(text: String) = emojiToken.replace(text.escaped()) { match ->
+                       emoticons: Boolean, channelLink: (String, String?) -> String?): String = buildString {
+    fun translate(text: String) = if (!emoticons) text else emoticon.replace(text) {
+        EmojiIndex.glyph(emoticonNames.getValue(it.value)) ?: it.value
+    }
+    fun withEmoji(text: String) = emojiToken.replace(translate(text).escaped()) { match ->
         val name = match.groupValues[1]
         val item = custom[name] ?: return@replace EmojiIndex.glyph(name) ?: match.value
         "<img class=\"emoji\" alt=\"${match.value}\" src=\"${item.source.escaped()}\">"
@@ -48,9 +58,9 @@ private fun inlineDemo(line: String, directory: List<UserGroup>, custom: Map<Str
                     append("<img class=\"inline-image\" alt=\"$label\" data-original-src=\"$url\" src=\"$thumbnail\">")
                 } else append("<a href=\"$url\">$label</a>")
             }
-            groups[5].isNotEmpty() -> append("<strong>${groups[5].escaped()}</strong>")
-            groups[6].isNotEmpty() -> append("<em>${groups[6].escaped()}</em>")
-            groups[7].isNotEmpty() -> append("<del>${groups[7].escaped()}</del>")
+            groups[5].isNotEmpty() -> append("<strong>${withEmoji(groups[5])}</strong>")
+            groups[6].isNotEmpty() -> append("<em>${withEmoji(groups[6])}</em>")
+            groups[7].isNotEmpty() -> append("<del>${withEmoji(groups[7])}</del>")
             groups[12].isNotEmpty() -> {
                 val name = groups[12]
                 val topic = match.groups[13]?.value
@@ -81,9 +91,9 @@ private fun inlineDemo(line: String, directory: List<UserGroup>, custom: Map<Str
 
 private val numbered = Regex("^\\d+\\. ")
 internal fun demoMarkdown(text: String, groups: List<UserGroup> = emptyList(), custom: Map<String, CustomEmoji> = emptyMap(),
-                          shortcuts: LinkShortcuts = LinkShortcuts(emptyList()),
+                          shortcuts: LinkShortcuts = LinkShortcuts(emptyList()), emoticons: Boolean = false,
                           channelLink: (String, String?) -> String? = { _, _ -> null }): String = buildString {
-    fun inlineDemo(line: String) = inlineDemo(line, groups, custom, shortcuts, channelLink)
+    fun inlineDemo(line: String) = inlineDemo(line, groups, custom, shortcuts, emoticons, channelLink)
     val lines = text.lines()
     var i = 0
     while (i < lines.size) {

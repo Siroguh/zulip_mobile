@@ -14,7 +14,8 @@ class EmojiIndexTest {
         val pineapple = items.single { it.emoji.name == "pineapple" }
         assertEquals("🚀 See 🍍, thanks!", query.complete(pineapple).text)
         assertEquals("👍 ", Selection(":+1", 3).emojiQuery()!!.complete(index.search("like").first()).text)
-        for (text in listOf(":", ":heart:", "https://host:44", "12:30", "`see :hea", "```\n:hea", "\\:hea", "a:hea", "(:)")) {
+        assertEquals("Pa", Selection(":Pa", 3).emojiQuery()?.query)
+        for (text in listOf(":", ":D", ":O", ":P", ":heart:", "https://host:44", "12:30", "`see :hea", "```\n:hea", "\\:hea", "a:hea", "(:)")) {
             assertNull(text, Selection(text, text.length).emojiQuery())
         }
         assertNull(Selection(":heart", 1, 6).emojiQuery())

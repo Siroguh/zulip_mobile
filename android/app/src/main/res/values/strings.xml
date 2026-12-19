@@ -793,6 +793,8 @@
     <string name="filter_reactions">Find a person or emoji</string>
     <string name="no_reactions">No visible reactions</string>
     <string name="emoji_settings">Emoji preferences</string>
+    <string name="translate_emoticons">Convert emoticons before sending</string>
+    <string name="translate_emoticons_hint">Show :) as 🙂 and &lt;3 as ❤️ in messages you send from any device. Your original Markdown stays intact.</string>
     <string name="reaction_names">Show names on reactions</string>
     <string name="reaction_names_hint">Show who reacted instead of a count on messages with up to three reactions. This preference also applies on the web.</string>
     <string name="emoji_name">Emoji name, e.g. octopus</string>

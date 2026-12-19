@@ -191,6 +191,8 @@ Use **Select messages** to quote several loaded messages from one conversation o
 
 **See who reacted** groups people by emoji. Search for a person or emoji and tap a name to open the profile. Muted people are omitted. **Account → Emoji preferences → Show names on reactions** syncs with Zulip (feature level 125+). On messages with up to three reactions, names replace counts when everyone on that reaction is visible and identified.
 
+**Account → Emoji preferences → Convert emoticons before sending** syncs with Zulip independently (feature level 80+). The server renders standalone emoticons such as `:)` and `<3` as emoji when enabled. The draft and Markdown source keep what you typed. The demo applies this setting to previews and newly rendered messages, leaving code and earlier messages alone.
+
 Choose **Message tools → Insert emoji**, **Add reaction**, or **Set status → Choose emoji**. Browse categories, search by name or alias (try “thumbs up”), or paste a glyph to find it. Tap a category again to return to All. The composer inserts Unicode characters or `:name:` for custom emoji at the current selection. Reactions you’ve added have an outline; tap again to remove one. If a newer server recognizes a name missing from the picker, use **Try :name: by name** in reaction search.
 
 **Custom emoji** shows the organization’s active emoji. Messages and reactions keep the original image when a name is reused. Images use a still frame where available, with `:name:` as a text fallback. Deactivated emoji stay visible in history.

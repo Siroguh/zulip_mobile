@@ -377,8 +377,11 @@ class ZulipTest {
             assertEquals(Setting.Toggle(false), updates[Preference.SuggestZone])
             assertEquals(Setting.Toggle(false), initial[Preference.ReactionNames])
             assertEquals(Setting.Toggle(true), updates[Preference.ReactionNames])
+            assertEquals(Setting.Toggle(false), initial[Preference.Emoticons])
+            assertEquals(Setting.Toggle(true), updates[Preference.Emoticons])
             for ((key, expected) in mapOf(Preference.ProfileZone to "timezone=Asia%2FKolkata",
                 Preference.ReactionNames to "display_emoji_reaction_users=true",
+                Preference.Emoticons to "translate_emoticons=true",
                 Preference.Clock24 to "twenty_four_hour_time=true", Preference.SuggestZone to "web_suggest_update_timezone=false")) {
                 server.reply("""{"result":"success"}""")
                 client.setPreference(key, updates.getValue(key))
@@ -2465,6 +2468,20 @@ class ZulipTest {
         assertTrue(ids("-channels:archived has:reaction").isEmpty())
         client.archive(20, false)
         assertTrue(ids("streams:archived").isEmpty())
+    }
+
+    @Test fun `emoticons translate only for new renderings and never change raw Markdown`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val text = "Hello :) <3 `:)` **:P** x:) :/path https://example.org :)!"
+        assertEquals("Hello :) <3 :) :P x:) :/path https://example.org :)!", MessageBody(client.render(text)).preview)
+        client.setPreference(Preference.Emoticons, Setting.Toggle(true))
+        assertEquals("🙂 🙂 🙁 ❤️ 😐 😕 😉 😄 😮 😮 😛 😛", MessageBody(client.render(":) (: :( <3 :| :/ ;) :D :o :O :p :P")).preview)
+        val target = Conversation.Thread(Channel(20, "design"), "Smile")
+        val id = client.send(target, text)
+        client.setPreference(Preference.Emoticons, Setting.Toggle(false))
+        assertEquals(text, client.source(id))
+        assertEquals("Hello 🙂 ❤️ :) 😛 x:) :/path https://example.org 🙂!", client.messages(Feed.Chat(target)).messages.single().preview)
+        assertEquals(":)", MessageBody(client.render(":)")).preview)
     }
 
     @Test fun `demo shortcodes resolve aliases and prefer custom emoji without modifying code`() {

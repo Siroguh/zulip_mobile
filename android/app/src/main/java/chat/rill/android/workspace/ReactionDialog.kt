@@ -3,6 +3,8 @@ package chat.rill.android.workspace
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -68,12 +70,16 @@ internal fun EmojiSettings(state: PreferenceState, set: (Preference, Setting) ->
     val enabled = state.saving == null
     AlertDialog(onDismissRequest = { if (enabled) close() }, containerColor = palette.surface,
         title = { Text(stringResource(R.string.emoji_settings), style = type.titleLarge) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
+            state.emoticons?.let { value ->
+                Option(value, R.string.translate_emoticons, enabled) { set(Preference.Emoticons, Setting.Toggle(it)) }
+                Text(stringResource(R.string.translate_emoticons_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
+            }
             state.reactionNames?.let { value ->
                 Option(value, R.string.reaction_names, enabled) { set(Preference.ReactionNames, Setting.Toggle(it)) }
                 Text(stringResource(R.string.reaction_names_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
             }
-            if (state.failed == Preference.ReactionNames) state.problem?.let { ProblemText(it) }
+            if (state.failed == Preference.ReactionNames || state.failed == Preference.Emoticons) state.problem?.let { ProblemText(it) }
         } }, confirmButton = { TextButton(close, enabled = enabled) { Text(stringResource(R.string.close)) } })
 }

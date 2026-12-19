@@ -15,6 +15,8 @@ fun Selection.emojiQuery(): EmojiQuery? {
     val before = text.getOrNull(colon - 1)
     if (before != null && !before.isWhitespace() && before !in "([{'\"") return null
     val token = text.substring(colon + 1, start)
+    // Leave common emoticons alone. A longer name like :Party still completes normally.
+    if (token.length == 1 && token[0] in "DOP") return null
     if (token.any { !it.isLetterOrDigit() && it !in "+_-" } || text.inCode(colon)) return null
     var right = start
     while (right < text.length && (text[right].isLetterOrDigit() || text[right] in "+_-")) right++

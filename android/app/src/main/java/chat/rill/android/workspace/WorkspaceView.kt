@@ -287,7 +287,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     else if (privacy) PrivacyDialog(store.typing, preferences, store.preferences::set) { privacy = false }
     else if (notifications) NotificationDialog(preferences, store.preferences::set, state.subscriptions, store.channels::options) { notifications = false }
     else if (time) TimeSettings(preferences, store.preferences::set) { time = false }
-    else if (emojiSettings && preferences.reactionNames != null) EmojiSettings(preferences, store.preferences::set) { emojiSettings = false }
+    else if (emojiSettings && preferences.emojiSettings) EmojiSettings(preferences, store.preferences::set) { emojiSettings = false }
     else if (navigation) NavigationSettings(preferences, store.preferences::set, store.reading, home = {
         navigation = false
         account = false
@@ -317,7 +317,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             TextButton({ notifications = true }) { Text(stringResource(R.string.notifications)) }
             TextButton({ time = true }) { Text(stringResource(R.string.time_settings)) }
             TextButton({ navigation = true }) { Text(stringResource(R.string.navigation_settings)) }
-            if (preferences.reactionNames != null) TextButton({ emojiSettings = true }) { Text(stringResource(R.string.emoji_settings)) }
+            if (preferences.emojiSettings) TextButton({ emojiSettings = true }) { Text(stringResource(R.string.emoji_settings)) }
             TextButton({ account = false; store.alerts.open() }) { Text(stringResource(R.string.alert_words)) }
             TextButton({ account = false; store.emoji.open() }) { Text(stringResource(R.string.custom_emoji)) }
             TextButton({ account = false; store.mutes.list() }, enabled = state.mutesLoaded) { Text(stringResource(R.string.muted_users)) }
