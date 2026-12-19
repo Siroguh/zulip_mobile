@@ -105,6 +105,10 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
             item(if (message.starred) R.string.unstar else R.string.star) { apply(MessageChange.Star(!message.starred)) }
             if (inFeed) item(R.string.open_link) { popup = null; dispatch(Action.Open(message.conversation, message.id)) }
             if (!message.conversation.mutedDirect(LocalMutedUsers.current)) item(R.string.quote) { inspect(Detail.Quote) }
+            if (!message.collapsed && message.sender.id !in LocalMutedUsers.current && !message.conversation.mutedDirect(LocalMutedUsers.current)) {
+                item(R.string.forward_message) { popup = null; dispatch(Action.SelectMessages(message.id, forward = true)) }
+                item(R.string.select_messages) { popup = null; dispatch(Action.SelectMessages(message.id)) }
+            }
             item(R.string.copy_message_link) { popup = null; copy(links.url(message)) }
             item(R.string.view_profile) { popup = null; dispatch(Action.ViewProfile(message.sender)) }
             if (LocalSavedFeatures.current.reminders) item(R.string.remind_me) { popup = null; dispatch(Action.Remind(message.id)) }
@@ -205,7 +209,8 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
     val original = (view.info as? MessageInfo.Source)?.text
     val message = state.messages.find { it.id == view.id }
     if (view.detail == Detail.Source && original != null) {
-        MarkdownSource(view, original, message != null && !message.conversation.mutedDirect(state.mutedUsers), dispatch)
+        MarkdownSource(view, original, message != null && !message.conversation.mutedDirect(state.mutedUsers),
+            message != null && !message.collapsed && message.sender.id !in state.mutedUsers && !message.conversation.mutedDirect(state.mutedUsers), dispatch)
         return
     }
     val editable = view.detail == Detail.Edit && message != null && state.messageRules.editable(message, me.id, policyTime(state.messageRules, message))

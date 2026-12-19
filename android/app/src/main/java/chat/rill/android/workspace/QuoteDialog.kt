@@ -1,0 +1,165 @@
+package chat.rill.android.workspace
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import chat.rill.android.R
+import chat.rill.android.ui.*
+import chat.rill.core.*
+
+@Composable
+internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Workspace, me: Person) {
+    var channelFilter by remember { mutableStateOf("") }
+    var peopleFilter by remember { mutableStateOf("") }
+    var topic by remember(panel.channel) { mutableStateOf("") }
+    val visible = remember(state.messages, state.screen, state.mutedUsers, state.policies, state.subscriptions) { state.quotable() }
+    val selected = panel.selected.map { it.id }.toSet()
+    val changed = remember(visible, panel.selected) { !panel.matches(visible) }
+    val step = panel.step
+    val enabled = !panel.busy && !changed
+    val first = step == QuoteStep.Messages || step == QuoteStep.Channels && !panel.choosing
+    val channel = panel.channel
+    val policy = channel?.let(state::topicPolicy)
+    val name = state.topicRules.canonical(topic)
+    val issue = policy?.let { state.topicRules.issue(topic, it) }
+    val recipientsReady = panel.recipients.isNotEmpty() && panel.recipients.all { it in panel.people && it.id !in state.mutedUsers }
+    val list = rememberLazyListState(visible.indexOfFirst { it.id == panel.anchor }.coerceAtLeast(0))
+    val title = when (step) {
+        QuoteStep.Messages -> R.string.select_messages
+        QuoteStep.Channels -> R.string.forward_to
+        QuoteStep.Topic -> R.string.forward_topic
+        QuoteStep.People -> R.string.forward_direct
+        QuoteStep.Review -> R.string.forward_review
+    }
+    AlertDialog(onDismissRequest = quotes::back, containerColor = palette.surface,
+        modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
+        title = { Text(stringResource(title), style = type.titleLarge) },
+        text = { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (panel.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            when {
+                changed -> Text(stringResource(R.string.quote_missing), color = palette.error, style = type.bodyMedium)
+                panel.problem != null -> {
+                    panel.problem?.let { ProblemText(it) }
+                    if (step == QuoteStep.People || step == QuoteStep.Topic) TextButton(quotes::retry) { Text(stringResource(R.string.retry)) }
+                }
+            }
+            when (step) {
+                QuoteStep.Messages -> {
+                    Text(stringResource(R.string.quote_count, selected.size), style = type.titleSmall)
+                    if (selected.isNotEmpty() && panel.reply == null) Text(stringResource(R.string.quote_mixed), style = type.bodySmall)
+                    LazyColumn(Modifier.weight(1f, fill = false), state = list) {
+                        items(visible, key = Message::id) { message ->
+                            val checked = message.id in selected
+                            Row(Modifier.fillMaxWidth().toggleable(checked, !panel.busy, Role.Checkbox) { quotes.toggle(message.id) }
+                                .heightIn(min = 56.dp).padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked, null)
+                                Column(Modifier.weight(1f)) {
+                                    if (state.screen !is Screen.Thread) Text(destinationLabel(message.conversation), style = type.labelSmall)
+                                    Text("${message.sender.name} · ${timeLabel(message.timestamp, true)}", style = type.titleSmall)
+                                    Text(message.preview, style = type.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            HorizontalDivider(color = palette.outlineVariant)
+                        }
+                    }
+                    TextButton(quotes::forward, enabled = enabled && selected.isNotEmpty()) { Text(stringResource(R.string.forward_to)) }
+                }
+                QuoteStep.Channels -> {
+                    TextButton(quotes::direct, enabled = enabled) { Text(stringResource(R.string.forward_direct)) }
+                    Field(channelFilter, { channelFilter = it }, stringResource(R.string.filter_channels), icon = R.drawable.ms_search)
+                    val channels = state.channels.filter { it.name.contains(channelFilter.trim().removePrefix("#"), true) }
+                    if (channels.isEmpty()) Text(stringResource(R.string.no_matches), style = type.bodySmall)
+                    LazyColumn(Modifier.weight(1f, fill = false)) {
+                        items(channels, key = Channel::id) { row ->
+                            QuoteChoice("#${row.name}", enabled) { quotes.channel(row) }
+                        }
+                    }
+                }
+                QuoteStep.Topic -> if (channel != null) {
+                    Text("#${channel.name}", style = type.titleSmall)
+                    if (policy != TopicPolicy.GeneralOnly) {
+                        Field(topic, { topic = it }, stringResource(R.string.topic_name), icon = R.drawable.ms_search)
+                        if (issue != null && topic.isNotEmpty()) Text(issue.label(state.topicRules), color = palette.error, style = type.bodySmall)
+                        val rows = panel.topics.filter { it.name.ifEmpty { state.topicRules.emptyLabel.orEmpty() }.contains(topic.trim(), true) }
+                        if (rows.isEmpty() && !panel.busy && panel.problem == null) Text(stringResource(R.string.forward_no_topics), style = type.bodySmall)
+                        LazyColumn(Modifier.weight(1f, fill = false)) {
+                            items(rows, key = Topic::name) { row ->
+                                QuoteChoice(row.name.ifEmpty { LocalEmptyTopic.current }, enabled) {
+                                    topic = row.name
+                                    quotes.reviewTopic(row.name)
+                                }
+                            }
+                        }
+                    }
+                }
+                QuoteStep.People -> {
+                    Text(stringResource(R.string.forward_recipient_hint), style = type.bodySmall)
+                    Field(peopleFilter, { peopleFilter = it }, stringResource(R.string.filter_people), icon = R.drawable.ms_search)
+                    if (panel.recipients.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(panel.recipients, key = Person::id) { person ->
+                            val label = if (person.id in state.mutedUsers) stringResource(R.string.muted_user) else person.name
+                            InputChip(true, { quotes.toggleRecipient(person) }, { Text(label) }, enabled = !panel.busy,
+                                shape = control, trailingIcon = { Symbol(R.drawable.ms_close) })
+                        }
+                    }
+                    val people = panel.people.filter { it.id !in state.mutedUsers && it.name.contains(peopleFilter.trim(), true) }
+                    if (people.isEmpty() && !panel.busy && panel.problem == null) Text(stringResource(R.string.no_matches))
+                    LazyColumn(Modifier.weight(1f, fill = false)) {
+                        items(people, key = Person::id) { person ->
+                            val label = if (person.id == me.id) stringResource(R.string.forward_self, person.name) else person.name
+                            MemberChoice(label, "#${person.id}", person in panel.recipients, enabled && panel.canChoose(person, me)) { quotes.toggleRecipient(person) }
+                        }
+                    }
+                }
+                QuoteStep.Review -> if (!changed) LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item {
+                        Text(destinationLabel(panel.destination), style = type.titleMedium)
+                        Text(stringResource(R.string.forward_note), style = type.bodyMedium)
+                    }
+                    if (panel.selected.any { (it.conversation as? Conversation.Thread)?.channel?.private != false &&
+                            it.conversation.key != panel.destination?.key }) item {
+                        Text(stringResource(R.string.forward_private), style = type.titleSmall)
+                    }
+                    items(panel.selected, key = Message::id) { row ->
+                        HorizontalDivider(color = palette.outlineVariant)
+                        Text(destinationLabel(row.conversation), style = type.labelMedium)
+                        Text(row.sender.name, style = type.titleSmall)
+                        Text(panel.excerpt?.text ?: row.preview, style = type.bodyMedium, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        } }, confirmButton = {
+            when (step) {
+                QuoteStep.Messages -> TextButton(quotes::compose, enabled = enabled && panel.reply != null) { Text(stringResource(R.string.quote)) }
+                QuoteStep.Channels -> Unit
+                QuoteStep.Topic -> TextButton({ quotes.reviewTopic(topic) }, enabled = enabled && issue == null &&
+                    (name.isNotEmpty() || policy != TopicPolicy.Inherit || state.topicRules.allowEmpty != null)) {
+                    Text(if (name.isEmpty() && issue == null) stringResource(R.string.open_empty_topic, LocalEmptyTopic.current)
+                        else stringResource(R.string.continue_label))
+                }
+                QuoteStep.People -> TextButton(quotes::reviewPeople, enabled = enabled && recipientsReady) { Text(stringResource(R.string.continue_label)) }
+                QuoteStep.Review -> TextButton(quotes::compose, enabled = enabled) { Text(stringResource(R.string.forward_compose)) }
+            }
+        }, dismissButton = { TextButton(quotes::back) { Text(stringResource(if (first) R.string.cancel else R.string.back)) } })
+}
+
+@Composable
+private fun QuoteChoice(label: String, enabled: Boolean, click: () -> Unit) {
+    HorizontalDivider(color = palette.outlineVariant)
+    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = click).heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = type.bodyLarge)
+        Symbol(R.drawable.ms_chevron_right)
+    }
+}

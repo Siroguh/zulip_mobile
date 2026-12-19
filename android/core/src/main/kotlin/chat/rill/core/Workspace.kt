@@ -114,7 +114,8 @@ sealed interface Action {
     data class Read(val id: Long) : Action
     data class MarkRange(val read: Boolean, val start: Long? = null) : Action
     data class Inspect(val id: Long, val detail: Detail, val item: String? = null) : Action
-    data class QuoteSelection(val view: Inspection, val start: Int, val end: Int) : Action
+    data class QuoteSelection(val view: Inspection, val start: Int, val end: Int, val forward: Boolean = false) : Action
+    data class SelectMessages(val id: Long, val forward: Boolean = false) : Action
     data object CloseInspection : Action
     data class ChangeMessage(val id: Long, val change: MessageChange) : Action
     data class Remind(val id: Long) : Action
@@ -180,6 +181,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val preferences = Preferences(client, scope)
     val reactionPeople = ReactionPeople(client, scope)
     val searchSuggestions = SearchSuggestions(client, scope)
+    val quotes = MessageQuotes(client, scope, { current }, ::appendQuote)
     val reports = Reports(client, scope)
     val alerts = AlertWords(client, scope)
     val emoji = EmojiManager(client, scope)
@@ -443,12 +445,15 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             is Action.Read -> markRead(listOf(action.id), manual = true)
             is Action.MarkRange -> markRange(action)
             is Action.Inspect -> inspect(action.id, action.detail, action.item)
+            is Action.SelectMessages -> quotes.open(action.id, action.forward)
             is Action.QuoteSelection -> {
                 val view = current.inspection?.takeIf { it === action.view && it.detail == Detail.Source } ?: return
                 val info = view.info as? MessageInfo.Source ?: return
                 if (action.start !in 0 until action.end || action.end > info.text.length) return
                 val selection = info.text.substring(action.start, action.end).takeIf { it.isNotBlank() } ?: return
-                inspect(view.id, Detail.Quote, null, info.copy(text = selection))
+                val source = info.copy(text = selection)
+                if (action.forward) quotes.open(view.id, true, source)
+                else inspect(view.id, Detail.Quote, null, source)
             }
             Action.CloseInspection -> {
                 calls.close()
@@ -589,6 +594,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         names?.cancel()
         reactionPeople.show(emptySet())
         searchSuggestions.show(null)
+        quotes.close()
         links.cancel()
         typing.stop()
         reports.close()
@@ -925,13 +931,20 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val thread = current.screen as? Screen.Thread
         val live = current.transcriptMessages().firstOrNull { it.id == message.id }
         if (chat.key != source.destination || live?.conversation?.key != chat.key || live.sender.id != message.sender.id ||
-            thread != null && thread.chat.key != chat.key || chat.mutedDirect(current.mutedUsers) || !canReply(chat) ||
-            drafts.sending(chat.key) || drafts[chat.key]?.movable == false) throw ChatFailure(Problem.QuoteUnavailable)
+            thread != null && thread.chat.key != chat.key) throw ChatFailure(Problem.QuoteUnavailable)
+        appendQuote(chat, message.id, message.id, live.copy(conversation = chat).quoted(source.text, client.me))
+    }
 
+    private fun appendQuote(chat: Conversation, from: Long, target: Long?, text: String) {
+        if (chat.mutedDirect(current.mutedUsers) || !canReply(chat) || drafts.sending(chat.key) ||
+            drafts[chat.key]?.movable == false) throw ChatFailure(Problem.QuoteUnavailable)
         current = current.copy(inspection = null)
-        if (thread == null) dispatch(Action.Open(chat, message.id))
+        if ((current.screen as? Screen.Thread)?.chat?.key != chat.key) {
+            if (current.screen is Screen.Timeline || current.screen is Screen.Results) current = current.copy(feedAnchor = from)
+            push(Screen.Thread(chat, target))
+        }
         val prefix = current.draft.let { if (it.isEmpty()) "" else "$it\n\n" }
-        dispatch(Action.Edit(prefix + live.copy(conversation = chat).quoted(source.text, client.me)))
+        dispatch(Action.Edit(prefix + text))
     }
 
     suspend fun deleteAccess(message: Message): DeleteAccess {

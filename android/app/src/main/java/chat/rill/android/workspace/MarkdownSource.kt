@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 
 /** Use the original Markdown, including whitespace. Selection offsets belong only to this snapshot. */
 @Composable
-internal fun MarkdownSource(view: Inspection, text: String, canQuote: Boolean, dispatch: (Action) -> Unit) {
+internal fun MarkdownSource(view: Inspection, text: String, canQuote: Boolean, canForward: Boolean, dispatch: (Action) -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -29,6 +29,8 @@ internal fun MarkdownSource(view: Inspection, text: String, canQuote: Boolean, d
     val selection = value.selection
     val selected = !selection.collapsed
     val content = if (selected) text.substring(selection.min, selection.max) else text
+    fun quote(forward: Boolean) = dispatch(Action.QuoteSelection(view, if (selected) selection.min else 0,
+        if (selected) selection.max else text.length, forward))
     fun close() = dispatch(Action.CloseInspection)
     AlertDialog(onDismissRequest = ::close, containerColor = palette.surface,
         title = { Text(stringResource(R.string.source), style = type.titleLarge) },
@@ -43,10 +45,12 @@ internal fun MarkdownSource(view: Inspection, text: String, canQuote: Boolean, d
                     try { context.startActivity(Intent.createChooser(send, null)) }
                     catch (_: RuntimeException) { failure = true }
                 }) { Text(stringResource(if (selected) R.string.share_selection else R.string.share_markdown)) }
-                if (canQuote) TextButton({
-                    if (selected) dispatch(Action.QuoteSelection(view, selection.min, selection.max))
-                    else dispatch(Action.QuoteSelection(view, 0, text.length))
-                }, enabled = content.isNotBlank()) { Text(stringResource(if (selected) R.string.quote_selection else R.string.quote)) }
+                if (canQuote) TextButton({ quote(false) }, enabled = content.isNotBlank()) {
+                    Text(stringResource(if (selected) R.string.quote_selection else R.string.quote))
+                }
+                if (canForward) TextButton({ quote(true) }, enabled = content.isNotBlank()) {
+                    Text(stringResource(if (selected) R.string.forward_selection else R.string.forward_message))
+                }
             }
             if (failure) Text(stringResource(R.string.markdown_share_failed), color = palette.error, style = type.bodySmall)
         } }, confirmButton = { TextButton({

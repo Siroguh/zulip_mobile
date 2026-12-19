@@ -3756,6 +3756,139 @@ class WorkspaceTest {
         assertEquals("mine", store.localDrafts.value.single().text)
     }
 
+    @Test fun `multiple quotes are chronological, cancellable and all or nothing even if a later message moved`() = runTest {
+        val base = Client()
+        var moved = true
+        val api = object : ChatClient by base {
+            override suspend fun source(id: Long) = "source $id"
+            override suspend fun messageConversation(id: Long): Conversation {
+                withContext(NonCancellable) { delay(20) }
+                return if (moved && id == 3L) second else first
+            }
+        }
+        val store = WorkspaceStore(api, this)
+        val quotes = store.quotes
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("draft"))
+        advanceUntilIdle()
+        store.dispatch(Action.SelectMessages(3))
+        quotes.toggle(2)
+        quotes.compose()
+        advanceUntilIdle()
+        assertEquals(Problem.QuoteUnavailable, quotes.state.value?.problem)
+        assertEquals("draft", store.state.value.draft)
+        moved = false
+        quotes.compose()
+        advanceTimeBy(25)
+        quotes.back()
+        advanceUntilIdle()
+        assertEquals("draft", store.state.value.draft)
+        store.dispatch(Action.SelectMessages(3))
+        quotes.toggle(2)
+        quotes.compose()
+        quotes.compose()
+        advanceUntilIdle()
+        val draft = store.state.value.draft
+        assertTrue(draft.startsWith("draft\n\n"))
+        assertTrue(draft.indexOf("source 2") in 1 until draft.indexOf("source 3"))
+        assertEquals(2, Regex("\\[wrote]").findAll(draft).count())
+        assertNull(quotes.state.value)
+        assertEquals(0, base.sends)
+    }
+
+    @Test fun `forwarding an excerpt requires the exact active DM audience and appends only at that destination`() = runTest {
+        val client = Client().apply { linked = first }
+        val maya = Person(2, "Maya")
+        val lee = Person(3, "Lee")
+        val dm = Conversation.Direct.of(listOf(maya, lee), client.me)
+        client.directory = listOf(client.me, maya, lee)
+        val store = WorkspaceStore(client, this)
+        store.dispatch(Action.Open(dm))
+        store.dispatch(Action.Edit("existing"))
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("private draft"))
+        advanceUntilIdle()
+        store.dispatch(Action.Inspect(3, Detail.Source))
+        advanceUntilIdle()
+        val view = store.state.value.inspection!!
+        store.dispatch(Action.QuoteSelection(view, 1, 4, forward = true))
+        val quotes = store.quotes
+        quotes.direct()
+        advanceUntilIdle()
+        quotes.toggleRecipient(lee)
+        quotes.toggleRecipient(maya)
+        quotes.toggleRecipient(client.me)
+        quotes.reviewPeople()
+        assertEquals(dm.key, quotes.state.value?.destination?.key)
+        quotes.back()
+        assertEquals(listOf(lee, maya), quotes.state.value?.recipients)
+        quotes.reviewPeople()
+        client.directory = listOf(maya)
+        quotes.compose()
+        advanceUntilIdle()
+        assertEquals(Problem.QuoteUnavailable, quotes.state.value?.problem)
+        assertEquals("private draft", store.state.value.draft)
+        client.directory = listOf(maya, lee)
+        quotes.compose()
+        advanceUntilIdle()
+        assertEquals(dm.key, (store.state.value.screen as Screen.Thread).chat.key)
+        val draft = store.state.value.draft
+        assertTrue(draft.startsWith("existing\n\n"))
+        assertTrue(draft.endsWith("```quote\nrig\n```\n\n"))
+        assertFalse(draft.contains("private draft"))
+        store.dispatch(Action.Back)
+        assertEquals("private draft", store.state.value.draft)
+        assertNull(store.state.value.inspection)
+        assertEquals(0, client.sends)
+    }
+
+    @Test fun `forward from mixed results rechecks channel subscription and topic policy and returns to the source hit`() = runTest {
+        val client = Client()
+        val hit = Message(2, client.me, first, 0, "first", false)
+        client.pageFor = { _, _ -> Page(listOf(hit, hit.copy(id = 3, conversation = second), hit.copy(id = 4, collapsed = true)), true) }
+        var subscriptions = listOf(Subscription(channel, topics = TopicPolicy.RequireName))
+        val api = object : ChatClient by client {
+            override suspend fun subscriptions() = subscriptions
+            override suspend fun messageConversation(id: Long) = if (id == 2L) first else second
+        }
+        val store = WorkspaceStore(api, this)
+        store.dispatch(Action.Select(Tab.Channels))
+        advanceUntilIdle()
+        store.dispatch(Action.Find("hi"))
+        advanceUntilIdle()
+        store.dispatch(Action.SelectMessages(3))
+        val quotes = store.quotes
+        quotes.toggle(2)
+        quotes.toggle(4)
+        assertEquals(listOf(2L, 3L), quotes.state.value!!.selected.map { it.id })
+        assertNull(quotes.state.value?.reply)
+        quotes.compose()
+        assertEquals(QuoteStep.Messages, quotes.state.value?.step)
+        quotes.forward()
+        quotes.channel(channel)
+        advanceUntilIdle()
+        quotes.reviewTopic("")
+        assertEquals(QuoteStep.Topic, quotes.state.value?.step)
+        quotes.reviewTopic("  Decisions ")
+        subscriptions = emptyList()
+        quotes.compose()
+        advanceUntilIdle()
+        assertEquals(Problem.QuoteUnavailable, quotes.state.value?.problem)
+        assertTrue(store.localDrafts.value.isEmpty())
+        subscriptions = listOf(Subscription(channel, topics = TopicPolicy.GeneralOnly))
+        quotes.compose()
+        advanceUntilIdle()
+        assertTrue(store.localDrafts.value.isEmpty())
+        subscriptions = listOf(Subscription(channel))
+        quotes.compose()
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(Conversation.Thread(channel, "Decisions")), store.state.value.screen)
+        assertTrue("/Inbox/near/2" in store.state.value.draft && "/Typography/near/3" in store.state.value.draft)
+        store.dispatch(Action.Back)
+        assertEquals(3L, store.state.value.feedAnchor)
+        assertEquals(0, client.sends)
+    }
+
     @Test fun `leaving a conversation cancels pending composer work without attaching to another draft`() = runTest {
         val store = WorkspaceStore(Client(), this)
         store.dispatch(Action.Open(first))
