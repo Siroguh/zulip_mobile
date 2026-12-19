@@ -20,7 +20,8 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
-internal fun ChannelDialog(channels: Channels, me: Person, folders: List<ChannelFolder>, preferences: PreferenceState) {
+internal fun ChannelDialog(channels: Channels, me: Person, folders: List<ChannelFolder>, preferences: PreferenceState,
+                           openFeed: (Channel) -> Unit) {
     val current by channels.state.collectAsStateWithLifecycle()
     val state = current ?: return
     val panel = state.panel
@@ -96,6 +97,9 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
                     if (info.description.isNotBlank()) Text(info.description, style = type.bodyMedium)
                     folders.find { it.id == info.folder }?.let { Text(stringResource(R.string.folder_label, it.name), style = type.bodySmall) }
                     Text(stringResource(if (info.sharedHistory) R.string.shared_history else R.string.no_history), style = type.bodySmall)
+                    if (panel.joined || !info.channel.private) ActionButton(stringResource(R.string.channel_feed), enabled, secondary = true) {
+                        openFeed(info.channel)
+                    }
                     ActionButton(stringResource(R.string.subscribers), enabled, secondary = true) { channels.members() }
                     if (panel.joined) {
                         ActionButton(stringResource(R.string.channel_email), enabled, secondary = true, onClick = channels::email)

@@ -59,6 +59,10 @@ Use **Account → Set status** to share a short message and an optional emoji. T
 
 ## Channels
 
+Choose **Channel feed** from a topic’s actions, its channel’s topic list or the information panel of an accessible public channel. The feed skips muted topics, even when you deliberately open a muted channel. **Recent → Combined feed** shows full messages across unmuted conversations. Tap a heading or choose **Open conversation** on an individual message to reply in context. Back returns to the selected message. Search starts with the feed filter, which you can edit.
+
+Feeds mark visible messages read. Marking a message unread exits the open transcripts so it stays unread. The channel-wide bulk actions include muted topics and older history; check the scope in the confirmation.
+
 **Channels → Channel folders** lists active and archived folders on Zulip 11.0 (feature level 389) and later. Organization owners and administrators can create, edit, archive empty folders, restore them and change their order (feature level 414). Choose a folder when creating or editing a channel, or **No folder** to remove the assignment. Tap a folder heading to collapse it. Searching by channel or folder name reveals matching channels even inside collapsed folders. Pinned channels stay at the top.
 
 Use **Channels → +** to search available channels by name or description, inspect their visibility and join. **Create channel** subscribes you to a new public or private channel (Zulip 11.0 feature level 417). Public channels can be announced; private channels can share earlier history with new subscribers.

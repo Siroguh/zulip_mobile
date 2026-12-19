@@ -18,6 +18,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,7 +60,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     var notifications by remember { mutableStateOf(false) }
     val screen = state.screen
     var composing by remember(screen) { mutableStateOf(false) }
-    var filter by remember(screen) { mutableStateOf<String?>(if (screen == Screen.Directory) "" else null) }
+    var filter by remember(screen) { mutableStateOf(if (screen == Screen.Directory) TextFieldValue() else null) }
     val filtering = filter != null && screen != Screen.Directory
     val back = { if (filtering) filter = null else dispatch(Action.Back) }
     BackHandler(screen !is Screen.Home || filtering, back)
@@ -74,7 +76,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 Tool(R.drawable.ms_account_circle, stringResource(R.string.account)) { account = true }
             } else Tool(R.drawable.ms_chevron_left, stringResource(R.string.back), back)
             Header(state, client.organization, availability, Modifier.weight(1f))
-            if (screen is Screen.Thread || screen is Screen.Topics || screen is Screen.Results || screen == Screen.Home(Tab.Recent)) {
+            if (screen is Screen.Thread || screen is Screen.Topics || screen is Screen.Timeline || screen is Screen.Results || screen == Screen.Home(Tab.Recent)) {
                 ConversationMenu(state, store.channels, store.views, views, dispatch)
             }
             if (screen is Screen.Topics) {
@@ -92,7 +94,12 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             }
             if (screen !is Screen.Thread && screen != Screen.Directory) {
                 Tool(R.drawable.ms_search, stringResource(if (state.feed == null) R.string.search else R.string.search_messages)) {
-                    filter = if (filter == null) (screen as? Screen.Results)?.query?.text.orEmpty() else null
+                    val initial = when (screen) {
+                        is Screen.Results -> screen.query.text
+                        is Screen.Timeline -> screen.channel?.let { "channel:${it.id} " } ?: "in:home "
+                        else -> ""
+                    }
+                    filter = if (filter != null) null else TextFieldValue(initial, TextRange(initial.length))
                 }
             }
             Tool(R.drawable.ms_refresh, stringResource(R.string.refresh)) {
@@ -102,11 +109,12 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         }
         if (screen is Screen.Home) Tabs(screen.tab, dispatch)
         if (screen == Screen.Home(Tab.Recent) && !filtering) ViewShortcuts(views, store)
-        filter?.let { value ->
+        filter?.let { input ->
+            val value = input.text
             val focus = remember { FocusRequester() }
             LaunchedEffect(focus) { focus.requestFocus() }
             val hint = when {
-                screen is Screen.Results -> R.string.search_messages
+                screen is Screen.Results || screen is Screen.Timeline -> R.string.search_messages
                 screen == Screen.Directory -> R.string.filter_people
                 screen is Screen.Topics -> R.string.filter_topics
                 state.feed == null -> R.string.filter_channels
@@ -118,12 +126,12 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                     dispatch(Action.Find(query))
                 }
             }
-            Field(value, { filter = it }, stringResource(hint),
-                Modifier.padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(focus), icon = R.drawable.ms_search,
+            Field(input, { filter = it }, stringResource(hint),
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(focus), icon = R.drawable.ms_search, maxLines = 1,
                 keyboard = KeyboardOptions(imeAction = if (state.feed != null) ImeAction.Search else ImeAction.Done),
                 actions = KeyboardActions(onSearch = { submit(value) })) {
                 if (screen != Screen.Directory) Tool(R.drawable.ms_close, stringResource(R.string.close)) { back() }
-                else if (value.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { filter = "" }
+                else if (value.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { filter = TextFieldValue() }
             }
             if (state.feed != null) {
                 val link = remember(value, client) {
@@ -145,7 +153,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             }
         }
         if (screen == Screen.Directory) {
-            val email = filter.orEmpty().trim()
+            val email = filter?.text.orEmpty().trim()
             if (state.recipients == null && '@' in email) {
                 TextButton({ store.profiles.lookup(email) }, Modifier.padding(horizontal = 8.dp)) {
                     Text(stringResource(R.string.lookup_email))
@@ -164,8 +172,8 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             }
         }
         if (state.mutesLoaded || screen is Screen.Topics || screen == Screen.Home(Tab.Channels)) key(screen) {
-            if (screen is Screen.Thread) Transcript(state, store)
-            else Browser(state, client.me, availability, if (screen is Screen.Results) "" else filter.orEmpty().trim(), dispatch,
+            if (screen is Screen.Thread || screen is Screen.Timeline) Transcript(state, store)
+            else Browser(state, client.me, availability, if (screen is Screen.Results) "" else filter?.text.orEmpty().trim(), dispatch,
                 folders, preferences, store.folders::open)
         }
     }
@@ -179,7 +187,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     DownloadDialog(store.downloads, state, client.organization, session.demo)
     AlertWordsDialog(store.alerts)
     if (views.open) ViewsDialog(views, store)
-    ChannelDialog(store.channels, client.me, folders.active, preferences)
+    ChannelDialog(store.channels, client.me, folders.active, preferences) { dispatch(Action.OpenFeed(it)) }
     if (folders.open) FolderDialog(store.folders, folders, client.organization, state.subscriptions.values, store.preferences)
     GroupsDialog(store.groups, client.me, dispatch)
     val mutePanel by store.mutes.panel.collectAsStateWithLifecycle()
@@ -227,11 +235,15 @@ private fun Header(state: Workspace, organization: String, availability: Availab
         is Screen.Home -> organization
         is Screen.Results -> if (screen.inbox) stringResource(R.string.inbox) else screen.query.text
         is Screen.Topics -> screen.channel.name
+        is Screen.Timeline -> if (screen.channel == null) stringResource(R.string.combined_feed) else stringResource(R.string.channel_feed)
         is Screen.Thread -> screen.chat.displayTitle()
         Screen.Directory -> stringResource(if (state.recipients == null) R.string.directory else R.string.new_group)
     }
     Column(modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
         Text(title, style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (screen is Screen.Timeline) screen.channel?.let {
+            Text("# ${it.name}", style = type.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = palette.onSurfaceVariant)
+        }
         if (screen is Screen.Thread) {
             val channel = (screen.chat as? Conversation.Thread)?.channel
             val label = when (screen.chat.visibility(state.policies, state.subscriptions)) {

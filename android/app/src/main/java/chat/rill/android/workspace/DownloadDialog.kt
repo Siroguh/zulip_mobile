@@ -35,7 +35,8 @@ internal fun DownloadDialog(downloads: Downloads, workspace: Workspace, organiza
     }
     val file = panel.attachment
     if ((file.isImage || file.isVideo || file.isAudio) && !panel.saving && !panel.saved && panel.problem == null) {
-        val gallery = remember(workspace.messages, workspace.mutedUsers, organization) { workspace.gallery(organization) }
+        val gallery = remember(workspace.screen, workspace.messages, workspace.mutedUsers, workspace.policies,
+            workspace.subscriptions, organization) { workspace.gallery(organization) }
         MediaViewer(downloads, file, gallery, if (demo) "" else "https://$organization") {
             picker.launch(panel.attachment.name)
         }

@@ -54,7 +54,7 @@ class Thumbnail private constructor(val file: Attachment, val path: String) {
 }
 
 /** Do not include an unrevealed spoiler, collapsed message or muted sender in gallery navigation. */
-fun Workspace.gallery(organization: String): List<Attachment> = messages.asSequence()
+fun Workspace.gallery(organization: String): List<Attachment> = transcriptMessages().asSequence()
     .filter { !it.collapsed && it.widget == null && it.sender.id !in mutedUsers && it.html.contains("/user_uploads/") }
     .flatMap { it.body.media(organization) }.distinctBy { it.url }.toList()
 

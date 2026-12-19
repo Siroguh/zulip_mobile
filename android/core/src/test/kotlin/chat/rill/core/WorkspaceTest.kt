@@ -1010,6 +1010,62 @@ class WorkspaceTest {
         assertEquals(Screen.Thread(client.linked, 2), store.state.value.screen)
     }
 
+    @Test fun `channel feed keeps raw cursors while hiding explicitly muted topics and their files`() {
+        val sender = Person(2, "Sam")
+        val image = """<a href="/user_uploads/1/a/hidden.png">Image</a>"""
+        val row = Message(1, sender, first, 0, image, true)
+        val dm = Conversation.Direct.of(listOf(sender), Client().me)
+        val state = Workspace(screen = Screen.Timeline(channel), messages = listOf(row, row.copy(id = 2, conversation = second),
+            row.copy(id = 3, conversation = dm)), mutedUsers = setOf(sender.id),
+            policies = mapOf(first.key to TopicVisibility.Muted), subscriptions = mapOf(channel.id to Subscription(channel, ChannelOptions(muted = true))))
+        assertEquals(Feed.ChannelHistory(channel), state.feed)
+        assertEquals(listOf(2L), state.transcriptMessages().map { it.id })
+        assertEquals(1L, state.messages.first().id)
+        val combined = state.copy(screen = Screen.Timeline())
+        assertTrue(combined.transcriptMessages().isEmpty())
+        assertEquals(listOf(2L), combined.copy(policies = mapOf(second.key to TopicVisibility.Followed)).transcriptMessages().map { it.id })
+        val hidden = state.copy(mutedUsers = emptySet(), messages = listOf(row))
+        assertTrue(hidden.gallery("example.org").isEmpty())
+        assertEquals("hidden.png", hidden.copy(policies = emptyMap()).gallery("example.org").single().name)
+    }
+
+    @Test fun `feed restores the tapped message and drafts but explicit unread exits stacked transcripts`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing()
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("draft"))
+        store.dispatch(Action.OpenFeed(channel))
+        advanceUntilIdle()
+        client.updates.emit(setOf(Change.Visibility(mapOf(first.key to TopicVisibility.Muted))))
+        runCurrent()
+        store.dispatch(Action.Seen(listOf(3)))
+        store.dispatch(Action.Older)
+        advanceUntilIdle()
+        assertTrue(client.read.isEmpty())
+        assertTrue(store.state.value.transcriptMessages().isEmpty())
+        client.updates.emit(setOf(Change.Visibility(mapOf(first.key to TopicVisibility.Default))))
+        runCurrent()
+        assertEquals(1L, store.state.value.transcriptMessages().first().id)
+        store.dispatch(Action.Open(first, 3))
+        assertEquals("draft", store.state.value.draft)
+        store.dispatch(Action.Back)
+        assertEquals(3L, store.state.value.feedAnchor)
+        store.dispatch(Action.Seen(listOf(3)))
+        store.dispatch(Action.ChangeMessage(3, MessageChange.Unread))
+        advanceUntilIdle()
+        assertTrue(client.read.isEmpty())
+        assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+        store.openView(NavigationView("feed", true))
+        advanceUntilIdle()
+        assertEquals(Feed.Results(Search("in:home")), store.state.value.feed)
+        client.newest = 4
+        client.updates.emit(setOf(Change.Visibility(mapOf(first.key to TopicVisibility.Unmuted))))
+        advanceUntilIdle()
+        assertEquals(4L, store.state.value.messages.last().id)
+        job.cancel()
+    }
+
     @Test fun `explicit unread wins over a pending read and quote preserves the current draft`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

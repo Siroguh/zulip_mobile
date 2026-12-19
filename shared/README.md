@@ -67,6 +67,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 ## Demo acceptance path
 
 - Open **Try Demo Workspace**. The first result is `design → Inbox layout`, with two unread replies. Open it and go back; its unread indicator should clear.
+- Leave a draft in Inbox layout, open Channel feed and tap a message’s conversation to return to the draft. Mute Type scale and check that its messages and gallery images disappear from the feed. Keep the unfiltered channel page for paging cursors. Combined feed uses `in:home`; refresh on topic visibility changes. Marking unread must not return to a transcript that immediately reads the same message.
 - Tap Maya’s name in Inbox layout. Check her team, collaborator, visible subscriptions and sender search. Look up `maya@example.org` under New direct message and start a DM from the card.
 - View Maya’s profile picture, then open your own picture in My profile. Choose a rectangular image, adjust its crop, save and reopen the picture. Cancel a reset before confirming it and checking the default is back.
 - Under My profile, edit Team, Collaborators and About together. Reopen, clear Team and Collaborators and save; About should remain.

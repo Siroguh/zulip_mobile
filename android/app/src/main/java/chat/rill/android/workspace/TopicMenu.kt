@@ -32,7 +32,7 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
         Tool(R.drawable.ms_more_vert, stringResource(if (thread == null) R.string.view_actions else R.string.topic_actions)) { menu = true }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = palette.surface,
             shape = MaterialTheme.shapes.large) {
-            if (screen is Screen.Home || screen is Screen.Results) {
+            if (screen is Screen.Home || screen is Screen.Results || screen is Screen.Timeline) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.views)) }, onClick = { menu = false; views.open() })
             }
             if (screen is Screen.Results && viewState.configured != null) {
@@ -46,6 +46,13 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                 })) }, enabled = fragment != null && !viewState.loading,
                     onClick = { menu = false; if (fragment != null) views.edit(fragment) })
             }
+            val channel = (screen as? Screen.Topics)?.channel ?: thread?.channel
+            if (channel != null) DropdownMenuItem(text = { Text(stringResource(R.string.channel_feed)) },
+                onClick = { menu = false; dispatch(Action.OpenFeed(channel)) })
+            if (screen is Screen.Timeline) screen.channel?.let { source ->
+                if (source.id in state.subscriptions) DropdownMenuItem(text = { Text(stringResource(R.string.channel_topics)) },
+                    onClick = { menu = false; dispatch(Action.OpenChannel(source)) })
+            }
             if (screen is Screen.Topics) DropdownMenuItem(text = { Text(stringResource(R.string.channel_info)) },
                 onClick = { menu = false; channels.details(screen.channel, joined = true) })
             if (screen is Screen.Topics) DropdownMenuItem(text = { Text(stringResource(R.string.channel_preferences)) },
@@ -54,7 +61,7 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                 text = { Text(stringResource(R.string.new_group_with)) }, onClick = { menu = false; dispatch(Action.NewGroup) })
             links.url(screen, anchor)?.let { url ->
                 val label = when {
-                    screen is Screen.Topics -> R.string.copy_channel_link
+                    screen is Screen.Topics || screen is Screen.Timeline -> R.string.copy_channel_link
                     thread != null -> R.string.copy_topic_link
                     else -> R.string.copy_dm_link
                 }
@@ -84,6 +91,7 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
     read?.let { value ->
         val scope = when (screen) {
             is Screen.Topics -> "#${screen.channel.name}"
+            is Screen.Timeline -> screen.channel?.let { stringResource(R.string.whole_channel, it.name) } ?: stringResource(R.string.combined_feed)
             is Screen.Results -> screen.query.text
             is Screen.Thread -> destinationLabel(screen.chat)
             else -> stringResource(R.string.whole_organization)

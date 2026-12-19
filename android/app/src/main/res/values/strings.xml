@@ -416,6 +416,9 @@
     <string name="more_views">More views</string>
     <string name="inbox">Inbox</string>
     <string name="combined_feed">Combined feed</string>
+    <string name="channel_feed">Channel feed</string>
+    <string name="whole_channel">#%1$s (even muted topics)</string>
+    <string name="muted_page">All messages on this page are in muted conversations.</string>
     <string name="received_reactions">Reactions</string>
     <string name="save_view">Save as view</string>
     <string name="edit_view">Edit view</string>

@@ -40,7 +40,7 @@ internal fun Reactions(message: Message, me: Person, busy: Boolean, dispatch: (A
 private enum class Popup { Menu, Reaction, Delete }
 
 @Composable
-internal fun MessageMenu(message: Message, own: Boolean, busy: Boolean, dispatch: (Action) -> Unit, report: (() -> Unit)?,
+internal fun MessageMenu(message: Message, own: Boolean, inFeed: Boolean, busy: Boolean, dispatch: (Action) -> Unit, report: (() -> Unit)?,
                          canHideLinkPreviews: Boolean) {
     var popup by remember(message.id) { mutableStateOf<Popup?>(null) }
     val links = LocalConversationLinks.current
@@ -64,7 +64,8 @@ internal fun MessageMenu(message: Message, own: Boolean, busy: Boolean, dispatch
             }
             item(R.string.react) { popup = Popup.Reaction }
             item(if (message.starred) R.string.unstar else R.string.star) { apply(MessageChange.Star(!message.starred)) }
-            item(R.string.quote) { inspect(Detail.Quote) }
+            if (inFeed) item(R.string.open_link) { popup = null; dispatch(Action.Open(message.conversation, message.id)) }
+            else item(R.string.quote) { inspect(Detail.Quote) }
             item(R.string.copy_message_link) { popup = null; copy(links.url(message)) }
             item(R.string.view_profile) { popup = null; dispatch(Action.ViewProfile(message.sender)) }
             item(R.string.remind_me) { popup = null; dispatch(Action.Remind(message.id)) }
@@ -77,8 +78,8 @@ internal fun MessageMenu(message: Message, own: Boolean, busy: Boolean, dispatch
                 }
             }
             item(R.string.mark_unread) { apply(MessageChange.Unread) }
-            item(R.string.unread_from) { popup = null; dispatch(Action.MarkRange(false, message.id)) }
-            if (message.conversation is Conversation.Thread) item(R.string.move_messages) {
+            if (!inFeed) item(R.string.unread_from) { popup = null; dispatch(Action.MarkRange(false, message.id)) }
+            if (!inFeed && message.conversation is Conversation.Thread) item(R.string.move_messages) {
                 popup = null
                 dispatch(Action.StartMove(message.id, MoveRange.One))
             }
@@ -89,7 +90,7 @@ internal fun MessageMenu(message: Message, own: Boolean, busy: Boolean, dispatch
             if (report != null) item(R.string.report_message) { popup = null; report() }
             if (own) {
                 HorizontalDivider(color = palette.outlineVariant)
-                if (message.widget == null) item(R.string.edit_message) { inspect(Detail.Edit) }
+                if (!inFeed && message.widget == null) item(R.string.edit_message) { inspect(Detail.Edit) }
                 item(R.string.delete_message) { popup = Popup.Delete }
             }
         }

@@ -8,6 +8,7 @@ enum class Tab { Recent, Channels, Direct }
 sealed interface Screen {
     data class Home(val tab: Tab) : Screen
     data class Topics(val channel: Channel) : Screen
+    data class Timeline(val channel: Channel? = null) : Screen
     data object Directory : Screen
     data class Thread(val chat: Conversation, val target: Long? = null) : Screen
     data class Results(val query: Search, val inbox: Boolean = false) : Screen
@@ -29,6 +30,7 @@ data class Workspace(
     val draft: String = "",
     val sending: Boolean = false,
     val sentId: Long? = null,
+    val feedAnchor: Long? = null,
     val inspection: Inspection? = null,
     val moving: MoveEditor? = null,
     val policies: Map<String, TopicVisibility> = emptyMap(),
@@ -47,14 +49,28 @@ data class Workspace(
             Tab.Channels -> null
         }
         is Screen.Thread -> Feed.Chat(screen.chat)
+        is Screen.Timeline -> screen.channel?.let(Feed::ChannelHistory) ?: Feed.Results(Search("in:home"))
         is Screen.Results -> Feed.Results(screen.query)
         else -> null
+    }
+
+    /** A deliberately opened channel shows even a muted channel, but skips its muted topics.
+     * Keep the unfiltered page for pagination and for live visibility changes. */
+    fun transcriptMessages(): List<Message> {
+        if (screen !is Screen.Timeline) return messages
+        val channel = screen.channel
+        return messages.filter { message ->
+            val chat = message.conversation
+            if (channel != null) chat is Conversation.Thread && chat.channel.id == channel.id && policies[chat.key] != TopicVisibility.Muted
+            else !chat.mutedDirect(mutedUsers) && chat.visibility(policies, subscriptions) != TopicVisibility.Muted
+        }
     }
 }
 
 sealed interface Action {
     data class Select(val tab: Tab) : Action
     data class OpenChannel(val channel: Channel) : Action
+    data class OpenFeed(val channel: Channel) : Action
     data class Open(val chat: Conversation, val target: Long? = null) : Action
     data class Find(val text: String) : Action
     data class ViewProfile(val person: Person) : Action
@@ -176,6 +192,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
             BuiltInView.Scheduled -> schedule.open(ScheduleKind.Messages)
             BuiltInView.Reminders -> schedule.open(ScheduleKind.Reminders)
             BuiltInView.Inbox -> push(Screen.Results(requireNotNull(view.query), inbox = true))
+            BuiltInView.Feed -> push(Screen.Timeline())
             else -> view.query?.let { dispatch(Action.Find(it.text)) }
         }
     }
@@ -187,6 +204,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
                 show(Workspace(screen = Screen.Home(action.tab)))
             }
             is Action.OpenChannel -> push(Screen.Topics(action.channel))
+            is Action.OpenFeed -> push(Screen.Timeline(action.channel))
             is Action.ViewProfile -> profiles.open(action.person.id)
             is Action.ReplyMention -> {
                 if ((current.screen as? Screen.Thread)?.chat !is Conversation.Thread || action.person.id in current.mutedUsers) return
@@ -230,6 +248,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
                 else dispatch(Action.Open(chat))
             }
             is Action.Open -> {
+                if (current.screen is Screen.Timeline) current = current.copy(feedAnchor = action.target)
                 if (current.screen == Screen.Directory) show(Workspace(screen = Screen.Thread(action.chat)))
                 else push(Screen.Thread(action.chat, action.target))
             }
@@ -347,14 +366,18 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
                     current = current.copy(problem = e.problem)
                 }
             }
-            val changed = Change.History in changes || Change.NewMessage in changes
+            // A server-side narrow may gain older messages when a topic becomes visible.
+            val visibilityChanged = changes.any { it is Change.Visibility } && (current.feed as? Feed.Results)?.query?.terms?.any {
+                it.operator == "in" && it.operand == "home" || it.operator == "is" && it.operand in setOf("muted", "followed")
+            } == true
+            val changed = Change.History in changes || Change.NewMessage in changes || visibilityChanged
             val relevant = when (current.screen) {
                 is Screen.Topics -> changed || Change.Channels in changes
                 Screen.Directory -> Change.People in changes
                 else -> if (current.feed == null) Change.Channels in changes else changed || Change.Channels in changes
             }
             if (Change.Registered in changes || relevant) {
-                load(silent = true, reconcile = Change.Registered in changes || Change.History in changes || Change.Channels in changes)
+                load(silent = true, reconcile = Change.Registered in changes || Change.History in changes || Change.Channels in changes || visibilityChanged)
             }
         }
     }
@@ -606,7 +629,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
                         if (it.id == id && it.widget == message.widget) it.copy(widget = updated) else it
                     })
                     current = current.copy(inspection = null)
-                    if (change == MessageChange.Unread && screen is Screen.Thread) dispatch(Action.Back)
+                    if (change == MessageChange.Unread && (screen is Screen.Thread || screen is Screen.Timeline)) leaveUnread()
                     else load(silent = true, reconcile = true)
                 }
             } catch (e: Exception) {
@@ -628,7 +651,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
                 if (!action.read) reads.values.toSet().joinAll()
                 client.markRange(feed, action.read, action.start)
                 ensureActive()
-                if (current.screen == screen && !action.read && screen is Screen.Thread) dispatch(Action.Back)
+                if (current.screen == screen && !action.read && (screen is Screen.Thread || screen is Screen.Timeline)) leaveUnread()
                 else load(silent = true, reconcile = true)
             } catch (e: Exception) {
                 ensureActive()
@@ -641,9 +664,15 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         }
     }
 
+    private fun leaveUnread() {
+        // Returning to another transcript could immediately mark the same messages read.
+        while (history.lastOrNull()?.screen.let { it is Screen.Timeline || it is Screen.Thread }) history.removeLast()
+        dispatch(Action.Back)
+    }
+
     private fun markRead(visible: List<Long>) {
-        if (current.screen !is Screen.Thread || current.markingRange) return
-        val ids = current.messages.filter { it.unread && it.id in visible && it.id != current.changing && it.id !in reads }.map { it.id }
+        if ((current.screen !is Screen.Thread && current.screen !is Screen.Timeline) || current.markingRange) return
+        val ids = current.transcriptMessages().filter { it.unread && it.id in visible && it.id != current.changing && it.id !in reads }.map { it.id }
         if (ids.isEmpty()) return
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
