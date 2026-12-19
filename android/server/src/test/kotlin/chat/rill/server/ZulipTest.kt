@@ -322,6 +322,27 @@ class ZulipTest {
         }
     }
 
+    @Test fun `organization directory keeps inactive people separate from recipients and identifies owned bots`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("members"))
+            server.reply(fixture("members"))
+            val users = client.organizationUsers()
+            assertEquals("/api/v1/users", server.takeRequest().url.encodedPath)
+            assertEquals(UserRole.Administrator, users.single { it.person.id == 5L }.role)
+            assertEquals(1L, users.single { it.role == UserRole.Bot }.botOwner)
+            assertEquals(8L, users.single { !it.active }.person.id)
+            assertFalse(client.people().any { it.id == 8L })
+            val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+            assertEquals(users, demo.organizationUsers())
+            for (row in users) {
+                val card = demo.profile(row.person.id)
+                assertEquals(row.role, card.role)
+                assertEquals(row.active, card.active)
+            }
+        }
+    }
+
     @Test fun `self deactivation distinguishes the last owner from the last user and requires explicit success`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

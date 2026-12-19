@@ -116,6 +116,7 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun messageConversation(id: Long): Conversation
     suspend fun topics(channel: Channel): List<Topic>
     suspend fun people(): List<Person>
+    suspend fun organizationUsers(): List<OrganizationUser>
     suspend fun messages(feed: Feed, position: Position = Position.Latest, limit: Int = 75): Page
     fun changes(): Flow<Set<Change>> = emptyFlow()
     suspend fun typing(target: TypingTarget, start: Boolean)

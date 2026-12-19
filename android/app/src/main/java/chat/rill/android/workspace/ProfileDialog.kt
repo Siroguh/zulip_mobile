@@ -51,22 +51,14 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                     if (channels.isEmpty()) Text(stringResource(R.string.empty))
                     for (channel in channels) TextButton({
                         profiles.close()
+                        store.users.close()
                         if (channel.id in workspace.subscriptions) store.dispatch(Action.OpenChannel(channel))
                         else store.channels.details(channel, joined = false)
                     }) { Text("# ${channel.name}") }
                 } else if (profile != null && channels == null) {
                     val person = profile.person
                     val muted = person.id in workspace.mutedUsers
-                    val role = when (profile.role) {
-                        UserRole.Owner -> R.string.role_owner
-                        UserRole.Administrator -> R.string.role_admin
-                        UserRole.Moderator -> R.string.role_moderator
-                        UserRole.Member -> R.string.role_member
-                        UserRole.Guest -> R.string.role_guest
-                        UserRole.Bot -> R.string.role_bot
-                        UserRole.Unknown -> null
-                    }
-                    role?.let { Text(stringResource(it), style = type.titleSmall) }
+                    profile.role.label?.let { Text(stringResource(it), style = type.titleSmall) }
                     if (!muted && (profile.avatar != null || profiles.canChangePicture(profile, pictureSettings))) {
                         TextButton(profiles::picture) { Text(stringResource(R.string.profile_picture)) }
                     }

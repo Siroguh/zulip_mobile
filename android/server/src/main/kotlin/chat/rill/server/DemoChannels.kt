@@ -3,7 +3,7 @@ package chat.rill.server
 import chat.rill.core.*
 
 internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderClient {
-    private val people = json.decodeFromString<Members>(load("members.json")).members.map(User::person)
+    private val people = json.decodeFromString<Members>(load("members.json")).members.filter { it.active && !it.bot }.map(User::person)
     private var me = json.decodeFromString<User>(load("profile.json")).person()
     private val joined = json.decodeFromString<Subscriptions>(load("subscriptions.json")).subscriptions
     private val streams = joined + json.decodeFromString<Streams>(load("streams.json")).streams

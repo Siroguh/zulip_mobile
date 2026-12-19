@@ -1,11 +1,13 @@
 {
   "result":"success","msg":"",
   "members":[
-    {"user_id":1,"full_name":"Alex Miller","is_active":true},
-    {"user_id":2,"full_name":"Maya Chen","is_active":true},
-    {"user_id":3,"full_name":"Theo Costa","is_active":true},
-    {"user_id":4,"full_name":"Sam Rivera","is_active":true},
-    {"user_id":5,"full_name":"Nora Park","is_active":true},
-    {"user_id":6,"full_name":"Lee Patel","is_active":true}
+    {"user_id":1,"full_name":"Alex Miller","is_active":true,"role":100},
+    {"user_id":2,"full_name":"Maya Chen","is_active":true,"role":300},
+    {"user_id":3,"full_name":"Theo Costa","is_active":true,"role":400},
+    {"user_id":4,"full_name":"Sam Rivera","is_active":true,"role":400},
+    {"user_id":5,"full_name":"Nora Park","is_active":true,"role":200},
+    {"user_id":6,"full_name":"Lee Patel","is_active":true,"role":600},
+    {"user_id":7,"full_name":"Build reports","is_active":true,"role":400,"is_bot":true,"bot_owner_id":1,"bot_type":2},
+    {"user_id":8,"full_name":"Robin Fox","is_active":false,"role":400,"is_imported_stub":false}
   ]
 }

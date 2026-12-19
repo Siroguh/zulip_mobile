@@ -12,8 +12,22 @@ internal data class User(
     @SerialName("user_id") val id: Long,
     @SerialName("full_name") val name: String,
     @SerialName("is_active") val active: Boolean = true,
+    val role: Int = 0,
+    @SerialName("is_bot") val bot: Boolean = false,
+    @SerialName("bot_owner_id") val owner: Long? = null,
+    @SerialName("is_imported_stub") val imported: Boolean = false,
 ) {
     fun person() = Person(id, name)
+    fun entry() = OrganizationUser(person(), userRole(role, bot), active, owner, imported)
+}
+
+internal fun userRole(role: Int, bot: Boolean) = if (bot) UserRole.Bot else when (role) {
+    100 -> UserRole.Owner
+    200 -> UserRole.Administrator
+    300 -> UserRole.Moderator
+    400 -> UserRole.Member
+    600 -> UserRole.Guest
+    else -> UserRole.Unknown
 }
 
 @Serializable internal data class Members(val members: List<User>)

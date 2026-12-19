@@ -74,6 +74,7 @@ class WorkspaceTest {
             return Channel(30, input.name, input.private)
         }
         var directory = listOf(me)
+        override suspend fun organizationUsers() = directory.map { OrganizationUser(it, UserRole.Member, true) }
         override suspend fun people() = directory
         var linked: Conversation = second
         override suspend fun messageConversation(id: Long): Conversation {
@@ -668,6 +669,41 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(setOf(2L), store.state.value.mutedUsers)
         sync.cancel()
+    }
+
+    @Test fun `organization directory honors role, muted IDs and account state and reconciles a racing refresh`() = runTest {
+        var calls = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun organizationUsers(): List<OrganizationUser> {
+                val role = if (++calls == 1) UserRole.Guest else UserRole.Administrator
+                withContext(NonCancellable) { delay(100) }
+                return listOf(OrganizationUser(Person(2, "Maya"), role, true), OrganizationUser(me, UserRole.Owner, true),
+                    OrganizationUser(Person(3, "May"), UserRole.Member, false), OrganizationUser(Person(4, "Build"), UserRole.Bot, true, 1),
+                    OrganizationUser(Person(5, "Deploy"), UserRole.Bot, true, 2))
+            }
+        }
+        val users = OrganizationUsers(client, this)
+        users.invalidate()
+        assertNull(users.state.value)
+        users.open()
+        runCurrent()
+        repeat(3) { users.invalidate() }
+        advanceUntilIdle()
+        assertEquals(2, calls)
+        val panel = users.state.value!!
+        fun ids(filter: UserFilter, search: String = "", inactive: Boolean = false, muted: Set<Long> = emptySet()) =
+            panel.matching(filter, inactive, search, 1, muted).map { it.person.id }
+        assertEquals(listOf(1L, 2L), ids(UserFilter.Administrators))
+        assertEquals(listOf(1L), ids(UserFilter.Administrators, muted = setOf(2)))
+        assertEquals(listOf(2L), ids(UserFilter.People, "#2"))
+        assertEquals(listOf(3L), ids(UserFilter.People, " MAY ", inactive = true))
+        assertEquals(listOf(4L), ids(UserFilter.MyBots))
+        assertEquals(listOf(4L, 5L), ids(UserFilter.Bots))
+        users.invalidate()
+        runCurrent()
+        users.close()
+        advanceUntilIdle()
+        assertNull(users.state.value)
     }
 
     @Test fun `self deactivation needs confirmation and signs out just once after a successful response`() = runTest {

@@ -20,10 +20,12 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         ?: throw ChatFailure(Problem.Server)
     override var me = json.decodeFromString<User>(load("profile.json")).person()
         private set
-    private val people = json.decodeFromString<Members>(load("members.json")).members.map(User::person).toMutableList()
+    private val accounts = json.decodeFromString<Members>(load("members.json")).members.associateBy(User::id).toMutableMap()
+    private val people get() = accounts.values.filter { it.active }.map(User::person)
+    override suspend fun organizationUsers() = accounts.values.map(User::entry)
     private val fields = json.decodeFromString<ProfileFields>(load("profile-fields.json")).fields
     private val maya = json.decodeFromString<UserCard>(load("user-card.json")).user
-    private val users = people.associateBy(Person::id).toMutableMap()
+    private val users get() = accounts.mapValues { it.value.person() }
     private val groupRules = json.decodeFromString<kotlinx.serialization.json.JsonObject>(load("group-rules.json")).groupRules()
     private var groups = json.decodeFromString<GroupList>(load("user-groups.json")).groups.map(GroupWire::group)
     override suspend fun groups() = groups
@@ -49,8 +51,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun changeName(name: String): Profile {
         if (!validFullName(name)) throw ChatFailure(Problem.Server)
         me = me.copy(name = name.trim())
-        users[me.id] = me
-        people.replaceAll { if (it.id == me.id) me else it }
+        accounts[me.id] = accounts.getValue(me.id).copy(name = me.name)
         directory.renameSelf(me)
         history = history.map { message ->
             val chat = message.conversation as? Conversation.Direct
@@ -100,10 +101,11 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         changes.forEach { personalFields[it.id] = it }
     }
     override suspend fun profile(id: Long): Profile {
-        val person = users[id] ?: throw ChatFailure(Problem.Server)
-        val user = if (id == maya.id) maya else ProfileUser(id, person.name, email = "${person.name.substringBefore(' ').lowercase()}@example.org",
-            role = if (id == me.id) 100 else 400, timezone = "Europe/London", joined = "2025-01-19T13:00:00+00:00")
-        val profile = user.profile(fields, users)
+        val account = accounts[id] ?: throw ChatFailure(Problem.Server)
+        val user = if (id == maya.id) maya else ProfileUser(id, account.name, email = "${account.name.substringBefore(' ').lowercase()}@example.org",
+            timezone = "Europe/London", joined = "2025-01-19T13:00:00+00:00")
+        val profile = user.copy(name = account.name, role = account.role, active = account.active, bot = account.bot)
+            .profile(if (account.bot) emptyList() else fields, users)
         if (id != me.id) return profile
         return profile.copy(email = "alex@example.org", fields = profile.fields.map { personalFields[it.id] ?: it }, avatar = avatar?.let { "/user_avatars/demo.png" },
             timezone = (preferences[Preference.ProfileZone] as? Setting.TimeZone)?.id ?: profile.timezone)

@@ -39,14 +39,6 @@ import okhttp3.Request
     @SerialName("avatar_url") val avatar: String? = null,
 ) {
     fun profile(definitions: List<FieldDefinition>, people: Map<Long, Person>): Profile {
-        val userRole = if (bot) UserRole.Bot else when (role) {
-            100 -> UserRole.Owner
-            200 -> UserRole.Administrator
-            300 -> UserRole.Moderator
-            400 -> UserRole.Member
-            600 -> UserRole.Guest
-            else -> UserRole.Unknown
-        }
         val fields = definitions.sortedBy { it.order }.map { field ->
             val value = values[field.id]?.string("value").orEmpty()
             val users = if (field.kind == FieldKind.People && value.isNotBlank()) {
@@ -55,7 +47,7 @@ import okhttp3.Request
             } else emptyList()
             ProfileField(field.id, field.name, field.kind, value, field.hint, field.options(), users, field.editable, field.required)
         }
-        return Profile(Person(id, name), userRole, active, email, timezone, joined, fields, avatar)
+        return Profile(Person(id, name), userRole(role, bot), active, email, timezone, joined, fields, avatar)
     }
 }
 

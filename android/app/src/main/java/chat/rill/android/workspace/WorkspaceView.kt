@@ -197,6 +197,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     ChannelDialog(store.channels, client.me, folders.active, preferences) { dispatch(Action.OpenFeed(it)) }
     if (folders.open) FolderDialog(store.folders, folders, client.organization, state.subscriptions.values, store.preferences)
     GroupsDialog(store.groups, client.me, dispatch)
+    UsersDialog(store.users, client.me.id, dispatch)
     val mutePanel by store.mutes.panel.collectAsStateWithLifecycle()
     mutePanel?.let { MuteDialog(it, state.mutedUsers, store.mutes) } ?: ProfileDialog(store, state, availability)
     state.moving?.let { MoveDialog(it, state, dispatch) }
@@ -225,6 +226,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             TextButton({ account = false; store.profiles.open(client.me.id) }) { Text(stringResource(R.string.my_profile)) }
             TextButton(store.account::open) { Text(stringResource(R.string.account_details)) }
             TextButton(store.availability::open) { Text(stringResource(R.string.set_status)) }
+            TextButton({ account = false; store.users.open() }, enabled = state.mutesLoaded) { Text(stringResource(R.string.organization_users)) }
             TextButton({ privacy = true }) { Text(stringResource(R.string.privacy)) }
             TextButton({ notifications = true }) { Text(stringResource(R.string.notifications)) }
             TextButton({ time = true }) { Text(stringResource(R.string.time_settings)) }
