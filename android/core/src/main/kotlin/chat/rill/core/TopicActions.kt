@@ -2,6 +2,36 @@ package chat.rill.core
 
 enum class MoveRange { One, FromHere, EntireTopic }
 
+/** Queue events identify channels by ID. Verify a moved message before opening the destination. */
+data class TopicMove(val from: String, val channel: Long, val topic: String, val anchor: Long, val range: MoveRange) {
+    val to get() = topicKey(channel, topic)
+}
+
+data class MoveReview(val move: TopicMove, val destination: Conversation.Thread? = null, val problem: Problem? = null,
+                      val checking: Boolean = true)
+
+internal suspend fun ChatClient.movedTopic(move: TopicMove): Conversation.Thread {
+    val chat = messageConversation(move.anchor) as? Conversation.Thread ?: throw ChatFailure(Problem.Forbidden)
+    if (chat.key != move.to) throw ChatFailure(Problem.Forbidden)
+    val channel = channelInfo(move.channel).channel
+    if (channel.id != move.channel) throw ChatFailure(Problem.Forbidden)
+    return chat.copy(channel = channel)
+}
+
+/** Follow consecutive renames, including across batches. A move back to the original topic
+ * cancels the detour. Keep only routes relevant to open screens and local compositions. */
+internal fun Map<String, TopicMove>.redirects(moves: List<TopicMove>, watched: Set<String>): Map<String, TopicMove> {
+    val pending = filterKeys { it in watched }.toMutableMap()
+    for (move in moves) {
+        for ((key, previous) in pending.toMap()) if (previous.to == move.from) {
+            if (move.to == key) pending.remove(key)
+            else pending[key] = move.copy(from = key, range = if (previous.range == MoveRange.FromHere) previous.range else move.range)
+        }
+        if (move.from in watched) pending[move.from] = move
+    }
+    return pending
+}
+
 enum class TopicVisibility { Default, Muted, Unmuted, Followed }
 
 fun topicKey(channelId: Long, name: String) = "channel:$channelId:${name.lowercase()}"

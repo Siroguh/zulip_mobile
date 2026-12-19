@@ -43,6 +43,8 @@ data class Workspace(
     val jump: Long = 0,
     val inspection: Inspection? = null,
     val moving: MoveEditor? = null,
+    val topicMoves: Map<String, TopicMove> = emptyMap(),
+    val moveReview: MoveReview? = null,
     val policies: Map<String, TopicVisibility> = emptyMap(),
     val markingRange: Boolean = false,
     val changing: Long? = null,
@@ -117,6 +119,10 @@ sealed interface Action {
     data class EditMove(val move: Move) : Action
     data object CancelMove : Action
     data object ConfirmMove : Action
+    data class ReviewMove(val move: TopicMove) : Action
+    data class FollowMove(val review: MoveReview, val transfer: Boolean) : Action
+    data class StayHere(val move: TopicMove) : Action
+    data object CloseMoveReview : Action
     data object ToggleResolved : Action
     data class SetVisibility(val value: TopicVisibility) : Action
     data object DeleteTopic : Action
@@ -127,13 +133,13 @@ sealed interface Action {
 /** Serialized on the UI dispatcher. Each workspace owns its requests and unsent drafts. */
 class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, val reading: DeviceReading = DeviceReading(scope),
                      storage: DraftStorage? = null) {
-    private val mutable = MutableStateFlow(Workspace())
+    private val drafts = LocalDrafts(scope, storage)
+    private val mutable = MutableStateFlow(Workspace(topicMoves = drafts.routes))
     val state = mutable.asStateFlow()
     private val offline = MutableStateFlow(false)
     val disconnected = offline.asStateFlow()
     private var current by mutable::value
     private val history = ArrayDeque<Workspace>()
-    private val drafts = LocalDrafts(scope, storage)
     val localDrafts = drafts.state
     val draftSaveFailed = drafts.writer.failure
     fun retryDraftSave() = drafts.writer.retry()
@@ -156,6 +162,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private var request: Job? = null
     private var names: Job? = null
     private var inspection: Job? = null
+    private var moveCheck: Job? = null
     private val reads = mutableMapOf<Long, Job>()
     val typing = Typing(client, scope)
     val availability = Availability(client, scope)
@@ -215,7 +222,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
     }
     val organization = OrganizationSettings(client, scope) { channels.apply(setOf(Change.Retention(it))) }
-    val schedule = Schedule(client, scope, canSend = { current.topicIssue(it) == null }) { chat, text ->
+    private fun canReply(chat: Conversation) = current.topicIssue(chat) == null && chat.key !in current.topicMoves
+
+    val schedule = Schedule(client, scope, canSend = ::canReply) { chat, text ->
         if (drafts[chat.key]?.text == text) {
             drafts.edit(chat, "")
             if ((current.screen as? Screen.Thread)?.chat?.key == chat.key) current = current.copy(draft = "", sendProblem = null)
@@ -367,7 +376,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             is Action.Typing -> {
                 val chat = (current.screen as? Screen.Thread)?.chat ?: return
                 if (action.editing != null && current.messages.none { it.id == action.editing && current.messageRules.editable(it, client.me.id) }) return
-                if (chat.mutedDirect(current.mutedUsers) || action.editing == null && current.topicIssue(chat) != null) return
+                if (chat.mutedDirect(current.mutedUsers) || action.editing == null && !canReply(chat)) return
                 if (action.editing != null || current.draft.isNotEmpty()) typing.activity(TypingTarget(chat, action.editing))
             }
             Action.Send -> send()
@@ -379,7 +388,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             Action.SendLater -> {
                 typing.stop()
                 val chat = (current.screen as? Screen.Thread)?.chat ?: return
-                if (!current.sending && current.draft.isNotBlank() && current.topicIssue(chat) == null)
+                if (!current.sending && current.draft.isNotBlank() && canReply(chat))
                     schedule.create(DeliveryTarget.Message(chat), current.draft)
             }
             is Action.Remind -> schedule.create(DeliveryTarget.Reminder(action.id))
@@ -390,6 +399,19 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 current = current.copy(moving = null, problem = null)
             }
             Action.ConfirmMove -> current.moving?.let { changeTopic(it.move) }
+            is Action.ReviewMove -> reviewMove(action.move)
+            is Action.FollowMove -> if (current.moveReview == action.review && action.review.destination != null && !action.review.checking)
+                reviewMove(action.review.move, action.review.destination, action.transfer)
+            Action.CloseMoveReview -> {
+                moveCheck?.cancel()
+                current = current.copy(moveReview = null)
+            }
+            is Action.StayHere -> {
+                val key = (current.screen as? Screen.Thread)?.chat?.key ?: return
+                if (current.topicMoves[key] != action.move) return
+                moveCheck?.cancel()
+                forgetMove(key)
+            }
             Action.ToggleResolved -> {
                 val thread = (current.screen as? Screen.Thread)?.chat as? Conversation.Thread ?: return
                 val id = current.messages.lastOrNull()?.id ?: return
@@ -422,6 +444,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 availability.reset()
             }
         }.collect { changes ->
+            changes.filterIsInstance<Change.TopicMoves>().forEach { applyMoves(it.moves) }
             typing.apply(changes)
             availability.apply(changes)
             account.apply(changes)
@@ -525,12 +548,13 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
 
     private fun push(screen: Screen) {
-        history.addLast(current.copy(unreads = null, inboxPeople = emptyMap()))
+        history.addLast(current.copy(unreads = null, inboxPeople = emptyMap(), topicMoves = emptyMap(), moveReview = null))
         show(Workspace(screen = screen))
     }
 
     private fun show(next: Workspace) {
         awaitingHome = false
+        moveCheck?.cancel()
         names?.cancel()
         links.cancel()
         typing.stop()
@@ -552,7 +576,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val key = (next.screen as? Screen.Thread)?.chat?.key
         val draft = drafts[key]
         current = next.copy(draft = draft?.text.orEmpty(), sending = drafts.sending(key), sendProblem = draft?.problem, sentId = null, problem = null,
-            inspection = null, moving = null, changing = current.changing, policies = current.policies,
+            inspection = null, moving = null, moveReview = null, topicMoves = current.topicMoves, changing = current.changing, policies = current.policies,
             markingRange = current.markingRange, subscriptions = current.subscriptions, topicRules = current.topicRules,
             canHideLinkPreviews = current.canHideLinkPreviews,
             messageRules = current.messageRules, permissionVersion = current.permissionVersion,
@@ -669,13 +693,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private fun send() {
         val chat = (current.screen as? Screen.Thread)?.chat ?: return
         val text = current.draft
-        if (drafts.sending(chat.key) || text.isBlank() || current.topicIssue(chat) != null) return
+        if (drafts.sending(chat.key) || text.isBlank() || !canReply(chat)) return
         typing.stop()
         val attempt = drafts.begin(chat)
         current = current.copy(sending = true, sendProblem = null, problem = null)
         scope.launch {
             val sent = try {
                 flushDrafts()
+                if (chat.key in current.topicMoves) throw ChatFailure(if (attempt.uncertain) Problem.Send else Problem.Rejected)
                 client.send(chat, text, attempt.id).also {
                     ensureActive()
                     drafts.finish(chat.key, attempt, null)
@@ -718,6 +743,54 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
     }
 
+    private fun forgetMove(key: String) {
+        drafts.routes = current.topicMoves - key
+        current = current.copy(topicMoves = drafts.routes, moveReview = null)
+    }
+
+    private fun applyMoves(moves: List<TopicMove>) {
+        val here = (current.screen as? Screen.Thread)?.chat?.key
+        val watched = buildSet {
+            if (here != null) add(here)
+            for (page in history) (page.screen as? Screen.Thread)?.let { add(it.chat.key) }
+            for (draft in localDrafts.value) add(draft.chat.key)
+        }
+        val routes = current.topicMoves.redirects(moves, watched)
+        val changed = routes[here] != current.topicMoves[here]
+        if (changed) {
+            moveCheck?.cancel()
+            typing.stop()
+        }
+        drafts.routes = routes
+        current = current.copy(topicMoves = routes, moveReview = current.moveReview.takeUnless { changed })
+    }
+
+    private fun reviewMove(move: TopicMove, expected: Conversation.Thread? = null, transfer: Boolean = false) {
+        val key = (current.screen as? Screen.Thread)?.chat?.key ?: return
+        if (current.topicMoves[key] != move || current.moveReview?.checking == true) return
+        val draft = drafts[key]
+        if (transfer && (draft?.movable != true || drafts.sending(key) || drafts.sending(move.to))) return
+        current = current.copy(moveReview = MoveReview(move))
+        moveCheck = scope.launch {
+            try {
+                val chat = client.movedTopic(move)
+                ensureActive()
+                if (current.topicMoves[key] != move) return@launch
+                // A rename, access change or a new draft invalidates the previous review.
+                if (chat != expected || transfer && (drafts[key] != draft || drafts.sending(key) || drafts.sending(move.to))) {
+                    current = current.copy(moveReview = MoveReview(move, chat, checking = false))
+                    return@launch
+                }
+                if (transfer) drafts.move(requireNotNull(draft), chat)
+                if (localDrafts.value.none { it.chat.key == key }) forgetMove(key)
+                push(Screen.Thread(chat, move.anchor))
+            } catch (e: Exception) {
+                ensureActive()
+                current = current.copy(moveReview = MoveReview(move, problem = (e as? ChatFailure)?.problem ?: Problem.Server, checking = false))
+            }
+        }
+    }
+
     private fun startMove(id: Long, range: MoveRange) {
         val thread = (current.screen as? Screen.Thread)?.chat as? Conversation.Thread ?: return
         if (current.changing != null || current.messages.none { it.id == id }) return
@@ -740,6 +813,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val screen = current.screen as? Screen.Thread ?: return
         val thread = screen.chat as? Conversation.Thread ?: return
         val id = move?.messageId ?: current.messages.lastOrNull()?.id ?: return
+        val draft = drafts[thread.key]
         if (current.changing != null || drafts.sending(thread.key) || drafts.sending(move?.to?.key) || move != null && move.from != thread) return
         inspection?.cancel()
         current = current.copy(changing = id, problem = null)
@@ -747,13 +821,16 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             try {
                 if (move == null) client.deleteTopic(thread) else client.move(move)
                 ensureActive()
-                if (move?.range == MoveRange.EntireTopic) {
-                    drafts.move(thread.key, move.to)
-                }
+                if (move != null && move.range != MoveRange.One && thread.key != move.to.key && current.topicMoves[thread.key] == null)
+                    applyMoves(listOf(TopicMove(thread.key, move.to.channel.id, move.to.topic, id, move.range)))
                 if (current.screen == screen) {
                     when {
                         move == null -> dispatch(Action.Back)
-                        move.range == MoveRange.EntireTopic -> show(Workspace(screen = Screen.Thread(move.to, screen.target)))
+                        move.range == MoveRange.EntireTopic && (current.topicMoves[thread.key]?.to ?: thread.key) == move.to.key -> {
+                            if (draft != null) drafts.move(draft, move.to)
+                            if (localDrafts.value.none { it.chat.key == thread.key }) forgetMove(thread.key)
+                            show(Workspace(screen = Screen.Thread(move.to, screen.target)))
+                        }
                         else -> {
                             current = current.copy(moving = null)
                             load(silent = true, reconcile = true)

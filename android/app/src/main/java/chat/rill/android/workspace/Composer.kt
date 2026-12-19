@@ -122,6 +122,11 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
         }
     }
     val issue = state.topicIssue(chat)
+    val moved = state.topicMoves[chat.key]
+    val allowed = issue == null && moved == null
+    if (moved != null && chat is Conversation.Thread) {
+        MoveNotice(chat, moved, state.moveReview, store)
+    }
     if (issue != null && chat is Conversation.Thread) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(issue.label(state.topicRules), Modifier.weight(1f), style = type.bodySmall, color = palette.error)
@@ -138,8 +143,8 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
                     val previous = selection.text.getOrNull(selection.start - 1)
                     selection.insert(if (previous == null || previous.isWhitespace()) "@" else " @")
                 }
-            }, sendLater = if (issue != null || state.sending) null else { { dispatch(Action.SendLater) } })
-        MessageField(value, state.sending, issue == null, Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
+            }, sendLater = if (!allowed || state.sending) null else { { dispatch(Action.SendLater) } })
+        MessageField(value, state.sending, allowed, Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
             if (!event.isCtrlPressed || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             when (event.key) {
                 Key.B -> apply(Format.Bold)

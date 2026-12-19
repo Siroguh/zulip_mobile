@@ -12,14 +12,26 @@ data class SendAttempt(val id: UUID, val topic: String?, val started: Long = Sys
 }
 
 data class LocalDraft(val chat: Conversation, val text: String, val retry: SendAttempt? = null, val problem: Problem? = null,
-                      val sending: Boolean = false, val parked: UUID? = null) {
+                      val sending: Boolean = false, val parked: UUID? = null, val redirect: TopicMove? = null) {
     val key get() = parked?.let { "parked:$it" } ?: chat.key
+    val movable get() = !sending && retry?.uncertain != true
     override fun toString() = "LocalDraft(redacted)"
 }
 
 internal class LocalDrafts(scope: CoroutineScope, storage: DraftStorage?) {
     val writer = DraftWriter(scope, storage?.save)
     private val items = storage?.initial.orEmpty().asReversed().associateByTo(linkedMapOf()) { it.key }
+    var routes = items.values.mapNotNull { it.redirect }.associateBy { it.from }
+        set(value) {
+            if (value == field) return
+            field = value
+            // Store move warnings alongside encrypted drafts so a restart can't bypass review.
+            items.replaceAll { _, draft ->
+                val redirect = value[draft.chat.key]
+                if (draft.redirect == redirect) draft else draft.copy(redirect = redirect)
+            }
+            publish()
+        }
     private val pending = mutableSetOf<String>()
     private val mutable = MutableStateFlow(items.values.reversed())
     val state = mutable.asStateFlow()
@@ -29,6 +41,7 @@ internal class LocalDrafts(scope: CoroutineScope, storage: DraftStorage?) {
 
     private fun publish() {
         val snapshot = items.values.reversed()
+        if (snapshot == mutable.value) return
         mutable.value = snapshot
         writer.submit(snapshot)
     }
@@ -39,7 +52,7 @@ internal class LocalDrafts(scope: CoroutineScope, storage: DraftStorage?) {
         // Editing cannot cancel an in-flight POST. Keep the original until its outcome is known,
         // including across process death, separately from whatever the user types next.
         if (previous?.sending == true) park(previous, requireNotNull(previous.retry).id)
-        if (text.isNotEmpty()) items[chat.key] = LocalDraft(chat, text)
+        if (text.isNotEmpty()) items[chat.key] = LocalDraft(chat, text, redirect = routes[chat.key])
         publish()
     }
 
@@ -70,9 +83,12 @@ internal class LocalDrafts(scope: CoroutineScope, storage: DraftStorage?) {
         publish()
     }
 
-    fun move(from: String, to: Conversation) {
-        val source = items.remove(from) ?: return
-        items[to.key] = LocalDraft(to, listOfNotNull(items.remove(to.key)?.text, source.text).joinToString("\n\n"))
+    /** Never combine text from two conversations, or transplant an uncertain delivery. */
+    fun move(source: LocalDraft, to: Conversation) {
+        if (!source.movable || items[source.key]?.copy(redirect = source.redirect) != source || sending(source.key) || sending(to.key)) return
+        items.remove(source.key)
+        items.remove(to.key)?.let { park(it, UUID.randomUUID()) }
+        items[to.key] = LocalDraft(to, source.text, redirect = routes[to.key])
         publish()
     }
 

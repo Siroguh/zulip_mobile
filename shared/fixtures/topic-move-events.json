@@ -1,0 +1,8 @@
+{
+  "result":"success", "msg":"", "events":[
+    {"id":6,"type":"update_message","stream_id":20,"orig_subject":"Inbox layout","subject":"One reply","propagate_mode":"change_one","message_id":108,"message_ids":[108]},
+    {"id":7,"type":"update_message","stream_id":20,"orig_subject":"Inbox layout","subject":"","propagate_mode":"change_later","message_id":109,"message_ids":[109,111,113]},
+    {"id":8,"type":"update_message","stream_id":20,"orig_subject":"","new_stream_id":30,"propagate_mode":"change_all","message_id":113,"message_ids":[109,111,113]},
+    {"id":9,"type":"update_message","stream_id":30,"orig_subject":"","subject":"Mobile review","propagate_mode":"change_all","message_id":111,"message_ids":[109,111,113]}
+  ]
+}

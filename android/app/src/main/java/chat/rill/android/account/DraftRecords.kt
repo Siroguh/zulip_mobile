@@ -19,6 +19,8 @@ internal object DraftRecords {
                 })
             }
             draft.parked?.let { row.put("parked", it.toString()) }
+            draft.redirect?.let { row.put("moved", JSONObject().put("channel", it.channel).put("topic", it.topic)
+                .put("anchor", it.anchor).put("range", it.range.name)) }
             draft.retry?.let { row.put("request", it.id.toString()).put("request_topic", it.topic)
                 .put("started", it.started).put("uncertain", draft.sending || it.uncertain) }
             // After a process death there is no request to await and no proof of delivery.
@@ -47,7 +49,9 @@ internal object DraftRecords {
                 row.optLong("started", 0), row.optBoolean("uncertain", true)) else null
             val failure = Problem.entries.find { it.name == row.optString("failure") }
             val parked = if (row.has("parked")) UUID.fromString(row.getString("parked")) else null
-            LocalDraft(chat, row.getString("text"), retry, failure, parked = parked)
+            val move = row.optJSONObject("moved")?.let { TopicMove(chat.key, it.getLong("channel"), it.getString("topic"),
+                it.getLong("anchor"), MoveRange.valueOf(it.getString("range"))) }
+            LocalDraft(chat, row.getString("text"), retry, failure, parked = parked, redirect = move)
         }
     }
 }

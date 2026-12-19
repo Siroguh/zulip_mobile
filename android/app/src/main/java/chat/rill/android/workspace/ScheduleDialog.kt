@@ -71,7 +71,9 @@ internal fun ScheduleDialog(schedule: Schedule, workspace: Workspace) {
     val current by schedule.state.collectAsStateWithLifecycle()
     val state = current ?: return
     val editing = state.editing
-    val issue = workspace.topicIssue((editing?.target as? DeliveryTarget.Message)?.chat)
+    val chat = (editing?.target as? DeliveryTarget.Message)?.chat
+    val issue = workspace.topicIssue(chat)
+    val moved = chat?.key in workspace.topicMoves
     val confirmed = state.confirmed
     var deleting by remember(state.kind, state.items, state.busy) { mutableStateOf<Delivery?>(null) }
     val selected = deleting
@@ -96,6 +98,7 @@ internal fun ScheduleDialog(schedule: Schedule, workspace: Workspace) {
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.problem?.let { ProblemText(it) }
             if (issue != null) Text(issue.label(workspace.topicRules), color = palette.error, style = type.bodySmall)
+            if (moved) Text(stringResource(R.string.moved_schedule), color = palette.error, style = type.bodySmall)
             when {
                 confirmed != null -> Text("${confirmed.label()}\n${timeLabel(confirmed.at, true)}")
                 editing != null -> DeliveryEditor(editing, state.busy, schedule::edit)
@@ -120,7 +123,7 @@ internal fun ScheduleDialog(schedule: Schedule, workspace: Workspace) {
             }
         } }, confirmButton = {
             when {
-                editing != null -> TextButton(schedule::save, enabled = issue == null && !state.busy && editing.at > Instant.now().epochSecond &&
+                editing != null -> TextButton(schedule::save, enabled = issue == null && !moved && !state.busy && editing.at > Instant.now().epochSecond &&
                     (editing.kind == ScheduleKind.Reminders || editing.content.isNotBlank())) {
                     Text(stringResource(if (editing.id == null) R.string.schedule else R.string.save))
                 }

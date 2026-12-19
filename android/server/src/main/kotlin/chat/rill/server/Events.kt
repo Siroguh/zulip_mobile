@@ -15,6 +15,8 @@ import chat.rill.core.ChatFailure
 import chat.rill.core.Problem
 import chat.rill.core.TopicVisibility
 import chat.rill.core.TopicRules
+import chat.rill.core.TopicMove
+import chat.rill.core.MoveRange
 import chat.rill.core.topicKey
 import chat.rill.core.Person
 import chat.rill.core.TypingTiming
@@ -241,6 +243,21 @@ private fun Registration.topicRules(): TopicRules {
         topicLength?.takeIf { it > 0 } ?: 60, noTopicAlias = level >= 370)
 }
 
+private fun JsonObject.topicMove(): TopicMove? {
+    if (string("type") != "update_message") return null
+    val range = when (string("propagate_mode")) {
+        "change_all" -> MoveRange.EntireTopic
+        "change_later" -> MoveRange.FromHere
+        else -> return null
+    }
+    val old = number("stream_id")?.takeIf { it > 0 } ?: return null
+    val original = string("orig_subject") ?: return null
+    val channel = if ("new_stream_id" in this) number("new_stream_id")?.takeIf { it > 0 } ?: return null else old
+    val topic = if ("subject" in this) string("subject") ?: return null else original
+    val anchor = number("message_id")?.takeIf { it > 0 } ?: return null
+    return TopicMove(topicKey(old, original), channel, topic, anchor, range).takeIf { it.from != it.to }
+}
+
 /** Each foreground collector owns a queue. Only acknowledge events after handing them off. */
 internal fun Api.eventChanges(me: Person) = flow {
     var backoff = 1_000L
@@ -320,6 +337,8 @@ internal fun Api.eventChanges(me: Person) = flow {
                 ), poller).events.filter { (it.number("id") ?: throw ChatFailure(Problem.Server)) > cursor }
                 backoff = 1_000L
                 val changes = batch.mapNotNull { interests[it.string("type")] }.toMutableSet<Change>()
+                val moves = batch.mapNotNull { it.topicMove() }
+                if (moves.isNotEmpty()) changes.add(Change.TopicMoves(moves))
                 if (unreads != null && (Change.History in changes || Change.NewMessage in changes)) {
                     withContext(Dispatchers.Default) { unreads.apply(batch) }?.let(changes::add)
                 }

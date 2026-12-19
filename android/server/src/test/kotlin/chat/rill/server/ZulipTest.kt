@@ -26,6 +26,22 @@ class ZulipTest {
         return client
     }
 
+    @Test fun `topic moves preserve queue order empty topics and omitted fields without redirecting single edits`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("message-policy-queue"))
+            server.reply(fixture("topic-move-events"))
+            server.reply("{}")
+            val updates = withTimeout(5_000) { client.changes().take(2).toList().last() }
+            assertTrue(Change.History in updates)
+            assertEquals(listOf(
+                TopicMove(topicKey(20, "Inbox layout"), 20, "", 109, MoveRange.FromHere),
+                TopicMove(topicKey(20, ""), 30, "", 113, MoveRange.EntireTopic),
+                TopicMove(topicKey(30, ""), 30, "Mobile review", 111, MoveRange.EntireTopic),
+            ), updates.filterIsInstance<Change.TopicMoves>().single().moves)
+        }
+    }
+
     @Test fun `unread queue indexes unpaged conversations and applies moves flags and deletions in order`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

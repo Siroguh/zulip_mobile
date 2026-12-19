@@ -960,6 +960,17 @@
     <string name="resolve">Resolve topic</string>
     <string name="unresolve">Reopen topic</string>
     <string name="move_topic">Rename or move topic</string>
+    <string name="replies_moved">Some messages moved</string>
+    <string name="topic_moved">This topic moved</string>
+    <string name="review_move">Review move</string>
+    <string name="moved_to">Moved to %1$s</string>
+    <string name="changed_audience">Replies in the new channel may reach different people.</string>
+    <string name="draft_stays">Your draft stays here unless you move it. Any existing draft at the destination is saved separately in Local drafts.</string>
+    <string name="attempt_stays">This reply may already have been sent. It stays in the original conversation.</string>
+    <string name="transfer_draft">Move draft and open</string>
+    <string name="open_moved">Open moved messages</string>
+    <string name="stay_here">Keep replying here</string>
+    <string name="moved_schedule">Messages moved. Review the move in the original conversation before scheduling.</string>
     <string name="delete_topic">Delete topic</string>
     <string name="confirm_delete_topic">Permanently delete every message in %1$s, including older messages?</string>
     <string name="move_messages">Move messages</string>

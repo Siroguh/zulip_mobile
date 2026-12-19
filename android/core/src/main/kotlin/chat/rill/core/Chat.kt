@@ -81,6 +81,7 @@ sealed interface Change {
         internal val byConversation by lazy { rows.associateBy { it.chat.key } }
     }
     data object History : Change
+    data class TopicMoves(val moves: List<TopicMove>) : Change
     data class MessageRules(val policy: MessagePolicy) : Change
     data object Channels : Change
     data class ChannelCreation(val policy: ChannelCreationPolicy) : Change
