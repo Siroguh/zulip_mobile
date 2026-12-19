@@ -3,16 +3,30 @@ package chat.rill.core
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
-interface ReadPolicyStorage {
-    suspend fun load(): Setting.Read
-    suspend fun save(policy: Setting.Read)
+enum class Landing(val code: Int) {
+    Unread(1), Conversations(2), Newest(3);
+
+    fun position(screen: Screen): Position = when {
+        this == Unread && screen is Screen.Timeline -> Position.FirstUnread
+        this != Newest && screen is Screen.Thread -> Position.FirstUnread
+        else -> Position.Latest
+    }
 }
 
-data class DeviceReadState(val policy: Setting.Read?, val saving: Boolean = false, val problem: Problem? = null)
+data class ReadingOptions(val policy: Setting.Read = Setting.Read.Always, val landing: Landing = Landing.Newest)
+
+interface ReadPolicyStorage {
+    suspend fun load(): ReadingOptions
+    suspend fun save(options: ReadingOptions)
+}
+
+data class DeviceReadState(val options: ReadingOptions?, val saving: Boolean = false, val problem: Problem? = null) {
+    val policy get() = options?.policy
+}
 
 /** Device-wide, independent of every account's web preference. Never mark messages during restore. */
 class DeviceReading(private val scope: CoroutineScope, private val storage: ReadPolicyStorage? = null) {
-    private val mutable = MutableStateFlow(DeviceReadState(if (storage == null) Setting.Read.Always else null))
+    private val mutable = MutableStateFlow(DeviceReadState(if (storage == null) ReadingOptions() else null))
     val state = mutable.asStateFlow()
 
     init { if (storage != null) restore() }
@@ -22,13 +36,20 @@ class DeviceReading(private val scope: CoroutineScope, private val storage: Read
         update { storage.load() }
     }
 
-    fun set(policy: Setting.Read) {
+    suspend fun initialPosition(screen: Screen): Position = state.first { !it.saving || it.options != null }
+        .options?.landing?.position(screen) ?: Position.Latest
+
+    fun set(policy: Setting.Read) = save { copy(policy = policy) }
+    fun landAt(landing: Landing) = save { copy(landing = landing) }
+
+    private fun save(change: ReadingOptions.() -> ReadingOptions) {
         val current = mutable.value
-        if (current.saving || current.policy == null || current.policy == policy) return
-        update { storage?.save(policy); policy }
+        val next = current.options?.change() ?: return
+        if (current.saving || current.options == next) return
+        update { storage?.save(next); next }
     }
 
-    private fun update(operation: suspend () -> Setting.Read) {
+    private fun update(operation: suspend () -> ReadingOptions) {
         val before = mutable.value
         mutable.value = before.copy(saving = true, problem = null)
         scope.launch {

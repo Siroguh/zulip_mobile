@@ -211,7 +211,9 @@ class WorkspaceTest {
         }
         override suspend fun setStatus(status: UserStatus) { if (fail) throw ChatFailure(Problem.Network) }
         var fetches = 0
+        var pageFor: (suspend (Feed, Position) -> Page)? = null
         override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
+            pageFor?.let { return it(feed, position) }
             if (feed == Feed.Results(Search("channel:10 is:unread")) && unreadPages.isNotEmpty()) {
                 delay(50)
                 return unreadPages.getValue(position)
@@ -1410,18 +1412,104 @@ class WorkspaceTest {
         assertNull(store.state.value.sentId)
     }
 
+    @Test fun `landing applies only on entry and explicit anchors, paging and latest take precedence`() = runTest {
+        val client = Client()
+        val positions = mutableListOf<Position>()
+        fun message(id: Long) = Message(id, client.me, first, id, "sample", true)
+        client.pageFor = { _, position ->
+            positions.add(position)
+            when (position) {
+                Position.Latest -> Page(listOf(message(100)), false)
+                is Position.After -> Page(listOf(message(70)), false, false)
+                else -> Page(listOf(message(48), message(50), message(60)), false, false, 50)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        store.reading.landAt(Landing.Conversations)
+        advanceUntilIdle()
+        store.dispatch(Action.OpenFeed(channel))
+        advanceUntilIdle()
+        assertEquals(Position.Latest, positions.last())
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        assertEquals(Position.FirstUnread, positions.last())
+        assertEquals(50L, store.state.value.feedAnchor)
+        store.dispatch(Action.Edit("preserved"))
+        store.dispatch(Action.Newer)
+        advanceUntilIdle()
+        assertEquals(Position.After(60), positions.last())
+        store.dispatch(Action.Refresh)
+        advanceUntilIdle()
+        assertTrue(positions.last() is Position.Around)
+        store.dispatch(Action.Latest)
+        advanceUntilIdle()
+        assertEquals(Position.Latest, positions.last())
+        assertNull(store.state.value.feedAnchor)
+        assertEquals("preserved", store.state.value.draft)
+        store.dispatch(Action.Open(first, 48))
+        advanceUntilIdle()
+        assertEquals(Position.Around(48), positions.last())
+        store.reading.landAt(Landing.Unread)
+        advanceUntilIdle()
+        store.openView(NavigationView("feed", true))
+        advanceUntilIdle()
+        assertEquals(Position.FirstUnread, positions.last())
+        store.dispatch(Action.Latest)
+        advanceUntilIdle()
+        assertEquals(100L, store.state.value.messages.single().id)
+        assertFalse(store.state.value.newer)
+    }
+
+    @Test fun `date jumps respect server support, retain the narrow and ignore cancelled responses`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        store.dispatch(Action.Find("channel:10"))
+        advanceUntilIdle()
+        val query = store.state.value.feed
+        val row = store.state.value.messages.last()
+        var dates = 0
+        client.pageFor = { feed, position ->
+            if (position is Position.Date) {
+                dates++
+                assertEquals(query, feed)
+                if (position.at == 40L) throw ChatFailure(Problem.Network)
+                withContext(NonCancellable) { delay(100) }
+                Page(listOf(row.copy(id = 9), row.copy(id = 10)), false, false, 9)
+            } else Page(listOf(row), true)
+        }
+        store.preferences.apply(Change.Preferences(emptyMap(), featureLevel = 444), true)
+        store.dispatch(Action.JumpToDate(10))
+        advanceUntilIdle()
+        assertEquals(0, dates)
+        store.preferences.apply(Change.Preferences(emptyMap(), featureLevel = 445), true)
+        store.dispatch(Action.JumpToDate(20))
+        advanceUntilIdle()
+        assertEquals(9L, store.state.value.feedAnchor)
+        assertTrue(store.state.value.newer)
+        store.dispatch(Action.JumpToDate(40))
+        advanceUntilIdle()
+        assertEquals(Problem.Network, store.state.value.problem)
+        assertEquals(9L, store.state.value.feedAnchor)
+        store.dispatch(Action.JumpToDate(30))
+        runCurrent()
+        store.dispatch(Action.Select(Tab.Direct))
+        advanceUntilIdle()
+        assertEquals(listOf(row), store.state.value.messages)
+        assertNull(store.state.value.feedAnchor)
+    }
+
     @Test fun `device reading waits for restore, ignores web settings and allows explicit reads with retry`() = runTest {
         val disk = object : ReadPolicyStorage {
-            var value = Setting.Read.Never
+            var value = ReadingOptions(Setting.Read.Never)
             var failure = true
-            override suspend fun load(): Setting.Read {
+            override suspend fun load(): ReadingOptions {
                 delay(500)
                 if (failure) error("unavailable")
                 return value
             }
-            override suspend fun save(policy: Setting.Read) {
+            override suspend fun save(options: ReadingOptions) {
                 if (failure) error("unavailable")
-                value = policy
+                value = options
             }
         }
         val client = Client()
@@ -1459,7 +1547,10 @@ class WorkspaceTest {
         reading.set(Setting.Read.Conversations)
         advanceUntilIdle()
         assertNull(reading.state.value.problem)
-        assertEquals(Setting.Read.Conversations, disk.value)
+        assertEquals(Setting.Read.Conversations, disk.value.policy)
+        reading.landAt(Landing.Unread)
+        advanceUntilIdle()
+        assertEquals(ReadingOptions(Setting.Read.Conversations, Landing.Unread), disk.value)
     }
 
     @Test fun `conversations only leaves channel and combined feeds unread and marks visible thread messages`() = runTest {

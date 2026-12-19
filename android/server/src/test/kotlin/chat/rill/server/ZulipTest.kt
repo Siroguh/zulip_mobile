@@ -1148,6 +1148,42 @@ class ZulipTest {
         }
     }
 
+    @Test fun `computed message anchors use the same narrow, include context and send dates as instants`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val feed = Feed.ChannelHistory(Channel(20, "design"))
+            for (position in listOf(Position.FirstUnread, Position.Date(1767071500))) {
+                server.reply(fixture("message-anchor"))
+                val page = client.messages(feed, position)
+                assertEquals(111L, page.anchor)
+                assertFalse(page.newest)
+                assertFalse(page.oldest)
+                val url = server.takeRequest().url
+                assertEquals("""[{"operator":"channel","operand":20}]""", url.queryParameter("narrow"))
+                assertEquals("37", url.queryParameter("num_before"))
+                assertEquals("37", url.queryParameter("num_after"))
+                assertEquals("true", url.queryParameter("include_anchor"))
+                assertEquals(if (position is Position.Date) "date" else "first_unread", url.queryParameter("anchor"))
+                assertEquals(if (position is Position.Date) "2025-12-30T05:11:40Z" else null, url.queryParameter("anchor_date"))
+            }
+        }
+    }
+
+    @Test fun `demo anchors around unread and date boundaries and falls back to newest when caught up`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val feed = Feed.ChannelHistory(Channel(20, "design"))
+        val unread = client.messages(feed, Position.FirstUnread, 3)
+        assertEquals(111L, unread.anchor)
+        assertEquals(listOf(109L, 111L, 113L), unread.messages.map { it.id })
+        val at = unread.messages.first().timestamp
+        assertEquals(109L, client.messages(feed, Position.Date(at)).anchor)
+        assertEquals(111L, client.messages(feed, Position.Date(at + 1)).anchor)
+        client.markRange(feed, true)
+        val latest = client.messages(feed, Position.FirstUnread, 3)
+        assertNull(latest.anchor)
+        assertEquals(113L, latest.messages.single().id)
+    }
+
     @Test fun `demo search reflects changes and paginates both directions around a hit`() = runBlocking {
         val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
         val stars = Feed.Results(Search("is:starred"))

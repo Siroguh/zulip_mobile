@@ -48,7 +48,19 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
     val people = remember(state.people, query, state.recipients != null, state.mutedUsers) {
         state.people.filter { it.id !in state.mutedUsers && (state.recipients == null || it.id != me.id) && it.name.contains(query, true) }
     }
-    LazyColumn(Modifier.fillMaxSize()) {
+    val list = rememberLazyListState()
+    if ((state.screen as? Screen.Results)?.inbox == false) {
+        LaunchedEffect(state.jump) {
+            val index = visible.asReversed().indexOfFirst { it.id == state.feedAnchor }
+            if (index >= 0 || state.jump > 0) list.scrollToItem(if (index < 0) 0 else index + if (state.newer) 1 else 0)
+        }
+    }
+    LazyColumn(Modifier.fillMaxSize(), state = list) {
+        if (state.newer) item {
+            TextButton({ dispatch(Action.Newer) }, Modifier.fillMaxWidth(), enabled = !state.loading) {
+                Text(stringResource(R.string.newer))
+            }
+        }
         when (val screen = state.screen) {
             is Screen.Results -> if (screen.inbox) {
                 fun rows(entries: List<List<Message>>) {
@@ -68,8 +80,10 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                     }, ::rows)
                 } else rows(groups)
             } else items(visible.asReversed(), key = { it.id }) { message ->
-                ConversationRow(message, message.unread && message.sender.id !in state.mutedUsers, me, expanded = true) {
-                    dispatch(Action.Open(message.conversation, message.id))
+                Box(if (state.feedAnchor == message.id) Modifier.background(palette.secondary.copy(alpha = .09f)) else Modifier) {
+                    ConversationRow(message, message.unread && message.sender.id !in state.mutedUsers, me, expanded = true) {
+                        dispatch(Action.Open(message.conversation, message.id))
+                    }
                 }
             }
             is Screen.Topics -> items(topics, key = { it.lastMessageId }) { topic ->

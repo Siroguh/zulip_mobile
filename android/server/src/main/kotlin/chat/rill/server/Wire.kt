@@ -60,8 +60,9 @@ internal data class User(
     val messages: List<WireMessage>,
     @SerialName("found_oldest") val oldest: Boolean,
     @SerialName("found_newest") val newest: Boolean = true,
+    val anchor: Long? = null,
 ) {
-    fun page(me: Person) = Page(messages.map { it.message(me) }, oldest, newest)
+    fun page(me: Person) = Page(messages.map { it.message(me) }, oldest, newest, anchor)
 }
 
 @Serializable

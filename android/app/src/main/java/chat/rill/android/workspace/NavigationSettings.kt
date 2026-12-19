@@ -27,6 +27,12 @@ private val Setting.Read.label get() = when (this) {
     Setting.Read.Never -> R.string.policy_never
 }
 
+private val Landing.label get() = when (this) {
+    Landing.Unread -> R.string.first_unread
+    Landing.Conversations -> R.string.first_unread_conversations
+    Landing.Newest -> R.string.newest_message
+}
+
 @Composable
 internal fun NavigationSettings(state: PreferenceState, set: (Preference, Setting) -> Unit, reading: DeviceReading, close: () -> Unit) {
     val device by reading.state.collectAsStateWithLifecycle()
@@ -40,6 +46,11 @@ internal fun NavigationSettings(state: PreferenceState, set: (Preference, Settin
                     { stringResource(it.label) }) { set(Preference.ChannelView, it) }
                 if (state.failed == Preference.ChannelView) state.problem?.let { ProblemText(it) }
                 Text(stringResource(R.string.channel_opens_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
+                HorizontalDivider(color = palette.outlineVariant)
+            }
+            device.options?.let { options ->
+                SelectSetting(R.string.open_feeds, options.landing, Landing.entries, enabled, { stringResource(it.label) }, reading::landAt)
+                Text(stringResource(R.string.open_feeds_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
                 HorizontalDivider(color = palette.outlineVariant)
             }
             Text(stringResource(R.string.read_on_scroll), style = type.titleMedium)

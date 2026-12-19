@@ -16,11 +16,13 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
-internal fun ConversationMenu(state: Workspace, channels: Channels, views: NavigationViews, viewState: ViewState, dispatch: (Action) -> Unit) {
+internal fun ConversationMenu(state: Workspace, channels: Channels, views: NavigationViews, viewState: ViewState,
+                              featureLevel: Int, dispatch: (Action) -> Unit) {
     val screen = state.screen
     val thread = (screen as? Screen.Thread)?.chat as? Conversation.Thread
     var menu by remember(screen) { mutableStateOf(false) }
     var deleting by remember(screen) { mutableStateOf(false) }
+    var jumping by remember(screen) { mutableStateOf(false) }
     var read by remember(screen) { mutableStateOf<Boolean?>(null) }
     val anchor = state.messages.lastOrNull()?.id
     val links = LocalConversationLinks.current
@@ -67,6 +69,10 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                 }
                 DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { menu = false; copy(url) })
             }
+            if (screen is Screen.Thread || screen is Screen.Timeline || screen is Screen.Results && !screen.inbox && featureLevel >= 445) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.jump_to)) }, enabled = available && !state.sending,
+                    onClick = { menu = false; jumping = true })
+            }
             DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_read)) }, enabled = available,
                 onClick = { menu = false; read = true })
             if (screen !is Screen.Home) DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_unread)) }, enabled = available,
@@ -88,6 +94,7 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                 onClick = { menu = false; deleting = true })
         }
     }
+    if (jumping) JumpDialog(screen !is Screen.Results, featureLevel >= 445, { jumping = false }, dispatch)
     read?.let { value ->
         val scope = when (screen) {
             is Screen.Topics -> "#${screen.channel.name}"

@@ -306,14 +306,22 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
         deliverDue()
         val matches = history.filter { matches(it, feed) }
+        val anchor = when (position) {
+            Position.FirstUnread -> matches.firstOrNull {
+                it.unread && policies[it.conversation.key] != TopicVisibility.Muted
+            }?.id
+            is Position.Date -> matches.firstOrNull { it.timestamp >= position.at }?.id
+            is Position.Around -> position.id
+            else -> null
+        }
         val page = when (position) {
             Position.Latest -> matches.takeLast(limit)
             is Position.Before -> matches.filter { it.id < position.id }.takeLast(limit)
             is Position.After -> matches.filter { it.id > position.id }.take(limit)
-            is Position.Around -> matches.filter { it.id < position.id }.takeLast(limit / 2) +
-                matches.filter { it.id >= position.id }.take(limit / 2 + 1)
+            Position.FirstUnread, is Position.Date, is Position.Around -> if (anchor == null) matches.takeLast(limit / 2)
+                else matches.filter { it.id < anchor }.takeLast(limit / 2) + matches.filter { it.id >= anchor }.take(limit / 2 + 1)
         }
-        return Page(page, page.firstOrNull() == matches.firstOrNull(), page.lastOrNull() == matches.lastOrNull())
+        return Page(page, page.firstOrNull() == matches.firstOrNull(), page.lastOrNull() == matches.lastOrNull(), anchor)
     }
 
     private fun matches(message: Message, term: Term): Boolean {

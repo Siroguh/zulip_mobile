@@ -47,7 +47,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
             }
         }
     }
-    val target = screen?.target ?: state.feedAnchor
+    val target = if (state.jump == 0L) screen?.target ?: state.feedAnchor else state.feedAnchor
     val active by store.typing.active.collectAsStateWithLifecycle()
     val reasons by store.reports.options.collectAsStateWithLifecycle()
     val report by store.reports.state.collectAsStateWithLifecycle()
@@ -61,7 +61,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
                 ?: messages.find { it.sender.id == actor.sender }?.sender?.name ?: "#${actor.sender}"
         }
     }
-    var positioned by remember { mutableStateOf(target == null) }
+    var positioned by remember(state.jump) { mutableStateOf(target == null && state.jump == 0L) }
     // The IME can pan the underlying list while a widget dialog is open. Keep the
     // card at its original offset, even if another message arrived during editing.
     val editingWidget = state.inspection?.detail in listOf(Detail.AddItem, Detail.RenameWidget)
@@ -90,10 +90,18 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
     }
     val reading by store.reading.state.collectAsStateWithLifecycle()
     val automatic = reading.policy?.automatic(state.screen) == true
-    LaunchedEffect(owner, list, messages, automatic) {
-        if (!positioned && messages.isNotEmpty()) {
+    LaunchedEffect(owner, list, messages, automatic, state.jump) {
+        if (!positioned && state.messages.isNotEmpty()) {
             val index = messages.asReversed().indexOfFirst { it.id == target }
-            if (index >= 0) list.scrollToItem(index + if (state.newer) 1 else 0)
+            if (index < 0) list.scrollToItem(0) else {
+                val item = index + if (state.newer) 1 else 0
+                list.scrollToItem(item)
+                // In a reversed list, zero offset aligns the *bottom* of the message. Move
+                // its beginning to the top so tall posts and the next unread rows are visible.
+                val layout = list.layoutInfo
+                val row = layout.visibleItemsInfo.firstOrNull { it.key == target }
+                if (row != null) list.scrollToItem(item, row.size - layout.viewportEndOffset + layout.afterContentPadding)
+            }
             positioned = true
         }
         if (automatic) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {

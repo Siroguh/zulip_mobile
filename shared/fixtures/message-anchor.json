@@ -1,0 +1,8 @@
+{
+  "result":"success", "msg":"", "anchor":111, "found_anchor":true, "found_oldest":false, "found_newest":false,
+  "messages":[
+    {"id":109,"type":"stream","stream_id":20,"display_recipient":"design","subject":"Inbox layout","timestamp":1767071000,"sender_id":1,"sender_full_name":"Alex Miller","content":"<p>First sketch</p>","flags":["read"]},
+    {"id":111,"type":"stream","stream_id":20,"display_recipient":"design","subject":"Inbox layout","timestamp":1767071500,"sender_id":6,"sender_full_name":"Lee Patel","content":"<p>Second sketch</p>","flags":[]},
+    {"id":113,"type":"stream","stream_id":20,"display_recipient":"design","subject":"Inbox layout","timestamp":1767072000,"sender_id":2,"sender_full_name":"Maya Chen","content":"<p>Final sketch</p>","flags":[]}
+  ]
+}

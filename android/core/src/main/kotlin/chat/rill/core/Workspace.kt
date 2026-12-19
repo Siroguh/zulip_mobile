@@ -31,6 +31,7 @@ data class Workspace(
     val sending: Boolean = false,
     val sentId: Long? = null,
     val feedAnchor: Long? = null,
+    val jump: Long = 0,
     val inspection: Inspection? = null,
     val moving: MoveEditor? = null,
     val policies: Map<String, TopicVisibility> = emptyMap(),
@@ -86,6 +87,8 @@ sealed interface Action {
     data object Older : Action
     data object Newer : Action
     data object Latest : Action
+    data object FirstUnread : Action
+    data class JumpToDate(val at: Long) : Action
     data class Edit(val text: String) : Action
     data class Typing(val editing: Long? = null) : Action
     data object Send : Action
@@ -261,7 +264,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 else dispatch(Action.Open(chat))
             }
             is Action.Open -> {
-                if (current.screen is Screen.Timeline) current = current.copy(feedAnchor = action.target)
+                if (current.screen is Screen.Timeline || current.screen is Screen.Results) current = current.copy(feedAnchor = action.target)
                 if (current.screen == Screen.Directory) show(Workspace(screen = Screen.Thread(action.chat)))
                 else push(Screen.Thread(action.chat, action.target))
             }
@@ -274,7 +277,11 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             Action.Refresh -> load()
             Action.Older -> if (current.more && request?.isActive != true) load(Position.Before(current.messages.first().id))
             Action.Newer -> if (current.newer && request?.isActive != true) load(Position.After(current.messages.last().id))
-            Action.Latest -> (current.screen as? Screen.Thread)?.let { show(Workspace(screen = it.copy(target = null))) }
+            Action.Latest -> if (current.screen is Screen.Thread || current.screen is Screen.Timeline || current.screen is Screen.Results)
+                load(Position.Latest)
+            Action.FirstUnread -> if (current.screen is Screen.Thread || current.screen is Screen.Timeline) load(Position.FirstUnread)
+            is Action.JumpToDate -> if (preferences.state.value.featureLevel >= 445 && (current.screen is Screen.Thread ||
+                current.screen is Screen.Timeline || (current.screen as? Screen.Results)?.inbox == false)) load(Position.Date(action.at))
             is Action.Edit -> {
                 val key = (current.screen as? Screen.Thread)?.chat?.key ?: return
                 if (action.text.isEmpty()) drafts.remove(key) else drafts[key] = action.text
@@ -430,20 +437,24 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val screen = current.screen
         val feed = current.feed
         val target = (screen as? Screen.Thread)?.target
-        val position = pagePosition ?: when {
-            target != null && current.messages.isEmpty() -> Position.Around(target)
-            current.newer -> Position.Around(current.messages[current.messages.size / 2].id)
-            else -> Position.Latest
-        }
-        val limit = if (reconcile || position is Position.Around) current.messages.size.coerceIn(75, 999) else 75
         current = current.copy(loading = !silent, problem = current.problem?.takeIf { silent && it in setOf(Problem.Send, Problem.Unsubscribed) })
         request = scope.launch {
             try {
                 when {
                     feed != null -> {
+                        val position = pagePosition ?: when {
+                            current.messages.isEmpty() && target != null && current.jump == 0L -> Position.Around(target)
+                            current.messages.isEmpty() && current.jump == 0L && (screen is Screen.Thread || screen is Screen.Timeline) ->
+                                reading.initialPosition(screen)
+                            current.newer -> Position.Around(current.messages[current.messages.size / 2].id)
+                            else -> Position.Latest
+                        }
+                        val limit = if (reconcile || position is Position.Around) current.messages.size.coerceIn(75, 999) else 75
                         val page = client.messages(feed, position, limit)
                         ensureActive()
-                        current = current.merge(page, position, reconcile)
+                        val jump = position is Position.Date || position == Position.FirstUnread || pagePosition == Position.Latest
+                        val updated = current.merge(page, position, reconcile || jump)
+                        current = if (jump) updated.atAnchor(page, position) else updated
                     }
                     screen is Screen.Topics -> {
                         val topics = client.topics(screen.channel).sortedByDescending { it.lastMessageId }
@@ -470,6 +481,17 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 current = current.copy(loading = false, problem = (e as? ChatFailure)?.problem ?: Problem.Server)
             }
         }
+    }
+
+    // A computed anchor can be a sentinel past the end, or a row concealed by a local mute.
+    private fun Workspace.atAnchor(page: Page, position: Position): Workspace {
+        val rows = if (screen is Screen.Results) browsableMessages() else transcriptMessages()
+        val id = when (position) {
+            is Position.Date -> page.anchor ?: rows.firstOrNull { it.timestamp >= position.at }?.id
+            Position.FirstUnread -> page.anchor ?: rows.firstOrNull { it.unread }?.id
+            else -> null
+        }
+        return copy(feedAnchor = id?.let { rows.firstOrNull { row -> row.id >= it }?.id }, jump = jump + 1, sentId = null)
     }
 
     private fun Workspace.merge(page: Page, position: Position, reconcile: Boolean): Workspace {

@@ -183,15 +183,19 @@ private class ZulipClient(
     override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
         val (anchor, before, after) = when (position) {
             Position.Latest -> Triple("newest", limit, 0)
+            Position.FirstUnread -> Triple("first_unread", limit / 2, limit / 2)
+            is Position.Date -> Triple("date", limit / 2, limit / 2)
             is Position.Before -> Triple(position.id.toString(), limit, 0)
             is Position.After -> Triple(position.id.toString(), 0, limit)
             is Position.Around -> Triple(position.id.toString(), limit / 2, limit / 2)
         }
-        return api.get<Messages>("messages", mapOf(
+        val query = mutableMapOf(
             "anchor" to anchor, "num_before" to before.toString(), "num_after" to after.toString(),
-            "include_anchor" to (position == Position.Latest || position is Position.Around).toString(),
+            "include_anchor" to (position !is Position.Before && position !is Position.After).toString(),
             "allow_empty_topic_name" to "true", "apply_markdown" to "true", "narrow" to feed.narrow(me).toString(),
-        )).page(me)
+        )
+        if (position is Position.Date) query["anchor_date"] = java.time.Instant.ofEpochSecond(position.at).toString()
+        return api.get<Messages>("messages", query).page(me)
     }
 
     override suspend fun send(to: Conversation, text: String): Long =

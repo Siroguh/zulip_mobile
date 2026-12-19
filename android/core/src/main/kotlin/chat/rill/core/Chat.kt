@@ -61,12 +61,14 @@ sealed interface Feed {
 
 sealed interface Position {
     data object Latest : Position
+    data object FirstUnread : Position
+    data class Date(val at: Long) : Position
     data class Before(val id: Long) : Position
     data class Around(val id: Long) : Position
     data class After(val id: Long) : Position
 }
 
-data class Page(val messages: List<Message>, val oldest: Boolean, val newest: Boolean = true)
+data class Page(val messages: List<Message>, val oldest: Boolean, val newest: Boolean = true, val anchor: Long? = null)
 
 /** A queue batch invalidates snapshots. REST remains authoritative for each narrow. */
 sealed interface Change {
