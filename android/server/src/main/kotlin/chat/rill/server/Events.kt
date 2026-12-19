@@ -2,6 +2,7 @@ package chat.rill.server
 
 import chat.rill.core.Change
 import chat.rill.core.AccountRules
+import chat.rill.core.BotPolicy
 import chat.rill.core.FolderLimits
 import chat.rill.core.NotificationOptions
 import chat.rill.core.CollectionKind
@@ -73,6 +74,9 @@ private data class Registration(
     @SerialName("realm_emoji") val emoji: JsonObject? = null,
     @SerialName("realm_can_add_custom_emoji_group") val addEmoji: JsonElement? = null,
     @SerialName("realm_can_delete_any_message_group") val deleteAny: JsonElement? = null,
+    @SerialName("realm_can_create_bots_group") val createBots: JsonElement? = null,
+    @SerialName("realm_can_create_write_only_bots_group") val createIncoming: JsonElement? = null,
+    @SerialName("realm_bot_creation_policy") val botCreation: Int? = null,
     @SerialName("realm_add_custom_emoji_policy") val emojiPolicy: Int? = null,
     @SerialName("realm_add_emoji_by_admins_only") val adminsOnly: Boolean? = null,
     @SerialName("navigation_views") val views: List<ViewWire>? = null,
@@ -170,7 +174,8 @@ internal fun Api.eventChanges(me: Person) = flow {
             val statuses = queue.statuses.orEmpty().mapValuesTo(mutableMapOf()) { it.value.userStatus() }
             val rules = if (queue.level >= 326) (queue.options as? JsonObject)?.groupRules().orEmpty() else emptyMap()
             var groupSettings = Change.GroupSettings(queue.create?.permission(), queue.manage?.permission(), rules)
-            var userPolicy = Change.UserPolicy(queue.level, queue.deleteAny?.permission())
+            var userPolicy = Change.UserPolicy(queue.level, queue.deleteAny?.permission(),
+                BotPolicy(queue.createBots?.permission(), queue.createIncoming?.permission(), queue.botCreation.takeIf { queue.level < 344 }))
             var notifications = NotificationOptions(queue.settings?.sounds().orEmpty(), queue.push, queue.digest, queue.plan in 2..4)
             var avatar = queue.avatarLimit?.let { Change.AvatarSettings(it, queue.avatarRestricted || queue.avatarsLocked) }
             var account = AccountRules(if (queue.namesLocked) true else queue.nameRestricted, queue.emailRestricted,
@@ -242,6 +247,11 @@ internal fun Api.eventChanges(me: Person) = flow {
                     }
                     (setting("video_chat_provider") as? JsonPrimitive)?.let { calls.provider = it.intOrNull }
                     setting("can_delete_any_message_group")?.let { userPolicy = userPolicy.copy(deleteMessages = it.permission()) }
+                    val bots = userPolicy.bots
+                    userPolicy = userPolicy.copy(bots = if (queue.level < 344) bots.copy(
+                        legacy = (setting("bot_creation_policy") as? JsonPrimitive)?.intOrNull ?: bots.legacy)
+                    else bots.copy(create = setting("can_create_bots_group")?.permission() ?: bots.create,
+                        incoming = setting("can_create_write_only_bots_group")?.permission() ?: bots.incoming))
                     (setting("jitsi_server_url") as? JsonPrimitive)?.let { calls.custom = it.contentOrNull }
                     groupSettings = Change.GroupSettings(setting("can_create_groups")?.permission() ?: groupSettings.create,
                         setting("can_manage_all_groups")?.permission() ?: groupSettings.manage, rules)

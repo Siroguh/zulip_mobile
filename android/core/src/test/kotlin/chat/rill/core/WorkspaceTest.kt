@@ -747,6 +747,59 @@ class WorkspaceTest {
         sync.cancel()
     }
 
+    @Test fun `bot owners and administrators can disable bots but restoring requires current creation permission and owner state`() = runTest {
+        val member = OrganizationUser(Person(1, "Alex"), UserRole.Member, true)
+        val admin = OrganizationUser(Person(2, "Sam"), UserRole.Administrator, true)
+        val bot = OrganizationUser(Person(3, "Build"), UserRole.Bot, true, botOwner = 1, botKind = BotKind.Incoming)
+        val other = member.copy(person = Person(4, "Lee"))
+        val system = bot.copy(person = Person(5, "Zulip"), system = true)
+        val rows = listOf(member, admin, bot, other, system)
+        val panel = UsersPanel(rows)
+        assertEquals(listOf(UserAction.DeactivateBot), panel.actions(1, bot))
+        assertEquals(listOf(UserAction.DeactivateBot), panel.actions(2, bot))
+        assertTrue(panel.actions(4, bot).isEmpty())
+        assertTrue(panel.actions(2, system).isEmpty())
+        assertTrue(BotPolicy(legacy = 2).permits(member, BotKind.Incoming) { error("legacy") })
+        assertFalse(BotPolicy(legacy = 2).permits(member, BotKind.Generic) { error("legacy") })
+        assertTrue(BotPolicy(legacy = 3).permits(admin, BotKind.Generic) { error("legacy") })
+        val target = bot.copy(active = false, botOwner = 4)
+        var oldOwner = other.copy(active = false)
+        var allowed = true
+        var writes = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun organizationUsers() = listOf(member.copy(role = UserRole.Owner), target, oldOwner)
+            override suspend fun groups() = listOf(UserGroup(10, "Team", "", emptySet(), setOf(11)),
+                UserGroup(11, "Hooks", "", if (allowed) setOf(1) else emptySet(), emptySet()))
+            override suspend fun updateUser(id: Long, change: UserMutation) { writes++ }
+        }
+        val policy = BotPolicy(incoming = GroupPermission(emptySet(), setOf(10)))
+        assertFalse(policy.permits(member, BotKind.Outgoing, client::groups))
+        val users = OrganizationUsers(client, this)
+        users.apply(setOf(Change.UserPolicy(516, bots = policy)))
+        users.open()
+        advanceUntilIdle()
+        users.begin(target, UserAction.ReactivateBot)
+        advanceUntilIdle()
+        assertTrue(users.state.value!!.canRestoreBot)
+        val transfer = UserMutation.ReactivateBot(BotOwnerState.Transfer)
+        allowed = false
+        users.apply(setOf(Change.Groups))
+        users.save(transfer)
+        advanceUntilIdle()
+        assertFalse(users.state.value!!.canRestoreBot)
+        users.save(transfer)
+        allowed = true
+        oldOwner = other
+        users.apply(setOf(Change.People))
+        advanceUntilIdle()
+        users.save(transfer)
+        advanceUntilIdle()
+        assertEquals(0, writes)
+        users.save(UserMutation.ReactivateBot(BotOwnerState.Unchanged))
+        advanceUntilIdle()
+        assertEquals(1, writes)
+    }
+
     @Test fun `managed status edits require admin access, preserve unrelated updates and defer to a newer event during save`() = runTest {
         val admin = OrganizationUser(Person(1, "Alex"), UserRole.Administrator, true)
         val member = OrganizationUser(Person(2, "Sam"), UserRole.Member, true)

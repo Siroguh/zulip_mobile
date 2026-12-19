@@ -79,7 +79,7 @@ sealed interface Change {
     data object Channels : Change
     data class Subscriptions(val items: List<Subscription>) : Change
     data object People : Change
-    data class UserPolicy(val level: Int, val deleteMessages: GroupPermission? = null) : Change
+    data class UserPolicy(val level: Int, val deleteMessages: GroupPermission? = null, val bots: BotPolicy = BotPolicy()) : Change
     data class DeliveryEmails(val updates: Map<Long, String?>) : Change
     data class AccountPolicy(val rules: AccountRules) : Change
     data object AccountChanged : Change

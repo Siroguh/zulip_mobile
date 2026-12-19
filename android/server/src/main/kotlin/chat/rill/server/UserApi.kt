@@ -29,7 +29,8 @@ internal suspend fun Api.updateUser(id: Long, change: UserMutation) {
                 }
             })
         }
-        UserMutation.Reactivate -> post("$path/reactivate", emptyMap())
+        UserMutation.Reactivate, is UserMutation.ReactivateBot -> post("$path/reactivate", emptyMap())
+        UserMutation.DeactivateBot -> form("DELETE", "bots/$id", emptyMap())
         is UserMutation.Deactivate -> {
             if (change.length > 2000 || change.comment != null && featureLevel < 135 || change.delete.isNotEmpty() && featureLevel < 459)
                 throw ChatFailure(Problem.Server)

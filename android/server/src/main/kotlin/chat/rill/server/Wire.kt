@@ -16,9 +16,19 @@ internal data class User(
     @SerialName("is_bot") val bot: Boolean = false,
     @SerialName("bot_owner_id") val owner: Long? = null,
     @SerialName("is_imported_stub") val imported: Boolean = false,
+    @SerialName("bot_type") val botType: Int? = null,
+    @SerialName("is_system_bot") val system: Boolean = false,
+    @SerialName("is_cross_realm_bot") val crossRealm: Boolean = false,
+    @SerialName("is_deleted") val deleted: Boolean = false,
 ) {
     fun person() = Person(id, name)
-    fun entry() = OrganizationUser(person(), userRole(role, bot), active, owner, imported)
+    fun entry() = OrganizationUser(person(), userRole(role, bot), active, owner, imported, if (!bot) null else when (botType) {
+        1 -> BotKind.Generic
+        2 -> BotKind.Incoming
+        3 -> BotKind.Outgoing
+        4 -> BotKind.Embedded
+        else -> BotKind.Unknown
+    }, system || crossRealm, deleted)
 }
 
 internal fun userRole(role: Int, bot: Boolean) = if (bot) UserRole.Bot else when (role) {

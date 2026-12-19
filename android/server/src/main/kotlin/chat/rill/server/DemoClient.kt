@@ -32,6 +32,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private val users get() = accounts.mapValues { it.value.person() }
     private val groupRules = json.decodeFromString<kotlinx.serialization.json.JsonObject>(load("group-rules.json")).groupRules()
     private var groups = json.decodeFromString<GroupList>(load("user-groups.json")).groups.map(GroupWire::group)
+    private val botPolicy = BotPolicy(GroupPermission(emptySet(), setOf(10L)), GroupPermission(emptySet(), setOf(12L)))
     override suspend fun groups() = groups
     override suspend fun saveGroup(edit: GroupEdit): Long {
         var updated = if (edit.original == null) edit.input.copy(id = groups.maxOf { it.id } + 1) else edit.input
@@ -89,6 +90,17 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             UserMutation.Reactivate -> {
                 if (UserAction.Reactivate !in panel.actions(me.id, user.entry())) throw ChatFailure(Problem.Forbidden)
                 accounts[id] = user.copy(active = true)
+            }
+            UserMutation.DeactivateBot -> {
+                if (UserAction.DeactivateBot !in panel.actions(me.id, user.entry())) throw ChatFailure(Problem.Forbidden)
+                accounts[id] = user.copy(active = false)
+            }
+            is UserMutation.ReactivateBot -> {
+                val target = user.entry()
+                if (UserAction.ReactivateBot !in panel.actions(me.id, target) || change.owner != panel.ownerState(target) ||
+                    !botPolicy.permits(accounts.getValue(me.id).entry(), requireNotNull(target.botKind), ::groups))
+                    throw ChatFailure(Problem.Forbidden)
+                accounts[id] = user.copy(active = true, owner = if (change.owner == BotOwnerState.Transfer) me.id else user.owner)
             }
             is UserMutation.ProfileData -> {
                 if (UserAction.Profile !in panel.actions(me.id, user.entry())) throw ChatFailure(Problem.Forbidden)
@@ -244,7 +256,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.Views(views()),
             Change.EmojiList(custom),
             Change.EmojiPolicy(GroupPermission(emptySet(), setOf(10L))),
-            Change.UserPolicy(510, GroupPermission(emptySet(), setOf(10L))),
+            Change.UserPolicy(510, GroupPermission(emptySet(), setOf(10L)), botPolicy),
             Change.AvatarSettings(5, false),
             Change.AccountPolicy(AccountRules(false, false, true, 8, 128, featureLevel = 510)),
             Change.CanHideLinkPreviews,

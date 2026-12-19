@@ -1,0 +1,5 @@
+{
+  "queue_id":"bot-demo", "last_event_id":-1, "zulip_feature_level":516,
+  "realm_can_create_bots_group":10,
+  "realm_can_create_write_only_bots_group":{"direct_members":[3],"direct_subgroups":[11]}
+}

@@ -38,6 +38,17 @@ private val UserFilter.label get() = when (this) {
 }
 
 @Composable
+internal fun botOwnerLabel(panel: UsersPanel, bot: OrganizationUser): String {
+    val owner = panel.owner(bot)
+    return when {
+        bot.system -> stringResource(R.string.system_bot)
+        bot.botOwner == null -> stringResource(R.string.no_bot_owner)
+        owner == null || owner.person.id in LocalMutedUsers.current -> stringResource(R.string.unknown_bot_owner)
+        else -> stringResource(if (owner.active) R.string.bot_owner else R.string.inactive_bot_owner, owner.person.name)
+    }
+}
+
+@Composable
 internal fun UsersDialog(users: OrganizationUsers, me: Long, dispatch: (Action) -> Unit) {
     val state by users.state.collectAsStateWithLifecycle()
     val panel = state ?: return
@@ -79,8 +90,15 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, dispatch: (Action) 
                 } }
                 if (!panel.loading && panel.problem == null && results.isEmpty()) item { Text(stringResource(R.string.empty)) }
                 items(results, key = { it.person.id }) { user ->
-                    val role = user.role.label?.let { stringResource(it) }
+                    val role = when (user.botKind) {
+                        BotKind.Generic -> stringResource(R.string.generic_bot)
+                        BotKind.Incoming -> stringResource(R.string.incoming_bot)
+                        BotKind.Outgoing -> stringResource(R.string.outgoing_bot)
+                        BotKind.Embedded -> stringResource(R.string.embedded_bot)
+                        else -> user.role.label?.let { stringResource(it) }
+                    }
                     val detail = listOfNotNull(role, if (user.imported) stringResource(R.string.imported_user) else null,
+                        if (user.deleted) stringResource(R.string.deleted_user) else null,
                         "#${user.person.id}").joinToString(" · ")
                     HorizontalDivider(color = palette.outlineVariant)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -90,6 +108,7 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, dispatch: (Action) 
                         }.heightIn(min = 48.dp).padding(vertical = 10.dp)) {
                             Text(user.person.name, style = type.titleSmall, color = palette.onSurface)
                             Text(detail, style = type.bodySmall, color = palette.onSurfaceVariant)
+                            if (user.role == UserRole.Bot) Text(botOwnerLabel(panel, user), style = type.bodySmall, color = palette.onSurfaceVariant)
                         }
                         val actions = panel.actions(me, user)
                         if (actions.isNotEmpty()) Box {

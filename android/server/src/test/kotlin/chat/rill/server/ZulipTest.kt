@@ -410,6 +410,50 @@ class ZulipTest {
         assertTrue(runCatching { client.updateUser(3, UserMutation.Rename("Test")) }.exceptionOrNull() is ChatFailure)
     }
 
+    @Test fun `bot access uses distinct deletion and restoration routes and receives current group policy`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val success = """{"result":"success"}"""
+            server.reply(fixture("bot-queue"))
+            server.reply(fixture("bot-events"))
+            server.reply(success)
+            val (initial, updates) = withTimeout(5_000) { client.changes().take(2).toList() }
+            repeat(3) { server.takeRequest() }
+            fun group(id: Long) = GroupPermission(emptySet(), setOf(id))
+            assertTrue(Change.UserPolicy(516, bots = BotPolicy(group(10), GroupPermission(setOf(3), setOf(11)))) in initial)
+            assertTrue(Change.UserPolicy(516, bots = BotPolicy(group(8), group(12))) in updates)
+            assertTrue(Change.People in updates)
+            server.reply(success)
+            client.updateUser(7, UserMutation.DeactivateBot)
+            val deactivate = server.takeRequest()
+            assertEquals("DELETE", deactivate.method)
+            assertEquals("/api/v1/bots/7", deactivate.url.encodedPath)
+            assertNull(deactivate.url.query)
+            assertEquals(0L, deactivate.bodySize)
+            server.reply(success)
+            client.updateUser(9, UserMutation.ReactivateBot(BotOwnerState.Transfer))
+            val restore = server.takeRequest()
+            assertEquals("POST", restore.method)
+            assertEquals("/api/v1/users/9/reactivate", restore.url.encodedPath)
+            assertEquals(0L, restore.bodySize)
+        }
+    }
+
+    @Test fun `demo restores an inactive owner's bot to its new owner and keeps it disabled after restoring the person`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        suspend fun bot() = client.organizationUsers().single { it.person.id == 9L }
+        client.updateUser(9, UserMutation.ReactivateBot(BotOwnerState.Transfer))
+        assertTrue(bot().active)
+        assertEquals(1L, bot().botOwner)
+        client.updateUser(9, UserMutation.DeactivateBot)
+        assertFalse(bot().active)
+        client.updateUser(8, UserMutation.Reactivate)
+        assertFalse(bot().active)
+        client.updateUser(9, UserMutation.ReactivateBot(BotOwnerState.Unchanged))
+        assertEquals(1L, bot().botOwner)
+        assertTrue(runCatching { client.updateUser(2, UserMutation.DeactivateBot) }.exceptionOrNull() is ChatFailure)
+    }
+
     @Test fun `organization directory keeps inactive people separate from recipients and identifies owned bots`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
@@ -418,8 +462,10 @@ class ZulipTest {
             val users = client.organizationUsers()
             assertEquals("/api/v1/users", server.takeRequest().url.encodedPath)
             assertEquals(UserRole.Administrator, users.single { it.person.id == 5L }.role)
-            assertEquals(1L, users.single { it.role == UserRole.Bot }.botOwner)
-            assertEquals(8L, users.single { !it.active }.person.id)
+            val incoming = users.single { it.role == UserRole.Bot && it.active }
+            assertEquals(1L, incoming.botOwner)
+            assertEquals(BotKind.Incoming, incoming.botKind)
+            assertEquals(8L, users.single { !it.active && it.role != UserRole.Bot }.person.id)
             assertFalse(client.people().any { it.id == 8L })
             val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
             assertEquals(users, demo.organizationUsers())

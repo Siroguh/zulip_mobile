@@ -22,6 +22,8 @@ internal val UserAction.label get() = when (this) {
     UserAction.Status -> R.string.set_status
     UserAction.Deactivate -> R.string.deactivate_user
     UserAction.Reactivate -> R.string.reactivate_user
+    UserAction.DeactivateBot -> R.string.deactivate_bot
+    UserAction.ReactivateBot -> R.string.reactivate_bot
 }
 
 @Composable
@@ -48,6 +50,7 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
     var name by remember { mutableStateOf(person.name) }
     var removal by remember { mutableStateOf(UserMutation.Deactivate()) }
     var review by remember { mutableStateOf(false) }
+    val owner = remember { panel.ownerState(target) }
     val reviewing = review && removal.valid(panel) && allowed
     fun back() {
         if (!editor.saving && reviewing && editor.problem == null) review = false else users.cancel()
@@ -57,6 +60,8 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
         UserAction.ChangeRole -> UserMutation.ChangeRole(role).takeIf { role != target.role && role in roles }
         UserAction.Deactivate -> removal.takeIf { it.valid(panel) }
         UserAction.Reactivate -> UserMutation.Reactivate
+        UserAction.DeactivateBot -> UserMutation.DeactivateBot
+        UserAction.ReactivateBot -> UserMutation.ReactivateBot(owner).takeIf { panel.canRestoreBot && panel.ownerState(target) == owner }
         UserAction.Profile, UserAction.Status -> null
     }
     AlertDialog(onDismissRequest = ::back, containerColor = palette.surface,
@@ -93,6 +98,18 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
                 }
                 UserAction.Deactivate -> DeactivationOptions(panel, removal, reviewing, enabled) { removal = it; review = false }
                 UserAction.Reactivate -> Text(stringResource(R.string.reactivate_note, stringResource(requireNotNull(target.role.label))))
+                UserAction.DeactivateBot, UserAction.ReactivateBot -> {
+                    Text(botOwnerLabel(panel, target), style = type.bodyMedium)
+                    if (!panel.loading) Text(stringResource(when {
+                        target.active -> R.string.deactivate_bot_note
+                        !panel.canRestoreBot -> R.string.cannot_restore_bot
+                        panel.ownerState(target) != owner -> R.string.user_changed
+                        owner == BotOwnerState.Unknown -> R.string.unknown_owner_restore
+                        owner == BotOwnerState.Unchanged -> R.string.reactivate_bot_note
+                        panel.level >= 516 || panel.level == 501 -> R.string.transfer_bot_note
+                        else -> R.string.transfer_bot_legacy
+                    }))
+                }
                 UserAction.Profile -> if (editor.conflict) Text(stringResource(R.string.user_changed), color = palette.error)
                 UserAction.Status -> Unit
             }
@@ -104,6 +121,7 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
             val label = when (editor.action) {
                 UserAction.Deactivate -> if (next) R.string.review_deactivation else R.string.deactivate_user
                 UserAction.Reactivate -> R.string.reactivate_user
+                UserAction.DeactivateBot, UserAction.ReactivateBot -> editor.action.label
                 else -> R.string.save
             }
             if (allowed && editor.problem != Problem.PartialDeactivation) TextButton({
@@ -111,7 +129,7 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
                 focus.clearFocus()
                 if (next) review = true else change?.let(users::save)
             }, enabled = enabled && change != null) {
-                Text(stringResource(label), color = if (reviewing && enabled) palette.error else LocalContentColor.current)
+                Text(stringResource(label), color = if ((reviewing || editor.action == UserAction.DeactivateBot) && enabled) palette.error else LocalContentColor.current)
             }
         }, dismissButton = { TextButton(::back, enabled = !editor.saving) {
             Text(stringResource(when {

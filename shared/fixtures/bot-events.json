@@ -1,0 +1,6 @@
+{"events":[
+  {"id":1,"type":"realm","op":"update","property":"can_create_bots_group","value":8},
+  {"id":2,"type":"realm","op":"update_dict","property":"default","data":{"can_create_write_only_bots_group":12}},
+  {"id":3,"type":"realm_user","op":"update","person":{"user_id":9,"is_active":true}},
+  {"id":4,"type":"realm_user","op":"update","person":{"user_id":9,"bot_owner_id":1}}
+]}

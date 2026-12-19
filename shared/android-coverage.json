@@ -11,7 +11,7 @@
       "deactivate-user-group", "update-user-group-members", "update-user-group-subgroups",
       "get-navigation-views", "edit-navigation-view", "remove-navigation-view",
       "get-channel-folders", "create-channel-folder", "update-channel-folder", "patch-channel-folders",
-      "fetch-api-key", "deactivate-own-user", "deactivate-user", "upload-avatar", "delete-avatar", "create-big-blue-button-video-call",
+      "fetch-api-key", "deactivate-own-user", "deactivate-user", "reactivate-user", "upload-avatar", "delete-avatar", "create-big-blue-button-video-call",
       "create-constructor-groups-video-call", "create-nextcloud-talk-video-call", "create-webex-video-call", "create-google-meet-video-call"
     ],
     "partial": [
@@ -20,12 +20,13 @@
       "update-message-flags-for-narrow", "upload-file", "create-channel", "get-streams", "get-stream-by-id", "subscribe", "unsubscribe",
       "update-subscription-settings", "update-stream", "update-settings", "update-presence", "update-status",
       "get-user", "get-user-by-email", "get-user-channels", "get-custom-profile-fields", "get-user-groups",
-      "create-user-group", "update-user-group", "add-navigation-view", "get-server-settings", "update-user", "reactivate-user"
+      "create-user-group", "update-user-group", "add-navigation-view", "get-server-settings", "update-user"
     ]
   },
   "help": {
     "covered": ["view-the-markdown-source-of-a-message", "report-a-message", "collapse-a-message",
-      "change-the-time-format", "view-the-exact-time-a-message-was-sent", "configure-where-you-land", "deactivate-your-account", "find-administrators"],
+      "change-the-time-format", "view-the-exact-time-a-message-was-sent", "configure-where-you-land", "deactivate-your-account", "find-administrators",
+      "deactivate-or-reactivate-a-bot"],
     "partial": [
       "dark-theme", "delete-a-message", "direct-messages", "edit-a-message", "emoji-reactions", "finding-a-conversation-to-read", "list-of-topics",
       "logging-in", "logging-out", "switching-between-organizations", "marking-messages-as-read", "reading-conversations",
