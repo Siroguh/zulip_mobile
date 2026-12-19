@@ -252,7 +252,7 @@ private class ZulipClient(
         val query = mutableMapOf(
             "anchor" to anchor, "num_before" to before.toString(), "num_after" to after.toString(),
             "include_anchor" to (position !is Position.Before && position !is Position.After).toString(),
-            "allow_empty_topic_name" to "true", "apply_markdown" to "true", "narrow" to feed.narrow(me).toString(),
+            "allow_empty_topic_name" to "true", "apply_markdown" to "true", "narrow" to feed.narrow(me, api.featureLevel).toString(),
         )
         if (position is Position.Date) query["anchor_date"] = java.time.Instant.ofEpochSecond(position.at).toString()
         val searching = feed is Feed.Results && feed.query.terms.any { it.operator == "search" }

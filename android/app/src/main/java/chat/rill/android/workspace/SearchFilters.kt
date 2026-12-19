@@ -26,6 +26,29 @@ internal val SearchIssue.label get() = when (this) {
     SearchIssue.UnsupportedMentions -> R.string.search_no_mentions
     SearchIssue.ChoosePerson -> R.string.search_choose_person
     SearchIssue.MissingOperand -> R.string.search_missing_value
+    SearchIssue.UnknownOperand -> R.string.search_unknown_value
+    SearchIssue.UnsupportedFilter -> R.string.search_unsupported_filter
+    SearchIssue.MixedDestinations -> R.string.search_mixed_destinations
+}
+
+internal val SearchFilter.label get() = when (this) {
+    SearchFilter.Public -> R.string.search_public
+    SearchFilter.WebPublic -> R.string.search_web_public
+    SearchFilter.Archived -> R.string.archived_channels
+    SearchFilter.Unread -> R.string.unread
+    SearchFilter.Starred -> R.string.starred
+    SearchFilter.Mentioned -> R.string.mentions
+    SearchFilter.Alerted -> R.string.alert_words
+    SearchFilter.Direct -> R.string.direct_messages
+    SearchFilter.Resolved -> R.string.resolved_topics
+    SearchFilter.Followed -> R.string.followed
+    SearchFilter.Muted -> R.string.muted
+    SearchFilter.Link -> R.string.search_links
+    SearchFilter.Attachment -> R.string.files
+    SearchFilter.Image -> R.string.search_images
+    SearchFilter.Reaction -> R.string.received_reactions
+    SearchFilter.Home -> R.string.combined_feed
+    SearchFilter.All -> R.string.search_everywhere
 }
 
 @Composable
@@ -40,6 +63,10 @@ internal fun SearchFilters(level: Int, scoped: Boolean, insert: (String) -> Unit
                     Text(prefix + example, style = type.bodySmall, color = palette.onSurfaceVariant)
                 } }, onClick = { open = false; insert(prefix) })
             }
+            option("has:", R.string.search_contains, "image")
+            option("is:", R.string.search_status, "unread")
+            if (!scoped) option("channels:", R.string.search_channel_type, "public")
+            option("in:", R.string.search_in_feed, "home")
             option("id:", R.string.search_id, "12345")
             if (!scoped && level >= 271) option("with:", R.string.search_with, "12345")
             option("near:", R.string.search_near, "12345")
@@ -50,7 +77,7 @@ internal fun SearchFilters(level: Int, scoped: Boolean, insert: (String) -> Unit
                 option("channel:", R.string.search_channel, "design")
                 option("topic:", R.string.search_topic, "\"Inbox layout\"")
                 option("dm:", R.string.direct_messages, "42,57")
-                option("dm-including:", R.string.search_including, "42")
+                if (level >= 177) option("dm-including:", R.string.search_including, "42")
             }
         }
     }
@@ -79,11 +106,16 @@ internal fun SearchChoices(input: Selection, store: WorkspaceStore, state: Works
     } else if (options.isEmpty()) Text(stringResource(R.string.no_suggestions), style = type.bodySmall,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = palette.onSurfaceVariant)
     else key(completion) {
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 152.dp)) {
+        val height = if (source is SearchSource.Filters) 216.dp else 152.dp
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = height)) {
             items(options) { option ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { change(completion.choose(option)) }
                     .padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(option.label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = type.bodyLarge)
+                    val filter = option.filter
+                    if (filter != null) {
+                        Text(stringResource(filter.label), Modifier.weight(1f), style = type.bodyMedium)
+                        Text(option.label, style = type.bodySmall, color = palette.onSurfaceVariant)
+                    } else Text(option.label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = type.bodyLarge)
                     option.id?.let { Text("#$it", Modifier.padding(horizontal = 8.dp), style = type.bodySmall, color = palette.onSurfaceVariant) }
                     if (completion.direct && option.id != me && input.text.getOrNull(completion.range.end) != ',') {
                         Tool(R.drawable.ms_add, stringResource(R.string.search_add_next, option.label)) { change(completion.choose(option, another = true)) }

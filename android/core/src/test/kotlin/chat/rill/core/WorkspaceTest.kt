@@ -4698,6 +4698,30 @@ class WorkspaceTest {
         assertFalse(NavigationView("narrow/id/bad", true).supported)
     }
 
+    @Test fun `search capabilities apply to typed filters, completion and legacy saved fragments`() {
+        for ((text, level) in listOf("channels:archived" to 489, "is:muted" to 366, "is:followed" to 265,
+            "has:reaction" to 249, "dm-including:2" to 177, "topic:\"\"" to 334)) {
+            val search = Search("-$text")
+            assertEquals(SearchIssue.UnsupportedFilter, search.issue(level - 1))
+            assertNull(search.issue(level))
+            val view = NavigationView(search.viewFragment(emptyList())!!, true)
+            assertFalse(view.available(level - 1))
+            assertTrue(view.available(level))
+        }
+        assertEquals(Search("channel:10 -channels:public").terms, Search("stream:10 -streams:public").terms)
+        assertEquals(Search("is:dm dm:2").terms, NavigationView("narrow/is/private/pm-with/2-Sam", true).query!!.terms)
+        val text = "-streams:arc sender:me"
+        fun completion(level: Int) = Selection(text, text.indexOf(' ')).searchCompletion(emptyList(), level)!!
+        fun choices(level: Int) = completion(level).options(Workspace(), SearchData(), "", 1)
+        assertTrue(choices(488).isEmpty())
+        assertEquals("-streams:archived sender:me", completion(489).choose(choices(489).single()).text)
+        assertEquals(SearchIssue.UnknownOperand, Search("-in:all").issue(525))
+        assertEquals(SearchIssue.UnknownOperand, Search("has:file").issue(525))
+        assertFalse(NavigationView("narrow/has/unknown", true).supported)
+        assertEquals(SearchIssue.MixedDestinations, Search("is:dm", first).issue(525))
+        assertNull(Search("-is:dm channel:design").issue(525))
+    }
+
     @Test fun `search completion replaces only the active operand and preserves exact topics in saved views`() {
         val channels = listOf(channel, Channel(20, "123"), Channel(30, "Release notes"))
         val state = Workspace(subscriptions = channels.associate { it.id to Subscription(it) })

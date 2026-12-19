@@ -41,6 +41,16 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
     }
     fun options(id: Long) = preferences[id] ?: ChannelOptions()
     fun subscribed(id: Long) = me in members.getValue(id)
+    fun matches(id: Long, filter: String): Boolean {
+        val info = catalog[id] ?: return false
+        val public = !info.channel.private && info.sharedHistory
+        return when (filter) {
+            "public" -> public
+            "web-public" -> public && info.webPublic
+            "archived" -> id in archived
+            else -> false
+        }
+    }
     override suspend fun subscriptions() = catalog.values.filter { it.channel.id !in archived && me in members.getValue(it.channel.id) }
         .map { Subscription(it.channel, options(it.channel.id), it.topics, it.folder) }
     override suspend fun updateOptions(original: Subscription, options: ChannelOptions) {

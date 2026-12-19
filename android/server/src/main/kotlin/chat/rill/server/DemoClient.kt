@@ -617,6 +617,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
 
     private fun searchMatcher(search: Search): (Message) -> Boolean {
+        if (search.issue(level) != null) throw ChatFailure(Problem.Server)
         var terms = search.terms
         if (search.followsMessage) {
             val id = terms.singleOrNull { it.operator == "with" }?.operand?.toLongOrNull() ?: throw ChatFailure(Problem.Server)
@@ -693,6 +694,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             "id" -> message.id == value.toLongOrNull()
             "search" -> message.preview.contains(value.trim('"'), true) || message.topic.contains(value.trim('"'), true)
             "channel" -> chat is Conversation.Thread && (chat.channel.name.equals(value, true) || chat.channel.id.toString() == value)
+            "channels" -> chat is Conversation.Thread && directory.matches(chat.channel.id, value)
             "in" -> value == "all" || (value == "home" && !matches(message, Term("is", "muted")))
             "topic" -> chat is Conversation.Thread && chat.topic.equals(value, true)
             "sender" -> message.sender.id == personId(value)

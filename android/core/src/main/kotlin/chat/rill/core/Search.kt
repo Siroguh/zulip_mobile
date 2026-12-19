@@ -5,6 +5,33 @@ import java.time.ZoneId
 
 data class Term(val operator: String, val operand: String, val negated: Boolean = false)
 
+internal fun String.searchOperator() = when (this) {
+    "pm-with", "dm-with" -> "dm"
+    "stream" -> "channel"
+    "streams" -> "channels"
+    else -> this
+}
+
+enum class SearchFilter(val syntax: String, val since: Int = 0) {
+    Public("channels:public"), WebPublic("channels:web-public"), Archived("channels:archived", 489),
+    Unread("is:unread"), Starred("is:starred"), Mentioned("is:mentioned"), Alerted("is:alerted"),
+    Direct("is:dm"), Resolved("is:resolved"), Followed("is:followed", 265), Muted("is:muted", 366),
+    Link("has:link"), Attachment("has:attachment"), Image("has:image"), Reaction("has:reaction", 249),
+    Home("in:home"), All("in:all");
+
+    val operand = syntax.substringAfter(':')
+    companion object {
+        private val groups = entries.groupBy { it.syntax.substringBefore(':') }
+        fun choices(operator: String) = groups[operator]
+    }
+}
+
+private fun Term.requiredLevel() = when (operator) {
+    "dm-including" -> 177 // group-pm-with excludes one-to-one messages.
+    "topic" -> if (operand.isEmpty()) 334 else 0
+    else -> SearchFilter.choices(operator)?.find { it.operand == operand }?.since ?: 0
+}
+
 internal val searchToken = Regex("""(?:[^\s"]++|"[^"]*"?)+""")
 
 // Keep readable quoted phrases, using Zulip's percent escapes for literal quotes and percent signs.
@@ -20,7 +47,7 @@ internal fun String.decodeSearchOperand(): String {
 
 enum class SearchIssue {
     InvalidId, InvalidDate, MultipleAnchors, UnsupportedDate, ConflictingScope, MultipleWith, UnsupportedWith,
-    ChoosePerson, MissingOperand, UnsupportedMentions,
+    ChoosePerson, MissingOperand, UnsupportedMentions, UnknownOperand, UnsupportedFilter, MixedDestinations,
 }
 
 /** Preserve quoted phrases and unknown prefixes (notably https:) as search text. Keep the
@@ -31,10 +58,14 @@ data class Search(val text: String, val scope: Conversation? = null) {
         for (match in searchToken.findAll(text)) {
             val word = match.value
             val prefix = word.removePrefix("-").substringBefore(':')
-            val operator = if (prefix == "dm-with") "dm" else prefix
+            val operator = prefix.searchOperator()
             val value = word.substringAfter(':', "")
             if (operator in operators && ':' in word) {
-                val operand = if (operator == "topic" || operator == "channel") value.decodeSearchOperand() else value.removeSurrounding("\"")
+                val operand = when (operator) {
+                    "topic", "channel" -> value.decodeSearchOperand()
+                    "is" -> value.removeSurrounding("\"").let { if (it == "private") "dm" else it }
+                    else -> value.removeSurrounding("\"")
+                }
                 add(Term(operator, operand, word.startsWith('-')))
             } else words += word
         }
@@ -70,6 +101,12 @@ data class Search(val text: String, val scope: Conversation? = null) {
         input.any { it.operator == "mentions" } && level < 446 -> SearchIssue.UnsupportedMentions
         input.any { it.operator in peopleOperators && !it.validPeople() } -> SearchIssue.ChoosePerson
         input.any { it.operand.isEmpty() && it.operator != "topic" && it.operator != "date" } -> SearchIssue.MissingOperand
+        terms.any { term -> SearchFilter.choices(term.operator)?.none { it.operand == term.operand } == true } -> SearchIssue.UnknownOperand
+        // The server ignores negation on in:all; never turn that into an organization-wide bulk change.
+        Term("in", "all", negated = true) in terms -> SearchIssue.UnknownOperand
+        terms.any { it.requiredLevel() > level } -> SearchIssue.UnsupportedFilter
+        !followsMessage && terms.any { !it.negated && (it.operator == "dm" || it.operator == "dm-including" || it == Term("is", "dm")) } &&
+            terms.any { !it.negated && it.operator in channelOperators || it == Term("is", "dm", true) } -> SearchIssue.MixedDestinations
         anchors.any { it.operator == "date" && (it.negated || it.operand.date() == null) } -> SearchIssue.InvalidDate
         anchors.any { it.operator == "date" } && level < 445 -> SearchIssue.UnsupportedDate
         else -> null
@@ -91,7 +128,8 @@ data class Search(val text: String, val scope: Conversation? = null) {
     private companion object {
         val positions = setOf("near", "date")
         val peopleOperators = setOf("sender", "mentions", "dm-including", "dm")
-        val scopeOperators = setOf("channel", "channels", "topic", "dm", "with")
+        val channelOperators = setOf("channel", "channels", "topic")
+        val scopeOperators = channelOperators + setOf("dm", "with")
         val operators = setOf("is", "has", "in", "id") + peopleOperators + scopeOperators + positions
     }
 }

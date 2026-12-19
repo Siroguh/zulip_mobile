@@ -161,10 +161,22 @@ internal data class WireMessage(
 
 private fun Conversation.Direct.ids() = JsonArray(people.map { JsonPrimitive(it.id) })
 
-internal fun Feed.narrow(me: Person) = buildJsonArray {
+internal fun Feed.narrow(me: Person, level: Int = 0) = buildJsonArray {
+    // Before registration the level is unknown. Use modern names until the queue reports one.
+    if (this@narrow is Feed.Results && level > 0 && query.issue(level) != null) throw ChatFailure(Problem.Forbidden)
     fun term(operator: String, operand: JsonElement, negated: Boolean = false) = add(buildJsonObject {
-        put("operator", operator)
-        put("operand", operand)
+        val name = when {
+            operator == "dm" && level in 1..176 -> "pm-with"
+            operator == "channel" && level in 1..249 -> "stream"
+            operator == "channels" && level in 1..249 -> "streams"
+            else -> operator
+        }
+        put("operator", name)
+        when {
+            operator == "id" && level in 1..193 -> put("operand", operand.jsonPrimitive.content)
+            operator == "is" && operand == JsonPrimitive("dm") && level in 1..176 -> put("operand", "private")
+            else -> put("operand", operand)
+        }
         if (negated) put("negated", true)
     })
     when (this@narrow) {

@@ -2411,6 +2411,49 @@ class ZulipTest {
         }
     }
 
+    @Test fun `legacy search aliases are shared by reads and flag changes without broadening unsupported filters`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue").replace("525", "176"))
+            server.reply("""{"result":"success"}""")
+            withTimeout(5_000) { client.changes().take(1).toList() }
+            repeat(2) { server.takeRequest() }
+            val feed = Feed.Results(Search("channel:20 -channels:web-public id:109"))
+            val expected = """[{"operator":"stream","operand":20},{"operator":"streams","operand":"web-public","negated":true},{"operator":"id","operand":"109"}]"""
+            server.reply(fixture("messages"))
+            client.messages(feed)
+            assertEquals(expected, server.takeRequest().url.queryParameter("narrow"))
+            server.reply(fixture("flag-batch").replace("\"found_newest\":false", "\"found_newest\":true"))
+            client.markRange(feed, true, null)
+            val form = java.net.URLDecoder.decode(server.takeRequest().body!!.utf8(), "UTF-8")
+            assertTrue("narrow=$expected&" in form)
+            server.reply(fixture("messages"))
+            client.messages(Feed.Results(Search("is:dm dm:4,5")))
+            assertEquals("""[{"operator":"is","operand":"private"},{"operator":"pm-with","operand":[4,5]}]""",
+                server.takeRequest().url.queryParameter("narrow"))
+            val unsupported = Feed.Results(Search("-dm-including:4"))
+            assertTrue(runCatching { client.markRange(unsupported, true, null) }.exceptionOrNull() is ChatFailure)
+            assertEquals(6, server.requestCount)
+        }
+    }
+
+    @Test fun `channel type searches follow live archive and access changes and exclude private channels and DMs`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        suspend fun ids(text: String) = client.messages(Feed.Results(Search(text))).messages.map { it.id }
+        val design = client.channelInfo(20)
+        assertEquals(listOf(105L, 106L, 112L), ids("-channels:public"))
+        assertEquals(listOf(113L), ids("channels:public has:reaction"))
+        assertTrue(ids("channels:web-public").isEmpty())
+        val messages = ids("channel:design")
+        client.editChannel(design, design.copy(webPublic = true))
+        assertEquals(messages, ids("channels:web-public"))
+        client.archive(20, true)
+        assertEquals(messages, ids("channels:archived"))
+        assertTrue(ids("-channels:archived has:reaction").isEmpty())
+        client.archive(20, false)
+        assertTrue(ids("streams:archived").isEmpty())
+    }
+
     @Test fun `search preserves phrases, negation, numeric sender and URL text`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

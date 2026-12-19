@@ -199,9 +199,13 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                         updateFilter(TextFieldValue(text, TextRange(text.length)))
                         focus.requestFocus()
                     }
-                    for ((label, operator) in listOf(R.string.starred to "is:starred", R.string.mentions to "is:mentioned",
-                        R.string.unread to "is:unread", R.string.followed to "is:followed", R.string.muted to "is:muted",
-                        R.string.sent_by_me to "sender:me", R.string.files to "has:attachment")) {
+                    for ((label, operator) in buildList {
+                        for (choice in listOf(SearchFilter.Starred, SearchFilter.Mentioned, SearchFilter.Unread, SearchFilter.Followed, SearchFilter.Muted)) {
+                            if (preferences.featureLevel >= choice.since) add(choice.label to choice.syntax)
+                        }
+                        add(R.string.sent_by_me to "sender:me")
+                        add(R.string.files to "has:attachment")
+                    }) {
                         AssistChip(onClick = { submit("$operator $value") },
                             label = { Text(stringResource(label), style = type.labelMedium) })
                     }

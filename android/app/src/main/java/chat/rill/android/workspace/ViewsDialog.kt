@@ -37,7 +37,8 @@ private fun NavigationView.title(): String {
 @Composable
 internal fun ViewShortcuts(state: ViewState, store: WorkspaceStore, inbox: Inbox?, filter: @Composable () -> Unit) {
     val reminders = LocalSavedFeatures.current.available(ScheduleKind.Reminders)
-    val pinned = remember(state.configured, reminders) { state.items.filter { it.pinned && it.supported && it.builtIn != BuiltInView.Recent &&
+    val level = LocalSavedFeatures.current.level
+    val pinned = remember(state.configured, reminders, level) { state.items.filter { it.pinned && it.available(level) && it.builtIn != BuiltInView.Recent &&
         (reminders || it.builtIn != BuiltInView.Reminders) }
         .sortedBy { it.builtIn != null } }
     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -90,13 +91,16 @@ internal fun ViewsDialog(state: ViewState, store: WorkspaceStore) {
                         style = type.labelMedium, color = palette.onSurfaceVariant) }
                     items(section, key = { it.fragment }) { view ->
                         val title = view.title()
+                        val available = view.available(LocalSavedFeatures.current.level)
                         HorizontalDivider(color = palette.outlineVariant)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f).heightIn(min = 48.dp).clickable(enabled = view.supported) { store.openView(view) }
+                            Column(Modifier.weight(1f).heightIn(min = 48.dp).clickable(enabled = available) { store.openView(view) }
                                 .padding(vertical = 10.dp), verticalArrangement = Arrangement.Center) {
                                 Text(title, style = type.titleSmall)
                                 if (view.builtIn == null) Text(view.query?.text ?: stringResource(R.string.unsupported_view),
                                     color = palette.onSurfaceVariant, style = type.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (!available && view.supported) Text(stringResource(R.string.search_unsupported_filter),
+                                    color = palette.onSurfaceVariant, style = type.bodySmall)
                             }
                             if (state.configured != null && !state.loading) Tool(R.drawable.ms_edit_square,
                                 stringResource(R.string.edit_named_view, title)) { views.edit(view.fragment) }

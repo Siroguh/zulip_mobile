@@ -7,12 +7,13 @@ sealed interface SearchSource {
     data object People : SearchSource
     data object Channels : SearchSource
     data class Topics(val channel: Channel?) : SearchSource
+    data class Filters(val choices: List<SearchFilter>) : SearchSource
 }
 
-data class SearchOption(val label: String, val operand: String, val id: Long? = null)
+data class SearchOption(val label: String, val operand: String, val id: Long? = null, val filter: SearchFilter? = null)
 
 data class SearchCompletion(val range: Selection, val source: SearchSource, val query: String,
-                            val direct: Boolean, val selected: Set<Long>) {
+                            val direct: Boolean, val selected: Set<Long>, val level: Int) {
     fun choose(option: SearchOption, another: Boolean = false): Selection {
         val suffix = when {
             direct && another && range.text.getOrNull(range.end) != ',' -> ","
@@ -26,6 +27,9 @@ data class SearchCompletion(val range: Selection, val source: SearchSource, val 
         val words = query.trim().split(Regex("\\s+"))
         fun matches(label: String, id: Long? = null) = (id != null && id.toString() == query) || words.all { label.contains(it, true) }
         val options = when (source) {
+            is SearchSource.Filters -> source.choices.filter { matches(it.operand) }.map {
+                SearchOption(it.syntax, it.operand, filter = it)
+            }
             SearchSource.Channels -> state.channels.filter { matches(it.name, it.id) }.map {
                 val value = if (it.name.toLongOrNull() != null) it.id.toString() else it.name.searchOperand()
                 SearchOption("#${it.name}", value, it.id)
@@ -41,6 +45,7 @@ data class SearchCompletion(val range: Selection, val source: SearchSource, val 
                     (it.conversation as? Conversation.Thread)?.topic
                 } else if (data.source == source) data.topics.map { it.name } else return emptyList()
                 names.distinctBy { it.lowercase() }.mapNotNull { name ->
+                    if (name.isEmpty() && level < 334) return@mapNotNull null
                     val label = name.ifEmpty { emptyTopic }
                     if (matches(label)) SearchOption(label, name.searchOperand()) else null
                 }
@@ -59,11 +64,11 @@ fun Selection.searchCompletion(channels: List<Channel>, level: Int): SearchCompl
     // Let a typed name span words until a new operator. A chosen person is always an ID.
     val match = if (':' in current.value) current else tokens.lastOrNull { ':' in it.value } ?: return null
     val prefix = match.value.substringBefore(':')
-    val operator = prefix.removePrefix("-")
+    val operator = prefix.removePrefix("-").searchOperator()
     val from = match.range.first + prefix.length + 1
     if (start < from) return null
-    val direct = operator == "dm" || operator == "dm-with"
-    if (match != current && (operator !in setOf("sender", "mentions", "dm-including", "dm", "dm-with") ||
+    val direct = operator == "dm"
+    if (match != current && (operator !in setOf("sender", "mentions", "dm-including", "dm") ||
             match.value.substringAfterLast(':').substringAfterLast(',').let { it == "me" || it.toLongOrNull() != null || '@' in it })) return null
     val source = when (operator) {
         "channel" -> SearchSource.Channels
@@ -74,9 +79,12 @@ fun Selection.searchCompletion(channels: List<Channel>, level: Int): SearchCompl
             } ?: return null
             SearchSource.Topics(channel)
         }
-        "dm", "dm-with", "sender", "dm-including" -> SearchSource.People
+        "dm", "sender" -> SearchSource.People
+        "dm-including" -> if (level >= 177) SearchSource.People else return null
         "mentions" -> if (level >= 446) SearchSource.People else return null
-        else -> return null
+        else -> SearchSource.Filters(SearchFilter.choices(operator)?.filter {
+            level >= it.since && !(prefix.startsWith('-') && it == SearchFilter.All)
+        } ?: return null)
     }
     var left = from
     var right = current.range.last + 1
@@ -88,7 +96,7 @@ fun Selection.searchCompletion(channels: List<Channel>, level: Int): SearchCompl
         for (person in others.split(',')) if (person.isNotEmpty()) selected.add(person.toLongOrNull() ?: return null)
     }
     val query = text.substring(left, start).trim('"').decodeSearchOperand()
-    return SearchCompletion(Selection(text, left, right), source, query, direct, selected)
+    return SearchCompletion(Selection(text, left, right), source, query, direct, selected, level)
 }
 
 data class SearchData(val source: SearchSource? = null, val people: List<Person> = emptyList(),

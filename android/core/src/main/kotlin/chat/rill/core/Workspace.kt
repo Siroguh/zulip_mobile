@@ -280,7 +280,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
 
     fun openView(view: NavigationView) {
-        if (!view.supported || views.state.value.editor != null) return
+        if (!view.available(preferences.state.value.featureLevel) || views.state.value.editor != null) return
         if (view.builtIn == BuiltInView.Reminders && !savedFeatures().available(ScheduleKind.Reminders)) return
         views.back()
         when (view.builtIn) {

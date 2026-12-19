@@ -14,6 +14,7 @@ data class NavigationView(val fragment: String, val pinned: Boolean, val name: S
         else -> fragmentSearch(fragment)
     }
     val supported get() = builtIn != null || query != null
+    fun available(level: Int) = supported && query?.issue(level) == null
 }
 
 // Zulip hashes use a dot in place of each percent escape, including for literal dots.
@@ -71,14 +72,11 @@ private fun fragmentSearch(fragment: String): Search? {
     val terms = mutableListOf<Term>()
     for (i in 1 until parts.size step 2) {
         val negated = parts[i].startsWith('-')
-        val operator = when (val op = parts[i].removePrefix("-")) {
-            "stream" -> "channel"
-            "pm-with" -> "dm"
-            else -> op
-        }
+        val operator = parts[i].removePrefix("-").searchOperator()
         val raw = parts[i + 1].unescape() ?: return null
         val operand = when (operator) {
             "channel" -> raw.substringBefore('-').takeIf { it.isId() } ?: return null
+            "is" -> if (raw == "private") "dm" else raw
             in personOperators -> raw.substringBefore('-').takeIf { it.peopleOperand(operator) } ?: return null
             else -> raw
         }
