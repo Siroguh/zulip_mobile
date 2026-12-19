@@ -88,9 +88,10 @@ sealed interface Change {
     data class MutedUsers(val ids: Set<Long>) : Change
     data class Moderation(val types: Map<String, String>) : Change
     data class Alerts(val words: List<String>) : Change
+    data class Views(val snapshot: List<NavigationView>? = null) : Change
 }
 
-interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient, GroupClient {
+interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient, GroupClient, ViewClient {
     val me: Person
     val organization: String
     suspend fun topics(channel: Channel): List<Topic>

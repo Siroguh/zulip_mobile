@@ -1,0 +1,5 @@
+{"result":"success","msg":"","events":[
+  {"id":1,"type":"navigation_view","op":"add","navigation_view":{"fragment":"narrow/is/unread","is_pinned":true,"name":"Unread"}},
+  {"id":2,"type":"navigation_view","op":"update","fragment":"narrow/is/alerted","data":{"is_pinned":false}},
+  {"id":3,"type":"navigation_view","op":"remove","fragment":"scheduled"}
+]}

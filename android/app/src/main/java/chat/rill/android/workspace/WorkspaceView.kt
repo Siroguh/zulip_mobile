@@ -42,6 +42,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     val dispatch = store::dispatch
     val client = store.client
     val activity by store.availability.state.collectAsStateWithLifecycle()
+    val views by store.views.state.collectAsStateWithLifecycle()
     val privacyState by store.typing.privacy.collectAsStateWithLifecycle()
     val editingStatus by store.availability.editor.collectAsStateWithLifecycle()
     val availability = remember(activity, privacyState) {
@@ -69,7 +70,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             } else Tool(R.drawable.ms_chevron_left, stringResource(R.string.back), back)
             Header(state, client.organization, availability, Modifier.weight(1f))
             if (screen is Screen.Thread || screen is Screen.Topics || screen is Screen.Results || screen == Screen.Home(Tab.Recent)) {
-                ConversationMenu(state, store.channels, dispatch)
+                ConversationMenu(state, store.channels, store.views, views, dispatch)
             }
             if (screen is Screen.Topics) {
                 Tool(R.drawable.ms_edit_square, stringResource(R.string.new_topic)) {
@@ -95,6 +96,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             }
         }
         if (screen is Screen.Home) Tabs(screen.tab, dispatch)
+        if (screen == Screen.Home(Tab.Recent) && !filtering) ViewShortcuts(views, store)
         filter?.let { value ->
             val focus = remember { FocusRequester() }
             LaunchedEffect(focus) { focus.requestFocus() }
@@ -165,6 +167,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     ScheduleDialog(store.schedule)
     DownloadDialog(store.downloads, state, client.organization, session.demo)
     AlertWordsDialog(store.alerts)
+    if (views.open) ViewsDialog(views, store)
     ChannelDialog(store.channels, client.me)
     GroupsDialog(store.groups, client.me, dispatch)
     val mutePanel by store.mutes.panel.collectAsStateWithLifecycle()
@@ -204,7 +207,7 @@ private fun Header(state: Workspace, organization: String, availability: Availab
     val screen = state.screen
     val title = when (screen) {
         is Screen.Home -> organization
-        is Screen.Results -> screen.query.text
+        is Screen.Results -> if (screen.inbox) stringResource(R.string.inbox) else screen.query.text
         is Screen.Topics -> screen.channel.name
         is Screen.Thread -> screen.chat.displayTitle()
         Screen.Directory -> stringResource(if (state.recipients == null) R.string.directory else R.string.new_group)

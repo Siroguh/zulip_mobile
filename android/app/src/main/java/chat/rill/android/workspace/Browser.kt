@@ -45,7 +45,12 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
     }
     LazyColumn(Modifier.fillMaxSize()) {
         when (val screen = state.screen) {
-            is Screen.Results -> items(visible.asReversed(), key = { it.id }) { message ->
+            is Screen.Results -> if (screen.inbox) items(groups, key = { it.first().conversation.key }) { messages ->
+                val first = messages.last()
+                ConversationRow(messages.first(), true, me, availability = availability) {
+                    dispatch(Action.Open(first.conversation, first.id))
+                }
+            } else items(visible.asReversed(), key = { it.id }) { message ->
                 ConversationRow(message, message.unread && message.sender.id !in state.mutedUsers, me, expanded = true) {
                     dispatch(Action.Open(message.conversation, message.id))
                 }

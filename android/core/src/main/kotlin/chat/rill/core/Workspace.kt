@@ -10,7 +10,7 @@ sealed interface Screen {
     data class Topics(val channel: Channel) : Screen
     data object Directory : Screen
     data class Thread(val chat: Conversation, val target: Long? = null) : Screen
-    data class Results(val query: Search) : Screen
+    data class Results(val query: Search, val inbox: Boolean = false) : Screen
 }
 
 data class Workspace(
@@ -104,6 +104,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     val availability = Availability(client, scope)
     val profiles = Profiles(client, scope)
     val groups = UserGroups(client, scope)
+    val views = NavigationViews(client, scope)
     val reports = Reports(client, scope)
     val alerts = AlertWords(client, scope)
     val downloads = Downloads(client, scope)
@@ -148,6 +149,19 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     }
 
     init { load() }
+
+    fun openView(view: NavigationView) {
+        if (!view.supported || views.state.value.editor != null) return
+        views.back()
+        when (view.builtIn) {
+            BuiltInView.Recent -> dispatch(Action.Select(Tab.Recent))
+            BuiltInView.Drafts -> library.open(CollectionKind.Drafts)
+            BuiltInView.Scheduled -> schedule.open(ScheduleKind.Messages)
+            BuiltInView.Reminders -> schedule.open(ScheduleKind.Reminders)
+            BuiltInView.Inbox -> push(Screen.Results(requireNotNull(view.query), inbox = true))
+            else -> view.query?.let { dispatch(Action.Find(it.text)) }
+        }
+    }
 
     fun dispatch(action: Action) {
         when (action) {
@@ -269,6 +283,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         }.collect { changes ->
             typing.apply(changes)
             availability.apply(changes)
+            changes.filterIsInstance<Change.Views>().singleOrNull()?.let(views::apply)
             changes.filterIsInstance<Change.Alerts>().singleOrNull()?.let { alerts.apply(it.words) }
             val moderation = changes.filterIsInstance<Change.Moderation>().singleOrNull()
             val settings = changes.filterIsInstance<Change.GroupSettings>().singleOrNull()

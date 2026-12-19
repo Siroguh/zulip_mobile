@@ -10,7 +10,7 @@ import java.io.OutputStream
 
 /** A fresh, memory-only workspace each time the demo is opened. */
 class DemoClient private constructor(load: (String) -> String, private val now: () -> Long, private val directory: DemoChannels) :
-    ChatClient, LibraryClient by DemoLibrary(), ChannelClient by directory {
+    ChatClient, LibraryClient by DemoLibrary(), ChannelClient by directory, ViewClient by DemoViews(load) {
     constructor(load: (String) -> String, now: () -> Long = { System.currentTimeMillis() / 1000 }) : this(load, now, DemoChannels(load))
     override val organization = "Northstar · Demo"
     override val me = json.decodeFromString<User>(load("profile.json")).person()
@@ -98,6 +98,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override fun changes() = flow {
         emit(setOf<Change>(Change.Registered, Change.Alerts(alerts), Change.MutedUsers(mutedUsers.toSet()), Change.PrivacySettings(privacy, TypingTiming(supportsEdits = true)),
             Change.Subscriptions(subscriptions()), Change.Visibility(policies.toMap()), Change.Statuses(statuses), Change.Moderation(reasons),
+            Change.Views(views()),
             Change.GroupSettings(GroupPermission(setOf(me.id), emptySet()), GroupPermission(setOf(me.id), emptySet()), groupRules),
             Change.PresenceStart(PresenceConfig(presence(-1, false), 60, 140))))
         val inbox = topicKey(20, "Inbox layout")
@@ -269,14 +270,17 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         val chat = message.conversation
         return when (term.operator) {
             "search" -> message.html.contains(value.trim('"'), true) || message.topic.contains(value.trim('"'), true)
-            "channel" -> chat is Conversation.Thread && chat.channel.name.equals(value, true)
+            "channel" -> chat is Conversation.Thread && (chat.channel.name.equals(value, true) || chat.channel.id.toString() == value)
+            "in" -> value == "all" || (value == "home" && !matches(message, Term("is", "muted")))
             "topic" -> message.topic.equals(value, true)
             "sender" -> if (value == "me") message.sender == me else message.sender.name.equals(value, true) || message.sender.id.toString() == value
-            "dm" -> chat is Conversation.Direct && (chat.key == "dm:$value" || chat.title.equals(value, true))
+            "dm" -> chat is Conversation.Direct && (chat.key == "dm:$value" || chat.title.equals(value, true) || value == "me" && chat.people == listOf(me))
+            "dm-including" -> chat is Conversation.Direct && (value == "me" || chat.people.any { it.id.toString() == value })
             "is" -> when (value) {
                 "starred" -> message.starred
                 "unread" -> message.unread
                 "mentioned" -> message.mentioned
+                "alerted" -> message.alerted
                 "dm" -> chat is Conversation.Direct
                 "resolved" -> message.topic.startsWith("✔ ")
                 "followed" -> policies[chat.key] == TopicVisibility.Followed

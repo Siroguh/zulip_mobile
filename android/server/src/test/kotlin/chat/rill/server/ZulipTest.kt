@@ -24,6 +24,46 @@ class ZulipTest {
         return client
     }
 
+    @Test fun `navigation overrides register and reconcile by exact fragment with sparse patches`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("navigation-views").replaceFirst("{", """{"queue_id":"nav","last_event_id":-1,"""))
+            server.reply(fixture("navigation-events"))
+            server.reply("""{"result":"success"}""")
+            val batches = withTimeout(5_000) { client.changes().take(2).toList() }
+            val registration = server.takeRequest().body!!.utf8()
+            assertTrue("navigation_view%22" in registration && "navigation_views%22" in registration)
+            server.takeRequest()
+            server.takeRequest()
+            server.reply(fixture("navigation-views"))
+            val views = client.views()
+            assertEquals("/api/v1/navigation_views", server.takeRequest().url.encodedPath)
+            assertEquals(setOf(Change.Registered, Change.Views(views)), batches.first())
+            assertEquals(setOf(Change.Views()), batches.last())
+            val custom = views[1]
+            server.reply(fixture("messages"))
+            client.messages(Feed.Results(custom.query!!))
+            assertEquals("""[{"operator":"channel","operand":20},{"operator":"topic","operand":"Inbox layout"}]""", server.takeRequest().url.queryParameter("narrow"))
+            server.reply("""{"result":"success"}""")
+            client.saveView(null, NavigationView("feed", false))
+            val create = server.takeRequest()
+            assertEquals("POST", create.method)
+            assertEquals("fragment=feed&is_pinned=false", create.body!!.utf8())
+            server.reply("""{"result":"success"}""")
+            client.saveView(custom, custom.copy(name = "Design"))
+            val update = server.takeRequest()
+            assertEquals("PATCH", update.method)
+            assertEquals("/api/v1/navigation_views/narrow/channel/20-design/topic/Inbox.20layout", update.url.encodedPath)
+            assertEquals("name=Design", update.body!!.utf8())
+            server.reply("""{"result":"success"}""")
+            client.removeView(custom.fragment)
+            val delete = server.takeRequest()
+            assertEquals("DELETE", delete.method)
+            assertEquals(update.url, delete.url)
+            assertEquals(Problem.Server, (runCatching { client.removeView("../settings") }.exceptionOrNull() as ChatFailure).problem)
+        }
+    }
+
     @Test fun `requires an HTTPS origin without embedded credentials or paths`() {
         assertEquals("https://office.example.org", account.origin)
         for (invalid in listOf("http://example.org", "https://a@b.org", "example.org/?q=1", "example.org/login")) {

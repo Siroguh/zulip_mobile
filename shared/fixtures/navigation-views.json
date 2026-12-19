@@ -1,0 +1,7 @@
+{
+  "result":"success", "msg":"", "navigation_views":[
+    {"fragment":"narrow/is/alerted", "is_pinned":true, "name":"Alert words"},
+    {"fragment":"narrow/channel/20-design/topic/Inbox.20layout", "is_pinned":false, "name":"Inbox mockups"},
+    {"fragment":"scheduled", "is_pinned":false, "name":null}
+  ]
+}

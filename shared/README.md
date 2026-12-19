@@ -30,6 +30,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `muted-queue.json`, `muted-events.json` | `POST register`, `events` | Treat each muted-user list as a full replacement; the final event in a batch wins. |
 | `report-queue.json`, `moderation-events.json` | `POST register`, `events` | Offer server-defined report reasons only while the organization has a moderation channel. |
 | `alert-words.json`, `alert-queue.json`, `alert-events.json` | `users/me/alert_words`, `POST register`, `events` | Replace alert phrases on each snapshot, including an empty list. Highlight only messages flagged `has_alert_word`. |
+| `navigation-views.json`, `navigation-events.json` | `navigation_views`, `POST register`, `events` | Merge built-in pin overrides by fragment, preserve escaped web search operands and reconcile after add, update or removal. |
 | `expired-queue.json` | `events` (400) | Re-register after the server discards a queue. |
 | `message-source.json` | `messages/109?apply_markdown=false` | Raw Markdown for editing and quoting. |
 | `edit-history.json` | `messages/109/history` | Ordered snapshots, including a null historical editor. |
@@ -70,6 +71,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 - Set a status with an emoji under Account. Verify it in the direct message directory, switch off online visibility, then clear the status. Maya should be online and Theo idle.
 - In that thread, tap the party reaction twice. Its count should go from one to two and back. Edit your message and verify the original and new text in Edit history. Mark the message unread; the topic should again have an unread indicator.
 - Search for `mockups` and submit. Open the match in `Inbox layout` and return to the search results. The Starred shortcut in a fresh demo should show `Weekly planning`.
+- Save the `mockups` search as a pinned view, reopen it from Recent, unpin and rename it, then delete it. In Views, check Inbox mockups, reset Scheduled messages to its default and open the Inbox.
 - Preview an unsent message, pick a test document, and confirm its link appears after the original text. Reuse it from My uploads, then remove the file and verify that the list is empty.
 - In an empty draft open Format text, tap Bold and type between the markers. Check the preview and cancel it. Select a phrase and apply Spoiler, then insert a global time. Check that the time is localized and the spoiler stays closed until tapped.
 - Open Type scale and save `type-scale.txt` with the system document picker. Confirm the downloaded text includes `Body: 15 sp`.

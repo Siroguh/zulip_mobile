@@ -16,7 +16,7 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
-internal fun ConversationMenu(state: Workspace, channels: Channels, dispatch: (Action) -> Unit) {
+internal fun ConversationMenu(state: Workspace, channels: Channels, views: NavigationViews, viewState: ViewState, dispatch: (Action) -> Unit) {
     val screen = state.screen
     val thread = (screen as? Screen.Thread)?.chat as? Conversation.Thread
     var menu by remember(screen) { mutableStateOf(false) }
@@ -30,6 +30,20 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, dispatch: (A
         Tool(R.drawable.ms_more_vert, stringResource(if (thread == null) R.string.view_actions else R.string.topic_actions)) { menu = true }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = palette.surface,
             shape = MaterialTheme.shapes.large) {
+            if (screen is Screen.Home || screen is Screen.Results) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.views)) }, onClick = { menu = false; views.open() })
+            }
+            if (screen is Screen.Results && viewState.configured != null) {
+                val existing = viewState.items.firstOrNull { it.query == screen.query }
+                val fragment = existing?.fragment ?: screen.query.viewFragment(state.channels)
+                val known = existing != null || viewState.items.any { it.fragment == fragment }
+                DropdownMenuItem(text = { Text(stringResource(when {
+                    fragment == null -> R.string.view_needs_ids
+                    known -> R.string.edit_view
+                    else -> R.string.save_view
+                })) }, enabled = fragment != null && !viewState.loading,
+                    onClick = { menu = false; if (fragment != null) views.edit(fragment) })
+            }
             if (screen is Screen.Topics) DropdownMenuItem(text = { Text(stringResource(R.string.channel_info)) },
                 onClick = { menu = false; channels.details(screen.channel, joined = true) })
             if (screen is Screen.Topics) DropdownMenuItem(text = { Text(stringResource(R.string.channel_preferences)) },

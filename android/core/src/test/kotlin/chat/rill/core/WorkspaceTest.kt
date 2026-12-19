@@ -15,6 +15,14 @@ class WorkspaceTest {
     private inner class Client : ChatClient {
         override val me = Person(1, "Alex")
         override val organization = "Demo"
+        var savedViews = emptyList<NavigationView>()
+        override suspend fun views() = savedViews
+        override suspend fun saveView(before: NavigationView?, after: NavigationView) {
+            delay(100)
+            if (fail) throw ChatFailure(Problem.Forbidden)
+            savedViews = savedViews.filterNot { it.fragment == after.fragment } + after
+        }
+        override suspend fun removeView(fragment: String) { savedViews = savedViews.filterNot { it.fragment == fragment } }
         override suspend fun subscriptions() = listOf(Subscription(channel))
         override suspend fun updateOptions(original: Subscription, options: ChannelOptions) = Unit
         override suspend fun channelInfo(id: Long) = ChannelInfo(channel)
@@ -497,6 +505,50 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(setOf(2L), store.state.value.mutedUsers)
         sync.cancel()
+    }
+
+    @Test fun `web views preserve search semantics and never open a partial narrow`() {
+        val query = Search("channel:design topic:\"Rév. 1/2\" -has:image café!")
+        val fragment = query.viewFragment(listOf(channel))!!
+        assertEquals("narrow/channel/10/topic/R.C3.A9v.2E.201.2F2/-has/image/search/caf.C3.A9.21", fragment)
+        fun read(value: String) = NavigationView(value, true).query?.text
+        assertEquals("channel:10 topic:\"Rév. 1/2\" -has:image café!", read(fragment))
+        assertEquals("dm:2,3 sender:2", read("narrow/dm/2.2C3-group/sender/2-Ada"))
+        assertEquals("channel:10 topic:\"\"", read("narrow/channel/10-design/topic/"))
+        assertNull(read("narrow/search/is.3Astarred"))
+        assertNull(read("narrow/is/mentioned/future/123"))
+        assertNull(read("narrow/search/bad.C3"))
+        assertNull(Search("sender:ada@example.org").viewFragment(emptyList()))
+    }
+
+    @Test fun `views defer remote refresh, retain failed names and reset overrides to pinned defaults`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val views = store.views
+        val builtIn = NavigationView("scheduled", false)
+        val custom = NavigationView("narrow/is/alerted", true, "Alerts")
+        views.apply(Change.Views(listOf(builtIn, custom)))
+        views.edit(custom.fragment)
+        views.update(custom.copy(name = " Important "))
+        client.fail = true
+        views.save()
+        views.apply(Change.Views())
+        advanceUntilIdle()
+        assertEquals(" Important ", views.state.value.editor!!.input.name)
+        assertEquals(Problem.Forbidden, views.state.value.problem)
+        client.fail = false
+        client.savedViews = listOf(builtIn, custom)
+        views.save()
+        advanceUntilIdle()
+        assertEquals("Important", views.state.value.configured!![custom.fragment]?.name)
+        views.edit(builtIn.fragment)
+        views.confirmRemoval()
+        views.save()
+        advanceUntilIdle()
+        assertTrue(views.state.value.items.single { it.fragment == builtIn.fragment }.pinned)
+        store.openView(custom)
+        assertEquals(Screen.Results(Search("is:alerted")), store.state.value.screen)
+        assertFalse(views.state.value.open)
     }
 
     @Test fun `only explicit DM searches include muted one to one messages and groups stay accessible`() {

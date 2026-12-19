@@ -23,6 +23,8 @@ Under **Direct → New direct message**, tap one person or choose **New group me
 
 Search on Recent or Direct filters loaded conversations as you type. Submit with the keyboard or **Search all messages** to search the organization. Tap Starred, Mentions, Unread, Sent by me or Files for a shortcut. Combine terms such as `channel:design topic:"Inbox layout" -has:image` or `sender:me is:starred`; use IDs or emails for people. Results are individual messages. Opening a hit loads its context with paging in both directions. Demo search is a local approximation, without full-text indexing.
 
+**Recent → Views** lists pinned and additional destinations. Inbox groups unread, unmuted messages by conversation and opens the first loaded unread message. Combined feed lists individual unmuted messages. On Zulip 11.0 feature level 390 or newer, choose **View actions → Save as view** from a search, give it a name and optionally pin it. Use IDs for people and IDs or subscribed names for channels. Edit a view in the list to rename, unpin, remove it or restore a built-in default. Changes sync with Zulip. Unsupported web filters are labeled rather than opened as broader searches.
+
 While the workspace is resumed, a Zulip event queue updates the visible feed, topics, channel list, or directory. The client reconciles the visible snapshot after registration and reconnects with backoff on network errors. Edits, deletions, flags and reactions refresh up to the latest 1,000 loaded messages; earlier pages can be loaded again. A banner indicates interrupted live updates. Use Refresh to request a snapshot manually. This build has no background notifications or persistent message cache.
 
 ## Profiles

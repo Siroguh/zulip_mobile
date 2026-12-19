@@ -1,0 +1,96 @@
+package chat.rill.core
+
+enum class BuiltInView(val fragment: String) {
+    Inbox("inbox"), Recent("recent"), Feed("feed"), Mentions("narrow/is/mentioned"),
+    Reactions("narrow/has/reaction/sender/me"), Starred("narrow/is/starred"), Drafts("drafts"),
+    Scheduled("scheduled"), Reminders("reminders"),
+}
+
+data class NavigationView(val fragment: String, val pinned: Boolean, val name: String? = null) {
+    val builtIn get() = BuiltInView.entries.find { it.fragment == fragment }
+    val query get() = when (builtIn) {
+        BuiltInView.Inbox -> Search("is:unread in:home")
+        BuiltInView.Feed -> Search("in:home")
+        else -> fragmentSearch(fragment)
+    }
+    val supported get() = builtIn != null || query != null
+}
+
+// Zulip hashes use a dot in place of each percent escape, including for literal dots.
+private fun String.hashComponent() = buildString {
+    val hex = "0123456789ABCDEF"
+    for (byte in this@hashComponent.encodeToByteArray()) {
+        val n = byte.toInt() and 255
+        val c = n.toChar()
+        if (c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c in "-~_") append(c)
+        else append('.').append(hex[n / 16]).append(hex[n % 16])
+    }
+}
+
+private fun String.unescape(): String? {
+    val bytes = ByteArray(length)
+    var count = 0
+    var index = 0
+    while (index < length) {
+        val c = this[index++]
+        if (c == '.') {
+            val hi = getOrNull(index++)?.digitToIntOrNull(16) ?: return null
+            val lo = getOrNull(index++)?.digitToIntOrNull(16) ?: return null
+            bytes[count++] = (hi * 16 + lo).toByte()
+        } else if (c.code in 33..126) bytes[count++] = c.code.toByte() else return null
+    }
+    return try { bytes.decodeToString(0, count, throwOnInvalidSequence = true).takeUnless { text -> text.any { it.isISOControl() } } }
+    catch (_: CharacterCodingException) { null }
+}
+
+private fun String.isId() = (toLongOrNull() ?: 0) > 0 && all { it in '0'..'9' }
+private val personOperators = setOf("sender", "mentions", "dm-including", "dm")
+private fun String.peopleOperand(operator: String) = this == "me" || isId() ||
+    (operator == "dm" && split(',').all { it.isId() })
+
+fun Search.viewFragment(channels: List<Channel>): String? {
+    if (terms.isEmpty()) return null
+    val parts = mutableListOf("narrow")
+    for (term in terms) {
+        val value = term.operand
+        val operand = when (term.operator) {
+            "channel" -> if (value.isId()) value else channels.singleOrNull { it.name.equals(value, true) }?.id?.toString() ?: return null
+            in personOperators -> value.takeIf { it.peopleOperand(term.operator) } ?: return null
+            else -> value.hashComponent()
+        }
+        parts += (if (term.negated) "-" else "") + term.operator
+        parts += operand
+    }
+    return parts.joinToString("/").takeIf { fragmentSearch(it) != null }
+}
+
+/** Only open a web view if the native search will apply every term without reinterpretation. */
+private fun fragmentSearch(fragment: String): Search? {
+    val parts = fragment.split('/')
+    if (parts.first() != "narrow" || parts.size < 3 || parts.size % 2 == 0) return null
+    val terms = mutableListOf<Term>()
+    for (i in 1 until parts.size step 2) {
+        val negated = parts[i].startsWith('-')
+        val operator = when (val op = parts[i].removePrefix("-")) {
+            "stream" -> "channel"
+            "pm-with" -> "dm"
+            else -> op
+        }
+        val raw = parts[i + 1].unescape() ?: return null
+        val operand = when (operator) {
+            "channel" -> raw.substringBefore('-').takeIf { it.isId() } ?: return null
+            in personOperators -> raw.substringBefore('-').takeIf { it.peopleOperand(operator) } ?: return null
+            else -> raw
+        }
+        if (operand.isEmpty() && operator != "topic") return null
+        terms += Term(operator, operand, negated)
+    }
+    val text = terms.joinToString(" ") { term ->
+        val value = term.operand
+        if (term.operator == "search") value else {
+            val operand = if (value.isEmpty() || value.any { it.isWhitespace() }) "\"$value\"" else value
+            (if (term.negated) "-" else "") + term.operator + ":" + operand
+        }
+    }
+    return Search(text).takeIf { it.terms == terms }
+}
