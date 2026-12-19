@@ -2745,9 +2745,25 @@ class ZulipTest {
         val bytes = java.io.ByteArrayOutputStream()
         client.download(file.url, bytes) { _, _ -> }
         assertEquals("Sample", bytes.toString("UTF-8"))
-        client.removeFile(client.files().single().id)
+        val files = client.files().files
+        assertEquals(listOf(103L), files.single { it.attachment.name == "inter.png" }.uses)
+        client.removeFile(files.single { it.attachment == file }.id)
         val failure = runCatching { client.download(file.url, bytes) { _, _ -> } }.exceptionOrNull()
         assertTrue(failure is ChatFailure)
+    }
+
+    @Test fun `legacy uploads retain full message references and normalize fractional milliseconds`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("attachments-legacy"))
+            val snapshot = client.files()
+            assertEquals(6049L, snapshot.organizationBytes)
+            assertEquals(listOf(1767078900L, 1767078100L), snapshot.files.map { it.created })
+            assertEquals(listOf(113L, 109L), snapshot.files.first().uses)
+            assertTrue(snapshot.files.last().uses.isEmpty())
+            server.reply(fixture("attachments").replace("\"message_ids\"", "\"unknown\""))
+            assertEquals(Problem.Server, (runCatching { client.files() }.exceptionOrNull() as ChatFailure).problem)
+        }
     }
 
     @Test fun `file upload streams one part and safely inserts the server filename`() = runBlocking {
@@ -2763,7 +2779,7 @@ class ZulipTest {
             assertTrue(body.contains("demo notes"))
             assertEquals("[Review notes.txt](/user_uploads/1/ab/example/notes.txt)", upload.markdown())
             server.reply(fixture("attachments"))
-            val files = client.files()
+            val files = client.files().files
             assertEquals(listOf(1767078900L, 1767078100L), files.map { it.created })
             assertEquals(listOf(109L), files.first().uses)
             assertEquals("/api/v1/attachments", server.takeRequest().url.encodedPath)

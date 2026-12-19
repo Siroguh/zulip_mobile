@@ -13,14 +13,19 @@ import java.util.concurrent.TimeUnit
 
 @Serializable private data class Rendered(val rendered: String)
 @Serializable private data class Uploaded(val url: String? = null, val uri: String? = null, val filename: String? = null)
-@Serializable private data class Files(val attachments: List<FileInfo>)
+@Serializable private data class Files(
+    val attachments: List<FileInfo>,
+    @SerialName("upload_space_used") val organizationBytes: Long? = null,
+)
+@Serializable private data class FileReference(val id: Long)
 @Serializable private data class FileInfo(
     val id: Long,
     val name: String,
     @SerialName("path_id") val path: String,
     val size: Long,
-    @SerialName("create_time") val created: Long,
-    @SerialName("message_ids") val uses: List<Long> = emptyList(),
+    @SerialName("create_time") val created: Double,
+    @SerialName("message_ids") val uses: List<Long>? = null,
+    val messages: List<FileReference>? = null,
 )
 
 internal class StreamBody(private val file: Upload) : RequestBody() {
@@ -50,9 +55,18 @@ internal class ComposerApi(private val api: Api) : ComposerClient {
         return Attachment(response.filename ?: file.name, path)
     }
 
-    override suspend fun files() = api.get<Files>("attachments").attachments.map { file ->
-        val timestamp = if (file.created >= 100_000_000_000L) file.created / 1000 else file.created
-        OwnedFile(file.id, Attachment(file.name, "/user_uploads/${file.path}"), file.size, timestamp, file.uses)
+    override suspend fun files(): UploadSnapshot {
+        val result = api.get<Files>("attachments")
+        val files = result.attachments.map { file ->
+            val seconds = if (file.created >= 100_000_000_000L) file.created / 1000 else file.created
+            val uses = file.uses ?: file.messages?.map { it.id } ?: throw ChatFailure(Problem.Server)
+            val path = uploadLink("/user_uploads/${file.path}", "") ?: throw ChatFailure(Problem.Server)
+            if (file.id <= 0 || file.size < 0 || seconds !in 0.0..99_999_999_999.0 || uses.any { it <= 0 })
+                throw ChatFailure(Problem.Server)
+            OwnedFile(file.id, path.copy(name = file.name), file.size, seconds.toLong(), uses.distinct().sortedDescending())
+        }
+        if (files.map { it.id }.toSet().size != files.size) throw ChatFailure(Problem.Server)
+        return UploadSnapshot(files, result.organizationBytes?.takeIf { it >= 0 })
     }
 
     override suspend fun removeFile(id: Long) {

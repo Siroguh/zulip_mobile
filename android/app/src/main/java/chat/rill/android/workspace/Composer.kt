@@ -150,6 +150,7 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
     }
     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         ComposerMenu(store.composer, store.library, store.client.organization, state.draft,
+            uploads = { store.uploads.open() },
             emoji = { emojiPicker = true },
             call = if (calls == null || state.sending) null else { { store.calls.open(chat) } },
             widget = { if (state.draft.isBlank() && !state.sending) change(TextFieldValue(it, TextRange(it.length))) },

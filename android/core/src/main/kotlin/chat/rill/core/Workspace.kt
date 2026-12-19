@@ -41,6 +41,7 @@ data class Workspace(
     val sentId: Long? = null,
     val feedAnchor: Long? = null,
     val returnReminder: Long? = null,
+    val returnUploads: UploadView? = null,
     // A new visit can have the same route, e.g. sharing to the conversation being searched.
     val visit: Long = 0,
     val jump: Long = 0,
@@ -194,6 +195,23 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val alerts = AlertWords(client, scope)
     val emoji = EmojiManager(client, scope)
     val downloads = Downloads(client, scope)
+    val uploads = MyUploads(client, scope) { chat, id, view ->
+        if (!current.mutesLoaded || chat.mutedDirect(current.mutedUsers)) throw ChatFailure(Problem.Forbidden)
+        push(Screen.Thread(chat, id), returnUploads = view)
+    }
+
+    fun canAttachUpload(): Boolean {
+        val chat = (current.screen as? Screen.Thread)?.chat ?: return false
+        return current.mutesLoaded && !chat.mutedDirect(current.mutedUsers) && canReply(chat) &&
+            !drafts.sending(chat.key) && drafts[chat.key]?.movable != false
+    }
+
+    fun attachUpload(file: OwnedFile) {
+        val panel = uploads.state.value ?: return
+        if (panel.busy || file != panel.selected || !canAttachUpload()) return
+        uploads.close()
+        composer.insert(file.attachment)
+    }
     val calls = CallLinks(client, scope)
     val links = ConversationLinks(client, scope, { current.policies }) { screen ->
         if (folders.state.value.open) folders.back()
@@ -600,9 +618,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
     }
 
-    private fun push(screen: Screen, returnReminder: Long? = null) {
+    private fun push(screen: Screen, returnReminder: Long? = null, returnUploads: UploadView? = null) {
         history.addLast(current.copy(unreads = null, inboxPeople = emptyMap(), topicMoves = emptyMap(), moveReview = null,
-            returnReminder = returnReminder))
+            returnReminder = returnReminder, returnUploads = returnUploads))
         show(Workspace(screen = screen))
     }
 
@@ -617,6 +635,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         typing.stop()
         reports.close()
         downloads.close()
+        uploads.close()
         calls.close()
         profiles.close()
         account.close()
@@ -633,7 +652,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val key = (next.screen as? Screen.Thread)?.chat?.key
         val draft = drafts[key]
         current = next.copy(draft = draft?.text.orEmpty(), sending = drafts.sending(key), sendProblem = draft?.problem, sentId = null, problem = null,
-            returnReminder = null, visit = current.visit + 1,
+            returnReminder = null, returnUploads = null, visit = current.visit + 1,
             inspection = null, moving = null, moveReview = null, topicMoves = current.topicMoves, changing = current.changing, policies = current.policies,
             deletingTopic = current.deletingTopic,
             markingRange = current.markingRange, subscriptions = current.subscriptions, topicRules = current.topicRules,
@@ -644,6 +663,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             mutedUsers = current.mutedUsers, mutesLoaded = current.mutesLoaded)
         load()
         next.returnReminder?.let { schedule.open(ScheduleKind.Reminders, it) }
+        next.returnUploads?.let(uploads::open)
     }
 
     /** Most names come from the preview page. Resolve only missing DM participants, independently

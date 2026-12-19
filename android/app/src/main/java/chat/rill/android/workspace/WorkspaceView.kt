@@ -270,7 +270,8 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     LibraryDialog(store.library, (screen as? Screen.Thread)?.chat, state.draft)
     if (localDrafts) LocalDraftDialog(store, state, session.demo) { localDrafts = false }
     ScheduleDialog(store.schedule, state)
-    DownloadDialog(store.downloads, state, client.organization, session.demo)
+    UploadsDialog(store, state)
+    DownloadDialog(store.downloads, store.uploads, state, client.organization, session.demo)
     AlertWordsDialog(store.alerts)
     EmojiManagement(store.emoji, client.me.id)
     if (views.open) ViewsDialog(views, store)
@@ -314,6 +315,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             }
             TextButton({ account = false; store.profiles.open(client.me.id) }) { Text(stringResource(R.string.my_profile)) }
             TextButton({ account = false; localDrafts = true }, enabled = state.mutesLoaded) { Text(stringResource(R.string.local_drafts)) }
+            TextButton({ account = false; store.uploads.open() }) { Text(stringResource(R.string.uploads)) }
             TextButton(store.account::open) { Text(stringResource(R.string.account_details)) }
             TextButton(store.availability::open) { Text(stringResource(R.string.set_status)) }
             TextButton({ account = false; store.users.open() }, enabled = state.mutesLoaded) { Text(stringResource(R.string.organization_users)) }

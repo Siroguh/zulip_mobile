@@ -1,0 +1,8 @@
+{
+  "result":"success","msg":"","upload_space_used":6049,
+  "attachments":[
+    {"id":9,"name":"notes.txt","path_id":"1/ab/example/notes.txt","create_time":1767078900123.5,"size":10,
+     "messages":[{"id":109,"date_sent":1767078905},{"id":113,"date_sent":1767079100}]},
+    {"id":8,"name":"older.txt","path_id":"1/ab/example/older.txt","create_time":1767078100000,"size":15,"messages":[]}
+  ]
+}

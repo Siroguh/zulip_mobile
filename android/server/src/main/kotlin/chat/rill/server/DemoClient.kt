@@ -399,9 +399,25 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         message.id to mutableListOf(Revision(message.sender.id, message.timestamp, message.topic, source))
     }.toMutableMap()
     private val Message.topic get() = (conversation as? Conversation.Thread)?.topic.orEmpty()
-    private val uploads = mutableListOf<OwnedFile>()
     private val documents = java.util.concurrent.ConcurrentHashMap<String, Upload>()
+    private val uploads = mutableListOf<OwnedFile>()
     private var nextFileId = 1L
+
+    init {
+        fun seed(file: Upload, created: Long) {
+            val attachment = Attachment(file.name, "/user_uploads/1/demo/design/${file.name}")
+            documents[attachment.url] = file
+            uploads.add(OwnedFile(nextFileId++, attachment, requireNotNull(file.size), created, emptyList()))
+        }
+        val shared = history.find { it.id == 103L }?.timestamp ?: now()
+        for ((name, size) in listOf("inter.png" to 41294L, "mono.png" to 14371L)) {
+            seed(Upload(name, "image/png", size) { requireNotNull(javaClass.getResourceAsStream("/demo/$name")) }, shared - 60)
+        }
+        val scale = "Inter\nTitle: 18 sp\nBody: 15 sp\n"
+        seed(Upload("type-scale.txt", "text/plain", scale.length.toLong()) { scale.byteInputStream() }, shared - 300)
+        val notes = "Try the new type scale on a smaller screen.\n"
+        seed(Upload("review-notes.txt", "text/plain", notes.length.toLong()) { notes.byteInputStream() }, now() - 300)
+    }
     private val outbox = mutableMapOf<Long, Delivery>()
     private var nextDeliveryId = 1L
     private var privacy = Privacy.entries.associateWith { true }
@@ -528,9 +544,9 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         documents[attachment.url] = file
         return attachment
     }
-    override suspend fun files() = uploads.map { file ->
-        file.copy(uses = history.filter { it.html.contains(file.attachment.url) }.map { it.id })
-    }
+    override suspend fun files() = UploadSnapshot(uploads.map { file ->
+        file.copy(uses = history.filter { it.html.contains("href=\"${file.attachment.url}\"") }.map { it.id }.sortedDescending())
+    }, uploads.sumOf { it.size })
     override suspend fun removeFile(id: Long) {
         uploads.find { it.id == id }?.let { documents.remove(it.attachment.url) }
         uploads.removeAll { it.id == id }
@@ -539,16 +555,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun thumbnail(thumbnail: Thumbnail, output: OutputStream) = download(thumbnail.file.url, output) { _, _ -> }
 
     override suspend fun download(path: String, output: OutputStream, progress: (Long, Long?) -> Unit) {
-        val file = documents[path] ?: when (path) {
-            "/user_uploads/1/demo/design/type-scale.txt" -> Upload("type-scale.txt", "text/plain", null) {
-                "Inter\nTitle: 18 sp\nBody: 15 sp\n".byteInputStream()
-            }
-            "/user_uploads/1/demo/design/inter.png", "/user_uploads/1/demo/design/mono.png" -> {
-                val name = path.substringAfterLast('/')
-                Upload(name, "image/png", null) { requireNotNull(javaClass.getResourceAsStream("/demo/$name")) }
-            }
-            else -> throw ChatFailure(Problem.Server)
-        }
+        val file = documents[path] ?: throw ChatFailure(Problem.Server)
         withContext(Dispatchers.IO) {
             file.open().use { input ->
                 val buffer = ByteArray(64 * 1024)

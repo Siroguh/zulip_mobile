@@ -19,14 +19,13 @@ data class OwnedFile(val id: Long, val attachment: Attachment, val size: Long, v
 interface ComposerClient {
     suspend fun render(text: String): String
     suspend fun upload(file: Upload): Attachment
-    suspend fun files(): List<OwnedFile>
+    suspend fun files(): UploadSnapshot
     suspend fun removeFile(id: Long)
 }
 
 sealed interface ComposerPanel {
     data object Working : ComposerPanel
     data class Preview(val html: String, val widget: MessageWidget? = null) : ComposerPanel
-    data class Files(val items: List<OwnedFile>) : ComposerPanel
     data class Failed(val problem: Problem) : ComposerPanel
 }
 
@@ -54,11 +53,6 @@ class ComposerTools(
     fun preview(text: String) = run {
         val widget = widgetCommand(text)
         ComposerPanel.Preview(if (widget == null) client.render(text) else "", widget)
-    }
-    fun files() = run { ComposerPanel.Files(client.files().sortedByDescending { it.created }) }
-    fun remove(file: OwnedFile) = run {
-        client.removeFile(file.id)
-        ComposerPanel.Files(client.files().sortedByDescending { it.created })
     }
 
     fun insert(attachment: Attachment) {

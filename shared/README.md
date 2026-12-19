@@ -94,7 +94,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `history-limited.json` | `messages` | Show plan restrictions at the oldest available page, even if the request returned no messages. |
 | `rendered.json` | `POST messages/render` | Preview without sending. |
 | `upload.json` | `POST user_uploads` | Markdown-safe labels from a multipart upload. |
-| `attachments.json` | `attachments` | References and second/millisecond upload dates. |
+| `attachments.json`, `attachments-legacy.json` | `attachments` | `message_ids` or pre-472 `messages[].id`, second/millisecond upload dates including fractional milliseconds, and organization-wide `upload_space_used`. |
 | `file-access.json` | `user_uploads/{realm_id}/{filename}` | Exchange only an organization upload path. Consume the temporary URL immediately without authentication or persistence. |
 | `drafts.json`, `draft-created.json` | `drafts` (GET, POST) | Channel, group and unaddressed drafts; batched create IDs. |
 | `snippets.json`, `snippet-created.json` | `saved_snippets` (GET, POST, DELETE, PATCH) | Reusable Markdown and newly assigned snippet IDs from level 297. PATCH requires 368; reject ignored fields. |

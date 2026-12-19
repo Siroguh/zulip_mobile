@@ -2,7 +2,7 @@
   "api": {
     "covered": [
       "add-reaction", "create-saved-snippet", "delete-draft", "delete-message", "delete-queue", "delete-saved-snippet",
-      "edit-saved-snippet", "get-drafts", "get-read-receipts", "get-saved-snippets", "remove-attachment", "remove-reaction",
+      "edit-saved-snippet", "get-drafts", "get-read-receipts", "get-saved-snippets", "get-attachments", "remove-attachment", "remove-reaction",
       "create-message-reminder", "delete-reminder", "delete-scheduled-message", "delete-topic", "get-reminders", "get-scheduled-messages", "update-user-topic",
       "get-subscribers", "get-subscription-status", "get-user-channels", "archive-stream", "get-stream-email-address", "set-typing-status", "set-typing-status-for-message-edit",
       "update-profile-data", "remove-profile-data", "mute-user", "unmute-user", "report-message",
@@ -18,7 +18,7 @@
     ],
     "partial": [
       "create-drafts", "create-scheduled-message", "update-scheduled-message", "edit-draft", "get-events", "get-message", "get-message-history", "get-messages", "get-own-user", "get-stream-topics", "get-subscriptions",
-      "get-attachments", "get-users", "register-queue", "render-message", "send-message", "update-message", "update-message-flags",
+      "get-users", "register-queue", "render-message", "send-message", "update-message", "update-message-flags",
       "update-message-flags-for-narrow", "upload-file", "create-channel", "get-streams", "get-stream-by-id", "subscribe", "unsubscribe",
       "update-subscription-settings", "update-stream", "update-settings", "update-presence", "update-status",
       "get-user", "get-user-by-email", "get-custom-profile-fields", "get-user-groups",
@@ -30,13 +30,13 @@
       "change-the-time-format", "view-the-exact-time-a-message-was-sent", "configure-where-you-land", "deactivate-your-account", "find-administrators",
       "deactivate-or-reactivate-a-bot", "manage-a-bot", "generate-integration-url", "set-default-channels-for-new-users",
       "enable-mobile-notifications-by-default", "general-chat-topic", "message-retention-policy",
-      "configure-a-custom-welcome-message", "disable-welcome-emails"],
+      "configure-a-custom-welcome-message", "disable-welcome-emails", "manage-your-uploaded-files"],
     "partial": [
       "dark-theme", "delete-a-message", "direct-messages", "edit-a-message", "emoji-reactions", "finding-a-conversation-to-read", "list-of-topics",
       "logging-in", "logging-out", "switching-between-organizations", "marking-messages-as-read", "reading-conversations", "recent-conversations",
       "marking-messages-as-unread", "message-actions", "quote-or-forward-a-message", "read-receipts",
       "replying-to-messages", "search-for-messages", "star-a-message", "starting-a-new-direct-message", "view-a-messages-edit-history",
-      "manage-your-uploaded-files", "preview-your-message-before-sending", "saved-snippets", "share-and-upload-files",
+      "preview-your-message-before-sending", "saved-snippets", "share-and-upload-files",
       "schedule-a-message", "schedule-a-reminder", "view-and-edit-your-message-drafts", "view-messages-sent-by-a-user",
       "delete-a-topic", "follow-a-topic", "move-content-to-another-topic", "mute-a-topic", "rename-a-topic", "resolve-a-topic", "topic-notifications",
       "create-a-channel", "create-channels", "subscribe-users-to-a-channel", "unsubscribe-from-a-channel", "unsubscribe-users-from-a-channel",

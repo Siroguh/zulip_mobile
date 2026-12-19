@@ -143,7 +143,7 @@ class WorkspaceTest {
         override suspend fun isSubscribed(user: Long, channel: Long) = true
         override suspend fun render(text: String) = text
         override suspend fun upload(file: Upload) = Attachment(file.name, "/user_uploads/1/a/b/file")
-        override suspend fun files() = emptyList<OwnedFile>()
+        override suspend fun files() = UploadSnapshot(emptyList())
         override suspend fun removeFile(id: Long) = Unit
         override suspend fun download(path: String, output: java.io.OutputStream, progress: (Long, Long?) -> Unit) {
             output.write("demo".toByteArray())
@@ -4053,6 +4053,90 @@ class WorkspaceTest {
         store.dispatch(Action.Back)
         assertEquals(3L, store.state.value.feedAnchor)
         assertEquals(0, client.sends)
+    }
+
+    @Test fun `upload filters match a filename or exact reference and sort by the latest linked message`() {
+        val older = OwnedFile(1, Attachment("Z.txt", "a"), 14, 100, listOf(303, 1))
+        val newer = OwnedFile(2, Attachment("b.TXT", "b"), 11, 120, listOf(30))
+        val unused = OwnedFile(3, Attachment("A.txt", "c"), 17, 110, emptyList())
+        val files = listOf(older, newer, unused)
+        assertEquals(listOf(newer, unused, older), UploadView().rows(files))
+        assertEquals(listOf(newer), UploadView(query = " #30 ").rows(files))
+        assertEquals(listOf(unused), UploadView(query = "TXT", unused = true).rows(files))
+        assertEquals(listOf(unused, newer, older), UploadView(order = UploadOrder.Name, descending = false).rows(files))
+        assertEquals(listOf(unused, older, newer), UploadView(order = UploadOrder.Size).rows(files))
+        assertEquals(listOf(older, newer, unused), UploadView(order = UploadOrder.Message).rows(files))
+    }
+
+    @Test fun `opening an upload reference checks the current destination and returns to a refreshed selection`() = runTest {
+        val file = OwnedFile(1, Attachment("Notes", "/user_uploads/1/a/notes"), 10, 100, listOf(2))
+        var files = listOf(file)
+        val client = Client()
+        val store = WorkspaceStore(object : ChatClient by client {
+            override suspend fun files() = UploadSnapshot(files)
+        }, this)
+        val sync = store.startRefreshing()
+        advanceUntilIdle()
+        client.updates.emit(setOf(Change.Registered))
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("Original"))
+        val uploads = store.uploads
+        val view = UploadView(query = "Notes", order = UploadOrder.Size, selected = file.id)
+        uploads.open(view)
+        advanceUntilIdle()
+        uploads.message(2)
+        runCurrent()
+        uploads.close()
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(first), store.state.value.screen)
+        uploads.open(view)
+        advanceUntilIdle()
+        uploads.message(2)
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(second, 2), store.state.value.screen)
+        assertNull(uploads.state.value)
+        val updated = file.copy(uses = listOf(4, 2))
+        files = listOf(updated)
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        assertEquals(view, uploads.state.value?.view)
+        assertEquals(updated, uploads.state.value?.selected)
+        store.attachUpload(file)
+        assertEquals("Original", store.state.value.draft)
+        store.attachUpload(updated)
+        assertEquals("Original\n[Notes](/user_uploads/1/a/notes)\n", store.state.value.draft)
+        assertNull(uploads.state.value)
+        assertEquals(0, client.sends)
+        sync.cancel()
+    }
+
+    @Test fun `deleting an upload rechecks the exact links and reconciles a lost response without replay`() = runTest {
+        val file = OwnedFile(10, Attachment("file", "url"), 15, 123, listOf(2))
+        var files = listOf(file)
+        var deletes = 0
+        val uploads = WorkspaceStore(object : ChatClient by Client() {
+            override suspend fun files() = UploadSnapshot(files)
+            override suspend fun removeFile(id: Long) {
+                deletes++
+                files = files.filterNot { it.id == id }
+                throw ChatFailure(Problem.Network)
+            }
+        }, this).uploads
+        uploads.open(UploadView(selected = file.id))
+        advanceUntilIdle()
+        val changed = file.copy(uses = listOf(3))
+        files = listOf(changed)
+        uploads.remove(file)
+        advanceUntilIdle()
+        assertEquals(UploadNotice.Changed, uploads.state.value?.notice)
+        assertEquals(changed, uploads.state.value?.selected)
+        assertEquals(0, deletes)
+        uploads.remove(changed)
+        uploads.remove(changed)
+        advanceUntilIdle()
+        assertEquals(UploadNotice.Deleted, uploads.state.value?.notice)
+        assertNull(uploads.state.value?.selected)
+        assertEquals(1, deletes)
     }
 
     @Test fun `leaving a conversation cancels pending composer work without attaching to another draft`() = runTest {
