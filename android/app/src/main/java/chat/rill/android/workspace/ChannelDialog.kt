@@ -20,7 +20,7 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
-internal fun ChannelDialog(channels: Channels, me: Person, folders: List<ChannelFolder>) {
+internal fun ChannelDialog(channels: Channels, me: Person, folders: List<ChannelFolder>, preferences: PreferenceState) {
     val current by channels.state.collectAsStateWithLifecycle()
     val state = current ?: return
     val panel = state.panel
@@ -83,7 +83,7 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
                     SelectionContainer { Text(panel.address, style = type.bodyMedium) }
                     Text(stringResource(R.string.channel_email_note), style = type.bodySmall)
                 }
-                is ChannelPanel.Options -> ChannelPreferences(panel, enabled, channels::editOptions)
+                is ChannelPanel.Options -> ChannelPreferences(panel, preferences, enabled, channels::editOptions)
                 is ChannelPanel.Create -> ChannelEditor(panel.input, folders, enabled, channels::edit)
                 is ChannelPanel.Details -> Column(Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {

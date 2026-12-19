@@ -53,6 +53,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     }
     var account by remember { mutableStateOf(false) }
     var privacy by remember { mutableStateOf(false) }
+    var notifications by remember { mutableStateOf(false) }
     val screen = state.screen
     var composing by remember(screen) { mutableStateOf(false) }
     var filter by remember(screen) { mutableStateOf<String?>(if (screen == Screen.Directory) "" else null) }
@@ -171,7 +172,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     DownloadDialog(store.downloads, state, client.organization, session.demo)
     AlertWordsDialog(store.alerts)
     if (views.open) ViewsDialog(views, store)
-    ChannelDialog(store.channels, client.me, folders.active)
+    ChannelDialog(store.channels, client.me, folders.active, preferences)
     if (folders.open) FolderDialog(store.folders, folders, client.organization, state.subscriptions.values, store.preferences)
     GroupsDialog(store.groups, client.me, dispatch)
     val mutePanel by store.mutes.panel.collectAsStateWithLifecycle()
@@ -180,6 +181,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     val editor = editingStatus
     if (editor != null) StatusDialog(editor, store.availability)
     else if (privacy) PrivacyDialog(store.typing) { privacy = false }
+    else if (notifications) NotificationDialog(preferences, store.preferences::set) { notifications = false }
     else if (account) AlertDialog(onDismissRequest = { account = false }, containerColor = palette.surface,
         title = { Text(client.me.name, style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -189,6 +191,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             TextButton({ account = false; store.profiles.open(client.me.id) }) { Text(stringResource(R.string.my_profile)) }
             TextButton(store.availability::open) { Text(stringResource(R.string.set_status)) }
             TextButton({ privacy = true }) { Text(stringResource(R.string.privacy)) }
+            TextButton({ notifications = true }) { Text(stringResource(R.string.notifications)) }
             TextButton({ account = false; store.alerts.open() }) { Text(stringResource(R.string.alert_words)) }
             TextButton({ account = false; store.mutes.list() }, enabled = state.mutesLoaded) { Text(stringResource(R.string.muted_users)) }
             TextButton({ account = false; store.groups.open() }, enabled = state.mutesLoaded) { Text(stringResource(R.string.user_groups)) }

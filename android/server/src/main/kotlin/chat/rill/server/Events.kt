@@ -2,6 +2,7 @@ package chat.rill.server
 
 import chat.rill.core.Change
 import chat.rill.core.FolderLimits
+import chat.rill.core.NotificationOptions
 import chat.rill.core.CollectionKind
 import chat.rill.core.ScheduleKind
 import chat.rill.core.ChatFailure
@@ -20,6 +21,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import java.util.concurrent.TimeUnit
 
 internal class ExpiredQueue : Exception()
@@ -32,6 +34,9 @@ private data class Registration(
     @SerialName("user_topics") val topics: List<Policy> = emptyList(),
     val subscriptions: List<Stream>? = null,
     @SerialName("user_settings") val settings: JsonObject? = null,
+    @SerialName("realm_push_notifications_enabled") val push: Boolean = false,
+    @SerialName("realm_digest_emails_enabled") val digest: Boolean = false,
+    @SerialName("realm_plan_type") val plan: Int = 1,
     @SerialName("zulip_feature_level") val level: Int = 0,
     @SerialName("server_typing_started_wait_period_milliseconds") val repeatMs: Long = 10_000,
     @SerialName("server_typing_stopped_wait_period_milliseconds") val stopMs: Long = 5_000,
@@ -135,6 +140,7 @@ internal fun Api.eventChanges(me: Person) = flow {
             var cursor = queue.cursor
             val rules = if (queue.level >= 326) (queue.options as? JsonObject)?.groupRules().orEmpty() else emptyMap()
             var groupSettings = Change.GroupSettings(queue.create?.permission(), queue.manage?.permission(), rules)
+            var notifications = NotificationOptions(queue.settings?.sounds().orEmpty(), queue.push, queue.digest, queue.plan in 2..4)
             emit(buildSet {
                 add(Change.Registered)
                 if (queue.create != null || queue.manage != null || rules.isNotEmpty()) add(groupSettings)
@@ -150,7 +156,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 }
                 queue.settings?.let { add(Change.PrivacySettings(it.privacy(), TypingTiming(queue.repeatMs.coerceAtLeast(250),
                     queue.stopMs.coerceAtLeast(250), queue.expiryMs.coerceAtLeast(250), queue.level >= 361))) }
-                queue.settings?.preferences()?.takeIf { it.isNotEmpty() }?.let { add(Change.Preferences(it)) }
+                queue.settings?.preferences()?.let { add(Change.Preferences(it, notifications)) }
                 if (queue.topics.isNotEmpty()) add(Change.Visibility(queue.topics.visibility()))
                 queue.subscriptions?.let { add(Change.Subscriptions(it.filterNot(Stream::archived).map(Stream::subscription))) }
             })
@@ -161,6 +167,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 backoff = 1_000L
                 val changes = batch.mapNotNull { interests[it.string("type")] }.toMutableSet<Change>()
                 val before = groupSettings
+                val previousOptions = notifications
                 for (event in batch) {
                     if (event.string("type") != "realm") continue
                     fun setting(name: String) = when (event.string("op")) {
@@ -170,6 +177,9 @@ internal fun Api.eventChanges(me: Person) = flow {
                     }
                     groupSettings = Change.GroupSettings(setting("can_create_groups")?.permission() ?: groupSettings.create,
                         setting("can_manage_all_groups")?.permission() ?: groupSettings.manage, rules)
+                    fun flag(name: String) = (setting(name) as? JsonPrimitive)?.booleanOrNull
+                    notifications = notifications.copy(push = flag("push_notifications_enabled") ?: notifications.push,
+                        digest = flag("digest_emails_enabled") ?: notifications.digest)
                 }
                 if (groupSettings != before) changes.add(groupSettings)
                 val words = batch.lastOrNull { it.string("type") == "alert_words" }?.get("alert_words") as? JsonArray
@@ -181,7 +191,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 val settings = batch.privacyUpdates()
                 if (settings.isNotEmpty()) changes.add(Change.PrivacySettings(settings))
                 val preferences = batch.preferenceUpdates()
-                if (preferences.isNotEmpty()) changes.add(Change.Preferences(preferences))
+                if (preferences.isNotEmpty() || notifications != previousOptions) changes.add(Change.Preferences(preferences, notifications))
                 val typing = batch.mapNotNull { it.typingUpdate(me) }.toMap()
                 if (typing.isNotEmpty()) changes.add(Change.Typing(typing))
                 val topics = batch.mapNotNull { event ->

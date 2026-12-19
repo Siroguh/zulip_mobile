@@ -90,7 +90,7 @@ sealed interface Change {
     data class Alerts(val words: List<String>) : Change
     data class Views(val snapshot: List<NavigationView>? = null) : Change
     data class Folders(val snapshot: List<ChannelFolder>? = null, val limits: FolderLimits? = null) : Change
-    data class Preferences(val values: Map<Preference, Setting>) : Change
+    data class Preferences(val values: Map<Preference, Setting>, val notifications: NotificationOptions? = null) : Change
 }
 
 interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient, GroupClient, ViewClient, FolderClient {

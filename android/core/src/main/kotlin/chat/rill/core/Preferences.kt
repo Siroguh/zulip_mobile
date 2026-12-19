@@ -3,19 +3,53 @@ package chat.rill.core
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
-enum class Preference { ChannelFolders, InboxFolders }
+enum class Preference {
+    ChannelFolders, InboxFolders,
+    DirectDesktop, DirectSound, DirectEmail, DirectPush, PushWhileOnline,
+    ChannelDesktop, ChannelSound, ChannelEmail, ChannelPush, ChannelWildcard,
+    FollowedDesktop, FollowedSound, FollowedEmail, FollowedPush, FollowedWildcard,
+    AutoFollow, AutoUnmute, FollowMentions, ResolutionNotices,
+    DesktopSound, DesktopPreview, DesktopBadge,
+    EmailDelay, EmailSubject, EmailPreview, Digest, LoginEmails, Marketing,
+}
 
 sealed interface Setting {
     data class Toggle(val enabled: Boolean) : Setting
+    data class Sound(val name: String) : Setting
+    data class Delay(val seconds: Int) : Setting
+    enum class Policy : Setting {
+        Participate, Send, Start, Never, Always, ExceptFollowed, Automatic,
+        AllUnread, DirectMentionsAndFollowed, DirectAndMentions, None,
+    }
+}
+
+val Preference.policies: List<Setting.Policy> get() = when (this) {
+    Preference.AutoFollow, Preference.AutoUnmute -> listOf(Setting.Policy.Participate, Setting.Policy.Send, Setting.Policy.Start, Setting.Policy.Never)
+    Preference.EmailSubject -> listOf(Setting.Policy.Automatic, Setting.Policy.Always, Setting.Policy.Never)
+    Preference.DesktopBadge -> listOf(Setting.Policy.AllUnread, Setting.Policy.DirectMentionsAndFollowed, Setting.Policy.DirectAndMentions, Setting.Policy.None)
+    Preference.ResolutionNotices -> listOf(Setting.Policy.Always, Setting.Policy.ExceptFollowed, Setting.Policy.Never)
+    else -> emptyList()
+}
+
+data class NotificationOptions(val sounds: List<String>, val push: Boolean, val digest: Boolean, val cloud: Boolean) {
+    fun supports(key: Preference) = when (key) {
+        Preference.DirectPush, Preference.PushWhileOnline, Preference.ChannelPush, Preference.FollowedPush -> push
+        Preference.Digest -> digest
+        Preference.Marketing -> cloud
+        Preference.DesktopSound -> sounds.isNotEmpty()
+        else -> true
+    }
 }
 
 data class PreferenceState(
     val values: Map<Preference, Setting> = emptyMap(),
+    val notifications: NotificationOptions? = null,
     val saving: Preference? = null,
     val failed: Preference? = null,
     val problem: Problem? = null,
 ) {
     fun enabled(key: Preference) = (values[key] as? Setting.Toggle)?.enabled
+    fun available(key: Preference) = key in values && notifications?.supports(key) != false
 }
 
 /** Use only settings actually returned by the organization. Live events supersede pending writes. */
@@ -27,12 +61,19 @@ class Preferences(private val client: ChatClient, private val scope: CoroutineSc
 
     internal fun apply(change: Change.Preferences, replace: Boolean) {
         if (replace || current.saving in change.values) received = true
-        current = current.copy(values = if (replace) change.values else current.values + change.values)
+        current = current.copy(values = if (replace) change.values else current.values + change.values,
+            notifications = change.notifications ?: current.notifications.takeUnless { replace })
     }
 
     fun set(key: Preference, value: Setting) {
         val before = current.values[key] ?: return
-        if (current.saving != null || before == value || before::class != value::class) return
+        if (current.saving != null || !current.available(key) || before == value || before::class != value::class) return
+        when (value) {
+            is Setting.Toggle -> Unit
+            is Setting.Policy -> if (value !in key.policies) return
+            is Setting.Delay -> if (value.seconds !in 1..604800) return
+            is Setting.Sound -> if (value.name !in current.notifications?.sounds.orEmpty()) return
+        }
         received = false
         current = current.copy(saving = key, failed = null, problem = null)
         scope.launch {

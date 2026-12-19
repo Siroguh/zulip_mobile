@@ -1,7 +1,22 @@
 {
   "result":"success", "msg":"", "queue_id":"preferences-demo", "last_event_id":-1,
+  "realm_push_notifications_enabled":true, "realm_digest_emails_enabled":true, "realm_plan_type":3,
   "user_settings":{
     "web_left_sidebar_show_channel_folders":true,
-    "web_inbox_show_channel_folders":false
+    "web_inbox_show_channel_folders":false,
+    "enable_desktop_notifications":true, "enable_sounds":true,
+    "enable_offline_email_notifications":true, "enable_offline_push_notifications":true, "enable_online_push_notifications":false,
+    "enable_stream_desktop_notifications":false, "enable_stream_audible_notifications":false,
+    "enable_stream_push_notifications":false, "enable_stream_email_notifications":false, "wildcard_mentions_notify":true,
+    "enable_followed_topic_desktop_notifications":true, "enable_followed_topic_audible_notifications":true,
+    "enable_followed_topic_push_notifications":true, "enable_followed_topic_email_notifications":false,
+    "enable_followed_topic_wildcard_mentions_notify":true,
+    "automatically_follow_topics_policy":2, "automatically_unmute_topics_in_muted_streams_policy":1,
+    "automatically_follow_topics_where_mentioned":true, "resolved_topic_notice_auto_read_policy":"except_followed",
+    "notification_sound":"ding", "available_notification_sounds":["ding","zulip","upstairs"],
+    "desktop_icon_count_display":1, "pm_content_in_desktop_notifications":true,
+    "email_notifications_batching_period_seconds":120, "realm_name_in_email_notifications_policy":1,
+    "message_content_in_email_notifications":true, "enable_digest_emails":false, "enable_login_emails":true,
+    "enable_marketing_emails":false
   }
 }

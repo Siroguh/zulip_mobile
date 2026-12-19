@@ -526,6 +526,22 @@ class WorkspaceTest {
         sync.cancel()
     }
 
+    @Test fun `notification preferences reject unavailable choices and out of range batching times`() = runTest {
+        val preferences = Preferences(Client(), this)
+        val options = NotificationOptions(listOf("ding", "upstairs"), push = false, digest = true, cloud = false)
+        val values = mapOf(Preference.DirectPush to Setting.Toggle(false), Preference.DesktopSound to Setting.Sound("ding"),
+            Preference.EmailDelay to Setting.Delay(120), Preference.AutoFollow to Setting.Policy.Send)
+        preferences.apply(Change.Preferences(values, options), replace = true)
+        preferences.set(Preference.DirectPush, Setting.Toggle(true))
+        preferences.set(Preference.AutoFollow, Setting.Policy.AllUnread)
+        preferences.set(Preference.DesktopSound, Setting.Sound("other"))
+        preferences.set(Preference.EmailDelay, Setting.Delay(604801))
+        assertNull(preferences.state.value.saving)
+        preferences.set(Preference.EmailDelay, Setting.Delay(604800))
+        advanceUntilIdle()
+        assertEquals(Setting.Delay(604800), preferences.state.value.values[Preference.EmailDelay])
+    }
+
     @Test fun `preferences respect remote changes during writes and retain saved values on failure`() = runTest {
         val client = Client()
         val preferences = Preferences(client, this)

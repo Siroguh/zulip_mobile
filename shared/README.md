@@ -18,7 +18,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `user-card.json`, `profile-fields.json`, `user-channels.json` | `users/{id}`, `users/{email}`, `realm/profile_fields`, `users/{id}/channels` | Show only delivery email, resolve custom fields and intersect channel IDs with visible active channels. |
 | `subscriptions.json` | `users/me/subscriptions` | Channels can be public or private. |
 | `channel-folders.json`, `channel-folder-events.json`, `folder-created.json` | `channel_folders`, `POST register`, `events`, `POST channel_folders/create` | Sort by server order, preserve archived IDs on reorder and map nullable `folder_id` from each subscription. |
-| `preferences-queue.json`, `preferences-events.json` | `POST register`, `events`, `PATCH settings` | Sync Inbox and sidebar grouping independently and offer only preferences advertised in user settings. |
+| `preferences-queue.json`, `preferences-events.json` | `POST register`, `events`, `PATCH settings` | Sync Inbox and sidebar grouping independently. Show notification options based on account and realm settings, use server sound choices and apply live changes over pending writes. |
 | `streams.json`, `stream-info.json` | `streams`, `streams/70` | Discover public and web-public channels, exclude archived entries, verify a name before changing membership. |
 | `subscribers.json`, `channel-created.json` | `streams/70/members`, `POST channels/create` | Resolve subscriber IDs and use the newly created channel ID. |
 | `channel-email.json` | `streams/70/email_address` | The email gateway address is requested on demand. |
@@ -91,6 +91,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 - Under **Channels → design**, create `Release review`, send a message, and return. The topic should now be first. An empty thread should never create a topic on the server.
 - Browse and join `research`, then leave it. Create a private channel, add Maya, verify the subscriber list and remove her. Check that leaving the private channel removes it from discovery.
 - Pin and mute a channel. Check the list order and muted label, follow one topic in that channel and verify it reappears in Recent. Check that unedited notification settings still show their defaults.
+- In Account → Notifications, change the followed-topic email setting, desktop sound, automatic follow policy and email interval. Reopen each section to check the selections. Intervals outside 1–604800 seconds cannot be saved.
 - Rename a channel, change its topic policy, and check that cancelling a wider audience leaves visibility unchanged. Archive and restore it, then check its earlier messages.
 - Under **Direct**, start a message with Maya Chen. Check that the existing group message opens with Sam Rivera and Nora Park and replies stay in that group.
 - Choose **New group message**. Select Sam and Nora across separate searches and check that Continue opens their existing history. Add Maya from View actions, and verify the resulting conversation starts empty and Back returns to the original draft.

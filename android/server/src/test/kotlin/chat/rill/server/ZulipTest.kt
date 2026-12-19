@@ -24,6 +24,36 @@ class ZulipTest {
         return client
     }
 
+    @Test fun `notification choices use server sounds, live capabilities and typed account updates`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue"))
+            server.reply(fixture("preferences-events"))
+            server.reply("""{"result":"success"}""")
+            val (initial, updates) = withTimeout(5_000) { client.changes().take(2).toList() }
+                .map { it.filterIsInstance<Change.Preferences>().single() }
+            repeat(3) { server.takeRequest() }
+            assertEquals(Setting.Delay(120), initial.values[Preference.EmailDelay])
+            assertEquals(Setting.Policy.ExceptFollowed, initial.values[Preference.ResolutionNotices])
+            assertEquals(Setting.Policy.Send, initial.values[Preference.AutoFollow])
+            assertEquals(Setting.Policy.Start, updates.values[Preference.AutoFollow])
+            assertEquals(Setting.Sound("upstairs"), updates.values[Preference.DesktopSound])
+            assertTrue("ding" in initial.notifications!!.sounds)
+            assertTrue(initial.notifications!!.supports(Preference.Digest))
+            assertFalse(updates.notifications!!.supports(Preference.Digest))
+            suspend fun check(key: Preference, value: Setting, expected: String) {
+                server.reply("""{"result":"success"}""")
+                client.setPreference(key, value)
+                assertEquals(expected, server.takeRequest().body!!.utf8())
+            }
+            check(Preference.DesktopSound, Setting.Sound("ding"), "notification_sound=ding")
+            check(Preference.ResolutionNotices, Setting.Policy.Never, "resolved_topic_notice_auto_read_policy=never")
+            check(Preference.AutoFollow, Setting.Policy.Never, "automatically_follow_topics_policy=4")
+            check(Preference.FollowedSound, Setting.Toggle(false), "enable_followed_topic_audible_notifications=false")
+            check(Preference.EmailDelay, Setting.Delay(600), "email_notifications_batching_period_seconds=600")
+        }
+    }
+
     @Test fun `grouping in inbox and channel list sync independently with the web client`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

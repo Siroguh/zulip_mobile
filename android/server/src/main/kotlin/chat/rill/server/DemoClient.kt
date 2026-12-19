@@ -95,14 +95,15 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             3L to LastSeen(time - 300, time), 5L to LastSeen(time - 60, time)), time, cursor + 1)
     }
     override suspend fun setPrivacy(setting: Privacy, value: Boolean) { privacy = privacy + (setting to value) }
-    private var preferences = json.parseToJsonElement(load("preferences-queue.json")).jsonObject.getValue("user_settings").jsonObject.preferences()
+    private val initialSettings = json.parseToJsonElement(load("preferences-queue.json")).jsonObject.getValue("user_settings").jsonObject
+    private var preferences = initialSettings.preferences()
     override suspend fun setPreference(key: Preference, value: Setting) { preferences = preferences + (key to value) }
     override suspend fun typing(target: TypingTarget, start: Boolean) = Unit
     override fun changes() = flow {
         emit(setOf<Change>(Change.Registered, Change.Alerts(alerts), Change.MutedUsers(mutedUsers.toSet()), Change.PrivacySettings(privacy, TypingTiming(supportsEdits = true)),
             Change.Subscriptions(subscriptions()), Change.Visibility(policies.toMap()), Change.Statuses(statuses), Change.Moderation(reasons),
             Change.Views(views()),
-            Change.Preferences(preferences),
+            Change.Preferences(preferences, NotificationOptions(initialSettings.sounds(), push = true, digest = true, cloud = true)),
             Change.Folders(folders(), FolderLimits(60, 1024, true)),
             Change.GroupSettings(GroupPermission(setOf(me.id), emptySet()), GroupPermission(setOf(me.id), emptySet()), groupRules),
             Change.PresenceStart(PresenceConfig(presence(-1, false), 60, 140))))

@@ -1,4 +1,8 @@
 {"result":"success","msg":"","events":[
   {"id":1,"type":"user_settings","op":"update","property":"web_inbox_show_channel_folders","value":true},
-  {"id":2,"type":"user_settings","op":"update","property":"web_left_sidebar_show_channel_folders","value":false}
+  {"id":2,"type":"user_settings","op":"update","property":"web_left_sidebar_show_channel_folders","value":false},
+  {"id":3,"type":"user_settings","op":"update","property":"enable_online_push_notifications","value":true},
+  {"id":4,"type":"user_settings","op":"update","property":"notification_sound","value":"upstairs"},
+  {"id":5,"type":"user_settings","op":"update","property":"automatically_follow_topics_policy","value":3},
+  {"id":6,"type":"realm","op":"update","property":"digest_emails_enabled","value":false}
 ]}

@@ -21,7 +21,7 @@ internal fun ChannelColor(options: ChannelOptions) {
 }
 
 @Composable
-internal fun ChannelPreferences(panel: ChannelPanel.Options, enabled: Boolean, change: (ChannelOptions) -> Unit) {
+internal fun ChannelPreferences(panel: ChannelPanel.Options, preferences: PreferenceState, enabled: Boolean, change: (ChannelOptions) -> Unit) {
     val input = panel.input
     val original = panel.original.options
     Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -36,15 +36,21 @@ internal fun ChannelPreferences(panel: ChannelPanel.Options, enabled: Boolean, c
         HorizontalDivider(Modifier.padding(vertical = 14.dp), color = palette.outlineVariant)
         Text(stringResource(R.string.channel_alerts), style = type.titleSmall)
         ChannelAlert.entries.forEach { alert ->
-            val label = when (alert) {
-                ChannelAlert.Desktop -> R.string.desktop_notifications
-                ChannelAlert.Sound -> R.string.audible_notifications
-                ChannelAlert.Push -> R.string.push_notifications
-                ChannelAlert.Email -> R.string.email_notifications
-                ChannelAlert.Wildcard -> R.string.wildcard_notifications
+            val (label, key) = when (alert) {
+                ChannelAlert.Desktop -> R.string.desktop_notifications to Preference.ChannelDesktop
+                ChannelAlert.Sound -> R.string.audible_notifications to Preference.ChannelSound
+                ChannelAlert.Push -> R.string.push_notifications to Preference.ChannelPush
+                ChannelAlert.Email -> R.string.email_notifications to Preference.ChannelEmail
+                ChannelAlert.Wildcard -> R.string.wildcard_notifications to Preference.ChannelWildcard
+            }
+            if (preferences.notifications?.supports(key) == false) return@forEach
+            val inherited = when (preferences.enabled(key)) {
+                true -> R.string.inherited_on
+                false -> R.string.inherited_off
+                null -> R.string.inherited
             }
             var expanded by remember { mutableStateOf(false) }
-            val values = listOf(null to R.string.inherited, true to R.string.enabled, false to R.string.disabled)
+            val values = listOf(null to inherited, true to R.string.enabled, false to R.string.disabled)
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled) { expanded = true },
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(label), Modifier.weight(1f), style = type.bodyMedium)

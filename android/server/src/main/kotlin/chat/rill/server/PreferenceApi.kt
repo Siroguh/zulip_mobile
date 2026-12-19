@@ -6,9 +6,52 @@ import kotlinx.serialization.json.*
 private val Preference.property get() = when (this) {
     Preference.ChannelFolders -> "web_left_sidebar_show_channel_folders"
     Preference.InboxFolders -> "web_inbox_show_channel_folders"
+    Preference.DirectDesktop -> "enable_desktop_notifications"
+    Preference.DirectSound -> "enable_sounds"
+    Preference.DirectEmail -> "enable_offline_email_notifications"
+    Preference.DirectPush -> "enable_offline_push_notifications"
+    Preference.PushWhileOnline -> "enable_online_push_notifications"
+    Preference.ChannelDesktop -> "enable_stream_desktop_notifications"
+    Preference.ChannelSound -> "enable_stream_audible_notifications"
+    Preference.ChannelEmail -> "enable_stream_email_notifications"
+    Preference.ChannelPush -> "enable_stream_push_notifications"
+    Preference.ChannelWildcard -> "wildcard_mentions_notify"
+    Preference.FollowedDesktop -> "enable_followed_topic_desktop_notifications"
+    Preference.FollowedSound -> "enable_followed_topic_audible_notifications"
+    Preference.FollowedEmail -> "enable_followed_topic_email_notifications"
+    Preference.FollowedPush -> "enable_followed_topic_push_notifications"
+    Preference.FollowedWildcard -> "enable_followed_topic_wildcard_mentions_notify"
+    Preference.AutoFollow -> "automatically_follow_topics_policy"
+    Preference.AutoUnmute -> "automatically_unmute_topics_in_muted_streams_policy"
+    Preference.FollowMentions -> "automatically_follow_topics_where_mentioned"
+    Preference.ResolutionNotices -> "resolved_topic_notice_auto_read_policy"
+    Preference.DesktopSound -> "notification_sound"
+    Preference.DesktopPreview -> "pm_content_in_desktop_notifications"
+    Preference.DesktopBadge -> "desktop_icon_count_display"
+    Preference.EmailDelay -> "email_notifications_batching_period_seconds"
+    Preference.EmailSubject -> "realm_name_in_email_notifications_policy"
+    Preference.EmailPreview -> "message_content_in_email_notifications"
+    Preference.Digest -> "enable_digest_emails"
+    Preference.LoginEmails -> "enable_login_emails"
+    Preference.Marketing -> "enable_marketing_emails"
 }
 
-private fun Preference.decode(value: JsonElement?): Setting? = (value as? JsonPrimitive)?.booleanOrNull?.let(Setting::Toggle)
+private val resolutionPolicies = mapOf("always" to Setting.Policy.Always, "except_followed" to Setting.Policy.ExceptFollowed,
+    "never" to Setting.Policy.Never)
+
+private fun Preference.decode(value: JsonElement?): Setting? {
+    val field = value as? JsonPrimitive ?: return null
+    return when {
+        this == Preference.DesktopSound -> field.contentOrNull?.let(Setting::Sound)
+        this == Preference.EmailDelay -> field.intOrNull?.let(Setting::Delay)
+        this == Preference.ResolutionNotices -> resolutionPolicies[field.content]
+        policies.isNotEmpty() -> field.intOrNull?.let { policies.getOrNull(it - 1) }
+        else -> field.booleanOrNull?.let(Setting::Toggle)
+    }
+}
+
+internal fun JsonObject.sounds() = (get("available_notification_sounds") as? JsonArray).orEmpty()
+    .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.distinct()
 
 internal fun JsonObject.preferences() = Preference.entries.mapNotNull { key ->
     key.decode(get(key.property))?.let { key to it }
@@ -24,6 +67,10 @@ internal fun List<JsonObject>.preferenceUpdates() = mapNotNull { event ->
 internal suspend fun Api.setPreference(key: Preference, value: Setting) {
     val encoded = when (value) {
         is Setting.Toggle -> value.enabled.toString()
+        is Setting.Sound -> value.name
+        is Setting.Delay -> value.seconds.toString()
+        is Setting.Policy -> if (key == Preference.ResolutionNotices) resolutionPolicies.entries.single { it.value == value }.key
+            else (key.policies.indexOf(value) + 1).toString()
     }
     val result = form<JsonObject>("PATCH", "settings", mapOf(key.property to encoded))
     if (!result["ignored_parameters_unsupported"]?.jsonArray.isNullOrEmpty()) throw ChatFailure(Problem.Server)
