@@ -52,7 +52,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 
 ## Behavior to preserve across platforms
 
-1. Connect to the supplied HTTPS origin with the user's email and API key. Authenticate `users/me` before saving anything. Never follow a redirect with credentials. Clear the session on sign-out.
+1. Connect to the supplied HTTPS origin with the user's email and API key. Authenticate `users/me` before saving anything. Never follow a redirect with credentials. Key each workspace by the origin and verified user ID. On account changes stop foreground activity in the old workspace and isolate drafts, messages, settings and navigation. Restore the most recently selected account, and forget only the selected account on sign-out.
 2. Read recent messages in ascending ID order. Show conversations by newest activity, grouping channels by ID and case-insensitive topic and direct messages by sorted participant IDs excluding self (except a self-DM). Never use display names as keys.
 3. Keep empty topic names as `""` in transport. Show a localized fallback in the UI. Use `allow_empty_topic_name=true` on both message and topic requests.
 4. For earlier history, anchor at the oldest loaded ID and exclude it. Refresh the newest page separately. Don't invent continuity if the pages don't overlap.

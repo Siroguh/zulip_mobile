@@ -28,16 +28,16 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
-fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) {
+fun WorkspaceView(store: WorkspaceStore, session: Session, switchAccount: () -> Unit, signOut: () -> Unit) {
     val state by store.state.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalMutedUsers provides state.mutedUsers, LocalDownloads provides store.downloads,
         LocalProfiles provides store.profiles, LocalUserGroups provides store.groups) {
-        WorkspaceContent(store, session, state, signOut)
+        WorkspaceContent(store, session, state, switchAccount, signOut)
     }
 }
 
 @Composable
-private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Workspace, signOut: () -> Unit) {
+private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Workspace, switchAccount: () -> Unit, signOut: () -> Unit) {
     val disconnected by store.disconnected.collectAsStateWithLifecycle()
     val dispatch = store::dispatch
     val client = store.client
@@ -186,8 +186,12 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         title = { Text(client.me.name, style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(client.organization)
+            if (!session.demo) session.accounts.firstOrNull()?.let { Text(it.email, style = type.bodySmall) }
             val status = availability.description(client.me)
             if (status.isNotEmpty()) Text(status, style = type.bodySmall, modifier = Modifier.padding(vertical = 6.dp))
+            if (!session.demo) TextButton({ account = false; switchAccount() }, enabled = !session.busy) {
+                Text(stringResource(R.string.switch_account))
+            }
             TextButton({ account = false; store.profiles.open(client.me.id) }) { Text(stringResource(R.string.my_profile)) }
             TextButton(store.availability::open) { Text(stringResource(R.string.set_status)) }
             TextButton({ privacy = true }) { Text(stringResource(R.string.privacy)) }

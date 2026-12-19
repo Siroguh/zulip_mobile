@@ -3,6 +3,11 @@
     <string name="sign_in">Sign In</string>
     <string name="signing_in">Connecting…</string>
     <string name="sign_out">Sign Out</string>
+    <string name="switch_account">Switch account</string>
+    <string name="add_account">Add account</string>
+    <string name="current_account">Current account</string>
+    <string name="sign_out_account">Sign out of %1$s at %2$s</string>
+    <string name="confirm_sign_out">Sign out of %1$s at %2$s on this device? Unsent local drafts for this account will be lost.</string>
     <string name="demo">Try Demo Workspace</string>
     <string name="leave_demo">Leave Demo</string>
     <string name="intro">Enter your Zulip organization’s web address to see how to sign in.</string>

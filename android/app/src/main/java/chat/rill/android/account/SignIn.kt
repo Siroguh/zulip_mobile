@@ -41,17 +41,17 @@ fun SignIn(session: Session, model: SessionModel) {
             else -> model.signIn(username, secret)
         }
     }
-    BackHandler(server != null, model::changeServer)
+    BackHandler(server != null || session.adding, model::changeServer)
 
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val roomy = maxWidth >= 600.dp && maxHeight >= 640.dp
         Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().then(if (roomy) Modifier else Modifier.fillMaxHeight()),
             horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.fillMaxWidth().heightIn(min = 56.dp), contentAlignment = Alignment.Center) {
-                if (server != null) Box(Modifier.align(Alignment.CenterStart).padding(start = 4.dp)) {
+                if (server != null || session.adding) Box(Modifier.align(Alignment.CenterStart).padding(start = 4.dp)) {
                     Tool(R.drawable.ms_chevron_left, stringResource(R.string.back), model::changeServer)
                 }
-                Text(stringResource(R.string.sign_in), style = type.titleMedium)
+                Text(stringResource(if (session.adding) R.string.add_account else R.string.sign_in), style = type.titleMedium)
             }
             val scroll = key(server) { rememberScrollState() }
             Column(Modifier.weight(1f, fill = !roomy).fillMaxWidth().verticalScroll(scroll)
@@ -59,6 +59,10 @@ fun SignIn(session: Session, model: SessionModel) {
                 Icon(painterResource(R.drawable.rill_wordmark), stringResource(R.string.app_name), Modifier.size(126.dp, 36.dp))
                 if (session.savedOrigin != null) {
                     Text(session.savedOrigin, color = palette.onSurfaceVariant)
+                    session.accounts.firstOrNull()?.let { Text(it.email, style = type.bodyMedium) }
+                    if (session.accounts.size > 1) TextButton({ model.chooseAccounts(true) }, enabled = !session.busy) {
+                        Text(stringResource(R.string.switch_account))
+                    }
                 } else if (server == null) {
                     Text(stringResource(R.string.intro), Modifier.padding(bottom = 10.dp), color = palette.onSurfaceVariant)
                     Field(address, { address = it }, stringResource(R.string.address_hint),
@@ -115,9 +119,9 @@ fun SignIn(session: Session, model: SessionModel) {
                 ActionButton(stringResource(label), enabled = !session.busy, onClick = ::submit)
                 if (session.savedOrigin != null) {
                     ActionButton(stringResource(R.string.sign_out), !session.busy, secondary = true, onClick = model::signOut)
-                } else if (server == null) {
+                } else if (server == null && !session.adding) {
                     ActionButton(stringResource(R.string.demo), !session.busy, secondary = true, onClick = model::demo)
-                } else if (server.password) {
+                } else if (server?.password == true) {
                     ActionButton(stringResource(if (password) R.string.use_key else R.string.use_password), !session.busy,
                         secondary = true, onClick = { focus.clearFocus(); model.switchMethod() })
                 }

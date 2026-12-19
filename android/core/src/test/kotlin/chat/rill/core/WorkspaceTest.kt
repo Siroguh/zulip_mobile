@@ -943,6 +943,29 @@ class WorkspaceTest {
         assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
     }
 
+    @Test fun `matching topic and user IDs across accounts never share drafts and removal forgets one store`() = runTest {
+        val accounts = Workspaces(backgroundScope)
+        val alex = Client()
+        val other = object : ChatClient by Client() { override val me = Person(2, "Sam") }
+        val home = accounts.open("https://home.example.org", alex)
+        home.dispatch(Action.Open(first))
+        home.dispatch(Action.Edit("draft at home"))
+        val work = accounts.open("https://work.example.org", alex)
+        val sam = accounts.open("https://home.example.org", other)
+        for (store in listOf(work, sam)) {
+            store.dispatch(Action.Open(first))
+            assertEquals("", store.state.value.draft)
+        }
+        work.dispatch(Action.Edit("draft at work"))
+        assertEquals("draft at home", accounts.open("https://home.example.org", alex).state.value.draft)
+        accounts.remove(WorkspaceId("https://home.example.org", alex.me.id))
+        val again = accounts.open("https://home.example.org", alex)
+        again.dispatch(Action.Open(first))
+        assertEquals("", again.state.value.draft)
+        assertSame(sam, accounts[WorkspaceId("https://home.example.org", other.me.id)])
+        assertEquals("draft at work", accounts.open("https://work.example.org", alex).state.value.draft)
+    }
+
     @Test fun `drafts survive navigation and failed sends without leaking into other topics`() = runTest {
         val client = Client().apply { fail = true }
         val store = WorkspaceStore(client, this)

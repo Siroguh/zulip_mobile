@@ -8,6 +8,8 @@ import chat.rill.server.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
+data class AccountLabel(val id: WorkspaceId, val email: String)
+
 data class Session(
     val busy: Boolean = false,
     val problem: Problem? = null,
@@ -16,6 +18,9 @@ data class Session(
     val usePassword: Boolean = false,
     val workspace: WorkspaceStore? = null,
     val demo: Boolean = false,
+    val accounts: List<AccountLabel> = emptyList(),
+    val choosing: Boolean = false,
+    val adding: Boolean = false,
 )
 
 class SessionModel(application: Application) : AndroidViewModel(application) {
@@ -23,23 +28,77 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
     private val zulip = Zulip()
     private val mutable = MutableStateFlow(Session())
     val session = mutable.asStateFlow()
-    private var workspaceScope: CoroutineScope? = null
+    private val workspaces = Workspaces(viewModelScope)
+    private var saved = emptyList<StoredAccount>()
 
     init { restore() }
 
     fun restore() = attempt {
-        val saved = vault.load() ?: return@attempt Session()
-        mutable.value = Session(busy = true, savedOrigin = saved.origin)
-        open(zulip.connect(saved))
+        saved = vault.load()
+        resumeFirst()
+    }
+
+    private suspend fun resumeFirst(): Session {
+        val first = saved.firstOrNull() ?: return Session()
+        mutable.value = Session(busy = true, savedOrigin = first.account.origin)
+        return activate(first)
+    }
+
+    private suspend fun persist(next: List<StoredAccount>) {
+        vault.save(next)
+        saved = next
+    }
+
+    private suspend fun activate(entry: StoredAccount): Session {
+        val existing = entry.id?.let(workspaces::get)
+        val client = existing?.client ?: zulip.connect(entry.account)
+        if (entry.userId != null && entry.userId != client.me.id) throw ChatFailure(Problem.Credentials)
+        if (entry.userId == null || entry !== saved.firstOrNull()) {
+            val verified = StoredAccount(entry.account, client.me.id)
+            val previous = saved.firstOrNull { it.id == verified.id }
+            persist(listOf(verified) + saved.filterNot { it.id == null || it.id == verified.id })
+            if (previous != null && (previous.account.key != entry.account.key || previous.account.email != entry.account.email)) {
+                workspaces.remove(requireNotNull(verified.id))
+            }
+        }
+        return Session(workspace = workspaces.open(entry.account.origin, client))
+    }
+
+    fun chooseAccounts(show: Boolean) {
+        val state = mutable.value
+        if (!state.busy && !state.demo) mutable.value = state.copy(choosing = show, problem = null)
+    }
+
+    fun switchAccount(id: WorkspaceId) = attempt {
+        activate(saved.single { it.id == id })
+    }
+
+    fun removeOther(id: WorkspaceId) = attempt {
+        val state = mutable.value
+        if (saved.firstOrNull()?.id != id && saved.any { it.id == id }) {
+            persist(saved.filterNot { it.id == id })
+            workspaces.remove(id)
+        }
+        state.copy(busy = false)
+    }
+
+    fun addAccount() {
+        val state = mutable.value
+        if (!state.busy && state.workspace != null && !state.demo) {
+            mutable.value = state.copy(adding = true, choosing = false, problem = null)
+        }
     }
 
     fun discover(address: String, manual: Boolean = false) = attempt {
         val server = if (manual) LoginServer.manual(address) else zulip.discover(address)
-        Session(server = server, usePassword = server.password)
+        mutable.value.copy(busy = false, server = server, usePassword = server.password)
     }
 
     fun changeServer() {
-        if (!mutable.value.busy && mutable.value.server != null) mutable.value = Session()
+        val state = mutable.value
+        if (state.busy) return
+        mutable.value = if (state.server != null) state.copy(server = null, usePassword = false, problem = null)
+            else state.copy(adding = false, problem = null)
     }
 
     fun switchMethod() {
@@ -54,42 +113,41 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
         val server = current.server ?: return@attempt Session()
         val account = if (current.usePassword) zulip.password(server, username, secret)
             else Account.create(server.origin, username, secret)
-        val client = zulip.connect(account)
-        vault.save(account)
-        open(client)
+        activate(StoredAccount(account, null))
     }
 
     fun demo() = attempt {
         val client = withContext(Dispatchers.IO) {
             DemoClient(load = { name -> getApplication<Application>().assets.open(name).bufferedReader().use { it.readText() } })
         }
-        open(client, demo = true)
-    }
-
-    private fun open(client: ChatClient, demo: Boolean = false): Session {
-        val scope = CoroutineScope(viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext.job))
-        workspaceScope = scope
-        return Session(workspace = WorkspaceStore(client, scope), demo = demo)
+        Session(workspace = workspaces.open("demo", client), demo = true)
     }
 
     fun signOut() = attempt {
-        if (!mutable.value.demo) vault.clear()
-        workspaceScope?.cancel()
-        workspaceScope = null
-        Session()
+        if (mutable.value.demo) {
+            workspaces.remove(WorkspaceId("demo", requireNotNull(mutable.value.workspace).client.me.id))
+        } else {
+            val first = saved.first()
+            persist(saved.drop(1))
+            first.id?.let(workspaces::remove)
+        }
+        resumeFirst()
     }
 
     private fun attempt(block: suspend () -> Session) {
         if (mutable.value.busy) return
         mutable.value = mutable.value.copy(busy = true, problem = null)
         viewModelScope.launch {
-            mutable.value = try {
+            val result = try {
                 block()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 mutable.value.copy(busy = false, problem = (e as? ChatFailure)?.problem ?: Problem.Storage)
             }
+            mutable.value = result.copy(accounts = saved.mapNotNull { entry ->
+                entry.id?.let { AccountLabel(it, entry.account.email) }
+            })
         }
     }
 }
