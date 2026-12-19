@@ -799,6 +799,9 @@
     <string name="filter_reactions">Find a person or emoji</string>
     <string name="no_reactions">No visible reactions</string>
     <string name="emoji_settings">Emoji preferences</string>
+    <string name="send_keys">Send message keys</string>
+    <string name="enter_sends">Enter sends a message or saves an edit</string>
+    <string name="send_keys_hint">This setting applies to physical keyboards in Rill and to Zulip on the web. Ctrl + Enter always sends or saves. Shift + Enter and the on-screen return key always add a new line.</string>
     <string name="translate_emoticons">Convert emoticons before sending</string>
     <string name="translate_emoticons_hint">Show :) as 🙂 and &lt;3 as ❤️ in messages you send from any device. Your original Markdown stays intact.</string>
     <string name="reaction_names">Show names on reactions</string>

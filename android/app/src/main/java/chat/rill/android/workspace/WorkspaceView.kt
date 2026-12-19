@@ -83,6 +83,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     var time by remember(screen) { mutableStateOf(false) }
     var navigation by remember(screen) { mutableStateOf(false) }
     var emojiSettings by remember(screen) { mutableStateOf(false) }
+    var sendKeys by remember(screen) { mutableStateOf(false) }
     val searchScope = when (screen) {
         is Screen.Thread -> screen.chat
         is Screen.Results -> screen.query.scope
@@ -295,6 +296,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     else if (notifications) NotificationDialog(preferences, store.preferences::set, state.subscriptions, store.channels::options) { notifications = false }
     else if (time) TimeSettings(preferences, store.preferences::set) { time = false }
     else if (emojiSettings && preferences.emojiSettings) EmojiSettings(preferences, store.preferences::set) { emojiSettings = false }
+    else if (sendKeys && preferences.enterSends != null) SendKeys(preferences, store.preferences::set) { sendKeys = false }
     else if (navigation) NavigationSettings(preferences, store.preferences::set, store.reading, home = {
         navigation = false
         account = false
@@ -326,6 +328,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             TextButton({ time = true }) { Text(stringResource(R.string.time_settings)) }
             TextButton({ navigation = true }) { Text(stringResource(R.string.navigation_settings)) }
             if (preferences.emojiSettings) TextButton({ emojiSettings = true }) { Text(stringResource(R.string.emoji_settings)) }
+            if (preferences.enterSends != null) TextButton({ sendKeys = true }) { Text(stringResource(R.string.send_keys)) }
             TextButton({ account = false; store.alerts.open() }) { Text(stringResource(R.string.alert_words)) }
             TextButton({ account = false; store.emoji.open() }) { Text(stringResource(R.string.custom_emoji)) }
             TextButton({ account = false; store.mutes.list() }, enabled = state.mutesLoaded) { Text(stringResource(R.string.muted_users)) }

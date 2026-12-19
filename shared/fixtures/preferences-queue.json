@@ -10,6 +10,7 @@
     "web_channel_default_view":3,
     "display_emoji_reaction_users":false,
     "translate_emoticons":false,
+    "enter_sends":false,
     "web_left_sidebar_topics_order":1,
     "web_home_view":"recent", "web_escape_navigates_to_home_view":true,
     "web_mark_read_on_scroll_policy":1,

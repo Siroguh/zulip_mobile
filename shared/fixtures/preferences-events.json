@@ -20,5 +20,6 @@
   {"id":19,"type":"user_settings","op":"update","property":"web_left_sidebar_topics_order","value":2},
   {"id":20,"type":"subscription","op":"update","stream_id":20,"property":"web_left_sidebar_topics_order","value":1},
   {"id":21,"type":"user_settings","op":"update","property":"display_emoji_reaction_users","value":true},
-  {"id":22,"type":"user_settings","op":"update","property":"translate_emoticons","value":true}
+  {"id":22,"type":"user_settings","op":"update","property":"translate_emoticons","value":true},
+  {"id":23,"type":"user_settings","op":"update","property":"enter_sends","value":true}
 ]}

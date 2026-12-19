@@ -187,7 +187,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
         }
     }
     if (inspected != null) ReactionDialog(selected, names, client.me, store.reactionPeople::resolve, dispatch)
-    else state.inspection?.let { InspectionDialog(it, state, dispatch, store.calls, client.me) }
+    else state.inspection?.let { InspectionDialog(it, state, dispatch, store.calls, client.me, preferences.enterSends) }
     report?.let { ReportDialog(it, reasons, store.reports) }
     if (screen == null || searching) return
     if (screen.chat.mutedDirect(state.mutedUsers)) {
@@ -197,7 +197,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
         return
     }
     typists[null]?.let { Box(Modifier.padding(horizontal = 16.dp)) { TypingLabel(it, editing = false) } }
-    Composer(state, store, dispatch)
+    Composer(state, store, preferences, dispatch)
 }
 
 @Composable

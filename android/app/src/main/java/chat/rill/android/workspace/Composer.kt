@@ -33,7 +33,7 @@ import kotlinx.coroutines.withContext
 import java.time.*
 
 @Composable
-internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action) -> Unit) {
+internal fun Composer(state: Workspace, store: WorkspaceStore, preferences: PreferenceState, dispatch: (Action) -> Unit) {
     var editing by remember { mutableStateOf(TextFieldValue(state.draft, TextRange(state.draft.length))) }
     val value = if (editing.text == state.draft) editing else TextFieldValue(state.draft, TextRange(state.draft.length))
     SideEffect { editing = value }
@@ -47,6 +47,8 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
     val selection = Selection(value.text, value.selection.min, value.selection.max)
     val dismissed = dismissal == selection
     val chat = (state.screen as Screen.Thread).chat
+    var keys by remember(chat.key) { mutableStateOf(false) }
+    if (keys) SendKeys(preferences, store.preferences::set) { keys = false }
     val cursor = if (focused && !dismissed && !state.sending) selection else null
     val channels = remember(state.subscriptions) { state.channels }
     val mention = remember(cursor) { cursor?.mentionQuery() }
@@ -156,8 +158,9 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
             widget = { if (state.draft.isBlank() && !state.sending) change(TextFieldValue(it, TextRange(it.length))) },
             format = { dismissal = selection; formatting = true }, globalTime = { timePicker = true },
             mention = { trigger("@") }, channelLink = { trigger("#") },
+            sendKeys = if (preferences.enterSends == null) null else { { keys = true } },
             sendLater = if (!allowed || state.sending) null else { { dispatch(Action.SendLater) } })
-        MessageField(value, state.sending, allowed, Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
+        MessageField(value, state.sending, allowed, preferences.enterSends, Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
             if (!event.isCtrlPressed || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             when (event.key) {
                 Key.B -> apply(Format.Bold)
@@ -207,10 +210,11 @@ private fun LinkSuggestion(value: TextFieldValue, rules: List<Linkifier>, replac
 }
 
 @Composable
-private fun MessageField(value: TextFieldValue, sending: Boolean, allowed: Boolean, modifier: Modifier, change: (TextFieldValue) -> Unit, send: () -> Unit) {
+private fun MessageField(value: TextFieldValue, sending: Boolean, allowed: Boolean, enterSends: Boolean?, modifier: Modifier, change: (TextFieldValue) -> Unit, send: () -> Unit) {
     val ready = allowed && value.text.isNotBlank() && !sending
     Field(value, change, stringResource(R.string.message),
-        modifier.padding(start = 2.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+        modifier.sendKeys(enterSends) { if (ready) send() }
+            .padding(start = 2.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
         keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), maxLines = 6) {
         IconButton(send, enabled = ready, modifier = Modifier.size(48.dp)) {
             Surface(shape = control, color = if (ready) palette.primary else palette.surfaceContainerHigh) {

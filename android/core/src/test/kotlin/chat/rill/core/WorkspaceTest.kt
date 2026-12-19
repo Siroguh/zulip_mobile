@@ -1985,6 +1985,28 @@ class WorkspaceTest {
         assertEquals(true, PreferenceState(values, featureLevel = 125).reactionNames)
     }
 
+    @Test fun `enter to send requires a supported account value and a live change supersedes an in-flight save`() = runTest {
+        val settings = Preferences(Client(), this)
+        val key = Preference.EnterSends
+        fun snapshot(level: Int) = settings.apply(Change.Preferences(mapOf(key to Setting.Toggle(false)), featureLevel = level), true)
+        assertNull(settings.state.value.enterSends)
+        snapshot(80)
+        settings.set(key, Setting.Toggle(true))
+        assertNull(settings.state.value.saving)
+        assertNull(settings.state.value.enterSends)
+        snapshot(81)
+        settings.set(key, Setting.Toggle(true))
+        runCurrent()
+        assertEquals(key, settings.state.value.saving)
+        assertEquals(false, settings.state.value.enterSends)
+        settings.apply(Change.Preferences(mapOf(key to Setting.Toggle(false))), false)
+        advanceUntilIdle()
+        assertEquals(false, settings.state.value.enterSends)
+        settings.set(key, Setting.Toggle(true))
+        advanceUntilIdle()
+        assertEquals(true, settings.state.value.enterSends)
+    }
+
     @Test fun `emoticon settings are available independently of reaction name support`() {
         val values = mapOf(Preference.Emoticons to Setting.Toggle(false))
         assertFalse(PreferenceState(values, featureLevel = 79).available(Preference.Emoticons))
