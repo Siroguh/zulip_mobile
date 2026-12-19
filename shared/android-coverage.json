@@ -10,7 +10,7 @@
       "get-custom-emoji", "upload-custom-emoji", "deactivate-custom-emoji", "get-bot-api-key", "regenerate-bot-api-key",
       "deactivate-user-group", "update-user-group-members", "update-user-group-subgroups",
       "get-navigation-views", "edit-navigation-view", "remove-navigation-view",
-      "get-channel-folders", "create-channel-folder", "update-channel-folder", "patch-channel-folders",
+      "get-channel-folders", "create-channel-folder", "update-channel-folder", "patch-channel-folders", "add-default-stream", "remove-default-stream",
       "fetch-api-key", "deactivate-own-user", "deactivate-user", "reactivate-user", "upload-avatar", "delete-avatar", "create-big-blue-button-video-call",
       "create-constructor-groups-video-call", "create-nextcloud-talk-video-call", "create-webex-video-call", "create-google-meet-video-call"
     ],
@@ -26,7 +26,7 @@
   "help": {
     "covered": ["view-the-markdown-source-of-a-message", "report-a-message", "collapse-a-message",
       "change-the-time-format", "view-the-exact-time-a-message-was-sent", "configure-where-you-land", "deactivate-your-account", "find-administrators",
-      "deactivate-or-reactivate-a-bot"],
+      "deactivate-or-reactivate-a-bot", "set-default-channels-for-new-users"],
     "partial": [
       "dark-theme", "delete-a-message", "direct-messages", "edit-a-message", "emoji-reactions", "finding-a-conversation-to-read", "list-of-topics",
       "logging-in", "logging-out", "switching-between-organizations", "marking-messages-as-read", "reading-conversations",

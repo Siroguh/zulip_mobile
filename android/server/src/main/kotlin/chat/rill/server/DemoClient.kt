@@ -70,6 +70,11 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun customEmoji() = custom
     override suspend fun currentRole() = accounts.getValue(me.id).entry().role
     override suspend fun folderAdmin() = currentRole() in listOf(UserRole.Owner, UserRole.Administrator)
+    override suspend fun setDefaultChannel(id: Long, selected: Boolean) {
+        if (currentRole() !in setOf(UserRole.Owner, UserRole.Administrator)) throw ChatFailure(Problem.Forbidden)
+        directory.setDefaultChannel(id, selected)
+        userUpdates.emit(setOf(Change.DefaultChannels))
+    }
     override suspend fun myAccount() = profile(me.id)
     override suspend fun changeName(name: String): Profile {
         if (!validFullName(name)) throw ChatFailure(Problem.Server)

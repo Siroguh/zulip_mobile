@@ -45,6 +45,18 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
     override suspend fun discover() = api.get<Streams>("streams", mapOf("include_web_public" to "true"))
         .streams.filterNot { it.archived }.map(Stream::info)
 
+    override suspend fun defaultChannels() = api.get<Streams>("streams", mapOf(
+        "include_default" to "true", "include_web_public" to "true", "include_subscribed" to "false",
+    )).streams.filterNot { it.archived || it.private }.map {
+        DefaultChannel(it.channel(), it.webPublic, it.isDefault ?: throw ChatFailure(Problem.Server))
+    }
+
+    override suspend fun setDefaultChannel(id: Long, selected: Boolean) {
+        val result = api.form<JsonObject>(if (selected) "POST" else "DELETE", "default_streams", mapOf("stream_id" to id.toString()))
+        if (result.string("result") != "success" || !result["ignored_parameters_unsupported"]?.jsonArray.isNullOrEmpty())
+            throw ChatFailure(Problem.Server)
+    }
+
     override suspend fun archivedChannels() = api.get<Streams>("streams", mapOf("include_all" to "true", "exclude_archived" to "false"))
         .streams.filter { it.archived }.map(Stream::info)
 

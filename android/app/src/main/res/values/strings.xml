@@ -69,6 +69,13 @@
     <string name="disabled">Off</string>
     <string name="create_channel">Create channel</string>
     <string name="channel_folders">Channel folders</string>
+    <string name="default_channels">Default channels</string>
+    <string name="default_channels_note">New members are subscribed to the default channels when they join the organization.</string>
+    <string name="add_default">Make default</string>
+    <string name="remove_default">Remove from defaults</string>
+    <string name="review_add_default">Subscribe new members to #%1$s by default?</string>
+    <string name="review_remove_default">Stop subscribing new members to #%1$s by default?</string>
+    <string name="existing_subscriptions">Existing subscriptions won’t change. This also applies to invitations that haven’t been accepted yet.</string>
     <string name="group_channels">Group channels by folder</string>
     <string name="group_inbox">Group Inbox by folder</string>
     <string name="folder_sync">These preferences also apply to your Zulip sidebar and Inbox on the web.</string>

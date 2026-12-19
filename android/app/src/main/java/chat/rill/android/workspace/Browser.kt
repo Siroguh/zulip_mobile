@@ -20,7 +20,7 @@ import chat.rill.core.*
 
 @Composable
 internal fun Browser(state: Workspace, me: Person, availability: AvailabilityState, query: String, dispatch: (Action) -> Unit,
-                     folders: FolderState, preferences: PreferenceState, openFolders: () -> Unit) {
+                     folders: FolderState, preferences: PreferenceState, openFolders: () -> Unit, openDefaults: () -> Unit) {
     val visible = remember(state.messages, state.screen, state.mutedUsers) { state.browsableMessages() }
     val groups = remember(visible, state.policies, state.subscriptions, query, state.screen, state.mutedUsers) {
         visible.asReversed().groupBy { it.conversation.key }.values.filter { messages ->
@@ -101,8 +101,11 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                 }
             }
             else -> if (state.feed == null) {
-                if (folders.limits != null) item {
-                    TextButton(openFolders, Modifier.padding(horizontal = 8.dp)) { Text(stringResource(R.string.channel_folders)) }
+                item {
+                    FlowRow(Modifier.padding(horizontal = 8.dp)) {
+                        if (folders.limits != null) TextButton(openFolders) { Text(stringResource(R.string.channel_folders)) }
+                        TextButton(openDefaults) { Text(stringResource(R.string.default_channels)) }
+                    }
                 }
                 fun rows(entries: List<Channel>) {
                     items(entries, key = { it.id }) { channel ->

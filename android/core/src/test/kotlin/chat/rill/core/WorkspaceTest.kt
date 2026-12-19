@@ -60,6 +60,8 @@ class WorkspaceTest {
         override suspend fun updateOptions(original: Subscription, options: ChannelOptions) = Unit
         override suspend fun channelInfo(id: Long) = ChannelInfo(channel)
         override suspend fun discover() = listOf(ChannelInfo(channel), ChannelInfo(Channel(20, "research")))
+        override suspend fun defaultChannels() = emptyList<DefaultChannel>()
+        override suspend fun setDefaultChannel(id: Long, selected: Boolean) = Unit
         override suspend fun subscribers(id: Long) = listOf(me)
         override suspend fun subscribe(channel: Channel, join: Boolean, user: Person?) = Unit
         override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) = Unit
@@ -1686,6 +1688,72 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(listOf(channel), store.state.value.channels)
         assertTrue(store.state.value.messages.isEmpty())
+    }
+
+    @Test fun `default channel reviews track permissions, server changes and uncertain writes without replay`() = runTest {
+        val base = Client()
+        val original = DefaultChannel(channel, false, true)
+        val other = DefaultChannel(Channel(20, "news"), true, false)
+        var target = other
+        val writes = mutableListOf<Pair<Long, Boolean>>()
+        val client = object : ChatClient by base {
+            override suspend fun defaultChannels(): List<DefaultChannel> {
+                val snapshot = listOf(target, original, DefaultChannel(Channel(30, "private", true), false, false))
+                delay(50)
+                return snapshot
+            }
+            override suspend fun setDefaultChannel(id: Long, selected: Boolean) {
+                writes.add(id to selected)
+                delay(50)
+                if (writes.size > 1) target = target.copy(selected = selected)
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        val defaults = store.defaults
+        fun panel() = defaults.state.value!!
+        defaults.open()
+        advanceUntilIdle()
+        assertEquals(listOf(original), panel().items)
+        defaults.review(original)
+        assertNull(panel().review)
+        base.admin = true
+        base.updates.emit(setOf(Change.AccountChanged))
+        advanceUntilIdle()
+        assertEquals(listOf(original, other), panel().items)
+        defaults.review(other)
+        base.updates.emit(setOf(Change.Channels))
+        runCurrent()
+        target = other.copy(selected = true)
+        base.updates.emit(setOf(Change.DefaultChannels))
+        advanceUntilIdle()
+        defaults.confirm()
+        assertNull(panel().review)
+        assertTrue(writes.isEmpty())
+        defaults.review(target)
+        defaults.confirm()
+        defaults.confirm()
+        defaults.back()
+        advanceUntilIdle()
+        assertEquals(Problem.Network, panel().failed)
+        assertEquals(target, panel().review)
+        defaults.confirm()
+        advanceUntilIdle()
+        assertEquals(listOf(20L to false, 20L to false), writes)
+        assertNull(panel().review)
+        assertEquals(listOf(original, other), panel().items)
+        defaults.review(other)
+        base.admin = false
+        base.updates.emit(setOf(Change.Registered))
+        advanceUntilIdle()
+        assertNull(panel().review)
+        assertFalse(panel().admin)
+        defaults.open()
+        defaults.back()
+        advanceUntilIdle()
+        assertNull(defaults.state.value)
+        sync.cancel()
     }
 
     @Test fun `channel discovery excludes subscriptions and creation keeps input on failure`() = runTest {

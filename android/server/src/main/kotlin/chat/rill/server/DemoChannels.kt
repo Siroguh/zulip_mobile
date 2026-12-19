@@ -8,6 +8,7 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
     private val joined = json.decodeFromString<Subscriptions>(load("subscriptions.json")).subscriptions
     private val streams = joined + json.decodeFromString<Streams>(load("streams.json")).streams
     private val catalog = streams.associate { it.id to it.info() }.toMutableMap()
+    private val defaults = mutableSetOf(10L)
     private val archived = streams.filter { it.archived }.mapTo(mutableSetOf()) { it.id }
     private val members = catalog.keys.associateWith { id ->
         if (joined.any { it.id == id }) people.toMutableSet() else (people - me).toMutableSet()
@@ -42,9 +43,20 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
         preferences[original.channel.id] = options
     }
     override suspend fun discover() = catalog.values.filter { it.channel.id !in archived && (!it.channel.private || me in members.getValue(it.channel.id)) }
+    override suspend fun defaultChannels() = discover().filterNot { it.channel.private }.map {
+        DefaultChannel(it.channel, it.webPublic, it.channel.id in defaults)
+    }
+    override suspend fun setDefaultChannel(id: Long, selected: Boolean) {
+        checkActive(id)
+        if (catalog[id]?.channel?.private != false) throw ChatFailure(Problem.Server)
+        if (selected) defaults.add(id) else defaults.remove(id)
+    }
     override suspend fun archivedChannels() = archived.map { catalog.getValue(it) }
     override suspend fun archive(id: Long, archived: Boolean) {
-        if (archived) this.archived.add(id) else this.archived.remove(id)
+        if (archived) {
+            this.archived.add(id)
+            defaults.remove(id)
+        } else this.archived.remove(id)
     }
     fun checkActive(id: Long) {
         if (id in archived) throw ChatFailure(Problem.Forbidden)
@@ -54,6 +66,7 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
         checkActive(original.channel.id)
         if (catalog.values.any { it.channel.id != original.channel.id && it.channel.name.equals(updated.channel.name, true) })
             throw ChatFailure(Problem.Server)
+        if (updated.channel.private) defaults.remove(original.channel.id)
         catalog[original.channel.id] = updated
     }
     override suspend fun channelInfo(id: Long) = catalog.getValue(id)

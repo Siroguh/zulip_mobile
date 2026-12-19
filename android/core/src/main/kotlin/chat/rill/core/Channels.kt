@@ -26,6 +26,8 @@ interface ChannelClient {
     suspend fun channels(): List<Channel> = subscriptions().map { it.channel }
     suspend fun updateOptions(original: Subscription, options: ChannelOptions)
     suspend fun discover(): List<ChannelInfo>
+    suspend fun defaultChannels(): List<DefaultChannel>
+    suspend fun setDefaultChannel(id: Long, selected: Boolean)
     suspend fun channelInfo(id: Long): ChannelInfo
     suspend fun subscribers(id: Long): List<Person>
     suspend fun subscribe(channel: Channel, join: Boolean, user: Person? = null)

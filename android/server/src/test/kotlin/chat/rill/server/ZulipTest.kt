@@ -966,6 +966,48 @@ class ZulipTest {
         }
     }
 
+    @Test fun `default channel discovery requires explicit flags and changes use numeric ids without touching membership`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply("""{"queue_id":"defaults","last_event_id":-1}""")
+            server.reply(fixture("default-channel-events"))
+            server.reply("""{"result":"success"}""")
+            val batches = withTimeout(5_000) { client.changes().take(2).toList() }
+            assertTrue("default_streams%22" in server.takeRequest().body!!.utf8())
+            server.takeRequest()
+            server.takeRequest()
+            assertEquals(setOf(Change.DefaultChannels), batches.last())
+            server.reply(fixture("default-channels"))
+            assertEquals(listOf(DefaultChannel(Channel(10, "general"), false, true),
+                DefaultChannel(Channel(80, "changelog"), true, false)), client.defaultChannels())
+            val get = server.takeRequest()
+            assertEquals("/api/v1/streams", get.url.encodedPath)
+            assertEquals("true", get.url.queryParameter("include_default"))
+            assertEquals("true", get.url.queryParameter("include_web_public"))
+            server.reply(fixture("streams"))
+            assertTrue(runCatching { client.defaultChannels() }.exceptionOrNull() is ChatFailure)
+            server.takeRequest()
+            for (method in listOf("POST", "DELETE")) {
+                server.reply("""{"result":"success"}""")
+                client.setDefaultChannel(80, method == "POST")
+                val change = server.takeRequest()
+                assertEquals(method, change.method)
+                assertEquals("/api/v1/default_streams", change.url.encodedPath)
+                assertEquals("stream_id=80", change.body!!.utf8())
+            }
+        }
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val subscriptions = demo.subscriptions()
+        demo.setDefaultChannel(80, true)
+        demo.setDefaultChannel(10, false)
+        assertEquals(80L, demo.defaultChannels().single { it.selected }.channel.id)
+        assertEquals(subscriptions, demo.subscriptions())
+        assertTrue(runCatching { demo.setDefaultChannel(40, true) }.exceptionOrNull() is ChatFailure)
+        demo.archive(80, true)
+        demo.archive(80, false)
+        assertFalse(demo.defaultChannels().any { it.selected })
+    }
+
     @Test fun `channel membership validates the name and distinguishes self from other subscribers`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

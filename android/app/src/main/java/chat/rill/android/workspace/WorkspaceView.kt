@@ -180,7 +180,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         if (state.mutesLoaded || screen is Screen.Topics || screen == Screen.Home(Tab.Channels)) key(screen) {
             if (screen is Screen.Thread || screen is Screen.Timeline) Transcript(state, store)
             else Browser(state, client.me, availability, if (screen is Screen.Results) "" else filter?.text.orEmpty().trim(), dispatch,
-                folders, preferences, store.folders::open)
+                folders, preferences, store.folders::open, store.defaults::open)
         }
     }
     if (composing && screen is Screen.Topics) NewTopic(screen.channel,
@@ -196,6 +196,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     if (views.open) ViewsDialog(views, store)
     ChannelDialog(store.channels, client.me, folders.active, preferences) { dispatch(Action.OpenFeed(it)) }
     if (folders.open) FolderDialog(store.folders, folders, client.organization, state.subscriptions.values, store.preferences)
+    DefaultChannelsDialog(store.defaults)
     GroupsDialog(store.groups, client.me, dispatch)
     UsersDialog(store.users, client.me.id, dispatch)
     val mutePanel by store.mutes.panel.collectAsStateWithLifecycle()

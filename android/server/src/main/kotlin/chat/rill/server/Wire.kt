@@ -49,6 +49,7 @@ internal fun userRole(role: Int, bot: Boolean) = if (bot) UserRole.Bot else when
     @SerialName("invite_only") val private: Boolean = false,
     val description: String = "",
     @SerialName("is_web_public") val webPublic: Boolean = false,
+    @SerialName("is_default") val isDefault: Boolean? = null,
     @SerialName("history_public_to_subscribers") val sharedHistory: Boolean = !private,
     @SerialName("is_archived") val archived: Boolean = false,
     @SerialName("topics_policy") val policy: String = "inherit",
