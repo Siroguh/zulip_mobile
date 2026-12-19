@@ -165,6 +165,7 @@ private val interests = mapOf(
     "stream" to Change.Channels,
     "default_streams" to Change.DefaultChannels,
     "invites_changed" to Change.Invitations,
+    "realm_linkifiers" to Change.Linkifiers,
     "realm_user" to Change.People,
     "custom_profile_fields" to Change.People,
     "user_group" to Change.Groups,
@@ -181,7 +182,7 @@ private suspend fun Api.register() = form<Registration>("POST", "register", mapO
     "fetch_event_types" to json.encodeToString(listOf("realm", "realm_emoji", "video_calls", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views", "channel_folders")),
     "include_subscribers" to "false",
     "slim_presence" to "true",
-    "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true,"stream_typing_notifications":true,"user_settings_object":true,"simplified_presence_events":true,"individual_emoji_changes":true}""",
+    "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true,"stream_typing_notifications":true,"user_settings_object":true,"simplified_presence_events":true,"individual_emoji_changes":true,"linkifier_url_template":true}""",
     "apply_markdown" to "true",
 ))
 

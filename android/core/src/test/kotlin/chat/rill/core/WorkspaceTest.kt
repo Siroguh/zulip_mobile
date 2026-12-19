@@ -2,6 +2,7 @@ package chat.rill.core
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -84,6 +85,8 @@ class WorkspaceTest {
         var directory = listOf(me)
         override suspend fun organizationUsers() = directory.map { OrganizationUser(it, UserRole.Member, true) }
         override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, true))
+        override suspend fun linkifiers() = emptyList<Linkifier>()
+        override suspend fun changeLinkifiers(change: LinkifierChange, level: Int): Long? = throw ChatFailure(Problem.Forbidden)
         override suspend fun setWelcome(changes: WelcomeSettings) = Unit
         override suspend fun sendWelcomeTest(text: String): Long = throw ChatFailure(Problem.Forbidden)
         override suspend fun welcomeTestBody(id: Long): MessageBody = throw ChatFailure(Problem.Forbidden)
@@ -2534,6 +2537,88 @@ class WorkspaceTest {
         assertEquals(Screen.Thread(Conversation.Thread(Channel(30, "abc🎨", true), "")), store.state.value.screen)
         assertEquals(TopicPolicy.GeneralOnly, store.state.value.subscriptions[30]?.topics)
         sync.cancel()
+    }
+
+    @Test fun `linkifiers validate named captures, URL expressions, optional matches and reverse examples`() {
+        val rule = LinkRule("#(?P<id>[0-9]+)(?:-(?P<tag>[a-z]+))?", "https://example.org/{id}{?tag}",
+            "#123", "#{id}{tag}", listOf("https://example.org{?id,tag}"))
+        assertNull(rule.validate())
+        assertNull(rule.copy(example = "#123-abc", reverse = "#{id}-{tag}").validate())
+        assertNull(LinkRule("constant", "https://example.org").validate())
+        assertEquals(RuleIssue.Pattern, rule.copy(pattern = "(").validate())
+        assertEquals(RuleIssue.Urls, rule.copy(alternatives = listOf(rule.url)).validate())
+        assertEquals(RuleIssue.Urls, rule.copy(url = "https://example.org/{other}").validate())
+        assertEquals(RuleIssue.Example, rule.copy(example = "none").validate())
+        assertEquals(RuleIssue.Example, rule.copy(example = "").validate())
+        assertEquals(RuleIssue.Reverse, rule.copy(reverse = "{id}").validate())
+        assertEquals(RuleIssue.Reverse, rule.copy(reverse = "#{missing}").validate())
+        assertTrue(rule.supports(478))
+        assertFalse(rule.supports(477))
+        assertTrue(rule.copy(alternatives = emptyList()).supports(471))
+        assertFalse(rule.copy(alternatives = emptyList()).supports(470))
+    }
+
+    @Test fun `linkifier reviews revalidate the whole order and actor and reconcile a dropped creation response`() = runBlocking {
+        val first = Linkifier(8, LinkRule("one", "https://one.example.org"))
+        val second = Linkifier(2, LinkRule("two", "https://two.example.org"))
+        var rows = listOf(first, second)
+        var role = UserRole.Administrator
+        var writes = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = role
+            override suspend fun linkifiers() = rows
+            override suspend fun changeLinkifiers(change: LinkifierChange, level: Int): Long? {
+                writes++
+                rows = rows + Linkifier(10, (change as LinkifierChange.Write).rule)
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val store = Linkifiers(client, this)
+        suspend fun ready() = withTimeout(3_000) { store.state.first { it?.busy == false }!! }
+        store.open(201)
+        ready()
+        store.reorder()
+        assertNull(ready().order)
+        store.close()
+        store.open(525)
+        ready()
+        store.reorder()
+        store.move(second, -1)
+        store.review()
+        assertEquals(LinkifierChange.Order(listOf(2L, 8L)), ready().review)
+        rows = rows.reversed()
+        store.save()
+        assertTrue(ready().changed)
+        assertEquals(0, writes)
+        store.begin()
+        store.edit(first.rule)
+        store.review()
+        assertEquals(RuleIssue.Duplicate, ready().issue)
+        val draft = LinkRule("three", "https://three.example.org")
+        store.edit(draft)
+        store.review()
+        assertNotNull(ready().review)
+        store.back()
+        assertEquals(draft, ready().edit!!.rule)
+        store.review()
+        ready()
+        store.save()
+        store.save()
+        assertEquals(draft, ready().items.last().rule)
+        assertNull(ready().problem)
+        store.begin(first)
+        store.edit(draft.copy(pattern = "four"))
+        rows = rows - second
+        store.apply(setOf(Change.Linkifiers))
+        assertEquals("four", ready().edit!!.rule.pattern)
+        store.back()
+        store.remove(first)
+        role = UserRole.Member
+        store.save()
+        assertFalse(ready().admin)
+        store.begin()
+        assertTrue(ready().browsing)
+        assertEquals(1, writes)
     }
 
     @Test fun `welcome edits merge independent changes, reject stale reviews and verify an interrupted save`() = runTest {

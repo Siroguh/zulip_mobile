@@ -81,7 +81,31 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
     private var retention = RetentionPolicy(MessageRetention.Forever, true)
     private var welcome = WelcomeSettings(true, "")
-    override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome)
+    override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level)
+    private var rules = json.decodeFromString<LinkifierResponse>(load("linkifiers.json")).items()
+    private var nextRule = rules.maxOf { it.id } + 1
+    override suspend fun linkifiers() = rules
+    override suspend fun changeLinkifiers(change: LinkifierChange, level: Int): Long? {
+        if (currentRole() !in setOf(UserRole.Owner, UserRole.Administrator)) throw ChatFailure(Problem.Forbidden)
+        var created: Long? = null
+        rules = when (change) {
+            is LinkifierChange.Write -> {
+                if (rules.any { it.rule.pattern == change.rule.pattern && it.id != change.id }) throw ChatFailure(Problem.Server)
+                if (change.id == null) {
+                    created = nextRule++
+                    rules + Linkifier(created, change.rule)
+                } else rules.map { if (it.id == change.id) it.copy(rule = change.rule) else it }
+            }
+            is LinkifierChange.Remove -> rules.filterNot { it.id == change.id }
+            is LinkifierChange.Order -> {
+                val byId = rules.associateBy(Linkifier::id)
+                if (change.ids.size != rules.size || change.ids.toSet() != byId.keys) throw ChatFailure(Problem.Server)
+                change.ids.map(byId::getValue)
+            }
+        }
+        userUpdates.emit(setOf(Change.Linkifiers))
+        return created
+    }
     override suspend fun setWelcome(changes: WelcomeSettings) {
         if (currentRole() !in setOf(UserRole.Owner, UserRole.Administrator)) throw ChatFailure(Problem.Forbidden)
         welcome = WelcomeSettings(changes.emails ?: welcome.emails, changes.message ?: welcome.message)

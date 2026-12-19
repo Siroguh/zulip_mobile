@@ -1,0 +1,7 @@
+{
+  "result": "success", "msg": "",
+  "linkifiers": [
+    {"id": 8, "pattern": "#(?P<id>[0-9]+)", "url_template": "https://issues.example.org/{id}", "example_input": "#123", "reverse_template": "#{id}", "alternative_url_templates": ["https://old.example.org/tasks/{id}"]},
+    {"id": 2, "pattern": "DOC-(?P<id>[0-9]+)", "url_template": "https://docs.example.org/{id}", "example_input": null, "reverse_template": null, "alternative_url_templates": []}
+  ]
+}

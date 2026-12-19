@@ -11,6 +11,7 @@
       "deactivate-user-group", "update-user-group-members", "update-user-group-subgroups",
       "get-invites", "resend-email-invite", "revoke-email-invite", "revoke-invite-link", "create-invite-link", "send-invites",
       "test-welcome-bot-custom-message", "get-navigation-views", "edit-navigation-view", "remove-navigation-view",
+      "get-linkifiers", "add-linkifier", "update-linkifier", "remove-linkifier", "reorder-linkifiers",
       "get-channel-folders", "create-channel-folder", "update-channel-folder", "patch-channel-folders", "add-default-stream", "remove-default-stream",
       "fetch-api-key", "deactivate-own-user", "deactivate-user", "reactivate-user", "upload-avatar", "delete-avatar", "create-big-blue-button-video-call",
       "create-constructor-groups-video-call", "create-nextcloud-talk-video-call", "create-webex-video-call", "create-google-meet-video-call"
@@ -53,7 +54,7 @@
       "create-a-poll", "collaborative-to-do-lists", "custom-emoji", "change-your-timezone", "scroll-to-date", "configure-home-view",
       "configure-email-visibility", "change-your-email-address", "change-your-name", "change-your-password", "view-zulip-version",
       "view-all-bots-in-your-organization", "view-your-bots", "add-a-bot-or-integration", "outgoing-webhooks", "bots-overview",
-      "user-roles", "manage-a-user", "change-a-users-name", "deactivate-or-reactivate-a-user", "invite-new-users"
+      "user-roles", "manage-a-user", "change-a-users-name", "deactivate-or-reactivate-a-user", "invite-new-users", "add-a-custom-linkifier"
     ]
   }
 }

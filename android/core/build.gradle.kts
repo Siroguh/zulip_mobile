@@ -4,6 +4,7 @@ kotlin { jvmToolchain(17) }
 dependencies {
     implementation(libs.coroutines)
     implementation(libs.jsoup)
+    implementation(libs.re2j)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.junit)
 }

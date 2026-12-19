@@ -15,6 +15,11 @@ import chat.rill.core.*
 
 @Composable
 internal fun OrganizationDialog(panel: OrganizationPanel, settings: OrganizationSettings, organization: String) {
+    val linkifiers by settings.linkifiers.state.collectAsStateWithLifecycle()
+    linkifiers?.let {
+        LinkifiersDialog(it, settings.linkifiers, organization)
+        return
+    }
     val welcome by settings.onboarding.state.collectAsStateWithLifecycle()
     welcome?.let {
         OnboardingDialog(it, settings.onboarding, organization)
@@ -49,6 +54,10 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
                 HorizontalDivider(color = palette.outlineVariant)
                 ActionButton(stringResource(R.string.onboarding), ready, secondary = true, onClick = settings::editWelcome)
                 WelcomeSummary(welcome)
+            }
+            if (panel.level >= 176) {
+                HorizontalDivider(color = palette.outlineVariant)
+                ActionButton(stringResource(R.string.linkifiers), ready, secondary = true, onClick = settings::openLinkifiers)
             }
         } }, confirmButton = { TextButton(settings::close, enabled = !panel.saving) { Text(stringResource(R.string.back)) } })
 }

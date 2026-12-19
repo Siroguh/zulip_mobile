@@ -3,12 +3,12 @@ package chat.rill.core
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
-data class OrganizationDefaults(val retention: RetentionPolicy, val welcome: WelcomeSettings = WelcomeSettings())
+data class OrganizationDefaults(val retention: RetentionPolicy, val welcome: WelcomeSettings = WelcomeSettings(), val level: Int = 0)
 
 data class OrganizationPanel(
     val policy: RetentionPolicy? = null, val owner: Boolean = false, val loading: Boolean = false,
     val saving: Boolean = false, val problem: Problem? = null, val failed: Problem? = null,
-    val changed: Boolean = false, val welcome: WelcomeSettings? = null,
+    val changed: Boolean = false, val welcome: WelcomeSettings? = null, val level: Int = 0,
 ) {
     val canChangeRetention get() = owner && policy?.customizable == true && problem == null
 }
@@ -20,6 +20,12 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
     private var request: Job? = null
     private var stale = false
     val onboarding = Onboarding(client, scope) { open() }
+    val linkifiers = Linkifiers(client, scope)
+
+    fun openLinkifiers() {
+        val panel = mutable.value ?: return
+        if (!panel.saving && !panel.loading) linkifiers.open(panel.level)
+    }
 
     fun editWelcome() {
         val panel = mutable.value ?: return
@@ -28,6 +34,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
 
     internal fun apply(changes: Set<Change>) {
         val panel = mutable.value ?: return
+        linkifiers.apply(changes)
         if (Change.Registered !in changes && Change.AccountChanged !in changes && Change.Onboarding !in changes && changes.none { it is Change.Retention }) return
         if (onboarding.state.value != null) {
             onboarding.refresh()
@@ -47,7 +54,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         val defaults = client.organizationDefaults()
         val role = client.currentRole()
         val welcome = defaults.welcome.takeIf { !it.empty && (role == UserRole.Owner || role == UserRole.Administrator) }
-        return OrganizationPanel(defaults.retention, role == UserRole.Owner, welcome = welcome)
+        return OrganizationPanel(defaults.retention, role == UserRole.Owner, welcome = welcome, level = defaults.level)
     }
 
     private suspend fun refresh(before: OrganizationPanel, requested: MessageRetention? = null, failure: Problem? = null) {
@@ -86,6 +93,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
     fun close() {
         if (mutable.value?.saving == true) return
         onboarding.close()
+        linkifiers.close()
         request?.cancel()
         mutable.value = null
     }

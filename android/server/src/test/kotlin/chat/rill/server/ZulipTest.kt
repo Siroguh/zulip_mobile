@@ -1538,6 +1538,51 @@ class ZulipTest {
         assertEquals(setOf(1L, 2L, 7L), demo.subscribers(joined.id).map { it.id }.toSet())
     }
 
+    @Test fun `linkifier routes preserve server order, gate reverse fields and clear removed templates`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue"))
+            server.reply(fixture("linkifier-events"))
+            server.reply("""{"result":"success"}""")
+            assertTrue(Change.Linkifiers in withTimeout(5_000) { client.changes().take(2).toList().last() })
+            val registration = server.takeRequest().body!!.utf8()
+            assertTrue(registration.contains("realm_linkifiers"))
+            assertTrue(registration.contains("linkifier_url_template"))
+            repeat(2) { server.takeRequest() }
+            server.reply(fixture("linkifiers"))
+            val (first, second) = client.linkifiers()
+            assertEquals(8L, first.id)
+            assertEquals(2L, second.id)
+            assertEquals(listOf("https://old.example.org/tasks/{id}"), first.rule.alternatives)
+            assertEquals("/api/v1/realm/linkifiers", server.takeRequest().url.encodedPath)
+            fun request(method: String, path: String, body: String) {
+                val request = server.takeRequest()
+                assertEquals(method, request.method)
+                assertEquals("/api/v1/realm/$path", request.url.encodedPath)
+                assertNull(request.url.query)
+                assertEquals(body, java.net.URLDecoder.decode(request.body?.utf8().orEmpty(), "UTF-8"))
+            }
+            val success = """{"result":"success"}"""
+            server.reply(fixture("linkifier-created"))
+            assertEquals(9L, client.changeLinkifiers(LinkifierChange.Write(null, first.rule), 478))
+            request("POST", "filters", "pattern=#(?P<id>[0-9]+)&url_template=https://issues.example.org/{id}&example_input=#123" +
+                "&reverse_template=#{id}&alternative_url_templates=[\"https://old.example.org/tasks/{id}\"]")
+            for ((level, extra) in listOf(470 to "", 471 to "&example_input=&reverse_template=", 478 to "&example_input=&reverse_template=&alternative_url_templates=[]")) {
+                server.reply(success)
+                client.changeLinkifiers(LinkifierChange.Write(8, second.rule), level)
+                request("PATCH", "filters/8", "pattern=DOC-(?P<id>[0-9]+)&url_template=https://docs.example.org/{id}$extra")
+            }
+            server.reply(success)
+            client.changeLinkifiers(LinkifierChange.Order(listOf(2, 8)), 202)
+            request("PATCH", "linkifiers", "ordered_linkifier_ids=[2,8]")
+            server.reply(success)
+            client.changeLinkifiers(LinkifierChange.Remove(2), 478)
+            request("DELETE", "filters/2", "")
+            server.reply("""{"result":"success","id":11,"ignored_parameters_unsupported":["alternative_url_templates"]}""")
+            assertTrue(runCatching { client.changeLinkifiers(LinkifierChange.Write(null, first.rule), 478) }.exceptionOrNull() is ChatFailure)
+        }
+    }
+
     @Test fun `onboarding sends sparse settings, tests Markdown and fetches only the returned direct message`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

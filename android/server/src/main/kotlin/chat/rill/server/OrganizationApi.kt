@@ -18,7 +18,7 @@ internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
             ?: throw ChatFailure(Problem.Server)
         val emails = (data["realm_send_welcome_emails"] as? JsonPrimitive)?.booleanOrNull
         val message = (data["realm_welcome_message_custom_text"] as? JsonPrimitive)?.takeIf { level >= 416 && it.isString }?.content
-        return OrganizationDefaults(retention, WelcomeSettings(emails, message))
+        return OrganizationDefaults(retention, WelcomeSettings(emails, message), level)
     } finally {
         releaseQueue(queue)
     }
@@ -47,7 +47,7 @@ internal suspend fun Api.sendWelcomeTest(text: String): Long {
     return result.number("message_id")?.takeIf { it > 0 } ?: throw ChatFailure(Problem.Server)
 }
 
-private fun JsonObject.requireApplied() {
+internal fun JsonObject.requireApplied() {
     if (string("result") != "success" || get("ignored_parameters_unsupported")?.let { (it as? JsonArray)?.isEmpty() != true } == true)
         throw ChatFailure(Problem.Server)
 }
