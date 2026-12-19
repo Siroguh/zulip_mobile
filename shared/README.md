@@ -17,6 +17,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `group-created.json`, `group-settings-queue.json`, `group-settings-events.json` | `POST user_groups/create`, `POST register`, `events` | Use the returned group ID. Derive creation and management actions from organization and group permissions. |
 | `group-rules.json` | `server_supported_permission_settings` in `POST register` | Offer supported roles, groups and people. Write a single group as its numeric ID and mixed selections as anonymous groups. |
 | `user-card.json`, `profile-fields.json`, `user-channels.json` | `users/{id}`, `users/{email}`, `realm/profile_fields`, `users/{id}/channels` | Show only delivery email, resolve custom fields and intersect channel IDs with visible active channels. |
+| `avatar.json`, `preferences-queue.json`, `preferences-events.json` | `POST`, `DELETE users/me/avatar`, `POST register`, `events` | Respect size and organization limits. Preview the crop before uploading the `file` part. Fetch avatar URLs without account credentials. |
 | `subscriptions.json` | `users/me/subscriptions` | Channels can be public or private. |
 | `channel-folders.json`, `channel-folder-events.json`, `folder-created.json` | `channel_folders`, `POST register`, `events`, `POST channel_folders/create` | Sort by server order, preserve archived IDs on reorder and map nullable `folder_id` from each subscription. |
 | `preferences-queue.json`, `preferences-events.json` | `POST register`, `events`, `PATCH settings` | Sync Inbox and sidebar grouping independently. Show notification options based on account and realm settings, use server sound choices and apply live changes over pending writes. |
@@ -64,6 +65,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 
 - Open **Try Demo Workspace**. The first result is `design → Inbox layout`, with two unread replies. Open it and go back; its unread indicator should clear.
 - Tap Maya’s name in Inbox layout. Check her team, collaborator, visible subscriptions and sender search. Look up `maya@example.org` under New direct message and start a DM from the card.
+- View Maya’s profile picture, then open your own picture in My profile. Choose a rectangular image, adjust its crop, save and reopen the picture. Cancel a reset before confirming it and checking the default is back.
 - Under My profile, edit Team, Collaborators and About together. Reopen, clear Team and Collaborators and save; About should remain.
 - Mute Maya from her profile. Verify that her replies and previews are hidden and she no longer appears in New direct message. Reveal and re-hide a reply, then unmute her in Account.
 - Report Lee’s message in Inbox layout. Choose Other, check that a blank description disables submission, then add context and submit. Dismiss the confirmation to return to the same conversation.

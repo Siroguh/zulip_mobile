@@ -33,6 +33,8 @@ While the workspace is resumed, a Zulip event queue updates the visible feed, to
 
 ## Profiles
 
+Open **Profile picture** on a profile to load its picture. **Account → My profile → Profile picture** lets you choose an image, adjust the square crop, preview it and save, or reset to the organization default. Rill uploads just the cropped PNG, scaled down to fit the server limit. Organizations can reserve changes for owners and administrators. The demo keeps the picture in memory until you leave.
+
 Open **Account → User groups** or tap a group mention. Search active or deactivated groups, follow subgroups and open members’ profiles. **Message members** opens a DM or preselects the recipients for review. It excludes yourself, counts each member once, and is unavailable if membership is incomplete or includes muted users. Zulip restricts the group directory for guests.
 
 Where permitted, use **+** in User groups to create a group with people and subgroups. **Group actions** offers editing, joining, leaving, deactivation and reactivation. **Manage members** edits direct membership only; a person removed here may still belong through a subgroup. Changes are applied on Save. Zulip 10.0 feature level 311 adds combined member and subgroup updates, and Zulip 11.0 feature level 386 adds reactivation.

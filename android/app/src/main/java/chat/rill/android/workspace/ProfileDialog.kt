@@ -27,6 +27,11 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
     val state by profiles.state.collectAsStateWithLifecycle()
     val panel = state ?: return
     val profile = panel.profile
+    val pictureSettings by profiles.avatarSettings.collectAsStateWithLifecycle()
+    if (profile != null && panel.picture) {
+        ProfilePicture(profile, panel, profiles, pictureSettings)
+        return
+    }
     val channels = panel.channels
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -62,6 +67,9 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                         UserRole.Unknown -> null
                     }
                     role?.let { Text(stringResource(it), style = type.titleSmall) }
+                    if (!muted && (profile.avatar != null || profiles.canChangePicture(profile, pictureSettings))) {
+                        TextButton(profiles::picture) { Text(stringResource(R.string.profile_picture)) }
+                    }
                     if (!profile.active) Text(stringResource(R.string.profile_inactive), color = palette.error)
                     else if (!muted) {
                         val status = availability.description(person)

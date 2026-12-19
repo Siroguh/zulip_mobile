@@ -4,5 +4,6 @@
   {"id":3,"type":"user_settings","op":"update","property":"enable_online_push_notifications","value":true},
   {"id":4,"type":"user_settings","op":"update","property":"notification_sound","value":"upstairs"},
   {"id":5,"type":"user_settings","op":"update","property":"automatically_follow_topics_policy","value":3},
-  {"id":6,"type":"realm","op":"update","property":"digest_emails_enabled","value":false}
+  {"id":6,"type":"realm","op":"update","property":"digest_emails_enabled","value":false},
+  {"id":7,"type":"realm","op":"update","property":"avatar_changes_disabled","value":true}
 ]}

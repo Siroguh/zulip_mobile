@@ -37,6 +37,19 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         return updated.id
     }
     private val personalFields = mutableMapOf<Long, ProfileField>()
+    private var avatar: ByteArray? = null
+    override suspend fun setAvatar(png: ByteArray?): String? {
+        avatar = png?.copyOf()
+        return avatar?.let { "/user_avatars/demo.png" }
+    }
+    override suspend fun downloadAvatar(url: String, output: OutputStream) {
+        if (url == maya.avatar) {
+            withContext(Dispatchers.IO) { requireNotNull(javaClass.getResourceAsStream("/demo/maya.png")).use { it.copyTo(output) } }
+            return
+        }
+        if (url != "/user_avatars/demo.png") throw ChatFailure(Problem.Server)
+        output.write(avatar ?: throw ChatFailure(Problem.Server))
+    }
     override suspend fun updateProfile(changes: List<ProfileField>) {
         changes.forEach { personalFields[it.id] = it }
     }
@@ -46,7 +59,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             role = if (id == me.id) 100 else 400, timezone = "Europe/London", joined = "2025-01-19T13:00:00+00:00")
         val profile = user.profile(fields, users)
         if (id != me.id) return profile
-        return profile.copy(fields = profile.fields.map { personalFields[it.id] ?: it })
+        return profile.copy(fields = profile.fields.map { personalFields[it.id] ?: it }, avatar = avatar?.let { "/user_avatars/demo.png" })
     }
     override suspend fun profileByEmail(email: String) = people.map { profile(it.id) }.firstOrNull { it.email.equals(email, true) }
         ?: throw ChatFailure(Problem.Server)
@@ -103,6 +116,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         emit(setOf<Change>(Change.Registered, Change.Alerts(alerts), Change.MutedUsers(mutedUsers.toSet()), Change.PrivacySettings(privacy, TypingTiming(supportsEdits = true)),
             Change.Subscriptions(subscriptions()), Change.Visibility(policies.toMap()), Change.Statuses(statuses), Change.Moderation(reasons),
             Change.Views(views()),
+            Change.AvatarSettings(5, false),
             Change.Preferences(preferences, NotificationOptions(initialSettings.sounds(), push = true, digest = true, cloud = true)),
             Change.Folders(folders(), FolderLimits(60, 1024, true)),
             Change.GroupSettings(GroupPermission(setOf(me.id), emptySet()), GroupPermission(setOf(me.id), emptySet()), groupRules),

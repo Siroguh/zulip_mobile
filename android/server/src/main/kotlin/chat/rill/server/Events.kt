@@ -37,6 +37,8 @@ private data class Registration(
     @SerialName("realm_push_notifications_enabled") val push: Boolean = false,
     @SerialName("realm_digest_emails_enabled") val digest: Boolean = false,
     @SerialName("realm_plan_type") val plan: Int = 1,
+    @SerialName("max_avatar_file_size_mib") val avatarLimit: Int? = null,
+    @SerialName("realm_avatar_changes_disabled") val avatarRestricted: Boolean = false,
     @SerialName("zulip_feature_level") val level: Int = 0,
     @SerialName("server_typing_started_wait_period_milliseconds") val repeatMs: Long = 10_000,
     @SerialName("server_typing_stopped_wait_period_milliseconds") val stopMs: Long = 5_000,
@@ -141,8 +143,10 @@ internal fun Api.eventChanges(me: Person) = flow {
             val rules = if (queue.level >= 326) (queue.options as? JsonObject)?.groupRules().orEmpty() else emptyMap()
             var groupSettings = Change.GroupSettings(queue.create?.permission(), queue.manage?.permission(), rules)
             var notifications = NotificationOptions(queue.settings?.sounds().orEmpty(), queue.push, queue.digest, queue.plan in 2..4)
+            var avatar = queue.avatarLimit?.let { Change.AvatarSettings(it, queue.avatarRestricted) }
             emit(buildSet {
                 add(Change.Registered)
+                avatar?.let { add(it) }
                 if (queue.create != null || queue.manage != null || rules.isNotEmpty()) add(groupSettings)
                 queue.moderation?.let { add(queue.reporting(it)) }
                 queue.alerts?.let { add(Change.Alerts(it)) }
@@ -168,6 +172,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 val changes = batch.mapNotNull { interests[it.string("type")] }.toMutableSet<Change>()
                 val before = groupSettings
                 val previousOptions = notifications
+                val previousAvatar = avatar
                 for (event in batch) {
                     if (event.string("type") != "realm") continue
                     fun setting(name: String) = when (event.string("op")) {
@@ -178,10 +183,12 @@ internal fun Api.eventChanges(me: Person) = flow {
                     groupSettings = Change.GroupSettings(setting("can_create_groups")?.permission() ?: groupSettings.create,
                         setting("can_manage_all_groups")?.permission() ?: groupSettings.manage, rules)
                     fun flag(name: String) = (setting(name) as? JsonPrimitive)?.booleanOrNull
+                    flag("avatar_changes_disabled")?.let { avatar = avatar?.copy(restricted = it) }
                     notifications = notifications.copy(push = flag("push_notifications_enabled") ?: notifications.push,
                         digest = flag("digest_emails_enabled") ?: notifications.digest)
                 }
                 if (groupSettings != before) changes.add(groupSettings)
+                if (avatar != previousAvatar) avatar?.let { changes.add(it) }
                 val words = batch.lastOrNull { it.string("type") == "alert_words" }?.get("alert_words") as? JsonArray
                 if (words != null) changes.add(Change.Alerts(words.mapNotNull { (it as? JsonPrimitive)?.content }))
                 batch.asReversed().firstNotNullOfOrNull { it.moderationChannel() }?.let { changes.add(queue.reporting(it)) }

@@ -30,8 +30,9 @@ import kotlinx.coroutines.*
 import java.nio.ByteBuffer
 import kotlin.math.roundToInt
 
-private suspend fun decode(bytes: ByteArray) = withContext(Dispatchers.Default) {
-    ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+internal suspend fun decodeImage(source: ImageDecoder.Source, software: Boolean = false) = withContext(Dispatchers.IO) {
+    ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+        if (software) decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         val size = info.size
         val longest = maxOf(size.width, size.height)
         if (longest > 16384 || size.width.toLong() * size.height > 64_000_000) throw PreviewLimitExceeded()
@@ -86,7 +87,7 @@ private fun ColumnScope.Preview(downloads: Downloads, file: Attachment) {
     LaunchedEffect(attempt) {
         error = null
         try {
-            bitmap = decode(downloads.preview(file))
+            bitmap = decodeImage(ImageDecoder.createSource(ByteBuffer.wrap(downloads.preview(file))))
         } catch (_: PreviewLimitExceeded) {
             error = R.string.large_image
         } catch (_: Exception) {

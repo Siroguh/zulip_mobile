@@ -6,6 +6,13 @@
     <string name="switch_account">Switch account</string>
     <string name="add_account">Add account</string>
     <string name="current_account">Current account</string>
+    <string name="profile_picture">Profile picture</string>
+    <string name="choose_picture">Choose image</string>
+    <string name="crop_position">Adjust crop</string>
+    <string name="default_picture">Using the organization’s default picture.</string>
+    <string name="picture_error">Couldn’t load this picture. Try another image or a smaller file.</string>
+    <string name="reset_picture">Reset picture</string>
+    <string name="reset_picture_note">Remove your uploaded picture and use the organization’s default?</string>
     <string name="sign_out_account">Sign out of %1$s at %2$s</string>
     <string name="confirm_sign_out">Sign out of %1$s at %2$s on this device? Unsent local drafts for this account will be lost.</string>
     <string name="demo">Try Demo Workspace</string>

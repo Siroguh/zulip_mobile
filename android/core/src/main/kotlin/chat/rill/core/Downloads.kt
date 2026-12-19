@@ -24,6 +24,7 @@ fun uploadLink(href: String, organization: String): Attachment? {
 
 interface DownloadClient {
     suspend fun download(path: String, output: OutputStream, progress: (Long, Long?) -> Unit)
+    suspend fun downloadAvatar(url: String, output: OutputStream)
 }
 
 private val imageTypes = setOf("png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "heif", "bmp")
@@ -57,7 +58,7 @@ private const val previewLimit = 8 * 1024 * 1024
 
 class PreviewLimitExceeded : Exception()
 
-private class PreviewBuffer : ByteArrayOutputStream() {
+internal class PreviewBuffer : ByteArrayOutputStream() {
     override fun write(b: Int) {
         if (count == previewLimit) throw PreviewLimitExceeded()
         super.write(b)

@@ -4,6 +4,7 @@ import chat.rill.core.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.Serializable
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl
 import okhttp3.Request
 import java.io.IOException
 import java.io.OutputStream
@@ -24,6 +25,19 @@ internal class DownloadApi(private val api: Api) : DownloadClient {
         val base = api.base.toHttpUrl()
         val url = base.resolve(access.url) ?: throw ChatFailure(Problem.Server)
         if (url.username.isNotEmpty() || url.password.isNotEmpty() || url.scheme != base.scheme) throw ChatFailure(Problem.Server)
+        transfer(url, output, progress)
+    }
+
+    override suspend fun downloadAvatar(url: String, output: OutputStream) {
+        val base = api.base.toHttpUrl()
+        val picture = base.resolve(url) ?: throw ChatFailure(Problem.Server)
+        if (picture.scheme != base.scheme || picture.username.isNotEmpty() || picture.password.isNotEmpty()) {
+            throw ChatFailure(Problem.Server)
+        }
+        transfer(picture, output) { _, _ -> }
+    }
+
+    private suspend fun transfer(url: HttpUrl, output: OutputStream, progress: (Long, Long?) -> Unit) {
         val call = files.newCall(Request.Builder().url(url).build())
         withContext(Dispatchers.IO) {
             suspendCancellableCoroutine<Unit> { continuation ->

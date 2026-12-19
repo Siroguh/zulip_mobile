@@ -5,8 +5,11 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MultipartBody
+import okhttp3.Request
 
 @Serializable internal data class UserCard(val user: ProfileUser)
+@Serializable private data class AvatarResponse(@SerialName("avatar_url") val url: String?)
 @Serializable private data class UserChannels(@SerialName("subscribed_channel_ids") val ids: Set<Long>)
 @Serializable internal data class ProfileFields(@SerialName("custom_fields") val fields: List<FieldDefinition>)
 @Serializable internal data class FieldDefinition(
@@ -33,6 +36,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
     @SerialName("date_joined") val joined: String = "",
     @SerialName("profile_data") val values: Map<Long, JsonObject> = emptyMap(),
     val timezone: String = "", val role: Int = 0,
+    @SerialName("avatar_url") val avatar: String? = null,
 ) {
     fun profile(definitions: List<FieldDefinition>, people: Map<Long, Person>): Profile {
         val userRole = if (bot) UserRole.Bot else when (role) {
@@ -51,11 +55,20 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
             } else emptyList()
             ProfileField(field.id, field.name, field.kind, value, field.hint, field.options(), users, field.editable, field.required)
         }
-        return Profile(Person(id, name), userRole, active, email, timezone, joined, fields)
+        return Profile(Person(id, name), userRole, active, email, timezone, joined, fields, avatar)
     }
 }
 
 internal class ProfileApi(private val api: Api) : ProfileClient {
+    override suspend fun setAvatar(png: ByteArray?): String? {
+        val path = "users/me/avatar"
+        if (png == null) return api.form<AvatarResponse>("DELETE", path, emptyMap()).url
+        val upload = Upload("avatar.png", "image/png", png.size.toLong()) { png.inputStream() }
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("file", upload.name, StreamBody(upload)).build()
+        return api.execute<AvatarResponse>(Request.Builder().url(api.base + path).post(body)).url
+    }
+
     override suspend fun updateProfile(changes: List<ProfileField>) {
         require(changes.isNotEmpty() && changes.all { it.canEdit && !(it.required && it.empty) })
         val remove = changes.all { it.empty }

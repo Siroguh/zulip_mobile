@@ -79,6 +79,13 @@ class WorkspaceTest {
             return Profile(directory.single { it.id == id }, fields = fields)
         }
         override suspend fun profileByEmail(email: String) = profile(me.id)
+        var pictures = 0
+        override suspend fun setAvatar(png: ByteArray?): String? {
+            pictures++
+            if (fail) throw ChatFailure(Problem.Forbidden)
+            return png?.let { "/user_avatars/1.png" }
+        }
+        override suspend fun downloadAvatar(url: String, output: java.io.OutputStream) = output.write(1)
         override suspend fun userChannels(id: Long) = listOf(channel)
         override suspend fun render(text: String) = text
         override suspend fun upload(file: Upload) = Attachment(file.name, "/user_uploads/1/a/b/file")
@@ -524,6 +531,35 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(setOf(2L), store.state.value.mutedUsers)
         sync.cancel()
+    }
+
+    @Test fun `profile pictures enforce account limits and retain the editor after a failed upload`() = runTest {
+        val client = Client()
+        val profiles = Profiles(client, this)
+        profiles.configure(Change.AvatarSettings(1, false))
+        profiles.open(client.me.id)
+        advanceUntilIdle()
+        profiles.picture()
+        profiles.savePicture(ByteArray(1048577))
+        profiles.configure(Change.AvatarSettings(1, true))
+        profiles.savePicture(byteArrayOf(1))
+        advanceUntilIdle()
+        assertEquals(0, client.pictures)
+        profiles.configure(Change.AvatarSettings(1, false))
+        client.fail = true
+        profiles.savePicture(byteArrayOf(1))
+        advanceUntilIdle()
+        assertTrue(profiles.state.value!!.picture)
+        assertEquals(Problem.Forbidden, profiles.state.value!!.problem)
+        client.fail = false
+        profiles.savePicture(byteArrayOf(1))
+        advanceUntilIdle()
+        assertEquals("/user_avatars/1.png", profiles.state.value!!.profile!!.avatar)
+        profiles.picture()
+        profiles.savePicture(null)
+        advanceUntilIdle()
+        assertNull(profiles.state.value!!.profile!!.avatar)
+        assertFalse(profiles.canChangePicture(Profile(Person(2, "Sam"), UserRole.Owner), profiles.avatarSettings.value))
     }
 
     @Test fun `notification preferences reject unavailable choices and out of range batching times`() = runTest {

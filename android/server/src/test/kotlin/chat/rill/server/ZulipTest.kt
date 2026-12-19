@@ -24,6 +24,37 @@ class ZulipTest {
         return client
     }
 
+    @Test fun `profile pictures use the avatar endpoint and fetch public previews without credentials`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue"))
+            server.reply(fixture("preferences-events"))
+            server.reply("""{"result":"success"}""")
+            val limits = withTimeout(5_000) { client.changes().take(2).toList() }
+                .map { it.filterIsInstance<Change.AvatarSettings>().single() }
+            assertEquals(listOf(Change.AvatarSettings(5, false), Change.AvatarSettings(5, true)), limits)
+            repeat(3) { server.takeRequest() }
+            server.reply(fixture("avatar"))
+            val url = client.setAvatar(byteArrayOf(1, 2, 3))!!
+            val post = server.takeRequest()
+            assertEquals("POST", post.method)
+            assertEquals("/api/v1/users/me/avatar", post.url.encodedPath)
+            assertTrue(post.body!!.utf8().contains("name=\"file\"; filename=\"avatar.png\""))
+            server.reply("preview")
+            val output = java.io.ByteArrayOutputStream()
+            client.downloadAvatar(url, output)
+            assertEquals("preview", output.toString())
+            val preview = server.takeRequest()
+            assertEquals("/user_avatars/1/demo.png", preview.url.encodedPath)
+            assertNull(preview.headers["Authorization"])
+            server.reply(fixture("avatar"))
+            client.setAvatar(null)
+            val delete = server.takeRequest()
+            assertEquals("DELETE", delete.method)
+            assertEquals(post.url, delete.url)
+        }
+    }
+
     @Test fun `notification choices use server sounds, live capabilities and typed account updates`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
@@ -182,6 +213,7 @@ class ZulipTest {
             assertEquals("/api/v1/realm/profile_fields", server.takeRequest().url.encodedPath)
             assertEquals("/api/v1/users", server.takeRequest().url.encodedPath)
             assertEquals(UserRole.Moderator, profile.role)
+            assertEquals("/user_avatars/1/maya.png?v=1", profile.avatar)
             assertEquals("maya@example.org", profile.email)
             assertEquals(listOf("she/her", "Design", "Lee Patel", "Design systems and accessibility."), profile.fields.map { it.display })
             server.reply(fixture("user-card").replace("\"maya@example.org\"", "null"))

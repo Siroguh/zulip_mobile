@@ -24,6 +24,7 @@ data class Profile(
     val person: Person, val role: UserRole = UserRole.Unknown, val active: Boolean = true,
     val email: String? = null, val timezone: String = "", val joined: String = "",
     val fields: List<ProfileField> = emptyList(),
+    val avatar: String? = null,
 )
 
 interface ProfileClient {
@@ -31,6 +32,7 @@ interface ProfileClient {
     suspend fun profileByEmail(email: String): Profile
     suspend fun userChannels(id: Long): List<Channel>
     suspend fun updateProfile(changes: List<ProfileField>)
+    suspend fun setAvatar(png: ByteArray?): String?
 }
 
 data class ProfileEditor(val original: List<ProfileField>, val fields: List<ProfileField> = original,
@@ -48,12 +50,42 @@ data class ProfileState(
     val profile: Profile? = null, val channels: List<Channel>? = null,
     val busy: Boolean = false, val problem: Problem? = null,
     val editor: ProfileEditor? = null,
+    val picture: Boolean = false,
 )
 
 class Profiles(private val client: ChatClient, private val scope: CoroutineScope) {
     private val mutable = MutableStateFlow<ProfileState?>(null)
     val state = mutable.asStateFlow()
+    private val limits = MutableStateFlow<Change.AvatarSettings?>(null)
+    val avatarSettings = limits.asStateFlow()
     private var request: Job? = null
+
+    internal fun configure(settings: Change.AvatarSettings?) { limits.value = settings }
+
+    fun canChangePicture(profile: Profile, settings: Change.AvatarSettings?) = profile.person.id == client.me.id &&
+        profile.active && settings != null && (!settings.restricted || profile.role in listOf(UserRole.Owner, UserRole.Administrator))
+
+    fun picture() {
+        val panel = mutable.value?.takeUnless { it.busy } ?: return
+        val profile = panel.profile ?: return
+        if (profile.avatar != null || canChangePicture(profile, limits.value)) mutable.value = ProfileState(profile, picture = true)
+    }
+
+    suspend fun previewAvatar(): ByteArray {
+        val url = mutable.value?.takeIf { it.picture }?.profile?.avatar ?: throw ChatFailure(Problem.Server)
+        val bytes = PreviewBuffer()
+        client.downloadAvatar(url, bytes)
+        return bytes.toByteArray()
+    }
+
+    fun savePicture(png: ByteArray?) {
+        val panel = mutable.value?.takeIf { it.picture && !it.busy } ?: return
+        val profile = panel.profile ?: return
+        val settings = limits.value ?: return
+        if (!canChangePicture(profile, settings)) return
+        if (png != null && (png.isEmpty() || png.size > settings.maxMiB * 1048576L)) return
+        load(panel.copy(problem = null)) { ProfileState(profile.copy(avatar = client.setAvatar(png))) }
+    }
 
     fun close() {
         request?.cancel()
@@ -62,8 +94,8 @@ class Profiles(private val client: ChatClient, private val scope: CoroutineScope
 
     fun back() {
         val panel = mutable.value ?: return
-        if (panel.editor?.saving == true) return
-        if (panel.channels != null || panel.editor != null) {
+        if (panel.editor?.saving == true || panel.picture && panel.busy) return
+        if (panel.channels != null || panel.editor != null || panel.picture) {
             request?.cancel()
             mutable.value = ProfileState(panel.profile)
         } else close()

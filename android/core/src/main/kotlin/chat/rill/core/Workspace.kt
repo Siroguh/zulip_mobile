@@ -285,6 +285,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         }.collect { changes ->
             typing.apply(changes)
             availability.apply(changes)
+            val avatar = changes.filterIsInstance<Change.AvatarSettings>().singleOrNull()
+            if (avatar != null || Change.Registered in changes) profiles.configure(avatar)
             changes.filterIsInstance<Change.Views>().singleOrNull()?.let(views::apply)
             changes.filterIsInstance<Change.Folders>().singleOrNull()?.let(folders::apply)
             changes.filterIsInstance<Change.Preferences>().singleOrNull()?.let { preferences.apply(it, Change.Registered in changes) }

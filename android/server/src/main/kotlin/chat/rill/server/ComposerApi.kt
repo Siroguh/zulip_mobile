@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit
     @SerialName("message_ids") val uses: List<Long> = emptyList(),
 )
 
-private class StreamBody(private val file: Upload) : RequestBody() {
+internal class StreamBody(private val file: Upload) : RequestBody() {
     override fun isOneShot() = true
     override fun contentType() = file.mime?.toMediaTypeOrNull()
     override fun contentLength() = file.size ?: -1L
