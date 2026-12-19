@@ -34,7 +34,9 @@ interface ChannelClient {
 sealed interface ChannelPanel {
     data class Loading(val channel: Channel, val joined: Boolean, val options: Boolean = false) : ChannelPanel
     data class Browse(val available: List<ChannelInfo> = emptyList()) : ChannelPanel
-    data class Create(val input: NewChannel = NewChannel(), val choices: ChannelChoices? = null) : ChannelPanel
+    data class Create(val input: NewChannel = NewChannel(), val choices: ChannelChoices? = null,
+                      val directory: Map<Long, ChannelSubscriber> = emptyMap(), val picking: Boolean = false) : ChannelPanel
+    data class Created(val channel: Channel) : ChannelPanel
     data class Details(val info: ChannelInfo, val joined: Boolean, val canSetPush: Boolean = false) : ChannelPanel
     data class Edit(val original: ChannelInfo, val input: ChannelInfo = original) : ChannelPanel {
         val trimmed get() = input.copy(channel = input.channel.copy(name = input.channel.name.trim()))
@@ -53,6 +55,7 @@ data class ChannelState(val panel: ChannelPanel, val busy: Boolean = false, val 
 class Channels(
     private val client: ChatClient,
     private val scope: CoroutineScope,
+    private val muted: () -> Set<Long>,
     private val optionsChanged: (Subscription) -> Unit,
     private val channelChanged: (ChannelInfo?) -> Unit,
     private val membershipChanged: (Channel?) -> Unit,
@@ -101,6 +104,12 @@ class Channels(
     fun back() {
         if (writing) return
         val panel = mutable.value?.panel
+        if (panel is ChannelPanel.Create && panel.picking) {
+            request?.cancel()
+            mutable.value = ChannelState(panel.copy(picking = false))
+            if (panel.choices == null) loadChoices()
+            return
+        }
         close()
         when (panel) {
             is ChannelPanel.Members -> details(panel.details.info.channel, panel.details.joined)
@@ -175,8 +184,21 @@ class Channels(
             val choices = rules.resolve(client, pushSupported)
             val initial = panel.input == NewChannel() && panel.choices == null
             val input = if (initial && choices.access == listOf(ChannelAccess.Private)) panel.input.withAccess(ChannelAccess.Private) else panel.input
-            ChannelPanel.Create(input, choices)
+            val directory = if (panel.picking || input.subscribers.others.isNotEmpty()) client.channelCandidates() else emptyMap()
+            panel.copy(input = input, choices = choices, directory = directory)
         }
+    }
+
+    fun pickSubscribers() {
+        val panel = mutable.value?.takeUnless { it.busy }?.panel as? ChannelPanel.Create ?: return
+        mutable.value = ChannelState(panel.copy(picking = true))
+        run { panel.copy(picking = true, directory = client.channelCandidates()) }
+    }
+
+    fun selectSubscribers(selection: InitialSubscribers) {
+        val panel = mutable.value?.takeUnless { it.busy || it.problem != null }?.panel as? ChannelPanel.Create ?: return
+        if (!panel.picking || !selection.valid(panel.directory, muted())) return
+        mutable.value = ChannelState(panel.copy(input = panel.input.copy(subscribers = selection), picking = false))
     }
 
     fun edit(input: NewChannel) {
@@ -259,10 +281,17 @@ class Channels(
     fun create() {
         val panel = mutable.value?.panel as? ChannelPanel.Create ?: return
         val input = panel.input
-        if (panel.choices?.valid(input) != true) return
+        if (panel.picking || panel.choices?.valid(input) != true || !input.subscribers.valid(panel.directory, muted())) return
         run(write = true) {
+            if (input.subscribers.others.isNotEmpty()) {
+                val directory = client.channelCandidates()
+                currentCoroutineContext().ensureActive()
+                if (choicesChanged) throw ChatFailure(Problem.Forbidden)
+                if (!input.subscribers.valid(directory, muted())) return@run panel.copy(directory = directory)
+            }
             val created = client.createChannel(input.copy(name = input.name.trim()))
             currentCoroutineContext().ensureActive()
+            if (!input.subscribers.includeMe) return@run ChannelPanel.Created(created)
             val options = if (input.defaultPush) ChannelOptions(alerts = mapOf(ChannelAlert.Push to true)) else ChannelOptions()
             optionsChanged(Subscription(created, options, input.topics, input.folder))
             membershipChanged(created)

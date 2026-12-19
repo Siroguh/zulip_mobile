@@ -1,6 +1,7 @@
 package chat.rill.android.workspace
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -19,20 +20,37 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
     val input = panel.input
     val choices = panel.choices
     val enabled = !state.busy
-    val ready = enabled && choices?.valid(input) == true && (input.folder == null || folders.any { it.id == input.folder })
-    var review by remember(panel) { mutableStateOf(false) }
+    val muted = LocalMutedUsers.current
+    val selection = input.subscribers
+    val valid = selection.valid(panel.directory, muted)
+    val ready = enabled && valid && choices?.valid(input) == true && (input.folder == null || folders.any { it.id == input.folder })
+    var review by remember(panel, valid) { mutableStateOf(false) }
     val scroll = rememberScrollState()
+    if (panel.picking) {
+        InitialSubscribersDialog(panel, state, channels)
+        return
+    }
     fun back() { if (review) review = false else channels.back() }
     AlertDialog(onDismissRequest = ::back, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
         title = { Text(stringResource(if (review) R.string.review_channel else R.string.create_channel), style = type.titleLarge) },
         text = {
-            if (review) Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("#${input.name.trim()}", style = type.titleMedium)
-                if (input.access == ChannelAccess.Web) Text(stringResource(R.string.confirm_web_access, input.name.trim()))
-                if (input.defaultChannel) Text(stringResource(R.string.default_channels_note))
-                if (input.defaultPush) Text(stringResource(R.string.enable_default_push_note))
-                if (input.announce) Text(stringResource(R.string.announce_channel))
+            if (review) LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item { Text("#${input.name.trim()}", style = type.titleMedium) }
+                item { Text(stringResource(input.access.label)) }
+                if (input.access == ChannelAccess.Web) item { Text(stringResource(R.string.confirm_web_access, input.name.trim())) }
+                if (input.private) item { Text(stringResource(if (input.sharedHistory) R.string.shared_history else R.string.no_history)) }
+                if (input.defaultChannel) item { Text(stringResource(R.string.default_channels_note)) }
+                if (input.defaultPush) item { Text(stringResource(R.string.enable_default_push_note)) }
+                if (input.announce) item { Text(stringResource(R.string.announce_channel)) }
+                item { Text(stringResource(R.string.initial_subscribers, selection.count), style = type.titleSmall) }
+                if (selection.count >= 50) item { Text(stringResource(R.string.large_audience, selection.count), color = palette.error) }
+                item { Text(stringResource(when {
+                    selection.includeMe -> R.string.including_you
+                    input.private -> R.string.private_without_me
+                    else -> R.string.without_me
+                })) }
+                items(selection.others) { Text(subscriberLabel(it)) }
             } else Column(Modifier.fillMaxWidth().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 state.problem?.let { ProblemText(it) }
@@ -51,6 +69,10 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
                     SelectSetting(R.string.channel_access, input.access, choices.access, enabled,
                         { stringResource(it.label) }) { channels.edit(input.withAccess(it)) }
                     if (input.access !in choices.access) Text(stringResource(R.string.choose_channel_access), color = palette.error)
+                    ActionButton(stringResource(R.string.initial_subscribers, selection.count), enabled, secondary = true,
+                        onClick = channels::pickSubscribers)
+                    if (!valid) Text(stringResource(R.string.subscribers_changed), color = palette.error)
+                    else if (!selection.includeMe) Text(stringResource(R.string.without_me), style = type.bodySmall)
                     if (choices.topics || input.topics != TopicPolicy.Inherit) {
                         val modes = if (choices.topics) TopicPolicy.entries else listOf(TopicPolicy.Inherit)
                         SelectSetting(R.string.channel_topics, input.topics, modes, enabled, { stringResource(it.label) }) {
@@ -82,6 +104,64 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
         }, dismissButton = {
             TextButton(::back) { Text(stringResource(if (review) R.string.back else R.string.cancel)) }
         })
+}
+
+@Composable
+private fun subscriberLabel(user: ChannelSubscriber): String {
+    val identity = stringResource(R.string.user_identity, user.person.name, user.person.id)
+    return user.role.label?.let { "$identity · ${stringResource(it)}" } ?: identity
+}
+
+@Composable
+private fun InitialSubscribersDialog(panel: ChannelPanel.Create, state: ChannelState, channels: Channels) {
+    var selection by remember { mutableStateOf(panel.input.subscribers) }
+    var query by remember { mutableStateOf("") }
+    var selectedOnly by remember { mutableStateOf(false) }
+    val muted = LocalMutedUsers.current
+    val selected = remember(selection) { selection.others.associateBy { it.person.id } }
+    val ready = !state.busy && state.problem == null && panel.choices != null
+    val valid = selection.valid(panel.directory, muted)
+    val rows = remember(panel.directory, selected, muted, selectedOnly, query) {
+        val filter = query.trim().removePrefix("#")
+        panel.directory.values.filter { (user, _) -> user.id !in muted && (!selectedOnly || user.id in selected) &&
+            (user.name.contains(filter, true) || user.id.toString() == filter) }
+    }
+    val list = rememberLazyListState()
+    LaunchedEffect(query, selectedOnly) { list.scrollToItem(0) }
+    AlertDialog(onDismissRequest = channels::back, containerColor = palette.surface,
+        modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
+        title = { Text(stringResource(R.string.initial_subscribers, selection.count), style = type.titleLarge) },
+        text = { LazyColumn(Modifier.fillMaxWidth(), state = list) {
+            if (state.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            state.problem?.let { item { ProblemText(it) } }
+            if (!ready) return@LazyColumn
+            item {
+                Option(selection.includeMe, R.string.subscribe_me, true) { selection = selection.copy(includeMe = it) }
+                if (selection.count == 0) Text(stringResource(R.string.need_subscriber), color = palette.error)
+                else if (!valid) {
+                    Text(stringResource(R.string.subscribers_changed), color = palette.error)
+                    TextButton({ selection = selection.copy(others = selection.others.filter {
+                        it.person.id !in muted && panel.directory[it.person.id] == it
+                    }) }) { Text(stringResource(R.string.remove_unavailable)) }
+                }
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Field(query, { query = it }, stringResource(R.string.find_user), Modifier.weight(1f), icon = R.drawable.ms_search)
+                    if (query.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { query = "" }
+                }
+                Option(selectedOnly, R.string.selected_only, true) { selectedOnly = it }
+                if (rows.isEmpty()) Text(stringResource(R.string.no_matches))
+            }
+            items(rows, key = { it.person.id }) { row ->
+                HorizontalDivider(color = palette.outlineVariant)
+                Option(row.person.id in selected, subscriberLabel(row), true) { add ->
+                    val remaining = selection.others.filterNot { it.person.id == row.person.id }
+                    selection = selection.copy(others = if (add) remaining + row else remaining)
+                }
+            }
+        } }, confirmButton = {
+            if (state.problem != null) TextButton(channels::loadChoices) { Text(stringResource(R.string.retry)) }
+            else TextButton({ channels.selectSubscribers(selection) }, enabled = ready && valid) { Text(stringResource(R.string.done)) }
+        }, dismissButton = { TextButton(channels::back) { Text(stringResource(R.string.cancel)) } })
 }
 
 @Composable

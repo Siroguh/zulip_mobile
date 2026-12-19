@@ -64,6 +64,7 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
         is ChannelPanel.Archived -> stringResource(R.string.archived_channels)
         is ChannelPanel.Browse -> stringResource(R.string.browse_channels)
         is ChannelPanel.Create -> stringResource(R.string.create_channel)
+        is ChannelPanel.Created -> stringResource(R.string.channel_created)
         is ChannelPanel.Details -> "#${panel.info.channel.name}"
         is ChannelPanel.Members -> stringResource(if (panel.adding) R.string.add_subscribers else R.string.subscribers)
     }
@@ -97,6 +98,7 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
                 }
                 is ChannelPanel.Options -> ChannelPreferences(panel, preferences, enabled, channels::editOptions)
                 is ChannelPanel.Create -> Unit
+                is ChannelPanel.Created -> Text(stringResource(R.string.created_without_joining, panel.channel.name))
                 is ChannelPanel.Details -> Column(Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     val info = panel.info
@@ -166,7 +168,7 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
             }
         } }, confirmButton = {
             when (panel) {
-                is ChannelPanel.Edit, is ChannelPanel.Email, is ChannelPanel.Archived -> Unit
+                is ChannelPanel.Edit, is ChannelPanel.Email, is ChannelPanel.Archived, is ChannelPanel.Created -> Unit
                 is ChannelPanel.Loading -> if (enabled) TextButton({
                     if (panel.options) channels.options(panel.channel) else channels.details(panel.channel, panel.joined)
                 }) { Text(stringResource(R.string.retry)) }

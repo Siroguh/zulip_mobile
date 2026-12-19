@@ -1,5 +1,25 @@
 package chat.rill.core
 
+data class ChannelSubscriber(val person: Person, val role: UserRole)
+
+data class InitialSubscribers(val includeMe: Boolean = true, val others: List<ChannelSubscriber> = emptyList()) {
+    val count get() = others.size + if (includeMe) 1 else 0
+
+    fun valid(directory: Map<Long, ChannelSubscriber>, muted: Set<Long>) = count > 0 &&
+        others.distinctBy { it.person.id }.size == others.size &&
+        others.all { it.person.id !in muted && directory[it.person.id] == it }
+
+    fun ids(me: Long): List<Long> {
+        val ids = others.map { it.person.id }
+        require(count > 0 && me !in ids && ids.distinct().size == ids.size)
+        return if (includeMe) listOf(me) + ids else ids
+    }
+}
+
+internal suspend fun ChatClient.channelCandidates() = organizationUsers().asSequence()
+    .filter { it.person.id != me.id && it.active && !it.deleted && !it.system && !it.imported && it.role != UserRole.Unknown }
+    .map { ChannelSubscriber(it.person, it.role) }.sortedBy { it.person.name.lowercase() }.associateBy { it.person.id }
+
 data class NewChannel(
     val name: String = "",
     val description: String = "",
@@ -10,11 +30,12 @@ data class NewChannel(
     val topics: TopicPolicy = TopicPolicy.Inherit,
     val defaultChannel: Boolean = false,
     val defaultPush: Boolean = false,
+    val subscribers: InitialSubscribers = InitialSubscribers(),
 ) {
     val private get() = access == ChannelAccess.Private
     val nameLength get() = name.trim().let { it.codePointCount(0, it.length) }
     val descriptionLength get() = description.codePointCount(0, description.length)
-    val review get() = access == ChannelAccess.Web || defaultChannel || defaultPush
+    val review get() = access == ChannelAccess.Web || defaultChannel || defaultPush || subscribers.others.isNotEmpty()
 
     fun withAccess(next: ChannelAccess) = copy(access = next, sharedHistory = sharedHistory && next == ChannelAccess.Private,
         announce = announce && next != ChannelAccess.Private, defaultChannel = defaultChannel && next != ChannelAccess.Private)

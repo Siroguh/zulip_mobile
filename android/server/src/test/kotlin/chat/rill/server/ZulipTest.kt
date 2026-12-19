@@ -1349,6 +1349,27 @@ class ZulipTest {
         assertEquals(TopicPolicy.GeneralOnly, demo.channelInfo(created.id).topics)
     }
 
+    @Test fun `channel creation sends exactly the selected people and bots in one request`() = runBlocking {
+        val maya = ChannelSubscriber(Person(2, "Maya Chen"), UserRole.Moderator)
+        val bot = ChannelSubscriber(Person(7, "Build reports"), UserRole.Bot)
+        val selection = InitialSubscribers(false, listOf(maya, bot))
+        val input = NewChannel("Reports", subscribers = selection)
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("channel-created"))
+            client.createChannel(input)
+            assertEquals("name=Reports&description=&subscribers=%5B2%2C7%5D&invite_only=false&announce=false", server.takeRequest().body!!.utf8())
+        }
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val created = demo.createChannel(input)
+        assertEquals(listOf(maya.person, bot.person), demo.subscribers(created.id))
+        assertFalse(demo.channels().contains(created))
+        assertTrue(created in demo.userChannels(bot.person.id))
+        val joined = demo.createChannel(input.copy(name = "Together", subscribers = selection.copy(includeMe = true)))
+        assertTrue(joined in demo.channels())
+        assertEquals(setOf(1L, 2L, 7L), demo.subscribers(joined.id).map { it.id }.toSet())
+    }
+
     @Test fun `default push is separate from personal preferences and applied to first time subscribers only`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

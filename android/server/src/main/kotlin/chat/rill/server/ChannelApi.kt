@@ -129,7 +129,7 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
             put("name", input.name)
             put("description", input.description)
             input.folder?.let { put("folder_id", it.toString()) }
-            put("subscribers", json.encodeToString(listOf(me.id)))
+            put("subscribers", json.encodeToString(input.subscribers.ids(me.id)))
             put("invite_only", input.private.toString())
             if (input.private) put("history_public_to_subscribers", input.sharedHistory.toString())
             else {

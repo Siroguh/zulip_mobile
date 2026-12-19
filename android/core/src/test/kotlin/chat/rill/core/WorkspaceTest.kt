@@ -2201,6 +2201,53 @@ class WorkspaceTest {
         assertEquals(listOf(false, true), writes)
     }
 
+    @Test fun `channel creation checks subscribers again and never opens a channel created for others`() = runTest {
+        val client = Client()
+        val maya = Person(2, "Maya")
+        client.directory = listOf(client.me, maya, Person(3, "Sam"))
+        val store = WorkspaceStore(client, this)
+        val channels = store.channels
+        val own = GroupPermission(setOf(1L), emptySet())
+        channels.apply(setOf(Change.ChannelCreation(ChannelCreationPolicy(own, own, null, null, false, false, 60, 1024))))
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Create
+        channels.browse()
+        advanceUntilIdle()
+        channels.startCreation()
+        advanceUntilIdle()
+        channels.edit(NewChannel("Plans", access = ChannelAccess.Private))
+        channels.pickSubscribers()
+        advanceUntilIdle()
+        assertEquals(setOf(2L, 3L), panel().directory.keys)
+        val user = panel().directory.getValue(2)
+        channels.selectSubscribers(InitialSubscribers(false))
+        channels.selectSubscribers(InitialSubscribers(false, listOf(user, user)))
+        assertTrue(panel().picking)
+        channels.back()
+        assertEquals(InitialSubscribers(), panel().input.subscribers)
+        channels.pickSubscribers()
+        advanceUntilIdle()
+        val selected = InitialSubscribers(false, listOf(user))
+        assertFalse(selected.valid(panel().directory, setOf(2)))
+        channels.selectSubscribers(selected)
+        assertTrue(panel().input.review)
+        client.directory = listOf(client.me, maya.copy(name = "Changed"))
+        channels.create()
+        advanceUntilIdle()
+        assertEquals(0, client.creations)
+        assertFalse(selected.valid(panel().directory, emptySet()))
+        assertEquals("Plans", panel().input.name)
+        channels.pickSubscribers()
+        advanceUntilIdle()
+        channels.selectSubscribers(InitialSubscribers(false, listOf(panel().directory.getValue(2))))
+        val before = store.state.value
+        channels.create()
+        channels.create()
+        advanceUntilIdle()
+        assertEquals(1, client.creations)
+        assertEquals(ChannelPanel.Created(Channel(30, "Plans", true)), channels.state.value?.panel)
+        assertEquals(before, store.state.value)
+    }
+
     @Test fun `channel creation enforces current group access, role, audience and Unicode limits without losing edits`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)
