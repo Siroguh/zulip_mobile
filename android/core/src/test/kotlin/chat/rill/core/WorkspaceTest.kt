@@ -2068,6 +2068,55 @@ class WorkspaceTest {
         assertEquals("private", store.state.value.draft)
     }
 
+    @Test fun `Inbox discovers older conversations beyond a full preview page and asks the server for first unread`() = runTest {
+        val client = Client()
+        val dm = Conversation.Direct.of(listOf(Person(8, "#8")), client.me)
+        val base = object : ChatClient by client {
+            override suspend fun inboxPeople(ids: Set<Long>): List<Person> {
+                assertEquals(setOf(8L), ids)
+                return listOf(Person(8, "Alba"))
+            }
+        }
+        val visits = mutableListOf<String>()
+        client.pageFor = { feed, position ->
+            if (feed is Feed.Chat) {
+                assertEquals(Position.FirstUnread, position)
+                visits += feed.conversation.key
+                Page(listOf(Message(8L, client.me, feed.conversation, 0, "hello", true)), true, anchor = 8L)
+            } else Page((30L..104L).map { Message(it, client.me, first, 0, "hello", true) }, false)
+        }
+        val store = WorkspaceStore(base, this)
+        val job = store.startRefreshing()
+        advanceUntilIdle()
+        val snapshot = Change.Unreads(listOf(UnreadRow(first, 9, 104, 96, 1), UnreadRow(second, 8, 8, 1, 0), UnreadRow(dm, 4, 4, 1, 0)))
+        client.updates.emit(setOf(Change.Registered, snapshot, Change.Subscriptions(listOf(Subscription(channel)))))
+        advanceUntilIdle()
+        store.openView(NavigationView("inbox", true))
+        advanceUntilIdle()
+        fun inbox() = store.state.value.inbox(client.me)!!
+        assertEquals(75, store.state.value.messages.size)
+        assertEquals(3, inbox().rows.size)
+        assertEquals(98, inbox().total)
+        assertEquals("Alba", inbox().rows.last().chat.title)
+        store.dispatch(Action.OpenUnread(second.key))
+        advanceUntilIdle()
+        assertEquals(8L, store.state.value.feedAnchor)
+        store.dispatch(Action.NextUnread)
+        advanceUntilIdle()
+        assertEquals(listOf(second.key, dm.key), visits)
+        client.updates.emit(setOf(Change.Visibility(mapOf(first.key to TopicVisibility.Muted)), Change.MutedUsers(setOf(8))))
+        advanceUntilIdle()
+        store.dispatch(Action.Back)
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        assertEquals(1, inbox().total)
+        assertEquals(second.key, inbox().rows.single().chat.key)
+        client.updates.emit(setOf(Change.Registered, Change.Unreads(emptyList())))
+        advanceUntilIdle()
+        assertEquals(0, inbox().total)
+        job.cancel()
+    }
+
     @Test fun `a late inbox response cannot replace the channel list`() = runTest {
         val store = WorkspaceStore(Client(), this)
         runCurrent()

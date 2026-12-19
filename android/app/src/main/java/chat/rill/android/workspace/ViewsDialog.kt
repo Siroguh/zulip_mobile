@@ -35,14 +35,21 @@ private fun NavigationView.title(): String {
 }
 
 @Composable
-internal fun ViewShortcuts(state: ViewState, store: WorkspaceStore) {
+internal fun ViewShortcuts(state: ViewState, store: WorkspaceStore, inbox: Inbox?) {
     val pinned = remember(state.configured) { state.items.filter { it.pinned && it.supported && it.builtIn != BuiltInView.Recent }
         .sortedBy { it.builtIn != null } }
     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         item { AssistChip(onClick = store.views::open, label = { Text(stringResource(R.string.views), style = type.labelMedium) },
             leadingIcon = { Symbol(R.drawable.ms_more_vert, Modifier.size(16.dp)) }) }
         items(pinned, key = { it.fragment }) { view ->
-            AssistChip(onClick = { store.openView(view) }, label = {
+            val count = when (view.builtIn) {
+                BuiltInView.Inbox -> inbox?.total
+                BuiltInView.Mentions -> inbox?.mentions
+                else -> null
+            }
+            AssistChip(onClick = { store.openView(view) }, trailingIcon = if (count != null && count > 0) {
+                { UnreadCount(count) }
+            } else null, label = {
                 Text(view.title(), Modifier.widthIn(max = 200.dp), style = type.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             })
         }

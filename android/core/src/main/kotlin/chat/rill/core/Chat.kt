@@ -75,6 +75,7 @@ sealed interface Change {
     data object Registered : Change
     data object Disconnected : Change
     data object NewMessage : Change
+    data class Unreads(val rows: List<UnreadRow>, val incomplete: Boolean = false) : Change
     data object History : Change
     data object Channels : Change
     data class ChannelCreation(val policy: ChannelCreationPolicy) : Change
@@ -127,6 +128,7 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun messageConversation(id: Long): Conversation
     suspend fun topics(channel: Channel): List<Topic>
     suspend fun people(): List<Person>
+    suspend fun inboxPeople(ids: Set<Long>) = people().filter { it.id in ids }
     suspend fun organizationUsers(): List<OrganizationUser>
     suspend fun organizationDefaults(): OrganizationDefaults
     suspend fun setOrganizationRetention(value: MessageRetention)

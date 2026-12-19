@@ -26,7 +26,7 @@ internal fun TopicIssue.label(rules: TopicRules) = when (this) {
 
 @Composable
 internal fun ConversationMenu(state: Workspace, channels: Channels, views: NavigationViews, viewState: ViewState,
-                              featureLevel: Int, dispatch: (Action) -> Unit) {
+                              featureLevel: Int, inbox: Inbox?, dispatch: (Action) -> Unit) {
     val screen = state.screen
     val thread = (screen as? Screen.Thread)?.chat as? Conversation.Thread
     var menu by remember(screen) { mutableStateOf(false) }
@@ -43,6 +43,11 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
         Tool(R.drawable.ms_more_vert, stringResource(if (thread == null) R.string.view_actions else R.string.topic_actions)) { menu = true }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = palette.surface,
             shape = MaterialTheme.shapes.large) {
+            if (menu && inbox?.rows?.any { it.chat.key != (screen as? Screen.Thread)?.chat?.key } == true &&
+                (screen is Screen.Thread || screen is Screen.Home || screen is Screen.Results && screen.inbox)) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.next_unread)) },
+                    onClick = { menu = false; dispatch(Action.NextUnread) })
+            }
             if (screen is Screen.Home || screen is Screen.Results || screen is Screen.Timeline) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.views)) }, onClick = { menu = false; views.open() })
             }

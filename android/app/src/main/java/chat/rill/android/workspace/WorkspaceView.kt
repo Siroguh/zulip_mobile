@@ -51,6 +51,9 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     val disconnected by store.disconnected.collectAsStateWithLifecycle()
     val dispatch = store::dispatch
     val client = store.client
+    val inbox = remember(state.unreads, state.subscriptions, state.policies, state.mutedUsers, state.inboxPeople) {
+        state.inbox(client.me)
+    }
     val activity by store.availability.state.collectAsStateWithLifecycle()
     val views by store.views.state.collectAsStateWithLifecycle()
     val folders by store.folders.state.collectAsStateWithLifecycle()
@@ -94,7 +97,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             } else Tool(R.drawable.ms_chevron_left, stringResource(R.string.back), back)
             Header(state, client.organization, availability, Modifier.weight(1f))
             if (screen is Screen.Thread || screen is Screen.Topics || screen is Screen.Timeline || screen is Screen.Results || screen == Screen.Home(Tab.Recent)) {
-                ConversationMenu(state, store.channels, store.views, views, preferences.featureLevel, dispatch)
+                ConversationMenu(state, store.channels, store.views, views, preferences.featureLevel, inbox, dispatch)
             }
             if (screen is Screen.Topics) {
                 val generalOnly = state.topicPolicy(screen.channel) == TopicPolicy.GeneralOnly
@@ -127,7 +130,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             }
         }
         if (screen is Screen.Home) Tabs(screen.tab, dispatch)
-        if (screen == Screen.Home(Tab.Recent) && !filtering) ViewShortcuts(views, store)
+        if (screen == Screen.Home(Tab.Recent) && !filtering) ViewShortcuts(views, store, inbox)
         filter?.let { input ->
             val value = input.text
             val focus = remember { FocusRequester() }
@@ -198,7 +201,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         if (state.mutesLoaded || screen is Screen.Topics || screen == Screen.Home(Tab.Channels)) key(screen) {
             if (screen is Screen.Thread || screen is Screen.Timeline) Transcript(state, store)
             else Browser(state, client.me, availability, if (screen is Screen.Results) "" else filter?.text.orEmpty().trim(), dispatch,
-                folders, preferences, store.folders::open, store.defaults::open)
+                folders, preferences, inbox, store.folders::open, store.defaults::open)
         }
     }
     if (composing && screen is Screen.Topics) NewTopic(screen.channel, state.topicRules, state.topicPolicy(screen.channel),

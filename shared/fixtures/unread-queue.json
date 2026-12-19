@@ -1,0 +1,17 @@
+{
+  "queue_id":"unread-queue", "last_event_id":9, "zulip_feature_level":525,
+  "subscriptions":[
+    {"stream_id":20,"name":"design","invite_only":false},
+    {"stream_id":30,"name":"engineering","invite_only":false,"is_muted":true}
+  ],
+  "unread_msgs":{
+    "count":6,"old_unreads_missing":true,"mentions":[101,105],
+    "pms":[{"other_user_id":2,"unread_message_ids":[99]},{"sender_id":1,"unread_message_ids":[100]}],
+    "huddles":[{"user_ids_string":"1,4,5","unread_message_ids":[105]}],
+    "streams":[
+      {"stream_id":20,"topic":"Inbox layout","unread_message_ids":[101,102]},
+      {"stream_id":20,"topic":"","unread_message_ids":[103]},
+      {"stream_id":30,"topic":"Release","unread_message_ids":[104]}
+    ]
+  }
+}

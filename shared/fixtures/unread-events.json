@@ -1,0 +1,17 @@
+{
+  "events":[
+    {"id":9,"type":"update_message_flags","flag":"read","op":"add","all":true,"messages":[]},
+    {"id":10,"type":"update_message_flags","flag":"read","op":"add","all":false,"messages":[99,101]},
+    {"id":11,"type":"message","flags":["mentioned"],"message":{"id":110,"type":"stream","stream_id":20,"subject":"INBOX layout","sender_id":2}},
+    {"id":12,"type":"update_message","message_id":110,"message_ids":[102,110],"orig_subject":"Inbox layout","subject":"Review","stream_id":20,"new_stream_id":30,"flags":[]},
+    {"id":13,"type":"delete_message","message_ids":[100,104]},
+    {"id":14,"type":"update_message_flags","flag":"read","op":"remove","messages":[99,107,108],"message_details":{
+      "99":{"type":"private","user_ids":[2]},
+      "107":{"type":"private","user_ids":[5,4],"mentioned":true},
+      "108":{"type":"stream","stream_id":20,"topic":""}
+    }},
+    {"id":15,"type":"message","flags":["read"],"message":{"id":111,"type":"private","display_recipient":[{"id":1},{"id":2}]}},
+    {"id":16,"type":"message","flags":[],"message":{"id":112,"type":"private","display_recipient":[{"id":1},{"id":2}]}},
+    {"id":17,"type":"delete_message","message_id":105}
+  ]
+}

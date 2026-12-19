@@ -30,6 +30,7 @@ sealed interface ConversationLink {
 
 /** A Channels-tab selection has a configurable destination. Explicit topic and feed actions bypass it. */
 internal data class ChannelSelection(val channel: Channel, val unread: Boolean, val order: Setting.TopicOrder) : ConversationLink
+internal data class UnreadSelection(val row: UnreadRow) : ConversationLink
 
 private fun String.positiveId() = takeIf { all { it in '0'..'9' } }?.toLongOrNull()?.takeIf { it > 0 }
 
@@ -101,6 +102,11 @@ class ConversationLinks(private val client: ChatClient, private val scope: Corou
     }
 
     private suspend fun resolve(link: ConversationLink): Screen = when (link) {
+        is UnreadSelection -> {
+            val chat = client.messageConversation(link.row.last)
+            if (chat.key != link.row.chat.key) throw ChatFailure(Problem.Forbidden)
+            Screen.Thread(chat, firstUnread = true)
+        }
         is ChannelSelection -> selectTopic(link)
         is ConversationLink.ChannelLink -> {
             val channel = client.channelInfo(link.id).channel

@@ -23,7 +23,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         private set
     private val accounts = json.decodeFromString<Members>(load("members.json")).members.associateBy(User::id).toMutableMap()
     private val addresses = accounts.mapValues { "${it.value.name.substringBefore(' ').lowercase()}@example.org" }
-    private val userUpdates = MutableSharedFlow<Set<Change>>()
+    private val userUpdates = MutableSharedFlow<Set<Change>>(extraBufferCapacity = 32)
     private val deletedPictures = mutableSetOf<Long>()
     private val people get() = accounts.values.filter { it.active }.map(User::person)
     override suspend fun organizationUsers() = accounts.values.map(User::entry)
@@ -378,10 +378,20 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         ?: throw ChatFailure(Problem.Server)
     override suspend fun isSubscribed(user: Long, channel: Long) = subscribers(channel).any { it.id == user }
     override suspend fun channelMemberships(id: Long) = discover().map { ChannelMembership(it, isSubscribed(id, it.channel.id)) }
+    private fun List<Message>.unreads() = Change.Unreads(filter { it.unread }.groupBy { it.conversation.key }.values.map { rows ->
+        UnreadRow(rows.last().conversation, rows.first().id, rows.last().id, rows.size, rows.count { it.mentioned })
+    }.sortedByDescending { it.last })
+
     private var history = json.decodeFromString<Messages>(load("messages.json")).page(me).messages.let { messages ->
         val offset = now() - messages.last().timestamp - 120
         messages.map { it.copy(timestamp = it.timestamp + offset) }
     }
+        set(value) {
+            val previous = field.unreads()
+            field = value
+            val updated = value.unreads()
+            if (previous != updated) userUpdates.tryEmit(setOf(updated))
+        }
     private var nextId = history.last().id + 1
     private val versions = history.associate { message ->
         val source = message.html.removePrefix("<p>").removeSuffix("</p>")
@@ -431,7 +441,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override fun changes() = flow {
         emit(setOf<Change>(Change.Registered, Change.Alerts(alerts), Change.MutedUsers(mutedUsers.toSet()), Change.PrivacySettings(privacy, TypingTiming(supportsEdits = true)),
             Change.Subscriptions(subscriptions()), Change.Visibility(policies.toMap()), Change.Statuses(statuses), Change.Moderation(reasons),
-            Change.Views(views()),
+            Change.Views(views()), history.unreads(),
             Change.Linkifiers(rules),
             Change.EmojiList(custom),
             Change.EmojiPolicy(GroupPermission(emptySet(), setOf(10L))),

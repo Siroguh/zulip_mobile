@@ -189,6 +189,12 @@ private class ZulipClient(
     GroupClient by GroupApi(api), ViewClient by ViewApi(api), FolderClient by FolderApi(api), EmojiClient by EmojiApi(api),
     InvitationClient by InvitationApi(api), LinkifierClient by LinkifierApi(api) {
     override suspend fun people() = api.get<Members>("users").members.filter { it.active }.map(User::person)
+    override suspend fun inboxPeople(ids: Set<Long>): List<Person> {
+        if (api.featureLevel < 384) return super.inboxPeople(ids)
+        return ids.chunked(100).flatMap { batch ->
+            api.get<Members>("users", mapOf("user_ids" to json.encodeToString(batch))).members.filter { it.id in batch }.map(User::person)
+        }
+    }
     override suspend fun organizationUsers() = api.get<Members>("users").members.map(User::entry)
     override suspend fun organizationDefaults() = api.organizationDefaults()
     override suspend fun setOrganizationRetention(value: MessageRetention) = api.setOrganizationRetention(value)

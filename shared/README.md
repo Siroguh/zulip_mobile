@@ -92,6 +92,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `topic-deletion.json` | `POST streams/20/delete_topic` | Repeat only on explicit incomplete success. |
 | `topic-events.json` | `events` | Last change wins for a case-insensitive topic; policy 0 clears an override. |
 | `flag-skipped.json`, `flag-batch.json` | `POST messages/flags`, `POST messages/flags/narrow` | A nonempty `ignored_because_not_subscribed_channels` means skipped unread changes even on success. Resume after the last processed ID, not the last changed flag. |
+| `unread-queue.json`, `unread-events.json` | `POST register`, `events` | Request both `message` and `update_message_flags`. Index `unread_msgs` by message ID across channel topics, self, direct and group DMs. Process deliveries, read flags, previously unseen unread details, moves and deletions in queue order. Apply current mutes to counts and warn on `old_unreads_missing`. Use `anchor=first_unread` when opening an indexed conversation. |
 | `send-rejected.json`, `send-pending.json` | `POST messages` | A fresh UUID v4 `Idempotency-Key` per send. Keep it only for identical manual retries after ambiguous failure, authentication, rate limiting or `IDEMPOTENCY_KEY_IN_USE`. Other rejections require new keys. Never show raw errors. |
 
 ## Behavior to preserve across platforms

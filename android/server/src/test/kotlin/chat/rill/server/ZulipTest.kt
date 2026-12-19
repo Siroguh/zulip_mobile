@@ -26,6 +26,50 @@ class ZulipTest {
         return client
     }
 
+    @Test fun `unread queue indexes unpaged conversations and applies moves flags and deletions in order`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("unread-queue"))
+            server.reply(fixture("unread-events"))
+            server.reply("""{"events":[{"id":18,"type":"update_message_flags","flag":"read","op":"add","all":true,"messages":[]},
+                {"id":19,"type":"update_message_flags","flag":"read","op":"remove","messages":[117],"message_details":{"117":{"type":"private","user_ids":[]}}}]}""")
+            server.reply("{}")
+            val batches = withTimeout(5_000) { client.changes().take(3).toList() }
+            val (initial, changed, reset) = batches.map { it.filterIsInstance<Change.Unreads>().single() }
+            val registration = server.takeRequest().body!!.utf8().substringAfter("fetch_event_types=").substringBefore('&')
+            assertTrue(registration.contains("%22message%22"))
+            assertTrue(registration.contains("%22update_message_flags%22"))
+            val subscriptions = batches.first().filterIsInstance<Change.Subscriptions>().single().items.associateBy { it.channel.id }
+            val workspace = Workspace(subscriptions = subscriptions, unreads = initial)
+            val inbox = workspace.inbox(client.me)!!
+            assertTrue(inbox.incomplete)
+            assertEquals(6, inbox.total)
+            assertEquals(2, inbox.mentions)
+            assertEquals(3, inbox.channels[20L])
+            assertEquals(2, inbox.conversations[topicKey(20, "INBOX LAYOUT")]?.count)
+            assertEquals(100L, inbox.conversations["dm:1"]?.first)
+            assertEquals(105L, inbox.conversations["dm:4,5"]?.first)
+            val latest = workspace.copy(unreads = changed, policies = mapOf(topicKey(30, "review") to TopicVisibility.Followed)).inbox(client.me)!!
+            assertEquals(7, latest.total)
+            assertEquals(1, latest.mentions)
+            assertEquals(2, latest.conversations[topicKey(20, "")]?.count)
+            assertEquals(2, latest.conversations[topicKey(30, "Review")]?.count)
+            assertEquals(107L, latest.conversations["dm:4,5"]?.first)
+            assertEquals(99L, latest.conversations["dm:2"]?.first)
+            assertEquals(112L, latest.conversations["dm:2"]?.last)
+            assertEquals(2, latest.conversations["dm:2"]?.count)
+            assertFalse(reset.incomplete)
+            assertEquals("dm:1", reset.rows.single().chat.key)
+            assertEquals(117L, reset.rows.single().first)
+            server.takeRequest()
+            server.takeRequest()
+            server.takeRequest()
+            server.reply(fixture("members"))
+            assertEquals(setOf(2L, 4L), client.inboxPeople(setOf(2L, 4L)).map { it.id }.toSet())
+            assertEquals("[2,4]", server.takeRequest().url.queryParameter("user_ids"))
+        }
+    }
+
     @Test fun `custom emoji snapshots preserve inactive identities and post the selected reaction and status code`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

@@ -10,13 +10,15 @@ sealed interface Screen {
     data class Topics(val channel: Channel) : Screen
     data class Timeline(val channel: Channel? = null) : Screen
     data object Directory : Screen
-    data class Thread(val chat: Conversation, val target: Long? = null) : Screen
+    data class Thread(val chat: Conversation, val target: Long? = null, val firstUnread: Boolean = false) : Screen
     data class Results(val query: Search, val inbox: Boolean = false) : Screen
 }
 
 data class Workspace(
     val screen: Screen = Screen.Home(Tab.Recent),
     val messages: List<Message> = emptyList(),
+    val unreads: Change.Unreads? = null,
+    val inboxPeople: Map<Long, Person> = emptyMap(),
     val subscriptions: Map<Long, Subscription> = emptyMap(),
     val topics: List<Topic> = emptyList(),
     val topicFilter: TopicFilter = TopicFilter(),
@@ -78,6 +80,8 @@ sealed interface Action {
     data class FilterTopics(val filter: TopicFilter) : Action
     data class OpenFeed(val channel: Channel) : Action
     data class Open(val chat: Conversation, val target: Long? = null) : Action
+    data class OpenUnread(val key: String) : Action
+    data object NextUnread : Action
     data class Find(val text: String) : Action
     data class ViewProfile(val person: Person) : Action
     data class ReplyMention(val person: Person) : Action
@@ -137,6 +141,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if ((current.screen as? Screen.Thread)?.chat?.key == key) current = current.copy(draft = "", sendProblem = null)
     }
     private var request: Job? = null
+    private var names: Job? = null
     private var inspection: Job? = null
     private val reads = mutableMapOf<Long, Job>()
     val typing = Typing(client, scope)
@@ -310,6 +315,16 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if ((history.lastOrNull()?.screen as? Screen.Thread)?.chat?.key == chat.key) dispatch(Action.Back)
                 else dispatch(Action.Open(chat))
             }
+            is Action.OpenUnread, Action.NextUnread -> {
+                val inbox = current.inbox(client.me) ?: return
+                val row = if (action is Action.OpenUnread) inbox.conversations[action.key]
+                    else inbox.next((current.screen as? Screen.Thread)?.chat?.key)
+                if (row != null) {
+                    val chat = row.chat
+                    if (chat is Conversation.Direct && chat.people.any { it.name == "#${it.id}" }) links.open(UnreadSelection(row))
+                    else push(Screen.Thread(chat, firstUnread = true))
+                }
+            }
             is Action.Open -> {
                 if (current.screen is Screen.Timeline || current.screen is Screen.Results) current = current.copy(feedAnchor = action.target)
                 if (current.screen == Screen.Directory) show(Workspace(screen = Screen.Thread(action.chat)))
@@ -421,6 +436,12 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if (Change.Registered in changes || Change.Groups in changes || Change.People in changes) groups.invalidate()
             if (moderation != null || Change.Registered in changes) reports.configure(moderation?.types.orEmpty())
             val muted = changes.filterIsInstance<Change.MutedUsers>().singleOrNull()
+            val unreads = changes.filterIsInstance<Change.Unreads>().singleOrNull()
+            if (Change.Registered in changes || unreads != null) current = current.copy(unreads = unreads)
+            if (Change.Registered in changes || Change.People in changes) {
+                names?.cancel()
+                current = current.copy(inboxPeople = emptyMap())
+            }
             if (muted != null) mutes.apply(muted.ids)
             else if (Change.Registered in changes && !current.mutesLoaded) mutes.apply(emptySet())
             offline.value = Change.Disconnected in changes
@@ -466,7 +487,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             val visibilityChanged = changes.any { it is Change.Visibility } && (current.feed as? Feed.Results)?.query?.terms?.any {
                 it.operator == "in" && it.operand == "home" || it.operator == "is" && it.operand in setOf("muted", "followed")
             } == true
-            val changed = Change.History in changes || Change.NewMessage in changes || visibilityChanged
+            val changed = Change.History in changes || Change.NewMessage in changes || visibilityChanged ||
+                (current.screen as? Screen.Results)?.inbox == true && (Change.People in changes || unreads != null)
             val relevant = when (current.screen) {
                 is Screen.Topics -> changed || Change.Channels in changes
                 Screen.Directory -> Change.People in changes
@@ -479,12 +501,13 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
 
     private fun push(screen: Screen) {
-        history.addLast(current)
+        history.addLast(current.copy(unreads = null, inboxPeople = emptyMap()))
         show(Workspace(screen = screen))
     }
 
     private fun show(next: Workspace) {
         awaitingHome = false
+        names?.cancel()
         links.cancel()
         typing.stop()
         reports.close()
@@ -508,8 +531,34 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             inspection = null, moving = null, changing = current.changing, policies = current.policies,
             markingRange = current.markingRange, subscriptions = current.subscriptions, topicRules = current.topicRules,
             canHideLinkPreviews = current.canHideLinkPreviews,
+            unreads = current.unreads, inboxPeople = current.inboxPeople,
             mutedUsers = current.mutedUsers, mutesLoaded = current.mutesLoaded)
         load()
+    }
+
+    /** Most names come from the preview page. Resolve only missing DM participants, independently
+     * of message loading so an unavailable directory cannot block access to the Inbox. */
+    private fun resolveInboxNames() {
+        names?.cancel()
+        val rows = current.unreads?.rows ?: return
+        val people = current.inboxPeople.toMutableMap()
+        for (message in current.messages) {
+            val direct = message.conversation as? Conversation.Direct ?: continue
+            direct.people.forEach { people[it.id] = it }
+        }
+        current = current.copy(inboxPeople = people)
+        val missing = rows.flatMap { (it.chat as? Conversation.Direct)?.people.orEmpty() }
+            .mapTo(mutableSetOf()) { it.id } - people.keys - current.mutedUsers - client.me.id
+        if (missing.isEmpty()) return
+        names = scope.launch {
+            try {
+                val resolved = client.inboxPeople(missing).associateBy { it.id }
+                ensureActive()
+                current = current.copy(inboxPeople = current.inboxPeople + resolved)
+            } catch (_: ChatFailure) {
+                // Keep numeric identities. Opening the DM resolves its exact audience again.
+            }
+        }
     }
 
     private fun load(pagePosition: Position? = null, silent: Boolean = false, reconcile: Boolean = false) {
@@ -524,6 +573,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     feed != null -> {
                         val position = pagePosition ?: when {
                             current.messages.isEmpty() && target != null && current.jump == 0L -> Position.Around(target)
+                            current.messages.isEmpty() && current.jump == 0L && screen is Screen.Thread && screen.firstUnread -> Position.FirstUnread
                             current.messages.isEmpty() && current.jump == 0L && (screen is Screen.Thread || screen is Screen.Timeline) ->
                                 reading.initialPosition(screen)
                             current.newer -> Position.Around(current.messages[current.messages.size / 2].id)
@@ -535,6 +585,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                         val jump = position is Position.Date || position == Position.FirstUnread || pagePosition == Position.Latest
                         val updated = current.merge(page, position, reconcile || jump)
                         current = if (jump) updated.atAnchor(page, position) else updated
+                        if (screen is Screen.Results && screen.inbox) resolveInboxNames()
                     }
                     screen is Screen.Topics -> {
                         val topics = client.topics(screen.channel)

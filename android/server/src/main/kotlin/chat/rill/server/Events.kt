@@ -48,6 +48,7 @@ private data class Registration(
     @SerialName("last_event_id") val cursor: Long,
     @SerialName("event_queue_longpoll_timeout_seconds") val timeout: Long = 90,
     @SerialName("user_topics") val topics: List<Policy> = emptyList(),
+    @SerialName("unread_msgs") val unreads: JsonObject? = null,
     val subscriptions: List<Stream>? = null,
     @SerialName("user_settings") val settings: JsonObject? = null,
     @SerialName("realm_push_notifications_enabled") val push: Boolean = false,
@@ -179,7 +180,7 @@ private val interests = mapOf(
 
 private suspend fun Api.register() = form<Registration>("POST", "register", mapOf(
     "event_types" to json.encodeToString(interests.keys.toList() + callEvents + listOf("realm", "realm_bot", "realm_emoji", "realm_linkifiers", "user_topic", "user_settings", "typing", "typing_edit_message", "presence", "user_status", "muted_users", "alert_words")),
-    "fetch_event_types" to json.encodeToString(listOf("realm", "realm_emoji", "realm_linkifiers", "video_calls", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views", "channel_folders")),
+    "fetch_event_types" to json.encodeToString(listOf("message", "update_message_flags", "realm", "realm_emoji", "realm_linkifiers", "video_calls", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views", "channel_folders")),
     "include_subscribers" to "false",
     "slim_presence" to "true",
     "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true,"stream_typing_notifications":true,"user_settings_object":true,"simplified_presence_events":true,"individual_emoji_changes":true,"linkifier_url_template":true}""",
@@ -210,6 +211,8 @@ internal fun Api.eventChanges(me: Person) = flow {
             val poller = http.newBuilder().callTimeout(timeout, TimeUnit.SECONDS)
                 .readTimeout(timeout, TimeUnit.SECONDS).build()
             var cursor = queue.cursor
+            val unreads = queue.unreads?.let { withContext(Dispatchers.Default) { UnreadIndex(me, it) } }
+            val initialUnreads = unreads?.let { withContext(Dispatchers.Default) { it.snapshot() } }
             var emoji = queue.emoji?.customEmoji().orEmpty()
             val statuses = queue.statuses.orEmpty().mapValuesTo(mutableMapOf()) { it.value.userStatus() }
             val rules = if (queue.level >= 326) (queue.options as? JsonObject)?.groupRules().orEmpty() else emptyMap()
@@ -233,6 +236,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 queue.zoom, queue.webex, queue.google)
             emit(buildSet {
                 add(Change.Registered)
+                if (initialUnreads != null) add(initialUnreads)
                 if (queue.topicLength != null || queue.emptyTopic != null || queue.topicPolicy != null || queue.mandatory != null)
                     add(Change.Topics(topicRules))
                 creation?.let { add(Change.ChannelCreation(it)) }
@@ -269,6 +273,9 @@ internal fun Api.eventChanges(me: Person) = flow {
                 ), poller).events.filter { (it.number("id") ?: throw ChatFailure(Problem.Server)) > cursor }
                 backoff = 1_000L
                 val changes = batch.mapNotNull { interests[it.string("type")] }.toMutableSet<Change>()
+                if (unreads != null && (Change.History in changes || Change.NewMessage in changes)) {
+                    withContext(Dispatchers.Default) { unreads.apply(batch) }?.let(changes::add)
+                }
                 if (queue.level >= 176) batch.lastOrNull { it.string("type") == "realm_linkifiers" }?.let {
                     changes.add(it["realm_linkifiers"].linkifierChange())
                 }
