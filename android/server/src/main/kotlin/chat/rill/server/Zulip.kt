@@ -66,6 +66,7 @@ internal class Api(val http: OkHttpClient, origin: String, account: Account?) {
     val base = "$origin/api/v1/"
     var featureLevel: Int = 0
     var reminderNoteLimit: Int? = null
+    var uploadLimitMiB: Int? = null
     private val auth = account?.let { Credentials.basic(it.email, it.key, Charsets.UTF_8) }
 
     fun thumbnailCall(image: Thumbnail): Call {
@@ -115,7 +116,8 @@ internal class OneShotForm(private val form: FormBody) : RequestBody() {
 internal suspend fun Call.awaitText(): String = suspendCancellableCoroutine { continuation ->
     continuation.invokeOnCancellation { cancel() }
     enqueue(object : Callback {
-        override fun onFailure(call: Call, e: IOException) = continuation.resumeWithException(ChatFailure(Problem.Network))
+        override fun onFailure(call: Call, e: IOException) = continuation.resumeWithException(ChatFailure(
+            (e as? UploadException)?.problem ?: Problem.Network))
         override fun onResponse(call: Call, response: Response) {
             response.use {
                 if (!it.isSuccessful) {
@@ -167,6 +169,7 @@ internal suspend fun Call.awaitText(): String = suspendCancellableCoroutine { co
                         }
                         401 -> Problem.Credentials
                         403 -> if (call.request().url.encodedPath == "/api/v1/fetch_api_key") Problem.Credentials else Problem.Forbidden
+                        413 -> if (call.request().url.encodedPath == "/api/v1/user_uploads") Problem.UploadSize else Problem.Server
                         429 -> Problem.RateLimit
                         else -> Problem.Server
                     }

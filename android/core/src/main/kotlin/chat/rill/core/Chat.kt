@@ -127,6 +127,7 @@ sealed interface Change {
     data class Preferences(val values: Map<Preference, Setting>, val notifications: NotificationOptions? = null,
                            val featureLevel: Int = 0, val noteLimit: Int? = null) : Change
     data class AvatarSettings(val maxMiB: Int, val restricted: Boolean) : Change
+    data class UploadLimit(val maxMiB: Int) : Change
     data class Calls(val options: CallOptions?) : Change
     data object CanHideLinkPreviews : Change
 }
@@ -167,5 +168,5 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun markRange(feed: Feed, read: Boolean, start: Long? = null)
 }
 
-enum class Problem { Address, Credentials, Forbidden, RateLimit, Network, Server, Storage, Send, Rejected, MissingChannel, BroadcastDenied, SendPending, Unsubscribed, LastOwner, LastUser, PartialDeactivation, QuoteUnavailable, TopicDeletion }
+enum class Problem { Address, Credentials, Forbidden, RateLimit, Network, Server, Storage, Send, Rejected, MissingChannel, BroadcastDenied, SendPending, Unsubscribed, LastOwner, LastUser, PartialDeactivation, QuoteUnavailable, TopicDeletion, UploadSize, UploadAccess }
 class ChatFailure(val problem: Problem) : Exception(problem.name)

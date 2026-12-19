@@ -2766,6 +2766,36 @@ class ZulipTest {
         }
     }
 
+    @Test fun `registered file limit rejects a known oversize document before opening it or sending a request`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue"))
+            server.reply("{}")
+            val initial = withTimeout(5_000) { client.changes().take(1).toList().single() }
+            assertTrue(Change.UploadLimit(25) in initial)
+            val count = server.requestCount
+            val large = Upload("report", null, 25L * 1024 * 1024 + 1) { error("do not open") }
+            assertEquals(Problem.UploadSize, (runCatching { client.upload(large) }.exceptionOrNull() as ChatFailure).problem)
+            assertEquals(count, server.requestCount)
+        }
+    }
+
+    @Test fun `bounded multipart bodies reject missing changed and oversized streams without writing extra bytes`() {
+        val sink = okio.Buffer()
+        fun stream(size: Long?, content: String) = StreamBody(Upload("report", null, size) { content.byteInputStream() }, 5)
+        stream(null, "12345").writeTo(sink)
+        assertEquals("12345", sink.readUtf8())
+        val tooLarge = assertThrows(UploadException::class.java) { stream(null, "123456").writeTo(sink) }
+        assertEquals(Problem.UploadSize, tooLarge.problem)
+        assertEquals(0L, sink.size)
+        for (size in listOf(2L, 4L)) {
+            val changed = assertThrows(UploadException::class.java) { stream(size, "123").writeTo(sink) }
+            assertEquals(Problem.UploadAccess, changed.problem)
+        }
+        val expired = Upload("expired", null, null) { throw SecurityException() }
+        assertEquals(Problem.UploadAccess, assertThrows(UploadException::class.java) { StreamBody(expired).writeTo(sink) }.problem)
+    }
+
     @Test fun `file upload streams one part and safely inserts the server filename`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

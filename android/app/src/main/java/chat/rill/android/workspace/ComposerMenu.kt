@@ -37,7 +37,7 @@ internal fun ContentResolver.document(uri: Uri): Upload {
 
 @Composable
 internal fun ComposerMenu(tools: ComposerTools, library: Library, organization: String, draft: String, call: (() -> Unit)?,
-                          widget: (String) -> Unit, emoji: () -> Unit, uploads: () -> Unit,
+                          widget: (String) -> Unit, emoji: () -> Unit, uploads: () -> Unit, uploadLimitMiB: Int?,
                           format: () -> Unit, globalTime: () -> Unit, mention: () -> Unit, channelLink: () -> Unit,
                           sendLater: (() -> Unit)?) {
     val panel by tools.panel.collectAsStateWithLifecycle()
@@ -54,7 +54,10 @@ internal fun ComposerMenu(tools: ComposerTools, library: Library, organization: 
         Tool(R.drawable.ms_add, stringResource(R.string.composer_tools)) { menu = true }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = palette.surface,
             shape = MaterialTheme.shapes.large) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.upload_file)) }, onClick = {
+            DropdownMenuItem(text = { Column {
+                Text(stringResource(R.string.upload_file))
+                if (uploadLimitMiB != null) Text(stringResource(R.string.upload_limit, uploadLimitMiB), style = type.bodySmall)
+            } }, enabled = uploadLimitMiB != 0, onClick = {
                 menu = false
                 picker.launch(arrayOf("*/*"))
             })

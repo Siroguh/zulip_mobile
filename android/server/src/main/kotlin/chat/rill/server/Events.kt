@@ -65,6 +65,7 @@ private data class Registration(
     @SerialName("realm_plan_type") val plan: Int = 0,
     @SerialName("realm_message_retention_days") val retentionDays: Int? = 0,
     @SerialName("max_avatar_file_size_mib") val avatarLimit: Int? = null,
+    @SerialName("max_file_upload_size_mib") val uploadLimit: Int? = null,
     @SerialName("realm_avatar_changes_disabled") val avatarRestricted: Boolean = false,
     @SerialName("server_avatar_changes_disabled") val avatarsLocked: Boolean = false,
     @SerialName("server_name_changes_disabled") val namesLocked: Boolean = false,
@@ -288,6 +289,7 @@ internal fun Api.eventChanges(me: Person) = flow {
             val queue = register()
             featureLevel = queue.level
             reminderNoteLimit = queue.noteLimit
+            uploadLimitMiB = queue.uploadLimit?.coerceAtLeast(0)
             registration = queue
             val timeout = queue.timeout.coerceIn(1, 2_147_483)
             val poller = http.newBuilder().callTimeout(timeout, TimeUnit.SECONDS)
@@ -319,6 +321,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 queue.zoom, queue.webex, queue.google)
             emit(buildSet {
                 add(Change.Registered)
+                uploadLimitMiB?.let { add(Change.UploadLimit(it)) }
                 if (queue.level >= 399) queue.reminders?.let { add(Change.Reminders(it.reminderMarks())) }
                 if (initialUnreads != null) add(initialUnreads)
                 if (queue.editing != null || queue.history != null || queue.legacyHistory != null || queue.receipts != null ||

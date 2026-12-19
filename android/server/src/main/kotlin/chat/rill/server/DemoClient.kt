@@ -462,6 +462,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.Views(views()), history.unreads(),
             Change.Reminders(outbox.values.mapNotNull(Delivery::reminderMark).associateBy(ReminderMark::id)),
             Change.Linkifiers(rules),
+            Change.UploadLimit(uploadLimitMiB),
             Change.EmojiList(custom),
             Change.EmojiPolicy(GroupPermission(emptySet(), setOf(10L))),
             Change.UserPolicy(level, GroupPermission(emptySet(), setOf(10L)), botPolicy),
@@ -536,11 +537,18 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         }
     }
 
+    private val uploadLimitMiB = 25
     override suspend fun upload(file: Upload): Attachment {
+        val limit = uploadLimitMiB * 1024L * 1024
+        if ((file.size ?: 0) > limit) throw ChatFailure(Problem.UploadSize)
+        val size = withContext(Dispatchers.IO) {
+            try { file.stream(limit) { _, _ -> ensureActive() } }
+            catch (e: UploadException) { throw ChatFailure(e.problem) }
+        }
         val id = nextFileId++
         val name = java.net.URLEncoder.encode(file.name, "UTF-8").replace("+", "%20").replace("*", "%2A")
         val attachment = Attachment(file.name, "/user_uploads/1/demo/$id/$name")
-        uploads.add(OwnedFile(id, attachment, file.size ?: 0, now(), emptyList()))
+        uploads.add(OwnedFile(id, attachment, size, now(), emptyList()))
         documents[attachment.url] = file
         return attachment
     }

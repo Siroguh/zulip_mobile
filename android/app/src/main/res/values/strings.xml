@@ -903,6 +903,9 @@
     <string name="md_block">Code block</string>
     <string name="md_rule">Divider</string>
     <string name="upload_file">Upload a file</string>
+    <string name="upload_limit">Up to %1$d MiB per file</string>
+    <string name="upload_size_error">This file exceeds the organization’s upload limit. Choose a smaller file.</string>
+    <string name="upload_access_error">Couldn’t read this file. Select it again from the original app.</string>
     <string name="uploads">My uploads</string>
     <string name="uploads_search">File name or message ID</string>
     <string name="uploads_unused">Unused</string>

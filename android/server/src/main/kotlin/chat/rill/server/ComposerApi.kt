@@ -7,7 +7,6 @@ import kotlinx.serialization.json.JsonObject
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okio.BufferedSink
-import okio.source
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -28,16 +27,36 @@ import java.util.concurrent.TimeUnit
     val messages: List<FileReference>? = null,
 )
 
-internal class StreamBody(private val file: Upload) : RequestBody() {
+internal class UploadException(val problem: Problem) : IOException()
+
+/** Limit the bytes read from the provider, even if its reported size is missing or stale. */
+internal inline fun Upload.stream(limit: Long?, write: (ByteArray, Int) -> Unit): Long {
+    val expected = size
+    val input = try { open() } catch (_: Exception) { throw UploadException(Problem.UploadAccess) }
+    input.use {
+        val bytes = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val remaining = limit?.let { it - total } ?: bytes.size.toLong()
+            val count = try { input.read(bytes, 0, minOf(bytes.size.toLong(), remaining + 1).toInt()) }
+                catch (_: Exception) { throw UploadException(Problem.UploadAccess) }
+            if (count < 0) break
+            if (count > remaining) throw UploadException(Problem.UploadSize)
+            total += count
+            if (count == 0 || expected != null && total > expected) throw UploadException(Problem.UploadAccess)
+            write(bytes, count)
+        }
+        if (expected != null && total != expected) throw UploadException(Problem.UploadAccess)
+        return total
+    }
+}
+
+internal class StreamBody(private val file: Upload, private val limit: Long? = null) : RequestBody() {
     override fun isOneShot() = true
     override fun contentType() = file.mime?.toMediaTypeOrNull()
     override fun contentLength() = file.size ?: -1L
     override fun writeTo(sink: BufferedSink) {
-        try {
-            file.open().source().use { sink.writeAll(it) }
-        } catch (_: SecurityException) {
-            throw IOException("Document access expired")
-        }
+        file.stream(limit) { bytes, count -> sink.write(bytes, 0, count) }
     }
 }
 
@@ -45,14 +64,16 @@ internal class ComposerApi(private val api: Api) : ComposerClient {
     override suspend fun render(text: String) = api.form<Rendered>("POST", "messages/render", mapOf("content" to text)).rendered
 
     override suspend fun upload(file: Upload): Attachment {
+        val limit = api.uploadLimitMiB?.let { it * 1024L * 1024 }
+        if (limit != null && (limit == 0L || (file.size ?: 0) > limit)) throw ChatFailure(Problem.UploadSize)
         val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("filename", file.name, StreamBody(file)).build()
+            .addFormDataPart("filename", file.name, StreamBody(file, limit)).build()
         val uploadClient = api.http.newBuilder().callTimeout(5, TimeUnit.MINUTES)
             .writeTimeout(60, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
         val response = api.execute<Uploaded>(Request.Builder().url(api.base + "user_uploads").post(multipart), uploadClient)
         val path = response.url ?: response.uri ?: throw ChatFailure(Problem.Server)
-        if (!path.startsWith("/user_uploads/") || path.any { it.isISOControl() }) throw ChatFailure(Problem.Server)
-        return Attachment(response.filename ?: file.name, path)
+        val attachment = uploadLink(path, "") ?: throw ChatFailure(Problem.Server)
+        return attachment.copy(name = response.filename ?: file.name)
     }
 
     override suspend fun files(): UploadSnapshot {

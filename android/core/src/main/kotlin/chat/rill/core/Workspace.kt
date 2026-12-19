@@ -28,6 +28,7 @@ data class Workspace(
     val mutedUsers: Set<Long> = emptySet(),
     val mutesLoaded: Boolean = false,
     val canHideLinkPreviews: Boolean = false,
+    val uploadLimitMiB: Int? = null,
     val messageRules: MessagePolicy = MessagePolicy(),
     val permissionVersion: Long = 0,
     val recipients: List<Person>? = null,
@@ -534,7 +535,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             val rules = changes.filterIsInstance<Change.Topics>().singleOrNull()?.rules
             if (rules != null || Change.Registered in changes) current = current.copy(topicRules = rules ?: TopicRules())
-            if (Change.Registered in changes) current = current.copy(canHideLinkPreviews = Change.CanHideLinkPreviews in changes)
+            if (Change.Registered in changes) current = current.copy(canHideLinkPreviews = Change.CanHideLinkPreviews in changes,
+                uploadLimitMiB = changes.filterIsInstance<Change.UploadLimit>().singleOrNull()?.maxMiB)
             val avatar = changes.filterIsInstance<Change.AvatarSettings>().singleOrNull()
             val provider = changes.filterIsInstance<Change.Calls>().singleOrNull()
             if (provider != null || Change.Registered in changes) calls.configure(provider?.options)
@@ -656,7 +658,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             inspection = null, moving = null, moveReview = null, topicMoves = current.topicMoves, changing = current.changing, policies = current.policies,
             deletingTopic = current.deletingTopic,
             markingRange = current.markingRange, subscriptions = current.subscriptions, topicRules = current.topicRules,
-            canHideLinkPreviews = current.canHideLinkPreviews,
+            canHideLinkPreviews = current.canHideLinkPreviews, uploadLimitMiB = current.uploadLimitMiB,
             messageRules = current.messageRules, permissionVersion = current.permissionVersion,
             recentFilter = current.recentFilter,
             unreads = current.unreads, inboxPeople = current.inboxPeople,
