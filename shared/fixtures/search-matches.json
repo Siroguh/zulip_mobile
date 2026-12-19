@@ -1,0 +1,18 @@
+{
+  "result":"success", "msg":"", "found_oldest":true, "found_newest":true,
+  "messages":[
+    {
+      "id":109,"type":"stream","stream_id":20,"display_recipient":"design",
+      "subject":"📐 A & B: sketch","match_subject":"📐 A &amp; B: <span class=\"highlight\">sketch</span>",
+      "timestamp":1767071000,"sender_id":1,"sender_full_name":"Alex Miller","flags":["read"],
+      "content":"<p>First <strong>sketch</strong></p><pre>sketch()</pre>",
+      "match_content":"<p>First <strong><span class=\"highlight\">sketch</span></strong></p><pre><span class=\"highlight\">sketch</span>()</pre>"
+    },
+    {
+      "id":111,"type":"stream","stream_id":20,"display_recipient":"design",
+      "subject":"Review","match_subject":"<span class=\"highlight\">Unrelated</span>",
+      "timestamp":1767071500,"sender_id":6,"sender_full_name":"Lee Patel","flags":[],
+      "content":"<p>Second sketch</p>"
+    }
+  ]
+}

@@ -254,7 +254,8 @@ private class ZulipClient(
             "allow_empty_topic_name" to "true", "apply_markdown" to "true", "narrow" to feed.narrow(me).toString(),
         )
         if (position is Position.Date) query["anchor_date"] = java.time.Instant.ofEpochSecond(position.at).toString()
-        return api.get<Messages>("messages", query).page(me)
+        val searching = feed is Feed.Results && feed.query.terms.any { it.operator == "search" }
+        return api.get<Messages>("messages", query).page(me, searching)
     }
 
     override suspend fun send(to: Conversation, text: String, requestId: java.util.UUID): Long {

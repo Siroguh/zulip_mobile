@@ -2454,8 +2454,34 @@ class ZulipTest {
         assertEquals(113L, latest.messages.single().id)
     }
 
+    @Test fun `keyword results style server matches without changing message or conversation identity`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("search-matches"))
+            val (hit, fallback) = client.messages(Feed.Results(Search("sketch"))).messages
+            val topic = (hit.conversation as Conversation.Thread).topic
+            assertEquals("📐 A & B: sketch", topic)
+            assertEquals("sketch", topic.substring(hit.topicMatches.single()))
+            val run = (hit.body.blocks.first() as Block.Paragraph).spans.last()
+            assertTrue(run.bold && run.highlight)
+            assertEquals("sketch", run.text)
+            assertEquals("sketch()", (hit.body.blocks.last() as Block.Code).text)
+            assertFalse(hit.html.contains("highlight"))
+            assertTrue(fallback.topicMatches.isEmpty())
+            assertEquals("Second sketch", fallback.preview)
+            server.reply(fixture("search-matches"))
+            val normal = client.messages(Feed.Chat(hit.conversation)).messages.first()
+            assertNull(normal.match)
+            assertEquals(hit.html, normal.html)
+        }
+    }
+
     @Test fun `demo search reflects changes and paginates both directions around a hit`() = runBlocking {
         val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val hit = client.messages(Feed.Results(Search("mockups"))).messages.single()
+        assertTrue((hit.body.blocks.first() as Block.Paragraph).spans.any { it.text == "mockups" && it.highlight })
+        assertTrue(client.messages(Feed.Results(Search("Inbox layout"))).messages.all { it.topicMatches.single() == 0..11 })
+        assertTrue(client.messages(Feed.Results(Search("user_uploads"))).messages.isEmpty())
         val stars = Feed.Results(Search("is:starred"))
         assertEquals(110L, client.messages(stars).messages.single().id)
         client.change(110, MessageChange.Star(false))

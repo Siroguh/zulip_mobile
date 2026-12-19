@@ -10,6 +10,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -29,11 +31,12 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     val scope = rememberCoroutineScope()
     val owner = LocalLifecycleOwner.current
     val screen = state.screen as? Screen.Thread
+    val results = state.screen is Screen.Results
     val messages = remember(state.screen, state.messages, state.policies, state.subscriptions, state.mutedUsers) { state.transcriptMessages() }
     // Keep a route to the conversation in sight even during a long run of replies.
-    val headings = remember(screen, messages) {
+    val headings = remember(screen, messages, results) {
         buildSet {
-            if (screen != null) return@buildSet
+            if (screen != null || results) return@buildSet
             var last: String? = null
             var count = 0
             for (message in messages) {
@@ -98,9 +101,11 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
                 list.scrollToItem(item)
                 // In a reversed list, zero offset aligns the *bottom* of the message. Move
                 // its beginning to the top so tall posts and the next unread rows are visible.
-                val layout = list.layoutInfo
-                val row = layout.visibleItemsInfo.firstOrNull { it.key == target }
-                if (row != null) list.scrollToItem(item, row.size - layout.viewportEndOffset + layout.afterContentPadding)
+                if (!results) {
+                    val layout = list.layoutInfo
+                    val row = layout.visibleItemsInfo.firstOrNull { it.key == target }
+                    if (row != null) list.scrollToItem(item, row.size - layout.viewportEndOffset + layout.afterContentPadding)
+                }
             }
             positioned = true
         }
@@ -111,8 +116,8 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
         }
     }
     Box(Modifier.weight(1f).fillMaxWidth()) {
-        LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = true,
-            contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.Bottom)) {
+        LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = !results,
+            contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp, if (results) Alignment.Top else Alignment.Bottom)) {
             if (state.newer) item {
                 TextButton({ dispatch(Action.Newer) }, Modifier.fillMaxWidth(), enabled = !state.loading) {
                     Text(stringResource(R.string.newer))
@@ -121,7 +126,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
             items(messages.asReversed(), key = { it.id }) { message ->
                 val highlight = if (message.id == target) Modifier.background(palette.secondary.copy(alpha = .09f), control) else Modifier
                 Column(highlight) {
-                    if (message.id in headings) FeedDestination(message, dispatch)
+                    if (results || message.id in headings) FeedDestination(message, dispatch)
                     val muted = message.sender.id in state.mutedUsers
                     var revealed by remember(muted, message.html) { mutableStateOf(false) }
                     if (muted) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -140,12 +145,16 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
             if (state.historyLimited) item { HistoryLimit() }
         }
         if (messages.isEmpty() && !state.loading && state.problem == null && !state.historyLimited) {
-            Text(stringResource(if (state.messages.isEmpty()) R.string.empty else R.string.muted_page),
+            Text(stringResource(when {
+                state.messages.isNotEmpty() -> R.string.muted_page
+                results -> R.string.no_matches
+                else -> R.string.empty
+            }),
                 Modifier.align(Alignment.Center).padding(24.dp), color = palette.onSurfaceVariant)
         }
         val away by remember { derivedStateOf { list.canScrollBackward } }
         if (away || state.newer) Surface(Modifier.align(Alignment.BottomEnd).padding(12.dp), shape = control, color = palette.surfaceContainerHigh) {
-            Tool(R.drawable.ms_arrow_downward, stringResource(R.string.latest)) {
+            Tool(if (results) R.drawable.ms_arrow_upward else R.drawable.ms_arrow_downward, stringResource(R.string.latest)) {
                 if (state.newer) dispatch(Action.Latest) else scope.launch { list.scrollToItem(0) }
             }
         }
@@ -170,7 +179,15 @@ private fun FeedDestination(message: Message, dispatch: (Action) -> Unit) {
     }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Symbol(if (message.conversation is Conversation.Direct) R.drawable.ms_chat_bubble else R.drawable.ms_tag,
             Modifier.size(16.dp), palette.onSurfaceVariant)
-        Text(destinationLabel(message.conversation).removePrefix("#"), Modifier.weight(1f), style = type.titleSmall,
+        val label = destinationLabel(message.conversation).removePrefix("#")
+        val highlight = palette.secondary.copy(alpha = .24f)
+        val title = remember(label, message, highlight) { buildAnnotatedString {
+            append(label)
+            val chat = message.conversation as? Conversation.Thread ?: return@buildAnnotatedString
+            val start = label.length - chat.topic.length
+            for (range in message.topicMatches) addStyle(SpanStyle(background = highlight), start + range.first, start + range.last + 1)
+        } }
+        Text(title, Modifier.weight(1f), style = type.titleSmall,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         Symbol(R.drawable.ms_chevron_right, color = palette.onSurfaceVariant)
     }

@@ -1971,6 +1971,31 @@ class WorkspaceTest {
         assertEquals(listOf(group), state.browsableMessages())
         assertEquals(listOf(group), state.copy(screen = Screen.Results(Search("-dm:3"))).browsableMessages())
         assertEquals(listOf(private), state.copy(messages = listOf(private), screen = Screen.Results(Search("dm-with:2"))).browsableMessages())
+        assertEquals(listOf(group), state.copy(screen = Screen.Results(Search("is:dm"))).transcriptMessages())
+    }
+
+    @Test fun `reading search hits is explicit and refreshes unread results without changing the query`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        store.reading.set(Setting.Read.Always)
+        val hit = Message(10, client.me, first, 0, "hello", true)
+        client.pageFor = { _, _ -> Page(listOf(hit).filterNot { it.id in client.read }, true) }
+        store.dispatch(Action.Find("is:unread", first))
+        advanceUntilIdle()
+        store.dispatch(Action.Seen(listOf(10)))
+        advanceUntilIdle()
+        assertTrue(client.read.isEmpty())
+        client.fail = true
+        store.dispatch(Action.Read(10))
+        advanceUntilIdle()
+        assertEquals(Problem.Network, store.state.value.problem)
+        assertTrue(store.state.value.messages.single().unread)
+        client.fail = false
+        store.dispatch(Action.Read(10))
+        advanceUntilIdle()
+        assertEquals(listOf(10L), client.read)
+        assertEquals(Screen.Results(Search("is:unread", first)), store.state.value.screen)
+        assertTrue(store.state.value.messages.isEmpty())
     }
 
     @Test fun `only editable changes to my own profile are submitted and errors keep input`() = runTest {

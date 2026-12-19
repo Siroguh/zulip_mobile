@@ -620,6 +620,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
 
     override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
         deliverDue()
+        val phrase = (feed as? Feed.Results)?.query?.terms?.firstOrNull { it.operator == "search" }?.operand?.trim('"')
         val matches = history.filter { matches(it, feed) }
         val anchor = when (position) {
             Position.FirstUnread -> matches.firstOrNull {
@@ -636,7 +637,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Position.FirstUnread, is Position.Date, is Position.Around -> if (anchor == null) matches.takeLast(limit / 2)
                 else matches.filter { it.id < anchor }.takeLast(limit / 2) + matches.filter { it.id >= anchor }.take(limit / 2 + 1)
         }
-        return Page(page, page.firstOrNull() == matches.firstOrNull(), page.lastOrNull() == matches.lastOrNull(), anchor)
+        val rows = if (phrase == null) page else page.map { it.copy(match = SearchMatch.literal(it.html, it.topic, phrase)) }
+        return Page(rows, page.firstOrNull() == matches.firstOrNull(), page.lastOrNull() == matches.lastOrNull(), anchor)
     }
 
     private fun matches(message: Message, term: Term): Boolean {
@@ -644,7 +646,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         val chat = message.conversation
         return when (term.operator) {
             "id" -> message.id == value.toLongOrNull()
-            "search" -> message.html.contains(value.trim('"'), true) || message.topic.contains(value.trim('"'), true)
+            "search" -> message.preview.contains(value.trim('"'), true) || message.topic.contains(value.trim('"'), true)
             "channel" -> chat is Conversation.Thread && (chat.channel.name.equals(value, true) || chat.channel.id.toString() == value)
             "in" -> value == "all" || (value == "home" && !matches(message, Term("is", "muted")))
             "topic" -> chat is Conversation.Thread && chat.topic.equals(value, true)

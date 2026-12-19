@@ -69,6 +69,7 @@ data class Workspace(
     /** A deliberately opened channel shows even a muted channel, but skips its muted topics.
      * Keep the unfiltered page for pagination and for live visibility changes. */
     fun transcriptMessages(): List<Message> {
+        if (screen is Screen.Results) return browsableMessages()
         if (screen !is Screen.Timeline) return messages
         val channel = screen.channel
         return messages.filter { message ->
@@ -671,7 +672,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     // A computed anchor can be a sentinel past the end, or a row concealed by a local mute.
     private fun Workspace.atAnchor(page: Page, position: Position): Workspace {
-        val rows = if (screen is Screen.Results) browsableMessages() else transcriptMessages()
+        val rows = transcriptMessages()
         val id = when (position) {
             is Position.Around -> position.id
             is Position.Date -> page.anchor ?: rows.firstOrNull { it.timestamp >= position.at }?.id
@@ -981,13 +982,17 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
 
     private fun markRead(visible: List<Long>, manual: Boolean = false) {
-        if ((current.screen !is Screen.Thread && current.screen !is Screen.Timeline) || current.markingRange) return
+        val screen = current.screen
+        val search = screen is Screen.Results && !screen.inbox
+        if (current.markingRange || screen !is Screen.Thread && screen !is Screen.Timeline && !(manual && search)) return
         val ids = current.transcriptMessages().filter { it.unread && it.id in visible && it.id != current.changing && it.id !in reads }.map { it.id }
         if (ids.isEmpty()) return
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 client.markRead(ids)
                 current = current.copy(messages = current.messages.map { if (it.id in ids) it.copy(unread = false) else it })
+                if (screen is Screen.Results && current.screen == screen && screen.query.terms.any { it.operator == "is" && it.operand == "unread" })
+                    load(silent = true, reconcile = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

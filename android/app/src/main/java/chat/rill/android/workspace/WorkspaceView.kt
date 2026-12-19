@@ -235,7 +235,8 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             }
         }
         if (state.mutesLoaded || screen is Screen.Topics || screen == Screen.Home(Tab.Channels)) key(screen) {
-            if (screen is Screen.Thread || screen is Screen.Timeline) Transcript(state, store, searching = filtering)
+            if (screen is Screen.Thread || screen is Screen.Timeline || screen is Screen.Results && !screen.inbox)
+                Transcript(state, store, searching = filtering)
             else Browser(state, client.me, availability, if (screen is Screen.Results) "" else filter?.text.orEmpty().trim(), dispatch,
                 folders, preferences, inbox, store.folders::open, store.defaults::open)
         }

@@ -69,12 +69,6 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
     }
     val previews = remember(visible, inInbox) { if (inInbox) visible.associateBy { it.id } else emptyMap() }
     if (channel != null) LaunchedEffect(state.topicFilter, order) { list.scrollToItem(0) }
-    if ((state.screen as? Screen.Results)?.inbox == false) {
-        LaunchedEffect(state.jump) {
-            val index = visible.asReversed().indexOfFirst { it.id == state.feedAnchor }
-            if (index >= 0 || state.jump > 0) list.scrollToItem(if (index < 0) 0 else index + if (state.newer) 1 else 0)
-        }
-    }
     LazyColumn(Modifier.fillMaxSize(), state = list) {
         if (state.newer) item {
             TextButton({ dispatch(Action.Newer) }, Modifier.fillMaxWidth(), enabled = !state.loading) {
@@ -82,7 +76,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
             }
         }
         when (val screen = state.screen) {
-            is Screen.Results -> if (screen.inbox) {
+            is Screen.Results -> {
                 if (inbox?.incomplete == true) item {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                         Text(stringResource(R.string.unread_incomplete), style = type.bodySmall, color = palette.onSurfaceVariant)
@@ -106,12 +100,6 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                         state.subscriptions[(it.chat as Conversation.Thread).channel.id]?.folder
                     }, ::rows)
                 } else rows(entries)
-            } else items(visible.asReversed(), key = { it.id }) { message ->
-                Box(if (state.feedAnchor == message.id) Modifier.background(palette.secondary.copy(alpha = .09f)) else Modifier) {
-                    ConversationRow(message, message.unread && message.sender.id !in state.mutedUsers, me, expanded = true) {
-                        dispatch(Action.Open(message.conversation, message.id))
-                    }
-                }
             }
             is Screen.Topics -> items(topics, key = { it.lastMessageId }) { topic ->
                 val policy = policy(screen.channel, topic)
@@ -166,7 +154,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
         val noMessages = if (inInbox) entries.isEmpty() && inbox?.incomplete != true else if (recent) rows.isEmpty() else groups.isEmpty()
         if (!lookingUpEmail && noMessages && channels.isEmpty() && topics.isEmpty() && people.isEmpty() && !state.loading && state.problem == null) {
             item { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
-                val filtered = state.screen is Screen.Results && !inInbox || query.isNotBlank() || channel != null && state.topicFilter != TopicFilter() || recent && state.recentFilter.active
+                val filtered = query.isNotBlank() || channel != null && state.topicFilter != TopicFilter() || recent && state.recentFilter.active
                 Text(stringResource(if (filtered) R.string.no_matches else R.string.empty), color = palette.onSurfaceVariant)
             } }
         }
@@ -231,7 +219,7 @@ private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null,
 }
 
 @Composable
-private fun ConversationRow(message: Message?, unread: Boolean, me: Person, expanded: Boolean = false,
+private fun ConversationRow(message: Message?, unread: Boolean, me: Person,
                             availability: AvailabilityState? = null, count: UnreadRow? = null,
                             visibility: TopicVisibility? = null, onClick: () -> Unit) {
     val chat = count?.chat ?: requireNotNull(message).conversation
@@ -266,7 +254,7 @@ private fun ConversationRow(message: Message?, unread: Boolean, me: Person, expa
         else {
             val from = if (message.sender.id == me.id) stringResource(R.string.you) else message.sender.name.substringBefore(' ')
             Text(stringResource(R.string.preview, from, message.preview),
-                color = muted, style = type.bodyMedium, maxLines = if (expanded) 4 else 1, overflow = TextOverflow.Ellipsis)
+                color = muted, style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
     HorizontalDivider(Modifier.padding(start = 16.dp), color = palette.outlineVariant)

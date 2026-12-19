@@ -109,7 +109,7 @@ internal fun retention(days: Int?): MessageRetention? = when {
     val anchor: Long? = null,
     @SerialName("history_limited") val historyLimited: Boolean = false,
 ) {
-    fun page(me: Person) = Page(messages.map { it.message(me) }, oldest, newest, anchor, historyLimited)
+    fun page(me: Person, searching: Boolean = false) = Page(messages.map { it.message(me, searching) }, oldest, newest, anchor, historyLimited)
 }
 
 @Serializable
@@ -128,8 +128,10 @@ internal data class WireMessage(
     @SerialName("sender_id") val senderId: Long,
     @SerialName("sender_full_name") val senderName: String,
     @SerialName("display_recipient") val recipient: JsonElement,
+    @SerialName("match_content") val matchContent: String? = null,
+    @SerialName("match_subject") val matchSubject: String? = null,
 ) {
-    fun message(me: Person): Message {
+    fun message(me: Person, searching: Boolean = false): Message {
         val to = when (type) {
             "stream" -> Conversation.Thread(Channel(requireNotNull(streamId), recipient.jsonPrimitive.content), subject)
             "private" -> Conversation.Direct.of(recipient.jsonArray.map {
@@ -141,7 +143,8 @@ internal data class WireMessage(
         return Message(id, Person(senderId, senderName), to, timestamp, content, "read" !in flags,
             starred = "starred" in flags, reactions = reactions.map(WireReaction::reaction), edited = lastEdit != null,
             mentioned = "mentioned" in flags, alerted = "has_alert_word" in flags, collapsed = "collapsed" in flags,
-            previewsHidden = "hide_link_previews" in flags, widget = widget(), moved = lastMoved != null)
+            previewsHidden = "hide_link_previews" in flags, widget = widget(), moved = lastMoved != null,
+            match = if (searching && (matchContent != null || matchSubject != null)) SearchMatch(matchContent, matchSubject) else null)
     }
 }
 
