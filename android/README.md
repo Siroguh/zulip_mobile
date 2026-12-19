@@ -15,7 +15,9 @@ Requires Android 13 (API 33) or newer.
 
 ## First run
 
-Choose **Try Demo Workspace** for a local session using [the shared fixtures](../shared/README.md). For a real account, use the HTTPS origin of a recent Zulip server, the account email and its personal API key. Rill uses the `channel` send type introduced in Zulip 9.0. It verifies the profile before encrypting the account in DataStore with an Android Keystore key. The session is excluded from backup and device transfer. Sign out from the account button at the top left.
+Choose **Try Demo Workspace** for a local session using [the shared fixtures](../shared/README.md). For a real account, enter the HTTPS address of your organization and tap **Continue**. Sign in with email and password, or a username if your organization supports LDAP. **Use an API key** accepts your account email and personal API key, including for organizations that use single sign-on. Use Back to change the address. Rill uses the `channel` send type introduced in Zulip 9.0.
+
+Rill exchanges passwords for an API key only at the entered origin, without following redirects. It verifies the profile before encrypting the account email, server and key in DataStore with an Android Keystore key. Passwords are never saved. The session is excluded from backup and device transfer. Sign out from the account button at the top left.
 
 Recent and Direct group the newest 75 messages by conversation. Load older pages at the end of the list. Open a channel to see all its topics. Use the compose icon on a channel or on Direct to start a conversation. Only visible unread messages in an open, foreground thread are marked read.
 

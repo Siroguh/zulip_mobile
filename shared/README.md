@@ -10,6 +10,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 
 | Fixture | `/api/v1/…` (GET unless noted) | What it exercises |
 | --- | --- | --- |
+| `server-settings.json`, `login.json` | `server_settings`, `POST fetch_api_key` | Check available login methods without Authorization. Allow LDAP usernames when advertised. Exchange the unmodified password for the returned email and key at the entered origin, then verify the profile. |
 | `profile.json` | `users/me` | User 1 is the signed-in person. |
 | `members.json` | `users` | New direct messages use user IDs. |
 | `user-groups.json`, `group-events.json` | `user_groups`, `events` | Expand nested membership without duplicates, invalidate on group changes and resolve group mentions by ID. |

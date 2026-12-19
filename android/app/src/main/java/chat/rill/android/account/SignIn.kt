@@ -1,5 +1,6 @@
 package chat.rill.android.account
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -17,70 +18,108 @@ import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
 import chat.rill.android.R
 import chat.rill.android.ui.*
+import chat.rill.core.Problem
 
 @Composable
 fun SignIn(session: Session, model: SessionModel) {
     var address by rememberSaveable { mutableStateOf("") }
-    var email by rememberSaveable { mutableStateOf("") }
-    // Never put API keys in the saved instance state bundle.
-    var key by remember { mutableStateOf("") }
-    var reveal by remember { mutableStateOf(false) }
+    val server = session.server
+    val password = session.usePassword
+    val emailOnly = !password || server?.requiresEmail == true
+    var username by remember(server) { mutableStateOf("") }
+    // Drop secrets on method and organization changes. Keep them out of saved instance state.
+    var secret by remember(server, password) { mutableStateOf("") }
+    var reveal by remember(server, password) { mutableStateOf(false) }
     var help by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     fun submit() {
         focus.clearFocus()
         reveal = false
-        if (session.savedOrigin != null) model.restore() else model.signIn(address, email, key)
+        when {
+            session.savedOrigin != null -> model.restore()
+            server == null -> model.discover(address)
+            else -> model.signIn(username, secret)
+        }
     }
+    BackHandler(server != null, model::changeServer)
 
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val roomy = maxWidth >= 600.dp && maxHeight >= 640.dp
         Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().then(if (roomy) Modifier else Modifier.fillMaxHeight()),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.heightIn(min = 56.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 56.dp), contentAlignment = Alignment.Center) {
+                if (server != null) Box(Modifier.align(Alignment.CenterStart).padding(start = 4.dp)) {
+                    Tool(R.drawable.ms_chevron_left, stringResource(R.string.back), model::changeServer)
+                }
                 Text(stringResource(R.string.sign_in), style = type.titleMedium)
             }
-            Column(Modifier.weight(1f, fill = !roomy).fillMaxWidth().verticalScroll(rememberScrollState())
+            val scroll = key(server) { rememberScrollState() }
+            Column(Modifier.weight(1f, fill = !roomy).fillMaxWidth().verticalScroll(scroll)
                 .padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Icon(painterResource(R.drawable.rill_wordmark), stringResource(R.string.app_name), Modifier.size(126.dp, 36.dp))
                 if (session.savedOrigin != null) {
                     Text(session.savedOrigin, color = palette.onSurfaceVariant)
-                } else {
+                } else if (server == null) {
                     Text(stringResource(R.string.intro), Modifier.padding(bottom = 10.dp), color = palette.onSurfaceVariant)
                     Field(address, { address = it }, stringResource(R.string.address_hint),
                         label = stringResource(R.string.address), icon = R.drawable.ms_language, enabled = !session.busy,
-                        keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next))
-                    Field(email, { email = it }, stringResource(R.string.email_hint),
-                        label = stringResource(R.string.email), icon = R.drawable.ms_alternate_email, enabled = !session.busy,
-                        keyboard = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next))
+                        keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                        actions = KeyboardActions(onGo = { submit() }))
+                    TextButton({ focus.clearFocus(); model.discover(address, manual = true) }, enabled = !session.busy,
+                        contentPadding = PaddingValues(0.dp), shape = control) {
+                        Text(stringResource(R.string.use_key), color = palette.secondary)
+                    }
+                } else {
                     Column {
-                        Field(key, { key = it }, stringResource(R.string.key_hint), label = stringResource(R.string.key),
+                        server.name?.let { Text(it, style = type.titleMedium, maxLines = 2) }
+                        Text(server.origin, color = palette.onSurfaceVariant, style = type.bodyMedium)
+                    }
+                    Field(username, { username = it }, stringResource(if (emailOnly) R.string.email_hint else R.string.username_hint),
+                        label = stringResource(if (emailOnly) R.string.email else R.string.username),
+                        icon = R.drawable.ms_alternate_email, enabled = !session.busy,
+                        keyboard = KeyboardOptions(keyboardType = if (emailOnly) KeyboardType.Email else KeyboardType.Text,
+                            autoCorrectEnabled = false, imeAction = ImeAction.Next))
+                    Column {
+                        Field(secret, { secret = it }, stringResource(if (password) R.string.password_hint else R.string.key_hint),
+                            label = stringResource(if (password) R.string.password else R.string.key),
                             icon = R.drawable.ms_key, enabled = !session.busy,
                             keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                             actions = KeyboardActions(onDone = { submit() }),
                             transformation = if (reveal) VisualTransformation.None else PasswordVisualTransformation()) {
+                            val label = if (password) {
+                                if (reveal) R.string.hide_password else R.string.show_password
+                            } else if (reveal) R.string.hide_key else R.string.show_key
                             Tool(if (reveal) R.drawable.ms_visibility_off else R.drawable.ms_visibility,
-                                stringResource(if (reveal) R.string.hide_key else R.string.show_key)) { reveal = !reveal }
+                                stringResource(label)) { reveal = !reveal }
                         }
-                        TextButton({ help = true }, contentPadding = PaddingValues(0.dp), shape = control) {
+                        if (!password) TextButton({ help = true }, contentPadding = PaddingValues(0.dp), shape = control) {
                             Text(stringResource(R.string.find_key), style = type.labelMedium, color = palette.secondary)
                         }
                     }
+                    if (password) Text(stringResource(R.string.password_note), style = type.bodySmall, color = palette.onSurfaceVariant)
                 }
-                session.problem?.let { ProblemText(it) }
             }
             Column(Modifier.padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                session.problem?.let {
+                    if (password && it == Problem.Credentials) Text(stringResource(R.string.password_error),
+                        style = type.bodyMedium, color = palette.error)
+                    else ProblemText(it)
+                }
                 val label = when {
                     session.busy -> R.string.signing_in
                     session.savedOrigin != null -> R.string.retry
+                    server == null -> R.string.continue_label
                     else -> R.string.sign_in
                 }
                 ActionButton(stringResource(label), enabled = !session.busy, onClick = ::submit)
                 if (session.savedOrigin != null) {
                     ActionButton(stringResource(R.string.sign_out), !session.busy, secondary = true, onClick = model::signOut)
-                } else {
+                } else if (server == null) {
                     ActionButton(stringResource(R.string.demo), !session.busy, secondary = true, onClick = model::demo)
+                } else if (server.password) {
+                    ActionButton(stringResource(if (password) R.string.use_key else R.string.use_password), !session.busy,
+                        secondary = true, onClick = { focus.clearFocus(); model.switchMethod() })
                 }
             }
         }

@@ -15,35 +15,55 @@ import kotlin.coroutines.resumeWithException
 
 class Account(val origin: String, val email: String, val key: String) {
     companion object {
-        fun create(address: String, email: String, key: String): Account {
+        internal fun origin(address: String): String {
             val input = address.trim()
             val url = (if ("://" in input) input else "https://$input").toHttpUrlOrNull()
             if (url == null || !url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() ||
                 url.encodedPath != "/" || url.query != null || url.fragment != null || '@' in input || '\\' in input
             ) throw ChatFailure(Problem.Address)
+            return url.toString().removeSuffix("/")
+        }
+
+        fun create(address: String, email: String, key: String): Account {
+            val origin = origin(address)
             if ('@' !in email || ':' in email || key.isBlank()) throw ChatFailure(Problem.Credentials)
-            return Account(url.toString().removeSuffix("/"), email.trim(), key.trim())
+            return Account(origin, email.trim(), key.trim())
         }
     }
 }
 
-class Zulip(private val http: OkHttpClient = OkHttpClient()) {
+class Zulip(http: OkHttpClient = OkHttpClient()) {
+    private val transport = http.newBuilder().followRedirects(false).retryOnConnectionFailure(false)
+        .callTimeout(25, TimeUnit.SECONDS).build()
+
+    suspend fun discover(address: String): LoginServer {
+        val origin = Account.origin(address)
+        return Api(transport, origin, null).loginServer(origin)
+    }
+
+    suspend fun password(server: LoginServer, username: String, password: String): Account {
+        val origin = Account.origin(server.origin)
+        if (!server.password || username.isBlank() || password.isEmpty() || (server.requiresEmail && '@' !in username)) {
+            throw ChatFailure(Problem.Credentials)
+        }
+        return Api(transport, origin, null).fetchKey(origin, username.trim(), password)
+    }
+
     suspend fun connect(account: Account): ChatClient {
         val safe = Account.create(account.origin, account.email, account.key)
         return connect(safe, safe.origin)
     }
 
     internal suspend fun connect(account: Account, origin: String): ChatClient {
-        val api = Api(http.newBuilder().followRedirects(false).retryOnConnectionFailure(false)
-            .callTimeout(25, TimeUnit.SECONDS).build(), origin, account)
+        val api = Api(transport, origin, account)
         val me = api.get<User>("users/me").person()
         return ZulipClient(api, me, origin.removePrefix("https://"))
     }
 }
 
-internal class Api(val http: OkHttpClient, origin: String, account: Account) {
+internal class Api(val http: OkHttpClient, origin: String, account: Account?) {
     val base = "$origin/api/v1/"
-    private val auth = Credentials.basic(account.email, account.key, Charsets.UTF_8)
+    private val auth = account?.let { Credentials.basic(it.email, it.key, Charsets.UTF_8) }
 
     suspend inline fun <reified T> get(path: String, params: Map<String, String> = emptyMap(), client: OkHttpClient = http): T {
         val url = requireNotNull((base + path).toHttpUrlOrNull()).newBuilder()
@@ -60,7 +80,8 @@ internal class Api(val http: OkHttpClient, origin: String, account: Account) {
     }
 
     suspend inline fun <reified T> execute(builder: Request.Builder, client: OkHttpClient = http): T = withContext(Dispatchers.IO) {
-        val request = builder.header("Authorization", auth).header("User-Agent", "Rill-Android/0.1").build()
+        if (auth != null) builder.header("Authorization", auth)
+        val request = builder.header("User-Agent", "Rill-Android/0.1").build()
         val text = client.newCall(request).awaitText()
         try {
             json.decodeFromString<T>(text)
@@ -95,8 +116,13 @@ internal suspend fun Call.awaitText(): String = suspendCancellableCoroutine { co
                         }
                     }
                     val problem = when (it.code) {
+                        400 -> when (call.request().url.encodedPath) {
+                            "/api/v1/server_settings" -> Problem.Address
+                            "/api/v1/fetch_api_key" -> Problem.Credentials
+                            else -> Problem.Server
+                        }
                         401 -> Problem.Credentials
-                        403 -> Problem.Forbidden
+                        403 -> if (call.request().url.encodedPath == "/api/v1/fetch_api_key") Problem.Credentials else Problem.Forbidden
                         429 -> Problem.RateLimit
                         else -> Problem.Server
                     }
