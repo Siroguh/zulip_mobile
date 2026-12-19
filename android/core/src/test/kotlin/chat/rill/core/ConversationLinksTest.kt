@@ -8,6 +8,43 @@ class ConversationLinksTest {
     private val me = Person(3, "Alex")
     private fun parse(text: String) = conversationLink(text, origin)
 
+    @Test fun `composer links replace only the current token and extend channels into topics`() {
+        val channel = Channel(42, "Release notes")
+        val channels = listOf(channel, Channel(50, "random"))
+        val before = "🚀 See #rel"
+        val query = Selection("$before, ok?", before.length).channelQuery(channels, null)!!
+        assertEquals(listOf(channel), query.channels(channels))
+        assertEquals("🚀 See #**Release notes**, ok?", query.complete(channel, level = 525).text)
+        val next = query.topics(channel).insert("layout in").channelQuery(channels, null)!!
+        assertEquals(channel, next.channel)
+        val rows = listOf(Topic("Inbox layout", 10), Topic("Layout", 12))
+        val hit = next.topics(rows, "general chat", Setting.TopicOrder.Recent, 525).single()
+        assertEquals("🚀 See #**Release notes>Inbox layout**, ok?", next.complete(channel, hit, 525).text)
+        for (text in listOf("#>", "#release notes>", "#**Release notes** >")) {
+            val link = Selection(text, text.length).channelQuery(channels, channel)!!
+            assertEquals(channel, link.channel)
+            assertEquals("#**Release notes>** ", link.complete(channel, Topic("", 99), 346).text)
+            assertTrue(link.topics(listOf(Topic("", 99)), "general chat", Setting.TopicOrder.Recent, 345).isEmpty())
+        }
+        assertNull(Selection("#>", 2).channelQuery(channels, null))
+    }
+
+    @Test fun `channel completion ignores URLs and code and avoids accidental message links`() {
+        val channel = Channel(20, "design")
+        fun query(text: String) = Selection(text, text.length).channelQuery(listOf(channel), channel)
+        for (text in listOf("https://example.org/#des", "C#", "# heading", "#**design** ", "#**design>a**",
+            "\\#des", "`see #des", "````kotlin\n```\n#des", "#unknown>foo", "#first\nsecond", "Fix #123")) assertNull(text, query(text))
+        assertNotNull(Selection("#123", 4).channelQuery(listOf(Channel(21, "123")), null))
+        assertNotNull(query("```\n#des\n```\n#des"))
+        val link = query("#>")!!
+        for (name in listOf("Build@123", "New *design* [v1]", "a`b")) {
+            val markdown = link.complete(channel, Topic(name, 999), 525).text
+            val href = markdown.substringAfter("](").substringBefore(')')
+            assertEquals(ConversationLink.Anchored(999, false, null), parse(href))
+            assertEquals(ConversationLink.ChannelLink(20, name), parse(href.substringBefore("/with/")))
+        }
+    }
+
     @Test fun `web slugs, escaped topics, general chat, moved topics and message anchors stay distinct`() {
         val topic = Conversation.Thread(Channel(42, "design"), "V2.0 / café 🚀")
         val url = "$origin/${topic.fragment(me)}"

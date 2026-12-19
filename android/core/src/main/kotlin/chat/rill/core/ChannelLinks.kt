@@ -1,0 +1,77 @@
+package chat.rill.core
+
+/** A null channel means we are still completing the channel name. */
+data class ChannelQuery(val range: Selection, val channel: Channel?, val query: String) {
+    fun topics(channel: Channel) = range.insert("#${channel.name}>")
+
+    fun complete(channel: Channel, topic: Topic? = null, level: Int): Selection {
+        val suffix = range.text.getOrNull(range.end)
+        val space = if (suffix == null || suffix.isLetterOrDigit()) " " else ""
+        return range.insert(channel.markdownLink(topic, level) + space)
+    }
+
+    fun channels(items: List<Channel>): List<Channel> = items.filter { it.name.contains(query, true) }
+        .sortedBy { !it.name.startsWith(query, true) }.take(50)
+
+    fun topics(items: List<Topic>, empty: String, order: Setting.TopicOrder, level: Int): List<Topic> {
+        val words = query.trim().split(Regex("\\s+"))
+        return items.filter { row ->
+            val label = row.name.ifEmpty { empty }
+            (row.name.isNotEmpty() || level >= 346) && words.all { label.contains(it, true) }
+        }.orderedBy(order).take(50)
+    }
+}
+
+private val messageSuffix = Regex("@[0-9]+$")
+
+/** A topic ending in @123 would otherwise turn into a link to a different message. */
+private fun Channel.markdownLink(topic: Topic?, level: Int): String {
+    val value = topic?.name
+    val safe = name.none { it in "*>`\\" } && (value == null || value.none { it in "*`\\" } &&
+        !messageSuffix.containsMatchIn(value) && (value.isNotEmpty() || level >= 346))
+    if (safe) return if (value == null) "#**$name**" else "#**$name>$value**"
+    val anchor = topic?.lastMessageId?.takeIf { it > 0 && level >= 271 }
+    val href = fragment() + if (value == null) "" else "/topic/${value.hashComponent()}" + (anchor?.let { "/with/$it" } ?: "")
+    val label = (if (value == null) "#$name" else "#$name > $value").filterNot { it in "[]\\*`" || it.isISOControl() }
+    return "[$label]($href)"
+}
+
+/** Recognize an unfinished link at the cursor. An existing channel link can be extended with >. */
+fun Selection.channelQuery(channels: List<Channel>, current: Channel?): ChannelQuery? {
+    if (start != end || start == 0) return null
+    val hash = text.lastIndexOf('#', start - 1)
+    if (hash < 0 || start - hash > 256) return null
+    val before = text.getOrNull(hash - 1)
+    if (before != null && !before.isWhitespace() && before !in "'\"({<") return null
+    if (before == '/' && hash > 1 && !text[hash - 2].isWhitespace()) return null
+    val token = text.substring(hash + 1, start)
+    if (token.startsWith(' ') || token.any { it.isISOControl() || it == '`' } || text.inCode(hash)) return null
+    val range = Selection(text, hash, start)
+    val channel = when {
+        token.startsWith('>') -> current ?: return null
+        '>' in token -> {
+            val name = token.substringBefore('>').trimEnd().removeSurrounding("**")
+            channels.singleOrNull { it.name.equals(name, true) } ?: return null
+        }
+        token.any { it in "*@" } -> return null
+        (' ' in token || token.firstOrNull()?.isDigit() == true) && channels.none { it.name.contains(token, true) } -> return null
+        else -> return ChannelQuery(range, null, token)
+    }
+    val query = token.substringAfter('>').trimStart()
+    if ("**" in query) return null
+    return ChannelQuery(range, channel, query)
+}
+
+private fun String.inCode(until: Int): Boolean {
+    var delimiter = 0
+    var i = 0
+    while (i < until) {
+        if (this[i] == '\\') { i += 2; continue }
+        if (this[i] != '`') { i++; continue }
+        val start = i
+        while (i < until && this[i] == '`') i++
+        val length = i - start
+        if (delimiter == 0) delimiter = length else if (delimiter == length) delimiter = 0
+    }
+    return delimiter != 0
+}

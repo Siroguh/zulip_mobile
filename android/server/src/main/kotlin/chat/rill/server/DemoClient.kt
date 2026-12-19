@@ -510,7 +510,13 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
 
     // Delivery also renders here. Keep it synchronous so a second refresh can't deliver the same due item twice.
-    override suspend fun render(text: String) = demoMarkdown(text, groups, EmojiCatalog(custom).names, shortcuts)
+    override suspend fun render(text: String) = demoMarkdown(text, groups, EmojiCatalog(custom).names, shortcuts) { name, topic ->
+        val channel = directory.linked(name) ?: return@demoMarkdown null
+        if (topic == null) channel.fragment() else {
+            val thread = Conversation.Thread(channel, topic)
+            thread.fragment(me, history.lastOrNull { it.conversation.key == thread.key }?.id)
+        }
+    }
 
     override suspend fun upload(file: Upload): Attachment {
         val id = nextFileId++

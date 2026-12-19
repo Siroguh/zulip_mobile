@@ -9,10 +9,11 @@ import java.time.OffsetDateTime
 
 // Small, offline subset for the demo. Real previews and sent messages always use Zulip's renderer.
 private fun String.escaped() = replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
-private val token = Regex("""`([^`]+)`|<time:([^>]+)>|\[([^\]]+)]\(((?:https?://|/user_uploads/|#narrow/)[^\s)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*|~~([^~]+)~~|@(_?)(?:\*\*([^*|]+)(?:\|(\d+))?\*\*|\*([^*]+)\*)""")
+private val token = Regex("""`([^`]+)`|<time:([^>]+)>|\[([^\]]+)]\(((?:https?://|/user_uploads/|#narrow/)[^\s)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*|~~([^~]+)~~|@(_?)(?:\*\*([^*|]+)(?:\|(\d+))?\*\*|\*([^*]+)\*)|(?<![^\s'"({/<])#\*\*([^*>]+)(?:>([^*]*?)(?:@([0-9]+))?)?\*\*""")
 
 private val emojiToken = Regex(":([a-z0-9_-]+):")
-private fun inlineDemo(line: String, directory: List<UserGroup>, custom: Map<String, CustomEmoji>, shortcuts: LinkShortcuts): String = buildString {
+private fun inlineDemo(line: String, directory: List<UserGroup>, custom: Map<String, CustomEmoji>, shortcuts: LinkShortcuts,
+                       channelLink: (String, String?) -> String?): String = buildString {
     fun withEmoji(text: String) = emojiToken.replace(text.escaped()) { match ->
         val item = custom[match.groupValues[1]] ?: return@replace match.value
         "<img class=\"emoji\" alt=\"${match.value}\" src=\"${item.source.escaped()}\">"
@@ -48,6 +49,19 @@ private fun inlineDemo(line: String, directory: List<UserGroup>, custom: Map<Str
             groups[5].isNotEmpty() -> append("<strong>${groups[5].escaped()}</strong>")
             groups[6].isNotEmpty() -> append("<em>${groups[6].escaped()}</em>")
             groups[7].isNotEmpty() -> append("<del>${groups[7].escaped()}</del>")
+            groups[12].isNotEmpty() -> {
+                val name = groups[12]
+                val topic = match.groups[13]?.value
+                val id = match.groups[14]?.value
+                val fragment = channelLink(name, topic)
+                if (fragment == null) append(match.value.escaped()) else {
+                    val url = if (id == null) fragment else fragment.substringBefore("/with/") + "/near/$id"
+                    append("<a href=\"/${url.escaped()}\">#${name.escaped()}")
+                    if (topic != null) append(" &gt; ${topic.escaped().ifEmpty { "<em>general chat</em>" }}")
+                    if (id != null) append(" @ 💬")
+                    append("</a>")
+                }
+            }
             else -> {
                 val group = groups[11].isNotEmpty()
                 val name = if (group) groups[11] else groups[9]
@@ -65,8 +79,9 @@ private fun inlineDemo(line: String, directory: List<UserGroup>, custom: Map<Str
 
 private val numbered = Regex("^\\d+\\. ")
 internal fun demoMarkdown(text: String, groups: List<UserGroup> = emptyList(), custom: Map<String, CustomEmoji> = emptyMap(),
-                          shortcuts: LinkShortcuts = LinkShortcuts(emptyList())): String = buildString {
-    fun inlineDemo(line: String) = inlineDemo(line, groups, custom, shortcuts)
+                          shortcuts: LinkShortcuts = LinkShortcuts(emptyList()),
+                          channelLink: (String, String?) -> String? = { _, _ -> null }): String = buildString {
+    fun inlineDemo(line: String) = inlineDemo(line, groups, custom, shortcuts, channelLink)
     val lines = text.lines()
     var i = 0
     while (i < lines.size) {

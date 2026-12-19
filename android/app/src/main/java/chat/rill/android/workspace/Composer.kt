@@ -43,11 +43,18 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
     var timePicker by remember { mutableStateOf(false) }
     var emojiPicker by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
-    var dismissed by remember(value.text, value.selection) { mutableStateOf(false) }
-    val mention = remember(value.text, value.selection, focused, dismissed) {
-        if (focused && !dismissed) Selection(value.text, value.selection.min, value.selection.max).mentionQuery() else null
+    var dismissal by remember { mutableStateOf<Selection?>(null) }
+    val selection = Selection(value.text, value.selection.min, value.selection.max)
+    val dismissed = dismissal == selection
+    val chat = (state.screen as Screen.Thread).chat
+    val cursor = if (focused && !dismissed && !state.sending) selection else null
+    val channels = remember(state.subscriptions) { state.channels }
+    val mention = remember(cursor) { cursor?.mentionQuery() }
+    val link = remember(cursor, chat, channels) {
+        cursor?.channelQuery(channels, (chat as? Conversation.Thread)?.channel)
     }
     fun change(next: TextFieldValue) {
+        if (next.text != value.text || next.selection != value.selection) dismissal = null
         editing = next
         if (next.text != value.text) {
             dispatch(Action.Edit(next.text))
@@ -61,6 +68,10 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
         keyboard?.show()
     }
     fun apply(format: Format) = edit { it.format(format) }
+    fun trigger(prefix: String) = edit { selection ->
+        val previous = selection.text.getOrNull(selection.start - 1)
+        selection.insert(if (previous == null || previous.isWhitespace()) prefix else " $prefix")
+    }
     val calls by store.calls.options.collectAsStateWithLifecycle()
     CallDialog(store.calls, null) { label, url -> edit { it.insertCall(label, url) } }
     if (emojiPicker) EmojiPicker({ emojiPicker = false }) { emoji ->
@@ -75,9 +86,11 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
         edit { it.time(instant) }
     }
     BackHandler(formatting) { formatting = false }
-    if (mention != null) {
-        MentionSuggestions(store.groups, mention, store.client.me.id, (state.screen as Screen.Thread).chat is Conversation.Thread,
-            dismiss = { dismissed = true }, change = { next -> edit { next } })
+    if (link != null && (mention == null || link.range.start > mention.range.start)) {
+        ChannelSuggestions(link, store, state, dismiss = { dismissal = selection }, change = { next -> edit { next } })
+    } else if (mention != null) {
+        MentionSuggestions(store.groups, mention, store.client.me.id, chat is Conversation.Thread,
+            dismiss = { dismissal = selection }, change = { next -> edit { next } })
     } else if (formatting) {
         HorizontalDivider(color = palette.outlineVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -89,7 +102,6 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
             Tool(R.drawable.ms_close, stringResource(R.string.close_formatting)) { formatting = false }
         }
     }
-    val chat = (state.screen as Screen.Thread).chat
     var review by remember(chat, state.draft) { mutableStateOf<SendAttempt?>(null) }
     fun send() {
         val attempt = store.localDrafts.value.find { it.key == chat.key }?.retry
@@ -115,10 +127,10 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
             Tool(R.drawable.ms_close, stringResource(R.string.close)) { dispatch(Action.DismissSendProblem) }
         }
     }
-    if (mention == null && !formatting && focused && !state.sending) key(chat.key) {
+    if (mention == null && link == null && !formatting && focused && !state.sending) key(chat.key) {
         val rules by store.composer.linkifiers.collectAsStateWithLifecycle()
         if (rules.isNotEmpty()) key(rules) {
-            LinkSuggestion(value, rules) { result -> edit { result } }
+            LinkSuggestion(value, rules) { result -> edit { result }; dismissal = result }
         }
     }
     val issue = state.topicIssue(chat)
@@ -138,12 +150,9 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
             emoji = { emojiPicker = true },
             call = if (calls == null || state.sending) null else { { store.calls.open(chat) } },
             widget = { if (state.draft.isBlank() && !state.sending) change(TextFieldValue(it, TextRange(it.length))) },
-            format = { dismissed = true; formatting = true }, globalTime = { timePicker = true }, mention = {
-                edit { selection ->
-                    val previous = selection.text.getOrNull(selection.start - 1)
-                    selection.insert(if (previous == null || previous.isWhitespace()) "@" else " @")
-                }
-            }, sendLater = if (!allowed || state.sending) null else { { dispatch(Action.SendLater) } })
+            format = { dismissal = selection; formatting = true }, globalTime = { timePicker = true },
+            mention = { trigger("@") }, channelLink = { trigger("#") },
+            sendLater = if (!allowed || state.sending) null else { { dispatch(Action.SendLater) } })
         MessageField(value, state.sending, allowed, Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
             if (!event.isCtrlPressed || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             when (event.key) {

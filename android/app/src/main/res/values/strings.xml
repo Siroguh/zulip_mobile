@@ -853,6 +853,9 @@
     <string name="composer_tools">Message tools</string>
     <string name="format_text">Format text</string>
     <string name="mention_person_group">Mention a person or group</string>
+    <string name="link_channel_topic">Link to a channel or topic</string>
+    <string name="link_topic_in">Topics in #%1$s</string>
+    <string name="channel_only">Channel only</string>
     <string name="silent_mention">Silent</string>
     <string name="no_mentions">No matching people or groups</string>
     <string name="mention_group">Group</string>

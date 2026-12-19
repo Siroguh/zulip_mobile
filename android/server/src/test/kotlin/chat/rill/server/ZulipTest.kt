@@ -2454,6 +2454,18 @@ class ZulipTest {
         assertTrue(ids("streams:archived").isEmpty())
     }
 
+    @Test fun `demo Markdown links distinguish channels, topics, exact messages and empty topics`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val text = "#**design** #**design>Inbox layout** #**design>Inbox layout@109** #**general>** `#**support**` #**unknown**"
+        val body = MessageBody(client.render(text))
+        val links = (body.blocks.single() as Block.Paragraph).spans.mapNotNull { it.href }.distinct()
+        assertEquals(listOf(ConversationLink.ChannelLink(20, null), ConversationLink.Anchored(113, false, null),
+            ConversationLink.Anchored(109, true, null), ConversationLink.ChannelLink(10, "")),
+            links.map { conversationLink(it, client.webOrigin) })
+        assertTrue("#general > general chat" in body.preview)
+        assertTrue("#**support**" in body.preview)
+    }
+
     @Test fun `search preserves phrases, negation, numeric sender and URL text`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

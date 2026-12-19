@@ -41,6 +41,10 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
     }
     fun options(id: Long) = preferences[id] ?: ChannelOptions()
     fun subscribed(id: Long) = me in members.getValue(id)
+    fun linked(name: String): Channel? = catalog.values.singleOrNull { info ->
+        val channel = info.channel
+        channel.id !in archived && (!channel.private || subscribed(channel.id)) && channel.name.equals(name, true)
+    }?.channel
     fun matches(id: Long, filter: String): Boolean {
         val info = catalog[id] ?: return false
         val public = !info.channel.private && info.sharedHistory
