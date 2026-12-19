@@ -1163,6 +1163,62 @@ class ZulipTest {
         }
     }
 
+    @Test fun `invitation options resolve recursive permissions, omit inaccessible channels and release queues`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            for (owner in listOf(false, true)) {
+                server.reply(if (owner) fixture("profile") else fixture("profile").replace("100", "400"))
+                server.reply(fixture("invite-options"))
+                server.reply("""{"result":"success"}""")
+                val options = client.inviteOptions()
+                assertEquals("/api/v1/users/me", server.takeRequest().url.encodedPath)
+                val request = server.takeRequest()
+                assertEquals("/api/v1/register", request.url.encodedPath)
+                assertTrue(request.body!!.utf8().contains("default_streams"))
+                val cleanup = server.takeRequest()
+                assertEquals("DELETE", cleanup.method)
+                assertEquals("queue_id=invite-options", cleanup.body!!.utf8())
+                assertEquals(listOf(10L), options.defaults.map { it.id })
+                assertEquals(if (owner) listOf(20L, 10L, 40L) else listOf(10L, 40L), options.channels.map { it.channel.id })
+                assertEquals(listOf(11L), options.groups.map { it.id })
+                assertEquals(owner, options.welcome)
+                assertTrue(UserRole.Member in options.roles)
+                assertEquals(owner, UserRole.Owner in options.roles)
+            }
+            server.reply(fixture("profile"))
+            server.reply(fixture("invite-options").replace("realm_user_groups", "missing"))
+            server.reply("""{"result":"success"}""")
+            assertTrue(runCatching { client.inviteOptions() }.exceptionOrNull() is ChatFailure)
+            repeat(2) { server.takeRequest() }
+            assertEquals("DELETE", server.takeRequest().method)
+        }
+    }
+
+    @Test fun `link creation distinguishes server duration and welcome defaults from explicit clearing`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            suspend fun create(input: NewInvite): Map<String, String> {
+                server.reply(fixture("invite-link"))
+                assertTrue(client.createInviteLink(input).startsWith("https://office.example.org/join/"))
+                val request = server.takeRequest()
+                assertEquals("POST", request.method)
+                assertEquals("/api/v1/invites/multiuse", request.url.encodedPath)
+                assertNull(request.url.query)
+                return request.body!!.utf8().split('&').associate { field ->
+                    field.substringBefore('=') to java.net.URLDecoder.decode(field.substringAfter('='), "UTF-8")
+                }
+            }
+            val defaults = mapOf("invite_as" to "400", "include_realm_default_subscriptions" to "true", "stream_ids" to "[]")
+            assertEquals(defaults, create(NewInvite(period = InvitePeriod.Default)))
+            assertEquals(defaults + mapOf("invite_expires_in_minutes" to "null", "welcome_message_custom_text" to ""),
+                create(NewInvite(period = InvitePeriod.Never, welcome = InviteWelcome.None)))
+            val guest = NewInvite(UserRole.Guest, InvitePeriod.Custom, "90", false,
+                setOf(InviteChannel(Channel(40, "releases", true), false)), setOf(InviteGroup(11, "Design")), InviteWelcome.Custom, "Hey & hello!")
+            assertEquals(mapOf("invite_as" to "600", "include_realm_default_subscriptions" to "false", "stream_ids" to "[40]",
+                "invite_expires_in_minutes" to "90", "welcome_message_custom_text" to "Hey & hello!", "group_ids" to "[11]"), create(guest))
+        }
+    }
+
     @Test fun `pending invitations separate overlapping ids and subscribe to invitation invalidations`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

@@ -29,10 +29,27 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun organizationUsers() = accounts.values.map(User::entry)
     private val pendingInvites = json.decodeFromString<InviteResponse>(load("invites.json")).snapshot()
     private val revoked = mutableSetOf<InviteKey>()
+    private val newInvites = mutableMapOf<Invitation, String>()
+    override suspend fun inviteOptions(): InviteOptions {
+        val owners = GroupPermission(emptySet(), setOf(10L))
+        return inviteOptions(me.id, currentRole(), level, GroupDirectory(groups.associateBy { it.id }, emptyList()),
+            owners, owners, owners, discover(), subscriptions().mapTo(mutableSetOf()) { it.channel.id },
+            defaultChannels().filter { it.selected }.mapTo(mutableSetOf()) { it.channel.id })
+    }
+    override suspend fun createInviteLink(input: NewInvite): String {
+        if (!inviteOptions().valid(input)) throw ChatFailure(Problem.Forbidden)
+        val key = InviteKey(2L + newInvites.size, true)
+        val created = now()
+        val minutes = if (input.period == InvitePeriod.Default) 14400 else input.minutes
+        val url = "$webOrigin/join/demo-${java.util.UUID.randomUUID()}/"
+        newInvites[Invitation(key, null, input.role, me.id, created, minutes?.let { created + it * 60L }, true)] = url
+        userUpdates.emit(setOf(Change.Invitations))
+        return url
+    }
     override suspend fun invitations(): InvitationList {
         val role = currentRole()
-        val items = pendingInvites.items.filter { it.key !in revoked && it.manageable(me.id, role) }
-        return InvitationList(items, items.mapNotNull { item -> pendingInvites.link(item.key)?.let { item.key to it } }.toMap())
+        val items = (pendingInvites.items + newInvites.keys).filter { it.key !in revoked && it.manageable(me.id, role) }
+        return InvitationList(items, items.mapNotNull { item -> (pendingInvites.link(item.key) ?: newInvites[item])?.let { item.key to it } }.toMap())
     }
     override suspend fun revokeInvitation(key: InviteKey) {
         if (invitations().items.none { it.key == key }) throw ChatFailure(Problem.Forbidden)

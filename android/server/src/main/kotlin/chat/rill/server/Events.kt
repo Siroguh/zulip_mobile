@@ -319,6 +319,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                         }
                     }
                     setting("can_delete_any_message_group")?.let { userPolicy = userPolicy.copy(deleteMessages = it.permission()) }
+                    if (setting("create_multiuse_invite_group") != null) changes.add(Change.InvitePermissions)
                     setting("can_add_subscribers_group")?.let { userPolicy = userPolicy.copy(addSubscribers = it.permission()) }
                     val bots = userPolicy.bots
                     userPolicy = userPolicy.copy(bots = if (queue.level < 344) bots.copy(

@@ -6,6 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalFocusManager
@@ -17,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
@@ -45,6 +47,11 @@ internal fun InvitationsDialog(panel: InvitePanel, invitations: Invitations, me:
     }
     LaunchedEffect(query) { list.scrollToItem(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { invitations.close() }
+    val creation by invitations.creation.state.collectAsStateWithLifecycle()
+    creation?.let {
+        InviteCreationDialog(it, invitations.creation)
+        return
+    }
     @Composable fun details(item: Invitation) {
         val creator = when (item.creator) {
             me -> stringResource(R.string.you)
@@ -62,7 +69,11 @@ internal fun InvitationsDialog(panel: InvitePanel, invitations: Invitations, me:
     }
     AlertDialog(onDismissRequest = invitations::back, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
-        title = { Text(stringResource(review?.action?.label ?: R.string.invitations), style = type.titleLarge) },
+        title = { Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(review?.action?.label ?: R.string.invitations), Modifier.weight(1f), style = type.titleLarge)
+            if (review == null && !panel.busy && panel.problem == null)
+                Tool(R.drawable.ms_add, stringResource(R.string.new_invitation), invitations.creation::open)
+        } },
         text = {
             val focus = LocalFocusManager.current
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {

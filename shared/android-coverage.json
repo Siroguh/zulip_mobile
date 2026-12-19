@@ -9,7 +9,7 @@
       "get-alert-words", "add-alert-words", "remove-alert-words", "get-file-temporary-url", "get-user-status", "update-status-for-user",
       "get-custom-emoji", "upload-custom-emoji", "deactivate-custom-emoji", "get-bot-api-key", "regenerate-bot-api-key",
       "deactivate-user-group", "update-user-group-members", "update-user-group-subgroups",
-      "get-invites", "resend-email-invite", "revoke-email-invite", "revoke-invite-link",
+      "get-invites", "resend-email-invite", "revoke-email-invite", "revoke-invite-link", "create-invite-link",
       "get-navigation-views", "edit-navigation-view", "remove-navigation-view",
       "get-channel-folders", "create-channel-folder", "update-channel-folder", "patch-channel-folders", "add-default-stream", "remove-default-stream",
       "fetch-api-key", "deactivate-own-user", "deactivate-user", "reactivate-user", "upload-avatar", "delete-avatar", "create-big-blue-button-video-call",

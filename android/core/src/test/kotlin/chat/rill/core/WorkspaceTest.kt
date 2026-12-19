@@ -16,6 +16,8 @@ class WorkspaceTest {
         override val me = Person(1, "Alex")
         override val organization = "Demo"
         override suspend fun invitations() = InvitationList(emptyList(), emptyMap())
+        override suspend fun inviteOptions(): InviteOptions = throw ChatFailure(Problem.Forbidden)
+        override suspend fun createInviteLink(input: NewInvite): String = throw ChatFailure(Problem.Forbidden)
         override suspend fun resendInvitation(id: Long) = Unit
         override suspend fun revokeInvitation(key: InviteKey) = Unit
         override suspend fun createCall(options: CallOptions, name: String, voice: Boolean): String {
@@ -2066,6 +2068,55 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(listOf(channel), store.state.value.channels)
         assertTrue(store.state.value.messages.isEmpty())
+    }
+
+    @Test fun `creating invitation links rechecks defaults and private history then identifies the exact returned link`() = runTest {
+        val base = Client()
+        val private = InviteChannel(Channel(40, "releases", true), false)
+        var choices = InviteOptions(listOf(UserRole.Guest, UserRole.Member), listOf(channel), listOf(private), emptyList(), true)
+        val old = Invitation(InviteKey(2, true), null, UserRole.Member, 1, 200, null, true)
+        val new = old.copy(key = InviteKey(1, true))
+        var posted = 0
+        val client = object : ChatClient by base {
+            override suspend fun inviteOptions() = choices
+            override suspend fun createInviteLink(input: NewInvite): String {
+                delay(20)
+                posted++
+                return "https://demo.example.org/join/new/"
+            }
+            override suspend fun invitations() = InvitationList(listOf(old, new), mapOf(new.key to "https://demo.example.org/join/new/"))
+        }
+        var selected: Invitation? = null
+        val store = InviteCreation(client, this) { selected = it }
+        store.open()
+        advanceUntilIdle()
+        val input = NewInvite(channels = setOf(private), welcome = InviteWelcome.Custom, text = "🌱".repeat(8000))
+        assertTrue(choices.valid(input))
+        assertFalse(choices.valid(input.copy(text = input.text + "x")))
+        assertFalse(choices.valid(input.copy(role = UserRole.Guest)))
+        assertFalse(choices.valid(input.copy(period = InvitePeriod.Custom, customMinutes = "0")))
+        store.edit(input)
+        store.review()
+        choices = choices.copy(defaults = emptyList())
+        store.submit()
+        advanceUntilIdle()
+        assertTrue(store.state.value!!.changed)
+        assertEquals(input, store.state.value!!.input)
+        store.review()
+        choices = choices.copy(channels = listOf(private.copy(sharedHistory = true)))
+        store.submit()
+        advanceUntilIdle()
+        assertFalse(store.state.value!!.ready)
+        assertEquals(0, posted)
+        store.edit(input.copy(channels = choices.channels.toSet()))
+        store.review()
+        store.submit()
+        store.submit()
+        advanceUntilIdle()
+        assertEquals(1, posted)
+        assertFalse(store.state.value.toString().contains("/join/"))
+        store.viewLink()
+        assertEquals(new, selected)
     }
 
     @Test fun `invitation reviews recheck access, remote revocations and expiration before disclosing a link`() = runTest {

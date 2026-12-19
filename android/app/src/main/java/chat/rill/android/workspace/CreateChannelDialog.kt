@@ -184,6 +184,6 @@ private fun InitialSubscribersDialog(panel: ChannelPanel.Create, state: ChannelS
 }
 
 @Composable
-private fun LengthError(limit: Int) {
+internal fun LengthError(limit: Int) {
     Text(stringResource(R.string.topic_too_long, limit), style = type.bodySmall, color = palette.error)
 }

@@ -82,6 +82,7 @@ sealed interface Change {
     data class Topics(val rules: TopicRules) : Change
     data object DefaultChannels : Change
     data object Invitations : Change
+    data object InvitePermissions : Change
     data class Subscriptions(val items: List<Subscription>) : Change
     data object People : Change
     data class BotService(val id: Long) : Change

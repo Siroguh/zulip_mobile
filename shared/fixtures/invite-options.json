@@ -1,0 +1,14 @@
+{
+  "result":"success","msg":"","queue_id":"invite-options","last_event_id":-1,"zulip_feature_level":525,
+  "realm_create_multiuse_invite_group":12,"realm_can_add_subscribers_group":8,"realm_can_manage_all_groups":8,
+  "realm_default_streams":[10],
+  "realm_user_groups":[
+    {"id":8,"name":"role:nobody","description":"Nobody","members":[],"is_system_group":true},
+    {"id":11,"name":"Design team","description":"Design","members":[1],"can_add_members_group":12},
+    {"id":12,"name":"Mobile","description":"Mobile","members":[],"direct_subgroup_ids":[11]},
+    {"id":13,"name":"Inactive","description":"Old group","members":[],"can_add_members_group":12,"deactivated":true}
+  ],
+  "subscriptions":[{"stream_id":40,"name":"releases","invite_only":true,"can_add_subscribers_group":11,"history_public_to_subscribers":false}],
+  "unsubscribed":[{"stream_id":20,"name":"design","invite_only":false,"can_add_subscribers_group":8}],
+  "never_subscribed":[{"stream_id":10,"name":"general","invite_only":false},{"stream_id":80,"name":"internal","invite_only":true}]
+}

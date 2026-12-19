@@ -25,6 +25,8 @@ class InvitationList(val items: List<Invitation>, private val links: Map<InviteK
 
 interface InvitationClient {
     suspend fun invitations(): InvitationList
+    suspend fun inviteOptions(): InviteOptions
+    suspend fun createInviteLink(input: NewInvite): String
     suspend fun revokeInvitation(key: InviteKey)
     suspend fun resendInvitation(id: Long)
 }
@@ -46,9 +48,15 @@ class Invitations(private val client: ChatClient, private val scope: CoroutineSc
     val state = mutable.asStateFlow()
     private var request: Job? = null
     private var stale = false
+    val creation = InviteCreation(client, scope) { item ->
+        request?.cancel()
+        mutable.value = InvitePanel(review = item?.let { InviteReview(it, InviteAction.Copy) })
+        open()
+    }
 
     internal fun apply(changes: Set<Change>) {
         val panel = mutable.value ?: return
+        creation.apply(changes)
         if (changes.none { it == Change.Invitations || it == Change.Registered || it == Change.AccountChanged || it == Change.People }) return
         if (panel.busy) stale = true else open()
     }
@@ -139,6 +147,7 @@ class Invitations(private val client: ChatClient, private val scope: CoroutineSc
     }
 
     fun close() {
+        creation.close()
         request?.cancel()
         mutable.value = null
         stale = false
