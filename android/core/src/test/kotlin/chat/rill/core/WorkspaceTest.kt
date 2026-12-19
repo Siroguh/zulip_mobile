@@ -75,6 +75,7 @@ class WorkspaceTest {
         }
         var directory = listOf(me)
         override suspend fun organizationUsers() = directory.map { OrganizationUser(it, UserRole.Member, true) }
+        override suspend fun updateUser(id: Long, change: UserMutation) = Unit
         override suspend fun people() = directory
         var linked: Conversation = second
         override suspend fun messageConversation(id: Long): Conversation {
@@ -669,6 +670,58 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(setOf(2L), store.state.value.mutedUsers)
         sync.cancel()
+    }
+
+    @Test fun `administrators cannot grant ownership and role changes stop on stale identity or authority`() = runTest {
+        val self = OrganizationUser(Person(1, "Alex"), UserRole.Owner, true)
+        val member = OrganizationUser(Person(2, "Sam"), UserRole.Member, true)
+        val bot = OrganizationUser(Person(3, "Build"), UserRole.Bot, true)
+        val admin = OrganizationUser(Person(4, "Nora"), UserRole.Administrator, true)
+        var rows = listOf(self, member, bot, admin)
+        val panel = UsersPanel(rows)
+        assertTrue(panel.roles(1, self).isEmpty())
+        assertTrue(panel.roles(4, self).isEmpty())
+        assertTrue(panel.actions(1, bot).isEmpty())
+        assertTrue(panel.actions(2, admin).isEmpty())
+        assertFalse(UserRole.Owner in panel.roles(4, member))
+        assertTrue(UserRole.Owner in panel.roles(1, member))
+        assertTrue(UserRole.Member in UsersPanel(rows + admin.copy(person = Person(5, "Jo"), role = UserRole.Owner)).roles(1, self))
+        var writes = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun organizationUsers() = rows
+            override suspend fun updateUser(id: Long, change: UserMutation) {
+                delay(50)
+                if (++writes == 1) throw ChatFailure(Problem.Forbidden)
+                rows = listOf(self, member.copy(role = (change as UserMutation.ChangeRole).role))
+            }
+        }
+        val users = OrganizationUsers(client, this)
+        users.open()
+        advanceUntilIdle()
+        users.begin(member, UserAction.ChangeRole)
+        val promote = UserMutation.ChangeRole(UserRole.Owner)
+        for (changed in listOf(listOf(self, member.copy(person = Person(2, "Renamed"))), listOf(self.copy(role = UserRole.Administrator), member))) {
+            rows = changed
+            users.invalidate()
+            advanceUntilIdle()
+            users.save(promote)
+            advanceUntilIdle()
+            assertEquals(0, writes)
+        }
+        rows = listOf(self, member)
+        users.invalidate()
+        advanceUntilIdle()
+        users.save(promote)
+        users.save(promote)
+        users.cancel()
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, users.state.value!!.edit!!.problem)
+        users.save(promote)
+        users.invalidate()
+        advanceUntilIdle()
+        assertEquals(2, writes)
+        assertNull(users.state.value!!.edit)
+        assertEquals(2, users.state.value!!.users.count { it.role == UserRole.Owner })
     }
 
     @Test fun `organization directory honors role, muted IDs and account state and reconciles a racing refresh`() = runTest {

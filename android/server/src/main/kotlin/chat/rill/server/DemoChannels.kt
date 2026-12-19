@@ -14,9 +14,9 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
     }.toMutableMap()
 
     private val preferences = joined.associate { it.id to it.subscription().options }.toMutableMap()
-    fun renameSelf(person: Person) {
-        members.values.forEach { if (it.remove(me)) it.add(person) }
-        me = person
+    fun rename(before: Person, person: Person) {
+        members.values.forEach { if (it.remove(before)) it.add(person) }
+        if (me == before) me = person
     }
     private var folders = json.decodeFromString<FolderList>(load("channel-folders.json")).items.ordered()
     override suspend fun folders() = folders

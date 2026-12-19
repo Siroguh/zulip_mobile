@@ -206,6 +206,17 @@
     <string name="role_guest">Guest</string>
     <string name="role_bot">Bot</string>
     <string name="organization_users">Organization users</string>
+    <string name="manage_user">Manage %1$s</string>
+    <string name="user_identity">%1$s · #%2$d</string>
+    <string name="user_changed">The account or your permissions have changed. Reopen this user to review the latest details.</string>
+    <string name="change_role">Change role</string>
+    <string name="current_role">Current role: %1$s</string>
+    <string name="new_role">New role</string>
+    <string name="self_role_note">You’ll lose your current permissions immediately. You may need another administrator or owner to restore them.</string>
+    <string name="owner_role_note">Owners can manage other owners and deactivate the organization.</string>
+    <string name="admin_role_note">Administrators can manage users, change permissions and adjust organization settings.</string>
+    <string name="guest_upgrade_note">This gives the guest access to public channels and their history. Your organization may be billed for another seat.</string>
+    <string name="role_note">The user’s permissions will change as soon as you save.</string>
     <string name="filter_role">Role</string>
     <string name="all_people">All people</string>
     <string name="owners">Owners</string>

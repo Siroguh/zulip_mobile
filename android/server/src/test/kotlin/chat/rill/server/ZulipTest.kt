@@ -322,6 +322,39 @@ class ZulipTest {
         }
     }
 
+    @Test fun `administrator edits send a single name or numeric role to the selected ID`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            for ((mutation, form) in listOf(UserMutation.Rename("Sam & Jo") to "full_name=Sam+%26+Jo",
+                UserMutation.ChangeRole(UserRole.Owner) to "role=100", UserMutation.ChangeRole(UserRole.Administrator) to "role=200",
+                UserMutation.ChangeRole(UserRole.Moderator) to "role=300", UserMutation.ChangeRole(UserRole.Member) to "role=400",
+                UserMutation.ChangeRole(UserRole.Guest) to "role=600")) {
+                server.reply("""{"result":"success"}""")
+                client.updateUser(4, mutation)
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method)
+                assertEquals("/api/v1/users/4", request.url.encodedPath)
+                assertEquals(form, request.body!!.utf8())
+            }
+            server.reply("""{"result":"success","ignored_parameters_unsupported":["role"]}""")
+            assertTrue(runCatching { client.updateUser(4, UserMutation.ChangeRole(UserRole.Member)) }.exceptionOrNull() is ChatFailure)
+        }
+    }
+
+    @Test fun `demo administrator edits retain delivery addresses, DM identities and reflect owner permissions`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val before = client.profile(3)
+        client.updateUser(3, UserMutation.Rename("River Stone"))
+        assertEquals(before.email, client.profile(3).email)
+        val chat = client.messages(Feed.Recent).messages.first { it.conversation.key == "dm:3" }.conversation
+        assertEquals("River Stone", chat.title)
+        client.updateUser(3, UserMutation.ChangeRole(UserRole.Owner))
+        client.updateUser(1, UserMutation.ChangeRole(UserRole.Member))
+        assertEquals(setOf(3L), client.groups().single { it.name == "role:owners" }.members)
+        assertFalse(client.folderAdmin())
+        assertTrue(runCatching { client.updateUser(3, UserMutation.Rename("Test")) }.exceptionOrNull() is ChatFailure)
+    }
+
     @Test fun `organization directory keeps inactive people separate from recipients and identifies owned bots`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

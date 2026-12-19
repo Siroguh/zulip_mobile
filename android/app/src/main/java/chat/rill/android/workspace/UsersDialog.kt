@@ -1,5 +1,6 @@
 package chat.rill.android.workspace
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
@@ -76,11 +77,33 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, dispatch: (Action) 
                     val role = user.role.label?.let { stringResource(it) }
                     val detail = listOfNotNull(role, if (user.imported) stringResource(R.string.imported_user) else null,
                         "#${user.person.id}").joinToString(" · ")
-                    GroupRow(user.person.name, detail) {
-                        focus.clearFocus()
-                        dispatch(Action.ViewProfile(user.person))
+                    HorizontalDivider(color = palette.outlineVariant)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).clickable {
+                            focus.clearFocus()
+                            dispatch(Action.ViewProfile(user.person))
+                        }.heightIn(min = 48.dp).padding(vertical = 10.dp)) {
+                            Text(user.person.name, style = type.titleSmall, color = palette.onSurface)
+                            Text(detail, style = type.bodySmall, color = palette.onSurfaceVariant)
+                        }
+                        val actions = panel.actions(me, user)
+                        if (actions.isNotEmpty()) Box {
+                            var expanded by remember { mutableStateOf(false) }
+                            Tool(R.drawable.ms_more_vert, stringResource(R.string.manage_user, user.person.name)) {
+                                focus.clearFocus()
+                                expanded = true
+                            }
+                            DropdownMenu(expanded, { expanded = false }, containerColor = palette.surface) {
+                                for (action in actions) DropdownMenuItem(text = { Text(stringResource(action.label)) },
+                                    enabled = !panel.loading, onClick = { expanded = false; users.begin(user, action) })
+                            }
+                        }
                     }
                 }
             }
         }, confirmButton = { TextButton(users::close) { Text(stringResource(R.string.close)) } })
+    panel.edit?.let { editor ->
+        if (editor.target.person.id in muted) LaunchedEffect(editor) { users.cancel() }
+        else key(editor.target, editor.action) { UserEditor(panel, editor, me, users) }
+    }
 }

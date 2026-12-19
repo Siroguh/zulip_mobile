@@ -1,7 +1,8 @@
 package chat.rill.server
 
 import chat.rill.core.*
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -21,6 +22,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override var me = json.decodeFromString<User>(load("profile.json")).person()
         private set
     private val accounts = json.decodeFromString<Members>(load("members.json")).members.associateBy(User::id).toMutableMap()
+    private val addresses = accounts.mapValues { "${it.value.name.substringBefore(' ').lowercase()}@example.org" }
+    private val userUpdates = MutableSharedFlow<Set<Change>>()
     private val people get() = accounts.values.filter { it.active }.map(User::person)
     override suspend fun organizationUsers() = accounts.values.map(User::entry)
     private val fields = json.decodeFromString<ProfileFields>(load("profile-fields.json")).fields
@@ -46,19 +49,48 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private val personalFields = mutableMapOf<Long, ProfileField>()
     private var custom = json.parseToJsonElement(load("emoji-queue.json")).jsonObject.getValue("realm_emoji").jsonObject.customEmoji()
     override suspend fun customEmoji() = custom
-    override suspend fun currentRole() = UserRole.Owner
+    override suspend fun currentRole() = accounts.getValue(me.id).entry().role
+    override suspend fun folderAdmin() = currentRole() in listOf(UserRole.Owner, UserRole.Administrator)
     override suspend fun myAccount() = profile(me.id)
     override suspend fun changeName(name: String): Profile {
         if (!validFullName(name)) throw ChatFailure(Problem.Server)
-        me = me.copy(name = name.trim())
-        accounts[me.id] = accounts.getValue(me.id).copy(name = me.name)
-        directory.renameSelf(me)
+        rename(me.id, name.trim())
+        return myAccount()
+    }
+    private fun rename(id: Long, name: String) {
+        val before = accounts.getValue(id)
+        val updated = before.copy(name = name)
+        accounts[id] = updated
+        val person = updated.person()
+        if (id == me.id) me = person
+        directory.rename(before.person(), person)
         history = history.map { message ->
             val chat = message.conversation as? Conversation.Direct
-            message.copy(sender = if (message.sender.id == me.id) me else message.sender,
-                conversation = if (chat?.people?.singleOrNull()?.id == me.id) Conversation.Direct.of(listOf(me), me) else message.conversation)
+            message.copy(sender = if (message.sender.id == id) person else message.sender,
+                conversation = if (chat != null && chat.people.any { it.id == id })
+                    Conversation.Direct.of(chat.people.map { if (it.id == id) person else it }, me) else message.conversation)
         }
-        return myAccount()
+    }
+    override suspend fun updateUser(id: Long, change: UserMutation) {
+        val user = accounts[id] ?: throw ChatFailure(Problem.Server)
+        val panel = UsersPanel(organizationUsers())
+        when (change) {
+            is UserMutation.Rename -> {
+                if (UserAction.Rename !in panel.actions(me.id, user.entry()) || !validFullName(change.name)) throw ChatFailure(Problem.Forbidden)
+                rename(id, change.name)
+            }
+            is UserMutation.ChangeRole -> {
+                if (change.role !in panel.roles(me.id, user.entry())) throw ChatFailure(Problem.Forbidden)
+                accounts[id] = user.copy(role = change.role.code)
+                val owners = accounts.values.filter { it.role == UserRole.Owner.code }.mapTo(mutableSetOf()) { it.id }
+                groups = groups.map { if (it.system && it.name == "role:owners") it.copy(members = owners) else it }
+            }
+        }
+        userUpdates.emit(buildSet {
+            add(Change.People)
+            if (change is UserMutation.Rename) add(Change.History)
+            if (id == me.id) add(Change.AccountChanged)
+        })
     }
     override suspend fun requestEmail(email: String) {
         if (people.any { profile(it.id).email.equals(email, true) }) throw ChatFailure(Problem.Server)
@@ -102,7 +134,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
     override suspend fun profile(id: Long): Profile {
         val account = accounts[id] ?: throw ChatFailure(Problem.Server)
-        val user = if (id == maya.id) maya else ProfileUser(id, account.name, email = "${account.name.substringBefore(' ').lowercase()}@example.org",
+        val user = if (id == maya.id) maya else ProfileUser(id, account.name, email = addresses[id],
             timezone = "Europe/London", joined = "2025-01-19T13:00:00+00:00")
         val profile = user.copy(name = account.name, role = account.role, active = account.active, bot = account.bot)
             .profile(if (account.bot) emptyList() else fields, users)
@@ -177,7 +209,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.PresenceStart(PresenceConfig(presence(-1, false), 60, 140))))
         val inbox = topicKey(20, "Inbox layout")
         emit(setOf(Change.Typing(mapOf(Typist(inbox, 2) to true, Typist(inbox, 6, 111) to true))))
-        awaitCancellation()
+        emitAll(userUpdates)
     }
 
     override suspend fun pending(kind: ScheduleKind): List<Delivery> {

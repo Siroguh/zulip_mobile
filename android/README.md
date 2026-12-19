@@ -41,6 +41,8 @@ While the workspace is resumed, a Zulip event queue updates the visible feed, to
 
 **Account → Organization users** lists people visible to you. Search by name or user ID, filter by role, or choose **All bots** or **My bots**. **Administrators and owners** includes everyone with administrator access. **Show deactivated instead** switches to inactive accounts. Muted users are hidden. Open a row to see its profile; Back restores your filters.
 
+Administrators can use the three-dot menu beside a person to change their name or role. Only owners can grant or remove ownership, and the last active owner cannot step down. Review the current and new roles before saving, particularly when changing your own access. Changes to the target account or your permissions can invalidate an open editor.
+
 **Account → Account details** shows your full name, delivery email and Zulip server version. Tap your name to change it, or your email address to request a confirmation link. The existing address stays in use until you follow the link. If required, sign in again with your new address. Organization and server restrictions apply, with administrator and owner exceptions for name and email changes.
 
 **Change password** appears when Zulip email authentication is enabled. Enter your current password and confirm a new one within the server’s length limits. The server checks its strength. Passwords are cleared when the app goes into the background. The demo accepts `demo-only` as its current password, discards the replacement and sends no email.
