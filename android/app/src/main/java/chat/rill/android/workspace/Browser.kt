@@ -20,7 +20,7 @@ import chat.rill.core.*
 
 @Composable
 internal fun Browser(state: Workspace, me: Person, availability: AvailabilityState, query: String, dispatch: (Action) -> Unit,
-                     folders: FolderState, openFolders: () -> Unit) {
+                     folders: FolderState, preferences: PreferenceState, openFolders: () -> Unit) {
     val visible = remember(state.messages, state.screen, state.mutedUsers) { state.browsableMessages() }
     val groups = remember(visible, state.policies, state.subscriptions, query, state.screen, state.mutedUsers) {
         visible.asReversed().groupBy { it.conversation.key }.values.filter { messages ->
@@ -50,11 +50,23 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
     }
     LazyColumn(Modifier.fillMaxSize()) {
         when (val screen = state.screen) {
-            is Screen.Results -> if (screen.inbox) items(groups, key = { it.first().conversation.key }) { messages ->
-                val first = messages.last()
-                ConversationRow(messages.first(), true, me, availability = availability) {
-                    dispatch(Action.Open(first.conversation, first.id))
+            is Screen.Results -> if (screen.inbox) {
+                fun rows(entries: List<List<Message>>) {
+                    items(entries, key = { it.first().conversation.key }) { messages ->
+                        val first = messages.last()
+                        ConversationRow(messages.first(), true, me, availability = availability) {
+                            dispatch(Action.Open(first.conversation, first.id))
+                        }
+                    }
                 }
+                if (preferences.enabled(Preference.InboxFolders) == true && folders.active.isNotEmpty()) {
+                    val (direct, threads) = groups.partition { it.first().conversation is Conversation.Direct }
+                    if (direct.isNotEmpty()) item { FolderHeading(stringResource(R.string.direct_messages), direct.size, false, false) {} }
+                    rows(direct)
+                    folderSections(threads, folders.active, collapsed, true, { collapsed = it }, {
+                        state.subscriptions[(it.first().conversation as Conversation.Thread).channel.id]?.folder
+                    }, ::rows)
+                } else rows(groups)
             } else items(visible.asReversed(), key = { it.id }) { message ->
                 ConversationRow(message, message.unread && message.sender.id !in state.mutedUsers, me, expanded = true) {
                     dispatch(Action.Open(message.conversation, message.id))
@@ -86,22 +98,9 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                 }
                 val (pins, rest) = channels.partition { state.subscriptions[it.id]?.options?.pinned == true }
                 rows(pins)
-                val byFolder = rest.groupBy { state.subscriptions[it.id]?.folder }.toMutableMap()
-                for (folder in folders.active) {
-                    val entries = byFolder.remove(folder.id) ?: continue
-                    val folded = query.isEmpty() && folder.id in collapsed
-                    item(key = "folder:${folder.id}") {
-                        FolderHeading(folder.name, entries.size, folded, query.isEmpty()) {
-                            collapsed = if (folded) collapsed - folder.id else collapsed + folder.id
-                        }
-                    }
-                    if (!folded) rows(entries)
-                }
-                val other = byFolder.values.flatten()
-                if (other.isNotEmpty() && rest.size > other.size) item {
-                    FolderHeading(stringResource(R.string.no_folder), other.size, false, false) {}
-                }
-                rows(other)
+                if (preferences.enabled(Preference.ChannelFolders) == false) rows(rest)
+                else folderSections(rest, folders.active, collapsed, query.isEmpty(), { collapsed = it },
+                    { state.subscriptions[it.id]?.folder }, ::rows)
             } else {
                 items(groups, key = { it.first().conversation.key }) { messages ->
                     ConversationRow(messages.first(), messages.any { it.unread && it.sender.id !in state.mutedUsers }, me, availability = availability) {
@@ -118,6 +117,25 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
         }
         if (state.more) item { Older(state.loading, dispatch) }
     }
+}
+
+private fun <T> LazyListScope.folderSections(entries: List<T>, folders: List<ChannelFolder>, collapsed: Set<Long>,
+    collapsible: Boolean, update: (Set<Long>) -> Unit, folderOf: (T) -> Long?, rows: (List<T>) -> Unit) {
+    val ids = folders.mapTo(mutableSetOf()) { it.id }
+    val sections = entries.groupBy { folderOf(it)?.takeIf(ids::contains) }
+    for (folder in folders) {
+        val section = sections[folder.id] ?: continue
+        val folded = collapsible && folder.id in collapsed
+        item(key = "folder:${folder.id}") {
+            FolderHeading(folder.name, section.size, folded, collapsible) {
+                update(if (folded) collapsed - folder.id else collapsed + folder.id)
+            }
+        }
+        if (!folded) rows(section)
+    }
+    val other = sections[null] ?: return
+    if (sections.size > 1) item { FolderHeading(stringResource(R.string.no_folder), other.size, false, false) {} }
+    rows(other)
 }
 
 @Composable

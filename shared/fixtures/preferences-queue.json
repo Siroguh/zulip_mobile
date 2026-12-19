@@ -1,0 +1,7 @@
+{
+  "result":"success", "msg":"", "queue_id":"preferences-demo", "last_event_id":-1,
+  "user_settings":{
+    "web_left_sidebar_show_channel_folders":true,
+    "web_inbox_show_channel_folders":false
+  }
+}

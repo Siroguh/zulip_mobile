@@ -55,6 +55,8 @@ Use **Account → Set status** to share a short message and an optional emoji. T
 
 Use **Channels → +** to search available channels by name or description, inspect their visibility and join. **Create channel** subscribes you to a new public or private channel (Zulip 11.0 feature level 417). Public channels can be announced; private channels can share earlier history with new subscribers.
 
+In **Channel folders**, toggle grouping separately for the Channels tab (feature level 411) and Inbox (431). Each setting also changes your corresponding web view. Inbox keeps direct conversations separate from channel folders.
+
 From a channel’s topic list, choose **View actions → Channel information** to see its description, history policy and subscribers, or to leave. Search subscribers to remove a person or choose **Add subscribers** to invite someone from the organization. Membership changes are subject to server permissions. The demo keeps changes in memory.
 
 **View actions → Channel preferences** can pin, mute, set a personal hex color and override desktop, sound, push, email or wildcard notifications on the server. Default means the channel inherits your account setting. Only changed options are submitted. Pinned channels come first. Muted channels are hidden from Recent except for followed or explicitly unmuted topics. The notification preferences affect Zulip delivery settings; this Android build does not yet register for push delivery.

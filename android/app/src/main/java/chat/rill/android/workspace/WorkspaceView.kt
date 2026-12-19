@@ -44,6 +44,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     val activity by store.availability.state.collectAsStateWithLifecycle()
     val views by store.views.state.collectAsStateWithLifecycle()
     val folders by store.folders.state.collectAsStateWithLifecycle()
+    val preferences by store.preferences.state.collectAsStateWithLifecycle()
     val privacyState by store.typing.privacy.collectAsStateWithLifecycle()
     val editingStatus by store.availability.editor.collectAsStateWithLifecycle()
     val availability = remember(activity, privacyState) {
@@ -157,7 +158,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         if (state.mutesLoaded || screen is Screen.Topics || screen == Screen.Home(Tab.Channels)) key(screen) {
             if (screen is Screen.Thread) Transcript(state, store)
             else Browser(state, client.me, availability, if (screen is Screen.Results) "" else filter.orEmpty().trim(), dispatch,
-                folders, store.folders::open)
+                folders, preferences, store.folders::open)
         }
     }
     if (composing && screen is Screen.Topics) NewTopic(screen.channel,
@@ -171,7 +172,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     AlertWordsDialog(store.alerts)
     if (views.open) ViewsDialog(views, store)
     ChannelDialog(store.channels, client.me, folders.active)
-    if (folders.open) FolderDialog(store.folders, folders, client.organization, state.subscriptions.values)
+    if (folders.open) FolderDialog(store.folders, folders, client.organization, state.subscriptions.values, store.preferences)
     GroupsDialog(store.groups, client.me, dispatch)
     val mutePanel by store.mutes.panel.collectAsStateWithLifecycle()
     mutePanel?.let { MuteDialog(it, state.mutedUsers, store.mutes) } ?: ProfileDialog(store, state, availability)

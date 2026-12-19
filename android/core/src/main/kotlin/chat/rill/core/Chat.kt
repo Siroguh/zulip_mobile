@@ -90,6 +90,7 @@ sealed interface Change {
     data class Alerts(val words: List<String>) : Change
     data class Views(val snapshot: List<NavigationView>? = null) : Change
     data class Folders(val snapshot: List<ChannelFolder>? = null, val limits: FolderLimits? = null) : Change
+    data class Preferences(val values: Map<Preference, Setting>) : Change
 }
 
 interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient, GroupClient, ViewClient, FolderClient {
@@ -101,6 +102,7 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     fun changes(): Flow<Set<Change>> = emptyFlow()
     suspend fun typing(target: TypingTarget, start: Boolean)
     suspend fun setPrivacy(setting: Privacy, value: Boolean)
+    suspend fun setPreference(key: Preference, value: Setting)
     suspend fun muteUser(id: Long, mute: Boolean)
     suspend fun alertWords(): List<String>
     suspend fun changeAlertWord(word: String, add: Boolean): List<String>

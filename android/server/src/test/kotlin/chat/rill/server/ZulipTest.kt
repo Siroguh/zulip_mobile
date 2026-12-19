@@ -24,6 +24,28 @@ class ZulipTest {
         return client
     }
 
+    @Test fun `grouping in inbox and channel list sync independently with the web client`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue"))
+            server.reply(fixture("preferences-events"))
+            server.reply("""{"result":"success"}""")
+            val settings = withTimeout(5_000) { client.changes().take(2).toList() }.map { it.filterIsInstance<Change.Preferences>().single().values }
+            repeat(3) { server.takeRequest() }
+            assertEquals(Setting.Toggle(false), settings.first()[Preference.InboxFolders])
+            assertEquals(Setting.Toggle(true), settings.last()[Preference.InboxFolders])
+            assertEquals(Setting.Toggle(false), settings.last()[Preference.ChannelFolders])
+            server.reply("""{"result":"success"}""")
+            client.setPreference(Preference.ChannelFolders, Setting.Toggle(true))
+            val patch = server.takeRequest()
+            assertEquals("PATCH", patch.method)
+            assertEquals("/api/v1/settings", patch.url.encodedPath)
+            assertEquals("web_left_sidebar_show_channel_folders=true", patch.body!!.utf8())
+            server.reply("""{"result":"success","ignored_parameters_unsupported":["web_inbox_show_channel_folders"]}""")
+            assertTrue(runCatching { client.setPreference(Preference.InboxFolders, Setting.Toggle(true)) }.exceptionOrNull() is ChatFailure)
+        }
+    }
+
     @Test fun `folders register in server order and reconcile all ids with sparse updates and explicit removal`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

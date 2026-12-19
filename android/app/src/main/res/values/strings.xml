@@ -47,6 +47,9 @@
     <string name="disabled">Off</string>
     <string name="create_channel">Create channel</string>
     <string name="channel_folders">Channel folders</string>
+    <string name="group_channels">Group channels by folder</string>
+    <string name="group_inbox">Group Inbox by folder</string>
+    <string name="folder_sync">These preferences also apply to your Zulip sidebar and Inbox on the web.</string>
     <string name="folder_label">Folder: %1$s</string>
     <string name="folder_collapsed">Collapsed</string>
     <string name="folder_expanded">Expanded</string>

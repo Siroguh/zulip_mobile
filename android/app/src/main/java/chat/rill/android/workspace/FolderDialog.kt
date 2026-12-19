@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
@@ -49,7 +50,8 @@ internal fun FolderPicker(folders: List<ChannelFolder>, selected: Long?, enabled
 }
 
 @Composable
-internal fun FolderDialog(folders: ChannelFolders, state: FolderState, organization: String, subscriptions: Collection<Subscription>) {
+internal fun FolderDialog(folders: ChannelFolders, state: FolderState, organization: String, subscriptions: Collection<Subscription>,
+                          preferences: Preferences) {
     val edit = state.edit
     val order = state.order
     val editing = edit != null || order != null
@@ -88,7 +90,7 @@ internal fun FolderDialog(folders: ChannelFolders, state: FolderState, organizat
                         }
                     }
                 }
-                edit == null -> FolderList(state, folders, organization)
+                edit == null -> FolderList(state, folders, organization, preferences)
                 edit.archiveChange -> Text(stringResource(when {
                     inUse -> R.string.folder_in_use
                     edit.input.archived -> R.string.confirm_archive_folder
@@ -120,12 +122,20 @@ private fun Limit(value: String, limit: Int) {
 }
 
 @Composable
-private fun FolderList(state: FolderState, folders: ChannelFolders, organization: String) {
+private fun FolderList(state: FolderState, folders: ChannelFolders, organization: String, preferences: Preferences) {
     var filter by remember { mutableStateOf("") }
     var archived by remember { mutableStateOf(false) }
     val visible = state.items.filter { it.archived == archived && it.name.contains(filter.trim(), true) }
+    val settings by preferences.state.collectAsStateWithLifecycle()
     LazyColumn {
         item {
+            val labels = mapOf(Preference.ChannelFolders to R.string.group_channels, Preference.InboxFolders to R.string.group_inbox)
+            for ((key, label) in labels) settings.enabled(key)?.let { enabled ->
+                Option(enabled, label, settings.saving == null) { preferences.set(key, Setting.Toggle(it)) }
+            }
+            if (settings.failed in labels) settings.problem?.let { ProblemText(it) }
+            if (settings.saving in labels) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (labels.keys.any { it in settings.values }) Text(stringResource(R.string.folder_sync), style = type.bodySmall)
             if (state.admin) {
                 TextButton({ folders.begin() }, enabled = !state.loading) { Text(stringResource(R.string.create_folder)) }
                 if (state.items.size > 1 && state.limits?.reorder == true) TextButton(folders::reorder, enabled = !state.loading) {

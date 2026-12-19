@@ -137,6 +137,10 @@ class WorkspaceTest {
         val indicators = mutableListOf<Pair<TypingTarget, Boolean>>()
         override suspend fun typing(target: TypingTarget, start: Boolean) { indicators.add(target to start) }
         override suspend fun setPrivacy(setting: Privacy, value: Boolean) { if (fail) throw ChatFailure(Problem.Network) }
+        override suspend fun setPreference(key: Preference, value: Setting) {
+            delay(100)
+            if (fail) throw ChatFailure(Problem.Network)
+        }
         override suspend fun muteUser(id: Long, mute: Boolean) {
             delay(100)
             if (fail) throw ChatFailure(Problem.Network)
@@ -520,6 +524,31 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(setOf(2L), store.state.value.mutedUsers)
         sync.cancel()
+    }
+
+    @Test fun `preferences respect remote changes during writes and retain saved values on failure`() = runTest {
+        val client = Client()
+        val preferences = Preferences(client, this)
+        val inbox = Preference.InboxFolders
+        val channels = Preference.ChannelFolders
+        val off = Setting.Toggle(false)
+        val on = Setting.Toggle(true)
+        preferences.apply(Change.Preferences(mapOf(inbox to off, channels to on)), replace = true)
+        preferences.set(inbox, on)
+        preferences.apply(Change.Preferences(mapOf(inbox to off)), replace = false)
+        advanceUntilIdle()
+        assertEquals(false, preferences.state.value.enabled(inbox))
+        client.fail = true
+        preferences.set(channels, off)
+        advanceUntilIdle()
+        assertEquals(Problem.Network, preferences.state.value.problem)
+        assertEquals(true, preferences.state.value.enabled(channels))
+        client.fail = false
+        preferences.set(channels, off)
+        preferences.apply(Change.Preferences(mapOf(inbox to on)), replace = false)
+        advanceUntilIdle()
+        assertEquals(mapOf(inbox to on, channels to off), preferences.state.value.values)
+        assertNull(preferences.state.value.problem)
     }
 
     @Test fun `folder writes require admin, count code points, retain failed edits and reorder archived entries`() = runTest {

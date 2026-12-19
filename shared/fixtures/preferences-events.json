@@ -1,0 +1,4 @@
+{"result":"success","msg":"","events":[
+  {"id":1,"type":"user_settings","op":"update","property":"web_inbox_show_channel_folders","value":true},
+  {"id":2,"type":"user_settings","op":"update","property":"web_left_sidebar_show_channel_folders","value":false}
+]}

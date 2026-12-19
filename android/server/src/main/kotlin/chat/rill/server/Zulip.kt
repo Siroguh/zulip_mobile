@@ -134,6 +134,7 @@ private class ZulipClient(
         api.form<JsonObject>(if (mute) "POST" else "DELETE", "users/me/muted_users/$id", emptyMap())
     }
     override suspend fun typing(target: TypingTarget, start: Boolean) = api.sendTyping(target, start)
+    override suspend fun setPreference(key: Preference, value: Setting) = api.setPreference(key, value)
     override suspend fun setPrivacy(setting: Privacy, value: Boolean) {
         val result = api.form<JsonObject>("PATCH", "settings", mapOf(setting.property to value.toString()))
         if (!result["ignored_parameters_unsupported"]?.jsonArray.isNullOrEmpty()) throw ChatFailure(Problem.Server)
