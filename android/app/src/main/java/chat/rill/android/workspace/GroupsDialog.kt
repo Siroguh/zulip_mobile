@@ -16,6 +16,7 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 internal val LocalUserGroups = staticCompositionLocalOf<UserGroups> { error("No workspace") }
+internal val UserGroup.displayName get() = if (system) description.ifBlank { name } else name
 
 @Composable
 internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> Unit) {
@@ -39,7 +40,7 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
     AlertDialog(onDismissRequest = groups::back, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
         title = { Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(selected?.name ?: stringResource(R.string.user_groups), Modifier.weight(1f), style = type.titleLarge)
+            Text(selected?.displayName ?: stringResource(R.string.user_groups), Modifier.weight(1f), style = type.titleLarge)
             if (!state.loading && state.problem == null) GroupMenu(state, me.id, groups::begin)
         } },
         text = { key(path) {
@@ -67,13 +68,13 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
                     if (!state.loading) item { Text(stringResource(R.string.group_missing)) }
                 } else {
                     item {
-                        if (selected.description.isNotBlank()) Text(selected.description, style = type.bodyMedium)
+                        if (!selected.system && selected.description.isNotBlank()) Text(selected.description, style = type.bodyMedium)
                         if (selected.inactive) Text(stringResource(R.string.inactive_group), style = type.labelSmall)
                         Field(filter, { filter = it }, stringResource(R.string.filter_members), Modifier.padding(vertical = 12.dp), icon = R.drawable.ms_search)
                     }
-                    val children = selected.subgroups.mapNotNull(directory.groups::get).filter { it.name.contains(query, true) }
+                    val children = selected.subgroups.mapNotNull(directory.groups::get).filter { it.displayName.contains(query, true) }
                     items(children, key = { "sub:${it.id}" }) { child ->
-                        GroupRow(child.name, stringResource(if (child.system) R.string.group_role else R.string.subgroup)) { groups.select(child.id) }
+                        GroupRow(child.displayName, stringResource(if (child.system) R.string.group_role else R.string.subgroup)) { groups.select(child.id) }
                     }
                     val visible = members.filter { it.id !in hidden && it.name.contains(query, true) }
                     if (members.any { it.id in hidden }) item { Text(stringResource(R.string.hidden_members), style = type.bodySmall) }
@@ -95,7 +96,7 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
 }
 
 @Composable
-private fun GroupRow(title: String, subtitle: String, click: () -> Unit) {
+internal fun GroupRow(title: String, subtitle: String, click: () -> Unit) {
     HorizontalDivider(color = palette.outlineVariant)
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = click).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {

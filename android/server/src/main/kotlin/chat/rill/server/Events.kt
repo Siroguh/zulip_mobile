@@ -46,6 +46,7 @@ private data class Registration(
     @SerialName("alert_words") val alerts: List<String>? = null,
     @SerialName("realm_can_create_groups") val create: JsonElement? = null,
     @SerialName("realm_can_manage_all_groups") val manage: JsonElement? = null,
+    @SerialName("server_supported_permission_settings") val options: JsonElement? = null,
     @SerialName("realm_moderation_request_channel_id") val moderation: Long? = null,
     @SerialName("server_report_message_types") val reportTypes: List<ReportType>? = null,
 )
@@ -125,10 +126,11 @@ internal fun Api.eventChanges(me: Person) = flow {
             val poller = http.newBuilder().callTimeout(timeout, TimeUnit.SECONDS)
                 .readTimeout(timeout, TimeUnit.SECONDS).build()
             var cursor = queue.cursor
-            var groupSettings = Change.GroupSettings(queue.create?.permission(), queue.manage?.permission())
+            val rules = if (queue.level >= 326) (queue.options as? JsonObject)?.groupRules().orEmpty() else emptyMap()
+            var groupSettings = Change.GroupSettings(queue.create?.permission(), queue.manage?.permission(), rules)
             emit(buildSet {
                 add(Change.Registered)
-                if (queue.create != null || queue.manage != null) add(groupSettings)
+                if (queue.create != null || queue.manage != null || rules.isNotEmpty()) add(groupSettings)
                 queue.moderation?.let { add(queue.reporting(it)) }
                 queue.alerts?.let { add(Change.Alerts(it)) }
                 queue.muted?.let { add(Change.MutedUsers(it.mapNotNull { user -> user.number("id") }.toSet())) }
@@ -157,7 +159,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                         else -> null
                     }
                     groupSettings = Change.GroupSettings(setting("can_create_groups")?.permission() ?: groupSettings.create,
-                        setting("can_manage_all_groups")?.permission() ?: groupSettings.manage)
+                        setting("can_manage_all_groups")?.permission() ?: groupSettings.manage, rules)
                 }
                 if (groupSettings != before) changes.add(groupSettings)
                 val words = batch.lastOrNull { it.string("type") == "alert_words" }?.get("alert_words") as? JsonArray

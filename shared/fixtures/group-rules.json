@@ -1,0 +1,10 @@
+{
+  "group": {
+    "can_manage_group": {"require_system_group":false,"allow_internet_group":false,"allow_nobody_group":true,"allow_everyone_group":false,"default_group_name":"group_creator","allowed_system_groups":[]},
+    "can_join_group": {"require_system_group":false,"allow_internet_group":false,"allow_nobody_group":true,"allow_everyone_group":true,"default_group_name":"role:nobody","allowed_system_groups":[]},
+    "can_leave_group": {"require_system_group":false,"allow_internet_group":false,"allow_nobody_group":true,"allow_everyone_group":true,"default_group_name":"role:everyone","allowed_system_groups":[]},
+    "can_mention_group": {"require_system_group":false,"allow_internet_group":false,"allow_nobody_group":true,"allow_everyone_group":true,"default_group_name":"role:everyone","allowed_system_groups":["role:everyone","role:nobody"]},
+    "can_add_members_group": {"require_system_group":false,"allow_internet_group":false,"allow_nobody_group":true,"allow_everyone_group":false,"default_group_name":"role:nobody","allowed_system_groups":[]},
+    "can_remove_members_group": {"require_system_group":false,"allow_internet_group":false,"allow_nobody_group":true,"allow_everyone_group":false,"default_group_name":"role:nobody","allowed_system_groups":[]}
+  }
+}

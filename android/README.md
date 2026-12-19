@@ -31,6 +31,8 @@ Open **Account → User groups** or tap a group mention. Search active or deacti
 
 Where permitted, use **+** in User groups to create a group with people and subgroups. **Group actions** offers editing, joining, leaving, deactivation and reactivation. **Manage members** edits direct membership only; a person removed here may still belong through a subgroup. Changes are applied on Save. Zulip 10.0 feature level 311 adds combined member and subgroup updates, and Zulip 11.0 feature level 386 adds reactivation.
 
+In **Create group** or **Edit group**, open **Group permissions** to choose who can manage, add or remove members, join, leave or mention the group. Choices follow the server's permission metadata (feature level 326 or newer). **Done** returns to the editor; **Save** submits changed permissions with their previous values for conflict detection.
+
 Tap a sender’s name, use **View profile** in the message menu, or tap the person icon beside a name in **New direct message**. Enter an email there for an explicit lookup. Profiles show the role, availability, local time, visible email address and custom fields. Use **Direct message** to open a conversation, **Messages sent** to search by user ID, or **Subscribed channels** for visible active channels (Zulip 12.0 feature level 440). Your own card is under **Account → My profile**.
 
 **My profile → Edit profile** appears when your organization has editable custom fields. Choose dropdown values, dates and people or enter text, links and external account names. Clear an optional field to remove it. Only changed fields are sent on Save; Cancel discards the edits. Required fields must be filled in.

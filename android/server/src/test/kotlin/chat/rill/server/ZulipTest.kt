@@ -486,6 +486,44 @@ class ZulipTest {
         }
     }
 
+    @Test fun `permission editor follows registration constraints and sends old and new values only for edits`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val metadata = fixture("group-rules")
+            server.reply("""{"queue_id":"g","last_event_id":-1,"zulip_feature_level":326,"server_supported_permission_settings":$metadata}""")
+            server.reply("""{"result":"success"}""")
+            val rules = client.changes().take(1).toList().single().filterIsInstance<Change.GroupSettings>().single().rules
+            server.takeRequest()
+            server.takeRequest()
+            server.reply(fixture("user-groups"))
+            val groups = client.groups().associateBy { it.id }
+            server.takeRequest()
+            val directory = GroupDirectory(groups, listOf(client.me))
+            val mention = rules.getValue(GroupRule.Mention)
+            val manage = rules.getValue(GroupRule.Manage)
+            assertFalse(mention.accepts(groups.getValue(10)))
+            assertFalse(manage.accepts(groups.getValue(9)))
+            assertTrue(manage.accepts(groups.getValue(10)))
+            assertFalse(manage.accepts(groups.getValue(13)))
+            val everyone = mention.initial(directory, 1)!!
+            val person = mention.toggle(everyone, client.me, directory)
+            assertEquals(GroupPermission(setOf(1), emptySet()), person)
+            val mixed = mention.toggle(person, groups.getValue(12), directory)
+            assertTrue(mention.valid(mixed, directory))
+            assertFalse(mention.copy(systemOnly = true).valid(mixed, directory))
+            assertEquals(everyone, mention.toggle(mixed, groups.getValue(9), directory))
+            val group = groups.getValue(11)
+            server.reply("""{"result":"success"}""")
+            client.saveGroup(GroupEdit(GroupAction.Edit, group, group.withPermission(GroupRule.Mention, mixed)))
+            val body = java.net.URLDecoder.decode(server.takeRequest().body!!.utf8(), Charsets.UTF_8)
+            assertEquals("""can_mention_group={"new":{"direct_members":[1],"direct_subgroups":[12]},"old":10}""", body)
+            server.reply(fixture("group-created"))
+            val create = UserGroup(0, "Review", "", emptySet(), emptySet()).withPermission(GroupRule.Mention, everyone)
+            client.saveGroup(GroupEdit(GroupAction.Create, null, create))
+            assertTrue(server.takeRequest().body!!.utf8().endsWith("&can_mention_group=9"))
+        }
+    }
+
     @Test fun `group settings reconcile realm permissions and group-specific membership rules`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

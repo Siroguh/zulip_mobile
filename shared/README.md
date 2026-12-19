@@ -14,6 +14,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `members.json` | `users` | New direct messages use user IDs. |
 | `user-groups.json`, `group-events.json` | `user_groups`, `events` | Expand nested membership without duplicates, invalidate on group changes and resolve group mentions by ID. |
 | `group-created.json`, `group-settings-queue.json`, `group-settings-events.json` | `POST user_groups/create`, `POST register`, `events` | Use the returned group ID. Derive creation and management actions from organization and group permissions. |
+| `group-rules.json` | `server_supported_permission_settings` in `POST register` | Offer supported roles, groups and people. Write a single group as its numeric ID and mixed selections as anonymous groups. |
 | `user-card.json`, `profile-fields.json`, `user-channels.json` | `users/{id}`, `users/{email}`, `realm/profile_fields`, `users/{id}/channels` | Show only delivery email, resolve custom fields and intersect channel IDs with visible active channels. |
 | `subscriptions.json` | `users/me/subscriptions` | Channels can be public or private. |
 | `streams.json`, `stream-info.json` | `streams`, `streams/70` | Discover public and web-public channels, exclude archived entries, verify a name before changing membership. |
@@ -75,6 +76,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 - In Type scale open `inter.png`, zoom and pan, reset, navigate to `mono.png` and back, and copy the original upload link. Cancel Save file and close the viewer with Back.
 - Tap the Mobile mention in Android beta. Open Design team, then go back. Message members should preselect Lee, Maya and Theo once each. Check the deactivated list under Account → User groups.
 - Create a group with Design team and one individual. Edit its direct members, join and leave, rename, deactivate and reactivate. In Design team, Mobile must not be offered as a subgroup because that would create a cycle.
+- Change who can mention Design team. Remove the now-unavailable Organization owners role, select a person plus a group, check the summary, save and reopen. Then select Nobody and verify that Design team disappears from mention suggestions.
 - Type `@ma` in a topic and choose Maya. Insert `@_` and choose Design team. In the preview, Maya should have an @ prefix and the team should not. Tapping the names opens their respective cards. Never suggest wildcard mentions in DMs.
 - Create a saved snippet, insert it into a thread, and save a server draft. Open that draft from Account and check that it returns to the original destination without sending or overwriting local text.
 - Schedule a message for later, edit it and unschedule it. Set a reminder on an existing message, check it under Account and cancel it. Neither should immediately post in the thread.

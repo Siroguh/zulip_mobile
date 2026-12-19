@@ -182,6 +182,17 @@
     <string name="group_name">Group name</string>
     <string name="duplicate_group">This group name is already in use.</string>
     <string name="group_actions">Group actions</string>
+    <string name="group_permissions">Group permissions</string>
+    <string name="group_permission_hint">Choose who can perform each action. Changes take effect when you save the group.</string>
+    <string name="permission_filter">Find a role, group or person</string>
+    <string name="permission_counts">People: %1$d · Groups: %2$d</string>
+    <string name="unavailable_choice">Unavailable</string>
+    <string name="rule_manage">Who can manage this group?</string>
+    <string name="rule_add">Who can add members?</string>
+    <string name="rule_remove">Who can remove members?</string>
+    <string name="rule_join">Who can join?</string>
+    <string name="rule_leave">Who can leave?</string>
+    <string name="rule_mention">Who can mention this group?</string>
     <string name="manage_members">Manage members</string>
     <string name="join_group">Join group</string>
     <string name="leave_group">Leave group</string>

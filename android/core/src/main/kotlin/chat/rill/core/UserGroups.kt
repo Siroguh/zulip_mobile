@@ -20,10 +20,11 @@ data class GroupEdit(val action: GroupAction, val original: UserGroup?, val inpu
     val name get() = input.name.trim()
     val changed get() = when (action) {
         GroupAction.Create -> name.isNotEmpty()
-        GroupAction.Edit -> name.isNotEmpty() && (name != original?.name || input.description != original.description)
+        GroupAction.Edit -> name.isNotEmpty() && (name != original?.name || input.description != original.description || changedRules.isNotEmpty())
         GroupAction.Members -> input.members != original?.members || input.subgroups != original.subgroups
         else -> true
     }
+    val changedRules get() = GroupRule.entries.filter { input.permission(it) != original?.permission(it) }
     fun duplicate(directory: GroupDirectory) = action in listOf(GroupAction.Create, GroupAction.Edit) &&
         directory.groups.values.any { it.id != original?.id && it.name.equals(name, true) }
 }
@@ -131,6 +132,10 @@ class UserGroups(private val client: ChatClient, private val scope: CoroutineSco
         val directory = current.directory ?: return
         if (current.saving || !edit.changed || edit.duplicate(directory) || !current.can(edit.action, client.me.id)) return
         val input = edit.input
+        for (rule in edit.changedRules) {
+            val permission = input.permission(rule) ?: return
+            if (current.settings?.rules?.get(rule)?.valid(permission, directory) != true) return
+        }
         if (input.subgroups.any { input.id in directory.closure(it) }) return
         if (edit.action == GroupAction.Members) {
             val before = edit.original ?: return

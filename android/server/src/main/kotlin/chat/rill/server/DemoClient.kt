@@ -18,10 +18,17 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private val fields = json.decodeFromString<ProfileFields>(load("profile-fields.json")).fields
     private val maya = json.decodeFromString<UserCard>(load("user-card.json")).user
     private val users = people.associateBy(Person::id)
+    private val groupRules = json.decodeFromString<kotlinx.serialization.json.JsonObject>(load("group-rules.json")).groupRules()
     private var groups = json.decodeFromString<GroupList>(load("user-groups.json")).groups.map(GroupWire::group)
     override suspend fun groups() = groups
     override suspend fun saveGroup(edit: GroupEdit): Long {
-        val updated = if (edit.original == null) edit.input.copy(id = groups.maxOf { it.id } + 1) else edit.input
+        var updated = if (edit.original == null) edit.input.copy(id = groups.maxOf { it.id } + 1) else edit.input
+        if (edit.original == null) {
+            val directory = GroupDirectory(groups.associateBy { it.id }, people)
+            for ((rule, options) in groupRules) if (updated.permission(rule) == null) {
+                updated = updated.withPermission(rule, options.initial(directory, me.id))
+            }
+        }
         if (groups.any { it.id != updated.id && it.name.equals(updated.name, true) }) throw ChatFailure(Problem.Server)
         groups = groups.filterNot { it.id == updated.id }.map {
             if (updated.inactive) it.copy(subgroups = it.subgroups - updated.id) else it
@@ -91,7 +98,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override fun changes() = flow {
         emit(setOf<Change>(Change.Registered, Change.Alerts(alerts), Change.MutedUsers(mutedUsers.toSet()), Change.PrivacySettings(privacy, TypingTiming(supportsEdits = true)),
             Change.Subscriptions(subscriptions()), Change.Visibility(policies.toMap()), Change.Statuses(statuses), Change.Moderation(reasons),
-            Change.GroupSettings(GroupPermission(setOf(me.id), emptySet()), GroupPermission(setOf(me.id), emptySet())),
+            Change.GroupSettings(GroupPermission(setOf(me.id), emptySet()), GroupPermission(setOf(me.id), emptySet()), groupRules),
             Change.PresenceStart(PresenceConfig(presence(-1, false), 60, 140))))
         val inbox = topicKey(20, "Inbox layout")
         emit(setOf(Change.Typing(mapOf(Typist(inbox, 2) to true, Typist(inbox, 6, 111) to true))))

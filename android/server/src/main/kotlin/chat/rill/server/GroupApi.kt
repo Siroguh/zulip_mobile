@@ -28,6 +28,47 @@ internal fun JsonElement.permission(): GroupPermission {
     return if (id != null) GroupPermission(emptySet(), setOf(id)) else GroupPermission(ids("direct_members"), ids("direct_subgroups"))
 }
 
+private val GroupRule.field get() = when (this) {
+    GroupRule.Manage -> "can_manage_group"
+    GroupRule.Add -> "can_add_members_group"
+    GroupRule.Remove -> "can_remove_members_group"
+    GroupRule.Join -> "can_join_group"
+    GroupRule.Leave -> "can_leave_group"
+    GroupRule.Mention -> "can_mention_group"
+}
+
+internal fun JsonObject.groupRules(): Map<GroupRule, PermissionOptions> = buildMap {
+    val options = this@groupRules["group"] as? JsonObject ?: return@buildMap
+    for (rule in GroupRule.entries) {
+        val config = options[rule.field] as? JsonObject ?: continue
+        fun flag(name: String) = (config[name] as? JsonPrimitive)?.booleanOrNull
+        val roles = config["allowed_system_groups"] as? JsonArray ?: continue
+        put(rule, PermissionOptions(flag("require_system_group") ?: continue, flag("allow_everyone_group") ?: continue,
+            flag("allow_internet_group") ?: continue, flag("allow_nobody_group") ?: continue,
+            roles.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet(), config.string("default_group_name") ?: continue))
+    }
+}
+
+private fun GroupPermission.wire(): JsonElement {
+    if (users.isEmpty() && groups.size == 1) return JsonPrimitive(groups.single())
+    return buildJsonObject {
+        put("direct_members", json.encodeToJsonElement(users))
+        put("direct_subgroups", json.encodeToJsonElement(groups))
+    }
+}
+
+private fun GroupEdit.permissionChanges(): Map<String, String> = buildMap {
+    for (rule in changedRules) {
+        val updated = requireNotNull(input.permission(rule)).wire()
+        val before = original?.permission(rule)
+        val value = if (original == null) updated else buildJsonObject {
+            put("new", updated)
+            put("old", requireNotNull(before).wire())
+        }
+        put(rule.field, value.toString())
+    }
+}
+
 internal class GroupApi(private val api: Api) : GroupClient {
     override suspend fun groups() = api.get<GroupList>("user_groups", mapOf("include_deactivated_groups" to "true"))
         .groups.map(GroupWire::group)
@@ -42,6 +83,7 @@ internal class GroupApi(private val api: Api) : GroupClient {
                 put("description", group.description)
                 put("members", json.encodeToString(group.members))
                 if (group.subgroups.isNotEmpty()) put("subgroups", json.encodeToString(group.subgroups))
+                putAll(edit.permissionChanges())
             })
             return created.number("group_id") ?: throw ChatFailure(Problem.Server)
         }
@@ -51,6 +93,7 @@ internal class GroupApi(private val api: Api) : GroupClient {
             GroupAction.Edit -> api.form<JsonObject>("PATCH", path, buildMap {
                 if (edit.name != original.name) put("name", edit.name)
                 if (group.description != original.description) put("description", group.description)
+                putAll(edit.permissionChanges())
             })
             GroupAction.Deactivate -> api.post("$path/deactivate", emptyMap())
             GroupAction.Reactivate -> api.form<JsonObject>("PATCH", path, mapOf("deactivated" to "false"))

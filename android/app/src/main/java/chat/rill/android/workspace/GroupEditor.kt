@@ -51,6 +51,12 @@ internal fun GroupEditor(groups: UserGroups, state: GroupState, edit: GroupEdit,
     val creating = edit.action == GroupAction.Create
     val details = creating || edit.action == GroupAction.Edit
     val members = creating || edit.action == GroupAction.Members
+    val rules = state.settings?.rules.orEmpty().filterKeys { creating || edit.original?.permission(it) != null }
+    var permissions by remember { mutableStateOf(false) }
+    if (permissions && rules.isNotEmpty()) {
+        GroupPermissionsDialog(input, directory, rules, me, groups::update) { permissions = false }
+        return
+    }
     val duplicate = edit.duplicate(directory)
     val hidden = LocalMutedUsers.current
     var filter by remember { mutableStateOf("") }
@@ -73,6 +79,9 @@ internal fun GroupEditor(groups: UserGroups, state: GroupState, edit: GroupEdit,
                     if (duplicate) Text(stringResource(R.string.duplicate_group), color = palette.error, style = type.bodySmall)
                     Field(input.description, { groups.update(input.copy(description = it)) }, stringResource(R.string.channel_description),
                         Modifier.padding(top = 8.dp), maxLines = 4, enabled = enabled && !input.inactive)
+                    if (rules.isNotEmpty() && !input.inactive) TextButton({ permissions = true }, enabled = enabled) {
+                        Text(stringResource(R.string.group_permissions))
+                    }
                 }
                 if (members) {
                     val add = enabled && state.canChangeMember(true, me)
@@ -83,14 +92,14 @@ internal fun GroupEditor(groups: UserGroups, state: GroupState, edit: GroupEdit,
                         Text(stringResource(R.string.direct_members_note), style = type.bodySmall, color = palette.onSurfaceVariant)
                         Field(filter, { filter = it }, stringResource(R.string.filter_members), Modifier.padding(top = 10.dp), icon = R.drawable.ms_search)
                     }
-                    val children = candidates.filter { it.name.contains(query, true) }
+                    val children = candidates.filter { it.displayName.contains(query, true) }
                     val people = directory.people.filter { it.id !in hidden && it.name.contains(query, true) }
                     if (children.isEmpty() && people.isEmpty()) item { Text(stringResource(R.string.empty)) }
                     items(children, key = { "sub:${it.id}" }) { child ->
                         val selected = child.id in input.subgroups
                         val original = child.id in edit.original?.subgroups.orEmpty()
                         val label = stringResource(if (child.system) R.string.group_role else R.string.subgroup)
-                        MemberChoice(child.name, label, selected, if (original) remove else add) {
+                        MemberChoice(child.displayName, label, selected, if (original) remove else add) {
                             groups.update(input.copy(subgroups = if (selected) input.subgroups - child.id else input.subgroups + child.id))
                         }
                     }
@@ -119,7 +128,7 @@ internal fun GroupEditor(groups: UserGroups, state: GroupState, edit: GroupEdit,
 }
 
 @Composable
-private fun MemberChoice(name: String, kind: String, selected: Boolean, enabled: Boolean, toggle: () -> Unit) {
+internal fun MemberChoice(name: String, kind: String, selected: Boolean, enabled: Boolean, toggle: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(selected, enabled, Role.Checkbox) { toggle() },
         verticalAlignment = Alignment.CenterVertically) {
         Checkbox(selected, onCheckedChange = null, enabled = enabled)
