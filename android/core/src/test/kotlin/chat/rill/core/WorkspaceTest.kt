@@ -3530,6 +3530,46 @@ class WorkspaceTest {
         assertNull(saved.single().retry)
     }
 
+    @Test fun `a displaced send survives failure and restart without replacing or combining a newer reply`() = runTest {
+        var saved = emptyList<LocalDraft>()
+        val client = Client().apply { fail = true }
+        fun restart() = WorkspaceStore(client, this, storage = DraftStorage(saved) { saved = it })
+        val store = restart()
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("first message"))
+        store.dispatch(Action.Send)
+        store.dispatch(Action.Edit("next reply"))
+        runCurrent()
+        val pending = saved.single { it.sending }
+        store.openDraft(pending)
+        store.discardDraft(pending)
+        assertEquals("next reply", store.state.value.draft)
+        advanceUntilIdle()
+        assertNull(store.state.value.sendProblem)
+        val failed = saved.single { it.problem == Problem.Send }
+        val retry = requireNotNull(failed.retry)
+        assertEquals(pending.retry?.id, retry.id)
+        assertTrue(retry.duplicateRisk(528, retry.started))
+        assertFalse(retry.duplicateRisk(529, retry.started + 86_399_999))
+        assertTrue(retry.duplicateRisk(529, retry.started + 86_400_000))
+        assertTrue(retry.duplicateRisk(529, retry.started - 1))
+        val restored = restart()
+        restored.dispatch(Action.Open(first))
+        assertEquals("next reply", restored.state.value.draft)
+        restored.openDraft(failed)
+        assertEquals("first message", restored.state.value.draft)
+        assertEquals(Problem.Send, restored.state.value.sendProblem)
+        restored.discardDraft(failed)
+        client.fail = false
+        restored.dispatch(Action.Send)
+        advanceUntilIdle()
+        assertEquals("next reply", saved.single().text)
+        restored.openDraft(saved.single())
+        assertEquals("next reply", restored.state.value.draft)
+        assertNull(restored.state.value.sendProblem)
+        assertEquals(2, client.sends)
+    }
+
     @Test fun `matching topic and user IDs across accounts never share drafts and removal forgets one store`() = runTest {
         val accounts = Workspaces(backgroundScope)
         val alex = Client()

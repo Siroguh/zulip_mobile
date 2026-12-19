@@ -18,7 +18,9 @@ internal object DraftRecords {
                     chat.people.forEach { put(JSONArray().put(it.id).put(it.name)) }
                 })
             }
-            draft.retry?.let { row.put("request", it.id.toString()).put("request_topic", it.topic) }
+            draft.parked?.let { row.put("parked", it.toString()) }
+            draft.retry?.let { row.put("request", it.id.toString()).put("request_topic", it.topic)
+                .put("started", it.started).put("uncertain", draft.sending || it.uncertain) }
             // After a process death there is no request to await and no proof of delivery.
             (if (draft.sending) Problem.Send else draft.problem)?.let { row.put("failure", it.name) }
             rows.put(row)
@@ -41,9 +43,11 @@ internal object DraftRecords {
                 }, me)
             }
             val retry = if (row.has("request")) SendAttempt(UUID.fromString(row.getString("request")),
-                if (row.has("request_topic")) row.getString("request_topic") else null) else null
+                if (row.has("request_topic")) row.getString("request_topic") else null,
+                row.optLong("started", 0), row.optBoolean("uncertain", true)) else null
             val failure = Problem.entries.find { it.name == row.optString("failure") }
-            LocalDraft(chat, row.getString("text"), retry, failure)
+            val parked = if (row.has("parked")) UUID.fromString(row.getString("parked")) else null
+            LocalDraft(chat, row.getString("text"), retry, failure, parked = parked)
         }
     }
 }

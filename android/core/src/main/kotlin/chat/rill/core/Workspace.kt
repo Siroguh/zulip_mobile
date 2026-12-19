@@ -135,10 +135,18 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     suspend fun flushDrafts() = drafts.writer.flush()
 
     fun discardDraft(draft: LocalDraft) {
-        val key = draft.chat.key
-        if (drafts[key] != draft || draft.sending) return
-        drafts.edit(draft.chat, "")
-        if ((current.screen as? Screen.Thread)?.chat?.key == key) current = current.copy(draft = "", sendProblem = null)
+        if (!drafts.discard(draft)) return
+        if ((current.screen as? Screen.Thread)?.chat?.key == draft.key) current = current.copy(draft = "", sendProblem = null)
+    }
+
+    fun openDraft(draft: LocalDraft) {
+        val chat = draft.chat
+        if (chat.mutedDirect(current.mutedUsers) || !drafts.activate(draft)) return
+        val target = if (chat is Conversation.Thread) current.subscriptions[chat.channel.id]?.let { chat.copy(channel = it.channel) } ?: chat else chat
+        if ((current.screen as? Screen.Thread)?.chat == target) {
+            typing.stop()
+            current = current.copy(draft = draft.text, sendProblem = draft.problem)
+        } else dispatch(Action.Open(target))
     }
     private var request: Job? = null
     private var names: Job? = null

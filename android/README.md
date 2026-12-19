@@ -219,7 +219,9 @@ From `android/`, run `./gradlew --configure-on-demand :core:test :server:test` f
 
 POST bodies are single-use, including when a server asks for an immediate retry. Pending sends and failures belong to the conversation. You can send elsewhere while waiting. If delivery is uncertain, use **Check latest** before sending again. A rejection leaves the draft editable and distinguishes permission, channel, broadcast and rate-limit errors.
 
-Rill sends a unique `Idempotency-Key` and reuses it on an unchanged manual retry after an interrupted request, server failure, pending result, authentication failure or rate limit. Zulip feature level 529+ caches results for at least 24 hours; older servers ignore this protection. Changing text or destination starts a new request. Only explicit saves create server drafts.
+If you change the composer while sending, Rill keeps both messages until the result arrives. On failure, **Review other drafts in this conversation** lets you reopen the original, keeping your newer text as a separate local draft. Opening a draft never sends it.
+
+Rill sends a unique `Idempotency-Key` and reuses it on an unchanged manual retry after an interrupted request, server failure, pending result, authentication failure or rate limit. Zulip feature level 529+ caches results for at least 24 hours; older servers ignore this protection. For uncertain deliveries outside that guarantee, Rill asks before retrying. Changing text or destination starts a new request. Only explicit saves create server drafts.
 
 ## Design sources
 

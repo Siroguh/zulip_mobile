@@ -194,6 +194,12 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             Text(stringResource(R.string.draft_save_failed), Modifier.weight(1f).padding(vertical = 8.dp), style = type.bodyMedium, color = palette.error)
             TextButton(store::retryDraftSave) { Text(stringResource(R.string.retry)) }
         }
+        if (screen is Screen.Thread && state.mutesLoaded) {
+            val drafts by store.localDrafts.collectAsStateWithLifecycle()
+            if (drafts.any { it.parked != null && !it.sending && it.chat.key == screen.chat.key && !it.chat.mutedDirect(state.mutedUsers) }) {
+                TextButton({ localDrafts = true }, Modifier.padding(start = 8.dp)) { Text(stringResource(R.string.review_other_drafts)) }
+            }
+        }
         state.problem?.let { error ->
             Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 ProblemText(error, Modifier.weight(1f).padding(vertical = 10.dp))

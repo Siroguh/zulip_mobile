@@ -90,6 +90,22 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
         }
     }
     val chat = (state.screen as Screen.Thread).chat
+    var review by remember(chat, state.draft) { mutableStateOf<SendAttempt?>(null) }
+    fun send() {
+        val attempt = store.localDrafts.value.find { it.key == chat.key }?.retry
+        if (attempt != null && attempt.duplicateRisk(store.preferences.state.value.featureLevel)) review = attempt
+        else dispatch(Action.Send)
+    }
+    review?.let { attempt ->
+        AlertDialog(onDismissRequest = { review = null }, containerColor = palette.surface,
+            title = { Text(stringResource(R.string.send_again), style = type.titleLarge) },
+            text = { Text(stringResource(R.string.duplicate_risk)) },
+            confirmButton = { TextButton({
+                review = null
+                if (store.localDrafts.value.any { it.key == chat.key && it.retry == attempt }) dispatch(Action.Send)
+            }) { Text(stringResource(R.string.send_again)) } },
+            dismissButton = { TextButton({ review = null; keyboard?.hide(); dispatch(Action.Latest) }) { Text(stringResource(R.string.check_latest)) } })
+    }
     state.sendProblem?.let { problem ->
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             ProblemText(problem, Modifier.weight(1f).padding(vertical = 8.dp))
@@ -133,7 +149,7 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
                 else -> return@onPreviewKeyEvent false
             }
             true
-        }, ::change) { dispatch(Action.Send) }
+        }, ::change, ::send)
     }
 }
 

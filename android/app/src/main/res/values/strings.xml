@@ -49,6 +49,8 @@
     <string name="server_error">Couldn’t load data from this Zulip server.</string>
     <string name="storage_error">Couldn’t access secure storage. Please try again.</string>
     <string name="send_error">Couldn’t confirm delivery. Check the latest messages before sending again.</string>
+    <string name="send_again">Send again</string>
+    <string name="duplicate_risk">The earlier message may have arrived. This server may no longer recognize the retry, so sending again could create a duplicate.</string>
     <string name="send_rejected">Zulip rejected this message. Check the text and recipients.</string>
     <string name="send_broadcast_denied">Message not sent. Remove the channel or topic mention and try again.</string>
     <string name="send_missing_channel">Message not sent. This channel no longer exists or is inaccessible.</string>
@@ -856,6 +858,8 @@
     <string name="file_warning">Permanently delete %1$s? Messages linking to this file will lose access. Linked messages: %2$d.</string>
     <string name="server_drafts">Server drafts</string>
     <string name="local_drafts">Local drafts</string>
+    <string name="parked_draft">Saved separately. Opening this keeps your current draft here.</string>
+    <string name="review_other_drafts">Review other drafts in this conversation</string>
     <string name="local_drafts_hint">Only on this device. Signing out removes these drafts.</string>
     <string name="demo_drafts_hint">These drafts last until you leave the demo.</string>
     <string name="discard_draft">Delete this local draft?</string>

@@ -37,17 +37,18 @@ internal fun LocalDraftDialog(store: WorkspaceStore, state: Workspace, demo: Boo
                 item { Text(stringResource(if (demo) R.string.demo_drafts_hint else R.string.local_drafts_hint),
                     style = type.bodySmall, color = palette.onSurfaceVariant) }
                 if (visible.isEmpty()) item { Text(stringResource(R.string.empty), Modifier.padding(top = 16.dp)) }
-                items(visible, key = { it.chat.key }) { draft ->
+                items(visible, key = { it.key }) { draft ->
                     val chat = draft.chat
                     val destination = if (chat is Conversation.Thread) state.subscriptions[chat.channel.id]?.let {
                         chat.copy(channel = it.channel)
                     } ?: chat else chat
                     Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
                         Text(destinationLabel(destination), style = type.titleSmall)
+                        if (draft.parked != null) Text(stringResource(R.string.parked_draft), style = type.bodySmall, color = palette.onSurfaceVariant)
                         Text(draft.text, style = type.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
                         draft.problem?.let { ProblemText(it) }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            TextButton({ close(); store.dispatch(Action.Open(destination)) }) {
+                            TextButton({ close(); store.openDraft(draft) }, enabled = drafts.none { it.sending && it.chat.key == chat.key }) {
                                 Text(stringResource(R.string.open_draft))
                             }
                             Spacer(Modifier.weight(1f))
