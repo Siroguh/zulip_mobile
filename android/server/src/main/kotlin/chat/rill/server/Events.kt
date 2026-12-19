@@ -3,6 +3,7 @@ package chat.rill.server
 import chat.rill.core.Change
 import chat.rill.core.AccountRules
 import chat.rill.core.BotPolicy
+import chat.rill.core.ChannelCreationPolicy
 import chat.rill.core.FolderLimits
 import chat.rill.core.NotificationOptions
 import chat.rill.core.CollectionKind
@@ -62,6 +63,14 @@ private data class Registration(
     @SerialName("password_max_length") val maximum: Int? = null,
     @SerialName("zulip_version") val version: String? = null,
     @SerialName("zulip_feature_level") val level: Int = 0,
+    @SerialName("max_stream_name_length") val channelName: Int? = null,
+    @SerialName("max_stream_description_length") val channelDescription: Int? = null,
+    @SerialName("realm_can_create_public_channel_group") val publicChannels: JsonElement? = null,
+    @SerialName("realm_can_create_private_channel_group") val privateChannels: JsonElement? = null,
+    @SerialName("realm_can_create_web_public_channel_group") val webChannels: JsonElement? = null,
+    @SerialName("realm_can_set_topics_policy_group") val channelTopics: JsonElement? = null,
+    @SerialName("server_web_public_streams_enabled") val webEnabled: Boolean = false,
+    @SerialName("realm_enable_spectator_access") val spectators: Boolean = false,
     @SerialName("realm_video_chat_provider") val callProvider: Int? = null,
     @SerialName("realm_jitsi_server_url") val jitsi: String? = null,
     @SerialName("server_jitsi_server_url") val defaultJitsi: String? = null,
@@ -186,6 +195,10 @@ internal fun Api.eventChanges(me: Person) = flow {
             val statuses = queue.statuses.orEmpty().mapValuesTo(mutableMapOf()) { it.value.userStatus() }
             val rules = if (queue.level >= 326) (queue.options as? JsonObject)?.groupRules().orEmpty() else emptyMap()
             var groupSettings = Change.GroupSettings(queue.create?.permission(), queue.manage?.permission(), rules)
+            var creation = if (queue.level >= 417 && queue.channelName != null && queue.channelDescription != null)
+                ChannelCreationPolicy(queue.publicChannels?.permission(), queue.privateChannels?.permission(),
+                    queue.webChannels?.permission(), queue.channelTopics?.permission(), queue.webEnabled, queue.spectators,
+                    queue.channelName, queue.channelDescription) else null
             var userPolicy = Change.UserPolicy(queue.level, queue.deleteAny?.permission(),
                 BotPolicy(queue.createBots?.permission(), queue.createIncoming?.permission(), queue.botCreation.takeIf { queue.level < 344 }, queue.botDomain))
             var notifications = NotificationOptions(queue.settings?.sounds().orEmpty(), queue.push, queue.digest, queue.plan in 2..4)
@@ -196,6 +209,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 queue.zoom, queue.webex, queue.google)
             emit(buildSet {
                 add(Change.Registered)
+                creation?.let { add(Change.ChannelCreation(it)) }
                 if (queue.level > 0) add(userPolicy)
                 if (account.nameRestricted != null || account.emailRestricted != null || account.password || account.version != null)
                     add(Change.AccountPolicy(account))
@@ -248,6 +262,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 if (emails.isNotEmpty()) changes.add(Change.DeliveryEmails(emails))
                 val before = groupSettings
                 val previousUserPolicy = userPolicy
+                val previousCreation = creation
                 val previousOptions = notifications
                 val previousAvatar = avatar
                 val previousAccount = account
@@ -273,6 +288,13 @@ internal fun Api.eventChanges(me: Person) = flow {
                     groupSettings = Change.GroupSettings(setting("can_create_groups")?.permission() ?: groupSettings.create,
                         setting("can_manage_all_groups")?.permission() ?: groupSettings.manage, rules)
                     fun flag(name: String) = (setting(name) as? JsonPrimitive)?.booleanOrNull
+                    creation = creation?.let { policy -> policy.copy(
+                        public = setting("can_create_public_channel_group")?.permission() ?: policy.public,
+                        privateGroup = setting("can_create_private_channel_group")?.permission() ?: policy.privateGroup,
+                        web = setting("can_create_web_public_channel_group")?.permission() ?: policy.web,
+                        topics = setting("can_set_topics_policy_group")?.permission() ?: policy.topics,
+                        spectators = flag("enable_spectator_access") ?: policy.spectators,
+                    ) }
                     emojiPolicy(setting("can_add_custom_emoji_group"), (setting("add_custom_emoji_policy") as? JsonPrimitive)?.intOrNull,
                         flag("add_emoji_by_admins_only"))?.let { newPolicy = it }
                     flag("avatar_changes_disabled")?.let { avatar = avatar?.copy(restricted = it || queue.avatarsLocked) }
@@ -286,6 +308,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                         digest = flag("digest_emails_enabled") ?: notifications.digest)
                 }
                 if (groupSettings != before) changes.add(groupSettings)
+                if (creation != previousCreation) creation?.let { changes.add(Change.ChannelCreation(it)) }
                 if (userPolicy != previousUserPolicy) changes.add(userPolicy)
                 newPolicy?.let { changes.add(it) }
                 val updates = batch.filter { it.string("type") == "realm_emoji" }

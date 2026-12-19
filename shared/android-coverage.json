@@ -35,7 +35,7 @@
       "manage-your-uploaded-files", "preview-your-message-before-sending", "saved-snippets", "share-and-upload-files",
       "schedule-a-message", "schedule-a-reminder", "view-and-edit-your-message-drafts", "view-messages-sent-by-a-user",
       "delete-a-topic", "follow-a-topic", "move-content-to-another-topic", "mute-a-topic", "rename-a-topic", "resolve-a-topic", "topic-notifications",
-      "create-a-channel", "subscribe-users-to-a-channel", "unsubscribe-from-a-channel", "unsubscribe-users-from-a-channel",
+      "create-a-channel", "create-channels", "subscribe-users-to-a-channel", "unsubscribe-from-a-channel", "unsubscribe-users-from-a-channel",
       "view-channel-information", "view-channel-subscribers", "channel-notifications", "change-the-color-of-a-channel", "mute-a-channel", "pin-a-channel",
       "archive-a-channel", "change-the-channel-description", "change-the-privacy-of-a-channel", "general-chat-channels",
       "message-a-channel-by-email", "rename-a-channel", "require-topics", "typing-notifications", "status-and-availability",

@@ -328,6 +328,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.EmojiList(custom),
             Change.EmojiPolicy(GroupPermission(emptySet(), setOf(10L))),
             Change.UserPolicy(510, GroupPermission(emptySet(), setOf(10L)), botPolicy),
+            Change.ChannelCreation(ChannelCreationPolicy(GroupPermission(emptySet(), setOf(9L)), GroupPermission(emptySet(), setOf(9L)),
+                GroupPermission(emptySet(), setOf(10L)), null, webEnabled = true, spectators = true, nameLimit = 60, descriptionLimit = 1024)),
             Change.AvatarSettings(5, false),
             Change.AccountPolicy(AccountRules(false, false, true, 8, 128, featureLevel = 510)),
             Change.CanHideLinkPreviews,

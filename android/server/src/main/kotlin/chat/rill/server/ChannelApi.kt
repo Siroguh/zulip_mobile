@@ -10,6 +10,13 @@ import kotlinx.serialization.json.*
 @Serializable private data class CreatedChannel(val id: Long)
 @Serializable private data class ChannelEmail(val email: String)
 
+private val TopicPolicy.wire get() = when (this) {
+    TopicPolicy.Inherit -> "inherit"
+    TopicPolicy.AllowEmpty -> "allow_empty_topic"
+    TopicPolicy.RequireName -> "disable_empty_topic"
+    TopicPolicy.GeneralOnly -> "empty_topic_only"
+}
+
 internal class ChannelApi(private val api: Api, private val me: Person) : ChannelClient {
     override suspend fun subscriptions() = api.get<Subscriptions>("users/me/subscriptions").subscriptions
         .filterNot { it.archived }.map(Stream::subscription)
@@ -76,12 +83,7 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
             if (original.channel.private != updated.channel.private) put("is_private", updated.channel.private.toString())
             if (original.webPublic != updated.webPublic) put("is_web_public", updated.webPublic.toString())
             if (original.sharedHistory != updated.sharedHistory) put("history_public_to_subscribers", updated.sharedHistory.toString())
-            if (updated.topics != original.topics) put("topics_policy", when (updated.topics) {
-                TopicPolicy.Inherit -> "inherit"
-                TopicPolicy.AllowEmpty -> "allow_empty_topic"
-                TopicPolicy.RequireName -> "disable_empty_topic"
-                TopicPolicy.GeneralOnly -> "empty_topic_only"
-            })
+            if (updated.topics != original.topics) put("topics_policy", updated.topics.wire)
         }
         if (fields.isNotEmpty()) update(original.channel.id, fields)
     }
@@ -124,7 +126,12 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
             put("subscribers", json.encodeToString(listOf(me.id)))
             put("invite_only", input.private.toString())
             if (input.private) put("history_public_to_subscribers", input.sharedHistory.toString())
-            else put("announce", input.announce.toString())
+            else {
+                put("announce", input.announce.toString())
+                if (input.access == ChannelAccess.Web) put("is_web_public", "true")
+                if (input.defaultChannel) put("is_default_stream", "true")
+            }
+            if (input.topics != TopicPolicy.Inherit) put("topics_policy", input.topics.wire)
         }
         val result = api.form<CreatedChannel>("POST", "channels/create", fields)
         return Channel(result.id, input.name, input.private)

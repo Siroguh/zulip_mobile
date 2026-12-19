@@ -35,6 +35,19 @@ private fun <T> Choice(value: T, choices: Map<T, Int>, enabled: Boolean, change:
     }
 }
 
+internal val ChannelAccess.label get() = when (this) {
+    ChannelAccess.Organization -> R.string.public_channel
+    ChannelAccess.Private -> R.string.private_channel
+    ChannelAccess.Web -> R.string.web_public_channel
+}
+
+internal val TopicPolicy.label get() = when (this) {
+    TopicPolicy.Inherit -> R.string.organization_default
+    TopicPolicy.AllowEmpty -> R.string.allow_empty
+    TopicPolicy.RequireName -> R.string.topic_required
+    TopicPolicy.GeneralOnly -> R.string.general_only
+}
+
 @Composable
 internal fun EditChannel(panel: ChannelPanel.Edit, state: ChannelState, channels: Channels, folders: List<ChannelFolder>) {
     val input = panel.input
@@ -65,17 +78,14 @@ internal fun EditChannel(panel: ChannelPanel.Edit, state: ChannelState, channels
                 stringResource(R.string.channel_description), maxLines = 5, enabled = enabled)
             FolderPicker(folders, input.folder, enabled) { channels.editChannel(input.copy(folder = it)) }
             Text(stringResource(R.string.channel_access), style = type.titleSmall)
-            Choice(input.access, mapOf(ChannelAccess.Private to R.string.private_channel,
-                ChannelAccess.Organization to R.string.public_channel, ChannelAccess.Web to R.string.web_public_channel), enabled) {
+            Choice(input.access, ChannelAccess.entries.associateWith { it.label }, enabled) {
                 if (input.access != it) channels.editChannel(input.withAccess(it))
             }
             if (input.channel.private) Option(input.sharedHistory, R.string.shared_history, enabled) {
                 channels.editChannel(input.copy(sharedHistory = it))
             }
             Text(stringResource(R.string.channel_topics), style = type.titleSmall)
-            Choice(input.topics, mapOf(TopicPolicy.Inherit to R.string.organization_default,
-                TopicPolicy.AllowEmpty to R.string.allow_empty, TopicPolicy.RequireName to R.string.topic_required,
-                TopicPolicy.GeneralOnly to R.string.general_only), enabled) { channels.editChannel(input.copy(topics = it)) }
+            Choice(input.topics, TopicPolicy.entries.associateWith { it.label }, enabled) { channels.editChannel(input.copy(topics = it)) }
         } }, confirmButton = { TextButton({
             if (input.broadensAccess(panel.original)) confirm = true else channels.saveChannel()
         }, enabled = enabled && panel.valid) { Text(stringResource(R.string.save)) } },

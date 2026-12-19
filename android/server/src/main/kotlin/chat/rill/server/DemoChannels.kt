@@ -80,7 +80,9 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
     override suspend fun createChannel(input: NewChannel): Channel {
         if (catalog.values.any { it.channel.name.equals(input.name, true) }) throw ChatFailure(Problem.Server)
         val channel = Channel(catalog.keys.max() + 1, input.name, input.private)
-        catalog[channel.id] = ChannelInfo(channel, input.description, sharedHistory = !input.private || input.sharedHistory, folder = input.folder)
+        catalog[channel.id] = ChannelInfo(channel, input.description, input.access == ChannelAccess.Web,
+            !input.private || input.sharedHistory, input.topics, input.folder)
+        if (input.defaultChannel && !input.private) defaults.add(channel.id)
         members[channel.id] = mutableSetOf(me)
         return channel
     }

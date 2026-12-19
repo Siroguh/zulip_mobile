@@ -2025,20 +2025,28 @@ class WorkspaceTest {
     @Test fun `channel discovery excludes subscriptions and creation keeps input on failure`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)
+        val own = GroupPermission(setOf(1), emptySet())
+        store.channels.apply(setOf(Change.ChannelCreation(ChannelCreationPolicy(null, own, null, null, false, false, 60, 1024))))
         store.dispatch(Action.Select(Tab.Channels))
         store.channels.browse()
         advanceUntilIdle()
         val browse = store.channels.state.value!!.panel as ChannelPanel.Browse
         assertEquals("research", browse.available.single().channel.name)
-        val input = NewChannel("  Operations  ", "Planning", private = true)
+        store.channels.startCreation()
+        advanceUntilIdle()
+        val form = store.channels.state.value!!.panel as ChannelPanel.Create
+        assertTrue(form.input.private)
+        val input = form.input.copy(name = "  Operations  ", description = "Planning")
         store.channels.edit(input)
         client.fail = true
         store.channels.create()
         store.channels.create()
+        runCurrent()
+        store.channels.apply(setOf(Change.Groups))
         store.channels.back()
         advanceUntilIdle()
         assertEquals(1, client.creations)
-        assertEquals(ChannelPanel.Create(input), store.channels.state.value?.panel)
+        assertEquals(form.copy(input = input), store.channels.state.value?.panel)
         assertEquals(Problem.Forbidden, store.channels.state.value?.problem)
         client.fail = false
         store.channels.create()
@@ -2047,6 +2055,59 @@ class WorkspaceTest {
         assertEquals(Screen.Topics(Channel(30, "Operations", true)), store.state.value.screen)
         store.dispatch(Action.Back)
         assertEquals(Screen.Home(Tab.Channels), store.state.value.screen)
+    }
+
+    @Test fun `channel creation enforces current group access, role, audience and Unicode limits without losing edits`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        advanceUntilIdle()
+        val group = GroupPermission(emptySet(), setOf(10L))
+        val rules = ChannelCreationPolicy(group, group, group, null, true, true, 4, 3)
+        client.groups = listOf(UserGroup(10, "Team", "", emptySet(), setOf(11)), UserGroup(11, "Child", "", setOf(1), emptySet()))
+        client.admin = true
+        fun panel() = store.channels.state.value!!.panel as ChannelPanel.Create
+        suspend fun update(change: Change) { client.updates.emit(setOf(change)); advanceUntilIdle() }
+        store.channels.browse()
+        advanceUntilIdle()
+        store.channels.startCreation()
+        assertNull(panel().choices)
+        update(Change.ChannelCreation(rules))
+        val original = NewChannel("abc🎨", "abc", ChannelAccess.Web, announce = true, defaultChannel = true, topics = TopicPolicy.GeneralOnly)
+        val choices = panel().choices!!
+        assertTrue(choices.valid(original))
+        assertFalse(choices.valid(original.copy(name = "abc🎨x")))
+        assertFalse(choices.valid(original.copy(description = "abc🎨")))
+        assertFalse(choices.valid(original.copy(access = ChannelAccess.Private)))
+        val private = original.withAccess(ChannelAccess.Private)
+        assertFalse(private.announce || private.defaultChannel)
+        store.channels.edit(original)
+        update(Change.ChannelCreation(rules.copy(spectators = false)))
+        assertEquals(original, panel().input)
+        assertFalse(ChannelAccess.Web in panel().choices!!.access)
+        store.channels.create()
+        client.admin = false
+        update(Change.People)
+        assertFalse(panel().choices!!.defaults || panel().choices!!.topics)
+        store.channels.edit(private)
+        store.channels.create()
+        assertEquals(0, client.creations)
+        update(Change.ChannelCreation(rules.copy(topics = group)))
+        assertTrue(panel().choices!!.valid(private))
+        val groups = client.groups
+        client.groups = emptyList()
+        update(Change.Groups)
+        assertTrue(panel().choices!!.access.isEmpty())
+        store.channels.create()
+        assertEquals(0, client.creations)
+        client.groups = groups
+        update(Change.Groups)
+        store.channels.create()
+        advanceUntilIdle()
+        assertEquals(1, client.creations)
+        assertEquals(Screen.Thread(Conversation.Thread(Channel(30, "abc🎨", true), "")), store.state.value.screen)
+        assertEquals(TopicPolicy.GeneralOnly, store.state.value.subscriptions[30]?.topics)
+        sync.cancel()
     }
 
     @Test fun `channel access expansion covers protected history, members and anonymous readers`() {

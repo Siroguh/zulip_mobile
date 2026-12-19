@@ -111,7 +111,7 @@ Choose **Channel feed** from a topic’s actions, its channel’s topic list or 
 
 **Channels → Channel folders** lists active and archived folders on Zulip 11.0 (feature level 389) and later. Organization owners and administrators can create, edit, archive empty folders, restore them and change their order (feature level 414). Choose a folder when creating or editing a channel, or **No folder** to remove the assignment. Tap a folder heading to collapse it. Searching by channel or folder name reveals matching channels even inside collapsed folders. Pinned channels stay at the top.
 
-Use **Channels → +** to search available channels by name or description, inspect their visibility and join. **Create channel** subscribes you to a new public or private channel (Zulip 11.0 feature level 417). Public channels can be announced; private channels can share earlier history with new subscribers.
+Use **Channels → +** to search available channels by name or description, inspect their visibility and join. **Create channel** (feature level 417+) subscribes you to the new channel. Available types and topic rules depend on organization permissions. Public channels can be announced; private channels can share earlier history with new subscribers. Where enabled, web-public channels are readable by anyone on the internet. Administrators can subscribe new members by default to public and web-public channels. Review either of these choices before creating. General chat only opens directly in the new conversation.
 
 In **Channel folders**, toggle grouping separately for the Channels tab (feature level 411) and Inbox (431). Each setting also changes your corresponding web view. Inbox keeps direct conversations separate from channel folders.
 

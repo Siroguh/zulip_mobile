@@ -1,0 +1,4 @@
+{"events":[
+  {"id":1,"type":"realm","op":"update","property":"can_create_private_channel_group","value":10},
+  {"id":2,"type":"realm","op":"update_dict","data":{"enable_spectator_access":false,"can_set_topics_policy_group":{"direct_members":[2],"direct_subgroups":[]}}}
+]}

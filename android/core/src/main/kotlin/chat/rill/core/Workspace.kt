@@ -172,7 +172,11 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             load()
         }
     }) { joined ->
-        if (joined == null) dispatch(Action.Back) else dispatch(Action.OpenChannel(joined))
+        when {
+            joined == null -> dispatch(Action.Back)
+            current.subscriptions[joined.id]?.topics == TopicPolicy.GeneralOnly -> dispatch(Action.Open(Conversation.Thread(joined, "")))
+            else -> dispatch(Action.OpenChannel(joined))
+        }
     }
     val schedule = Schedule(client, scope) { chat, text ->
         if (drafts[chat.key] == text) {
@@ -366,6 +370,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             account.apply(changes)
             users.apply(changes)
             defaults.apply(changes)
+            channels.apply(changes)
             if (Change.Registered in changes) current = current.copy(canHideLinkPreviews = Change.CanHideLinkPreviews in changes)
             val avatar = changes.filterIsInstance<Change.AvatarSettings>().singleOrNull()
             val provider = changes.filterIsInstance<Change.Calls>().singleOrNull()

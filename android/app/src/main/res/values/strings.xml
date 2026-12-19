@@ -68,6 +68,14 @@
     <string name="enabled">On</string>
     <string name="disabled">Off</string>
     <string name="create_channel">Create channel</string>
+    <string name="review_channel">Review channel</string>
+    <string name="channel_creation_unavailable">Channel creation requires a connection to a Zulip server at feature level 417 or newer.</string>
+    <string name="cannot_create_channel">You don’t have permission to create channels in this organization.</string>
+    <string name="choose_channel_access">Your permissions changed. Choose an available channel type.</string>
+    <string name="reset_channel_topics">Your permissions changed. Select Organization default for topics.</string>
+    <string name="choose_another_folder">This folder is unavailable. Choose a different folder or no folder.</string>
+    <string name="default_for_new_members">Subscribe new members by default</string>
+    <string name="clear_default_channel">Only administrators can set default channels. Clear this option to continue.</string>
     <string name="channel_folders">Channel folders</string>
     <string name="default_channels">Default channels</string>
     <string name="default_channels_note">New members are subscribed to the default channels when they join the organization.</string>

@@ -26,6 +26,10 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
     val state = current ?: return
     val panel = state.panel
     val enabled = !state.busy
+    if (panel is ChannelPanel.Create) {
+        CreateChannelDialog(panel, state, channels, folders)
+        return
+    }
     if (panel is ChannelPanel.Edit) {
         EditChannel(panel, state, channels, folders)
         return
@@ -85,7 +89,7 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
                     Text(stringResource(R.string.channel_email_note), style = type.bodySmall)
                 }
                 is ChannelPanel.Options -> ChannelPreferences(panel, preferences, enabled, channels::editOptions)
-                is ChannelPanel.Create -> ChannelEditor(panel.input, folders, enabled, channels::edit)
+                is ChannelPanel.Create -> Unit
                 is ChannelPanel.Details -> Column(Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     val info = panel.info
@@ -161,12 +165,10 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
                 is ChannelPanel.Options -> TextButton(channels::saveOptions, enabled = enabled && panel.valid) {
                     Text(stringResource(R.string.save))
                 }
-                is ChannelPanel.Browse -> TextButton({ channels.edit(NewChannel()) }, enabled = enabled) {
+                is ChannelPanel.Browse -> TextButton(channels::startCreation, enabled = enabled) {
                     Text(stringResource(R.string.create_channel))
                 }
-                is ChannelPanel.Create -> TextButton(channels::create, enabled = enabled && panel.input.name.isNotBlank()) {
-                    Text(stringResource(R.string.create_channel))
-                }
+                is ChannelPanel.Create -> Unit
                 is ChannelPanel.Details -> if (panel.joined) TextButton({ leaving = true }, enabled = enabled) {
                     Text(stringResource(R.string.leave_channel), color = palette.error)
                 } else TextButton({ channels.changeMembership() }, enabled = enabled) { Text(stringResource(R.string.join_channel)) }
@@ -176,23 +178,10 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
             }
         }, dismissButton = { TextButton(channels::back) {
             Text(stringResource(when {
-                panel is ChannelPanel.Create || panel is ChannelPanel.Options -> R.string.cancel
+                panel is ChannelPanel.Options -> R.string.cancel
                 panel is ChannelPanel.Archived || panel is ChannelPanel.Email -> R.string.back
                 panel is ChannelPanel.Members || panel is ChannelPanel.Details && !panel.joined -> R.string.back
                 else -> R.string.close
             }))
         } })
-}
-
-@Composable
-private fun ChannelEditor(input: NewChannel, folders: List<ChannelFolder>, enabled: Boolean, edit: (NewChannel) -> Unit) {
-    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Field(input.name, { edit(input.copy(name = it)) }, stringResource(R.string.channel_name), enabled = enabled)
-        Field(input.description, { edit(input.copy(description = it)) }, stringResource(R.string.channel_description),
-            maxLines = 5, enabled = enabled)
-        FolderPicker(folders, input.folder, enabled) { edit(input.copy(folder = it)) }
-        Option(input.private, R.string.private_channel, enabled) { edit(input.copy(private = it)) }
-        if (input.private) Option(input.sharedHistory, R.string.shared_history, enabled) { edit(input.copy(sharedHistory = it)) }
-        else Option(input.announce, R.string.announce_channel, enabled) { edit(input.copy(announce = it)) }
-    }
 }

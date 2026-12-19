@@ -1224,7 +1224,7 @@ class ZulipTest {
         MockWebServer().use { server ->
             val client = server.login()
             server.reply(fixture("channel-created"))
-            val created = client.createChannel(NewChannel("Review", "A & B", private = true, announce = true))
+            val created = client.createChannel(NewChannel("Review", "A & B", ChannelAccess.Private, announce = true))
             assertEquals(Channel(91, "Review", true), created)
             val request = server.takeRequest()
             assertEquals("/api/v1/channels/create", request.url.encodedPath)
@@ -1235,7 +1235,7 @@ class ZulipTest {
 
     @Test fun `demo private membership is separate from other channels and leaving hides discovery`() = runBlocking {
         val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
-        val private = client.createChannel(NewChannel("Notes", private = true))
+        val private = client.createChannel(NewChannel("Notes", access = ChannelAccess.Private))
         val maya = client.people().single { it.id == 2L }
         assertEquals(listOf(client.me), client.subscribers(private.id))
         client.subscribe(private, true, maya)
@@ -1245,6 +1245,33 @@ class ZulipTest {
         client.subscribe(private, false)
         assertFalse(private in client.channels())
         assertFalse(client.discover().any { it.channel == private })
+    }
+
+    @Test fun `channel creation watches audience permissions and applies defaults and topic policy in the initial request`() = runBlocking {
+        val input = NewChannel("News", access = ChannelAccess.Web, defaultChannel = true, topics = TopicPolicy.GeneralOnly, folder = 1)
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("channel-creation-queue"))
+            server.reply(fixture("channel-creation-events"))
+            server.reply("""{"result":"success"}""")
+            val (initial, changed) = withTimeout(5_000) { client.changes().take(2).toList() }.map {
+                it.filterIsInstance<Change.ChannelCreation>().single().policy
+            }
+            assertTrue(initial.spectators && initial.webEnabled)
+            assertEquals(GroupPermission(setOf(1), setOf(11)), initial.privateGroup)
+            assertEquals(initial.copy(spectators = false, privateGroup = initial.web, topics = GroupPermission(setOf(2), emptySet())), changed)
+            repeat(3) { server.takeRequest() }
+            server.reply(fixture("channel-created"))
+            assertEquals(Channel(91, "News"), client.createChannel(input))
+            val request = server.takeRequest()
+            assertEquals("/api/v1/channels/create", request.url.encodedPath)
+            assertEquals("name=News&description=&folder_id=1&subscribers=%5B1%5D&invite_only=false&announce=false&is_web_public=true&is_default_stream=true&topics_policy=empty_topic_only",
+                request.body!!.utf8())
+        }
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val created = demo.createChannel(input)
+        assertTrue(demo.defaultChannels().single { it.channel == created }.let { it.selected && it.webPublic })
+        assertEquals(TopicPolicy.GeneralOnly, demo.channelInfo(created.id).topics)
     }
 
     @Test fun `channel edits send only changed settings and unarchive uses PATCH`() = runBlocking {
