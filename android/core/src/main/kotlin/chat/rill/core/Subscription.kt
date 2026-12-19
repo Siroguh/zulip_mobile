@@ -11,7 +11,8 @@ data class ChannelOptions(
     val validColor get() = color.matches(Regex("#[0-9a-fA-F]{6}"))
 }
 
-data class Subscription(val channel: Channel, val options: ChannelOptions = ChannelOptions(), val topics: TopicPolicy = TopicPolicy.Inherit)
+data class Subscription(val channel: Channel, val options: ChannelOptions = ChannelOptions(), val topics: TopicPolicy = TopicPolicy.Inherit,
+                        val folder: Long? = null)
 
 fun Conversation.visibility(policies: Map<String, TopicVisibility>, subscriptions: Map<Long, Subscription>): TopicVisibility {
     if (this !is Conversation.Thread) return TopicVisibility.Default

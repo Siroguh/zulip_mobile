@@ -2,7 +2,7 @@ package chat.rill.server
 
 import chat.rill.core.*
 
-internal class DemoChannels(load: (String) -> String) : ChannelClient {
+internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderClient {
     private val people = json.decodeFromString<Members>(load("members.json")).members.map(User::person)
     private val me = json.decodeFromString<User>(load("profile.json")).person()
     private val joined = json.decodeFromString<Subscriptions>(load("subscriptions.json")).subscriptions
@@ -14,9 +14,26 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient {
     }.toMutableMap()
 
     private val preferences = joined.associate { it.id to it.subscription().options }.toMutableMap()
+    private var folders = json.decodeFromString<FolderList>(load("channel-folders.json")).items.ordered()
+    override suspend fun folders() = folders
+    override suspend fun folderAdmin() = true
+    override suspend fun createFolder(name: String, description: String): Long {
+        val id = (folders.maxOfOrNull { it.id } ?: 0) + 1
+        folders = folders + ChannelFolder(id, name, description)
+        return id
+    }
+    override suspend fun updateFolder(before: ChannelFolder, after: ChannelFolder) {
+        if (after.archived && catalog.values.any { it.folder == before.id }) throw ChatFailure(Problem.Server)
+        folders = folders.map { if (it.id == before.id) after.copy(rendered = "") else it }
+    }
+    override suspend fun orderFolders(ids: List<Long>) {
+        val byId = folders.associateBy { it.id }
+        if (ids.size != folders.size || ids.toSet() != byId.keys) throw ChatFailure(Problem.Server)
+        folders = ids.map(byId::getValue)
+    }
     fun options(id: Long) = preferences[id] ?: ChannelOptions()
     override suspend fun subscriptions() = catalog.values.filter { it.channel.id !in archived && me in members.getValue(it.channel.id) }
-        .map { Subscription(it.channel, options(it.channel.id), it.topics) }
+        .map { Subscription(it.channel, options(it.channel.id), it.topics, it.folder) }
     override suspend fun updateOptions(original: Subscription, options: ChannelOptions) {
         preferences[original.channel.id] = options
     }
@@ -46,7 +63,7 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient {
     override suspend fun createChannel(input: NewChannel): Channel {
         if (catalog.values.any { it.channel.name.equals(input.name, true) }) throw ChatFailure(Problem.Server)
         val channel = Channel(catalog.keys.max() + 1, input.name, input.private)
-        catalog[channel.id] = ChannelInfo(channel, input.description, sharedHistory = !input.private || input.sharedHistory)
+        catalog[channel.id] = ChannelInfo(channel, input.description, sharedHistory = !input.private || input.sharedHistory, folder = input.folder)
         members[channel.id] = mutableSetOf(me)
         return channel
     }

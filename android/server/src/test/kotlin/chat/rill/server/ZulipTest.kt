@@ -24,6 +24,52 @@ class ZulipTest {
         return client
     }
 
+    @Test fun `folders register in server order and reconcile all ids with sparse updates and explicit removal`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("channel-folders").replaceFirst("{",
+                """{"queue_id":"folders","last_event_id":-1,"zulip_feature_level":418,"max_channel_folder_name_length":40,"""))
+            server.reply(fixture("channel-folder-events"))
+            server.reply("""{"result":"success"}""")
+            val batches = withTimeout(5_000) { client.changes().take(2).toList() }
+            val registration = server.takeRequest().body!!.utf8()
+            assertTrue("channel_folder%22" in registration && "channel_folders%22" in registration)
+            server.takeRequest()
+            server.takeRequest()
+            server.reply(fixture("channel-folders"))
+            val folders = client.folders()
+            assertEquals("true", server.takeRequest().url.queryParameter("include_archived"))
+            assertEquals(listOf(1L, 2L, 3L), folders.map { it.id })
+            assertEquals(setOf(Change.Registered, Change.Folders(folders, FolderLimits(40, 1024, true))), batches.first())
+            assertEquals(setOf(Change.Folders()), batches.last())
+            server.reply(fixture("profile"))
+            assertTrue(client.folderAdmin())
+            server.takeRequest()
+            server.reply(fixture("folder-created"))
+            assertEquals(4L, client.createFolder("Mobile", ""))
+            val create = server.takeRequest()
+            assertEquals("/api/v1/channel_folders/create", create.url.encodedPath)
+            assertEquals("name=Mobile&description=", create.body!!.utf8())
+            server.reply("""{"result":"success"}""")
+            client.updateFolder(folders.last(), folders.last().copy(archived = false))
+            val patch = server.takeRequest()
+            assertEquals("PATCH", patch.method)
+            assertEquals("/api/v1/channel_folders/3", patch.url.encodedPath)
+            assertEquals("is_archived=false", patch.body!!.utf8())
+            server.reply("""{"result":"success"}""")
+            client.orderFolders(listOf(2, 3, 1, 4))
+            assertEquals("order=%5B2%2C3%2C1%2C4%5D", server.takeRequest().body!!.utf8())
+            server.reply(fixture("subscriptions"))
+            val design = client.subscriptions().single { it.channel.id == 20L }
+            server.takeRequest()
+            assertEquals(1L, design.folder)
+            val info = ChannelInfo(design.channel, folder = design.folder)
+            server.reply("""{"result":"success"}""")
+            client.editChannel(info, info.copy(folder = null))
+            assertEquals("folder_id=null", server.takeRequest().body!!.utf8())
+        }
+    }
+
     @Test fun `navigation overrides register and reconcile by exact fragment with sparse patches`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

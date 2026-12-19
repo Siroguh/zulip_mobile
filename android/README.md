@@ -51,6 +51,8 @@ Use **Account → Set status** to share a short message and an optional emoji. T
 
 ## Channels
 
+**Channels → Channel folders** lists active and archived folders on Zulip 11.0 (feature level 389) and later. Organization owners and administrators can create, edit, archive empty folders, restore them and change their order (feature level 414). Choose a folder when creating or editing a channel, or **No folder** to remove the assignment. Tap a folder heading to collapse it. Searching by channel or folder name reveals matching channels even inside collapsed folders. Pinned channels stay at the top.
+
 Use **Channels → +** to search available channels by name or description, inspect their visibility and join. **Create channel** subscribes you to a new public or private channel (Zulip 11.0 feature level 417). Public channels can be announced; private channels can share earlier history with new subscribers.
 
 From a channel’s topic list, choose **View actions → Channel information** to see its description, history policy and subscribers, or to leave. Search subscribers to remove a person or choose **Add subscribers** to invite someone from the organization. Membership changes are subject to server permissions. The demo keeps changes in memory.

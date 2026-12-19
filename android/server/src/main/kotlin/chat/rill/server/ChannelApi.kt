@@ -60,6 +60,7 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
         val fields = buildMap {
             if (updated.channel.name != original.channel.name) put("new_name", updated.channel.name)
             if (updated.description != original.description) put("description", updated.description)
+            if (updated.folder != original.folder) put("folder_id", updated.folder.toString())
             if (original.channel.private != updated.channel.private) put("is_private", updated.channel.private.toString())
             if (original.webPublic != updated.webPublic) put("is_web_public", updated.webPublic.toString())
             if (original.sharedHistory != updated.sharedHistory) put("history_public_to_subscribers", updated.sharedHistory.toString())
@@ -107,6 +108,7 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
         val fields = buildMap {
             put("name", input.name)
             put("description", input.description)
+            input.folder?.let { put("folder_id", it.toString()) }
             put("subscribers", json.encodeToString(listOf(me.id)))
             put("invite_only", input.private.toString())
             if (input.private) put("history_public_to_subscribers", input.sharedHistory.toString())

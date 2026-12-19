@@ -17,6 +17,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `group-rules.json` | `server_supported_permission_settings` in `POST register` | Offer supported roles, groups and people. Write a single group as its numeric ID and mixed selections as anonymous groups. |
 | `user-card.json`, `profile-fields.json`, `user-channels.json` | `users/{id}`, `users/{email}`, `realm/profile_fields`, `users/{id}/channels` | Show only delivery email, resolve custom fields and intersect channel IDs with visible active channels. |
 | `subscriptions.json` | `users/me/subscriptions` | Channels can be public or private. |
+| `channel-folders.json`, `channel-folder-events.json`, `folder-created.json` | `channel_folders`, `POST register`, `events`, `POST channel_folders/create` | Sort by server order, preserve archived IDs on reorder and map nullable `folder_id` from each subscription. |
 | `streams.json`, `stream-info.json` | `streams`, `streams/70` | Discover public and web-public channels, exclude archived entries, verify a name before changing membership. |
 | `subscribers.json`, `channel-created.json` | `streams/70/members`, `POST channels/create` | Resolve subscriber IDs and use the newly created channel ID. |
 | `channel-email.json` | `streams/70/email_address` | The email gateway address is requested on demand. |
@@ -83,6 +84,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 - Create a saved snippet, insert it into a thread, and save a server draft. Open that draft from Account and check that it returns to the original destination without sending or overwriting local text.
 - Schedule a message for later, edit it and unschedule it. Set a reminder on an existing message, check it under Account and cancel it. Neither should immediately post in the thread.
 - Resolve and reopen a topic with an unsent draft. Rename the topic, move one message to another channel and check the remaining history. Delete a demo topic and verify it disappears.
+- Collapse Product, search for design, then move design to Community. Create and reorder an empty folder, archive and restore it. Check that Product cannot be archived while it contains engineering.
 - Mute a topic, check Recent and the channel topic list, then follow it and search for `is:followed`. Reset it to the channel default.
 - Mark unread from the second message in a topic. Check the unread search, mark the whole result read and verify the search is empty.
 - Under **Channels → design**, create `Release review`, send a message, and return. The topic should now be first. An empty thread should never create a topic on the server.

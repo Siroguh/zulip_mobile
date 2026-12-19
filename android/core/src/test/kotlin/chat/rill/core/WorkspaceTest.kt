@@ -23,6 +23,21 @@ class WorkspaceTest {
             savedViews = savedViews.filterNot { it.fragment == after.fragment } + after
         }
         override suspend fun removeView(fragment: String) { savedViews = savedViews.filterNot { it.fragment == fragment } }
+        var folderItems = listOf(ChannelFolder(1, "A"), ChannelFolder(2, "B", archived = true))
+        var admin = false
+        override suspend fun folders() = folderItems
+        override suspend fun folderAdmin() = admin
+        override suspend fun createFolder(name: String, description: String): Long {
+            if (fail) throw ChatFailure(Problem.Forbidden)
+            folderItems = folderItems + ChannelFolder(3, name, description)
+            return 3L
+        }
+        override suspend fun updateFolder(before: ChannelFolder, after: ChannelFolder) {
+            folderItems = folderItems.map { if (it.id == before.id) after else it }
+        }
+        override suspend fun orderFolders(ids: List<Long>) {
+            folderItems = ids.map(folderItems.associateBy { it.id }::getValue)
+        }
         override suspend fun subscriptions() = listOf(Subscription(channel))
         override suspend fun updateOptions(original: Subscription, options: ChannelOptions) = Unit
         override suspend fun channelInfo(id: Long) = ChannelInfo(channel)
@@ -505,6 +520,44 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(setOf(2L), store.state.value.mutedUsers)
         sync.cancel()
+    }
+
+    @Test fun `folder writes require admin, count code points, retain failed edits and reorder archived entries`() = runTest {
+        val client = Client()
+        val folders = ChannelFolders(client, this)
+        folders.apply(Change.Folders(client.folderItems, FolderLimits(2, 5, true)))
+        folders.open()
+        advanceUntilIdle()
+        folders.begin()
+        assertNull(folders.state.value.edit)
+        client.admin = true
+        folders.refresh()
+        advanceUntilIdle()
+        folders.begin()
+        folders.update(ChannelFolder(0, " b "))
+        assertTrue(folders.state.value.duplicate)
+        folders.update(ChannelFolder(0, "🌱X", "abcdef"))
+        assertFalse(folders.state.value.valid)
+        folders.update(ChannelFolder(0, "🌱X", "abcde"))
+        folders.apply(Change.Folders())
+        client.fail = true
+        folders.save()
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, folders.state.value.problem)
+        assertEquals("🌱X", folders.state.value.edit!!.input.name)
+        client.fail = false
+        folders.save()
+        advanceUntilIdle()
+        folders.reorder()
+        folders.move(3, -2)
+        folders.save()
+        advanceUntilIdle()
+        assertEquals(listOf(3L, 1L, 2L), client.folderItems.map { it.id })
+        assertEquals(listOf(3L, 1L), folders.state.value.active.map { it.id })
+        folders.begin(client.folderItems.last(), archive = true)
+        folders.save()
+        advanceUntilIdle()
+        assertEquals(3, folders.state.value.active.size)
     }
 
     @Test fun `web views preserve search semantics and never open a partial narrow`() {

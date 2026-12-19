@@ -1,0 +1,7 @@
+{
+  "result":"success", "msg":"", "channel_folders":[
+    {"id":2,"name":"Community","description":"Social and support","rendered_description":"<p>Social and support</p>","order":1,"is_archived":false,"creator_id":1,"date_created":1717484476},
+    {"id":1,"name":"Product","description":"**Design** and engineering","rendered_description":"<p><strong>Design</strong> and engineering</p>","order":0,"is_archived":false,"creator_id":1,"date_created":1717484475},
+    {"id":3,"name":"Alumni","description":"","rendered_description":"","order":2,"is_archived":true,"creator_id":null,"date_created":null}
+  ]
+}

@@ -20,13 +20,13 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
-internal fun ChannelDialog(channels: Channels, me: Person) {
+internal fun ChannelDialog(channels: Channels, me: Person, folders: List<ChannelFolder>) {
     val current by channels.state.collectAsStateWithLifecycle()
     val state = current ?: return
     val panel = state.panel
     val enabled = !state.busy
     if (panel is ChannelPanel.Edit) {
-        EditChannel(panel, state, channels)
+        EditChannel(panel, state, channels, folders)
         return
     }
     var archive by remember(panel) { mutableStateOf<Channel?>(null) }
@@ -84,7 +84,7 @@ internal fun ChannelDialog(channels: Channels, me: Person) {
                     Text(stringResource(R.string.channel_email_note), style = type.bodySmall)
                 }
                 is ChannelPanel.Options -> ChannelPreferences(panel, enabled, channels::editOptions)
-                is ChannelPanel.Create -> ChannelEditor(panel.input, enabled, channels::edit)
+                is ChannelPanel.Create -> ChannelEditor(panel.input, folders, enabled, channels::edit)
                 is ChannelPanel.Details -> Column(Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     val info = panel.info
@@ -94,6 +94,7 @@ internal fun ChannelDialog(channels: Channels, me: Person) {
                         else -> R.string.public_channel
                     }), style = type.titleSmall)
                     if (info.description.isNotBlank()) Text(info.description, style = type.bodyMedium)
+                    folders.find { it.id == info.folder }?.let { Text(stringResource(R.string.folder_label, it.name), style = type.bodySmall) }
                     Text(stringResource(if (info.sharedHistory) R.string.shared_history else R.string.no_history), style = type.bodySmall)
                     ActionButton(stringResource(R.string.subscribers), enabled, secondary = true) { channels.members() }
                     if (panel.joined) {
@@ -180,11 +181,12 @@ internal fun ChannelDialog(channels: Channels, me: Person) {
 }
 
 @Composable
-private fun ChannelEditor(input: NewChannel, enabled: Boolean, edit: (NewChannel) -> Unit) {
+private fun ChannelEditor(input: NewChannel, folders: List<ChannelFolder>, enabled: Boolean, edit: (NewChannel) -> Unit) {
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Field(input.name, { edit(input.copy(name = it)) }, stringResource(R.string.channel_name), enabled = enabled)
         Field(input.description, { edit(input.copy(description = it)) }, stringResource(R.string.channel_description),
             maxLines = 5, enabled = enabled)
+        FolderPicker(folders, input.folder, enabled) { edit(input.copy(folder = it)) }
         Option(input.private, R.string.private_channel, enabled) { edit(input.copy(private = it)) }
         if (input.private) Option(input.sharedHistory, R.string.shared_history, enabled) { edit(input.copy(sharedHistory = it)) }
         else Option(input.announce, R.string.announce_channel, enabled) { edit(input.copy(announce = it)) }

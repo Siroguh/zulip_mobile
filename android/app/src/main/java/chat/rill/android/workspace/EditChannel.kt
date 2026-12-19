@@ -36,7 +36,7 @@ private fun <T> Choice(value: T, choices: Map<T, Int>, enabled: Boolean, change:
 }
 
 @Composable
-internal fun EditChannel(panel: ChannelPanel.Edit, state: ChannelState, channels: Channels) {
+internal fun EditChannel(panel: ChannelPanel.Edit, state: ChannelState, channels: Channels, folders: List<ChannelFolder>) {
     val input = panel.input
     val enabled = !state.busy
     var confirm by remember(input) { mutableStateOf(false) }
@@ -63,6 +63,7 @@ internal fun EditChannel(panel: ChannelPanel.Edit, state: ChannelState, channels
                 stringResource(R.string.channel_name), enabled = enabled)
             Field(input.description, { channels.editChannel(input.copy(description = it)) },
                 stringResource(R.string.channel_description), maxLines = 5, enabled = enabled)
+            FolderPicker(folders, input.folder, enabled) { channels.editChannel(input.copy(folder = it)) }
             Text(stringResource(R.string.channel_access), style = type.titleSmall)
             Choice(input.access, mapOf(ChannelAccess.Private to R.string.private_channel,
                 ChannelAccess.Organization to R.string.public_channel, ChannelAccess.Web to R.string.web_public_channel), enabled) {

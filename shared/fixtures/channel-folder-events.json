@@ -1,0 +1,4 @@
+{"result":"success","msg":"","events":[
+  {"id":1,"type":"channel_folder","op":"update","channel_folder_id":1,"data":{"name":"Research"}},
+  {"id":2,"type":"channel_folder","op":"reorder","order":[2,1,3]}
+]}

@@ -27,6 +27,7 @@ internal data class User(
     @SerialName("history_public_to_subscribers") val sharedHistory: Boolean = !private,
     @SerialName("is_archived") val archived: Boolean = false,
     @SerialName("topics_policy") val policy: String = "inherit",
+    @SerialName("folder_id") val folder: Long? = null,
     @SerialName("pin_to_top") val pinned: Boolean = false,
     @SerialName("is_muted") val muted: Boolean = false,
     val color: String = "",
@@ -43,14 +44,14 @@ internal data class User(
         "empty_topic_only" -> TopicPolicy.GeneralOnly
         else -> TopicPolicy.Inherit
     }
-    fun info() = ChannelInfo(channel(), description, webPublic, sharedHistory, topics)
+    fun info() = ChannelInfo(channel(), description, webPublic, sharedHistory, topics, folder)
     fun subscription() = Subscription(channel(), ChannelOptions(pinned, muted, color, buildMap {
         desktop?.let { put(ChannelAlert.Desktop, it) }
         sound?.let { put(ChannelAlert.Sound, it) }
         push?.let { put(ChannelAlert.Push, it) }
         email?.let { put(ChannelAlert.Email, it) }
         wildcard?.let { put(ChannelAlert.Wildcard, it) }
-    }), topics)
+    }), topics, folder)
 }
 
 @Serializable internal data class Topics(val topics: List<Subject>)

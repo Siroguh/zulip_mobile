@@ -19,7 +19,8 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
-internal fun Browser(state: Workspace, me: Person, availability: AvailabilityState, query: String, dispatch: (Action) -> Unit) {
+internal fun Browser(state: Workspace, me: Person, availability: AvailabilityState, query: String, dispatch: (Action) -> Unit,
+                     folders: FolderState, openFolders: () -> Unit) {
     val visible = remember(state.messages, state.screen, state.mutedUsers) { state.browsableMessages() }
     val groups = remember(visible, state.policies, state.subscriptions, query, state.screen, state.mutedUsers) {
         visible.asReversed().groupBy { it.conversation.key }.values.filter { messages ->
@@ -30,9 +31,13 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                 messages.any { it.sender.id !in state.mutedUsers && (it.sender.name.contains(query, true) || !it.collapsed && it.body.preview.contains(query, true)) }
         }
     }
-    val channels = remember(state.subscriptions, query, state.screen) {
-        if (state.screen == Screen.Home(Tab.Channels)) state.channels.filter { it.name.contains(query, true) } else emptyList()
+    val channels = remember(state.subscriptions, query, state.screen, folders.items) {
+        val matching = folders.active.filter { it.name.contains(query, true) }.map { it.id }.toSet()
+        if (state.screen == Screen.Home(Tab.Channels)) state.channels.filter {
+            it.name.contains(query, true) || state.subscriptions[it.id]?.folder in matching
+        } else emptyList()
     }
+    var collapsed by remember { mutableStateOf(emptySet<Long>()) }
     val channel = (state.screen as? Screen.Topics)?.channel
     fun policy(channel: Channel, topic: Topic) = Conversation.Thread(channel, topic.name).visibility(state.policies, state.subscriptions)
     val topics = remember(state.topics, state.policies, state.subscriptions, query, channel) {
@@ -70,12 +75,33 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                 }
             }
             else -> if (state.feed == null) {
-                items(channels, key = { it.id }) { channel ->
-                    SimpleRow(if (channel.private) R.drawable.ms_lock_fill else R.drawable.ms_tag, channel.name,
-                        options = state.subscriptions[channel.id]?.options) {
-                        dispatch(Action.OpenChannel(channel))
+                if (folders.limits != null) item {
+                    TextButton(openFolders, Modifier.padding(horizontal = 8.dp)) { Text(stringResource(R.string.channel_folders)) }
+                }
+                fun rows(entries: List<Channel>) {
+                    items(entries, key = { it.id }) { channel ->
+                        SimpleRow(if (channel.private) R.drawable.ms_lock_fill else R.drawable.ms_tag, channel.name,
+                            options = state.subscriptions[channel.id]?.options) { dispatch(Action.OpenChannel(channel)) }
                     }
                 }
+                val (pins, rest) = channels.partition { state.subscriptions[it.id]?.options?.pinned == true }
+                rows(pins)
+                val byFolder = rest.groupBy { state.subscriptions[it.id]?.folder }.toMutableMap()
+                for (folder in folders.active) {
+                    val entries = byFolder.remove(folder.id) ?: continue
+                    val folded = query.isEmpty() && folder.id in collapsed
+                    item(key = "folder:${folder.id}") {
+                        FolderHeading(folder.name, entries.size, folded, query.isEmpty()) {
+                            collapsed = if (folded) collapsed - folder.id else collapsed + folder.id
+                        }
+                    }
+                    if (!folded) rows(entries)
+                }
+                val other = byFolder.values.flatten()
+                if (other.isNotEmpty() && rest.size > other.size) item {
+                    FolderHeading(stringResource(R.string.no_folder), other.size, false, false) {}
+                }
+                rows(other)
             } else {
                 items(groups, key = { it.first().conversation.key }) { messages ->
                     ConversationRow(messages.first(), messages.any { it.unread && it.sender.id !in state.mutedUsers }, me, availability = availability) {

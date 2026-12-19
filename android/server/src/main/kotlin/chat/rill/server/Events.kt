@@ -1,6 +1,7 @@
 package chat.rill.server
 
 import chat.rill.core.Change
+import chat.rill.core.FolderLimits
 import chat.rill.core.CollectionKind
 import chat.rill.core.ScheduleKind
 import chat.rill.core.ChatFailure
@@ -45,6 +46,9 @@ private data class Registration(
     @SerialName("muted_users") val muted: List<JsonObject>? = null,
     @SerialName("alert_words") val alerts: List<String>? = null,
     @SerialName("navigation_views") val views: List<ViewWire>? = null,
+    @SerialName("channel_folders") val folders: List<FolderWire>? = null,
+    @SerialName("max_channel_folder_name_length") val folderName: Int = 60,
+    @SerialName("max_channel_folder_description_length") val folderDescription: Int = 1024,
     @SerialName("realm_can_create_groups") val create: JsonElement? = null,
     @SerialName("realm_can_manage_all_groups") val manage: JsonElement? = null,
     @SerialName("server_supported_permission_settings") val options: JsonElement? = null,
@@ -100,6 +104,7 @@ private val interests = mapOf(
     "realm_user" to Change.People,
     "user_group" to Change.Groups,
     "navigation_view" to Change.Views(),
+    "channel_folder" to Change.Folders(),
     "drafts" to Change.Saved(CollectionKind.Drafts),
     "saved_snippets" to Change.Saved(CollectionKind.Snippets),
     "scheduled_messages" to Change.Pending(ScheduleKind.Messages),
@@ -108,7 +113,7 @@ private val interests = mapOf(
 
 private suspend fun Api.register() = form<Registration>("POST", "register", mapOf(
     "event_types" to json.encodeToString(interests.keys.toList() + listOf("realm", "user_topic", "user_settings", "typing", "typing_edit_message", "presence", "user_status", "muted_users", "alert_words")),
-    "fetch_event_types" to json.encodeToString(listOf("realm", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views")),
+    "fetch_event_types" to json.encodeToString(listOf("realm", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views", "channel_folders")),
     "include_subscribers" to "false",
     "slim_presence" to "true",
     "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true,"stream_typing_notifications":true,"user_settings_object":true,"simplified_presence_events":true}""",
@@ -136,6 +141,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 queue.moderation?.let { add(queue.reporting(it)) }
                 queue.alerts?.let { add(Change.Alerts(it)) }
                 queue.views?.let { add(Change.Views(it.map(ViewWire::view))) }
+                queue.folders?.let { add(Change.Folders(it.ordered(), FolderLimits(queue.folderName, queue.folderDescription, queue.level >= 414))) }
                 queue.muted?.let { add(Change.MutedUsers(it.mapNotNull { user -> user.number("id") }.toSet())) }
                 queue.statuses?.let { add(Change.Statuses(it.mapValues { (_, status) -> status.userStatus() })) }
                 if (!queue.disabled && queue.presences != null && queue.timestamp != null && queue.presenceCursor != null) {

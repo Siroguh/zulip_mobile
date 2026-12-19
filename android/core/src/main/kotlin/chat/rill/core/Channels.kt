@@ -9,6 +9,7 @@ data class ChannelInfo(
     val webPublic: Boolean = false,
     val sharedHistory: Boolean = true,
     val topics: TopicPolicy = TopicPolicy.Inherit,
+    val folder: Long? = null,
 )
 
 data class NewChannel(
@@ -17,6 +18,7 @@ data class NewChannel(
     val private: Boolean = false,
     val sharedHistory: Boolean = false,
     val announce: Boolean = false,
+    val folder: Long? = null,
 )
 
 interface ChannelClient {

@@ -10,7 +10,7 @@ import java.io.OutputStream
 
 /** A fresh, memory-only workspace each time the demo is opened. */
 class DemoClient private constructor(load: (String) -> String, private val now: () -> Long, private val directory: DemoChannels) :
-    ChatClient, LibraryClient by DemoLibrary(), ChannelClient by directory, ViewClient by DemoViews(load) {
+    ChatClient, LibraryClient by DemoLibrary(), ChannelClient by directory, ViewClient by DemoViews(load), FolderClient by directory {
     constructor(load: (String) -> String, now: () -> Long = { System.currentTimeMillis() / 1000 }) : this(load, now, DemoChannels(load))
     override val organization = "Northstar · Demo"
     override val me = json.decodeFromString<User>(load("profile.json")).person()
@@ -99,6 +99,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         emit(setOf<Change>(Change.Registered, Change.Alerts(alerts), Change.MutedUsers(mutedUsers.toSet()), Change.PrivacySettings(privacy, TypingTiming(supportsEdits = true)),
             Change.Subscriptions(subscriptions()), Change.Visibility(policies.toMap()), Change.Statuses(statuses), Change.Moderation(reasons),
             Change.Views(views()),
+            Change.Folders(folders(), FolderLimits(60, 1024, true)),
             Change.GroupSettings(GroupPermission(setOf(me.id), emptySet()), GroupPermission(setOf(me.id), emptySet()), groupRules),
             Change.PresenceStart(PresenceConfig(presence(-1, false), 60, 140))))
         val inbox = topicKey(20, "Inbox layout")

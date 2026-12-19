@@ -8,7 +8,8 @@
       "update-profile-data", "remove-profile-data", "mute-user", "unmute-user", "report-message",
       "get-alert-words", "add-alert-words", "remove-alert-words", "get-file-temporary-url",
       "deactivate-user-group", "update-user-group-members", "update-user-group-subgroups",
-      "get-navigation-views", "edit-navigation-view", "remove-navigation-view"
+      "get-navigation-views", "edit-navigation-view", "remove-navigation-view",
+      "get-channel-folders", "create-channel-folder", "update-channel-folder", "patch-channel-folders"
     ],
     "partial": [
       "create-drafts", "create-scheduled-message", "update-scheduled-message", "edit-draft", "get-events", "get-message", "get-message-history", "get-messages", "get-own-user", "get-stream-topics", "get-subscriptions",
@@ -37,7 +38,8 @@
       "bulleted-lists", "code-blocks", "emoji-and-emoticons", "format-a-quote", "format-your-message-using-markdown",
       "global-times", "insert-a-link", "mention-a-user-or-group", "numbered-lists", "paragraph-and-section-formatting", "spoilers", "tables",
       "view-images-and-videos", "user-groups", "view-group-members", "create-user-groups", "deactivate-a-user-group",
-      "manage-user-groups", "manage-user-group-membership", "inbox", "combined-feed", "left-sidebar"
+      "manage-user-groups", "manage-user-group-membership", "inbox", "combined-feed", "left-sidebar",
+      "channel-folders", "manage-channel-folders"
     ]
   }
 }
