@@ -22,6 +22,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `subscriptions.json` | `users/me/subscriptions` | Channels can be public or private. |
 | `channel-folders.json`, `channel-folder-events.json`, `folder-created.json` | `channel_folders`, `POST register`, `events`, `POST channel_folders/create` | Sort by server order, preserve archived IDs on reorder and map nullable `folder_id` from each subscription. |
 | `preferences-queue.json`, `preferences-events.json` | `POST register`, `events`, `PATCH settings` | Sync Inbox and sidebar grouping independently. Show notification options based on account and realm settings, use server sound choices and apply live changes over pending writes. |
+| `preferences-queue.json`, `preferences-events.json` | `user_settings`, `PATCH settings` | Send a profile time zone as a plain IANA identifier. The profile zone is independent of the device zone used for messages and scheduling. Use the account’s 24-hour preference when present and the system clock format otherwise. |
 | `streams.json`, `stream-info.json` | `streams`, `streams/70` | Discover public and web-public channels, exclude archived entries, verify a name before changing membership. |
 | `subscribers.json`, `channel-created.json` | `streams/70/members`, `POST channels/create` | Resolve subscriber IDs and use the newly created channel ID. |
 | `channel-email.json` | `streams/70/email_address` | The email gateway address is requested on demand. |

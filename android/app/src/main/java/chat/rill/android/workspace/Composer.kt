@@ -2,7 +2,6 @@ package chat.rill.android.workspace
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
-import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -146,14 +145,15 @@ private val Format.label get() = when (this) {
 private fun GlobalTimePicker(close: () -> Unit, insert: (ZonedDateTime) -> Unit) {
     val context = LocalContext.current
     val now = remember { ZonedDateTime.now() }
+    val use24 = LocalClock.current.use24
     var date by remember { mutableStateOf<LocalDate?>(null) }
     val submit by rememberUpdatedState(insert)
-    DisposableEffect(context, date) {
+    DisposableEffect(context, date, use24) {
         val day = date
         val dialog = if (day == null) DatePickerDialog(context, { _, y, m, d -> date = LocalDate.of(y, m + 1, d) },
             now.year, now.monthValue - 1, now.dayOfMonth)
         else TimePickerDialog(context, { _, h, m -> submit(day.atTime(h, m).atZone(now.zone)) },
-            now.hour, now.minute, DateFormat.is24HourFormat(context))
+            now.hour, now.minute, use24)
         dialog.setOnCancelListener { close() }
         dialog.show()
         onDispose { dialog.dismiss() }

@@ -33,24 +33,26 @@ import chat.rill.core.*
 fun WorkspaceView(store: WorkspaceStore, session: Session, switchAccount: () -> Unit, signOut: () -> Unit) {
     val state by store.state.collectAsStateWithLifecycle()
     val emoji by store.emoji.catalog.collectAsStateWithLifecycle()
+    val preferences by store.preferences.state.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalMutedUsers provides state.mutedUsers, LocalDownloads provides store.downloads,
         LocalEmoji provides emoji,
+        LocalClock provides rememberClock(preferences),
         LocalThumbnails provides remember(store) { ThumbnailCache() },
         LocalProfiles provides store.profiles, LocalUserGroups provides store.groups, LocalConversationLinks provides store.links) {
-        WorkspaceContent(store, session, state, switchAccount, signOut)
+        WorkspaceContent(store, session, state, preferences, switchAccount, signOut)
         ConversationLinkDialog(store.links)
     }
 }
 
 @Composable
-private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Workspace, switchAccount: () -> Unit, signOut: () -> Unit) {
+private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Workspace, preferences: PreferenceState,
+                             switchAccount: () -> Unit, signOut: () -> Unit) {
     val disconnected by store.disconnected.collectAsStateWithLifecycle()
     val dispatch = store::dispatch
     val client = store.client
     val activity by store.availability.state.collectAsStateWithLifecycle()
     val views by store.views.state.collectAsStateWithLifecycle()
     val folders by store.folders.state.collectAsStateWithLifecycle()
-    val preferences by store.preferences.state.collectAsStateWithLifecycle()
     val privacyState by store.typing.privacy.collectAsStateWithLifecycle()
     val editingStatus by store.availability.editor.collectAsStateWithLifecycle()
     val availability = remember(activity, privacyState) {
@@ -60,6 +62,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     var account by remember { mutableStateOf(false) }
     var privacy by remember { mutableStateOf(false) }
     var notifications by remember { mutableStateOf(false) }
+    var time by remember { mutableStateOf(false) }
     val screen = state.screen
     var composing by remember(screen) { mutableStateOf(false) }
     var filter by remember(screen) { mutableStateOf(if (screen == Screen.Directory) TextFieldValue() else null) }
@@ -200,6 +203,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     if (editor != null) StatusDialog(editor, store.availability)
     else if (privacy) PrivacyDialog(store.typing) { privacy = false }
     else if (notifications) NotificationDialog(preferences, store.preferences::set) { notifications = false }
+    else if (time) TimeSettings(preferences, store.preferences::set) { time = false }
     else if (account) AlertDialog(onDismissRequest = { account = false }, containerColor = palette.surface,
         title = { Text(client.me.name, style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -213,6 +217,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             TextButton(store.availability::open) { Text(stringResource(R.string.set_status)) }
             TextButton({ privacy = true }) { Text(stringResource(R.string.privacy)) }
             TextButton({ notifications = true }) { Text(stringResource(R.string.notifications)) }
+            TextButton({ time = true }) { Text(stringResource(R.string.time_settings)) }
             TextButton({ account = false; store.alerts.open() }) { Text(stringResource(R.string.alert_words)) }
             TextButton({ account = false; store.emoji.open() }) { Text(stringResource(R.string.custom_emoji)) }
             TextButton({ account = false; store.mutes.list() }, enabled = state.mutesLoaded) { Text(stringResource(R.string.muted_users)) }

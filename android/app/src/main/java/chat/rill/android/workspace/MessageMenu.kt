@@ -67,6 +67,9 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
                     color = if (label == R.string.delete_message) palette.error else palette.onSurface) },
                     enabled = !busy, onClick = click)
             }
+            Text(LocalClock.current.exact(message.timestamp), Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                style = type.labelMedium, color = palette.onSurfaceVariant)
+            HorizontalDivider(color = palette.outlineVariant)
             item(R.string.react) { popup = Popup.Reaction }
             item(if (message.starred) R.string.unstar else R.string.star) { apply(MessageChange.Star(!message.starred)) }
             if (inFeed) item(R.string.open_link) { popup = null; dispatch(Action.Open(message.conversation, message.id)) }

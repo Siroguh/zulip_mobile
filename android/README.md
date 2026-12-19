@@ -33,6 +33,8 @@ While the workspace is resumed, a Zulip event queue updates the visible feed, to
 
 ## Profiles
 
+**Account → Time and time zone** changes the 12/24-hour clock and the local time shown to others on your profile. Search for a city or region, select a zone and choose **Save**. You can turn off suggestions to update the zone when you travel. Message times, global times and scheduled deliveries always use your device’s time zone. Open a message’s three-dot menu for its date, exact time in seconds and UTC offset.
+
 Open **Profile picture** on a profile to load its picture. **Account → My profile → Profile picture** lets you choose an image, adjust the square crop, preview it and save, or reset to the organization default. Rill uploads just the cropped PNG, scaled down to fit the server limit. Organizations can reserve changes for owners and administrators. The demo keeps the picture in memory until you leave.
 
 Open **Account → User groups** or tap a group mention. Search active or deactivated groups, follow subgroups and open members’ profiles. **Message members** opens a DM or preselects the recipients for review. It excludes yourself, counts each member once, and is unavailable if membership is incomplete or includes muted users. Zulip restricts the group directory for guests.

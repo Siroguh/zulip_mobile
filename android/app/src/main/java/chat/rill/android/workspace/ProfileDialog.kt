@@ -134,5 +134,5 @@ private fun LocalTimeRow(timezone: String) {
             delay(60_000L - System.currentTimeMillis() % 60_000)
         }
     }
-    DetailRow(stringResource(R.string.profile_time), "${time.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))} · $timezone")
+    DetailRow(stringResource(R.string.profile_time), "${LocalClock.current.time.format(time)} · $timezone")
 }

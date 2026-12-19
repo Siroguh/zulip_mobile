@@ -83,7 +83,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             role = if (id == me.id) 100 else 400, timezone = "Europe/London", joined = "2025-01-19T13:00:00+00:00")
         val profile = user.profile(fields, users)
         if (id != me.id) return profile
-        return profile.copy(fields = profile.fields.map { personalFields[it.id] ?: it }, avatar = avatar?.let { "/user_avatars/demo.png" })
+        return profile.copy(fields = profile.fields.map { personalFields[it.id] ?: it }, avatar = avatar?.let { "/user_avatars/demo.png" },
+            timezone = (preferences[Preference.ProfileZone] as? Setting.TimeZone)?.id ?: profile.timezone)
     }
     override suspend fun profileByEmail(email: String) = people.map { profile(it.id) }.firstOrNull { it.email.equals(email, true) }
         ?: throw ChatFailure(Problem.Server)

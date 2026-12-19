@@ -4,6 +4,7 @@
   "realm_push_notifications_enabled":true, "realm_digest_emails_enabled":true, "realm_plan_type":3,
   "max_avatar_file_size_mib":5, "realm_avatar_changes_disabled":false,
   "user_settings":{
+    "timezone":"Europe/London", "twenty_four_hour_time":false, "web_suggest_update_timezone":true,
     "web_left_sidebar_show_channel_folders":true,
     "web_inbox_show_channel_folders":false,
     "enable_desktop_notifications":true, "enable_sounds":true,

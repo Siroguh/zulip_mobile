@@ -24,7 +24,8 @@
     ]
   },
   "help": {
-    "covered": ["view-the-markdown-source-of-a-message", "report-a-message", "collapse-a-message"],
+    "covered": ["view-the-markdown-source-of-a-message", "report-a-message", "collapse-a-message",
+      "change-the-time-format", "view-the-exact-time-a-message-was-sent"],
     "partial": [
       "dark-theme", "delete-a-message", "direct-messages", "edit-a-message", "emoji-reactions", "finding-a-conversation-to-read", "list-of-topics",
       "logging-in", "logging-out", "switching-between-organizations", "marking-messages-as-read", "reading-conversations",
@@ -45,7 +46,7 @@
       "channel-folders", "manage-channel-folders", "desktop-notifications", "email-notifications",
       "mobile-notifications", "digest-emails", "hide-message-content-in-emails", "change-your-profile-picture",
       "link-to-a-message-or-conversation", "linking-to-zulip", "image-video-and-website-previews", "start-a-call",
-      "create-a-poll", "collaborative-to-do-lists", "custom-emoji"
+      "create-a-poll", "collaborative-to-do-lists", "custom-emoji", "change-your-timezone"
     ]
   }
 }

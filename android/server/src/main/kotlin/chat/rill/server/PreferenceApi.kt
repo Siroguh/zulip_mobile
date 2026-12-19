@@ -4,6 +4,9 @@ import chat.rill.core.*
 import kotlinx.serialization.json.*
 
 private val Preference.property get() = when (this) {
+    Preference.Clock24 -> "twenty_four_hour_time"
+    Preference.ProfileZone -> "timezone"
+    Preference.SuggestZone -> "web_suggest_update_timezone"
     Preference.ChannelFolders -> "web_left_sidebar_show_channel_folders"
     Preference.InboxFolders -> "web_inbox_show_channel_folders"
     Preference.DirectDesktop -> "enable_desktop_notifications"
@@ -42,6 +45,7 @@ private val resolutionPolicies = mapOf("always" to Setting.Policy.Always, "excep
 private fun Preference.decode(value: JsonElement?): Setting? {
     val field = value as? JsonPrimitive ?: return null
     return when {
+        this == Preference.ProfileZone -> field.contentOrNull?.let(Setting::TimeZone)
         this == Preference.DesktopSound -> field.contentOrNull?.let(Setting::Sound)
         this == Preference.EmailDelay -> field.intOrNull?.let(Setting::Delay)
         this == Preference.ResolutionNotices -> resolutionPolicies[field.content]
@@ -66,6 +70,7 @@ internal fun List<JsonObject>.preferenceUpdates() = mapNotNull { event ->
 
 internal suspend fun Api.setPreference(key: Preference, value: Setting) {
     val encoded = when (value) {
+        is Setting.TimeZone -> value.id
         is Setting.Toggle -> value.enabled.toString()
         is Setting.Sound -> value.name
         is Setting.Delay -> value.seconds.toString()

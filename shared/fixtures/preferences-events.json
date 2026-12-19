@@ -5,5 +5,8 @@
   {"id":4,"type":"user_settings","op":"update","property":"notification_sound","value":"upstairs"},
   {"id":5,"type":"user_settings","op":"update","property":"automatically_follow_topics_policy","value":3},
   {"id":6,"type":"realm","op":"update","property":"digest_emails_enabled","value":false},
-  {"id":7,"type":"realm","op":"update","property":"avatar_changes_disabled","value":true}
+  {"id":7,"type":"realm","op":"update","property":"avatar_changes_disabled","value":true},
+  {"id":8,"type":"user_settings","op":"update","property":"timezone","value":"Asia/Kolkata"},
+  {"id":9,"type":"user_settings","op":"update","property":"twenty_four_hour_time","value":true},
+  {"id":10,"type":"user_settings","op":"update","property":"web_suggest_update_timezone","value":false}
 ]}

@@ -2,7 +2,6 @@ package chat.rill.android.workspace
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
-import android.text.format.DateFormat
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -39,6 +38,7 @@ private fun Delivery.label() = when (val to = target) {
 private fun DeliveryEditor(item: Delivery, busy: Boolean, edit: (Delivery) -> Unit) {
     val context = LocalContext.current
     val instant = Instant.ofEpochSecond(item.at).atZone(ZoneId.systemDefault())
+    val clock = LocalClock.current
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(item.label(), style = type.titleSmall, color = palette.onSurface)
         val reminder = item.target is DeliveryTarget.Reminder
@@ -56,9 +56,9 @@ private fun DeliveryEditor(item: Delivery, busy: Boolean, edit: (Delivery) -> Un
             OutlinedButton({
                 TimePickerDialog(context, { _, hour, minute ->
                     edit(item.copy(at = instant.with(LocalTime.of(hour, minute)).toEpochSecond()))
-                }, instant.hour, instant.minute, DateFormat.is24HourFormat(context)).show()
+                }, instant.hour, instant.minute, clock.use24).show()
             }, shape = control, enabled = !busy) {
-                Text(DateFormat.getTimeFormat(context).format(item.at * 1000), style = type.labelMedium)
+                Text(clock.time.format(instant), style = type.labelMedium)
             }
         }
         Text(instant.zone.id, style = type.labelSmall)

@@ -698,6 +698,20 @@ class WorkspaceTest {
         assertEquals(Setting.Delay(604800), preferences.state.value.values[Preference.EmailDelay])
     }
 
+    @Test fun `time zone writes require a supported zone and respect a concurrent profile change`() = runTest {
+        val preferences = Preferences(Client(), this)
+        val zone = Preference.ProfileZone
+        preferences.apply(Change.Preferences(mapOf(zone to Setting.TimeZone(""))), replace = true)
+        preferences.set(zone, Setting.TimeZone("Mars/Olympus"))
+        preferences.set(Preference.Clock24, Setting.Toggle(true))
+        assertNull(preferences.state.value.saving)
+        preferences.set(zone, Setting.TimeZone("Asia/Kolkata"))
+        assertEquals(zone, preferences.state.value.saving)
+        preferences.apply(Change.Preferences(mapOf(zone to Setting.TimeZone("Pacific/Auckland"))), replace = false)
+        advanceUntilIdle()
+        assertEquals("Pacific/Auckland", preferences.state.value.profileZone)
+    }
+
     @Test fun `preferences respect remote changes during writes and retain saved values on failure`() = runTest {
         val client = Client()
         val preferences = Preferences(client, this)

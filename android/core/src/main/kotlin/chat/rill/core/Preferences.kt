@@ -4,6 +4,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 enum class Preference {
+    Clock24, ProfileZone, SuggestZone,
     ChannelFolders, InboxFolders,
     DirectDesktop, DirectSound, DirectEmail, DirectPush, PushWhileOnline,
     ChannelDesktop, ChannelSound, ChannelEmail, ChannelPush, ChannelWildcard,
@@ -15,6 +16,7 @@ enum class Preference {
 
 sealed interface Setting {
     data class Toggle(val enabled: Boolean) : Setting
+    data class TimeZone(val id: String) : Setting
     data class Sound(val name: String) : Setting
     data class Delay(val seconds: Int) : Setting
     enum class Policy : Setting {
@@ -49,6 +51,7 @@ data class PreferenceState(
     val problem: Problem? = null,
 ) {
     fun enabled(key: Preference) = (values[key] as? Setting.Toggle)?.enabled
+    val profileZone get() = (values[Preference.ProfileZone] as? Setting.TimeZone)?.id
     fun available(key: Preference) = key in values && notifications?.supports(key) != false
 }
 
@@ -70,6 +73,7 @@ class Preferences(private val client: ChatClient, private val scope: CoroutineSc
         if (current.saving != null || !current.available(key) || before == value || before::class != value::class) return
         when (value) {
             is Setting.Toggle -> Unit
+            is Setting.TimeZone -> if (key != Preference.ProfileZone || value.id !in java.time.ZoneId.getAvailableZoneIds()) return
             is Setting.Policy -> if (value !in key.policies) return
             is Setting.Delay -> if (value.seconds !in 1..604800) return
             is Setting.Sound -> if (value.name !in current.notifications?.sounds.orEmpty()) return

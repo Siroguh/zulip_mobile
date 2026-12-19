@@ -23,19 +23,9 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 import kotlinx.coroutines.launch
 import java.net.URI
-import java.time.*
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
+import java.time.ZoneId
 
 internal val LocalProfiles = staticCompositionLocalOf<Profiles> { error("No workspace") }
-
-internal fun timeLabel(timestamp: Long, full: Boolean = false): String {
-    val date = Instant.ofEpochSecond(timestamp).atZone(ZoneId.systemDefault())
-    val time = date.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
-    if (date.toLocalDate() == LocalDate.now()) return time
-    val day = date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT))
-    return if (full) "$day · $time" else day
-}
 
 @Composable
 internal fun MessageText(body: MessageBody, organization: String, alerts: List<String> = emptyList()) {
@@ -165,12 +155,13 @@ private fun styled(spans: List<Run>, organization: String, alerts: List<String>)
     val downloads = LocalDownloads.current
     val conversations = LocalConversationLinks.current
     val zone = ZoneId.systemDefault()
-    return remember(spans, organization, alerts, colors, profiles, groups, downloads, conversations, zone) {
+    val clock = LocalClock.current
+    return remember(spans, organization, alerts, colors, profiles, groups, downloads, conversations, zone, clock) {
         val links = TextLinkStyles(SpanStyle(color = colors.secondary))
         buildAnnotatedString {
             for (run in spans) {
                 val start = length
-                val label = run.time?.atZone(zone)?.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT))
+                val label = run.time?.atZone(zone)?.let(clock::global)
                 val emoji = run.emojiSource
                 if (emoji == null) append(label ?: run.text) else appendInlineContent(emoji, run.text)
                 if (start == length) continue

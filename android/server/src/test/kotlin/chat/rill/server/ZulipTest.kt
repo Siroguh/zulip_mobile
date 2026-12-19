@@ -298,6 +298,30 @@ class ZulipTest {
         }
     }
 
+    @Test fun `profile zones and clock preferences sync independently and use plain IANA names`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue"))
+            server.reply(fixture("preferences-events"))
+            server.reply("""{"result":"success"}""")
+            val (initial, updates) = withTimeout(5_000) { client.changes().take(2).toList() }
+                .map { it.filterIsInstance<Change.Preferences>().single().values }
+            repeat(3) { server.takeRequest() }
+            assertEquals(Setting.TimeZone("Europe/London"), initial[Preference.ProfileZone])
+            assertEquals(Setting.Toggle(false), initial[Preference.Clock24])
+            assertEquals(Setting.Toggle(true), initial[Preference.SuggestZone])
+            assertEquals(Setting.TimeZone("Asia/Kolkata"), updates[Preference.ProfileZone])
+            assertEquals(Setting.Toggle(true), updates[Preference.Clock24])
+            assertEquals(Setting.Toggle(false), updates[Preference.SuggestZone])
+            for ((key, expected) in mapOf(Preference.ProfileZone to "timezone=Asia%2FKolkata",
+                Preference.Clock24 to "twenty_four_hour_time=true", Preference.SuggestZone to "web_suggest_update_timezone=false")) {
+                server.reply("""{"result":"success"}""")
+                client.setPreference(key, updates.getValue(key))
+                assertEquals(expected, server.takeRequest().body!!.utf8())
+            }
+        }
+    }
+
     @Test fun `grouping in inbox and channel list sync independently with the web client`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
