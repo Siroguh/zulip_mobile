@@ -645,6 +645,14 @@
     <string name="search_near">Around a message ID</string>
     <string name="search_date">Around a date</string>
     <string name="search_sender">From a sender</string>
+    <string name="search_mentions">Mentioning a person</string>
+    <string name="search_including">DMs including a person</string>
+    <string name="search_add_next">Add %1$s and choose another person</string>
+    <string name="no_suggestions">No matching suggestions</string>
+    <string name="search_no_mentions">This server does not support searching for mentions of a specific person.</string>
+    <string name="search_choose_person">Choose a person from the suggestions, or enter a user ID or email address.</string>
+    <string name="search_missing_value">Enter a value for each filter.</string>
+    <string name="search_run_filters">Tap Search all messages to apply these filters.</string>
     <string name="search_channel">In a channel</string>
     <string name="search_topic">In a topic</string>
     <string name="search_invalid_id">Use a positive message ID, like id:12345, with:12345 or near:12345.</string>

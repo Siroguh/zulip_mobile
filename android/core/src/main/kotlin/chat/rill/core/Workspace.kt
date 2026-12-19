@@ -178,6 +178,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val invitations = Invitations(client, scope)
     val preferences = Preferences(client, scope)
     val reactionPeople = ReactionPeople(client, scope)
+    val searchSuggestions = SearchSuggestions(client, scope)
     val reports = Reports(client, scope)
     val alerts = AlertWords(client, scope)
     val emoji = EmojiManager(client, scope)
@@ -520,6 +521,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (Change.Registered in changes || Change.Saved(it.kind) in changes) library.invalidate()
             }
             schedule.apply(changes)
+            searchSuggestions.apply(changes)
             if (Change.Registered in changes || changes.any { it is Change.Visibility }) {
                 val base = if (Change.Registered in changes) emptyMap() else current.policies
                 val updates = changes.filterIsInstance<Change.Visibility>().flatMap { it.topics.toList() }
@@ -578,6 +580,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         moveCheck?.cancel()
         names?.cancel()
         reactionPeople.show(emptySet())
+        searchSuggestions.show(null)
         links.cancel()
         typing.stop()
         reports.close()

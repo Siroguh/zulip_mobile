@@ -88,7 +88,11 @@ private fun fragmentSearch(fragment: String): Search? {
     val text = terms.joinToString(" ") { term ->
         val value = term.operand
         if (term.operator == "search") value else {
-            val operand = if (value.isEmpty() || value.any { it.isWhitespace() }) "\"$value\"" else value
+            val operand = when {
+                term.operator == "channel" || term.operator == "topic" -> value.searchOperand()
+                value.isEmpty() || value.any { it.isWhitespace() } -> "\"$value\""
+                else -> value
+            }
             (if (term.negated) "-" else "") + term.operator + ":" + operand
         }
     }

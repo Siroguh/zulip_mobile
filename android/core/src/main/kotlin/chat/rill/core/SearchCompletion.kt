@@ -1,0 +1,135 @@
+package chat.rill.core
+
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+
+sealed interface SearchSource {
+    data object People : SearchSource
+    data object Channels : SearchSource
+    data class Topics(val channel: Channel?) : SearchSource
+}
+
+data class SearchOption(val label: String, val operand: String, val id: Long? = null)
+
+data class SearchCompletion(val range: Selection, val source: SearchSource, val query: String,
+                            val direct: Boolean, val selected: Set<Long>) {
+    fun choose(option: SearchOption, another: Boolean = false): Selection {
+        val suffix = when {
+            direct && another && range.text.getOrNull(range.end) != ',' -> ","
+            range.end == range.text.length -> " "
+            else -> ""
+        }
+        return range.insert(option.operand + suffix)
+    }
+
+    fun options(state: Workspace, data: SearchData, emptyTopic: String, me: Long): List<SearchOption> {
+        val words = query.trim().split(Regex("\\s+"))
+        fun matches(label: String, id: Long? = null) = (id != null && id.toString() == query) || words.all { label.contains(it, true) }
+        val options = when (source) {
+            SearchSource.Channels -> state.channels.filter { matches(it.name, it.id) }.map {
+                val value = if (it.name.toLongOrNull() != null) it.id.toString() else it.name.searchOperand()
+                SearchOption("#${it.name}", value, it.id)
+            }
+            SearchSource.People -> {
+                if (!state.mutesLoaded || data.source != source) return emptyList()
+                data.people.filter { it.id !in state.mutedUsers && it.id !in selected &&
+                    (selected.isEmpty() || it.id != me) && (matches(it.name, it.id) || it.id == me && query.equals("me", true))
+                }.map { SearchOption(it.name, if (it.id == me) "me" else it.id.toString(), it.id) }
+            }
+            is SearchSource.Topics -> {
+                val names = if (source.channel == null) state.messages.asReversed().mapNotNull {
+                    (it.conversation as? Conversation.Thread)?.topic
+                } else if (data.source == source) data.topics.map { it.name } else return emptyList()
+                names.distinctBy { it.lowercase() }.mapNotNull { name ->
+                    val label = name.ifEmpty { emptyTopic }
+                    if (matches(label)) SearchOption(label, name.searchOperand()) else null
+                }
+            }
+        }
+        return options.sortedBy { !it.label.removePrefix("#").startsWith(query, true) }.take(50)
+    }
+}
+
+/** Use the same token boundaries as Search, including inside an unfinished quoted operand.
+ * Replace only the operand under the cursor, never a later filter or another DM participant. */
+fun Selection.searchCompletion(channels: List<Channel>, level: Int): SearchCompletion? {
+    if (start != end) return null
+    val tokens = searchToken.findAll(text).takeWhile { it.range.first <= start }.toList()
+    val current = tokens.lastOrNull()?.takeIf { start <= it.range.last + 1 } ?: return null
+    // Let a typed name span words until a new operator. A chosen person is always an ID.
+    val match = if (':' in current.value) current else tokens.lastOrNull { ':' in it.value } ?: return null
+    val prefix = match.value.substringBefore(':')
+    val operator = prefix.removePrefix("-")
+    val from = match.range.first + prefix.length + 1
+    if (start < from) return null
+    val direct = operator == "dm" || operator == "dm-with"
+    if (match != current && (operator !in setOf("sender", "mentions", "dm-including", "dm", "dm-with") ||
+            match.value.substringAfterLast(':').substringAfterLast(',').let { it == "me" || it.toLongOrNull() != null || '@' in it })) return null
+    val source = when (operator) {
+        "channel" -> SearchSource.Channels
+        "topic" -> {
+            val filter = Search(text).terms.singleOrNull { it.operator == "channel" && !it.negated }?.operand
+            val channel = if (filter == null) null else channels.singleOrNull {
+                if (filter.toLongOrNull() != null) it.id.toString() == filter else it.name.equals(filter, true)
+            } ?: return null
+            SearchSource.Topics(channel)
+        }
+        "dm", "dm-with", "sender", "dm-including" -> SearchSource.People
+        "mentions" -> if (level >= 446) SearchSource.People else return null
+        else -> return null
+    }
+    var left = from
+    var right = current.range.last + 1
+    val selected = mutableSetOf<Long>()
+    if (direct) {
+        left = text.lastIndexOf(',', start - 1).plus(1).coerceAtLeast(from)
+        right = text.indexOf(',', start).takeIf { it in start until right } ?: right
+        val others = text.substring(from, left) + text.substring(right, current.range.last + 1)
+        for (person in others.split(',')) if (person.isNotEmpty()) selected.add(person.toLongOrNull() ?: return null)
+    }
+    val query = text.substring(left, start).trim('"').decodeSearchOperand()
+    return SearchCompletion(Selection(text, left, right), source, query, direct, selected)
+}
+
+data class SearchData(val source: SearchSource? = null, val people: List<Person> = emptyList(),
+                      val topics: List<Topic> = emptyList(), val loading: Boolean = false, val problem: Problem? = null)
+
+/** Request one directory per active operand, not once per keystroke. Never send partial queries. */
+class SearchSuggestions(private val client: ChatClient, private val scope: CoroutineScope) {
+    private val mutable = MutableStateFlow(SearchData())
+    val state = mutable.asStateFlow()
+    private var request: Job? = null
+
+    fun show(source: SearchSource?) {
+        if (source == mutable.value.source) return
+        load(source)
+    }
+
+    internal fun apply(changes: Set<Change>) {
+        val source = mutable.value.source ?: return
+        if (Change.Registered in changes || source == SearchSource.People && Change.People in changes ||
+            source is SearchSource.Topics && (Change.History in changes || Change.Channels in changes)) load(source)
+    }
+
+    fun retry() = load(mutable.value.source)
+
+    private fun load(source: SearchSource?) {
+        request?.cancel()
+        val channel = (source as? SearchSource.Topics)?.channel
+        val remote = source == SearchSource.People || channel != null
+        mutable.value = SearchData(source, loading = remote)
+        if (!remote) return
+        request = scope.launch {
+            delay(120)
+            try {
+                val data = if (channel != null) SearchData(source, topics = client.topics(channel))
+                    else SearchData(source, people = client.people())
+                ensureActive()
+                mutable.value = data
+            } catch (e: ChatFailure) {
+                ensureActive()
+                mutable.value = SearchData(source, problem = e.problem)
+            }
+        }
+    }
+}

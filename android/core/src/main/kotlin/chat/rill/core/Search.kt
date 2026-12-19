@@ -5,20 +5,37 @@ import java.time.ZoneId
 
 data class Term(val operator: String, val operand: String, val negated: Boolean = false)
 
-enum class SearchIssue { InvalidId, InvalidDate, MultipleAnchors, UnsupportedDate, ConflictingScope, MultipleWith, UnsupportedWith }
+internal val searchToken = Regex("""(?:[^\s"]++|"[^"]*"?)+""")
+
+// Keep readable quoted phrases, using Zulip's percent escapes for literal quotes and percent signs.
+internal fun String.searchOperand(): String {
+    val escaped = replace("%", "%25").replace("\"", "%22").replace("+", "%2B")
+    return if (isEmpty() || any(Char::isWhitespace)) "\"$escaped\"" else escaped
+}
+
+internal fun String.decodeSearchOperand(): String {
+    val raw = removeSurrounding("\"")
+    return if ('%' !in raw) raw else runCatching { java.net.URLDecoder.decode(raw.replace("+", "%2B"), "UTF-8") }.getOrDefault(raw)
+}
+
+enum class SearchIssue {
+    InvalidId, InvalidDate, MultipleAnchors, UnsupportedDate, ConflictingScope, MultipleWith, UnsupportedWith,
+    ChoosePerson, MissingOperand, UnsupportedMentions,
+}
 
 /** Preserve quoted phrases and unknown prefixes (notably https:) as search text. Keep the
  * conversation structural: its topic may contain quotes or look like a filter itself. */
 data class Search(val text: String, val scope: Conversation? = null) {
     private val input = buildList {
         val words = mutableListOf<String>()
-        for (match in token.findAll(text)) {
+        for (match in searchToken.findAll(text)) {
             val word = match.value
             val prefix = word.removePrefix("-").substringBefore(':')
             val operator = if (prefix == "dm-with") "dm" else prefix
             val value = word.substringAfter(':', "")
-            if (operator in operators && (value.isNotEmpty() || ':' in word && operator in positioned)) {
-                add(Term(operator, value.removeSurrounding("\""), word.startsWith('-')))
+            if (operator in operators && ':' in word) {
+                val operand = if (operator == "topic" || operator == "channel") value.decodeSearchOperand() else value.removeSurrounding("\"")
+                add(Term(operator, operand, word.startsWith('-')))
             } else words += word
         }
         if (words.isNotEmpty()) add(Term("search", words.joinToString(" ")))
@@ -27,6 +44,7 @@ data class Search(val text: String, val scope: Conversation? = null) {
     // near and date position a window; neither is a server-side filter.
     private val anchors = input.filter { it.operator in positions }
     val anchored get() = anchors.isNotEmpty()
+    val hasFilters = input.any { it.operator != "search" }
     val followsMessage = input.any { it.operator == "with" }
     // The target may have moved between showing the results and submitting a bulk update.
     val canMarkRange get() = !anchored && !followsMessage
@@ -49,6 +67,9 @@ data class Search(val text: String, val scope: Conversation? = null) {
         input.any { it.operator == "id" && !it.operand.validId() || (it.operator == "near" || it.operator == "with") &&
             (it.negated || !it.operand.validId()) } -> SearchIssue.InvalidId
         followsMessage && level < 271 -> SearchIssue.UnsupportedWith
+        input.any { it.operator == "mentions" } && level < 446 -> SearchIssue.UnsupportedMentions
+        input.any { it.operator in peopleOperators && !it.validPeople() } -> SearchIssue.ChoosePerson
+        input.any { it.operand.isEmpty() && it.operator != "topic" && it.operator != "date" } -> SearchIssue.MissingOperand
         anchors.any { it.operator == "date" && (it.negated || it.operand.date() == null) } -> SearchIssue.InvalidDate
         anchors.any { it.operator == "date" } && level < 445 -> SearchIssue.UnsupportedDate
         else -> null
@@ -61,13 +82,16 @@ data class Search(val text: String, val scope: Conversation? = null) {
     }
 
     private fun String.validId() = (toLongOrNull() ?: 0) > 0 && all { it in '0'..'9' }
+    private fun Term.validPeople(): Boolean {
+        val values = if (operator == "dm") operand.split(',') else listOf(operand)
+        return values.all { it == "me" || it.validId() } || values.all { '@' in it }
+    }
     private fun String.date() = if (length == 10) runCatching { LocalDate.parse(this) }.getOrNull()?.takeIf { it.year > 0 } else null
 
     private companion object {
-        val token = Regex("""(?:[^\s"]++|"[^"]*"?)+""")
         val positions = setOf("near", "date")
-        val positioned = positions + setOf("id", "with")
+        val peopleOperators = setOf("sender", "mentions", "dm-including", "dm")
         val scopeOperators = setOf("channel", "channels", "topic", "dm", "with")
-        val operators = setOf("is", "has", "sender", "mentions", "dm-including", "in") + scopeOperators + positioned
+        val operators = setOf("is", "has", "in", "id") + peopleOperators + scopeOperators + positions
     }
 }

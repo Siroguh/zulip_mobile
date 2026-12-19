@@ -4438,6 +4438,76 @@ class WorkspaceTest {
         assertFalse(NavigationView("narrow/id/bad", true).supported)
     }
 
+    @Test fun `search completion replaces only the active operand and preserves exact topics in saved views`() {
+        val channels = listOf(channel, Channel(20, "123"), Channel(30, "Release notes"))
+        val state = Workspace(subscriptions = channels.associate { it.id to Subscription(it) })
+        fun completion(text: String, cursor: Int = text.length) = Selection(text, cursor).searchCompletion(channels, 525)
+        val channelQuery = completion("star -channel:12 is:dm", "star -channel:12".length)!!
+        val number = channelQuery.options(state, SearchData(), "general chat", 1).single()
+        assertEquals("star -channel:20 is:dm", channelQuery.choose(number).text)
+        val query = completion("channel:\"Release notes\" topic:\"")!!
+        assertEquals(SearchSource.Topics(channels.last()), query.source)
+        val label = "A \"quote\" + 20%22 -sender:me"
+        val data = SearchData(query.source, topics = listOf(Topic(label, 60), Topic("", 50)))
+        val choices = query.options(state, data, "general chat", 1)
+        assertEquals(listOf(label, "general chat"), choices.map { it.label })
+        for ((choice, expected) in choices.zip(listOf(label, ""))) {
+            val search = Search(query.choose(choice).text)
+            assertEquals(listOf(Term("channel", "Release notes"), Term("topic", expected)), search.terms)
+            val saved = NavigationView(search.viewFragment(channels)!!, true)
+            assertEquals(Term("topic", expected), saved.query!!.terms.last())
+        }
+        assertNull(completion("\"sender:Sam\""))
+        assertNull(completion("https://example.org/topic:plan"))
+        assertNull(completion("sender:2 keyword"))
+        assertNull(completion("channel:unknown topic:"))
+    }
+
+    @Test fun `search people use exact IDs and group DMs exclude muted and already selected people`() {
+        val data = SearchData(SearchSource.People, listOf(Person(1, "Me"), Person(2, "Sam Lee"), Person(3, "Sam Lee"), Person(4, "Robin")))
+        val state = Workspace(mutesLoaded = true, mutedUsers = setOf(3L))
+        fun completion(text: String) = Selection(text, text.length).searchCompletion(emptyList(), 525)!!
+        val name = completion("-sender:Sam Le")
+        assertTrue(name.options(state.copy(mutesLoaded = false), data, "", 1).isEmpty())
+        val sam = name.options(state, data, "", 1).single()
+        assertEquals("-sender:2 ", name.choose(sam).text)
+        val group = completion("dm:Sa").choose(sam, another = true)
+        assertEquals(SearchIssue.ChoosePerson, Search(group.text).issue(525))
+        val more = completion(group.text)
+        val robin = more.options(state, data, "", 1).single()
+        assertEquals("dm:2,4 ", more.choose(robin).text)
+        assertEquals(SearchIssue.ChoosePerson, Search("sender:Sam Lee").issue(525))
+        assertEquals(SearchIssue.UnsupportedMentions, Search("mentions:2").issue(445))
+        assertNull(Search("mentions:2 dm:alex@example.org,sam@example.org").issue(446))
+    }
+
+    @Test fun `search lookups are coalesced while typing and stale directories never replace topic suggestions`() = runTest {
+        var loads = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun people(): List<Person> {
+                loads++
+                withContext(NonCancellable) { delay(300) }
+                return listOf(Person(7, "Stale"))
+            }
+            override suspend fun topics(channel: Channel) = listOf(Topic("Review", 11))
+        }
+        val suggestions = SearchSuggestions(client, this)
+        suggestions.show(SearchSource.People)
+        advanceTimeBy(150)
+        suggestions.show(SearchSource.People)
+        advanceTimeBy(150)
+        suggestions.show(SearchSource.Topics(channel))
+        advanceUntilIdle()
+        assertEquals(1, loads)
+        assertEquals(listOf(Topic("Review", 11)), suggestions.state.value.topics)
+        assertTrue(suggestions.state.value.people.isEmpty())
+        suggestions.show(SearchSource.People)
+        suggestions.show(null)
+        advanceUntilIdle()
+        assertEquals(1, loads)
+        assertEquals(SearchData(), suggestions.state.value)
+    }
+
     @Test fun `with is a dynamic conversation filter independent of paging and explicit scopes`() {
         val query = Search("with:109 sender:me near:111")
         assertEquals(SearchIssue.UnsupportedWith, query.issue(270))

@@ -206,6 +206,10 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                             label = { Text(stringResource(label), style = type.labelMedium) })
                     }
                 }
+                SearchChoices(Selection(value, input.selection.min, input.selection.max), store, state, preferences.featureLevel) { next ->
+                    updateFilter(TextFieldValue(next.text, TextRange(next.start)))
+                    focus.requestFocus()
+                }
             }
         }
         if (screen is Screen.Topics) TopicFilters(state.topicFilter) { dispatch(Action.FilterTopics(it)) }
@@ -241,7 +245,10 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         if (state.mutesLoaded || screen is Screen.Topics || screen == Screen.Home(Tab.Channels)) key(screen) {
             if (screen is Screen.Thread || screen is Screen.Timeline || screen is Screen.Results && !screen.inbox)
                 Transcript(state, store, searching = filtering)
-            else Browser(state, client.me, availability, if (screen is Screen.Results) "" else filter?.text.orEmpty().trim(), dispatch,
+            else if (screen is Screen.Home && state.feed != null && remember(filter?.text) { Search(filter?.text.orEmpty()).hasFilters }) {
+                Text(stringResource(R.string.search_run_filters), style = type.bodySmall, color = palette.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+            } else Browser(state, client.me, availability, if (screen is Screen.Results) "" else filter?.text.orEmpty().trim(), dispatch,
                 folders, preferences, inbox, store.folders::open, store.defaults::open)
         }
     }

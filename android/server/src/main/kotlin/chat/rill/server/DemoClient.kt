@@ -669,6 +669,23 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         return Page(rows, page.firstOrNull() == matches.firstOrNull(), page.lastOrNull() == matches.lastOrNull(), anchor)
     }
 
+    private fun personId(value: String): Long? = when (value) {
+        "me" -> me.id
+        else -> value.toLongOrNull() ?: accounts.values.singleOrNull { person ->
+            person.name.equals(value, true) || (if (person.bot) person.email else addresses[person.id]).equals(value, true)
+        }?.id
+    }
+
+    private fun List<Block>.mentions(id: Long): Boolean = any { block ->
+        fun Run.direct() = mention == id && text.startsWith('@')
+        when (block) {
+            is Block.Paragraph -> block.spans.any { it.direct() }
+            is Block.Item -> block.body.mentions(id)
+            is Block.Table -> block.rows.any { cells -> cells.any { cell -> cell.spans.any { it.direct() } } }
+            else -> false // Quotes and silent mentions do not notify.
+        }
+    }
+
     private fun matches(message: Message, term: Term): Boolean {
         val value = term.operand
         val chat = message.conversation
@@ -678,9 +695,11 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             "channel" -> chat is Conversation.Thread && (chat.channel.name.equals(value, true) || chat.channel.id.toString() == value)
             "in" -> value == "all" || (value == "home" && !matches(message, Term("is", "muted")))
             "topic" -> chat is Conversation.Thread && chat.topic.equals(value, true)
-            "sender" -> if (value == "me") message.sender == me else message.sender.name.equals(value, true) || message.sender.id.toString() == value
-            "dm" -> chat is Conversation.Direct && (chat.key == "dm:$value" || chat.title.equals(value, true) || value == "me" && chat.people == listOf(me))
-            "dm-including" -> chat is Conversation.Direct && (value == "me" || chat.people.any { it.id.toString() == value })
+            "sender" -> message.sender.id == personId(value)
+            "mentions" -> personId(value)?.let { it == me.id && message.mentioned || message.body.blocks.mentions(it) } == true
+            "dm" -> chat is Conversation.Direct && (value.split(',').map { personId(it.trim()) ?: return false }.toSet() + me.id ==
+                chat.people.map { it.id }.toSet() + me.id)
+            "dm-including" -> chat is Conversation.Direct && personId(value)?.let { id -> id == me.id || chat.people.any { it.id == id } } == true
             "is" -> when (value) {
                 "starred" -> message.starred
                 "unread" -> message.unread

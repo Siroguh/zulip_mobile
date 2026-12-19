@@ -2515,6 +2515,26 @@ class ZulipTest {
         }
     }
 
+    @Test fun `people narrows use numeric identities and demo distinguishes DM audiences and direct mentions`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("messages"))
+            client.messages(Feed.Results(Search("dm-including:4 -sender:me mentions:2")))
+            assertEquals("""[{"operator":"dm-including","operand":4},{"operator":"sender","operand":1,"negated":true},{"operator":"mentions","operand":2}]""",
+                server.takeRequest().url.queryParameter("narrow"))
+        }
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        suspend fun ids(text: String) = client.messages(Feed.Results(Search(text))).messages.map { it.id }
+        assertEquals(listOf(105L), ids("dm:5,4"))
+        assertEquals(listOf(105L), ids("dm-including:sam@example.org"))
+        assertTrue(ids("dm:4").isEmpty())
+        assertEquals(listOf(105L, 112L), ids("dm-including:me"))
+        val chat = client.messageConversation(109)
+        client.send(chat, "@_**Maya Chen|2**")
+        val visible = client.send(chat, "@**Maya Chen|2**")
+        assertEquals(listOf(visible), ids("mentions:2"))
+    }
+
     @Test fun `demo search reflects changes and paginates both directions around a hit`() = runBlocking {
         val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
         val hit = client.messages(Feed.Results(Search("mockups"))).messages.single()

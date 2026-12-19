@@ -1,12 +1,19 @@
 package chat.rill.android.workspace
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
-import chat.rill.core.SearchIssue
+import chat.rill.core.*
 
 internal val SearchIssue.label get() = when (this) {
     SearchIssue.InvalidId -> R.string.search_invalid_id
@@ -16,6 +23,9 @@ internal val SearchIssue.label get() = when (this) {
     SearchIssue.ConflictingScope -> R.string.search_scope_conflict
     SearchIssue.UnsupportedWith -> R.string.search_no_with
     SearchIssue.MultipleWith -> R.string.search_one_with
+    SearchIssue.UnsupportedMentions -> R.string.search_no_mentions
+    SearchIssue.ChoosePerson -> R.string.search_choose_person
+    SearchIssue.MissingOperand -> R.string.search_missing_value
 }
 
 @Composable
@@ -35,10 +45,50 @@ internal fun SearchFilters(level: Int, scoped: Boolean, insert: (String) -> Unit
             option("near:", R.string.search_near, "12345")
             if (level >= 445) option("date:", R.string.search_date, "2025-01-31")
             option("sender:", R.string.search_sender, "me")
+            if (level >= 446) option("mentions:", R.string.search_mentions, "42")
             if (!scoped) {
                 option("channel:", R.string.search_channel, "design")
                 option("topic:", R.string.search_topic, "\"Inbox layout\"")
                 option("dm:", R.string.direct_messages, "42,57")
+                option("dm-including:", R.string.search_including, "42")
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SearchChoices(input: Selection, store: WorkspaceStore, state: Workspace, level: Int, change: (Selection) -> Unit) {
+    val completion = remember(input, state.subscriptions, level) { input.searchCompletion(state.channels, level) } ?: return
+    val suggestions = store.searchSuggestions
+    val data by suggestions.state.collectAsStateWithLifecycle()
+    val source = completion.source
+    DisposableEffect(suggestions, source) {
+        suggestions.show(source)
+        onDispose { suggestions.show(null) }
+    }
+    val me = store.client.me.id
+    val empty = LocalEmptyTopic.current
+    val options = remember(completion, data, state.subscriptions, state.messages, state.mutedUsers, state.mutesLoaded, empty, me) {
+        completion.options(state, data, empty, me)
+    }
+    val problem = data.problem
+    if (data.source != source || data.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+    else if (problem != null) Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        ProblemText(problem, Modifier.weight(1f))
+        TextButton(suggestions::retry) { Text(stringResource(R.string.retry)) }
+    } else if (options.isEmpty()) Text(stringResource(R.string.no_suggestions), style = type.bodySmall,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = palette.onSurfaceVariant)
+    else key(completion) {
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 152.dp)) {
+            items(options) { option ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { change(completion.choose(option)) }
+                    .padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(option.label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = type.bodyLarge)
+                    option.id?.let { Text("#$it", Modifier.padding(horizontal = 8.dp), style = type.bodySmall, color = palette.onSurfaceVariant) }
+                    if (completion.direct && option.id != me && input.text.getOrNull(completion.range.end) != ',') {
+                        Tool(R.drawable.ms_add, stringResource(R.string.search_add_next, option.label)) { change(completion.choose(option, another = true)) }
+                    }
+                }
             }
         }
     }
