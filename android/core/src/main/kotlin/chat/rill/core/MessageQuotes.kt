@@ -7,11 +7,12 @@ import kotlinx.coroutines.flow.asStateFlow
 enum class QuoteStep { Messages, Channels, Topic, People, Review }
 
 data class QuotePanel internal constructor(
-    val anchor: Long,
+    val anchor: Long?,
     val step: QuoteStep,
     val selected: List<Message>,
     val choosing: Boolean,
     val excerpt: MessageInfo.Source? = null,
+    val sharedText: String? = null,
     val channel: Channel? = null,
     val topics: List<Topic> = emptyList(),
     val people: List<Person> = emptyList(),
@@ -37,11 +38,18 @@ class MessageQuotes internal constructor(
     private val client: ChatClient,
     private val scope: CoroutineScope,
     private val workspace: () -> Workspace,
-    private val append: (Conversation, Long, Long?, String) -> Unit,
+    private val append: (Conversation, Long?, Long?, String) -> Unit,
 ) {
     private val mutable = MutableStateFlow<QuotePanel?>(null)
     val state = mutable.asStateFlow()
     private var request: Job? = null
+
+    /** Shares use the same reviewed audience as forwarding, but have no server message or permalink. */
+    internal fun share(text: String) {
+        if (text.isBlank()) return
+        close()
+        mutable.value = QuotePanel(null, QuoteStep.Channels, emptyList(), false, sharedText = text)
+    }
 
     internal fun open(id: Long, forward: Boolean, excerpt: MessageInfo.Source? = null) {
         val message = workspace().quotable().find { it.id == id } ?: return
@@ -89,6 +97,7 @@ class MessageQuotes internal constructor(
 
     fun direct() {
         val panel = at(QuoteStep.Channels) ?: return
+        if (panel.sharedText != null && !workspace().mutesLoaded) return
         load(panel.copy(step = QuoteStep.People, people = emptyList()))
     }
 
@@ -148,7 +157,7 @@ class MessageQuotes internal constructor(
             fun requireCurrent(valid: Boolean) { if (!valid) throw ChatFailure(Problem.QuoteUnavailable) }
             requireCurrent(panel.matches(workspace().quotable()))
             // Read in order. Never insert a partial selection, even on a late failure.
-            val text = buildString {
+            val text = panel.sharedText ?: buildString {
                 for (row in panel.selected) {
                     val source = panel.excerpt?.text ?: client.source(row.id)
                     currentCoroutineContext().ensureActive()
@@ -174,7 +183,7 @@ class MessageQuotes internal constructor(
             }
             currentCoroutineContext().ensureActive()
             requireCurrent(panel.matches(workspace().quotable()))
-            append(to, panel.anchor, panel.selected.first().id.takeIf { panel.destination == null }, text)
+            append(to, panel.anchor, panel.selected.firstOrNull()?.id?.takeIf { panel.destination == null }, text)
             close()
         }
     }

@@ -46,6 +46,12 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, switchAccount: () -> 
         LocalProfiles provides store.profiles, LocalUserGroups provides store.groups, LocalConversationLinks provides store.links) {
         WorkspaceContent(store, session, state, preferences, switchAccount, signOut)
         ConversationLinkDialog(store.links)
+        val quotes by store.quotes.state.collectAsStateWithLifecycle()
+        quotes?.let { panel ->
+            val account = session.accounts.firstOrNull()?.let { "${it.email} · ${it.id.origin.removePrefix("https://")}" }
+                ?: store.client.organization
+            key(panel.anchor, panel.sharedText) { QuoteDialog(panel, store.quotes, state, store.client.me, account) }
+        }
     }
 }
 
@@ -67,26 +73,26 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         if (privacyState.settings[Privacy.Presence] == false) activity.copy(online = activity.online?.minus(client.me.id))
         else activity
     }
-    var account by remember { mutableStateOf(false) }
-    var leaving by remember { mutableStateOf(false) }
-    var localDrafts by remember { mutableStateOf(false) }
-    val draftSaveFailed by store.draftSaveFailed.collectAsStateWithLifecycle()
-    var privacy by remember { mutableStateOf(false) }
-    var notifications by remember { mutableStateOf(false) }
-    var time by remember { mutableStateOf(false) }
-    var navigation by remember { mutableStateOf(false) }
-    var emojiSettings by remember { mutableStateOf(false) }
     val screen = state.screen
+    var account by remember(screen) { mutableStateOf(false) }
+    var leaving by remember(screen) { mutableStateOf(false) }
+    var localDrafts by remember(screen) { mutableStateOf(false) }
+    val draftSaveFailed by store.draftSaveFailed.collectAsStateWithLifecycle()
+    var privacy by remember(screen) { mutableStateOf(false) }
+    var notifications by remember(screen) { mutableStateOf(false) }
+    var time by remember(screen) { mutableStateOf(false) }
+    var navigation by remember(screen) { mutableStateOf(false) }
+    var emojiSettings by remember(screen) { mutableStateOf(false) }
     val searchScope = when (screen) {
         is Screen.Thread -> screen.chat
         is Screen.Results -> screen.query.scope
         else -> null
     }
-    var searchIssue by remember(screen) { mutableStateOf<SearchIssue?>(null) }
+    var searchIssue by remember(screen, state.visit) { mutableStateOf<SearchIssue?>(null) }
     val recent = screen == Screen.Home(Tab.Recent)
     @Composable fun filters() = RecentFilters(state.recentFilter, folders.active) { dispatch(Action.FilterRecent(it)) }
     var composing by remember(screen) { mutableStateOf(false) }
-    var filter by remember(screen) { mutableStateOf(when {
+    var filter by remember(screen, state.visit) { mutableStateOf(when {
         screen == Screen.Directory -> TextFieldValue()
         screen is Screen.Topics && state.topicFilter.query.isNotEmpty() -> state.topicFilter.query.let { TextFieldValue(it, TextRange(it.length)) }
         recent && state.recentFilter.query.isNotEmpty() -> state.recentFilter.query.let { TextFieldValue(it, TextRange(it.length)) }
@@ -246,7 +252,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 Tool(R.drawable.ms_close, stringResource(R.string.close)) { dispatch(Action.DismissError) }
             }
         }
-        if (state.mutesLoaded || screen is Screen.Topics || screen == Screen.Home(Tab.Channels)) key(screen) {
+        if (state.mutesLoaded || screen is Screen.Topics || screen == Screen.Home(Tab.Channels)) key(screen, state.visit) {
             if (screen is Screen.Thread || screen is Screen.Timeline || screen is Screen.Results && !screen.inbox)
                 Transcript(state, store, searching = filtering)
             else if (screen is Screen.Home && state.feed != null && remember(filter?.text) { Search(filter?.text.orEmpty()).hasFilters }) {

@@ -30,8 +30,32 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
     val session = mutable.asStateFlow()
     private val workspaces = Workspaces(viewModelScope, DeviceReading(viewModelScope, DevicePreferences(application)))
     private var saved = emptyList<StoredAccount>()
+    private val pending = MutableStateFlow<IncomingText?>(null)
+    internal val incoming = pending.asStateFlow()
 
     init { restore() }
+
+    internal fun receive(text: String?) {
+        val quotes = mutable.value.workspace?.quotes
+        if (quotes?.state?.value?.sharedText != null) quotes.close()
+        pending.value = IncomingText(text)
+    }
+    internal fun dismiss(share: IncomingText) { pending.compareAndSet(share, null) }
+
+    internal fun shareTo(share: IncomingText, account: AccountLabel?) {
+        val text = share.text ?: return
+        val state = mutable.value
+        if (state.busy || state.adding || state.choosing || pending.value !== share || state.workspace == null) return
+        if (state.demo != (account == null) || account != null && account !in state.accounts) return
+        if (state.demo || state.accounts.firstOrNull() == account) {
+            if (pending.compareAndSet(share, null)) state.workspace.share(text)
+        } else attempt {
+            val next = activate(saved.single { it.id == account?.id })
+            // A newer intent or cancellation during login supersedes this review.
+            if (pending.compareAndSet(share, null)) requireNotNull(next.workspace).share(text)
+            next
+        }
+    }
 
     fun restore() = attempt {
         saved = vault.load()

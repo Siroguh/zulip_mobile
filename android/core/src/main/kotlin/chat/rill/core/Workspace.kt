@@ -41,6 +41,8 @@ data class Workspace(
     val sentId: Long? = null,
     val feedAnchor: Long? = null,
     val returnReminder: Long? = null,
+    // A new visit can have the same route, e.g. sharing to the conversation being searched.
+    val visit: Long = 0,
     val jump: Long = 0,
     val inspection: Inspection? = null,
     val moving: MoveEditor? = null,
@@ -184,6 +186,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val reactionPeople = ReactionPeople(client, scope)
     val searchSuggestions = SearchSuggestions(client, scope)
     val quotes = MessageQuotes(client, scope, { current }, ::appendQuote)
+    fun share(text: String) {
+        interaction()
+        quotes.share(text)
+    }
     val reports = Reports(client, scope)
     val alerts = AlertWords(client, scope)
     val emoji = EmojiManager(client, scope)
@@ -627,7 +633,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val key = (next.screen as? Screen.Thread)?.chat?.key
         val draft = drafts[key]
         current = next.copy(draft = draft?.text.orEmpty(), sending = drafts.sending(key), sendProblem = draft?.problem, sentId = null, problem = null,
-            returnReminder = null,
+            returnReminder = null, visit = current.visit + 1,
             inspection = null, moving = null, moveReview = null, topicMoves = current.topicMoves, changing = current.changing, policies = current.policies,
             deletingTopic = current.deletingTopic,
             markingRange = current.markingRange, subscriptions = current.subscriptions, topicRules = current.topicRules,
@@ -1047,13 +1053,16 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         appendQuote(chat, message.id, message.id, live.copy(conversation = chat).quoted(source.text, client.me))
     }
 
-    private fun appendQuote(chat: Conversation, from: Long, target: Long?, text: String) {
+    private fun appendQuote(chat: Conversation, from: Long?, target: Long?, text: String) {
         if (chat.mutedDirect(current.mutedUsers) || !canReply(chat) || drafts.sending(chat.key) ||
             drafts[chat.key]?.movable == false) throw ChatFailure(Problem.QuoteUnavailable)
         current = current.copy(inspection = null)
         if ((current.screen as? Screen.Thread)?.chat?.key != chat.key) {
-            if (current.screen is Screen.Timeline || current.screen is Screen.Results) current = current.copy(feedAnchor = from)
+            if (from != null && (current.screen is Screen.Timeline || current.screen is Screen.Results)) current = current.copy(feedAnchor = from)
             push(Screen.Thread(chat, target))
+        } else if (from == null) {
+            // Return to the composer even when sharing into a conversation that's already open.
+            show(Workspace(screen = Screen.Thread(chat)))
         }
         val prefix = current.draft.let { if (it.isEmpty()) "" else "$it\n\n" }
         dispatch(Action.Edit(prefix + text))

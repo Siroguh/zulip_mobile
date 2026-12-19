@@ -3882,6 +3882,86 @@ class WorkspaceTest {
         assertEquals(0, base.sends)
     }
 
+    @Test fun `incoming shares preserve exact text and draft boundaries and require a reviewed live audience`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("local"))
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        val text = "  https://example.org/a%20b\n**Notes** 🚀  "
+        store.share(text)
+        val picker = store.quotes
+        picker.direct()
+        assertEquals(QuoteStep.Channels, picker.state.value?.step)
+        assertFalse(picker.state.value.toString().contains("Notes"))
+        val subscription = Change.Subscriptions(listOf(Subscription(channel)))
+        client.updates.emit(setOf(Change.Registered, subscription))
+        advanceUntilIdle()
+        picker.channel(channel)
+        advanceUntilIdle()
+        picker.reviewTopic(first.topic)
+        assertEquals("local", store.localDrafts.value.single().text)
+        client.updates.emit(setOf(Change.Subscriptions(emptyList())))
+        picker.compose()
+        advanceUntilIdle()
+        assertEquals(Problem.QuoteUnavailable, picker.state.value?.problem)
+        assertEquals("local", store.localDrafts.value.single().text)
+        client.updates.emit(setOf(subscription))
+        picker.compose()
+        picker.compose()
+        advanceUntilIdle()
+        assertNull(picker.state.value)
+        assertEquals(Screen.Thread(first), store.state.value.screen)
+        assertEquals("local\n\n$text", store.state.value.draft)
+        store.dispatch(Action.Back)
+        assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+        assertEquals(0, client.sends)
+        assertTrue(client.indicators.isEmpty())
+        sync.cancel()
+    }
+
+    @Test fun `a newer share or a live user mute cancels a stale group DM review`() = runTest {
+        val maya = Person(2, "Maya")
+        val lee = Person(3, "Lee")
+        val client = Client().apply { directory = listOf(me, maya, lee) }
+        val api = object : ChatClient by client {
+            override suspend fun people() = withContext(NonCancellable) { delay(100); client.directory }
+        }
+        val store = WorkspaceStore(api, this)
+        val sync = store.startRefreshing()
+        advanceUntilIdle()
+        client.updates.emit(setOf(Change.Registered))
+        val picker = store.quotes
+        fun review(text: String) {
+            store.share(text)
+            picker.direct()
+            advanceUntilIdle()
+            picker.toggleRecipient(maya)
+            picker.toggleRecipient(lee)
+            picker.reviewPeople()
+            picker.compose()
+            runCurrent()
+        }
+        review("private")
+        store.share("replacement")
+        advanceUntilIdle()
+        assertEquals("replacement", picker.state.value?.sharedText)
+        assertTrue(store.localDrafts.value.isEmpty())
+        review("second")
+        client.updates.emit(setOf(Change.MutedUsers(setOf(maya.id))))
+        advanceUntilIdle()
+        assertEquals(Problem.QuoteUnavailable, picker.state.value?.problem)
+        picker.back()
+        picker.back()
+        picker.back()
+        assertNull(picker.state.value)
+        assertTrue(store.localDrafts.value.isEmpty())
+        assertEquals(0, client.sends)
+        sync.cancel()
+    }
+
     @Test fun `forwarding an excerpt requires the exact active DM audience and appends only at that destination`() = runTest {
         val client = Client().apply { linked = first }
         val maya = Person(2, "Maya")

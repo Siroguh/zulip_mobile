@@ -18,7 +18,8 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
-internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Workspace, me: Person) {
+internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Workspace, me: Person, account: String) {
+    val shared = panel.sharedText
     var channelFilter by remember { mutableStateOf("") }
     var peopleFilter by remember { mutableStateOf("") }
     var topic by remember(panel.channel) { mutableStateOf("") }
@@ -26,7 +27,8 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
     val selected = panel.selected.map { it.id }.toSet()
     val changed = remember(visible, panel.selected) { !panel.matches(visible) }
     val step = panel.step
-    val enabled = !panel.busy && !changed
+    val waiting = shared != null && !state.mutesLoaded
+    val enabled = !panel.busy && !changed && !waiting
     val first = step == QuoteStep.Messages || step == QuoteStep.Channels && !panel.choosing
     val channel = panel.channel
     val policy = channel?.let(state::topicPolicy)
@@ -36,18 +38,22 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
     val list = rememberLazyListState(visible.indexOfFirst { it.id == panel.anchor }.coerceAtLeast(0))
     val title = when (step) {
         QuoteStep.Messages -> R.string.select_messages
-        QuoteStep.Channels -> R.string.forward_to
+        QuoteStep.Channels -> if (shared == null) R.string.forward_to else R.string.share_destination
         QuoteStep.Topic -> R.string.forward_topic
         QuoteStep.People -> R.string.forward_direct
-        QuoteStep.Review -> R.string.forward_review
+        QuoteStep.Review -> if (shared == null) R.string.forward_review else R.string.share_review
     }
     AlertDialog(onDismissRequest = quotes::back, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
         title = { Text(stringResource(title), style = type.titleLarge) },
         text = { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (panel.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (shared != null) Text(account, style = type.labelMedium, color = palette.onSurfaceVariant)
+            if (panel.busy || waiting) LinearProgressIndicator(Modifier.fillMaxWidth())
             when {
+                waiting -> Text(stringResource(R.string.share_waiting), style = type.bodySmall)
                 changed -> Text(stringResource(R.string.quote_missing), color = palette.error, style = type.bodyMedium)
+                shared != null && panel.problem == Problem.QuoteUnavailable -> Text(stringResource(R.string.share_unavailable),
+                    color = palette.error, style = type.bodyMedium)
                 panel.problem != null -> {
                     panel.problem?.let { ProblemText(it) }
                     if (step == QuoteStep.People || step == QuoteStep.Topic) TextButton(quotes::retry) { Text(stringResource(R.string.retry)) }
@@ -79,7 +85,7 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                     TextButton(quotes::direct, enabled = enabled) { Text(stringResource(R.string.forward_direct)) }
                     Field(channelFilter, { channelFilter = it }, stringResource(R.string.filter_channels), icon = R.drawable.ms_search)
                     val channels = state.channels.filter { it.name.contains(channelFilter.trim().removePrefix("#"), true) }
-                    if (channels.isEmpty()) Text(stringResource(R.string.no_matches), style = type.bodySmall)
+                    if (channels.isEmpty() && !waiting) Text(stringResource(R.string.no_matches), style = type.bodySmall)
                     LazyColumn(Modifier.weight(1f, fill = false)) {
                         items(channels, key = Channel::id) { row ->
                             QuoteChoice("#${row.name}", enabled) { quotes.channel(row) }
@@ -125,7 +131,11 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                 QuoteStep.Review -> if (!changed) LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item {
                         Text(destinationLabel(panel.destination), style = type.titleMedium)
-                        Text(stringResource(R.string.forward_note), style = type.bodyMedium)
+                        Text(stringResource(if (shared == null) R.string.forward_note else R.string.share_note), style = type.bodyMedium)
+                    }
+                    if (shared != null) item {
+                        HorizontalDivider(color = palette.outlineVariant)
+                        Text(shared, style = type.bodyMedium)
                     }
                     if (panel.selected.any { (it.conversation as? Conversation.Thread)?.channel?.private != false &&
                             it.conversation.key != panel.destination?.key }) item {

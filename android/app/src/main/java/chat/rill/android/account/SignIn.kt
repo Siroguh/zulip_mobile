@@ -16,6 +16,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.Problem
@@ -58,6 +59,13 @@ fun SignIn(session: Session, model: SessionModel) {
             Column(Modifier.weight(1f, fill = !roomy).fillMaxWidth().verticalScroll(scroll)
                 .padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Icon(painterResource(R.drawable.rill_wordmark), stringResource(R.string.app_name), Modifier.size(126.dp, 36.dp))
+                val incoming by model.incoming.collectAsStateWithLifecycle()
+                incoming?.takeIf { it.text != null }?.let { share ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.share_sign_in), Modifier.weight(1f), style = type.bodyMedium)
+                        Tool(R.drawable.ms_close, stringResource(R.string.share_cancel)) { model.dismiss(share) }
+                    }
+                }
                 if (session.savedOrigin != null) {
                     Text(session.savedOrigin, color = palette.onSurfaceVariant)
                     session.accounts.firstOrNull()?.let { Text(it.email, style = type.bodyMedium) }

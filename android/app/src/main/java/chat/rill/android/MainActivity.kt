@@ -1,5 +1,6 @@
 package chat.rill.android
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -15,6 +16,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.account.SessionModel
 import chat.rill.android.account.AccountPicker
 import chat.rill.android.account.SignIn
+import chat.rill.android.account.ShareAccount
+import chat.rill.android.account.sharedText
 import chat.rill.android.ui.RillTheme
 import chat.rill.android.workspace.WorkspaceView
 import chat.rill.core.Preference
@@ -42,8 +45,21 @@ class MainActivity : ComponentActivity() {
         return super.onKeyDown(keyCode, event)
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receive(intent)
+    }
+
+    private fun receive(incoming: Intent) {
+        if (incoming.action != Intent.ACTION_SEND) return
+        // A task restored from Recents is not a new share.
+        if (incoming.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) model.receive(incoming.sharedText())
+        setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) receive(intent)
         enableEdgeToEdge()
         setContent {
             val session by model.session.collectAsStateWithLifecycle()
@@ -55,6 +71,7 @@ class MainActivity : ComponentActivity() {
                     if (session.choosing) AccountPicker(session, model::switchAccount, model::removeOther, model::addAccount) {
                         model.chooseAccounts(false)
                     }
+                    ShareAccount(session, model)
                 }
             }
         }
