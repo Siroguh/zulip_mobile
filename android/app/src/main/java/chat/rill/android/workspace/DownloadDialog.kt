@@ -22,7 +22,7 @@ import java.io.FileNotFoundException
 internal val LocalDownloads = staticCompositionLocalOf<Downloads> { error("No workspace") }
 
 @Composable
-internal fun DownloadDialog(downloads: Downloads) {
+internal fun DownloadDialog(downloads: Downloads, workspace: Workspace, organization: String, demo: Boolean) {
     val state by downloads.panel.collectAsStateWithLifecycle()
     val panel = state ?: return
     val context = LocalContext.current
@@ -32,6 +32,13 @@ internal fun DownloadDialog(downloads: Downloads) {
             require(uri.scheme == ContentResolver.SCHEME_CONTENT)
             resolver.openOutputStream(uri, "wt") ?: throw FileNotFoundException()
         }
+    }
+    if (panel.attachment.isImage && !panel.saving && !panel.saved && panel.problem == null) {
+        val gallery = remember(workspace.messages, workspace.mutedUsers, organization) { workspace.gallery(organization) }
+        ImageViewer(downloads, panel.attachment, gallery, if (demo) "" else "https://$organization") {
+            picker.launch(panel.attachment.name)
+        }
+        return
     }
     AlertDialog(onDismissRequest = downloads::close, containerColor = palette.surface,
         title = { Text(stringResource(if (panel.saved) R.string.file_saved else R.string.save_file), style = type.titleLarge) },

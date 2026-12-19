@@ -1,6 +1,7 @@
 package chat.rill.core
 
 import java.io.OutputStream
+import java.io.ByteArrayOutputStream
 import java.net.URI
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -25,6 +26,49 @@ interface DownloadClient {
     suspend fun download(path: String, output: OutputStream, progress: (Long, Long?) -> Unit)
 }
 
+private val imageTypes = setOf("png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "heif", "bmp")
+val Attachment.isImage get() = name.substringAfterLast('.', "").lowercase() in imageTypes
+
+/** Do not include an unrevealed spoiler, collapsed message or muted sender in gallery navigation. */
+fun Workspace.gallery(organization: String): List<Attachment> = messages.asSequence()
+    .filter { !it.collapsed && it.sender.id !in mutedUsers && it.html.contains("/user_uploads/") }
+    .flatMap { it.body.images(organization) }.distinctBy { it.url }.toList()
+
+fun MessageBody.images(organization: String): List<Attachment> = buildList {
+    fun collect(spans: List<Run>) {
+        for (span in spans) {
+            val file = uploadLink(span.href ?: continue, organization) ?: continue
+            if (file.isImage) add(file)
+        }
+    }
+    fun visit(blocks: List<Block>) {
+        for (block in blocks) when (block) {
+            is Block.Paragraph -> collect(block.spans)
+            is Block.Quote -> visit(block.body)
+            is Block.Item -> visit(block.body)
+            is Block.Table -> block.rows.forEach { row -> row.forEach { collect(it.spans) } }
+            else -> Unit
+        }
+    }
+    visit(blocks)
+}
+
+private const val previewLimit = 8 * 1024 * 1024
+
+class PreviewLimitExceeded : Exception()
+
+private class PreviewBuffer : ByteArrayOutputStream() {
+    override fun write(b: Int) {
+        if (count == previewLimit) throw PreviewLimitExceeded()
+        super.write(b)
+    }
+
+    override fun write(bytes: ByteArray, offset: Int, length: Int) {
+        if (length > previewLimit - count) throw PreviewLimitExceeded()
+        super.write(bytes, offset, length)
+    }
+}
+
 data class DownloadPanel(
     val attachment: Attachment,
     val saving: Boolean = false,
@@ -46,6 +90,20 @@ class Downloads(private val client: DownloadClient, private val scope: Coroutine
     fun close() {
         request?.cancel()
         mutable.value = null
+    }
+
+    fun switchImage(attachment: Attachment) {
+        if (mutable.value?.saving == false && attachment.isImage) mutable.value = DownloadPanel(attachment)
+    }
+
+    /** The caller's lifetime controls the request, including when switching between images. */
+    suspend fun preview(attachment: Attachment): ByteArray = withContext(Dispatchers.IO) {
+        val output = PreviewBuffer()
+        client.download(attachment.url, output) { _, total ->
+            ensureActive()
+            if (total != null && total > previewLimit) throw PreviewLimitExceeded()
+        }
+        output.toByteArray()
     }
 
     fun save(openStream: () -> OutputStream) {

@@ -163,7 +163,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     }
     LibraryDialog(store.library, (screen as? Screen.Thread)?.chat, state.draft)
     ScheduleDialog(store.schedule)
-    DownloadDialog(store.downloads)
+    DownloadDialog(store.downloads, state, client.organization, session.demo)
     AlertWordsDialog(store.alerts)
     ChannelDialog(store.channels, client.me)
     val mutePanel by store.mutes.panel.collectAsStateWithLifecycle()

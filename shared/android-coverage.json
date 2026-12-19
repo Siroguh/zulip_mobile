@@ -32,7 +32,8 @@
       "message-a-channel-by-email", "rename-a-channel", "require-topics", "typing-notifications", "status-and-availability",
       "user-cards", "user-list", "view-someones-profile", "edit-your-profile", "mute-a-user", "dm-mention-alert-notifications",
       "bulleted-lists", "code-blocks", "emoji-and-emoticons", "format-a-quote", "format-your-message-using-markdown",
-      "global-times", "insert-a-link", "mention-a-user-or-group", "numbered-lists", "paragraph-and-section-formatting", "spoilers", "tables"
+      "global-times", "insert-a-link", "mention-a-user-or-group", "numbered-lists", "paragraph-and-section-formatting", "spoilers", "tables",
+      "view-images-and-videos"
     ]
   }
 }

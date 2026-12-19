@@ -143,9 +143,16 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
 
     override suspend fun download(path: String, output: OutputStream, progress: (Long, Long?) -> Unit) {
-        val file = documents[path] ?: if (path == "/user_uploads/1/demo/design/type-scale.txt") {
-            Upload("type-scale.txt", "text/plain", null) { "Inter\nTitle: 18 sp\nBody: 15 sp\n".byteInputStream() }
-        } else throw ChatFailure(Problem.Server)
+        val file = documents[path] ?: when (path) {
+            "/user_uploads/1/demo/design/type-scale.txt" -> Upload("type-scale.txt", "text/plain", null) {
+                "Inter\nTitle: 18 sp\nBody: 15 sp\n".byteInputStream()
+            }
+            "/user_uploads/1/demo/design/inter.png", "/user_uploads/1/demo/design/mono.png" -> {
+                val name = path.substringAfterLast('/')
+                Upload(name, "image/png", null) { requireNotNull(javaClass.getResourceAsStream("/demo/$name")) }
+            }
+            else -> throw ChatFailure(Problem.Server)
+        }
         withContext(Dispatchers.IO) {
             file.open().use { input ->
                 val buffer = ByteArray(64 * 1024)
@@ -268,6 +275,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             "has" -> when (value) {
                 "reaction" -> message.reactions.isNotEmpty()
                 "attachment" -> message.html.contains("/user_uploads/")
+                "image" -> message.body.images(organization).isNotEmpty()
                 "link" -> message.html.contains("https://") || message.html.contains("/user_uploads/")
                 else -> false
             }

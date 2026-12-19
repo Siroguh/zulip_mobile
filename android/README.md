@@ -75,6 +75,8 @@ Tap **+** beside the composer to preview a draft with the organization's Markdow
 
 Tap an uploaded file link in a message or preview, then **Choose location** to save it with Android’s document picker. Rill requests short-lived access from Zulip and streams the file to the selected destination without sending account credentials to file storage. Cancelling a transfer can leave a partial document.
 
+Tap an uploaded image link for a full-screen preview. Pinch or double-tap to zoom, drag to pan, and use the arrows to browse images in loaded messages. The gallery skips spoilers, collapsed messages and muted senders. **Copy link** copies the original upload address. Previews are loaded on demand, limited to 8 MiB and decoded at up to 2,048 pixels on the longest side. **Save file** downloads the original even if the image cannot be previewed.
+
 Open **Server drafts** or **Saved snippets** from **+** or Account. New entries start with the current composition, if any. Saving creates an independent server copy. Edit or delete it from the list. Opening an addressed draft appends the text in its original conversation; inserting a snippet or an unaddressed draft uses the current conversation. Snippets require Zulip 10.0, with editing from feature level 368.
 
 Open lists of drafts, snippets, scheduled messages and reminders refresh on reconnect and when Zulip reports changes from another device. While editing, refresh waits for you to finish or cancel.

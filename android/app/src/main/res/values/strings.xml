@@ -215,6 +215,13 @@
     <string name="delete_file">Delete file</string>
     <string name="save_file">Save file</string>
     <string name="file_saved">File saved</string>
+    <string name="copy_link">Copy link</string>
+    <string name="zoom_in">Zoom in</string>
+    <string name="reset_zoom">Reset zoom</string>
+    <string name="previous_image">Previous image</string>
+    <string name="next_image">Next image</string>
+    <string name="large_image">This image is too large to preview. Save the original to view it on your device.</string>
+    <string name="image_error">Couldn’t load the preview. You can try again or save the original.</string>
     <string name="choose_location">Choose location</string>
     <string name="file_save_error">Couldn’t write this file. Check the location and available space.</string>
     <string name="file_warning">Permanently delete %1$s? Messages linking to this file will lose access. Linked messages: %2$d.</string>
