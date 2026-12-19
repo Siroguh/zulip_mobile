@@ -101,6 +101,8 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
                 style = type.labelMedium, color = palette.onSurfaceVariant)
             HorizontalDivider(color = palette.outlineVariant)
             item(R.string.react) { popup = Popup.Reaction }
+            if ((access != null || failed) && access != DeleteAccess.Unavailable && rules.editable(message, me.id, now) &&
+                !message.conversation.mutedDirect(LocalMutedUsers.current)) item(R.string.edit_message) { inspect(Detail.Edit) }
             if (rules.canInspect(message, me.id, Detail.Reactions)) item(R.string.see_reactions) { inspect(Detail.Reactions) }
             item(if (message.starred) R.string.unstar else R.string.star) { apply(MessageChange.Star(!message.starred)) }
             if (inFeed) item(R.string.open_link) { popup = null; dispatch(Action.Open(message.conversation, message.id)) }
@@ -134,10 +136,8 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
             }
             if (rules.receipts) item(R.string.readers) { inspect(Detail.Readers) }
             if (report != null) item(R.string.report_message) { popup = null; report() }
-            val edit = !inFeed && (access != null || failed) && access != DeleteAccess.Unavailable && rules.editable(message, me.id, now)
-            if (edit || canDelete || access == null) {
+            if (canDelete || access == null) {
                 HorizontalDivider(color = palette.outlineVariant)
-                if (edit) item(R.string.edit_message) { inspect(Detail.Edit) }
                 if (canDelete) item(R.string.delete_message) { popup = Popup.Delete }
                 if (failed) Text(stringResource(R.string.delete_check_failed), Modifier.padding(12.dp), style = type.bodySmall)
                 else if (access == null) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -188,8 +188,9 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
             message != null && !message.collapsed && message.sender.id !in state.mutedUsers && !message.conversation.mutedDirect(state.mutedUsers), dispatch)
         return
     }
-    val editable = view.detail == Detail.Edit && message != null &&
-        state.messageRules.editable(message, me.id, policyTime(state.messageRules, message.timestamp))
+    val target = if (view.detail == Detail.Edit && message != null)
+        state.editTarget(me.id, policyTime(state.messageRules, message.timestamp)) else null
+    val editable = target != null
     var edit by remember(view.id, original) { mutableStateOf(TextFieldValue(original.orEmpty(), TextRange(original.orEmpty().length))) }
     val canSave = editable && state.changing == null && edit.text.isNotBlank() && edit.text != original
     fun save() {
@@ -203,6 +204,7 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
                 null -> CircularProgressIndicator(Modifier.size(24.dp).align(Alignment.CenterHorizontally))
                 is MessageInfo.Widget -> Unit
                 is MessageInfo.Source -> if (view.detail == Detail.Edit) {
+                    if (target != null) Text(destinationLabel(target.conversation), style = type.titleSmall)
                     if (editable) Field(edit, {
                         if (edit.text != it.text) dispatch(Action.Typing(view.id))
                         edit = it
@@ -213,7 +215,7 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
                         SelectionContainer { Text(edit.text, style = type.bodyMedium) }
                     }
                     val options by calls.options.collectAsStateWithLifecycle()
-                    if (options != null && editable) TextButton({ calls.open((state.screen as Screen.Thread).chat, view.id) },
+                    if (options != null && target != null) TextButton({ calls.open(target.conversation, view.id) },
                         enabled = state.changing == null) { Text(stringResource(R.string.add_call)) }
                     CallDialog(calls, view.id) { label, url ->
                         val result = Selection(edit.text, edit.selection.max).insertCall(label, url)

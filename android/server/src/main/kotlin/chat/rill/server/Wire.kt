@@ -138,17 +138,19 @@ internal data class WireMessage(
     @SerialName("display_recipient") val recipient: JsonElement,
     @SerialName("match_content") val matchContent: String? = null,
     @SerialName("match_subject") val matchSubject: String? = null,
+    @SerialName("content_type") val contentType: String? = null,
 ) {
+    fun conversation(me: Person): Conversation = when (type) {
+        "stream" -> Conversation.Thread(Channel(requireNotNull(streamId), recipient.jsonPrimitive.content), subject)
+        "private" -> Conversation.Direct.of(recipient.jsonArray.map {
+            val row = it.jsonObject
+            Person(row.getValue("id").jsonPrimitive.long, row.getValue("full_name").jsonPrimitive.content)
+        }, me)
+        else -> throw ChatFailure(Problem.Server)
+    }
+
     fun message(me: Person, searching: Boolean = false): Message {
-        val to = when (type) {
-            "stream" -> Conversation.Thread(Channel(requireNotNull(streamId), recipient.jsonPrimitive.content), subject)
-            "private" -> Conversation.Direct.of(recipient.jsonArray.map {
-                val row = it.jsonObject
-                Person(row.getValue("id").jsonPrimitive.long, row.getValue("full_name").jsonPrimitive.content)
-            }, me)
-            else -> throw ChatFailure(Problem.Server)
-        }
-        return Message(id, Person(senderId, senderName), to, timestamp, content, "read" !in flags,
+        return Message(id, Person(senderId, senderName), conversation(me), timestamp, content, "read" !in flags,
             starred = "starred" in flags, reactions = reactions.map(WireReaction::reaction), edited = lastEdit != null,
             mentioned = "mentioned" in flags, alerted = "has_alert_word" in flags, collapsed = "collapsed" in flags,
             previewsHidden = "hide_link_previews" in flags, widget = widget(), moved = lastMoved != null,

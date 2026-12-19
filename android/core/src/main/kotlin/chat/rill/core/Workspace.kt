@@ -234,6 +234,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (chat?.mutedDirect(ids) == true) calls.close()
         if (profiles.subscriptions.state.value?.person?.id in ids) profiles.subscriptions.close()
         current = current.copy(mutedUsers = ids, mutesLoaded = true, inspection = current.inspection.takeUnless { hide })
+        stopInvalidEdit()
     }
     private var refreshGeneration = 0L
     private var awaitingHome = true
@@ -423,10 +424,13 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (action.text.isEmpty()) typing.stop()
             }
             is Action.Typing -> {
-                val chat = (current.screen as? Screen.Thread)?.chat ?: return
-                if (action.editing != null && current.messages.none { it.id == action.editing && current.messageRules.editable(it, client.me.id) }) return
-                if (chat.mutedDirect(current.mutedUsers) || action.editing == null && !canReply(chat)) return
-                if (action.editing != null || current.draft.isNotEmpty()) typing.activity(TypingTarget(chat, action.editing))
+                if (action.editing != null) {
+                    val target = current.editTarget(client.me.id) ?: return
+                    if (target.id == action.editing && current.changing == null) typing.activity(TypingTarget(target.conversation, target.id))
+                } else {
+                    val chat = (current.screen as? Screen.Thread)?.chat ?: return
+                    if (current.draft.isNotEmpty() && !chat.mutedDirect(current.mutedUsers) && canReply(chat)) typing.activity(TypingTarget(chat))
+                }
             }
             Action.Send -> send()
             Action.DismissSendProblem -> {
@@ -603,6 +607,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 }
             }
             if (current.topicIssue((current.screen as? Screen.Thread)?.chat) != null) typing.stop()
+            stopInvalidEdit()
             // A server-side narrow may gain older messages when a topic becomes visible.
             val visibilityChanged = changes.any { it is Change.Visibility } && (current.feed as? Feed.Results)?.query?.terms?.any {
                 it.operator == "in" && it.operand == "home" || it.operator == "is" && it.operand in setOf("muted", "followed")
@@ -698,7 +703,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val screen = current.screen
         val feed = current.feed
         val target = (screen as? Screen.Thread)?.target
-        current = current.copy(loading = !silent, problem = current.problem?.takeIf { silent && (it == Problem.Unsubscribed || it == Problem.TopicDeletion) })
+        current = current.copy(loading = !silent, problem = current.problem?.takeIf { silent &&
+            (it == Problem.Unsubscribed || it == Problem.TopicDeletion || current.inspection?.detail == Detail.Edit) })
         request = scope.launch {
             try {
                 when {
@@ -720,6 +726,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                         val jump = searchPosition != null || position is Position.Date || position == Position.FirstUnread || pagePosition == Position.Latest
                         val updated = current.merge(page, position, reconcile || jump)
                         current = if (jump) updated.atAnchor(page, position) else updated
+                        stopInvalidEdit()
                         if (screen is Screen.Results && screen.inbox) resolveInboxNames()
                     }
                     screen is Screen.Topics -> {
@@ -1031,10 +1038,28 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
     }
 
+    private fun stopInvalidEdit() {
+        if (current.inspection?.detail == Detail.Edit && current.editTarget(client.me.id) == null) {
+            typing.stop()
+            calls.close()
+        }
+    }
+
+    private suspend fun checkedSource(message: Message): MessageInfo.Source {
+        (message.conversation as? Conversation.Thread)?.let { client.channelInfo(it.channel.id) }
+        val source = client.editSource(message.id)
+        currentCoroutineContext().ensureActive()
+        if (source.destination != message.conversation.key) throw ChatFailure(Problem.EditChanged)
+        return source
+    }
+
     private fun inspect(id: Long, detail: Detail, item: String?, selection: MessageInfo.Source? = null) {
-        if (detail == Detail.Edit) typing.stop()
         val message = current.messages.firstOrNull { it.id == id } ?: return
         if (!current.messageRules.canInspect(message, client.me.id, detail)) return
+        if (detail == Detail.Edit) {
+            if (current.changing != null || message.conversation.mutedDirect(current.mutedUsers) || message !in current.transcriptMessages()) return
+            typing.stop()
+        }
         if (detail == Detail.RenameWidget && message.sender.id != client.me.id) return
         if (detail in listOf(Detail.AddItem, Detail.RenameWidget, Detail.Voters) && (message.widget == null || message.collapsed)) return
         inspection?.cancel()
@@ -1042,8 +1067,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (detail == Detail.Reactions) return // Names follow live reactions while the dialog is open.
         inspection = scope.launch {
             try {
-                if (detail == Detail.Edit) (message.conversation as? Conversation.Thread)?.let { client.channelInfo(it.channel.id) }
                 val info = when (detail) {
+                    Detail.Edit -> checkedSource(message)
                     Detail.Voters -> MessageInfo.Readers(client.people())
                     Detail.RenameWidget, Detail.AddItem -> MessageInfo.Widget(requireNotNull(message.widget))
                     Detail.Readers -> MessageInfo.Readers(client.readers(id))
@@ -1057,7 +1082,11 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 ensureActive()
                 if (detail == Detail.Quote && info is MessageInfo.Source) {
                     quote(message, info)
-                } else current = current.copy(inspection = Inspection(id, detail, info, item))
+                } else {
+                    val next = current.copy(inspection = Inspection(id, detail, info, item))
+                    if (detail == Detail.Edit && next.editTarget(client.me.id) == null) throw ChatFailure(Problem.Forbidden)
+                    current = next
+                }
             } catch (e: Exception) {
                 ensureActive()
                 current = current.copy(inspection = null, problem = (e as? ChatFailure)?.problem ?: Problem.Server)
@@ -1114,9 +1143,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (change is MessageChange.Edit) typing.stop()
         if (current.changing != null) return
         val message = current.messages.firstOrNull { it.id == id } ?: return
-        if (change is MessageChange.Edit && !current.messageRules.editable(message, client.me.id)) {
-            current = current.copy(problem = Problem.Forbidden)
-            return
+        val view = current.inspection
+        if (change is MessageChange.Edit) {
+            if (current.editTarget(client.me.id)?.id != id || (view?.info as? MessageInfo.Source)?.text != change.original ||
+                change.replacement.isBlank() || change.original == change.replacement) return
         }
         val updated = if (change is MessageChange.Interact) {
             val widget = message.widget ?: return
@@ -1131,9 +1161,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         scope.launch {
             try {
                 if (change is MessageChange.Edit) {
-                    (message.conversation as? Conversation.Thread)?.let { client.channelInfo(it.channel.id) }
-                    if (current.screen != screen || current.messages.none { it.id == id && it.conversation.key == message.conversation.key } ||
-                        !current.messageRules.editable(message, client.me.id)) throw ChatFailure(Problem.Forbidden)
+                    val fresh = checkedSource(message)
+                    if (current.inspection !== view) return@launch
+                    if (fresh != view?.info) throw ChatFailure(Problem.EditChanged)
+                    if (current.permissionVersion != version || current.editTarget(client.me.id)?.id != id) throw ChatFailure(Problem.Forbidden)
                 }
                 if (change == MessageChange.Delete) {
                     val access = deleteAccess(message)
@@ -1146,7 +1177,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (change == MessageChange.Unread) reads[id]?.join()
                 client.change(id, change)
                 ensureActive()
-                if (current.screen == screen) {
+                if (current.screen == screen && (change !is MessageChange.Edit || current.inspection === view)) {
                     // A strike toggles, so never reapply it to a newer snapshot from the event queue.
                     if (updated != null) current = current.copy(messages = current.messages.map {
                         if (it.id == id && it.widget == message.widget) it.copy(widget = updated) else it
@@ -1157,7 +1188,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 }
             } catch (e: Exception) {
                 ensureActive()
-                current = current.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)
+                if (change !is MessageChange.Edit || current.inspection === view)
+                    current = current.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)
             } finally {
                 current = current.copy(changing = null)
             }

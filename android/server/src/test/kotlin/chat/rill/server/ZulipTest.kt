@@ -2357,6 +2357,24 @@ class ZulipTest {
         }
     }
 
+    @Test fun `edit snapshots bind the raw content to the author and exact conversation`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val raw = fixture("message-source")
+            server.reply(raw.replace("Inbox layout", ""))
+            assertEquals(MessageInfo.Source("Hello", Conversation.Thread(Channel(20, "design"), "").key), client.editSource(109))
+            val request = server.takeRequest().url
+            assertEquals("/api/v1/messages/109", request.encodedPath)
+            assertEquals("false", request.queryParameter("apply_markdown"))
+            assertEquals("true", request.queryParameter("allow_empty_topic_name"))
+            for (bad in listOf(raw.replace("109", "110"), raw.replace("text/x-markdown", "text/html"),
+                raw.replace("\"sender_id\":1", "\"sender_id\":2"))) {
+                server.reply(bad)
+                assertTrue(runCatching { client.editSource(109) }.exceptionOrNull() is ChatFailure)
+            }
+        }
+    }
+
     @Test fun `editing uses raw Markdown and the hash of the unmodified original`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

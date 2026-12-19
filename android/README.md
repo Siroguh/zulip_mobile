@@ -209,7 +209,9 @@ Topic names are plain text. When starting, moving or forwarding to a topic, or c
 
 In **Account → Custom emoji**, filter the active or deactivated list. If the organization allows uploads, choose **Add emoji**, enter a name and preview an image. Rill submits the original PNG, GIF, JPEG or WebP up to 5 MiB. The server may apply a smaller limit. Authors and administrators can deactivate an emoji with the × button after confirming the image and name.
 
-**Edit message** uses raw Markdown and includes the previous content hash so servers supporting conflict detection can reject stale edits. Rill checks the organization’s editing policy and deadline both in the menu and when saving. Archived channels are read-only. An expired editor keeps the unsaved text selectable for copying. **Edited** and **Moved** are separate indicators on Zulip feature level 365+. Resolving or reopening a topic alone does not count as a move. Earlier servers may report a move as an edit.
+Choose **Edit message** near the top of your message’s menu in a conversation, channel feed, Combined feed or search results. The editor shows the destination and raw Markdown. Typing indicators and call links use that conversation. Saving keeps you in the current view and refreshes the results; the message may disappear if it no longer matches your search. Reply drafts stay separate.
+
+Rill rechecks the author, destination, original text, editing policy and deadline before saving. If the message changed or moved, copy your edits and reopen it to review the latest version. From feature level 379 the server can also reject a concurrent edit using the previous content hash. Archived channels are read-only. An expired editor keeps the unsaved text selectable for copying. **Edited** and **Moved** are separate indicators on Zulip feature level 365+. Resolving or reopening a topic alone does not count as a move. Earlier servers may report a move as an edit.
 
 Organizations can disable read receipts and history, or limit history to moves. **Move history** shows topic and channel changes without past message bodies. Changing these policies closes any affected history or receipt dialog.
 

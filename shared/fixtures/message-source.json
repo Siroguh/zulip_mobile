@@ -1,1 +1,5 @@
-{"result":"success","msg":"","message":{"id":109,"content":"Hello","content_type":"text/x-markdown"}}
+{"result":"success","msg":"","message":{
+  "id":109,"content":"Hello","content_type":"text/x-markdown",
+  "sender_id":1,"sender_full_name":"Alex Miller","timestamp":1767078900,
+  "type":"stream","display_recipient":"design","stream_id":20,"subject":"Inbox layout"
+}}

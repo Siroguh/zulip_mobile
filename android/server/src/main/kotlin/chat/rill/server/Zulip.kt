@@ -224,6 +224,14 @@ private class ZulipClient(
     override suspend fun integrations(bot: OrganizationUser) = api.integrations(me.id, bot)
     override suspend fun integrationUrl(id: Long, form: IntegrationForm) = form.url(webOrigin, botKey(id, false))
     override suspend fun messageConversation(id: Long) = linkedMessage(id).conversation
+    override suspend fun editSource(id: Long): MessageInfo.Source {
+        // Validate the audience and Markdown from the same snapshot, including general chat.
+        val raw = api.get<LinkedMessage>("messages/$id", mapOf("allow_empty_topic_name" to "true", "apply_markdown" to "false")).message
+        if (raw.id != id || raw.contentType != "text/x-markdown") throw ChatFailure(Problem.Server)
+        if (raw.senderId != me.id || raw.widget() != null) throw ChatFailure(Problem.Forbidden)
+        return MessageInfo.Source(raw.content, raw.conversation(me).key)
+    }
+
     private suspend fun linkedMessage(id: Long): Message {
         val result = api.get<LinkedMessage>("messages/$id", mapOf("allow_empty_topic_name" to "true", "apply_markdown" to "true"))
         if (result.message.id != id) throw ChatFailure(Problem.Server)

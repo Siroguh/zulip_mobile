@@ -138,6 +138,7 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     val webOrigin: String get() = "https://$organization"
     suspend fun createCall(options: CallOptions, name: String, voice: Boolean): String
     suspend fun messageConversation(id: Long): Conversation
+    suspend fun editSource(id: Long) = MessageInfo.Source(source(id), messageConversation(id).key)
     suspend fun topics(channel: Channel): List<Topic>
     suspend fun people(): List<Person>
     suspend fun peopleById(ids: Set<Long>) = people().filter { it.id in ids }
@@ -168,5 +169,5 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun markRange(feed: Feed, read: Boolean, start: Long? = null)
 }
 
-enum class Problem { Address, Credentials, BrowserLogin, NoBrowser, Forbidden, RateLimit, Network, Server, Storage, Send, Rejected, MissingChannel, BroadcastDenied, SendPending, Unsubscribed, LastOwner, LastUser, PartialDeactivation, QuoteUnavailable, TopicDeletion, UploadSize, UploadAccess }
+enum class Problem { Address, Credentials, BrowserLogin, NoBrowser, Forbidden, RateLimit, Network, Server, Storage, Send, Rejected, MissingChannel, BroadcastDenied, SendPending, Unsubscribed, LastOwner, LastUser, PartialDeactivation, QuoteUnavailable, EditChanged, TopicDeletion, UploadSize, UploadAccess }
 class ChatFailure(val problem: Problem) : Exception(problem.name)

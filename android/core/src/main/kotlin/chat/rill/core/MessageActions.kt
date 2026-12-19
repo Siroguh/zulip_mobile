@@ -45,6 +45,16 @@ interface MessageClient {
 
 data class Inspection(val id: Long, val detail: Detail, val info: MessageInfo? = null, val item: String? = null)
 
+/** An edit belongs to the reviewed message, even when the screen contains many conversations. */
+fun Workspace.editTarget(me: Long, now: Long = messageRules.now()): Message? {
+    val view = inspection?.takeIf { it.detail == Detail.Edit } ?: return null
+    val source = view.info as? MessageInfo.Source ?: return null
+    return transcriptMessages().find { it.id == view.id }?.takeIf {
+        it.conversation.key == source.destination && !it.conversation.mutedDirect(mutedUsers) &&
+            messageRules.editable(it, me, now)
+    }
+}
+
 internal fun Message.quoted(source: String, me: Person): String {
     val quote = Selection(source, 0, source.length).format(Format.Quote).text
     return "${sender.mention().markdown(silent = true)} [wrote](${fragment(me)}):\n$quote\n"

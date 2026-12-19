@@ -437,6 +437,88 @@ class WorkspaceTest {
         job.cancel()
     }
 
+    @Test fun `search edits target the inspected conversation and leave a different reply draft untouched`() = runTest {
+        val base = Client().apply { linked = first }
+        val writes = mutableListOf<MessageChange>()
+        val client = object : ChatClient by base {
+            override suspend fun change(id: Long, change: MessageChange) { writes += change }
+        }
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing()
+        store.dispatch(Action.Open(second))
+        store.dispatch(Action.Edit("draft"))
+        store.dispatch(Action.Find("hello"))
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.MessageRules(MessagePolicy(525, editing = true)),
+            Change.PrivacySettings(mapOf(Privacy.ChannelTyping to true), TypingTiming(supportsEdits = true))))
+        advanceUntilIdle()
+        store.dispatch(Action.Inspect(3, Detail.Edit))
+        advanceUntilIdle()
+        store.dispatch(Action.Typing(2))
+        store.dispatch(Action.Typing(3))
+        runCurrent()
+        val change = MessageChange.Edit("original", "new")
+        store.dispatch(Action.ChangeMessage(2, change))
+        store.dispatch(Action.ChangeMessage(3, change.copy(original = "stale")))
+        store.dispatch(Action.ChangeMessage(3, change))
+        store.dispatch(Action.ChangeMessage(3, change))
+        advanceUntilIdle()
+        val target = TypingTarget(first, 3)
+        assertEquals(listOf(target to true, target to false), base.indicators)
+        assertEquals(listOf(change), writes)
+        assertNull(store.state.value.inspection)
+        assertTrue(store.state.value.screen is Screen.Results)
+        store.dispatch(Action.Back)
+        assertEquals("draft", store.state.value.draft)
+        job.cancel()
+    }
+
+    @Test fun `feed edit rechecks moves content and navigation before saving and never overwrites a remote edit`() = runTest {
+        val base = Client()
+        var text = "original"
+        var writes = 0
+        val client = object : ChatClient by base {
+            override suspend fun editSource(id: Long) = MessageInfo.Source(text, base.messageConversation(id).key)
+            override suspend fun change(id: Long, change: MessageChange) { writes++ }
+        }
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing()
+        store.dispatch(Action.OpenFeed(channel))
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.MessageRules(MessagePolicy(525, editing = true))))
+        advanceUntilIdle()
+        fun open() = store.dispatch(Action.Inspect(3, Detail.Edit))
+        fun save() = store.dispatch(Action.ChangeMessage(3, MessageChange.Edit("original", "revision")))
+        open()
+        advanceUntilIdle()
+        assertNull(store.state.value.inspection)
+        assertEquals(Problem.EditChanged, store.state.value.problem)
+        base.linked = first
+        open()
+        advanceUntilIdle()
+        val editor = store.state.value.inspection!!
+        text = "someone else's revision"
+        save()
+        advanceUntilIdle()
+        assertEquals(Problem.EditChanged, store.state.value.problem)
+        assertSame(editor, store.state.value.inspection)
+        text = "original"
+        base.linked = second
+        save()
+        advanceUntilIdle()
+        assertEquals(Problem.EditChanged, store.state.value.problem)
+        base.linked = first
+        save()
+        runCurrent()
+        store.dispatch(Action.Back)
+        store.dispatch(Action.OpenFeed(channel))
+        advanceUntilIdle()
+        assertNull(store.state.value.problem)
+        assertNull(store.state.value.inspection)
+        assertEquals(0, writes)
+        job.cancel()
+    }
+
     @Test fun `task changes serialize, preserve failed input and reconcile other readers without disturbing drafts`() = runTest {
         val client = Client().apply { widget = widgetCommand("/todo Plan\n- Review: Code") }
         val store = WorkspaceStore(client, this)
@@ -682,10 +764,14 @@ class WorkspaceTest {
         store.dispatch(Action.Typing())
         advanceTimeBy(801)
         assertEquals(listOf(target to true, target to true, target to false), client.indicators)
+        client.linked = first
+        store.dispatch(Action.Inspect(3, Detail.Edit))
+        advanceUntilIdle()
         store.dispatch(Action.Typing(3))
         runCurrent()
         client.updates.emit(setOf(Change.PrivacySettings(mapOf(Privacy.ChannelTyping to false))))
         runCurrent()
+        store.dispatch(Action.CloseInspection)
         store.dispatch(Action.Typing())
         advanceTimeBy(2000)
         assertEquals(listOf(TypingTarget(first, 3) to true, TypingTarget(first, 3) to false), client.indicators.drop(3))
