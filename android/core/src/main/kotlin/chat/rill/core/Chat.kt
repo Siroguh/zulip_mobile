@@ -124,6 +124,8 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun topics(channel: Channel): List<Topic>
     suspend fun people(): List<Person>
     suspend fun organizationUsers(): List<OrganizationUser>
+    suspend fun organizationRetention(): RetentionPolicy
+    suspend fun setOrganizationRetention(value: MessageRetention)
     suspend fun subscriptionUsers(id: Long) = organizationUsers().filter { it.person.id == id || it.person.id == me.id }
     suspend fun updateUser(id: Long, change: UserMutation)
     suspend fun botKey(id: Long, regenerate: Boolean): BotKey

@@ -207,9 +207,11 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     state.moving?.let { MoveDialog(it, state, dispatch) }
     val editor = editingStatus
     val details by store.account.panel.collectAsStateWithLifecycle()
+    val organization by store.organization.state.collectAsStateWithLifecycle()
     val name by store.account.name.collectAsStateWithLifecycle()
     if (editor != null) StatusDialog(editor, store.availability::change, store.availability::save, store.availability::close)
     else if (details != null) AccountDetailsDialog(requireNotNull(details), store.account, client.organization, session, signOut)
+    else if (organization != null) OrganizationDialog(requireNotNull(organization), store.organization, client.organization)
     else if (privacy) PrivacyDialog(store.typing, preferences, store.preferences::set) { privacy = false }
     else if (notifications) NotificationDialog(preferences, store.preferences::set) { notifications = false }
     else if (time) TimeSettings(preferences, store.preferences::set) { time = false }
@@ -231,6 +233,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             TextButton(store.account::open) { Text(stringResource(R.string.account_details)) }
             TextButton(store.availability::open) { Text(stringResource(R.string.set_status)) }
             TextButton({ account = false; store.users.open() }, enabled = state.mutesLoaded) { Text(stringResource(R.string.organization_users)) }
+            TextButton(store.organization::open) { Text(stringResource(R.string.organization_settings)) }
             TextButton({ privacy = true }) { Text(stringResource(R.string.privacy)) }
             TextButton({ notifications = true }) { Text(stringResource(R.string.notifications)) }
             TextButton({ time = true }) { Text(stringResource(R.string.time_settings)) }

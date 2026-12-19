@@ -77,6 +77,8 @@ class WorkspaceTest {
         }
         var directory = listOf(me)
         override suspend fun organizationUsers() = directory.map { OrganizationUser(it, UserRole.Member, true) }
+        override suspend fun organizationRetention() = RetentionPolicy(MessageRetention.Forever, true)
+        override suspend fun setOrganizationRetention(value: MessageRetention) = Unit
         override suspend fun updateUser(id: Long, change: UserMutation) = Unit
         override suspend fun botKey(id: Long, regenerate: Boolean) = BotKey("demo-only")
         override suspend fun createBot(input: NewBot) = 10L
@@ -2299,6 +2301,67 @@ class WorkspaceTest {
         assertEquals(Screen.Thread(Conversation.Thread(Channel(30, "abc🎨", true), "")), store.state.value.screen)
         assertEquals(TopicPolicy.GeneralOnly, store.state.value.subscriptions[30]?.topics)
         sync.cancel()
+    }
+
+    @Test fun `organization retention rechecks stale reviews and reconciles failed responses without replay`() = runTest {
+        var role = UserRole.Owner
+        var policy = RetentionPolicy(MessageRetention.Forever, true)
+        var writes = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = role
+            override suspend fun organizationRetention(): RetentionPolicy {
+                delay(10)
+                return policy
+            }
+            override suspend fun setOrganizationRetention(value: MessageRetention) {
+                writes++
+                if (writes == 2) policy = policy.copy(organization = value)
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val applied = mutableListOf<RetentionPolicy>()
+        val settings = OrganizationSettings(client, this) { applied.add(it) }
+        fun panel() = requireNotNull(settings.state.value)
+        val week = MessageRetention.Days(7)
+        settings.open()
+        advanceUntilIdle()
+        val firstReview = panel()
+        assertTrue(firstReview.canChangeRetention)
+        policy = policy.copy(organization = MessageRetention.Days(30))
+        settings.changeRetention(firstReview, week)
+        advanceUntilIdle()
+        assertTrue(panel().changed)
+        assertEquals(policy, applied.last())
+        settings.changeRetention(firstReview, week)
+        settings.changeRetention(panel(), MessageRetention.Inherit)
+        assertFalse(panel().saving)
+        role = UserRole.Administrator
+        settings.changeRetention(panel(), week)
+        advanceUntilIdle()
+        assertFalse(panel().canChangeRetention)
+        assertEquals(0, writes)
+        role = UserRole.Owner
+        settings.apply(setOf(Change.AccountChanged))
+        advanceUntilIdle()
+        val review = panel()
+        settings.changeRetention(review, week)
+        settings.changeRetention(review, week)
+        settings.close()
+        assertTrue(panel().saving)
+        advanceUntilIdle()
+        assertEquals(1, writes)
+        assertEquals(Problem.Network, panel().failed)
+        settings.changeRetention(panel(), week)
+        advanceUntilIdle()
+        assertEquals(2, writes)
+        assertNull(panel().failed)
+        assertEquals(week, applied.last().organization)
+        assertFalse(panel().changed)
+        policy = policy.copy(customizable = false)
+        settings.apply(setOf(Change.Retention(policy)))
+        advanceUntilIdle()
+        assertFalse(panel().canChangeRetention)
+        assertTrue(panel().changed)
     }
 
     @Test fun `retention checks effective periods, ownership, changes during review and uncertain writes`() = runTest {

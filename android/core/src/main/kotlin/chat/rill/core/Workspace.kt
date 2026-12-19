@@ -180,6 +180,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             else -> dispatch(Action.OpenChannel(joined))
         }
     }
+    val organization = OrganizationSettings(client, scope) { channels.apply(setOf(Change.Retention(it))) }
     val schedule = Schedule(client, scope, canSend = { current.topicIssue(it) == null }) { chat, text ->
         if (drafts[chat.key] == text) {
             drafts.remove(chat.key)
@@ -373,6 +374,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             account.apply(changes)
             users.apply(changes)
             defaults.apply(changes)
+            organization.apply(changes)
             profiles.subscriptions.apply(changes)
             channels.apply(changes)
             val rules = changes.filterIsInstance<Change.Topics>().singleOrNull()?.rules
@@ -470,6 +472,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         emoji.close()
         inspection?.cancel()
         channels.close()
+        organization.close()
         composer.close()
         library.close()
         schedule.close()

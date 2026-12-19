@@ -44,7 +44,8 @@ internal fun RetentionRow(value: MessageRetention, policy: RetentionPolicy?, edi
 
 @Composable
 internal fun RetentionEditor(value: MessageRetention, policy: RetentionPolicy, enabled: Boolean, problem: Problem?,
-                             channel: Channel?, cancel: () -> Unit, save: (MessageRetention) -> Unit) {
+                             channel: Channel?, cancel: () -> Unit, organization: String? = null, save: (MessageRetention) -> Unit) {
+    val creating = channel == null && organization == null
     var period by remember { mutableStateOf(when (value) {
         MessageRetention.Inherit -> Period.Inherit
         MessageRetention.Forever -> Period.Forever
@@ -68,6 +69,10 @@ internal fun RetentionEditor(value: MessageRetention, policy: RetentionPolicy, e
         text = { key(reviewing) { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (channel != null) Text("#${channel.name}", style = type.titleMedium)
+            if (organization != null) {
+                Text(organization, style = type.titleMedium)
+                Text(stringResource(R.string.organization_retention_scope), style = type.bodySmall)
+            }
             if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (reviewing && next != null) {
                 problem?.let { ProblemText(it) }
@@ -76,7 +81,8 @@ internal fun RetentionEditor(value: MessageRetention, policy: RetentionPolicy, e
                 if (shorter) Text(stringResource(R.string.retention_warning), color = palette.error)
                 else Text(stringResource(R.string.retention_recovery))
             } else {
-                SelectSetting(R.string.keep_messages, period, Period.entries, enabled, { choice -> when (choice) {
+                val choices = if (organization == null) Period.entries else listOf(Period.Forever, Period.Days)
+                SelectSetting(R.string.keep_messages, period, choices, enabled, { choice -> when (choice) {
                     Period.Inherit -> retentionLabel(MessageRetention.Inherit, policy)
                     Period.Forever -> stringResource(R.string.retention_forever)
                     Period.Days -> stringResource(R.string.retention_custom)
@@ -85,14 +91,15 @@ internal fun RetentionEditor(value: MessageRetention, policy: RetentionPolicy, e
                     Field(days, { days = it }, stringResource(R.string.retention_count), keyboard = KeyboardOptions(keyboardType = KeyboardType.Number))
                     if (next == null && days.isNotEmpty()) Text(stringResource(R.string.retention_invalid), color = palette.error)
                 }
-                Text(stringResource(R.string.retention_note), style = type.bodySmall, color = palette.onSurfaceVariant)
+                Text(stringResource(if (organization == null) R.string.retention_note else R.string.organization_cleanup),
+                    style = type.bodySmall, color = palette.onSurfaceVariant)
             }
         } } }, confirmButton = {
             TextButton({
-                if (channel != null && !reviewing) reviewing = true else next?.let(save)
+                if (!creating && !reviewing) reviewing = true else next?.let(save)
             }, enabled = enabled && next != null && next != value) {
                 Text(stringResource(when {
-                    channel == null -> R.string.done
+                    creating -> R.string.done
                     !reviewing -> R.string.review_retention
                     else -> R.string.save
                 }), color = if (reviewing && shorter && enabled) palette.error else LocalContentColor.current)

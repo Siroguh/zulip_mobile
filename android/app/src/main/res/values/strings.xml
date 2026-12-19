@@ -268,6 +268,12 @@
     <string name="role_guest">Guest</string>
     <string name="role_bot">Bot</string>
     <string name="organization_users">Organization users</string>
+    <string name="organization_settings">Organization settings</string>
+    <string name="organization_retention_scope">This policy applies to all direct messages and every channel using the organization default. Channels with their own retention period keep it.</string>
+    <string name="organization_cleanup">Zulip deletes messages older than the retention period during daily cleanup.</string>
+    <string name="organization_changed">The organization policy or your permissions changed. Review the current settings.</string>
+    <string name="retention_owner_only">Only organization owners can change message retention.</string>
+    <string name="retention_unavailable">Custom retention is unavailable on this server or plan.</string>
     <string name="manage_user">Manage %1$s</string>
     <string name="user_identity">%1$s · #%2$d</string>
     <string name="user_changed">The account or your permissions have changed. Reopen this user to review the latest details.</string>

@@ -1,0 +1,43 @@
+package chat.rill.android.workspace
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import chat.rill.android.R
+import chat.rill.android.ui.*
+import chat.rill.core.*
+
+@Composable
+internal fun OrganizationDialog(panel: OrganizationPanel, settings: OrganizationSettings, organization: String) {
+    val policy = panel.policy
+    val ready = !panel.saving && !panel.loading
+    var editing by remember(policy, panel.canChangeRetention) { mutableStateOf(false) }
+    if (editing && policy != null && panel.canChangeRetention) {
+        RetentionEditor(policy.organization, policy, ready, panel.failed, null, { editing = false }, organization) {
+            settings.changeRetention(panel, it)
+        }
+        return
+    }
+    AlertDialog(onDismissRequest = settings::close, containerColor = palette.surface,
+        title = { Text(stringResource(R.string.organization_settings), style = type.titleLarge) },
+        text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(organization, style = type.titleMedium)
+            if (!ready) LinearProgressIndicator(Modifier.fillMaxWidth())
+            panel.problem?.let {
+                ProblemText(it)
+                TextButton(settings::open) { Text(stringResource(R.string.retry)) }
+            }
+            if (panel.changed) Text(stringResource(R.string.organization_changed), color = palette.error)
+            if (policy != null) {
+                RetentionRow(policy.organization, policy, panel.canChangeRetention, ready) { editing = true }
+                Text(stringResource(R.string.organization_retention_scope), style = type.bodySmall)
+                if (!panel.canChangeRetention) Text(stringResource(if (policy.customizable) R.string.retention_owner_only
+                    else R.string.retention_unavailable), style = type.bodySmall, color = palette.onSurfaceVariant)
+            }
+        } }, confirmButton = { TextButton(settings::close, enabled = !panel.saving) { Text(stringResource(R.string.back)) } })
+}

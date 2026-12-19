@@ -10,7 +10,7 @@ import kotlinx.serialization.json.*
 @Serializable private data class CreatedChannel(val id: Long)
 @Serializable private data class ChannelEmail(val email: String)
 
-private val MessageRetention.wire get() = when (this) {
+internal val MessageRetention.wire get() = when (this) {
     MessageRetention.Inherit -> json.encodeToString("realm_default")
     MessageRetention.Forever -> json.encodeToString("unlimited")
     is MessageRetention.Days -> count.toString()

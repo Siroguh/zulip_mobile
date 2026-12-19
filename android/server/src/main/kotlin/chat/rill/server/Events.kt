@@ -4,7 +4,6 @@ import chat.rill.core.Change
 import chat.rill.core.AccountRules
 import chat.rill.core.BotPolicy
 import chat.rill.core.ChannelCreationPolicy
-import chat.rill.core.RetentionPolicy
 import chat.rill.core.FolderLimits
 import chat.rill.core.NotificationOptions
 import chat.rill.core.CollectionKind
@@ -216,9 +215,7 @@ internal fun Api.eventChanges(me: Person) = flow {
             var topicRules = queue.topicRules()
             var plan = queue.plan
             var days = queue.retentionDays ?: -1
-            fun retentionPolicy() = retention(days)?.let {
-                RetentionPolicy(it, queue.level >= 91 && plan in setOf(1, 3, 4, 10))
-            }
+            fun retentionPolicy() = retentionPolicy(days, plan, queue.level)
             var creation = if (queue.level >= 417 && queue.channelName != null && queue.channelDescription != null)
                 ChannelCreationPolicy(queue.publicChannels?.permission(), queue.privateChannels?.permission(),
                     queue.webChannels?.permission(), queue.channelTopics?.permission(), queue.webEnabled, queue.spectators,

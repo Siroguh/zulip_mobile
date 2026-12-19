@@ -27,6 +27,13 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private val deletedPictures = mutableSetOf<Long>()
     private val people get() = accounts.values.filter { it.active }.map(User::person)
     override suspend fun organizationUsers() = accounts.values.map(User::entry)
+    private var retention = RetentionPolicy(MessageRetention.Forever, true)
+    override suspend fun organizationRetention() = retention
+    override suspend fun setOrganizationRetention(value: MessageRetention) {
+        if (currentRole() != UserRole.Owner) throw ChatFailure(Problem.Forbidden)
+        retention = retention.copy(organization = value)
+        userUpdates.emit(setOf(Change.Retention(retention)))
+    }
     private val fields = json.decodeFromString<ProfileFields>(load("profile-fields.json")).fields
     private val maya = json.decodeFromString<UserCard>(load("user-card.json")).user
     private val users get() = accounts.mapValues { it.value.person() }
@@ -331,7 +338,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.EmojiPolicy(GroupPermission(emptySet(), setOf(10L))),
             Change.UserPolicy(510, GroupPermission(emptySet(), setOf(10L)), botPolicy),
             Change.Topics(topicRules),
-            Change.Retention(RetentionPolicy(MessageRetention.Forever, true)),
+            Change.Retention(retention),
             Change.ChannelCreation(ChannelCreationPolicy(GroupPermission(emptySet(), setOf(9L)), GroupPermission(emptySet(), setOf(9L)),
                 GroupPermission(emptySet(), setOf(10L)), null, webEnabled = true, spectators = true, nameLimit = 60, descriptionLimit = 1024)),
             Change.AvatarSettings(5, false),

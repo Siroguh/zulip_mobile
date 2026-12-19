@@ -121,6 +121,8 @@ Use **Channels → +** to search available channels by name or description, insp
 
 **Channel information → Message retention** shows how long messages are kept, including the current organization default for channels that inherit it. On eligible plans, owners can select **Organization default**, **Forever** or **Custom period** in days, including at channel creation. Review changes before saving. Shortening retention can delete existing messages for everyone during daily cleanup. The demo stores the policy for the session without running cleanup.
 
+**Account → Organization settings → Message retention** shows the default for all direct messages and channels without an override. Eligible owners can review and change it. Rill checks the current default and ownership again before saving and reads the policy back, including after a lost response. If another owner changed the policy, review the new default before trying again.
+
 In **Channel folders**, toggle grouping separately for the Channels tab (feature level 411) and Inbox (431). Each setting also changes your corresponding web view. Inbox keeps direct conversations separate from channel folders.
 
 From a channel’s topic list, choose **View actions → Channel information** to see its description, history policy and subscribers, or to leave. Search subscribers to remove a person or choose **Add subscribers** to invite someone from the organization. Review access to private history and choose whether Notification Bot should send a direct message when adding (feature level 397+) or removing (515+) someone. Earlier servers notify only on addition. Membership changes are subject to server permissions. The demo keeps changes in memory and sends no notifications.

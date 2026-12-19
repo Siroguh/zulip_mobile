@@ -1370,6 +1370,34 @@ class ZulipTest {
         assertEquals(setOf(1L, 2L, 7L), demo.subscribers(joined.id).map { it.id }.toSet())
     }
 
+    @Test fun `organization retention releases snapshot queues and writes only the reviewed default`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            for (valid in listOf(true, false)) {
+                server.reply(if (valid) fixture("retention-queue") else """{"queue_id":"retention","realm_plan_type":3,"zulip_feature_level":510}""")
+                server.reply("""{"result":"success"}""")
+                if (valid) assertEquals(RetentionPolicy(MessageRetention.Forever, true), client.organizationRetention())
+                else assertEquals(Problem.Server, (runCatching { client.organizationRetention() }.exceptionOrNull() as ChatFailure).problem)
+                val request = server.takeRequest()
+                assertEquals("/api/v1/register", request.url.encodedPath)
+                assertTrue(request.body!!.utf8().contains("fetch_event_types=%5B%22realm%22%5D"))
+                val cleanup = server.takeRequest()
+                assertEquals("DELETE", cleanup.method)
+                assertEquals("queue_id=retention", cleanup.body!!.utf8())
+            }
+            server.reply(fixture("organization-retention"))
+            client.setOrganizationRetention(MessageRetention.Days(30))
+            val patch = server.takeRequest()
+            assertEquals("PATCH", patch.method)
+            assertEquals("/api/v1/realm", patch.url.encodedPath)
+            assertEquals("message_retention_days=30", patch.body!!.utf8())
+            server.reply("""{"result":"success","ignored_parameters_unsupported":["message_retention_days"]}""")
+            val failure = runCatching { client.setOrganizationRetention(MessageRetention.Forever) }.exceptionOrNull()
+            assertEquals(Problem.Server, (failure as ChatFailure).problem)
+            assertEquals("message_retention_days=%22unlimited%22", server.takeRequest().body!!.utf8())
+        }
+    }
+
     @Test fun `retention snapshots and events distinguish missing, inherited, forever and fixed day periods`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
