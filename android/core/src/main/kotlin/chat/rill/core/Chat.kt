@@ -80,6 +80,7 @@ sealed interface Change {
     data object DefaultChannels : Change
     data class Subscriptions(val items: List<Subscription>) : Change
     data object People : Change
+    data class BotService(val id: Long) : Change
     data class UserPolicy(val level: Int, val deleteMessages: GroupPermission? = null, val bots: BotPolicy = BotPolicy()) : Change
     data class DeliveryEmails(val updates: Map<Long, String?>) : Change
     data class AccountPolicy(val rules: AccountRules) : Change
@@ -122,6 +123,7 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun updateUser(id: Long, change: UserMutation)
     suspend fun botKey(id: Long, regenerate: Boolean): BotKey
     suspend fun createBot(input: NewBot): Long
+    suspend fun webhook(id: Long): WebhookService
     suspend fun messages(feed: Feed, position: Position = Position.Latest, limit: Int = 75): Page
     fun changes(): Flow<Set<Change>> = emptyFlow()
     suspend fun typing(target: TypingTarget, start: Boolean)

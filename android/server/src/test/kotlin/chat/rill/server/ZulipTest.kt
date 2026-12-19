@@ -435,6 +435,54 @@ class ZulipTest {
         assertTrue(old.value != next.value && next.value == demo.botKey(7, false).value)
     }
 
+    @Test fun `webhook snapshots release queues even on failure and updates preserve legacy request formats`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val success = """{"result":"success"}"""
+            server.reply(fixture("webhook-queue"))
+            server.reply(success)
+            val service = client.webhook(10)
+            assertTrue(service.token == "synthetic-only")
+            assertEquals(WebhookFormat.Slack, service.config.format)
+            assertEquals("https://example.org/hook?room=demo", service.config.url)
+            val register = server.takeRequest()
+            assertEquals("/api/v1/register", register.url.encodedPath)
+            assertTrue(register.body!!.utf8().contains("fetch_event_types=%5B%22realm_bot%22%5D"))
+            val release = server.takeRequest()
+            assertEquals("DELETE", release.method)
+            assertEquals("queue_id=webhooks", release.body!!.utf8())
+            for (bad in listOf(fixture("webhook-queue").replace("\"interface\":2", "\"interface\":9"),
+                fixture("webhook-queue").replace("\"user_id\":10", "\"user_id\":12"))) {
+                server.reply(bad)
+                server.reply(success)
+                assertTrue(runCatching { client.webhook(10) }.exceptionOrNull() is ChatFailure)
+                server.takeRequest()
+                assertEquals("DELETE", server.takeRequest().method)
+            }
+            val change = BotEdit.Webhook(service.config, service.config.copy(url = "https://example.org/new"))
+            suspend fun edit(input: BotEdit.Webhook): String {
+                server.reply(success)
+                client.updateUser(10, input)
+                val patch = server.takeRequest()
+                assertEquals("PATCH", patch.method)
+                assertEquals("/api/v1/bots/10", patch.url.encodedPath)
+                assertNull(patch.url.query)
+                return java.net.URLDecoder.decode(patch.body!!.utf8(), "UTF-8")
+            }
+            assertEquals("service_payload_url=\"https://example.org/new\"&service_interface=2", edit(change))
+            server.reply("""{"queue_id":"events","last_event_id":-1,"zulip_feature_level":524}""")
+            server.reply(fixture("webhook-events"))
+            server.reply(success)
+            val batches = withTimeout(5_000) { client.changes().take(2).toList() }
+            assertTrue("realm_bot%22" in server.takeRequest().body!!.utf8())
+            server.takeRequest()
+            server.takeRequest()
+            assertEquals(setOf(Change.BotService(10)), batches.last())
+            assertEquals("service_payload_url=\"https://example.org/new\"", edit(change))
+            assertEquals("service_interface=1", edit(BotEdit.Webhook(service.config, service.config.copy(format = WebhookFormat.Zulip))))
+        }
+    }
+
     @Test fun `bot creation encodes only outgoing webhook URLs as JSON and returns the new ID`() = runBlocking {
         val input = NewBot("Release CI", "ci+run", BotKind.Outgoing, "https://example.org/run?a=b&c=d")
         MockWebServer().use { server ->
@@ -468,6 +516,11 @@ class ZulipTest {
         assertEquals(BotKind.Outgoing, bot.botKind)
         assertEquals(1L, bot.botOwner)
         assertEquals("ci+run-bot@demo.example.org", bot.botEmail)
+        val service = demo.webhook(id)
+        val next = input.webhook.copy(format = WebhookFormat.Slack)
+        demo.updateUser(id, BotEdit.Webhook(input.webhook, next))
+        assertEquals(next, demo.webhook(id).config)
+        assertTrue(service.token == demo.webhook(id).token)
         assertTrue(runCatching { demo.createBot(input.copy(name = "Another bot")) }.exceptionOrNull() is ChatFailure)
         assertTrue(runCatching { demo.createBot(input.copy(username = "other")) }.exceptionOrNull() is ChatFailure)
     }

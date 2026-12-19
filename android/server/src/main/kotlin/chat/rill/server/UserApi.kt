@@ -10,6 +10,29 @@ internal val BotKind.code get() = when (this) {
     else -> throw ChatFailure(Problem.Server)
 }
 
+private val WebhookFormat.code get() = if (this == WebhookFormat.Zulip) "1" else "2"
+
+/** Only registration supplies services. Fetch a short-lived snapshot on demand, never a workspace cache. */
+internal suspend fun Api.webhook(id: Long): WebhookService {
+    val snapshot = post("register", mapOf("event_types" to """["realm_bot"]""", "fetch_event_types" to """["realm_bot"]"""))
+    val queue = snapshot.string("queue_id")?.takeIf(String::isNotBlank) ?: throw ChatFailure(Problem.Server)
+    try {
+        val bots = snapshot["realm_bots"] as? JsonArray ?: throw ChatFailure(Problem.Server)
+        val bot = bots.filterIsInstance<JsonObject>().singleOrNull { it.number("user_id") == id } ?: throw ChatFailure(Problem.Forbidden)
+        val service = (bot["services"] as? JsonArray)?.singleOrNull() as? JsonObject ?: throw ChatFailure(Problem.Server)
+        val format = when (service.number("interface")) {
+            1L -> WebhookFormat.Zulip
+            2L -> WebhookFormat.Slack
+            else -> throw ChatFailure(Problem.Server)
+        }
+        fun field(name: String) = (service[name] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content
+            ?: throw ChatFailure(Problem.Server)
+        return WebhookService(WebhookConfig(field("base_url"), format), field("token"))
+    } finally {
+        releaseQueue(queue)
+    }
+}
+
 internal suspend fun Api.createBot(input: NewBot): Long {
     if (!input.valid) throw ChatFailure(Problem.Server)
     val response = post("bots", buildMap {
@@ -18,7 +41,7 @@ internal suspend fun Api.createBot(input: NewBot): Long {
         put("bot_type", input.kind.code.toString())
         if (input.kind == BotKind.Outgoing) {
             put("payload_url", json.encodeToString(input.url.trim()))
-            put("interface_type", if (input.format == WebhookFormat.Zulip) "1" else "2")
+            put("interface_type", input.format.code)
         }
     })
     if (response.string("result") != "success" || response["ignored_parameters_unsupported"]?.let { (it as? JsonArray)?.isEmpty() != true } == true)
@@ -53,6 +76,13 @@ internal suspend fun Api.updateUser(id: Long, change: UserMutation) {
             is BotEdit.Address -> mapOf("short_name" to change.username)
             is BotEdit.Role -> mapOf("role" to change.role.code.toString())
             is BotEdit.Owner -> mapOf("bot_owner_id" to change.user.person.id.toString())
+            is BotEdit.Webhook -> buildMap {
+                val value = change.updated
+                if (!value.valid || value != value.normalized || value == change.original) throw ChatFailure(Problem.Server)
+                // Older servers only update the interface alongside the URL, and reset it if omitted.
+                if (featureLevel < 524 || change.original.url != value.url) put("service_payload_url", json.encodeToString(value.url))
+                if (featureLevel < 524 || change.original.format != value.format) put("service_interface", value.format.code)
+            }
         })
         is UserMutation.Rename -> form("PATCH", path, mapOf("full_name" to if (featureLevel in 1..105) json.encodeToString(change.name) else change.name))
         is UserMutation.ChangeRole -> form("PATCH", path, mapOf("role" to change.role.code.toString()))

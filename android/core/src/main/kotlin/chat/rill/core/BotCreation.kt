@@ -1,22 +1,15 @@
 package chat.rill.core
 
-import java.net.URI
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
-
-enum class WebhookFormat { Zulip, Slack }
 
 data class NewBot(val name: String = "", val username: String = "", val kind: BotKind = BotKind.Incoming,
                   val url: String = "", val format: WebhookFormat = WebhookFormat.Zulip) {
     val normalized get() = copy(name = name.trim(), username = username.trim(), url = if (kind == BotKind.Outgoing) url.trim() else "")
-    val validUrl get() = runCatching {
-        val uri = URI(url.trim())
-        uri.scheme.equals("https", true) && !uri.host.isNullOrBlank() && uri.rawUserInfo == null && uri.rawFragment == null &&
-            (uri.port == -1 || uri.port in 1..65535)
-    }.getOrDefault(false)
+    val webhook get() = WebhookConfig(url, format)
     val valid get() = validFullName(name) && validBotUsername(username.trim()) && when (kind) {
         BotKind.Generic, BotKind.Incoming -> true
-        BotKind.Outgoing -> validUrl
+        BotKind.Outgoing -> webhook.valid
         else -> false
     }
     fun email(domain: String) = "${username.trim()}-bot@$domain"

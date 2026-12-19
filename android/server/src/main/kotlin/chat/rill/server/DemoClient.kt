@@ -34,6 +34,12 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var groups = json.decodeFromString<GroupList>(load("user-groups.json")).groups.map(GroupWire::group)
     private val botPolicy = BotPolicy(GroupPermission(emptySet(), setOf(10L)), GroupPermission(emptySet(), setOf(12L)), domain = "demo.example.org")
     private val demoKeys = mutableMapOf<Long, BotKey>()
+    private val webhooks = mutableMapOf<Long, WebhookService>()
+    override suspend fun webhook(id: Long): WebhookService {
+        val bot = accounts[id]?.entry() ?: throw ChatFailure(Problem.Server)
+        if (UserAction.Webhook !in UsersPanel(organizationUsers()).actions(me.id, bot)) throw ChatFailure(Problem.Forbidden)
+        return webhooks[id] ?: throw ChatFailure(Problem.Server)
+    }
     override suspend fun createBot(input: NewBot): Long {
         val bot = input.normalized
         if (!bot.valid || !botPolicy.permits(accounts.getValue(me.id).entry(), bot.kind, ::groups)) throw ChatFailure(Problem.Forbidden)
@@ -41,6 +47,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         if (accounts.values.any { it.active && it.name == bot.name || it.email.equals(email, true) }) throw ChatFailure(Problem.Server)
         val id = accounts.keys.max() + 1
         accounts[id] = User(id, bot.name, role = UserRole.Member.code, bot = true, owner = me.id, botType = bot.kind.code, email = email)
+        if (bot.kind == BotKind.Outgoing) webhooks[id] = WebhookService(bot.webhook, "demo-${java.util.UUID.randomUUID()}")
         userUpdates.emit(setOf(Change.People))
         return id
     }
@@ -106,6 +113,13 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
                     is BotEdit.Name -> rename(id, change.name)
                     is BotEdit.Role -> accounts[id] = user.copy(role = change.role.code)
                     is BotEdit.Owner -> accounts[id] = user.copy(owner = change.user.person.id)
+                    is BotEdit.Webhook -> {
+                        val service = webhook(id)
+                        if (change.original != service.config) throw ChatFailure(Problem.Server)
+                        webhooks[id] = WebhookService(change.updated, service.token)
+                        userUpdates.emit(setOf(Change.BotService(id)))
+                        return
+                    }
                     is BotEdit.Address -> {
                         val email = "${change.username}-bot@${change.domain}"
                         if (accounts.values.any { it.id != id && it.email.equals(email, true) }) throw ChatFailure(Problem.Server)

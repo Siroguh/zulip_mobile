@@ -49,6 +49,8 @@ Search **All bots** or **My bots** by email, name or ID. Bot owners and administ
 
 From either active bot list choose **Add a bot** (feature level 30+). Pick **Incoming webhook** for notifications, **Generic bot** for automation, or **Outgoing webhook** for an HTTPS service that receives mentions and direct messages in Zulip or Slack-compatible format. Available types follow organization permissions. **View bot** finds the new account by ID in **My bots**. Use **Bot API key** to connect it. The demo creates local accounts and never contacts a webhook.
 
+For an outgoing bot, **Webhook settings** lets its owner or an administrator view or copy the service’s verification token, change the destination or request format and review where messages will go. The token is separate from the API key and remains valid after changing the URL. Backgrounding closes this secure editor and discards unsaved changes. Conflicting updates require reopening it.
+
 Administrators can use the three-dot menu beside a person to change their name or role. Only owners can grant or remove ownership, and the last active owner cannot step down. Review the current and new roles before saving, particularly when changing your own access. Changes to the target account or your permissions can invalidate an open editor.
 
 **Edit profile** in this menu also includes administrator-only fields, such as **Job title** in the demo. Only changed fields are sent. Unedited values follow live changes; if someone changes a field you’re editing, reopen the profile to review the conflict before saving. Personal edits under **My profile** use the organization’s self-service field permissions.

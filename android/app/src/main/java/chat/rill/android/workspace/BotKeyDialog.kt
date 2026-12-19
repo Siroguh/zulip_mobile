@@ -23,21 +23,35 @@ import chat.rill.core.*
 import kotlinx.coroutines.launch
 
 @Composable
+internal fun SensitiveValue(value: String, initiallyVisible: Boolean, show: Int, hide: Int, copy: Int, copiedLabel: Int) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    var visible by remember(value) { mutableStateOf(initiallyVisible) }
+    var copied by remember(value) { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { visible = false }
+    Text(if (visible) value else "••••••••••••••••", style = type.bodyLarge.copy(fontFamily = mono))
+    ActionButton(stringResource(if (visible) hide else show), secondary = true) { visible = !visible }
+    ActionButton(stringResource(if (copied) copiedLabel else copy)) {
+        scope.launch {
+            val data = ClipData.newPlainText(null, value)
+            data.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+            clipboard.setClipEntry(ClipEntry(data))
+            copied = true
+        }
+    }
+}
+
+@Composable
 internal fun BotKeyDialog(panel: UsersPanel, editor: UserEdit, allowed: Boolean, users: OrganizationUsers) {
     val state = editor.keyPanel ?: return
     val person = editor.target.person
     val key = state.key
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    var visible by remember(key) { mutableStateOf(key != null && !state.replaced) }
-    var copied by remember(key) { mutableStateOf(false) }
     val busy = editor.saving || panel.loading
     val canFetch = panel.level >= 463
     fun back() {
         if (state.confirming) users.confirmKeyReplacement(false) else users.cancel()
     }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
-        visible = false
         users.forgetBotKey()
     }
     AlertDialog(onDismissRequest = ::back, containerColor = palette.surface,
@@ -60,16 +74,7 @@ internal fun BotKeyDialog(panel: UsersPanel, editor: UserEdit, allowed: Boolean,
                     if (state.replaced) Text(stringResource(R.string.bot_key_replaced), style = type.titleSmall)
                     Text(stringResource(R.string.bot_key_note), style = type.bodyMedium)
                     if (key != null) {
-                        Text(if (visible) key.value else "••••••••••••••••", style = type.bodyLarge.copy(fontFamily = mono))
-                        ActionButton(stringResource(if (visible) R.string.hide_key else R.string.show_key), secondary = true) { visible = !visible }
-                        ActionButton(stringResource(if (copied) R.string.key_copied else R.string.copy_key)) {
-                            scope.launch {
-                                val data = ClipData.newPlainText(null, key.value)
-                                data.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
-                                clipboard.setClipEntry(ClipEntry(data))
-                                copied = true
-                            }
-                        }
+                        SensitiveValue(key.value, !state.replaced, R.string.show_key, R.string.hide_key, R.string.copy_key, R.string.key_copied)
                     } else if (canFetch) ActionButton(stringResource(R.string.show_key), secondary = true) { users.requestBotKey(false) }
                     else Text(stringResource(R.string.bot_key_legacy), style = type.bodySmall)
                     if (!state.uncertain && !state.replaced) TextButton({ users.confirmKeyReplacement(true) }) {

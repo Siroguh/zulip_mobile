@@ -2,7 +2,6 @@ package chat.rill.android.workspace
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -10,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
@@ -74,15 +72,8 @@ internal fun CreateBotDialog(state: BotSetup, panel: UsersPanel, users: Organiza
                     }
                     BotUsernameField(input.username, state.domain, !busy) { bots.edit(input.copy(username = it)) }
                     if (state.emailUsed(panel.users)) Text(stringResource(R.string.bot_address_taken), style = type.bodySmall, color = palette.error)
-                    if (outgoing) {
-                        SelectSetting(R.string.webhook_format, input.format, WebhookFormat.entries, !busy,
-                            { stringResource(if (it == WebhookFormat.Zulip) R.string.zulip_format else R.string.slack_format) }) {
-                            bots.edit(input.copy(format = it))
-                        }
-                        Field(input.url, { bots.edit(input.copy(url = it)) }, stringResource(R.string.webhook_url_hint),
-                            label = stringResource(R.string.webhook_url), enabled = !busy,
-                            keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
-                        if (input.url.isNotEmpty() && !input.validUrl) Text(stringResource(R.string.webhook_invalid), style = type.bodySmall, color = palette.error)
+                    if (outgoing) WebhookFields(input.webhook, !busy) {
+                        bots.edit(input.copy(url = it.url, format = it.format))
                     }
                 }
             }

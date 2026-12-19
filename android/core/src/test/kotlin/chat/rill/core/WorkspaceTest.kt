@@ -80,6 +80,7 @@ class WorkspaceTest {
         override suspend fun updateUser(id: Long, change: UserMutation) = Unit
         override suspend fun botKey(id: Long, regenerate: Boolean) = BotKey("demo-only")
         override suspend fun createBot(input: NewBot) = 10L
+        override suspend fun webhook(id: Long): WebhookService = throw ChatFailure(Problem.Forbidden)
         override suspend fun people() = directory
         var linked: Conversation = second
         override suspend fun messageConversation(id: Long): Conversation {
@@ -814,6 +815,79 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(listOf(false, true, false, true, false), requests)
         assertNull(panel().key)
+    }
+
+    @Test fun `webhook editor discards stale loads, blocks conflicting destinations and checks bot ownership`() = runTest {
+        val actor = OrganizationUser(Person(1, "Alex"), UserRole.Member, true)
+        var bot = OrganizationUser(Person(10, "Bridge"), UserRole.Bot, true, botOwner = 1, botKind = BotKind.Outgoing)
+        var current = WebhookConfig("https://example.org/original", WebhookFormat.Slack)
+        val next = current.copy(url = "https://example.org/update")
+        var reads = 0
+        var writes = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun organizationUsers() = listOf(actor, bot)
+            override suspend fun webhook(id: Long): WebhookService {
+                assertEquals(10L, id)
+                reads++
+                val config = current
+                withContext(NonCancellable) { delay(50) }
+                return WebhookService(config, "synthetic-only")
+            }
+            override suspend fun updateUser(id: Long, change: UserMutation) {
+                writes++
+                if (writes == 1) throw ChatFailure(Problem.Network)
+                current = (change as BotEdit.Webhook).updated
+            }
+        }
+        val users = OrganizationUsers(client, this)
+        fun editor() = users.state.value!!.edit!!
+        users.open()
+        advanceUntilIdle()
+        assertEquals(0, reads)
+        users.begin(bot, UserAction.Webhook)
+        runCurrent()
+        users.dismissWebhook()
+        advanceUntilIdle()
+        assertNull(users.state.value!!.edit)
+        users.begin(bot, UserAction.Webhook)
+        advanceUntilIdle()
+        assertEquals(current, editor().webhook!!.input)
+        assertFalse("synthetic-only" in editor().toString() || "example.org" in editor().toString())
+        users.changeWebhook(next)
+        users.save(BotEdit.Webhook(current, current.copy(format = WebhookFormat.Zulip)))
+        users.apply(setOf(Change.BotService(11)))
+        advanceUntilIdle()
+        assertEquals(0, writes)
+        assertEquals(2, reads)
+        val change = editor().webhook!!.change
+        users.save(change)
+        advanceUntilIdle()
+        assertEquals(Problem.Network, editor().problem)
+        assertEquals(next, editor().webhook!!.input)
+        current = current.copy(format = WebhookFormat.Zulip)
+        users.apply(setOf(Change.BotService(10)))
+        advanceUntilIdle()
+        assertTrue(editor().webhook!!.conflict)
+        users.save(editor().webhook!!.change)
+        advanceUntilIdle()
+        assertEquals(1, writes)
+        users.dismissWebhook()
+        users.begin(bot, UserAction.Webhook)
+        advanceUntilIdle()
+        users.changeWebhook(next)
+        users.save(editor().webhook!!.change)
+        advanceUntilIdle()
+        assertEquals(next, current)
+        assertNull(users.state.value!!.edit)
+        users.begin(bot, UserAction.Webhook)
+        advanceUntilIdle()
+        bot = bot.copy(botOwner = 2)
+        users.apply(setOf(Change.People))
+        advanceUntilIdle()
+        assertNull(editor().webhook)
+        users.save(change)
+        advanceUntilIdle()
+        assertEquals(2, writes)
     }
 
     @Test fun `bot creation rechecks permission, protects outgoing details and prevents replay after uncertain creation`() = runTest {

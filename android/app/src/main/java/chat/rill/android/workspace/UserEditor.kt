@@ -27,6 +27,7 @@ internal val UserAction.label get() = when (this) {
     UserAction.BotKey -> R.string.bot_key
     UserAction.BotAddress -> R.string.change_email
     UserAction.BotOwner -> R.string.change_bot_owner
+    UserAction.Webhook -> R.string.webhook_settings
 }
 
 @Composable
@@ -34,6 +35,10 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
     val target = editor.target
     val person = target.person
     val allowed = editor.action in panel.actions(me, target)
+    if (editor.action == UserAction.Webhook) {
+        WebhookDialog(panel, editor, allowed, users)
+        return
+    }
     if (editor.action == UserAction.BotOwner) {
         BotOwnerDialog(panel, editor, allowed, users)
         return
@@ -80,7 +85,7 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
         UserAction.Reactivate -> UserMutation.Reactivate
         UserAction.DeactivateBot -> UserMutation.DeactivateBot
         UserAction.ReactivateBot -> UserMutation.ReactivateBot(owner).takeIf { panel.canRestoreBot && panel.ownerState(target) == owner }
-        UserAction.Profile, UserAction.Status, UserAction.BotKey, UserAction.BotOwner -> null
+        UserAction.Profile, UserAction.Status, UserAction.BotKey, UserAction.BotOwner, UserAction.Webhook -> null
     }
     AlertDialog(onDismissRequest = ::back, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
@@ -136,7 +141,7 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
                     }))
                 }
                 UserAction.Profile -> if (editor.conflict) Text(stringResource(R.string.user_changed), color = palette.error)
-                UserAction.Status, UserAction.BotKey, UserAction.BotOwner -> Unit
+                UserAction.Status, UserAction.BotKey, UserAction.BotOwner, UserAction.Webhook -> Unit
             }
             editor.problem?.let { ProblemText(it) }
         } } }, confirmButton = {

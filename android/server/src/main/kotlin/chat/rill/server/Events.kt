@@ -30,6 +30,16 @@ import java.util.concurrent.TimeUnit
 
 internal class ExpiredQueue : Exception()
 
+internal suspend fun Api.releaseQueue(id: String) = withContext(NonCancellable) {
+    withTimeoutOrNull(3_000) {
+        try {
+            form<JsonObject>("DELETE", "events", mapOf("queue_id" to id))
+        } catch (_: ChatFailure) {
+            // The server expires abandoned queues when the connection is unavailable.
+        } catch (_: ExpiredQueue) { /* already removed */ }
+    }
+}
+
 @Serializable
 private data class Registration(
     @SerialName("queue_id") val queue: String,
@@ -150,7 +160,7 @@ private val interests = mapOf(
 )
 
 private suspend fun Api.register() = form<Registration>("POST", "register", mapOf(
-    "event_types" to json.encodeToString(interests.keys.toList() + callEvents + listOf("realm", "realm_emoji", "user_topic", "user_settings", "typing", "typing_edit_message", "presence", "user_status", "muted_users", "alert_words")),
+    "event_types" to json.encodeToString(interests.keys.toList() + callEvents + listOf("realm", "realm_bot", "realm_emoji", "user_topic", "user_settings", "typing", "typing_edit_message", "presence", "user_status", "muted_users", "alert_words")),
     "fetch_event_types" to json.encodeToString(listOf("realm", "realm_emoji", "video_calls", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views", "channel_folders")),
     "include_subscribers" to "false",
     "slim_presence" to "true",
@@ -217,6 +227,10 @@ internal fun Api.eventChanges(me: Person) = flow {
                 ), poller).events.filter { (it.number("id") ?: throw ChatFailure(Problem.Server)) > cursor }
                 backoff = 1_000L
                 val changes = batch.mapNotNull { interests[it.string("type")] }.toMutableSet<Change>()
+                for (event in batch) if (event.string("type") == "realm_bot") {
+                    val bot = event["bot"] as? JsonObject ?: continue
+                    if ("services" in bot) bot.number("user_id")?.let { changes.add(Change.BotService(it)) }
+                }
                 val people = batch.mapNotNull { event ->
                     if (event.string("type") != "realm_user" || event.string("op") != "update") return@mapNotNull null
                     event["person"] as? JsonObject
@@ -312,15 +326,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 return@flow
             }
         } finally {
-            if (!expired && registration != null) withContext(NonCancellable) {
-                withTimeoutOrNull(3_000) {
-                    try {
-                        form<JsonObject>("DELETE", "events", mapOf("queue_id" to registration.queue))
-                    } catch (_: ChatFailure) {
-                        // The server expires abandoned queues when the connection is unavailable.
-                    } catch (_: ExpiredQueue) { /* already removed */ }
-                }
-            }
+            if (!expired && registration != null) releaseQueue(registration.queue)
         }
         emit(setOf(Change.Disconnected))
         delay(backoff)

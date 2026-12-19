@@ -42,12 +42,14 @@ sealed interface BotEdit : UserMutation {
     data class Address(val username: String, val domain: String) : BotEdit
     data class Role(val role: UserRole) : BotEdit
     data class Owner(val user: OrganizationUser) : BotEdit
+    data class Webhook(val original: WebhookConfig, val updated: WebhookConfig) : BotEdit
 
     val action: UserAction get() = when (this) {
         is Name -> UserAction.Rename
         is Address -> UserAction.BotAddress
         is Role -> UserAction.ChangeRole
         is Owner -> UserAction.BotOwner
+        is Webhook -> UserAction.Webhook
     }
 
     fun valid(panel: UsersPanel, me: Long, bot: OrganizationUser, editor: UserAction = action): Boolean {
@@ -57,6 +59,7 @@ sealed interface BotEdit : UserMutation {
             is Address -> validBotUsername(username) && username != bot.botUsername && domain == panel.botDomain
             is Role -> role != bot.botRole && role in panel.roles(me, bot)
             is Owner -> panel.current(user) && user.canOwn(bot)
+            is Webhook -> updated.valid && updated == updated.normalized && updated != original
         }
     }
 }

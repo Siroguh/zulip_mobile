@@ -12,7 +12,7 @@ data class OrganizationUser(
 
 enum class UserFilter { People, Owners, Administrators, Moderators, Members, Guests, Bots, MyBots }
 
-enum class UserAction { Rename, ChangeRole, Profile, Status, Deactivate, Reactivate, BotKey, BotAddress, BotOwner, DeactivateBot, ReactivateBot }
+enum class UserAction { Rename, ChangeRole, Profile, Status, Deactivate, Reactivate, BotKey, BotAddress, BotOwner, Webhook, DeactivateBot, ReactivateBot }
 
 enum class UserDeletion { Profile, PublicMessages, PrivateMessages, DirectMessages }
 
@@ -32,7 +32,7 @@ sealed interface UserMutation {
 
 data class UserEdit(val target: OrganizationUser, val action: UserAction, val saving: Boolean = false, val problem: Problem? = null,
                     val profile: ProfileEditor? = null, val conflict: Boolean = false, val status: ManagedStatus? = null,
-                    val keyPanel: BotKeyPanel? = null)
+                    val keyPanel: BotKeyPanel? = null, val webhook: WebhookEditor? = null)
 
 class UserIndex(val rows: List<OrganizationUser>) {
     val byId = rows.associateBy { it.person.id }
@@ -97,6 +97,7 @@ data class UsersPanel(
                     if (level >= 447 && !botDomain.isNullOrBlank() && target.botEmail != null) add(UserAction.BotAddress)
                     if (roles(me, target).isNotEmpty()) add(UserAction.ChangeRole)
                     if (admin) add(UserAction.BotOwner)
+                    if (target.botKind == BotKind.Outgoing) add(UserAction.Webhook)
                     add(UserAction.BotKey)
                 }
                 add(if (target.active) UserAction.DeactivateBot else UserAction.ReactivateBot)
@@ -158,6 +159,7 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
         val updated = changes.filterIsInstance<Change.UserPolicy>().singleOrNull()
         if (updated != null || Change.Registered in changes) policy = updated ?: Change.UserPolicy(0)
         if (updated != null || Change.Registered in changes || Change.People in changes ||
+            edit?.action == UserAction.Webhook && Change.BotService(edit.target.person.id) in changes ||
             Change.Groups in changes && (edit?.action == UserAction.Deactivate || edit?.action == UserAction.ReactivateBot)) invalidate()
         else if (Change.Groups in changes) bots.reload()
     }
@@ -202,6 +204,13 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
                         .copy(botDomain = policy.bots.domain)
                     val edit = mutable.value?.edit
                     when {
+                        edit?.action == UserAction.Webhook -> {
+                            val webhook = if (edit.action !in fresh.actions(client.me.id, edit.target)) null else {
+                                val latest = client.webhook(edit.target.person.id)
+                                edit.webhook?.refresh(latest) ?: WebhookEditor(latest)
+                            }
+                            fresh.copy(edit = edit.copy(webhook = webhook))
+                        }
                         edit?.action == UserAction.ReactivateBot && UserAction.ReactivateBot in fresh.actions(client.me.id, edit.target) -> {
                             val actor = rows.first { it.person.id == client.me.id }
                             fresh.copy(canRestoreBot = policy.bots.permits(actor, requireNotNull(edit.target.botKind), client::groups))
@@ -243,6 +252,23 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
         val status = edit.status ?: return
         if (panel.loading || edit.saving || status.conflict || edit.action !in panel.actions(client.me.id, edit.target)) return
         mutable.value = panel.copy(edit = edit.copy(status = status.copy(input = input), problem = null))
+    }
+
+    fun changeWebhook(input: WebhookConfig) {
+        val panel = mutable.value ?: return
+        val edit = panel.edit ?: return
+        val webhook = edit.webhook ?: return
+        if (panel.loading || edit.saving || webhook.conflict || edit.action !in panel.actions(client.me.id, edit.target)) return
+        mutable.value = panel.copy(edit = edit.copy(webhook = webhook.copy(input = input), problem = null))
+    }
+
+    /** A webhook URL can contain credentials. Drop the entire editor, including any pending result. */
+    fun dismissWebhook() {
+        val panel = mutable.value ?: return
+        val edit = panel.edit?.takeIf { it.action == UserAction.Webhook } ?: return
+        request?.cancel()
+        mutable.value = panel.copy(edit = null, loading = false)
+        if (panel.loading || edit.saving || panel.problem != null) open()
     }
 
     fun confirmKeyReplacement(confirm: Boolean) {
@@ -304,7 +330,8 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
         val target = editor.target
         if (panel.loading || editor.saving || editor.problem == Problem.PartialDeactivation || editor.action !in panel.actions(client.me.id, target)) return
         val valid = when (change) {
-            is BotEdit -> change.valid(panel, client.me.id, target, editor.action)
+            is BotEdit -> change.valid(panel, client.me.id, target, editor.action) &&
+                (change !is BotEdit.Webhook || editor.webhook?.conflict == false && change == editor.webhook.change)
             is UserMutation.Rename -> target.role != UserRole.Bot && editor.action == UserAction.Rename && validFullName(change.name) &&
                 change.name == change.name.trim() && change.name != target.person.name
             is UserMutation.ChangeRole -> target.role != UserRole.Bot && editor.action == UserAction.ChangeRole && change.role != target.role &&

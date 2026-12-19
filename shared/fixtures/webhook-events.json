@@ -1,0 +1,1 @@
+{"result":"success","msg":"","events":[{"id":1,"type":"realm_bot","op":"update","bot":{"user_id":10,"services":[{"base_url":"https://example.org/new","interface":1,"token":"synthetic-only"}]}}]}
