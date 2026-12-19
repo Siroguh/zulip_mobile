@@ -45,6 +45,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `subscribed-queue.json` | `POST register` | Seed mute, pin and color before opening the channel list. |
 | `typing-queue.json`, `typing-events.json` | `POST register`, `events` | Read notification permissions and timers, then match typing and editing to the conversation and sender. |
 | `availability-queue.json`, `availability-events.json`, `presence.json` | `POST register`, `events`, `POST users/me/presence` | Merge live presence, incremental polling and status changes; age online and idle timestamps against server time. |
+| `status-events.json` | `user_status` events | Apply text and emoji independently in queue order. An empty value clears that field; omission and legacy away-only events preserve it. |
 | `events.json` | `events` | A batch of changes followed by a heartbeat. |
 | `collection-events.json` | `events` | Refresh saved text and delivery lists after remote changes, deferring while editing. |
 | `muted-queue.json`, `muted-events.json` | `POST register`, `events` | Treat each muted-user list as a full replacement; the final event in a batch wins. |

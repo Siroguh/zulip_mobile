@@ -1143,6 +1143,21 @@ class ZulipTest {
         }
     }
 
+    @Test fun `sparse status events retain the other field across batches and ignore away-only changes`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("availability-queue"))
+            server.reply(fixture("status-events"))
+            server.reply("""{"events":[{"id":5,"type":"user_status","user_id":2,"emoji_name":""},{"id":6,"type":"user_status","user_id":3,"status_text":""}]}""")
+            server.reply("""{"result":"success"}""")
+            val batches = withTimeout(5_000) { client.changes().take(3).toList() }
+            val labels = batches.map { it.filterIsInstance<Change.Statuses>().single().items.mapValues { item -> item.value.label } }
+            assertEquals(mapOf(2L to "🎨 Design review"), labels[0])
+            assertEquals(mapOf(2L to "🎨 Planning", 3L to "🚗 Away"), labels[1])
+            assertEquals(mapOf(2L to "Planning", 3L to "🚗"), labels[2])
+        }
+    }
+
     @Test fun `modern presence reuses the registration cursor and status clearing removes the emoji`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

@@ -167,6 +167,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 .readTimeout(timeout, TimeUnit.SECONDS).build()
             var cursor = queue.cursor
             var emoji = queue.emoji?.customEmoji().orEmpty()
+            val statuses = queue.statuses.orEmpty().mapValuesTo(mutableMapOf()) { it.value.userStatus() }
             val rules = if (queue.level >= 326) (queue.options as? JsonObject)?.groupRules().orEmpty() else emptyMap()
             var groupSettings = Change.GroupSettings(queue.create?.permission(), queue.manage?.permission(), rules)
             var userPolicy = Change.UserPolicy(queue.level, queue.deleteAny?.permission())
@@ -192,7 +193,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 queue.views?.let { add(Change.Views(it.map(ViewWire::view))) }
                 queue.folders?.let { add(Change.Folders(it.ordered(), FolderLimits(queue.folderName, queue.folderDescription, queue.level >= 414))) }
                 queue.muted?.let { add(Change.MutedUsers(it.mapNotNull { user -> user.number("id") }.toSet())) }
-                queue.statuses?.let { add(Change.Statuses(it.mapValues { (_, status) -> status.userStatus() })) }
+                if (queue.statuses != null) add(Change.Statuses(statuses.toMap()))
                 if (!queue.disabled && queue.presences != null && queue.timestamp != null && queue.presenceCursor != null) {
                     val page = PresencePage(queue.presences.lastSeen(), queue.timestamp.toLong(), queue.presenceCursor)
                     add(Change.PresenceStart(PresenceConfig(page, queue.interval, queue.threshold)))
@@ -273,7 +274,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 batch.asReversed().firstNotNullOfOrNull { it.moderationChannel() }?.let { changes.add(queue.reporting(it)) }
                 val muted = batch.lastOrNull { it.string("type") == "muted_users" }?.get("muted_users") as? JsonArray
                 if (muted != null) changes.add(Change.MutedUsers(muted.mapNotNull { (it as? JsonObject)?.number("id") }.toSet()))
-                changes.addAll(batch.availabilityUpdates())
+                changes.addAll(batch.availabilityUpdates(statuses))
                 val settings = batch.privacyUpdates()
                 if (settings.isNotEmpty()) changes.add(Change.PrivacySettings(settings))
                 val preferences = batch.preferenceUpdates()

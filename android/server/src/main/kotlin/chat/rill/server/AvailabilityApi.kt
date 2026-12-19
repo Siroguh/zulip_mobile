@@ -37,11 +37,19 @@ internal fun JsonObject.userStatus(): UserStatus {
     return UserStatus(string("status_text").orEmpty(), emoji)
 }
 
-internal fun List<JsonObject>.availabilityUpdates(): Set<Change> = buildSet {
+internal fun List<JsonObject>.availabilityUpdates(snapshot: MutableMap<Long, UserStatus>): Set<Change> = buildSet {
     val online = mutableMapOf<Long, LastSeen>()
     val statuses = mutableMapOf<Long, UserStatus>()
     for (event in this@availabilityUpdates) when (event.string("type")) {
-        "user_status" -> event.number("user_id")?.let { statuses[it] = event.userStatus() }
+        "user_status" -> {
+            val id = event.number("user_id") ?: continue
+            if ("status_text" !in event && "emoji_name" !in event) continue
+            val old = snapshot[id] ?: UserStatus()
+            val next = UserStatus(event.string("status_text") ?: old.text,
+                if ("emoji_name" in event) event.userStatus().emoji else old.emoji)
+            if (next == UserStatus()) snapshot.remove(id) else snapshot[id] = next
+            statuses[id] = next
+        }
         "presence" -> (event["presences"] as? JsonObject)?.let { online.putAll(it.lastSeen()) }
     }
     if (online.isNotEmpty()) add(Change.Online(online))
