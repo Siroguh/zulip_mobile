@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.*
 
 enum class Preference {
     Clock24, ProfileZone, SuggestZone,
-    ChannelView, WebRead, ChannelFolders, InboxFolders,
+    HomeView, EscapeHome, ChannelView, WebRead, ChannelFolders, InboxFolders,
     DirectDesktop, DirectSound, DirectEmail, DirectPush, PushWhileOnline,
     ChannelDesktop, ChannelSound, ChannelEmail, ChannelPush, ChannelWildcard,
     FollowedDesktop, FollowedSound, FollowedEmail, FollowedPush, FollowedWildcard,
@@ -17,6 +17,9 @@ enum class Preference {
 sealed interface Setting {
     data class Toggle(val enabled: Boolean) : Setting
     data class TimeZone(val id: String) : Setting
+    enum class Home(val view: BuiltInView) : Setting {
+        Recent(BuiltInView.Recent), Inbox(BuiltInView.Inbox), Combined(BuiltInView.Feed),
+    }
     enum class ChannelView(val code: Int, val since: Int) : Setting {
         TopTopic(1, 269), Feed(2, 269), Topics(3, 383), TopUnread(4, 401),
     }
@@ -65,6 +68,7 @@ data class PreferenceState(
 ) {
     fun enabled(key: Preference) = (values[key] as? Setting.Toggle)?.enabled
     val profileZone get() = (values[Preference.ProfileZone] as? Setting.TimeZone)?.id
+    val home get() = values[Preference.HomeView] as? Setting.Home
     val channelView get() = values[Preference.ChannelView] as? Setting.ChannelView
     val channelChoices get() = Setting.ChannelView.entries.filter { it.since <= featureLevel }
     fun available(key: Preference) = key in values && notifications?.supports(key) != false
@@ -89,6 +93,7 @@ class Preferences(private val client: ChatClient, private val scope: CoroutineSc
         if (current.saving != null || !current.available(key) || before == value || before::class != value::class) return
         when (value) {
             is Setting.Toggle -> Unit
+            is Setting.Home -> if (key != Preference.HomeView) return
             is Setting.ChannelView -> if (value !in current.channelChoices) return
             is Setting.Read -> if (key != Preference.WebRead) return
             is Setting.TimeZone -> if (key != Preference.ProfileZone || value.id !in java.time.ZoneId.getAvailableZoneIds()) return

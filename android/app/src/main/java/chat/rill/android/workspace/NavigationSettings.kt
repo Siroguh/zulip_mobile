@@ -33,14 +33,33 @@ private val Landing.label get() = when (this) {
     Landing.Newest -> R.string.newest_message
 }
 
+private val Setting.Home.label get() = when (this) {
+    Setting.Home.Recent -> R.string.recent
+    Setting.Home.Inbox -> R.string.inbox
+    Setting.Home.Combined -> R.string.combined_feed
+}
+
 @Composable
-internal fun NavigationSettings(state: PreferenceState, set: (Preference, Setting) -> Unit, reading: DeviceReading, close: () -> Unit) {
+internal fun NavigationSettings(state: PreferenceState, set: (Preference, Setting) -> Unit, reading: DeviceReading,
+                                home: () -> Unit, close: () -> Unit) {
     val device by reading.state.collectAsStateWithLifecycle()
     val enabled = state.saving == null && !device.saving
     AlertDialog(onDismissRequest = { if (enabled) close() }, containerColor = palette.surface,
         title = { Text(stringResource(R.string.navigation_settings), style = type.titleLarge) },
         text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
+            state.home?.let { view ->
+                SelectSetting(R.string.home_view, view, Setting.Home.entries, enabled, { stringResource(it.label) }) {
+                    set(Preference.HomeView, it)
+                }
+                Text(stringResource(R.string.home_view_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
+                state.enabled(Preference.EscapeHome)?.let { escape ->
+                    Option(escape, R.string.escape_home, enabled) { set(Preference.EscapeHome, Setting.Toggle(it)) }
+                }
+                if (state.failed == Preference.HomeView || state.failed == Preference.EscapeHome) state.problem?.let { ProblemText(it) }
+                TextButton(home, enabled = enabled) { Text(stringResource(R.string.go_home)) }
+                HorizontalDivider(color = palette.outlineVariant)
+            }
             state.channelView?.takeIf { state.channelChoices.isNotEmpty() }?.let { view ->
                 SelectSetting(R.string.channel_opens, view, state.channelChoices, enabled,
                     { stringResource(it.label) }) { set(Preference.ChannelView, it) }

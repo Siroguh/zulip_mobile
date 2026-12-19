@@ -322,6 +322,32 @@ class ZulipTest {
         }
     }
 
+    @Test fun `home view and escape use the registered server names and recent encoding`() = runBlocking {
+        for (level in listOf(218, 453, 454)) MockWebServer().use { server ->
+            val client = server.login()
+            val home = if (level < 219) "default_view" else "web_home_view"
+            val escape = if (level < 219) "escape_navigates_to_default_view" else "web_escape_navigates_to_home_view"
+            val recent = if (level < 454) "recent_topics" else "recent"
+            fun settings(name: String) = fixture(name).replace("510", level.toString()).replace("web_home_view", home)
+                .replace("web_escape_navigates_to_home_view", escape).replace("\"recent\"", "\"$recent\"")
+            server.reply(settings("preferences-queue"))
+            server.reply(settings("preferences-events"))
+            repeat(4) { server.reply("""{"result":"success"}""") }
+            val (initial, updates) = withTimeout(5_000) { client.changes().take(2).toList() }
+                .map { it.filterIsInstance<Change.Preferences>().single().values }
+            repeat(3) { server.takeRequest() }
+            assertEquals(Setting.Home.Recent, initial[Preference.HomeView])
+            assertEquals(Setting.Home.Inbox, updates[Preference.HomeView])
+            assertEquals(Setting.Toggle(false), updates[Preference.EscapeHome])
+            client.setPreference(Preference.HomeView, Setting.Home.Combined)
+            assertEquals("$home=all_messages", server.takeRequest().body!!.utf8())
+            client.setPreference(Preference.HomeView, Setting.Home.Recent)
+            assertEquals("$home=$recent", server.takeRequest().body!!.utf8())
+            client.setPreference(Preference.EscapeHome, Setting.Toggle(true))
+            assertEquals("$escape=true", server.takeRequest().body!!.utf8())
+        }
+    }
+
     @Test fun `channel destination settings preserve explicit wire codes and feature level`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

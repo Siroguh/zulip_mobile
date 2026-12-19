@@ -149,6 +149,7 @@ internal fun Api.eventChanges(me: Person) = flow {
         var expired = false
         try {
             val queue = register()
+            featureLevel = queue.level
             registration = queue
             val timeout = queue.timeout.coerceIn(1, 2_147_483)
             val poller = http.newBuilder().callTimeout(timeout, TimeUnit.SECONDS)

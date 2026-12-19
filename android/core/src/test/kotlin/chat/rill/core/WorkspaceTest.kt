@@ -1412,6 +1412,47 @@ class WorkspaceTest {
         assertNull(store.state.value.sentId)
     }
 
+    @Test fun `home opens once, respects user navigation and changes only on the next explicit visit`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing()
+        runCurrent()
+        val inbox = Change.Preferences(mapOf(Preference.HomeView to Setting.Home.Inbox), featureLevel = 510)
+        client.updates.emit(setOf(Change.Registered, inbox))
+        advanceUntilIdle()
+        assertEquals(Screen.Results(Search("is:unread in:home"), true), store.state.value.screen)
+        store.dispatch(Action.Back)
+        assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("draft"))
+        val feed = inbox.copy(values = mapOf(Preference.HomeView to Setting.Home.Combined))
+        client.updates.emit(setOf(feed))
+        client.updates.emit(setOf(Change.Registered, feed))
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(first), store.state.value.screen)
+        store.goHome()
+        advanceUntilIdle()
+        assertEquals(Screen.Timeline(), store.state.value.screen)
+        store.dispatch(Action.Back)
+        assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+        store.dispatch(Action.Open(first))
+        assertEquals("draft", store.state.value.draft)
+        job.cancel()
+    }
+
+    @Test fun `registration arriving after user interaction leaves recent and its search in place`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing()
+        runCurrent()
+        store.interaction()
+        client.updates.emit(setOf(Change.Registered, Change.Preferences(mapOf(Preference.HomeView to Setting.Home.Inbox))))
+        advanceUntilIdle()
+        assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+        assertEquals(Setting.Home.Inbox, store.preferences.state.value.home)
+        job.cancel()
+    }
+
     @Test fun `landing applies only on entry and explicit anchors, paging and latest take precedence`() = runTest {
         val client = Client()
         val positions = mutableListOf<Position>()

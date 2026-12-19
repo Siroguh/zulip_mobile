@@ -10,5 +10,7 @@
   {"id":9,"type":"user_settings","op":"update","property":"twenty_four_hour_time","value":true},
   {"id":10,"type":"user_settings","op":"update","property":"web_suggest_update_timezone","value":false},
   {"id":11,"type":"user_settings","op":"update","property":"web_channel_default_view","value":4},
-  {"id":12,"type":"user_settings","op":"update","property":"web_mark_read_on_scroll_policy","value":2}
+  {"id":12,"type":"user_settings","op":"update","property":"web_mark_read_on_scroll_policy","value":2},
+  {"id":13,"type":"user_settings","op":"update","property":"web_home_view","value":"inbox"},
+  {"id":14,"type":"user_settings","op":"update","property":"web_escape_navigates_to_home_view","value":false}
 ]}

@@ -205,7 +205,11 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     else if (privacy) PrivacyDialog(store.typing) { privacy = false }
     else if (notifications) NotificationDialog(preferences, store.preferences::set) { notifications = false }
     else if (time) TimeSettings(preferences, store.preferences::set) { time = false }
-    else if (navigation) NavigationSettings(preferences, store.preferences::set, store.reading) { navigation = false }
+    else if (navigation) NavigationSettings(preferences, store.preferences::set, store.reading, home = {
+        navigation = false
+        account = false
+        store.goHome()
+    }) { navigation = false }
     else if (account) AlertDialog(onDismissRequest = { account = false }, containerColor = palette.surface,
         title = { Text(client.me.name, style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {

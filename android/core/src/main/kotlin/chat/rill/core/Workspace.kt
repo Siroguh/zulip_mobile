@@ -156,6 +156,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         current = current.copy(mutedUsers = ids, mutesLoaded = true, inspection = current.inspection.takeUnless { hide })
     }
     private var refreshGeneration = 0L
+    private var awaitingHome = true
     val channels = Channels(client, scope, optionsChanged = { subscription ->
         current = current.copy(subscriptions = current.subscriptions + (subscription.channel.id to subscription))
     }, channelChanged = { info ->
@@ -188,6 +189,23 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
 
     init { load() }
+
+    fun interaction() {
+        awaitingHome = false
+        availability.interaction()
+    }
+
+    fun goHome() {
+        awaitingHome = false
+        val destination = when (preferences.state.value.home) {
+            Setting.Home.Inbox -> Screen.Results(Search("is:unread in:home"), inbox = true)
+            Setting.Home.Combined -> Screen.Timeline()
+            else -> Screen.Home(Tab.Recent)
+        }
+        history.clear()
+        if (destination !is Screen.Home) history.addLast(Workspace())
+        show(Workspace(screen = destination))
+    }
 
     fun openView(view: NavigationView) {
         if (!view.supported || views.state.value.editor != null) return
@@ -379,6 +397,15 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             changes.filterIsInstance<Change.Subscriptions>().singleOrNull()?.let { snapshot ->
                 current = current.copy(subscriptions = snapshot.items.associateBy { it.channel.id })
             }
+            // Only the first registration can choose the initial view. A delayed response must
+            // never replace navigation or a search the user has already started.
+            if (awaitingHome && Change.Registered in changes) {
+                awaitingHome = false
+                if (preferences.state.value.home?.view in listOf(BuiltInView.Inbox, BuiltInView.Feed)) {
+                    goHome()
+                    return@collect
+                }
+            }
             if (Change.Channels in changes && current.screen != Screen.Home(Tab.Channels)) {
                 try {
                     val subscriptions = client.subscriptions().associateBy { it.channel.id }
@@ -410,6 +437,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
 
     private fun show(next: Workspace) {
+        awaitingHome = false
         links.cancel()
         typing.stop()
         reports.close()

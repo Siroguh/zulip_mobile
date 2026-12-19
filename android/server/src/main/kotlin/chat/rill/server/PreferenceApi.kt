@@ -7,6 +7,8 @@ private val Preference.property get() = when (this) {
     Preference.Clock24 -> "twenty_four_hour_time"
     Preference.ProfileZone -> "timezone"
     Preference.SuggestZone -> "web_suggest_update_timezone"
+    Preference.HomeView -> "web_home_view"
+    Preference.EscapeHome -> "web_escape_navigates_to_home_view"
     Preference.ChannelView -> "web_channel_default_view"
     Preference.WebRead -> "web_mark_read_on_scroll_policy"
     Preference.ChannelFolders -> "web_left_sidebar_show_channel_folders"
@@ -41,6 +43,8 @@ private val Preference.property get() = when (this) {
     Preference.Marketing -> "enable_marketing_emails"
 }
 
+private val legacyNames = mapOf(Preference.HomeView to "default_view", Preference.EscapeHome to "escape_navigates_to_default_view")
+
 private val resolutionPolicies = mapOf("always" to Setting.Policy.Always, "except_followed" to Setting.Policy.ExceptFollowed,
     "never" to Setting.Policy.Never)
 
@@ -48,6 +52,12 @@ private fun Preference.decode(value: JsonElement?): Setting? {
     val field = value as? JsonPrimitive ?: return null
     return when {
         this == Preference.ProfileZone -> field.contentOrNull?.let(Setting::TimeZone)
+        this == Preference.HomeView -> when (field.content) {
+            "recent", "recent_topics" -> Setting.Home.Recent
+            "inbox" -> Setting.Home.Inbox
+            "all_messages" -> Setting.Home.Combined
+            else -> null
+        }
         this == Preference.ChannelView -> Setting.ChannelView.entries.find { it.code == field.intOrNull }
         this == Preference.WebRead -> Setting.Read.entries.find { it.code == field.intOrNull }
         this == Preference.DesktopSound -> field.contentOrNull?.let(Setting::Sound)
@@ -62,19 +72,22 @@ internal fun JsonObject.sounds() = (get("available_notification_sounds") as? Jso
     .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.distinct()
 
 internal fun JsonObject.preferences() = Preference.entries.mapNotNull { key ->
-    key.decode(get(key.property))?.let { key to it }
+    key.decode(get(key.property) ?: legacyNames[key]?.let(::get))?.let { key to it }
 }.toMap()
 
 internal fun List<JsonObject>.preferenceUpdates() = mapNotNull { event ->
     if (event.string("type") != "user_settings" || event.string("op") != "update") return@mapNotNull null
-    val property = event.string("property")
-    val key = Preference.entries.find { it.property == property } ?: return@mapNotNull null
+    val property = event.string("property") ?: return@mapNotNull null
+    val key = Preference.entries.find { it.property == property || legacyNames[it] == property } ?: return@mapNotNull null
     key.decode(event["value"])?.let { key to it }
 }.toMap()
 
 internal suspend fun Api.setPreference(key: Preference, value: Setting) {
     val encoded = when (value) {
         is Setting.TimeZone -> value.id
+        Setting.Home.Recent -> if (featureLevel in 1..453) "recent_topics" else "recent"
+        Setting.Home.Inbox -> "inbox"
+        Setting.Home.Combined -> "all_messages"
         is Setting.ChannelView -> value.code.toString()
         is Setting.Read -> value.code.toString()
         is Setting.Toggle -> value.enabled.toString()
@@ -83,6 +96,7 @@ internal suspend fun Api.setPreference(key: Preference, value: Setting) {
         is Setting.Policy -> if (key == Preference.ResolutionNotices) resolutionPolicies.entries.single { it.value == value }.key
             else (key.policies.indexOf(value) + 1).toString()
     }
-    val result = form<JsonObject>("PATCH", "settings", mapOf(key.property to encoded))
+    val property = if (featureLevel in 1..218) legacyNames[key] ?: key.property else key.property
+    val result = form<JsonObject>("PATCH", "settings", mapOf(property to encoded))
     if (!result["ignored_parameters_unsupported"]?.jsonArray.isNullOrEmpty()) throw ChatFailure(Problem.Server)
 }
