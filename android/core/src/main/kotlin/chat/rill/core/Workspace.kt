@@ -381,6 +381,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             defaults.apply(changes)
             invitations.apply(changes)
             organization.apply(changes)
+            composer.apply(changes)
             profiles.subscriptions.apply(changes)
             channels.apply(changes)
             val rules = changes.filterIsInstance<Change.Topics>().singleOrNull()?.rules

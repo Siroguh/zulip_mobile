@@ -38,6 +38,12 @@ class ComposerTools(
 ) {
     private val mutable = MutableStateFlow<ComposerPanel?>(null)
     val panel = mutable.asStateFlow()
+    private val rules = MutableStateFlow(emptyList<Linkifier>())
+    val linkifiers = rules.asStateFlow()
+    internal fun apply(changes: Set<Change>) {
+        val snapshot = changes.filterIsInstance<Change.Linkifiers>().singleOrNull()
+        if (snapshot != null || Change.Registered in changes) rules.value = snapshot?.items.orEmpty()
+    }
     private var request: Job? = null
 
     fun close() {

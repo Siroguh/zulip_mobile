@@ -27,13 +27,13 @@ internal fun String.hashComponent() = buildString {
     }
 }
 
-internal fun String.unescape(): String? {
+internal fun String.unescape(dotEscapes: Boolean = true): String? {
     val bytes = ByteArray(length)
     var count = 0
     var index = 0
     while (index < length) {
         val c = this[index++]
-        if (c == '.' || c == '%') {
+        if (c == '%' || dotEscapes && c == '.') {
             val hi = getOrNull(index++)?.digitToIntOrNull(16) ?: return null
             val lo = getOrNull(index++)?.digitToIntOrNull(16) ?: return null
             bytes[count++] = (hi * 16 + lo).toByte()

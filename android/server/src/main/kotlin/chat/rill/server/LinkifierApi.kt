@@ -4,6 +4,17 @@ import chat.rill.core.*
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.decodeFromJsonElement
+
+// Incompatible rules should disable local suggestions, never break message delivery.
+internal fun JsonElement?.linkifierChange(): Change.Linkifiers {
+    val items = try {
+        if (this == null) emptyList() else LinkifierResponse(json.decodeFromJsonElement(this)).items()
+    } catch (_: IllegalArgumentException) { emptyList() }
+      catch (_: ChatFailure) { emptyList() }
+    return Change.Linkifiers(items)
+}
 
 @Serializable
 internal data class LinkifierResponse(val linkifiers: List<WireLinkifier>) {

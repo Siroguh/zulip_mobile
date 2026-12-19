@@ -83,6 +83,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var welcome = WelcomeSettings(true, "")
     override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level)
     private var rules = json.decodeFromString<LinkifierResponse>(load("linkifiers.json")).items()
+    private var shortcuts = LinkShortcuts(rules)
     private var nextRule = rules.maxOf { it.id } + 1
     override suspend fun linkifiers() = rules
     override suspend fun changeLinkifiers(change: LinkifierChange, level: Int): Long? {
@@ -103,7 +104,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
                 change.ids.map(byId::getValue)
             }
         }
-        userUpdates.emit(setOf(Change.Linkifiers))
+        shortcuts = LinkShortcuts(rules)
+        userUpdates.emit(setOf(Change.Linkifiers(rules)))
         return created
     }
     override suspend fun setWelcome(changes: WelcomeSettings) {
@@ -430,6 +432,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         emit(setOf<Change>(Change.Registered, Change.Alerts(alerts), Change.MutedUsers(mutedUsers.toSet()), Change.PrivacySettings(privacy, TypingTiming(supportsEdits = true)),
             Change.Subscriptions(subscriptions()), Change.Visibility(policies.toMap()), Change.Statuses(statuses), Change.Moderation(reasons),
             Change.Views(views()),
+            Change.Linkifiers(rules),
             Change.EmojiList(custom),
             Change.EmojiPolicy(GroupPermission(emptySet(), setOf(10L))),
             Change.UserPolicy(level, GroupPermission(emptySet(), setOf(10L)), botPolicy),
@@ -484,7 +487,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         }
     }
 
-    override suspend fun render(text: String) = demoMarkdown(text, groups, EmojiCatalog(custom).names)
+    // Delivery also renders here. Keep it synchronous so a second refresh can't deliver the same due item twice.
+    override suspend fun render(text: String) = demoMarkdown(text, groups, EmojiCatalog(custom).names, shortcuts)
 
     override suspend fun upload(file: Upload): Attachment {
         val id = nextFileId++

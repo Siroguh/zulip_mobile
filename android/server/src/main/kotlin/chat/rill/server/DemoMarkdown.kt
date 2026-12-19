@@ -2,6 +2,7 @@ package chat.rill.server
 
 import chat.rill.core.UserGroup
 import chat.rill.core.CustomEmoji
+import chat.rill.core.LinkShortcuts
 import chat.rill.core.isImage
 import chat.rill.core.uploadLink
 import java.time.OffsetDateTime
@@ -11,10 +12,19 @@ private fun String.escaped() = replace("&", "&amp;").replace("<", "&lt;").replac
 private val token = Regex("""`([^`]+)`|<time:([^>]+)>|\[([^\]]+)]\(((?:https?://|/user_uploads/|#narrow/)[^\s)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*|~~([^~]+)~~|@(_?)(?:\*\*([^*|]+)(?:\|(\d+))?\*\*|\*([^*]+)\*)""")
 
 private val emojiToken = Regex(":([a-z0-9_-]+):")
-private fun inlineDemo(line: String, directory: List<UserGroup>, custom: Map<String, CustomEmoji>): String = buildString {
-    fun plain(text: String) = emojiToken.replace(text.escaped()) { match ->
+private fun inlineDemo(line: String, directory: List<UserGroup>, custom: Map<String, CustomEmoji>, shortcuts: LinkShortcuts): String = buildString {
+    fun withEmoji(text: String) = emojiToken.replace(text.escaped()) { match ->
         val item = custom[match.groupValues[1]] ?: return@replace match.value
         "<img class=\"emoji\" alt=\"${match.value}\" src=\"${item.source.escaped()}\">"
+    }
+    fun plain(text: String) = buildString {
+        var start = 0
+        for (link in shortcuts.links(text)) {
+            append(withEmoji(text.substring(start, link.start)))
+            append("<a href=\"${link.url.escaped()}\">${text.substring(link.start, link.end).escaped()}</a>")
+            start = link.end
+        }
+        append(withEmoji(text.substring(start)))
     }
     var cursor = 0
     for (match in token.findAll(line)) {
@@ -54,8 +64,9 @@ private fun inlineDemo(line: String, directory: List<UserGroup>, custom: Map<Str
 }
 
 private val numbered = Regex("^\\d+\\. ")
-internal fun demoMarkdown(text: String, groups: List<UserGroup> = emptyList(), custom: Map<String, CustomEmoji> = emptyMap()): String = buildString {
-    fun inlineDemo(line: String) = inlineDemo(line, groups, custom)
+internal fun demoMarkdown(text: String, groups: List<UserGroup> = emptyList(), custom: Map<String, CustomEmoji> = emptyMap(),
+                          shortcuts: LinkShortcuts = LinkShortcuts(emptyList())): String = buildString {
+    fun inlineDemo(line: String) = inlineDemo(line, groups, custom, shortcuts)
     val lines = text.lines()
     var i = 0
     while (i < lines.size) {

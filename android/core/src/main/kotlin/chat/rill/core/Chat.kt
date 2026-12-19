@@ -80,7 +80,7 @@ sealed interface Change {
     data class ChannelCreation(val policy: ChannelCreationPolicy) : Change
     data class Retention(val policy: RetentionPolicy?) : Change
     data object Onboarding : Change
-    data object Linkifiers : Change
+    data class Linkifiers(val items: List<Linkifier>) : Change
     data class Topics(val rules: TopicRules) : Change
     data object DefaultChannels : Change
     data object Invitations : Change

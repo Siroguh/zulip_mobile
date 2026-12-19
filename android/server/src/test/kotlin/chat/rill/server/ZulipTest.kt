@@ -1538,15 +1538,31 @@ class ZulipTest {
         assertEquals(setOf(1L, 2L, 7L), demo.subscribers(joined.id).map { it.id }.toSet())
     }
 
+    @Test fun `demo preview and send use current linkifiers without rewriting source or inline code`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val text = "#123 `#123` [#123](https://other.example.org)"
+        val html = "<p><a href=\"https://issues.example.org/123\">#123</a> <code>#123</code> <a href=\"https://other.example.org\">#123</a></p>"
+        assertEquals(html, demo.render(text))
+        val chat = Conversation.Thread(Channel(20, "design"), "Inbox layout")
+        val id = demo.send(chat, text)
+        assertEquals(text, demo.source(id))
+        assertEquals(html, demo.messages(Feed.Chat(chat), Position.Latest, 10).messages.single { it.id == id }.html)
+        demo.changeLinkifiers(LinkifierChange.Remove(8), 525)
+        assertEquals("<p>#123</p>", demo.render("#123"))
+    }
+
     @Test fun `linkifier routes preserve server order, gate reverse fields and clear removed templates`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
-            server.reply(fixture("preferences-queue"))
+            server.reply(fixture("linkifier-queue"))
             server.reply(fixture("linkifier-events"))
             server.reply("""{"result":"success"}""")
-            assertTrue(Change.Linkifiers in withTimeout(5_000) { client.changes().take(2).toList().last() })
+            val snapshots = withTimeout(5_000) { client.changes().take(2).toList() }.map { it.filterIsInstance<Change.Linkifiers>().single().items }
+            assertEquals(listOf(8L, 2L), snapshots.first().map { it.id })
+            assertEquals(snapshots.first().drop(1), snapshots.last())
             val registration = server.takeRequest().body!!.utf8()
-            assertTrue(registration.contains("realm_linkifiers"))
+            assertTrue(registration.substringBefore("fetch_event_types").contains("realm_linkifiers"))
+            assertTrue(registration.substringAfter("fetch_event_types").contains("realm_linkifiers"))
             assertTrue(registration.contains("linkifier_url_template"))
             repeat(2) { server.takeRequest() }
             server.reply(fixture("linkifiers"))

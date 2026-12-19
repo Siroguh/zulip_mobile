@@ -33,7 +33,7 @@ class Linkifiers internal constructor(private val client: ChatClient, private va
 
     internal fun apply(changes: Set<Change>) {
         val panel = mutable.value ?: return
-        if (Change.Registered !in changes && Change.Linkifiers !in changes && Change.AccountChanged !in changes) return
+        if (Change.Registered !in changes && changes.none { it is Change.Linkifiers } && Change.AccountChanged !in changes) return
         if (panel.busy) stale = true else refresh()
     }
 

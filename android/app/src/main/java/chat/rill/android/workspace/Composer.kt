@@ -22,11 +22,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.*
 
 @Composable
@@ -87,6 +90,12 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
         }
     }
     val chat = (state.screen as Screen.Thread).chat
+    if (mention == null && !formatting && focused && !state.sending) key(chat.key) {
+        val rules by store.composer.linkifiers.collectAsStateWithLifecycle()
+        if (rules.isNotEmpty()) key(rules) {
+            LinkSuggestion(value, rules) { result -> edit { result } }
+        }
+    }
     val issue = state.topicIssue(chat)
     if (issue != null && chat is Conversation.Thread) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -116,6 +125,41 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
             }
             true
         }, ::change) { dispatch(Action.Send) }
+    }
+}
+
+@Composable
+private fun LinkSuggestion(value: TextFieldValue, rules: List<Linkifier>, replace: (Selection) -> Unit) {
+    val shortcuts = remember { LinkShortcuts(rules) }
+    val current = Selection(value.text, value.selection.min, value.selection.max)
+    var undone by remember { mutableStateOf<Pair<Selection, Selection>?>(null) }
+    var suggestion by remember(current) { mutableStateOf<LinkShortcut?>(null) }
+    var hidden by remember(current) { mutableStateOf(false) }
+    val restore = undone?.takeIf { it.second == current }?.first
+    LaunchedEffect(current, hidden, restore) {
+        if (restore == null) {
+            undone = null
+            if (!hidden && current.text.contains("://")) suggestion = withContext(Dispatchers.Default) { shortcuts.suggest(current) }
+        }
+    }
+    val offer = suggestion
+    if (hidden || restore == null && offer == null) return
+    HorizontalDivider(color = palette.outlineVariant)
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        TextButton({
+            if (restore != null) {
+                undone = null
+                replace(restore)
+            } else if (offer != null) {
+                val next = offer.apply()
+                undone = current to next
+                replace(next)
+            }
+        }, Modifier.weight(1f).heightIn(min = 48.dp)) {
+            Text(if (restore != null) stringResource(R.string.restore_original_url) else stringResource(R.string.use_shortcut, offer!!.replacement),
+                Modifier.fillMaxWidth(), maxLines = 2, overflow = TextOverflow.Ellipsis, style = type.labelMedium)
+        }
+        Tool(R.drawable.ms_close, stringResource(R.string.close)) { hidden = true; undone = null }
     }
 }
 

@@ -275,6 +275,8 @@
     <string name="organization_users">Organization users</string>
     <string name="organization_settings">Organization settings</string>
     <string name="linkifiers">Custom linkifiers</string>
+    <string name="use_shortcut">Replace URL with %1$s</string>
+    <string name="restore_original_url">Undo · Restore original URL</string>
     <string name="add_linkifier">Add linkifier</string>
     <string name="edit_linkifier">Edit linkifier</string>
     <string name="delete_linkifier">Delete linkifier?</string>

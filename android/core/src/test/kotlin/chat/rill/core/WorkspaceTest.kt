@@ -2539,6 +2539,28 @@ class WorkspaceTest {
         sync.cancel()
     }
 
+    @Test fun `composer linkifiers are replaced on events and cleared on reconnect without changing drafts`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        val rules = listOf(Linkifier(7, LinkRule("issue", "https://example.org", "issue", "issue")))
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("https://example.org"))
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Linkifiers(rules)))
+        advanceUntilIdle()
+        assertEquals(rules, store.composer.linkifiers.value)
+        client.updates.emit(setOf(Change.Linkifiers(emptyList())))
+        advanceUntilIdle()
+        assertTrue(store.composer.linkifiers.value.isEmpty())
+        client.updates.emit(setOf(Change.Linkifiers(rules)))
+        client.updates.emit(setOf(Change.Registered))
+        advanceUntilIdle()
+        assertTrue(store.composer.linkifiers.value.isEmpty())
+        assertEquals("https://example.org", store.state.value.draft)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `linkifiers validate named captures, URL expressions, optional matches and reverse examples`() {
         val rule = LinkRule("#(?P<id>[0-9]+)(?:-(?P<tag>[a-z]+))?", "https://example.org/{id}{?tag}",
             "#123", "#{id}{tag}", listOf("https://example.org{?id,tag}"))
@@ -2609,7 +2631,7 @@ class WorkspaceTest {
         store.begin(first)
         store.edit(draft.copy(pattern = "four"))
         rows = rows - second
-        store.apply(setOf(Change.Linkifiers))
+        store.apply(setOf(Change.Linkifiers(rows)))
         assertEquals("four", ready().edit!!.rule.pattern)
         store.back()
         store.remove(first)
