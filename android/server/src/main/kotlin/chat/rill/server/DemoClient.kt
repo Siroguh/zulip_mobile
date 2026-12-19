@@ -32,7 +32,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private val users get() = accounts.mapValues { it.value.person() }
     private val groupRules = json.decodeFromString<kotlinx.serialization.json.JsonObject>(load("group-rules.json")).groupRules()
     private var groups = json.decodeFromString<GroupList>(load("user-groups.json")).groups.map(GroupWire::group)
-    private val botPolicy = BotPolicy(GroupPermission(emptySet(), setOf(10L)), GroupPermission(emptySet(), setOf(12L)))
+    private val botPolicy = BotPolicy(GroupPermission(emptySet(), setOf(10L)), GroupPermission(emptySet(), setOf(12L)), domain = "demo.example.org")
     private val demoKeys = mutableMapOf<Long, BotKey>()
     override suspend fun botKey(id: Long, regenerate: Boolean): BotKey {
         val target = accounts[id]?.entry() ?: throw ChatFailure(Problem.Server)
@@ -82,14 +82,28 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
     override suspend fun updateUser(id: Long, change: UserMutation) {
         val user = accounts[id] ?: throw ChatFailure(Problem.Server)
-        val panel = UsersPanel(organizationUsers(), level = 510, deleteMessages = currentRole() == UserRole.Owner)
+        val panel = UsersPanel(organizationUsers(), level = 510, deleteMessages = currentRole() == UserRole.Owner).copy(botDomain = botPolicy.domain)
         when (change) {
+            is BotEdit -> {
+                val bot = user.entry()
+                if (!change.valid(panel, me.id, bot)) throw ChatFailure(Problem.Forbidden)
+                when (change) {
+                    is BotEdit.Name -> rename(id, change.name)
+                    is BotEdit.Role -> accounts[id] = user.copy(role = change.role.code)
+                    is BotEdit.Owner -> accounts[id] = user.copy(owner = change.user.person.id)
+                    is BotEdit.Address -> {
+                        val email = "${change.username}-bot@${change.domain}"
+                        if (accounts.values.any { it.id != id && it.email.equals(email, true) }) throw ChatFailure(Problem.Server)
+                        accounts[id] = user.copy(email = email)
+                    }
+                }
+            }
             is UserMutation.Rename -> {
-                if (UserAction.Rename !in panel.actions(me.id, user.entry()) || !validFullName(change.name)) throw ChatFailure(Problem.Forbidden)
+                if (user.bot || UserAction.Rename !in panel.actions(me.id, user.entry()) || !validFullName(change.name)) throw ChatFailure(Problem.Forbidden)
                 rename(id, change.name)
             }
             is UserMutation.ChangeRole -> {
-                if (change.role !in panel.roles(me.id, user.entry())) throw ChatFailure(Problem.Forbidden)
+                if (user.bot || change.role !in panel.roles(me.id, user.entry())) throw ChatFailure(Problem.Forbidden)
                 accounts[id] = user.copy(role = change.role.code)
                 val owners = accounts.values.filter { it.role == UserRole.Owner.code }.mapTo(mutableSetOf()) { it.id }
                 groups = groups.map { if (it.system && it.name == "role:owners") it.copy(members = owners) else it }
@@ -145,7 +159,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         }
         userUpdates.emit(buildSet {
             add(Change.People)
-            if (change is UserMutation.Rename || change is UserMutation.Deactivate) add(Change.History)
+            if (change is UserMutation.Rename || change is UserMutation.Deactivate || change is BotEdit.Name) add(Change.History)
             if (id == me.id) add(Change.AccountChanged)
         })
     }
@@ -194,7 +208,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
     override suspend fun profile(id: Long): Profile {
         val account = accounts[id] ?: throw ChatFailure(Problem.Server)
-        val user = if (id == maya.id) maya else ProfileUser(id, account.name, email = addresses[id],
+        val user = if (id == maya.id) maya else ProfileUser(id, account.name, email = if (account.bot) account.email else addresses[id],
             timezone = "Europe/London", joined = "2025-01-19T13:00:00+00:00")
         val profile = user.copy(name = account.name, role = account.role, active = account.active, bot = account.bot)
             .profile(if (account.bot) emptyList() else fields, users)

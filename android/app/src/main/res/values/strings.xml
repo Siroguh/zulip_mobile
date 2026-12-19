@@ -255,6 +255,16 @@
     <string name="inactive_bot_owner">Owner: %1$s (deactivated)</string>
     <string name="deactivate_bot">Deactivate bot</string>
     <string name="bot_key">Bot API key</string>
+    <string name="find_bot">Search by name, ID or email</string>
+    <string name="bot_username">Bot username</string>
+    <string name="bot_username_invalid">Use an email username without spaces or an @ sign. Dots must separate words.</string>
+    <string name="bot_address_note">Update integrations that sign in with the old email address. The API key stays the same.</string>
+    <string name="bot_role_note">Anyone with the bot’s key can use its new permissions.</string>
+    <string name="change_bot_owner">Change bot owner</string>
+    <string name="new_bot_owner">New owner: %1$s · #%2$d</string>
+    <string name="bot_owner_note">The new owner can manage the bot and access its API key. The previous owner’s copy of the key will still work until you replace it.</string>
+    <string name="bot_channels_kept">The bot keeps its channel subscriptions, including private channels the new owner may not belong to.</string>
+    <string name="bot_channels_removed">This server removes the bot from channels the new owner does not belong to.</string>
     <string name="bot_key_note">Anyone with the key can act as this bot. Only copy it into a trusted integration.</string>
     <string name="bot_key_legacy">This server only returns the key when you replace it.</string>
     <string name="replace_bot_key">Replace API key</string>

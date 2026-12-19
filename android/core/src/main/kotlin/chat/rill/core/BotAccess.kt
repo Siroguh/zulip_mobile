@@ -3,7 +3,7 @@ package chat.rill.core
 enum class BotKind { Generic, Incoming, Outgoing, Embedded, Unknown }
 
 data class BotPolicy(val create: GroupPermission? = null, val incoming: GroupPermission? = null,
-                     val legacy: Int? = null) {
+                     val legacy: Int? = null, val domain: String? = null) {
     suspend fun permits(actor: OrganizationUser, kind: BotKind, groups: suspend () -> List<UserGroup>): Boolean {
         if (actor.role in setOf(UserRole.Guest, UserRole.Bot, UserRole.Unknown) || !actor.active) return false
         if (legacy != null) return actor.role == UserRole.Owner || actor.role == UserRole.Administrator ||
@@ -18,6 +18,38 @@ data class BotPolicy(val create: GroupPermission? = null, val incoming: GroupPer
 }
 
 enum class BotOwnerState { Unchanged, Transfer, Unknown }
+
+private val addressPart = Regex("[a-zA-Z0-9_!#$%&'*+/=?^`{|}~-]+")
+fun validBotUsername(input: String) = input.split('.').all(addressPart::matches)
+
+val OrganizationUser.botUsername get() = botEmail?.substringBefore('@')?.removeSuffix("-bot").orEmpty()
+
+fun OrganizationUser.canOwn(bot: OrganizationUser) = person.id != bot.botOwner && active && !deleted && !imported &&
+    role != UserRole.Bot && role != UserRole.Unknown
+
+sealed interface BotEdit : UserMutation {
+    data class Name(val name: String) : BotEdit
+    data class Address(val username: String, val domain: String) : BotEdit
+    data class Role(val role: UserRole) : BotEdit
+    data class Owner(val user: OrganizationUser) : BotEdit
+
+    val action: UserAction get() = when (this) {
+        is Name -> UserAction.Rename
+        is Address -> UserAction.BotAddress
+        is Role -> UserAction.ChangeRole
+        is Owner -> UserAction.BotOwner
+    }
+
+    fun valid(panel: UsersPanel, me: Long, bot: OrganizationUser, editor: UserAction = action): Boolean {
+        if (bot.role != UserRole.Bot || editor != action || action !in panel.actions(me, bot)) return false
+        return when (this) {
+            is Name -> name == name.trim() && validFullName(name) && name != bot.person.name
+            is Address -> validBotUsername(username) && username != bot.botUsername && domain == panel.botDomain
+            is Role -> role != bot.botRole && role in panel.roles(me, bot)
+            is Owner -> panel.current(user) && user.canOwn(bot)
+        }
+    }
+}
 
 /** Transient dialog data. Never include the API key in generated diagnostics. */
 class BotKey(val value: String) {

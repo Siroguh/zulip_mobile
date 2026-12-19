@@ -77,6 +77,7 @@ private data class Registration(
     @SerialName("realm_can_create_bots_group") val createBots: JsonElement? = null,
     @SerialName("realm_can_create_write_only_bots_group") val createIncoming: JsonElement? = null,
     @SerialName("realm_bot_creation_policy") val botCreation: Int? = null,
+    @SerialName("realm_bot_domain") val botDomain: String? = null,
     @SerialName("realm_add_custom_emoji_policy") val emojiPolicy: Int? = null,
     @SerialName("realm_add_emoji_by_admins_only") val adminsOnly: Boolean? = null,
     @SerialName("navigation_views") val views: List<ViewWire>? = null,
@@ -175,7 +176,7 @@ internal fun Api.eventChanges(me: Person) = flow {
             val rules = if (queue.level >= 326) (queue.options as? JsonObject)?.groupRules().orEmpty() else emptyMap()
             var groupSettings = Change.GroupSettings(queue.create?.permission(), queue.manage?.permission(), rules)
             var userPolicy = Change.UserPolicy(queue.level, queue.deleteAny?.permission(),
-                BotPolicy(queue.createBots?.permission(), queue.createIncoming?.permission(), queue.botCreation.takeIf { queue.level < 344 }))
+                BotPolicy(queue.createBots?.permission(), queue.createIncoming?.permission(), queue.botCreation.takeIf { queue.level < 344 }, queue.botDomain))
             var notifications = NotificationOptions(queue.settings?.sounds().orEmpty(), queue.push, queue.digest, queue.plan in 2..4)
             var avatar = queue.avatarLimit?.let { Change.AvatarSettings(it, queue.avatarRestricted || queue.avatarsLocked) }
             var account = AccountRules(if (queue.namesLocked) true else queue.nameRestricted, queue.emailRestricted,

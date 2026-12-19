@@ -24,6 +24,12 @@ internal val UserRole.code get() = when (this) {
 internal suspend fun Api.updateUser(id: Long, change: UserMutation) {
     val path = "users/$id"
     val response: JsonObject = when (change) {
+        is BotEdit -> form("PATCH", "bots/$id", when (change) {
+            is BotEdit.Name -> mapOf("full_name" to change.name)
+            is BotEdit.Address -> mapOf("short_name" to change.username)
+            is BotEdit.Role -> mapOf("role" to change.role.code.toString())
+            is BotEdit.Owner -> mapOf("bot_owner_id" to change.user.person.id.toString())
+        })
         is UserMutation.Rename -> form("PATCH", path, mapOf("full_name" to if (featureLevel in 1..105) json.encodeToString(change.name) else change.name))
         is UserMutation.ChangeRole -> form("PATCH", path, mapOf("role" to change.role.code.toString()))
         is UserMutation.ProfileData -> form("PATCH", path, mapOf("profile_data" to profileData(change.fields).toString()))

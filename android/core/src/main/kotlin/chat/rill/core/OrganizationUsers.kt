@@ -7,11 +7,12 @@ data class OrganizationUser(
     val person: Person, val role: UserRole, val active: Boolean,
     val botOwner: Long? = null, val imported: Boolean = false,
     val botKind: BotKind? = null, val system: Boolean = false, val deleted: Boolean = false,
+    val botRole: UserRole? = null, val botEmail: String? = null,
 )
 
 enum class UserFilter { People, Owners, Administrators, Moderators, Members, Guests, Bots, MyBots }
 
-enum class UserAction { Rename, ChangeRole, Profile, Status, Deactivate, Reactivate, BotKey, DeactivateBot, ReactivateBot }
+enum class UserAction { Rename, ChangeRole, Profile, Status, Deactivate, Reactivate, BotKey, BotAddress, BotOwner, DeactivateBot, ReactivateBot }
 
 enum class UserDeletion { Profile, PublicMessages, PrivateMessages, DirectMessages }
 
@@ -42,6 +43,7 @@ data class UsersPanel(
     private val index: UserIndex = UserIndex(emptyList()), val loading: Boolean = false, val problem: Problem? = null,
     val edit: UserEdit? = null,
     val level: Int = 0, val deleteMessages: Boolean = false, val canRestoreBot: Boolean = false,
+    val botDomain: String? = null,
 ) {
     constructor(users: List<OrganizationUser>, level: Int = 0, deleteMessages: Boolean = false) :
         this(UserIndex(users), level = level, deleteMessages = deleteMessages)
@@ -56,6 +58,7 @@ data class UsersPanel(
     private val ownerCount get() = index.ownerCount
 
     fun owner(bot: OrganizationUser) = byId[bot.botOwner]
+    fun current(user: OrganizationUser) = byId[user.person.id] == user
     fun ownerState(bot: OrganizationUser) = when {
         bot.botOwner == null -> BotOwnerState.Unchanged
         owner(bot) == null -> BotOwnerState.Unknown
@@ -64,25 +67,34 @@ data class UsersPanel(
     }
 
     private fun manager(me: Long, target: OrganizationUser): UserRole? {
-        if (byId[target.person.id] != target || target.role == UserRole.Bot || target.role == UserRole.Unknown) return null
+        if (!current(target) || target.deleted || target.system || target.role == UserRole.Unknown) return null
         return byId[me]?.takeIf { it.active && (it.role == UserRole.Owner || it.role == UserRole.Administrator) }?.role
     }
 
     fun roles(me: Long, target: OrganizationUser): List<UserRole> {
         val actor = manager(me, target) ?: return emptyList()
-        if (target.role == UserRole.Owner && (actor != UserRole.Owner || target.active && ownerCount <= 1)) return emptyList()
+        if (target.role == UserRole.Bot) {
+            if (level < 130 || !target.active || target.imported || target.botRole == null || target.botRole == UserRole.Unknown ||
+                target.botRole == UserRole.Owner && actor != UserRole.Owner) return emptyList()
+        } else if (target.role == UserRole.Owner && (actor != UserRole.Owner || target.active && ownerCount <= 1)) return emptyList()
         return UserRole.entries.filter { it != UserRole.Unknown && it != UserRole.Bot && (it != UserRole.Owner || actor == UserRole.Owner) }
     }
 
     fun actions(me: Long, target: OrganizationUser): List<UserAction> {
         if (target.deleted || target.system) return emptyList()
         if (target.role == UserRole.Bot) {
-            if (target.botKind == null || target.imported || byId[target.person.id] != target) return emptyList()
+            if (target.botKind == null || target.imported || !current(target)) return emptyList()
             val actor = byId[me]?.takeIf { it.active } ?: return emptyList()
-            if (target.botOwner != me && actor.role != UserRole.Owner && actor.role != UserRole.Administrator) return emptyList()
+            val admin = manager(me, target) != null
+            if (target.botOwner != me && !admin) return emptyList()
             return buildList {
-                if (target.active && actor.role != UserRole.Guest && actor.role != UserRole.Bot && actor.role != UserRole.Unknown)
+                if (target.active && actor.role != UserRole.Guest && actor.role != UserRole.Bot && actor.role != UserRole.Unknown) {
+                    add(UserAction.Rename)
+                    if (level >= 447 && !botDomain.isNullOrBlank() && target.botEmail != null) add(UserAction.BotAddress)
+                    if (roles(me, target).isNotEmpty()) add(UserAction.ChangeRole)
+                    if (admin) add(UserAction.BotOwner)
                     add(UserAction.BotKey)
+                }
                 add(if (target.active) UserAction.DeactivateBot else UserAction.ReactivateBot)
             }
         }
@@ -103,7 +115,8 @@ data class UsersPanel(
         val query = search.trim()
         return users.filter { user ->
             user.active != inactive && user.person.id !in muted &&
-                (user.person.name.contains(query, ignoreCase = true) || user.person.id.toString() == query.removePrefix("#")) &&
+                (user.person.name.contains(query, ignoreCase = true) || user.person.id.toString() == query.removePrefix("#") ||
+                    user.botEmail?.contains(query, ignoreCase = true) == true) &&
                 when (filter) {
                     UserFilter.People -> user.role != UserRole.Bot
                     UserFilter.Owners -> user.role == UserRole.Owner
@@ -180,6 +193,7 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
                     val rows = client.organizationUsers().sortedWith(compareBy({ it.person.name.lowercase() }, { it.person.id }))
                     val deleting = mutable.value?.edit?.action == UserAction.Deactivate && policy.level >= 459
                     val fresh = UsersPanel(rows, level = policy.level, deleteMessages = deleting && canDeleteMessages())
+                        .copy(botDomain = policy.bots.domain)
                     val edit = mutable.value?.edit
                     when {
                         edit?.action == UserAction.ReactivateBot && UserAction.ReactivateBot in fresh.actions(client.me.id, edit.target) -> {
@@ -211,7 +225,7 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
         val panel = mutable.value ?: return
         if (panel.loading || panel.edit != null || action !in panel.actions(client.me.id, target)) return
         mutable.value = panel.copy(edit = UserEdit(target, action))
-        if (action != UserAction.Rename && action != UserAction.ChangeRole) open()
+        if (target.role == UserRole.Bot || action != UserAction.Rename && action != UserAction.ChangeRole) open()
     }
 
     fun changeStatus(input: UserStatus) {
@@ -281,9 +295,10 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
         val target = editor.target
         if (panel.loading || editor.saving || editor.problem == Problem.PartialDeactivation || editor.action !in panel.actions(client.me.id, target)) return
         val valid = when (change) {
-            is UserMutation.Rename -> editor.action == UserAction.Rename && validFullName(change.name) &&
+            is BotEdit -> change.valid(panel, client.me.id, target, editor.action)
+            is UserMutation.Rename -> target.role != UserRole.Bot && editor.action == UserAction.Rename && validFullName(change.name) &&
                 change.name == change.name.trim() && change.name != target.person.name
-            is UserMutation.ChangeRole -> editor.action == UserAction.ChangeRole && change.role != target.role &&
+            is UserMutation.ChangeRole -> target.role != UserRole.Bot && editor.action == UserAction.ChangeRole && change.role != target.role &&
                 change.role in panel.roles(client.me.id, target)
             is UserMutation.ProfileData -> editor.action == UserAction.Profile && !editor.conflict &&
                 editor.profile?.valid == true && change.fields == editor.profile.changes
@@ -306,7 +321,7 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
             if (failure == null && change is UserMutation.Status && !stale) onStatus(target.person.id, change.value)
             mutable.value = panel.copy(edit = failure?.let { editor.copy(problem = it) })
             if (failure == null || stale || change is UserMutation.Deactivate || change == UserMutation.Reactivate ||
-                change == UserMutation.DeactivateBot || change is UserMutation.ReactivateBot) open()
+                change == UserMutation.DeactivateBot || change is UserMutation.ReactivateBot || change is BotEdit) open()
         }
     }
 

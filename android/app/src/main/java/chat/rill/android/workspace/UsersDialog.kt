@@ -71,7 +71,8 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, dispatch: (Action) 
             val focus = LocalFocusManager.current
             LazyColumn(Modifier.fillMaxWidth(), state = list) {
                 item {
-                    Field(search, { search = it }, stringResource(R.string.find_user), icon = R.drawable.ms_search) {
+                    val botList = filter == UserFilter.Bots || filter == UserFilter.MyBots
+                    Field(search, { search = it }, stringResource(if (botList) R.string.find_bot else R.string.find_user), icon = R.drawable.ms_search) {
                         if (search.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { search = "" }
                     }
                     SelectSetting(R.string.filter_role, filter, UserFilter.entries, true, { stringResource(it.label) }) {
@@ -98,6 +99,7 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, dispatch: (Action) 
                         else -> user.role.label?.let { stringResource(it) }
                     }
                     val detail = listOfNotNull(role, if (user.imported) stringResource(R.string.imported_user) else null,
+                        user.botRole?.label?.let { stringResource(it) },
                         if (user.deleted) stringResource(R.string.deleted_user) else null,
                         "#${user.person.id}").joinToString(" · ")
                     HorizontalDivider(color = palette.outlineVariant)
@@ -108,6 +110,7 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, dispatch: (Action) 
                         }.heightIn(min = 48.dp).padding(vertical = 10.dp)) {
                             Text(user.person.name, style = type.titleSmall, color = palette.onSurface)
                             Text(detail, style = type.bodySmall, color = palette.onSurfaceVariant)
+                            user.botEmail?.let { Text(it, style = type.bodySmall, color = palette.onSurfaceVariant) }
                             if (user.role == UserRole.Bot) Text(botOwnerLabel(panel, user), style = type.bodySmall, color = palette.onSurfaceVariant)
                         }
                         val actions = panel.actions(me, user)

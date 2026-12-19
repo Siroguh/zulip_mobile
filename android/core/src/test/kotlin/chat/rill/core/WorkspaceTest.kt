@@ -813,6 +813,53 @@ class WorkspaceTest {
         assertNull(panel().key)
     }
 
+    @Test fun `bot management separates account roles, email usernames and stale ownership choices`() = runTest {
+        val own = OrganizationUser(Person(1, "Alex"), UserRole.Owner, true)
+        val admin = OrganizationUser(Person(2, "Maya"), UserRole.Administrator, true)
+        val member = OrganizationUser(Person(3, "Sam"), UserRole.Member, true)
+        val bot = OrganizationUser(Person(4, "Build"), UserRole.Bot, true, botOwner = 3, botKind = BotKind.Generic,
+            botRole = UserRole.Member, botEmail = "build-bot@demo.example.org")
+        val domain = "demo.example.org"
+        val panel = UsersPanel(listOf(own, admin, member, bot), 447).copy(botDomain = domain)
+        assertEquals(listOf(bot), panel.matching(UserFilter.MyBots, false, "BUILD-bot@", 3, emptySet()))
+        assertEquals("build", bot.botUsername)
+        assertTrue(UserAction.Rename in panel.actions(3, bot))
+        assertFalse(UserAction.BotOwner in panel.actions(3, bot))
+        assertFalse(UserAction.ChangeRole in panel.actions(3, bot))
+        assertFalse(UserRole.Owner in panel.roles(2, bot))
+        assertTrue(UserRole.Owner in panel.roles(1, bot))
+        assertFalse(UserAction.ChangeRole in panel.copy(level = 129).actions(1, bot))
+        assertFalse(UserAction.BotAddress in panel.copy(level = 446).actions(1, bot))
+        assertTrue(BotEdit.Address("ci.run+1", domain).valid(panel, 3, bot, UserAction.BotAddress))
+        for (invalid in listOf("", " ", "build", "a@b", ".a", "a.", "a..b"))
+            assertFalse(BotEdit.Address(invalid, domain).valid(panel, 3, bot, UserAction.BotAddress))
+        assertFalse(BotEdit.Address("ci", "wrong.org").valid(panel, 3, bot, UserAction.BotAddress))
+        assertFalse(BotEdit.Owner(member).valid(panel, 1, bot, UserAction.BotOwner))
+        assertFalse(BotEdit.Owner(bot).valid(panel, 1, bot, UserAction.BotOwner))
+        assertFalse(admin.copy(active = false).canOwn(bot))
+        assertFalse(member.copy(imported = true).canOwn(bot.copy(botOwner = null)))
+        var recipient = admin
+        val writes = mutableListOf<UserMutation>()
+        val client = object : ChatClient by Client() {
+            override suspend fun organizationUsers() = listOf(own, recipient, member, bot)
+            override suspend fun updateUser(id: Long, change: UserMutation) { writes.add(change) }
+        }
+        val users = OrganizationUsers(client, this)
+        users.apply(setOf(Change.UserPolicy(447, bots = BotPolicy(domain = domain))))
+        users.open()
+        advanceUntilIdle()
+        users.begin(bot, UserAction.BotOwner)
+        advanceUntilIdle()
+        recipient = admin.copy(person = Person(2, "Maya Chen"))
+        users.apply(setOf(Change.People))
+        users.save(BotEdit.Owner(admin))
+        advanceUntilIdle()
+        users.save(BotEdit.Owner(admin))
+        users.save(BotEdit.Owner(recipient))
+        advanceUntilIdle()
+        assertEquals(listOf(BotEdit.Owner(recipient)), writes)
+    }
+
     @Test fun `bot owners and administrators can disable bots but restoring requires current creation permission and owner state`() = runTest {
         val member = OrganizationUser(Person(1, "Alex"), UserRole.Member, true)
         val admin = OrganizationUser(Person(2, "Sam"), UserRole.Administrator, true)
@@ -821,8 +868,8 @@ class WorkspaceTest {
         val system = bot.copy(person = Person(5, "Zulip"), system = true)
         val rows = listOf(member, admin, bot, other, system)
         val panel = UsersPanel(rows)
-        assertEquals(listOf(UserAction.BotKey, UserAction.DeactivateBot), panel.actions(1, bot))
-        assertEquals(listOf(UserAction.BotKey, UserAction.DeactivateBot), panel.actions(2, bot))
+        assertEquals(listOf(UserAction.Rename, UserAction.BotKey, UserAction.DeactivateBot), panel.actions(1, bot))
+        assertEquals(listOf(UserAction.Rename, UserAction.BotOwner, UserAction.BotKey, UserAction.DeactivateBot), panel.actions(2, bot))
         assertTrue(panel.actions(4, bot).isEmpty())
         assertTrue(panel.actions(2, system).isEmpty())
         assertTrue(BotPolicy(legacy = 2).permits(member, BotKind.Incoming) { error("legacy") })

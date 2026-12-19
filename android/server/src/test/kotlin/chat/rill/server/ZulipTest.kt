@@ -435,6 +435,39 @@ class ZulipTest {
         assertTrue(old.value != next.value && next.value == demo.botKey(7, false).value)
     }
 
+    @Test fun `edits send just one property to the bot endpoint and preserve its key and bot identity`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val original = demo.botKey(7, false)
+        val owner = demo.organizationUsers().single { it.person.id == 2L }
+        MockWebServer().use { server ->
+            val client = server.login()
+            for ((edit, expected) in listOf(
+                BotEdit.Name("Builds") to "full_name=Builds",
+                BotEdit.Address("ci+build", "demo.example.org") to "short_name=ci%2Bbuild",
+                BotEdit.Role(UserRole.Moderator) to "role=300",
+                BotEdit.Owner(owner) to "bot_owner_id=2",
+            )) {
+                server.reply("""{"result":"success"}""")
+                client.updateUser(7, edit)
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method)
+                assertEquals("/api/v1/bots/7", request.url.encodedPath)
+                assertEquals(expected, request.body!!.utf8())
+                demo.updateUser(7, edit)
+            }
+            server.reply("""{"result":"success","ignored_parameters_unsupported":["short_name"]}""")
+            assertTrue(runCatching { client.updateUser(7, BotEdit.Address("ignored", "demo.example.org")) }.exceptionOrNull() is ChatFailure)
+        }
+        val bot = demo.organizationUsers().single { it.person.id == 7L }
+        assertEquals("Builds", bot.person.name)
+        assertEquals(UserRole.Bot, bot.role)
+        assertEquals(UserRole.Moderator, bot.botRole)
+        assertEquals(2L, bot.botOwner)
+        assertEquals("ci+build-bot@demo.example.org", bot.botEmail)
+        assertEquals(bot.botEmail, demo.profile(7).email)
+        assertTrue(original.value == demo.botKey(7, false).value)
+    }
+
     @Test fun `bot access uses distinct deletion and restoration routes and receives current group policy`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
@@ -445,8 +478,8 @@ class ZulipTest {
             val (initial, updates) = withTimeout(5_000) { client.changes().take(2).toList() }
             repeat(3) { server.takeRequest() }
             fun group(id: Long) = GroupPermission(emptySet(), setOf(id))
-            assertTrue(Change.UserPolicy(516, bots = BotPolicy(group(10), GroupPermission(setOf(3), setOf(11)))) in initial)
-            assertTrue(Change.UserPolicy(516, bots = BotPolicy(group(8), group(12))) in updates)
+            assertTrue(Change.UserPolicy(516, bots = BotPolicy(group(10), GroupPermission(setOf(3), setOf(11)), domain = "demo.example.org")) in initial)
+            assertTrue(Change.UserPolicy(516, bots = BotPolicy(group(8), group(12), domain = "demo.example.org")) in updates)
             assertTrue(Change.People in updates)
             server.reply(success)
             client.updateUser(7, UserMutation.DeactivateBot)

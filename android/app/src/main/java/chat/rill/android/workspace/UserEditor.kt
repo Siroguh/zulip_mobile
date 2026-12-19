@@ -25,6 +25,8 @@ internal val UserAction.label get() = when (this) {
     UserAction.DeactivateBot -> R.string.deactivate_bot
     UserAction.ReactivateBot -> R.string.reactivate_bot
     UserAction.BotKey -> R.string.bot_key
+    UserAction.BotAddress -> R.string.change_email
+    UserAction.BotOwner -> R.string.change_bot_owner
 }
 
 @Composable
@@ -32,6 +34,10 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
     val target = editor.target
     val person = target.person
     val allowed = editor.action in panel.actions(me, target)
+    if (editor.action == UserAction.BotOwner) {
+        BotOwnerDialog(panel, editor, allowed, users)
+        return
+    }
     if (editor.action == UserAction.BotKey) {
         BotKeyDialog(panel, editor, allowed, users)
         return
@@ -51,7 +57,11 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
     }
     val enabled = allowed && !panel.loading && !editor.saving && editor.problem != Problem.PartialDeactivation
     val roles = panel.roles(me, target)
-    var role by remember { mutableStateOf(target.role) }
+    val bot = target.role == UserRole.Bot
+    val currentRole = target.botRole ?: target.role
+    var role by remember { mutableStateOf(currentRole) }
+    var username by remember { mutableStateOf(target.botUsername) }
+    val domain = remember { panel.botDomain.orEmpty() }
     var name by remember { mutableStateOf(person.name) }
     var removal by remember { mutableStateOf(UserMutation.Deactivate()) }
     var review by remember { mutableStateOf(false) }
@@ -61,13 +71,16 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
         if (!editor.saving && reviewing && editor.problem == null) review = false else users.cancel()
     }
     val change = when (editor.action) {
-        UserAction.Rename -> UserMutation.Rename(name.trim()).takeIf { validFullName(it.name) && it.name != person.name }
-        UserAction.ChangeRole -> UserMutation.ChangeRole(role).takeIf { role != target.role && role in roles }
+        UserAction.Rename -> if (bot) BotEdit.Name(name.trim()).takeIf { it.valid(panel, me, target, editor.action) }
+            else UserMutation.Rename(name.trim()).takeIf { validFullName(it.name) && it.name != person.name }
+        UserAction.ChangeRole -> if (bot) BotEdit.Role(role).takeIf { it.valid(panel, me, target, editor.action) }
+            else UserMutation.ChangeRole(role).takeIf { role != currentRole && role in roles }
+        UserAction.BotAddress -> BotEdit.Address(username.trim(), domain).takeIf { it.valid(panel, me, target, editor.action) }
         UserAction.Deactivate -> removal.takeIf { it.valid(panel) }
         UserAction.Reactivate -> UserMutation.Reactivate
         UserAction.DeactivateBot -> UserMutation.DeactivateBot
         UserAction.ReactivateBot -> UserMutation.ReactivateBot(owner).takeIf { panel.canRestoreBot && panel.ownerState(target) == owner }
-        UserAction.Profile, UserAction.Status, UserAction.BotKey -> null
+        UserAction.Profile, UserAction.Status, UserAction.BotKey, UserAction.BotOwner -> null
     }
     AlertDialog(onDismissRequest = ::back, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
@@ -87,19 +100,26 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
                     if (!validFullName(name)) Text(stringResource(R.string.name_invalid), color = palette.error, style = type.bodySmall)
                 }
                 UserAction.ChangeRole -> {
-                    Text(stringResource(R.string.current_role, stringResource(requireNotNull(target.role.label))), style = type.bodyMedium)
+                    Text(stringResource(R.string.current_role, stringResource(requireNotNull(currentRole.label))), style = type.bodyMedium)
                     SelectSetting(R.string.new_role, role, roles, enabled, { stringResource(requireNotNull(it.label)) }) { role = it }
-                    if (role != target.role) {
+                    if (role != currentRole) {
+                        if (bot) Text(stringResource(R.string.bot_role_note), style = type.bodyMedium)
                         val note = when {
                             role !in roles -> R.string.user_changed
                             person.id == me -> R.string.self_role_note
                             role == UserRole.Owner -> R.string.owner_role_note
                             role == UserRole.Administrator -> R.string.admin_role_note
-                            target.role == UserRole.Guest -> R.string.guest_upgrade_note
+                            currentRole == UserRole.Guest -> R.string.guest_upgrade_note
                             else -> R.string.role_note
                         }
                         Text(stringResource(note), style = type.bodyMedium)
                     }
+                }
+                UserAction.BotAddress -> {
+                    Text(target.botEmail.orEmpty(), style = type.bodyMedium)
+                    if (domain != panel.botDomain) Text(stringResource(R.string.user_changed), color = palette.error)
+                    else BotUsernameField(username, domain, enabled) { username = it }
+                    Text(stringResource(R.string.bot_address_note), style = type.bodyMedium)
                 }
                 UserAction.Deactivate -> DeactivationOptions(panel, removal, reviewing, enabled) { removal = it; review = false }
                 UserAction.Reactivate -> Text(stringResource(R.string.reactivate_note, stringResource(requireNotNull(target.role.label))))
@@ -116,7 +136,7 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
                     }))
                 }
                 UserAction.Profile -> if (editor.conflict) Text(stringResource(R.string.user_changed), color = palette.error)
-                UserAction.Status, UserAction.BotKey -> Unit
+                UserAction.Status, UserAction.BotKey, UserAction.BotOwner -> Unit
             }
             editor.problem?.let { ProblemText(it) }
         } } }, confirmButton = {
