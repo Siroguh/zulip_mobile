@@ -83,7 +83,10 @@ class WorkspaceTest {
         }
         var directory = listOf(me)
         override suspend fun organizationUsers() = directory.map { OrganizationUser(it, UserRole.Member, true) }
-        override suspend fun organizationRetention() = RetentionPolicy(MessageRetention.Forever, true)
+        override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, true))
+        override suspend fun setWelcome(changes: WelcomeSettings) = Unit
+        override suspend fun sendWelcomeTest(text: String): Long = throw ChatFailure(Problem.Forbidden)
+        override suspend fun welcomeTestBody(id: Long): MessageBody = throw ChatFailure(Problem.Forbidden)
         override suspend fun setOrganizationRetention(value: MessageRetention) = Unit
         override suspend fun updateUser(id: Long, change: UserMutation) = Unit
         override suspend fun botKey(id: Long, regenerate: Boolean) = BotKey("demo-only")
@@ -2533,15 +2536,102 @@ class WorkspaceTest {
         sync.cancel()
     }
 
+    @Test fun `welcome edits merge independent changes, reject stale reviews and verify an interrupted save`() = runTest {
+        var welcome = WelcomeSettings(true, "")
+        var role = UserRole.Administrator
+        var tests = 0
+        val writes = mutableListOf<WelcomeSettings>()
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = role
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, true), welcome)
+            override suspend fun sendWelcomeTest(text: String): Long {
+                delay(10)
+                tests++
+                return 87L
+            }
+            override suspend fun welcomeTestBody(id: Long): MessageBody {
+                assertEquals(87L, id)
+                return MessageBody("<p>Welcome!</p>")
+            }
+            override suspend fun setWelcome(changes: WelcomeSettings) {
+                writes.add(changes)
+                welcome = welcome.copy(message = changes.message)
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        val store = settings.onboarding
+        fun panel() = requireNotNull(store.state.value)
+        settings.open()
+        advanceUntilIdle()
+        assertFalse(settings.state.value!!.canChangeRetention)
+        settings.editWelcome()
+        store.edit(custom = true, text = "🌱".repeat(8000))
+        assertTrue(panel().validText)
+        store.edit(text = panel().text + "x")
+        assertFalse(panel().ready)
+        store.edit(text = "Welcome!")
+        store.sendTest()
+        store.sendTest()
+        advanceUntilIdle()
+        store.viewTest()
+        advanceUntilIdle()
+        assertEquals(1, tests)
+        assertEquals("Welcome!", panel().preview!!.preview)
+        store.back()
+        assertEquals("Welcome!", panel().text)
+        assertFalse(panel().toString().contains("Welcome!"))
+        assertEquals("", welcome.message)
+        welcome = welcome.copy(emails = false)
+        settings.apply(setOf(Change.Onboarding))
+        advanceUntilIdle()
+        assertEquals(false, panel().emails)
+        assertEquals(WelcomeSettings(message = "Welcome!"), panel().changes)
+        store.review()
+        welcome = welcome.copy(message = "Another admin")
+        store.save()
+        advanceUntilIdle()
+        assertNotNull(panel().conflict)
+        assertEquals("Welcome!", panel().text)
+        assertTrue(writes.isEmpty())
+        store.reload()
+        assertEquals("Another admin", panel().text)
+        store.edit(custom = false)
+        store.review()
+        store.save()
+        advanceUntilIdle()
+        assertNull(store.state.value)
+        assertEquals(listOf(WelcomeSettings(message = "")), writes)
+        assertEquals(welcome, settings.state.value!!.welcome)
+        settings.editWelcome()
+        store.edit(custom = true, text = "Leaving")
+        store.sendTest()
+        runCurrent()
+        settings.close()
+        advanceUntilIdle()
+        assertNull(settings.state.value)
+        assertNull(store.state.value)
+        settings.open()
+        advanceUntilIdle()
+        settings.editWelcome()
+        store.edit(custom = true, text = "Testing")
+        role = UserRole.Member
+        store.sendTest()
+        advanceUntilIdle()
+        assertEquals(1, tests)
+        assertNull(store.state.value)
+        assertNull(settings.state.value!!.welcome)
+    }
+
     @Test fun `organization retention rechecks stale reviews and reconciles failed responses without replay`() = runTest {
         var role = UserRole.Owner
         var policy = RetentionPolicy(MessageRetention.Forever, true)
         var writes = 0
         val client = object : ChatClient by Client() {
             override suspend fun currentRole() = role
-            override suspend fun organizationRetention(): RetentionPolicy {
+            override suspend fun organizationDefaults(): OrganizationDefaults {
                 delay(10)
-                return policy
+                return OrganizationDefaults(policy)
             }
             override suspend fun setOrganizationRetention(value: MessageRetention) {
                 writes++

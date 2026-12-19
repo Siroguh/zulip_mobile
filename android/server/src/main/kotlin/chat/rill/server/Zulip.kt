@@ -176,8 +176,15 @@ private class ZulipClient(
     InvitationClient by InvitationApi(api) {
     override suspend fun people() = api.get<Members>("users").members.filter { it.active }.map(User::person)
     override suspend fun organizationUsers() = api.get<Members>("users").members.map(User::entry)
-    override suspend fun organizationRetention() = api.organizationRetention()
+    override suspend fun organizationDefaults() = api.organizationDefaults()
     override suspend fun setOrganizationRetention(value: MessageRetention) = api.setOrganizationRetention(value)
+    override suspend fun setWelcome(changes: WelcomeSettings) = api.setWelcome(changes)
+    override suspend fun sendWelcomeTest(text: String) = api.sendWelcomeTest(text)
+    override suspend fun welcomeTestBody(id: Long): MessageBody {
+        val message = linkedMessage(id)
+        if (message.conversation !is Conversation.Direct) throw ChatFailure(Problem.Server)
+        return message.body
+    }
     override suspend fun subscriptionUsers(id: Long) = api.get<Members>("users", mapOf(
         "user_ids" to json.encodeToString(listOf(me.id, id)))).members.map(User::entry)
     override suspend fun updateUser(id: Long, change: UserMutation) = api.updateUser(id, change)
@@ -187,10 +194,11 @@ private class ZulipClient(
     override suspend fun webhooks(ids: Set<Long>) = api.webhooks(ids)
     override suspend fun integrations(bot: OrganizationUser) = api.integrations(me.id, bot)
     override suspend fun integrationUrl(id: Long, form: IntegrationForm) = form.url(webOrigin, botKey(id, false))
-    override suspend fun messageConversation(id: Long): Conversation {
+    override suspend fun messageConversation(id: Long) = linkedMessage(id).conversation
+    private suspend fun linkedMessage(id: Long): Message {
         val result = api.get<LinkedMessage>("messages/$id", mapOf("allow_empty_topic_name" to "true", "apply_markdown" to "true"))
         if (result.message.id != id) throw ChatFailure(Problem.Server)
-        return result.message.message(me).conversation
+        return result.message.message(me)
     }
     override suspend fun topics(channel: Channel) = api.get<Topics>("users/me/${channel.id}/topics",
         mapOf("allow_empty_topic_name" to "true")).topics.map { Topic(it.name, it.maxId) }

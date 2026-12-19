@@ -79,6 +79,7 @@ sealed interface Change {
     data object Channels : Change
     data class ChannelCreation(val policy: ChannelCreationPolicy) : Change
     data class Retention(val policy: RetentionPolicy?) : Change
+    data object Onboarding : Change
     data class Topics(val rules: TopicRules) : Change
     data object DefaultChannels : Change
     data object Invitations : Change
@@ -126,8 +127,11 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun topics(channel: Channel): List<Topic>
     suspend fun people(): List<Person>
     suspend fun organizationUsers(): List<OrganizationUser>
-    suspend fun organizationRetention(): RetentionPolicy
+    suspend fun organizationDefaults(): OrganizationDefaults
     suspend fun setOrganizationRetention(value: MessageRetention)
+    suspend fun setWelcome(changes: WelcomeSettings)
+    suspend fun sendWelcomeTest(text: String): Long
+    suspend fun welcomeTestBody(id: Long): MessageBody
     suspend fun subscriptionUsers(id: Long) = organizationUsers().filter { it.person.id == id || it.person.id == me.id }
     suspend fun updateUser(id: Long, change: UserMutation)
     suspend fun botKey(id: Long, regenerate: Boolean): BotKey

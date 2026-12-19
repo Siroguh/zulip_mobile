@@ -1538,14 +1538,57 @@ class ZulipTest {
         assertEquals(setOf(1L, 2L, 7L), demo.subscribers(joined.id).map { it.id }.toSet())
     }
 
+    @Test fun `onboarding sends sparse settings, tests Markdown and fetches only the returned direct message`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            for (level in listOf(415, 416)) {
+                server.reply(fixture("welcome-queue").replace("416", level.toString()))
+                server.reply("""{"result":"success"}""")
+                val settings = client.organizationDefaults().welcome
+                assertEquals(true, settings.emails)
+                assertEquals(if (level >= 416) "Welcome to **Northstar**!" else null, settings.message)
+                server.takeRequest()
+                assertEquals("DELETE", server.takeRequest().method)
+            }
+            server.reply(fixture("welcome-queue"))
+            server.reply(fixture("welcome-events"))
+            server.reply("""{"result":"success"}""")
+            val changes = withTimeout(5_000) { client.changes().take(2).toList().last() }
+            assertTrue(Change.Onboarding in changes)
+            repeat(3) { server.takeRequest() }
+            for ((changes, expected) in listOf(WelcomeSettings(false) to "send_welcome_emails=false",
+                WelcomeSettings(message = "") to "welcome_message_custom_text=",
+                WelcomeSettings(true, "A & B") to "send_welcome_emails=true&welcome_message_custom_text=A+%26+B")) {
+                server.reply("""{"result":"success"}""")
+                client.setWelcome(changes)
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method)
+                assertEquals("/api/v1/realm", request.url.encodedPath)
+                assertEquals(expected, request.body!!.utf8())
+            }
+            server.reply(fixture("welcome-test"))
+            val id = client.sendWelcomeTest("Welcome to **Northstar**!")
+            val post = server.takeRequest()
+            assertEquals("POST", post.method)
+            assertEquals("/api/v1/realm/test_welcome_bot_custom_message", post.url.encodedPath)
+            assertNull(post.url.query)
+            assertEquals("welcome_message_custom_text=Welcome to **Northstar**!", java.net.URLDecoder.decode(post.body!!.utf8(), "UTF-8"))
+            server.reply(fixture("welcome-dm"))
+            assertEquals("Welcome to Northstar!", client.welcomeTestBody(id).preview)
+            assertEquals("/api/v1/messages/215", server.takeRequest().url.encodedPath)
+            server.reply(fixture("welcome-dm"))
+            assertTrue(runCatching { client.welcomeTestBody(id + 1) }.exceptionOrNull() is ChatFailure)
+        }
+    }
+
     @Test fun `organization retention releases snapshot queues and writes only the reviewed default`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
             for (valid in listOf(true, false)) {
                 server.reply(if (valid) fixture("retention-queue") else """{"queue_id":"retention","realm_plan_type":3,"zulip_feature_level":510}""")
                 server.reply("""{"result":"success"}""")
-                if (valid) assertEquals(RetentionPolicy(MessageRetention.Forever, true), client.organizationRetention())
-                else assertEquals(Problem.Server, (runCatching { client.organizationRetention() }.exceptionOrNull() as ChatFailure).problem)
+                if (valid) assertEquals(RetentionPolicy(MessageRetention.Forever, true), client.organizationDefaults().retention)
+                else assertEquals(Problem.Server, (runCatching { client.organizationDefaults() }.exceptionOrNull() as ChatFailure).problem)
                 val request = server.takeRequest()
                 assertEquals("/api/v1/register", request.url.encodedPath)
                 assertTrue(request.body!!.utf8().contains("fetch_event_types=%5B%22realm%22%5D"))

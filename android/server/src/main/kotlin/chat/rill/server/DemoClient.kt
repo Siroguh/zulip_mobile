@@ -80,7 +80,26 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         if (invitations().items.none { it.key == InviteKey(id, false) }) throw ChatFailure(Problem.Forbidden)
     }
     private var retention = RetentionPolicy(MessageRetention.Forever, true)
-    override suspend fun organizationRetention() = retention
+    private var welcome = WelcomeSettings(true, "")
+    override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome)
+    override suspend fun setWelcome(changes: WelcomeSettings) {
+        if (currentRole() !in setOf(UserRole.Owner, UserRole.Administrator)) throw ChatFailure(Problem.Forbidden)
+        welcome = WelcomeSettings(changes.emails ?: welcome.emails, changes.message ?: welcome.message)
+        userUpdates.emit(setOf(Change.Onboarding))
+    }
+    override suspend fun sendWelcomeTest(text: String): Long {
+        if (currentRole() !in setOf(UserRole.Owner, UserRole.Administrator)) throw ChatFailure(Problem.Forbidden)
+        val bot = accounts.values.find { it.system && it.bot } ?: User(accounts.keys.max() + 1, "Welcome Bot", role = 400,
+            bot = true, botType = 1, system = true, email = "welcome@demo.example.org").also { accounts[it.id] = it }
+        val sender = bot.person()
+        val message = Message(nextId++, sender, Conversation.Direct.of(listOf(sender), me), now(), render(text), true)
+        history = history + message
+        versions[message.id] = mutableListOf(Revision(sender.id, message.timestamp, "", text))
+        userUpdates.emit(setOf(Change.NewMessage, Change.People))
+        return message.id
+    }
+    override suspend fun welcomeTestBody(id: Long) = history.singleOrNull { it.id == id && accounts[it.sender.id]?.system == true }?.body
+        ?: throw ChatFailure(Problem.Server)
     override suspend fun setOrganizationRetention(value: MessageRetention) {
         if (currentRole() != UserRole.Owner) throw ChatFailure(Problem.Forbidden)
         retention = retention.copy(organization = value)

@@ -8,13 +8,17 @@ internal fun retentionPolicy(days: Int, plan: Int, level: Int) = retention(days)
 }
 
 /** Use a short-lived snapshot to recheck the effective default before an organization-wide change. */
-internal suspend fun Api.organizationRetention(): RetentionPolicy {
+internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
     val data = post("register", mapOf("event_types" to "[]", "fetch_event_types" to "[\"realm\"]", "include_subscribers" to "false"))
     val queue = data.string("queue_id")?.takeIf { it.isNotBlank() } ?: throw ChatFailure(Problem.Server)
     try {
         fun integer(key: String) = (data[key] as? JsonPrimitive)?.intOrNull ?: throw ChatFailure(Problem.Server)
-        return retentionPolicy(integer("realm_message_retention_days"), integer("realm_plan_type"), integer("zulip_feature_level"))
+        val level = integer("zulip_feature_level")
+        val retention = retentionPolicy(integer("realm_message_retention_days"), integer("realm_plan_type"), level)
             ?: throw ChatFailure(Problem.Server)
+        val emails = (data["realm_send_welcome_emails"] as? JsonPrimitive)?.booleanOrNull
+        val message = (data["realm_welcome_message_custom_text"] as? JsonPrimitive)?.takeIf { level >= 416 && it.isString }?.content
+        return OrganizationDefaults(retention, WelcomeSettings(emails, message))
     } finally {
         releaseQueue(queue)
     }
@@ -22,7 +26,28 @@ internal suspend fun Api.organizationRetention(): RetentionPolicy {
 
 internal suspend fun Api.setOrganizationRetention(value: MessageRetention) {
     require(value != MessageRetention.Inherit)
-    val result = form<JsonObject>("PATCH", "realm", mapOf("message_retention_days" to value.wire))
-    if (result.string("result") != "success" || !result["ignored_parameters_unsupported"]?.jsonArray.isNullOrEmpty())
+    updateOrganization(mapOf("message_retention_days" to value.wire))
+}
+
+internal suspend fun Api.setWelcome(changes: WelcomeSettings) {
+    require(!changes.empty)
+    updateOrganization(buildMap {
+        changes.emails?.let { put("send_welcome_emails", it.toString()) }
+        changes.message?.let { put("welcome_message_custom_text", it) }
+    })
+}
+
+private suspend fun Api.updateOrganization(fields: Map<String, String>) {
+    form<JsonObject>("PATCH", "realm", fields).requireApplied()
+}
+
+internal suspend fun Api.sendWelcomeTest(text: String): Long {
+    val result = post("realm/test_welcome_bot_custom_message", mapOf("welcome_message_custom_text" to text))
+    result.requireApplied()
+    return result.number("message_id")?.takeIf { it > 0 } ?: throw ChatFailure(Problem.Server)
+}
+
+private fun JsonObject.requireApplied() {
+    if (string("result") != "success" || get("ignored_parameters_unsupported")?.let { (it as? JsonArray)?.isEmpty() != true } == true)
         throw ChatFailure(Problem.Server)
 }

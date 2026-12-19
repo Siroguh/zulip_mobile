@@ -1,0 +1,4 @@
+{"events":[
+  {"id":1,"type":"realm","op":"update","property":"send_welcome_emails","value":false},
+  {"id":2,"type":"realm","op":"update_dict","property":"default","data":{"welcome_message_custom_text":""}}
+]}

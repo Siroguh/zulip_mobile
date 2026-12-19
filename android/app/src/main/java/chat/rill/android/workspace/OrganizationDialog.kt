@@ -8,12 +8,18 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
 internal fun OrganizationDialog(panel: OrganizationPanel, settings: OrganizationSettings, organization: String) {
+    val welcome by settings.onboarding.state.collectAsStateWithLifecycle()
+    welcome?.let {
+        OnboardingDialog(it, settings.onboarding, organization)
+        return
+    }
     val policy = panel.policy
     val ready = !panel.saving && !panel.loading
     var editing by remember(policy, panel.canChangeRetention) { mutableStateOf(false) }
@@ -38,6 +44,11 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
                 Text(stringResource(R.string.organization_retention_scope), style = type.bodySmall)
                 if (!panel.canChangeRetention) Text(stringResource(if (policy.customizable) R.string.retention_owner_only
                     else R.string.retention_unavailable), style = type.bodySmall, color = palette.onSurfaceVariant)
+            }
+            panel.welcome?.let { welcome ->
+                HorizontalDivider(color = palette.outlineVariant)
+                ActionButton(stringResource(R.string.onboarding), ready, secondary = true, onClick = settings::editWelcome)
+                WelcomeSummary(welcome)
             }
         } }, confirmButton = { TextButton(settings::close, enabled = !panel.saving) { Text(stringResource(R.string.back)) } })
 }
