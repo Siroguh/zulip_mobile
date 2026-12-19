@@ -68,7 +68,7 @@ internal fun ComposerMenu(tools: ComposerTools, library: Library, organization: 
             DropdownMenuItem(text = { Text(stringResource(R.string.format_text)) }, onClick = { menu = false; format() })
             DropdownMenuItem(text = { Text(stringResource(R.string.mention_person_group)) }, onClick = { menu = false; mention() })
             DropdownMenuItem(text = { Text(stringResource(R.string.link_channel_topic)) }, onClick = { menu = false; channelLink() })
-            if (LocalEmoji.current.active.isNotEmpty()) DropdownMenuItem(text = { Text(stringResource(R.string.custom_emoji)) },
+            DropdownMenuItem(text = { Text(stringResource(R.string.insert_emoji)) },
                 onClick = { menu = false; emoji() })
             DropdownMenuItem(text = { Text(stringResource(R.string.global_time)) }, onClick = { menu = false; globalTime() })
             if (call != null) DropdownMenuItem(text = { Text(stringResource(R.string.add_call)) }, onClick = { menu = false; call() })

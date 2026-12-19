@@ -18,11 +18,6 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 import kotlinx.coroutines.delay
 
-private val quickEmoji = listOf(
-    Emoji("+1", "1f44d"), Emoji("heart", "2764"), Emoji("tada", "1f389"),
-    Emoji("joy", "1f602"), Emoji("eyes", "1f440"), Emoji("check", "2705"),
-)
-
 @Composable
 internal fun Reactions(message: Message, me: Person, busy: Boolean, names: Map<Long, Person>, dispatch: (Action) -> Unit) {
     val muted = LocalMutedUsers.current
@@ -49,7 +44,7 @@ internal fun Reactions(message: Message, me: Person, busy: Boolean, names: Map<L
     }
 }
 
-private enum class Popup { Menu, Reaction, Custom, Delete }
+private enum class Popup { Menu, Reaction, Delete }
 
 @Composable
 private fun policyTime(rules: MessagePolicy, message: Message): Long {
@@ -144,38 +139,13 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
             }
         }
     }
-    if (popup == Popup.Custom || popup == Popup.Reaction) {
-        var name by remember { mutableStateOf("") }
+    if (popup == Popup.Reaction) {
+        val mine = message.reactions.filter { it.userId == me.id }.associateBy { it.emoji.key }
         fun react(emoji: Emoji) {
-            val mine = message.reactions.any { it.userId == me.id && it.emoji.key == emoji.key }
-            apply(MessageChange.React(emoji, !mine))
+            val existing = mine[emoji.key]
+            apply(MessageChange.React(existing?.emoji ?: emoji, existing == null))
         }
-        if (popup == Popup.Custom) {
-            EmojiPicker({ popup = Popup.Reaction }, ::react)
-            return
-        }
-        AlertDialog(onDismissRequest = { popup = null }, containerColor = palette.surface,
-            title = { Text(stringResource(R.string.react), style = type.titleLarge) },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
-                    quickEmoji.forEach { emoji ->
-                        IconButton({ react(emoji) }, Modifier.semantics { contentDescription = emoji.name }) {
-                            Text(emoji.label, style = type.headlineLarge)
-                        }
-                    }
-                }
-                Field(name, { name = it }, stringResource(R.string.emoji_name))
-                if (LocalEmoji.current.active.isNotEmpty()) TextButton({ popup = Popup.Custom }) {
-                    Text(stringResource(R.string.custom_emoji))
-                }
-            } },
-            confirmButton = {
-                val value = name.trim().trim(':')
-                val custom = LocalEmoji.current.names[value.lowercase()]
-                TextButton({ react(custom?.emoji ?: Emoji(value)) }, enabled = value.isNotBlank()) {
-                    Text(stringResource(R.string.react))
-                }
-            }, dismissButton = { TextButton({ popup = null }) { Text(stringResource(R.string.cancel)) } })
+        EmojiPicker({ popup = null }, selected = mine.keys, reactByName = { react(Emoji(it)) }) { react(it.emoji) }
     }
     if (popup == Popup.Delete) AlertDialog(onDismissRequest = { popup = null }, containerColor = palette.surface,
         title = { Text(stringResource(R.string.confirm_delete), style = type.titleLarge) },

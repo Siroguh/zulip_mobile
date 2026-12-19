@@ -191,7 +191,9 @@ Use **Select messages** to quote several loaded messages from one conversation o
 
 **See who reacted** groups people by emoji. Search for a person or emoji and tap a name to open the profile. Muted people are omitted. **Account → Emoji preferences → Show names on reactions** syncs with Zulip (feature level 125+). On messages with up to three reactions, names replace counts when everyone on that reaction is visible and identified.
 
-Open **Custom emoji** from the composer’s **+** menu, **Add reaction**, or **Set status** to search the organization’s active emoji. Inserting `:name:` uses the current text selection. Messages and reactions keep the original image when a name is reused. Images use a still frame where available, with `:name:` as a text fallback. Deactivated emoji stay visible in history.
+Choose **Message tools → Insert emoji**, **Add reaction**, or **Set status → Choose emoji**. Browse categories, search by name or alias (try “thumbs up”), or paste a glyph to find it. Tap a category again to return to All. The composer inserts Unicode characters or `:name:` for custom emoji at the current selection. Reactions you’ve added have an outline; tap again to remove one. If a newer server recognizes a name missing from the picker, use **Try :name: by name** in reaction search.
+
+**Custom emoji** shows the organization’s active emoji. Messages and reactions keep the original image when a name is reused. Images use a still frame where available, with `:name:` as a text fallback. Deactivated emoji stay visible in history.
 
 In **Account → Custom emoji**, filter the active or deactivated list. If the organization allows uploads, choose **Add emoji**, enter a name and preview an image. Rill submits the original PNG, GIF, JPEG or WebP up to 5 MiB. The server may apply a smaller limit. Authors and administrators can deactivate an emoji with the × button after confirming the image and name.
 
@@ -260,3 +262,4 @@ Rill sends a unique `Idempotency-Key` and reuses it on an unchanged manual retry
 The palette, type ramp, controls, rounded Material Symbols and OpenMono follow
 [OpenCode Mobile at 4336aa0](https://github.com/anomalyco/opencode-mobile/tree/4336aa02e4174c05d1c0fdbc519bc9d23b1c8f4e/android/core/src/main).
 Inter comes from Google Fonts. License notices ship in `app/src/main/assets/licenses/`.
+The offline emoji index uses [Zulip’s names and aliases](https://github.com/zulip/zulip/blob/08237228caa8ec016a83f53c13f1db2d89790402/tools/setup/emoji/emoji_names.py) (Apache 2.0) with [emoji-datasource](https://github.com/iamcal/emoji-data) 16.0.0 (MIT) for category, order and Unicode presentation. Android supplies the glyphs.

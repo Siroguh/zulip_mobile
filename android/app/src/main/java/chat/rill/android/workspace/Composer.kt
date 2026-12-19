@@ -74,11 +74,11 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
     }
     val calls by store.calls.options.collectAsStateWithLifecycle()
     CallDialog(store.calls, null) { label, url -> edit { it.insertCall(label, url) } }
-    if (emojiPicker) EmojiPicker({ emojiPicker = false }) { emoji ->
+    if (emojiPicker) EmojiPicker({ emojiPicker = false }) { choice ->
         emojiPicker = false
         edit { selection ->
             val previous = selection.text.getOrNull(selection.start - 1)
-            selection.insert(if (previous == null || previous.isWhitespace()) emoji.label else " ${emoji.label}")
+            selection.insert(if (previous == null || previous.isWhitespace()) choice.text else " ${choice.text}")
         }
     }
     if (timePicker) GlobalTimePicker({ timePicker = false }) { instant ->

@@ -1,0 +1,119 @@
+package chat.rill.android.workspace
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import chat.rill.android.R
+import chat.rill.android.ui.*
+import chat.rill.core.*
+
+private val EmojiCategory.label get() = when (this) {
+    EmojiCategory.Custom -> R.string.custom_emoji
+    EmojiCategory.Smileys -> R.string.emoji_smileys
+    EmojiCategory.People -> R.string.emoji_people
+    EmojiCategory.Animals -> R.string.emoji_animals
+    EmojiCategory.Food -> R.string.emoji_food
+    EmojiCategory.Travel -> R.string.emoji_travel
+    EmojiCategory.Activities -> R.string.emoji_activities
+    EmojiCategory.Objects -> R.string.emoji_objects
+    EmojiCategory.Symbols -> R.string.emoji_symbols
+    EmojiCategory.Flags -> R.string.emoji_flags
+}
+
+@Composable
+internal fun EmojiPicker(close: () -> Unit, selected: Set<Pair<String, String>> = emptySet(),
+                         reactByName: ((String) -> Unit)? = null, choose: (EmojiChoice) -> Unit) {
+    val catalog = LocalEmoji.current
+    var query by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf<EmojiCategory?>(null) }
+    val categories = EmojiCategory.entries.filter { it != EmojiCategory.Custom || catalog.active.isNotEmpty() }
+    val filter = category?.takeIf { it in categories }
+    val index = key(catalog) { produceState<EmojiIndex?>(null) { value = EmojiIndex.load(catalog) }.value }
+    val matches = remember(index, query, filter) { index?.search(query, filter).orEmpty() }
+    val quick = remember(index) {
+        listOf("+1", "heart", "tada", "joy", "eyes", "check").mapNotNull { name ->
+            index?.choices?.find { it.category != EmojiCategory.Custom && it.emoji.name == name }
+        }
+    }
+    Dialog(close) {
+        Surface(shape = MaterialTheme.shapes.large, color = palette.surface) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(if (reactByName == null) R.string.choose_emoji else R.string.react),
+                        Modifier.weight(1f), style = type.titleLarge)
+                    Tool(R.drawable.ms_close, stringResource(R.string.close), close)
+                }
+                Field(query, { query = it }, stringResource(R.string.search_emoji), icon = R.drawable.ms_search) {
+                    if (query.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { query = "" }
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (option in listOf(null) + categories) {
+                        FilterChip(selected = option == filter, onClick = { category = if (option == filter) null else option },
+                            shape = control, label = { Text(stringResource(option?.label ?: R.string.all_emoji), style = type.labelMedium) })
+                    }
+                }
+                HorizontalDivider(color = palette.outlineVariant)
+                Box(Modifier.fillMaxWidth().height(360.dp)) {
+                    when {
+                        index == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                        matches.isEmpty() -> Column(Modifier.padding(vertical = 16.dp)) {
+                            Text(stringResource(R.string.no_matches), style = type.bodyMedium)
+                            val name = query.trim().trim(':')
+                            if (reactByName != null && filter == null && name.isNotEmpty() && name.none { it.isWhitespace() || it == ':' }) {
+                                TextButton({ reactByName(name) }) { Text(stringResource(R.string.reaction_by_name, name)) }
+                            }
+                        }
+                        else -> key(query, filter) {
+                            val sections = remember(matches) { matches.groupBy { it.category } }
+                            LazyVerticalGrid(GridCells.Adaptive(48.dp)) {
+                                fun section(title: Int?, rows: List<EmojiChoice>, named: Boolean) {
+                                    if (title != null) item(span = { GridItemSpan(maxLineSpan) }) {
+                                        Text(stringResource(title), Modifier.padding(vertical = 8.dp).semantics { heading() },
+                                            style = type.labelMedium, color = palette.onSurfaceVariant)
+                                    }
+                                    items(rows, span = { GridItemSpan(if (named) maxLineSpan else 1) }) { row ->
+                                        EmojiCell(row, named, row.emoji.key in selected, reactByName != null) { choose(row) }
+                                    }
+                                }
+                                if (query.isNotBlank()) section(null, matches, true) else {
+                                    if (reactByName != null && filter == null) section(R.string.quick_emoji, quick, false)
+                                    for ((kind, rows) in sections) {
+                                        section(if (filter == null) kind.label else null, rows, kind == EmojiCategory.Custom)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmojiCell(row: EmojiChoice, named: Boolean, selected: Boolean, reacting: Boolean, click: () -> Unit) {
+    val emoji = row.emoji
+    val label = if (reacting) stringResource(if (selected) R.string.remove_reaction else R.string.add_reaction, emoji.name) else emoji.name
+    Surface(selected, click, Modifier.semantics { contentDescription = label }, shape = control,
+        border = if (selected) BorderStroke(1.dp, palette.primary) else null,
+        color = if (selected) palette.surfaceContainerHigh else palette.surface) {
+        Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            if (row.category == EmojiCategory.Custom) {
+                LocalEmoji.current.find(emoji)?.let { emojiImage(it) }?.let { Image(it, null, Modifier.size(28.dp)) }
+            } else Text(row.text, style = type.headlineLarge, maxLines = 1)
+            if (named) Text(":${emoji.name}:", Modifier.weight(1f).padding(horizontal = 8.dp), style = type.bodyLarge,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}

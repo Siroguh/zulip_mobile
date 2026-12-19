@@ -67,9 +67,9 @@ internal fun StatusDialog(editor: StatusEditor, change: (UserStatus) -> Unit, sa
     val valid = input.length <= 60
     var choosing by remember { mutableStateOf(false) }
     if (choosing && !conflict) {
-        EmojiPicker({ choosing = false }) { emoji ->
+        EmojiPicker({ choosing = false }, selected = setOfNotNull(input.emoji?.key)) { choice ->
             choosing = false
-            if (enabled) change(input.copy(emoji = emoji))
+            if (enabled) change(input.copy(emoji = choice.emoji))
         }
         return
     }
@@ -98,8 +98,8 @@ internal fun StatusDialog(editor: StatusEditor, change: (UserStatus) -> Unit, sa
                     }
                 }
             }
-            if (LocalEmoji.current.active.isNotEmpty()) TextButton({ choosing = true }, enabled = enabled) {
-                Text(stringResource(R.string.custom_emoji))
+            TextButton({ choosing = true }, enabled = enabled) {
+                Text(stringResource(R.string.choose_emoji))
             }
             TextButton({ change(UserStatus()) }, enabled = enabled && input != UserStatus()) {
                 Text(stringResource(R.string.clear_status))
