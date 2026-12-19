@@ -27,6 +27,7 @@ internal val UserAction.label get() = when (this) {
     UserAction.BotKey -> R.string.bot_key
     UserAction.BotAddress -> R.string.change_email
     UserAction.BotOwner -> R.string.change_bot_owner
+    UserAction.BotPicture -> R.string.profile_picture
     UserAction.Webhook -> R.string.webhook_settings
 }
 
@@ -35,6 +36,11 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
     val target = editor.target
     val person = target.person
     val allowed = editor.action in panel.actions(me, target)
+    if (editor.action == UserAction.BotPicture && allowed) {
+        PictureEditor(target.botAvatar, panel.avatarMiB, true, panel.loading || editor.saving, editor.problem,
+            { users.previewBotAvatar(target) }, { png -> if (png != null) users.save(BotEdit.Picture(png)) }, users::cancel, person)
+        return
+    }
     if (editor.action == UserAction.Webhook) {
         WebhookDialog(panel, editor, allowed, users)
         return
@@ -85,7 +91,7 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
         UserAction.Reactivate -> UserMutation.Reactivate
         UserAction.DeactivateBot -> UserMutation.DeactivateBot
         UserAction.ReactivateBot -> UserMutation.ReactivateBot(owner).takeIf { panel.canRestoreBot && panel.ownerState(target) == owner }
-        UserAction.Profile, UserAction.Status, UserAction.BotKey, UserAction.BotOwner, UserAction.Webhook -> null
+        UserAction.Profile, UserAction.Status, UserAction.BotKey, UserAction.BotOwner, UserAction.Webhook, UserAction.BotPicture -> null
     }
     AlertDialog(onDismissRequest = ::back, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
@@ -141,7 +147,7 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
                     }))
                 }
                 UserAction.Profile -> if (editor.conflict) Text(stringResource(R.string.user_changed), color = palette.error)
-                UserAction.Status, UserAction.BotKey, UserAction.BotOwner, UserAction.Webhook -> Unit
+                UserAction.Status, UserAction.BotKey, UserAction.BotOwner, UserAction.Webhook, UserAction.BotPicture -> Unit
             }
             editor.problem?.let { ProblemText(it) }
         } } }, confirmButton = {

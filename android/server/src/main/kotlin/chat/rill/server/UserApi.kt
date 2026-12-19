@@ -2,6 +2,7 @@ package chat.rill.server
 
 import chat.rill.core.*
 import kotlinx.serialization.json.*
+import okhttp3.Request
 
 internal val BotKind.code get() = when (this) {
     BotKind.Generic -> 1
@@ -71,18 +72,17 @@ internal val UserRole.code get() = when (this) {
 internal suspend fun Api.updateUser(id: Long, change: UserMutation) {
     val path = "users/$id"
     val response: JsonObject = when (change) {
-        is BotEdit -> form("PATCH", "bots/$id", when (change) {
-            is BotEdit.Name -> mapOf("full_name" to change.name)
-            is BotEdit.Address -> mapOf("short_name" to change.username)
-            is BotEdit.Role -> mapOf("role" to change.role.code.toString())
-            is BotEdit.Owner -> mapOf("bot_owner_id" to change.user.person.id.toString())
-            is BotEdit.Webhook -> buildMap {
-                val value = change.updated
-                if (!value.valid || value != value.normalized || value == change.original) throw ChatFailure(Problem.Server)
-                // Older servers only update the interface alongside the URL, and reset it if omitted.
-                if (featureLevel < 524 || change.original.url != value.url) put("service_payload_url", json.encodeToString(value.url))
-                if (featureLevel < 524 || change.original.format != value.format) put("service_interface", value.format.code)
-            }
+        is BotEdit.Picture -> execute(Request.Builder().url(base + "bots/$id").patch(avatarBody(change.png)))
+        is BotEdit.Name -> form("PATCH", "bots/$id", mapOf("full_name" to change.name))
+        is BotEdit.Address -> form("PATCH", "bots/$id", mapOf("short_name" to change.username))
+        is BotEdit.Role -> form("PATCH", "bots/$id", mapOf("role" to change.role.code.toString()))
+        is BotEdit.Owner -> form("PATCH", "bots/$id", mapOf("bot_owner_id" to change.user.person.id.toString()))
+        is BotEdit.Webhook -> form("PATCH", "bots/$id", buildMap {
+            val value = change.updated
+            if (!value.valid || value != value.normalized || value == change.original) throw ChatFailure(Problem.Server)
+            // Older servers only update the interface alongside the URL, and reset it if omitted.
+            if (featureLevel < 524 || change.original.url != value.url) put("service_payload_url", json.encodeToString(value.url))
+            if (featureLevel < 524 || change.original.format != value.format) put("service_interface", value.format.code)
         })
         is UserMutation.Rename -> form("PATCH", path, mapOf("full_name" to if (featureLevel in 1..105) json.encodeToString(change.name) else change.name))
         is UserMutation.ChangeRole -> form("PATCH", path, mapOf("role" to change.role.code.toString()))

@@ -525,6 +525,32 @@ class ZulipTest {
         assertTrue(runCatching { demo.createBot(input.copy(username = "other")) }.exceptionOrNull() is ChatFailure)
     }
 
+    @Test fun `bot pictures use a single multipart patch and show up in the directory and profile`() = runBlocking {
+        val picture = BotEdit.Picture("synthetic-image".toByteArray())
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply("""{"result":"success"}""")
+            client.updateUser(7, picture)
+            val patch = server.takeRequest()
+            assertEquals("PATCH", patch.method)
+            assertEquals("/api/v1/bots/7", patch.url.encodedPath)
+            assertTrue(patch.headers["Content-Type"]!!.startsWith("multipart/form-data;"))
+            val body = patch.body!!.utf8()
+            assertEquals(1, Regex("Content-Disposition:").findAll(body).count())
+            assertTrue("name=\"file\"; filename=\"avatar.png\"" in body && "image/png" in body && "synthetic-image" in body)
+            server.reply(fixture("bot-avatar"))
+            assertEquals("/user_avatars/7/bot.png?v=2", client.organizationUsers().single().botAvatar)
+        }
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        demo.updateUser(7, picture)
+        val url = requireNotNull(demo.organizationUsers().single { it.person.id == 7L }.botAvatar)
+        assertEquals(url, demo.profile(7).avatar)
+        assertNull(demo.profile(1).avatar)
+        val out = java.io.ByteArrayOutputStream()
+        demo.downloadAvatar(url, out)
+        assertArrayEquals(picture.png, out.toByteArray())
+    }
+
     @Test fun `edits send just one property to the bot endpoint and preserve its key and bot identity`() = runBlocking {
         val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
         val original = demo.botKey(7, false)

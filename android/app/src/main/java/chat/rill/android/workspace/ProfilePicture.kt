@@ -52,9 +52,15 @@ private suspend fun ImageBitmap.encode(position: Float, maxMiB: Int) = withConte
 
 @Composable
 internal fun ProfilePicture(profile: Profile, state: ProfileState, profiles: Profiles, settings: Change.AvatarSettings?) {
+    PictureEditor(profile.avatar, settings?.maxMiB, profiles.canChangePicture(profile, settings), state.busy, state.problem,
+        profiles::previewAvatar, profiles::savePicture, profiles::back)
+}
+
+@Composable
+internal fun PictureEditor(avatar: String?, maxMiB: Int?, editable: Boolean, saving: Boolean, problem: Problem?,
+                           load: suspend () -> ByteArray, save: (ByteArray?) -> Unit, back: () -> Unit, bot: Person? = null) {
     val resolver = LocalContext.current.contentResolver
     val scope = rememberCoroutineScope()
-    val editable = profiles.canChangePicture(profile, settings)
     var selected by remember { mutableStateOf<Uri?>(null) }
     var preview by remember { mutableStateOf<ImageBitmap?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -66,15 +72,15 @@ internal fun ProfilePicture(profile: Profile, state: ProfileState, profiles: Pro
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) { preview = null; selected = uri; attempt++ }
     }
-    LaunchedEffect(selected, attempt) {
+    LaunchedEffect(selected, attempt, avatar) {
         val uri = selected
         preview = null
         failed = false
         position = 0.5f
-        if (uri == null && profile.avatar == null) return@LaunchedEffect
+        if (uri == null && avatar == null) return@LaunchedEffect
         loading = true
         try {
-            preview = if (uri == null) decodeImage(ImageDecoder.createSource(ByteBuffer.wrap(profiles.previewAvatar())))
+            preview = if (uri == null) decodeImage(ImageDecoder.createSource(ByteBuffer.wrap(load())))
             else {
                 require(uri.scheme == "content")
                 decodeImage(ImageDecoder.createSource(resolver, uri), software = true)
@@ -85,21 +91,22 @@ internal fun ProfilePicture(profile: Profile, state: ProfileState, profiles: Pro
         } finally { loading = false }
     }
     val image = preview
-    val busy = state.busy || encoding
+    val busy = saving || encoding
     val title = stringResource(R.string.profile_picture)
     if (removing && editable) {
         AlertDialog(onDismissRequest = { removing = false }, containerColor = palette.surface,
             title = { Text(stringResource(R.string.reset_picture), style = type.titleLarge) },
             text = { Text(stringResource(R.string.reset_picture_note)) },
-            confirmButton = { TextButton({ removing = false; profiles.savePicture(null) }) {
+            confirmButton = { TextButton({ removing = false; save(null) }) {
                 Text(stringResource(R.string.reset_picture), color = palette.error)
             } }, dismissButton = { TextButton({ removing = false }) { Text(stringResource(R.string.cancel)) } })
         return
     }
-    AlertDialog(onDismissRequest = profiles::back, containerColor = palette.surface,
+    AlertDialog(onDismissRequest = back, containerColor = palette.surface,
         title = { Text(title, style = type.titleLarge) },
         text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (bot != null) Text(stringResource(R.string.user_identity, bot.name, bot.id), style = type.titleSmall)
             if (loading || busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (image != null) {
                 Canvas(Modifier.size(208.dp).semantics { contentDescription = title }) {
@@ -117,25 +124,25 @@ internal fun ProfilePicture(profile: Profile, state: ProfileState, profiles: Pro
                 Text(stringResource(R.string.picture_error), color = palette.error)
                 TextButton({ attempt++ }, enabled = !busy) { Text(stringResource(R.string.retry)) }
             }
-            state.problem?.let { ProblemText(it) }
+            problem?.let { ProblemText(it) }
             if (editable) {
-                if (settings != null && settings.maxMiB > 0) {
+                if (maxMiB != null && maxMiB > 0) {
                     ActionButton(stringResource(R.string.choose_picture), enabled = !busy, secondary = true) {
                         picker.launch(arrayOf("image/*"))
                     }
                 }
-                if (profile.avatar != null) TextButton({ removing = true }, enabled = !busy) {
+                if (bot == null && avatar != null) TextButton({ removing = true }, enabled = !busy) {
                     Text(stringResource(R.string.reset_picture), color = palette.error)
                 }
             }
         } }, confirmButton = {
-            if (editable && selected != null && image != null && settings != null) TextButton({
+            if (editable && selected != null && image != null && maxMiB != null && maxMiB > 0) TextButton({
                 encoding = true
                 scope.launch {
-                    try { profiles.savePicture(image.encode(position, settings.maxMiB)) }
+                    try { save(image.encode(position, maxMiB)) }
                     catch (_: Exception) { ensureActive(); failed = true }
                     finally { encoding = false }
                 }
             }, enabled = !busy && !loading) { Text(stringResource(R.string.save)) }
-        }, dismissButton = { TextButton(profiles::back, enabled = !busy) { Text(stringResource(R.string.back)) } })
+        }, dismissButton = { TextButton(back, enabled = !busy) { Text(stringResource(R.string.back)) } })
 }

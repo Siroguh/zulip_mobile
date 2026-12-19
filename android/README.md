@@ -43,6 +43,8 @@ While the workspace is resumed, a Zulip event queue updates the visible feed, to
 
 Bot rows show the bot type and owner. Bot owners and organization administrators can select **⋮ → Deactivate bot** to stop its integrations without deleting its messages. **Show deactivated instead → ⋮ → Reactivate bot** checks the current creation permissions for that type. If the owner is inactive, the acting user takes ownership. Zulip regenerates the key on transfer from feature level 516 and in the 501 backport. The demo’s inactive **Release notes** bot exercises this case.
 
+Choose **⋮ → Profile picture** on a bot you manage to preview its current picture or select and crop a replacement. **Save** uploads the square crop at the server’s size limit. Opening the bot’s profile shows the saved picture read-only.
+
 Select **⋮ → Bot API key** on an active bot. **Show API key** fetches its key on demand (feature level 463+). **Replace API key** needs confirmation and immediately invalidates the old key. Copy the replacement to your integration; the dialog blocks screenshots and clears its copy when you leave Rill. If replacement is interrupted, check the current key before trying again. The demo uses temporary synthetic values.
 
 Search **All bots** or **My bots** by email, name or ID. Bot owners and administrators can change the name or, from feature level 447, edit the username and preview the new address. Administrators can change a bot’s role (130+) or **Change bot owner**. Select an active person and review the transfer. Manual transfers keep the key; replace it separately if the previous owner should lose access. From feature level 359 the bot retains all channel memberships on transfer, even in private channels.

@@ -7,12 +7,12 @@ data class OrganizationUser(
     val person: Person, val role: UserRole, val active: Boolean,
     val botOwner: Long? = null, val imported: Boolean = false,
     val botKind: BotKind? = null, val system: Boolean = false, val deleted: Boolean = false,
-    val botRole: UserRole? = null, val botEmail: String? = null,
+    val botRole: UserRole? = null, val botEmail: String? = null, val botAvatar: String? = null,
 )
 
 enum class UserFilter { People, Owners, Administrators, Moderators, Members, Guests, Bots, MyBots }
 
-enum class UserAction { Rename, ChangeRole, Profile, Status, Deactivate, Reactivate, BotKey, BotAddress, BotOwner, Webhook, DeactivateBot, ReactivateBot }
+enum class UserAction { Rename, ChangeRole, Profile, Status, Deactivate, Reactivate, BotKey, BotAddress, BotOwner, BotPicture, Webhook, DeactivateBot, ReactivateBot }
 
 enum class UserDeletion { Profile, PublicMessages, PrivateMessages, DirectMessages }
 
@@ -43,7 +43,7 @@ data class UsersPanel(
     private val index: UserIndex = UserIndex(emptyList()), val loading: Boolean = false, val problem: Problem? = null,
     val edit: UserEdit? = null,
     val level: Int = 0, val deleteMessages: Boolean = false, val canRestoreBot: Boolean = false,
-    val botDomain: String? = null,
+    val botDomain: String? = null, val avatarMiB: Int = 0,
 ) {
     constructor(users: List<OrganizationUser>, level: Int = 0, deleteMessages: Boolean = false) :
         this(UserIndex(users), level = level, deleteMessages = deleteMessages)
@@ -94,6 +94,7 @@ data class UsersPanel(
             return buildList {
                 if (target.active && actor.role != UserRole.Guest && actor.role != UserRole.Bot && actor.role != UserRole.Unknown) {
                     add(UserAction.Rename)
+                    if (avatarMiB > 0) add(UserAction.BotPicture)
                     if (level >= 447 && !botDomain.isNullOrBlank() && target.botEmail != null) add(UserAction.BotAddress)
                     if (roles(me, target).isNotEmpty()) add(UserAction.ChangeRole)
                     if (admin) add(UserAction.BotOwner)
@@ -144,6 +145,7 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
     private var request: Job? = null
     private var stale = false
     private var policy = Change.UserPolicy(0)
+    private var avatarMiB = 0
     val bots = BotCreation(client, scope, { mutable.value }, ::invalidate)
 
     internal fun apply(changes: Set<Change>) {
@@ -157,8 +159,10 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
             }
         }
         val updated = changes.filterIsInstance<Change.UserPolicy>().singleOrNull()
+        val avatar = changes.filterIsInstance<Change.AvatarSettings>().singleOrNull()
+        if (avatar != null || Change.Registered in changes) avatarMiB = avatar?.maxMiB ?: 0
         if (updated != null || Change.Registered in changes) policy = updated ?: Change.UserPolicy(0)
-        if (updated != null || Change.Registered in changes || Change.People in changes ||
+        if (updated != null || avatar != null || Change.Registered in changes || Change.People in changes ||
             edit?.action == UserAction.Webhook && Change.BotService(edit.target.person.id) in changes ||
             Change.Groups in changes && (edit?.action == UserAction.Deactivate || edit?.action == UserAction.ReactivateBot)) invalidate()
         else if (Change.Groups in changes) bots.reload()
@@ -201,7 +205,7 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
                     val rows = client.organizationUsers().sortedWith(compareBy({ it.person.name.lowercase() }, { it.person.id }))
                     val deleting = mutable.value?.edit?.action == UserAction.Deactivate && policy.level >= 459
                     val fresh = UsersPanel(rows, level = policy.level, deleteMessages = deleting && canDeleteMessages())
-                        .copy(botDomain = policy.bots.domain)
+                        .copy(botDomain = policy.bots.domain, avatarMiB = avatarMiB)
                     val edit = mutable.value?.edit
                     when {
                         edit?.action == UserAction.Webhook -> {
@@ -252,6 +256,16 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
         val status = edit.status ?: return
         if (panel.loading || edit.saving || status.conflict || edit.action !in panel.actions(client.me.id, edit.target)) return
         mutable.value = panel.copy(edit = edit.copy(status = status.copy(input = input), problem = null))
+    }
+
+    suspend fun previewBotAvatar(bot: OrganizationUser): ByteArray {
+        val panel = mutable.value ?: throw ChatFailure(Problem.Forbidden)
+        val edit = panel.edit
+        if (edit?.action != UserAction.BotPicture || bot != edit.target || edit.action !in panel.actions(client.me.id, bot))
+            throw ChatFailure(Problem.Forbidden)
+        val bytes = PreviewBuffer()
+        client.downloadAvatar(bot.botAvatar ?: throw ChatFailure(Problem.Server), bytes)
+        return bytes.toByteArray()
     }
 
     fun changeWebhook(input: WebhookConfig) {

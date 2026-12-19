@@ -42,6 +42,9 @@ sealed interface BotEdit : UserMutation {
     data class Address(val username: String, val domain: String) : BotEdit
     data class Role(val role: UserRole) : BotEdit
     data class Owner(val user: OrganizationUser) : BotEdit
+    class Picture(bytes: ByteArray) : BotEdit {
+        val png = bytes.copyOf()
+    }
     data class Webhook(val original: WebhookConfig, val updated: WebhookConfig) : BotEdit
 
     val action: UserAction get() = when (this) {
@@ -49,6 +52,7 @@ sealed interface BotEdit : UserMutation {
         is Address -> UserAction.BotAddress
         is Role -> UserAction.ChangeRole
         is Owner -> UserAction.BotOwner
+        is Picture -> UserAction.BotPicture
         is Webhook -> UserAction.Webhook
     }
 
@@ -59,6 +63,7 @@ sealed interface BotEdit : UserMutation {
             is Address -> validBotUsername(username) && username != bot.botUsername && domain == panel.botDomain
             is Role -> role != bot.botRole && role in panel.roles(me, bot)
             is Owner -> panel.current(user) && user.canOwn(bot)
+            is Picture -> png.isNotEmpty() && png.size <= panel.avatarMiB * 1048576L
             is Webhook -> updated.valid && updated == updated.normalized && updated != original
         }
     }

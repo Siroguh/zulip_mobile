@@ -817,6 +817,48 @@ class WorkspaceTest {
         assertNull(panel().key)
     }
 
+    @Test fun `bot pictures require a server limit and a current managed bot even after choosing a file`() = runTest {
+        val actor = OrganizationUser(Person(1, "Alex"), UserRole.Member, true)
+        var bot = OrganizationUser(Person(7, "Build"), UserRole.Bot, true, botOwner = 1, botKind = BotKind.Incoming,
+            botAvatar = "/user_avatars/old.png")
+        val writes = mutableListOf<Long>()
+        val client = object : ChatClient by Client() {
+            override suspend fun organizationUsers() = listOf(actor, bot)
+            override suspend fun updateUser(id: Long, change: UserMutation) {
+                writes.add(id)
+                assertArrayEquals(byteArrayOf(3), (change as BotEdit.Picture).png)
+                bot = bot.copy(botAvatar = "/user_avatars/new.png")
+            }
+        }
+        val users = OrganizationUsers(client, this)
+        users.open()
+        advanceUntilIdle()
+        assertFalse(UserAction.BotPicture in users.state.value!!.actions(1, bot))
+        users.apply(setOf(Change.AvatarSettings(1, false)))
+        advanceUntilIdle()
+        users.begin(bot, UserAction.BotPicture)
+        advanceUntilIdle()
+        assertArrayEquals(byteArrayOf(1), users.previewBotAvatar(bot))
+        users.save(BotEdit.Picture(byteArrayOf()))
+        users.save(BotEdit.Picture(ByteArray(1048577)))
+        advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        val bytes = byteArrayOf(3)
+        users.save(BotEdit.Picture(bytes))
+        bytes[0] = 4
+        advanceUntilIdle()
+        assertEquals(listOf(7L), writes)
+        assertTrue(users.state.value!!.current(bot))
+        users.begin(bot, UserAction.BotPicture)
+        advanceUntilIdle()
+        bot = bot.copy(botOwner = 2)
+        users.apply(setOf(Change.People))
+        advanceUntilIdle()
+        users.save(BotEdit.Picture(bytes))
+        advanceUntilIdle()
+        assertEquals(listOf(7L), writes)
+    }
+
     @Test fun `webhook editor discards stale loads, blocks conflicting destinations and checks bot ownership`() = runTest {
         val actor = OrganizationUser(Person(1, "Alex"), UserRole.Member, true)
         var bot = OrganizationUser(Person(10, "Bridge"), UserRole.Bot, true, botOwner = 1, botKind = BotKind.Outgoing)

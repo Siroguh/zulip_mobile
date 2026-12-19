@@ -104,13 +104,21 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
     override suspend fun updateUser(id: Long, change: UserMutation) {
         val user = accounts[id] ?: throw ChatFailure(Problem.Server)
-        val panel = UsersPanel(organizationUsers(), level = 510, deleteMessages = currentRole() == UserRole.Owner).copy(botDomain = botPolicy.domain)
+        val panel = UsersPanel(organizationUsers(), level = 510, deleteMessages = currentRole() == UserRole.Owner)
+            .copy(botDomain = botPolicy.domain, avatarMiB = 5)
         when (change) {
             is BotEdit -> {
                 val bot = user.entry()
                 if (!change.valid(panel, me.id, bot)) throw ChatFailure(Problem.Forbidden)
                 when (change) {
                     is BotEdit.Name -> rename(id, change.name)
+                    is BotEdit.Picture -> {
+                        user.avatar?.let(botPictures::remove)
+                        val url = "/user_avatars/bot-$id.png?v=${java.util.UUID.randomUUID()}"
+                        botPictures[url] = change.png.copyOf()
+                        accounts[id] = user.copy(avatar = url)
+                        deletedPictures.remove(id)
+                    }
                     is BotEdit.Role -> accounts[id] = user.copy(role = change.role.code)
                     is BotEdit.Owner -> accounts[id] = user.copy(owner = change.user.person.id)
                     is BotEdit.Webhook -> {
@@ -171,6 +179,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
                 for (target in targets) {
                     accounts[target] = accounts.getValue(target).copy(active = false)
                     if (UserDeletion.Profile in change.delete) {
+                        accounts[target]?.avatar?.let(botPictures::remove)
+                        accounts[target] = accounts.getValue(target).copy(avatar = null)
                         rename(target, "Deleted user")
                         deletedPictures.add(target)
                     }
@@ -211,11 +221,13 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         custom = custom + (item.id to item.copy(inactive = true))
     }
     private var avatar: ByteArray? = null
+    private val botPictures = mutableMapOf<String, ByteArray>()
     override suspend fun setAvatar(png: ByteArray?): String? {
         avatar = png?.copyOf()
         return avatar?.let { "/user_avatars/demo.png" }
     }
     override suspend fun downloadAvatar(url: String, output: OutputStream) {
+        botPictures[url]?.let { output.write(it); return }
         if (custom.values.any { it.image == url }) {
             if (documents.containsKey(url)) return download(url, output) { _, _ -> }
             val name = url.substringAfterLast('/')
@@ -239,7 +251,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         val account = accounts[id] ?: throw ChatFailure(Problem.Server)
         val user = if (id == maya.id) maya else ProfileUser(id, account.name, email = if (account.bot) account.email else addresses[id],
             timezone = "Europe/London", joined = "2025-01-19T13:00:00+00:00")
-        val profile = user.copy(name = account.name, role = account.role, active = account.active, bot = account.bot)
+        val profile = user.copy(name = account.name, role = account.role, active = account.active, bot = account.bot,
+            avatar = if (account.bot) account.avatar else user.avatar)
             .profile(if (account.bot) emptyList() else fields, users)
         val updated = profile.copy(fields = profile.fields.map { field ->
             val saved = profileValues[id]?.get(field.id) ?: return@map field

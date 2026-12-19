@@ -64,14 +64,17 @@ internal fun profileData(changes: List<ProfileField>, idsOnly: Boolean = false) 
     }
 }
 
+internal fun avatarBody(png: ByteArray): MultipartBody {
+    val upload = Upload("avatar.png", "image/png", png.size.toLong()) { png.inputStream() }
+    return MultipartBody.Builder().setType(MultipartBody.FORM)
+        .addFormDataPart("file", upload.name, StreamBody(upload)).build()
+}
+
 internal class ProfileApi(private val api: Api) : ProfileClient {
     override suspend fun setAvatar(png: ByteArray?): String? {
         val path = "users/me/avatar"
         if (png == null) return api.form<AvatarResponse>("DELETE", path, emptyMap()).url
-        val upload = Upload("avatar.png", "image/png", png.size.toLong()) { png.inputStream() }
-        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("file", upload.name, StreamBody(upload)).build()
-        return api.execute<AvatarResponse>(Request.Builder().url(api.base + path).post(body)).url
+        return api.execute<AvatarResponse>(Request.Builder().url(api.base + path).post(avatarBody(png))).url
     }
 
     override suspend fun updateProfile(changes: List<ProfileField>) {

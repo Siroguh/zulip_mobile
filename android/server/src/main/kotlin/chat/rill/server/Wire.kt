@@ -21,6 +21,7 @@ internal data class User(
     @SerialName("is_cross_realm_bot") val crossRealm: Boolean = false,
     @SerialName("is_deleted") val deleted: Boolean = false,
     val email: String? = null,
+    @SerialName("avatar_url") val avatar: String? = null,
 ) {
     fun person() = Person(id, name)
     fun entry() = OrganizationUser(person(), userRole(role, bot), active, owner, imported, if (!bot) null else when (botType) {
@@ -29,7 +30,7 @@ internal data class User(
         3 -> BotKind.Outgoing
         4 -> BotKind.Embedded
         else -> BotKind.Unknown
-    }, system || crossRealm, deleted, if (bot) userRole(role, false) else null, email.takeIf { bot })
+    }, system || crossRealm, deleted, if (bot) userRole(role, false) else null, email.takeIf { bot }, avatar.takeIf { bot })
 }
 
 internal fun userRole(role: Int, bot: Boolean) = if (bot) UserRole.Bot else when (role) {
