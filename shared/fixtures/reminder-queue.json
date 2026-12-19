@@ -1,0 +1,6 @@
+{
+  "result":"success","msg":"","queue_id":"reminder-test","last_event_id":8,"zulip_feature_level":525,
+  "reminders":[
+    {"reminder_id":42,"reminder_target_message_id":109,"type":"private","to":[1],"scheduled_delivery_timestamp":3165826990,"content":"Review","rendered_content":"<p>Review</p>","failed":false}
+  ]
+}

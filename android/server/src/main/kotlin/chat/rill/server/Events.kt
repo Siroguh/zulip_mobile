@@ -55,6 +55,7 @@ private data class Registration(
     @SerialName("event_queue_longpoll_timeout_seconds") val timeout: Long = 90,
     @SerialName("user_topics") val topics: List<Policy> = emptyList(),
     @SerialName("unread_msgs") val unreads: JsonObject? = null,
+    val reminders: JsonArray? = null,
     val subscriptions: List<Stream>? = null,
     @SerialName("user_settings") val settings: JsonObject? = null,
     @SerialName("realm_push_notifications_enabled") val push: Boolean = false,
@@ -196,7 +197,7 @@ private val interests = mapOf(
 
 private suspend fun Api.register() = form<Registration>("POST", "register", mapOf(
     "event_types" to json.encodeToString(interests.keys.toList() + callEvents + listOf("realm", "realm_bot", "realm_emoji", "realm_linkifiers", "user_topic", "user_settings", "typing", "typing_edit_message", "presence", "user_status", "muted_users", "alert_words")),
-    "fetch_event_types" to json.encodeToString(listOf("message", "update_message_flags", "realm", "realm_emoji", "realm_linkifiers", "video_calls", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views", "channel_folders")),
+    "fetch_event_types" to json.encodeToString(listOf("message", "update_message_flags", "realm", "realm_emoji", "realm_linkifiers", "video_calls", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views", "channel_folders", "reminders")),
     "include_subscribers" to "false",
     "slim_presence" to "true",
     "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true,"stream_typing_notifications":true,"user_settings_object":true,"simplified_presence_events":true,"individual_emoji_changes":true,"linkifier_url_template":true}""",
@@ -300,6 +301,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 queue.zoom, queue.webex, queue.google)
             emit(buildSet {
                 add(Change.Registered)
+                if (queue.level >= 399) queue.reminders?.let { add(Change.Reminders(it.reminderMarks())) }
                 if (initialUnreads != null) add(initialUnreads)
                 if (queue.editing != null || queue.history != null || queue.legacyHistory != null || queue.receipts != null ||
                     queue.deleteAny != null || queue.deleteOwn != null || messagePolicy.legacyOwn != null) add(Change.MessageRules(messagePolicy))
@@ -340,6 +342,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 ), poller).events.filter { (it.number("id") ?: throw ChatFailure(Problem.Server)) > cursor }
                 backoff = 1_000L
                 val changes = batch.mapNotNull { interests[it.string("type")] }.toMutableSet<Change>()
+                if (queue.level >= 399 && Change.Pending(ScheduleKind.Reminders) in changes) batch.reminderChanges()?.let(changes::add)
                 val moves = batch.mapNotNull { it.topicMove() }
                 if (moves.isNotEmpty()) changes.add(Change.TopicMoves(moves))
                 if (unreads != null && (Change.History in changes || Change.NewMessage in changes)) {

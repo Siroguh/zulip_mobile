@@ -444,6 +444,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         emit(setOf<Change>(Change.Registered, Change.Alerts(alerts), Change.MutedUsers(mutedUsers.toSet()), Change.PrivacySettings(privacy, TypingTiming(supportsEdits = true)),
             Change.Subscriptions(subscriptions()), Change.Visibility(policies.toMap()), Change.Statuses(statuses), Change.Moderation(reasons),
             Change.Views(views()), history.unreads(),
+            Change.Reminders(outbox.values.mapNotNull(Delivery::reminderMark).associateBy(ReminderMark::id)),
             Change.Linkifiers(rules),
             Change.EmojiList(custom),
             Change.EmojiPolicy(GroupPermission(emptySet(), setOf(10L))),
@@ -477,6 +478,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         if (!savedFeatures.canSchedule(delivery) || delivery.at <= now() || delivery.id != null && delivery.id !in outbox) throw ChatFailure(Problem.Server)
         val id = delivery.id ?: nextDeliveryId++
         outbox[id] = delivery.copy(id = id, failed = false)
+        if (delivery.kind == ScheduleKind.Reminders) reminderChanged(id)
         return ScheduleReceipt(id)
     }
 
@@ -484,6 +486,11 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         deliverDue()
         if (outbox[id]?.kind != kind) throw ChatFailure(Problem.Server)
         outbox.remove(id)
+        if (kind == ScheduleKind.Reminders) reminderChanged(id)
+    }
+
+    private fun reminderChanged(id: Long) {
+        userUpdates.tryEmit(setOf(Change.Pending(ScheduleKind.Reminders), Change.Reminders(mapOf(id to outbox[id]?.reminderMark()))))
     }
 
     private suspend fun deliverDue() {
@@ -498,6 +505,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             } catch (_: ChatFailure) {
                 outbox[requireNotNull(delivery.id)] = delivery.copy(failed = true)
             }
+            if (delivery.kind == ScheduleKind.Reminders) reminderChanged(requireNotNull(delivery.id))
         }
     }
 

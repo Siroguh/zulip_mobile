@@ -2,9 +2,11 @@ package chat.rill.android.workspace
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -95,7 +97,7 @@ internal fun ScheduleDialog(schedule: Schedule, workspace: Workspace) {
     if (selected != null) {
         AlertDialog(onDismissRequest = { deleting = null }, containerColor = palette.surface,
             title = { Text(stringResource(R.string.cancel_delivery), style = type.titleLarge) },
-            text = { Text("${selected.label()}\n${timeLabel(selected.at, true)}\n\n${selected.content}", maxLines = 7) },
+            text = { Text("${selected.label()}\n${timeLabel(selected.at, true)}\n\n${selected.summary}", maxLines = 7) },
             confirmButton = { TextButton({ deleting = null; schedule.remove(selected) }) { Text(stringResource(R.string.unschedule), color = palette.error) } },
             dismissButton = { TextButton({ deleting = null }) { Text(stringResource(R.string.keep)) } })
         return
@@ -112,30 +114,14 @@ internal fun ScheduleDialog(schedule: Schedule, workspace: Workspace) {
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (state.noteIgnored) Text(stringResource(R.string.note_ignored), style = type.bodyMedium, color = palette.error)
-            state.problem?.let { ProblemText(it) }
+            if (state.unavailable == null) state.problem?.let { ProblemText(it) }
             if (issue != null) Text(issue.label(workspace.topicRules), color = palette.error, style = type.bodySmall)
             if (moved) Text(stringResource(R.string.moved_schedule), color = palette.error, style = type.bodySmall)
             when {
                 confirmed != null -> Text("${confirmed.label()}\n${timeLabel(confirmed.at, true)}")
                 editing != null -> DeliveryEditor(editing, state.busy, schedule::edit)
                 !state.busy && state.items.isEmpty() && state.problem == null -> Text(stringResource(R.string.empty))
-                else -> LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
-                    items(state.items, key = { requireNotNull(it.id) }) { item ->
-                        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(item.label(), style = type.titleSmall, color = palette.onSurface)
-                                Text(timeLabel(item.at, true), style = type.labelSmall)
-                            }
-                            if (item.kind == ScheduleKind.Messages) Tool(R.drawable.ms_edit_square, stringResource(R.string.edit)) {
-                                schedule.edit(item)
-                            }
-                            Tool(R.drawable.ms_close, stringResource(R.string.unschedule)) { if (!state.busy) deleting = item }
-                        }
-                        if (item.failed) Text(stringResource(R.string.failed_delivery), style = type.labelMedium, color = palette.error)
-                        SelectionContainer { Text(item.content, Modifier.padding(vertical = 10.dp), style = type.bodyMedium) }
-                        HorizontalDivider(color = palette.outlineVariant)
-                    }
-                }
+                else -> Deliveries(state, schedule::edit, schedule::original) { deleting = it }
             }
         } }, confirmButton = {
             when {
@@ -144,10 +130,50 @@ internal fun ScheduleDialog(schedule: Schedule, workspace: Workspace) {
                     Text(stringResource(if (editing.id == null) R.string.schedule else R.string.save))
                 }
                 confirmed != null && features.available(state.kind) -> TextButton({ schedule.open(state.kind) }) { Text(stringResource(state.kind.label)) }
-                state.problem != null -> TextButton({ schedule.open(state.kind) }) { Text(stringResource(R.string.refresh)) }
+                state.problem != null && state.unavailable == null -> TextButton({ schedule.open(state.kind) }) { Text(stringResource(R.string.refresh)) }
                 else -> Unit
             }
         }, dismissButton = { TextButton(schedule::back, enabled = editing == null || !state.busy) {
             Text(stringResource(if (editing == null) R.string.close else R.string.cancel))
         } })
+}
+
+@Composable
+private fun Deliveries(state: ScheduleState, edit: (Delivery) -> Unit, original: (Delivery) -> Unit, remove: (Delivery) -> Unit) {
+    val list = rememberLazyListState()
+    val focus = state.focus
+    val index = state.items.indexOfFirst { it.id == focus }
+    LaunchedEffect(focus, index >= 0) { if (index >= 0) list.scrollToItem(index) }
+    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp), state = list) {
+        items(state.items, key = { requireNotNull(it.id) }) { item ->
+            val highlight = if (item.id == focus) Modifier.background(palette.surfaceContainerHigh, control).padding(start = 8.dp) else Modifier
+            Column(highlight.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(item.label(), style = type.titleSmall, color = palette.onSurface)
+                        Text(timeLabel(item.at, true), style = type.labelSmall)
+                    }
+                    if (item.kind == ScheduleKind.Messages) Tool(R.drawable.ms_edit_square, stringResource(R.string.edit)) { edit(item) }
+                    Tool(R.drawable.ms_close, stringResource(R.string.unschedule)) { if (!state.busy) remove(item) }
+                }
+                if (item.failed) Text(stringResource(R.string.failed_delivery), style = type.labelMedium, color = palette.error)
+                var source by remember(item) { mutableStateOf(false) }
+                val body = if (source) item.content else item.summary
+                if (body.isNotBlank()) SelectionContainer { Text(body, Modifier.padding(vertical = 10.dp), style = type.bodyMedium) }
+                if (item.kind == ScheduleKind.Reminders) {
+                    if (state.unavailable == item.id) {
+                        Text(stringResource(R.string.original_unavailable), style = type.bodyMedium, color = palette.error)
+                        state.problem?.let { ProblemText(it) }
+                    }
+                    FlowRow {
+                        TextButton({ original(item) }, enabled = !state.busy) { Text(stringResource(R.string.open_original)) }
+                        if (item.rendered != null && item.content != item.summary) TextButton({ source = !source }) {
+                            Text(stringResource(if (source) R.string.hide_source else R.string.source))
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(color = palette.outlineVariant)
+        }
+    }
 }

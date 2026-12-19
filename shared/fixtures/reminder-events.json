@@ -1,0 +1,11 @@
+{
+  "result":"success","msg":"",
+  "events":[
+    {"id":9,"type":"reminders","op":"add","reminders":[
+      {"reminder_id":43,"reminder_target_message_id":109,"type":"private","to":[1],"scheduled_delivery_timestamp":3165826100,"content":"Reply","rendered_content":"<p>Reply</p>","failed":false},
+      {"reminder_id":44,"reminder_target_message_id":111,"type":"private","to":[1],"scheduled_delivery_timestamp":3165827000,"content":"Later","rendered_content":"<p>Later</p>","failed":false}
+    ]},
+    {"id":10,"type":"reminders","op":"remove","reminder_id":44},
+    {"id":11,"type":"reminders","op":"remove","reminder_id":42}
+  ]
+}

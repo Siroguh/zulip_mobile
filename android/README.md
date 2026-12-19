@@ -225,6 +225,8 @@ Open lists of drafts, snippets, scheduled messages and reminders refresh on reco
 
 Use **+ → Send later** to schedule a message or **Remind me** on an existing message to set a personal reminder. Pick a date and time in the device time zone. Zulip schedules delivery on the server. Account lists pending and failed deliveries; edit scheduled messages or cancel either kind there. Reminder creation starts at feature level 381, listing and cancellation at 399, and optional notes at 415. Rill counts notes against the server’s character limit. If a server accepts a reminder but ignores the note, the confirmation explains what was scheduled. Demo deliveries run when you next refresh messages or the outbox in the same session.
 
+Each pending reminder appears beneath its original message, earliest first. Tap a time to find that reminder in **Reminders**. The list shows a readable summary of the server’s reminder and offers **View Markdown** when the source differs. **Open original message** looks up the current conversation, even after a move. Back restores the list at the selected reminder and preserves your draft. If the original is gone or no longer accessible, you can still cancel the reminder.
+
 ## Verification
 
 From `android/`, run `./gradlew --configure-on-demand :core:test :server:test` for the JVM suites without the Android SDK. Run `scripts/check.sh` before pushing Android changes, then follow the [demo acceptance path](../shared/README.md#demo-acceptance-path) on an emulator. Keep real accounts out of tests and screenshots.

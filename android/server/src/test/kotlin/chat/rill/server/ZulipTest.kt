@@ -2244,6 +2244,21 @@ class ZulipTest {
         }
     }
 
+    @Test fun `registration and ordered reminder batches expose metadata without quoted bodies`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("reminder-queue"))
+            server.reply(fixture("reminder-events"))
+            server.reply("{}")
+            val changes = withTimeout(5_000) { client.changes().take(2).toList() }
+            val fetch = server.takeRequest().body!!.utf8().substringAfter("fetch_event_types=").substringBefore('&')
+            assertTrue("reminders" in fetch)
+            assertTrue(Change.Reminders(mapOf(42L to ReminderMark(42, 109, 3165826990))) in changes.first())
+            assertEquals(setOf(Change.Pending(ScheduleKind.Reminders), Change.Reminders(mapOf(
+                42L to null, 43L to ReminderMark(43, 109, 3165826100), 44L to null))), changes.last())
+        }
+    }
+
     @Test fun `collection events invalidate only the corresponding lists`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
@@ -2782,7 +2797,9 @@ class ZulipTest {
             assertEquals("/api/v1/reminders", create.url.encodedPath)
             assertEquals("scheduled_delivery_timestamp=3165826990&message_id=109&note=Review", create.body!!.utf8())
             server.reply(fixture("reminders"))
-            assertEquals(reminder.copy(id = id), client.pending(ScheduleKind.Reminders).single())
+            val listed = client.pending(ScheduleKind.Reminders).single()
+            assertEquals(reminder.copy(id = id, rendered = "<p>Review</p>"), listed)
+            assertEquals("Review", listed.summary)
             server.takeRequest()
             server.reply("""{"result":"success"}""")
             client.unschedule(ScheduleKind.Reminders, id)

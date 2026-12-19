@@ -772,6 +772,69 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `reminder marks sort by delivery not ID and removed marks stay gone after a late create response`() = runTest {
+        val store = WorkspaceStore(Client(), this)
+        store.preferences.apply(Change.Preferences(emptyMap(), featureLevel = 415), true)
+        val schedule = store.schedule
+        val later = ReminderMark(3, 109, 300, true)
+        val earlier = ReminderMark(8, 109, 200)
+        schedule.apply(setOf(Change.Registered, Change.Reminders(mapOf(3L to later, 8L to earlier))))
+        assertEquals(listOf(earlier, later), schedule.reminders.value[109L])
+        schedule.create(DeliveryTarget.Reminder(111))
+        schedule.save()
+        advanceTimeBy(50)
+        schedule.apply(setOf(Change.Reminders(mapOf(15L to null, 8L to null))))
+        advanceUntilIdle()
+        assertEquals(15L, schedule.state.value!!.confirmed!!.id)
+        assertEquals(mapOf(109L to listOf(later)), schedule.reminders.value)
+        schedule.apply(setOf(Change.Registered))
+        assertTrue(schedule.reminders.value.isEmpty())
+    }
+
+    @Test fun `opening a reminder follows the original after a move and Back restores the list and draft`() = runTest {
+        val client = Client()
+        val item = Delivery(DeliveryTarget.Reminder(109), "Review", 300, 42)
+        client.deliveries = listOf(item)
+        val store = WorkspaceStore(client, this)
+        store.preferences.apply(Change.Preferences(emptyMap(), featureLevel = 415), true)
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("draft"))
+        val schedule = store.schedule
+        schedule.open(ScheduleKind.Reminders)
+        advanceUntilIdle()
+        client.fail = true
+        schedule.original(item)
+        advanceUntilIdle()
+        assertEquals(42L, schedule.state.value!!.unavailable)
+        assertEquals(Problem.Network, schedule.state.value!!.problem)
+        client.fail = false
+        schedule.original(item)
+        advanceTimeBy(50)
+        schedule.back()
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(first), store.state.value.screen)
+        assertNull(schedule.state.value)
+        schedule.open(ScheduleKind.Reminders)
+        advanceUntilIdle()
+        schedule.original(item)
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(second, 109), store.state.value.screen)
+        assertEquals("", store.state.value.draft)
+        assertNull(schedule.state.value)
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        assertEquals("draft", store.state.value.draft)
+        assertEquals(42L, schedule.state.value!!.focus)
+        assertEquals(listOf(item), schedule.state.value!!.items)
+        schedule.original(item)
+        advanceTimeBy(50)
+        client.deliveries = emptyList()
+        schedule.apply(setOf(Change.Pending(ScheduleKind.Reminders), Change.Reminders(mapOf(42L to null))))
+        advanceUntilIdle()
+        assertTrue(schedule.state.value!!.items.isEmpty())
+        assertEquals(Screen.Thread(first), store.state.value.screen)
+    }
+
     @Test fun `a reminder accepted without its note is confirmed once and cannot be resubmitted`() = runTest {
         var submissions = 0
         val client = object : ChatClient by Client() {

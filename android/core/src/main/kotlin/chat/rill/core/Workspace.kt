@@ -40,6 +40,7 @@ data class Workspace(
     val sendProblem: Problem? = null,
     val sentId: Long? = null,
     val feedAnchor: Long? = null,
+    val returnReminder: Long? = null,
     val jump: Long = 0,
     val inspection: Inspection? = null,
     val moving: MoveEditor? = null,
@@ -227,7 +228,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private fun canReply(chat: Conversation) = current.topicIssue(chat) == null && chat.key !in current.topicMoves
 
     private fun savedFeatures() = preferences.state.value.savedFeatures
-    val schedule = Schedule(client, scope, ::savedFeatures, canSend = ::canReply) { chat, text ->
+    val schedule = Schedule(client, scope, ::savedFeatures, canSend = ::canReply, navigate = { chat, mark ->
+        if (chat.mutedDirect(current.mutedUsers)) throw ChatFailure(Problem.Forbidden)
+        push(Screen.Thread(chat, mark.messageId), returnReminder = mark.id)
+    }) { chat, text ->
         if (drafts[chat.key]?.text == text) {
             drafts.edit(chat, "")
             if ((current.screen as? Screen.Thread)?.chat?.key == chat.key) current = current.copy(draft = "", sendProblem = null)
@@ -507,9 +511,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             library.state.value?.let {
                 if (Change.Registered in changes || Change.Saved(it.kind) in changes) library.invalidate()
             }
-            schedule.state.value?.let {
-                if (Change.Registered in changes || Change.Pending(it.kind) in changes) schedule.invalidate()
-            }
+            schedule.apply(changes)
             if (Change.Registered in changes || changes.any { it is Change.Visibility }) {
                 val base = if (Change.Registered in changes) emptyMap() else current.policies
                 val updates = changes.filterIsInstance<Change.Visibility>().flatMap { it.topics.toList() }
@@ -557,8 +559,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
     }
 
-    private fun push(screen: Screen) {
-        history.addLast(current.copy(unreads = null, inboxPeople = emptyMap(), topicMoves = emptyMap(), moveReview = null))
+    private fun push(screen: Screen, returnReminder: Long? = null) {
+        history.addLast(current.copy(unreads = null, inboxPeople = emptyMap(), topicMoves = emptyMap(), moveReview = null,
+            returnReminder = returnReminder))
         show(Workspace(screen = screen))
     }
 
@@ -587,6 +590,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val key = (next.screen as? Screen.Thread)?.chat?.key
         val draft = drafts[key]
         current = next.copy(draft = draft?.text.orEmpty(), sending = drafts.sending(key), sendProblem = draft?.problem, sentId = null, problem = null,
+            returnReminder = null,
             inspection = null, moving = null, moveReview = null, topicMoves = current.topicMoves, changing = current.changing, policies = current.policies,
             markingRange = current.markingRange, subscriptions = current.subscriptions, topicRules = current.topicRules,
             canHideLinkPreviews = current.canHideLinkPreviews,
@@ -595,6 +599,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             unreads = current.unreads, inboxPeople = current.inboxPeople,
             mutedUsers = current.mutedUsers, mutesLoaded = current.mutesLoaded)
         load()
+        next.returnReminder?.let { schedule.open(ScheduleKind.Reminders, it) }
     }
 
     /** Most names come from the preview page. Resolve only missing DM participants, independently

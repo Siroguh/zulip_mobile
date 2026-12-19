@@ -920,6 +920,11 @@
     <string name="reminder_create_only">This server can schedule reminders but can’t list or cancel them.</string>
     <string name="note_ignored">Your reminder was scheduled, but the server left out the note.</string>
     <string name="reminder_for">Reminder for message #%1$d</string>
+    <string name="reminder_at">Reminder · %1$s</string>
+    <string name="reminder_failed">Reminder failed · %1$s</string>
+    <string name="open_original">Open original message</string>
+    <string name="original_unavailable">Couldn’t open the original message.</string>
+    <string name="hide_source">Hide Markdown</string>
     <string name="schedule">Schedule</string>
     <string name="scheduled">Scheduled</string>
     <string name="edit_scheduled">Edit scheduled message</string>

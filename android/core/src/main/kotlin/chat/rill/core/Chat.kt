@@ -108,6 +108,8 @@ sealed interface Change {
         val rules: Map<GroupRule, PermissionOptions> = emptyMap()) : Change
     data class Saved(val kind: CollectionKind) : Change
     data class Pending(val kind: ScheduleKind) : Change
+    /** A registration replaces all marks. In subsequent batches null removes a reminder by ID. */
+    data class Reminders(val updates: Map<Long, ReminderMark?>) : Change
     data class Visibility(val topics: Map<String, TopicVisibility>) : Change
     data class PrivacySettings(val settings: Map<Privacy, Boolean>, val timing: TypingTiming? = null) : Change
     data class Typing(val updates: Map<Typist, Boolean>) : Change

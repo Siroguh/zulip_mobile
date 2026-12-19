@@ -23,7 +23,29 @@ import kotlinx.serialization.json.*
     @SerialName("reminder_target_message_id") val messageId: Long,
     @SerialName("scheduled_delivery_timestamp") val at: Long,
     val content: String, val failed: Boolean = false,
+    @SerialName("rendered_content") val rendered: String? = null,
 )
+
+internal fun JsonArray.reminderMarks(): Map<Long, ReminderMark> = buildMap {
+    for (element in this@reminderMarks) {
+        val row = element as? JsonObject ?: continue
+        val id = row.number("reminder_id")?.takeIf { it > 0 } ?: continue
+        val message = row.number("reminder_target_message_id")?.takeIf { it > 0 } ?: continue
+        val time = row.number("scheduled_delivery_timestamp")?.takeIf { it in 1..253402300799L } ?: continue
+        put(id, ReminderMark(id, message, time, (row["failed"] as? JsonPrimitive)?.booleanOrNull == true))
+    }
+}
+
+internal fun List<JsonObject>.reminderChanges(): Change.Reminders? {
+    val updates = mutableMapOf<Long, ReminderMark?>()
+    for (event in this) if (event.string("type") == "reminders") {
+        when (event.string("op")) {
+            "add" -> (event["reminders"] as? JsonArray)?.let { updates.putAll(it.reminderMarks()) }
+            "remove" -> event.number("reminder_id")?.let { updates[it] = null }
+        }
+    }
+    return if (updates.isEmpty()) null else Change.Reminders(updates)
+}
 
 private val ScheduleKind.path get() = when (this) {
     ScheduleKind.Messages -> "scheduled_messages"
@@ -46,7 +68,7 @@ internal class ScheduleApi(private val api: Api, private val me: Person) : Sched
         ScheduleKind.Reminders -> {
             if (!features.available(kind)) throw ChatFailure(Problem.Forbidden)
             api.get<Reminders>(kind.path).reminders.map {
-                Delivery(DeliveryTarget.Reminder(it.messageId), it.content, it.at, it.id, it.failed)
+                Delivery(DeliveryTarget.Reminder(it.messageId), it.content, it.at, it.id, it.failed, it.rendered)
             }
         }
     }

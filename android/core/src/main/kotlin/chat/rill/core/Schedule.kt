@@ -16,11 +16,21 @@ data class Delivery(
     val at: Long,
     val id: Long? = null,
     val failed: Boolean = false,
+    val rendered: String? = null,
 ) {
+    val summary by lazy { rendered?.let { MessageBody(it, hidePreviews = true).preview } ?: content }
     val kind get() = when (target) {
         is DeliveryTarget.Message -> ScheduleKind.Messages
         is DeliveryTarget.Reminder -> ScheduleKind.Reminders
     }
+}
+
+/** Only metadata belongs in transcripts. A reminder body can contain a full quoted message. */
+data class ReminderMark(val id: Long, val messageId: Long, val at: Long, val failed: Boolean = false)
+
+fun Delivery.reminderMark(): ReminderMark? {
+    val message = (target as? DeliveryTarget.Reminder)?.messageId ?: return null
+    return ReminderMark(id ?: return null, message, at, failed)
 }
 
 data class ScheduleReceipt(val id: Long, val noteIgnored: Boolean = false)
@@ -39,20 +49,44 @@ data class ScheduleState(
     val problem: Problem? = null,
     val confirmed: Delivery? = null,
     val noteIgnored: Boolean = false,
+    val focus: Long? = null,
+    val unavailable: Long? = null,
 )
 
 class Schedule(
-    private val client: ScheduleClient,
+    private val client: ChatClient,
     private val scope: CoroutineScope,
     private val features: () -> SavedFeatures,
     private val now: () -> Long = { System.currentTimeMillis() / 1000 },
     private val canSend: (Conversation) -> Boolean = { true },
+    private val navigate: (Conversation, ReminderMark) -> Unit,
     private val submitted: (Conversation, String) -> Unit,
 ) {
     private val mutable = MutableStateFlow<ScheduleState?>(null)
     val state = mutable.asStateFlow()
     private var request: Job? = null
     private var stale = false
+    private val marks = mutableMapOf<Long, ReminderMark>()
+    private val byMessage = MutableStateFlow<Map<Long, List<ReminderMark>>>(emptyMap())
+    val reminders = byMessage.asStateFlow()
+    private var revision = 0L
+
+    private fun publish() {
+        byMessage.value = marks.values.sortedWith(compareBy(ReminderMark::at, ReminderMark::id)).groupBy(ReminderMark::messageId)
+    }
+
+    internal fun apply(changes: Set<Change>) {
+        val registered = Change.Registered in changes
+        val update = changes.filterIsInstance<Change.Reminders>().singleOrNull()
+        if (registered || update != null) {
+            revision++
+            if (registered) marks.clear()
+            update?.updates?.forEach { (id, mark) -> if (mark == null) marks.remove(id) else marks[id] = mark }
+            publish()
+        }
+        val state = mutable.value ?: return
+        if (registered || Change.Pending(state.kind) in changes) invalidate()
+    }
 
     fun close() {
         request?.cancel()
@@ -60,14 +94,14 @@ class Schedule(
         mutable.value = null
     }
 
-    fun open(kind: ScheduleKind) {
+    fun open(kind: ScheduleKind, focus: Long? = null) {
         if (!features().available(kind)) return
         close()
-        mutable.value = ScheduleState(kind)
+        mutable.value = ScheduleState(kind, focus = focus)
         invalidate()
     }
 
-    internal fun invalidate() {
+    private fun invalidate() {
         val state = mutable.value ?: return
         if (state.editing == null && state.confirmed == null && !features().available(state.kind)) return close()
         stale = true
@@ -78,7 +112,17 @@ class Schedule(
         val state = mutable.value ?: return
         if (stale && !state.busy && state.editing == null && state.confirmed == null) {
             stale = false
-            run { it.copy(items = client.pending(it.kind).sortedBy(Delivery::at)) }
+            run {
+                val before = revision
+                val items = client.pending(it.kind).sortedBy(Delivery::at)
+                currentCoroutineContext().ensureActive()
+                if (it.kind == ScheduleKind.Reminders && before == revision) {
+                    marks.clear()
+                    items.mapNotNull(Delivery::reminderMark).associateByTo(marks, ReminderMark::id)
+                    publish()
+                }
+                it.copy(items = items)
+            }
         }
     }
 
@@ -109,9 +153,15 @@ class Schedule(
         if (!features().canSchedule(item)) return
         if (item.at <= now() || item.target is DeliveryTarget.Message && (item.content.isBlank() || !canSend(item.target.chat))) return
         run { state ->
+            val before = revision
             val receipt = client.schedule(item)
             val saved = item.copy(id = receipt.id, failed = false, content = if (receipt.noteIgnored) "" else item.content)
             currentCoroutineContext().ensureActive()
+            // A remove event may have followed the add before this response arrived.
+            if (before == revision && features().available(item.kind)) saved.reminderMark()?.let {
+                marks[it.id] = it
+                publish()
+            }
             if (item.id == null) {
                 if (item.target is DeliveryTarget.Message) submitted(item.target.chat, item.content)
                 state.copy(editing = null, confirmed = saved, noteIgnored = receipt.noteIgnored)
@@ -122,11 +172,36 @@ class Schedule(
     fun remove(item: Delivery) = run { state ->
         if (!features().available(item.kind) || item !in state.items) return@run state
         client.unschedule(item.kind, requireNotNull(item.id))
+        currentCoroutineContext().ensureActive()
+        if (item.kind == ScheduleKind.Reminders && marks.remove(item.id) != null) publish()
         state.copy(items = state.items.filterNot { it.id == item.id })
     }
 
+    fun original(item: Delivery) {
+        val mark = item.reminderMark() ?: return
+        val state = mutable.value ?: return
+        if (state.busy || item !in state.items || !features().available(item.kind)) return
+        mutable.value = state.copy(busy = true, problem = null, unavailable = null)
+        request = scope.launch {
+            try {
+                val chat = client.messageConversation(mark.messageId)
+                ensureActive()
+                if (marks[mark.id] != mark) {
+                    mutable.value = state
+                    invalidate()
+                    return@launch
+                }
+                navigate(chat, mark)
+            } catch (e: ChatFailure) {
+                ensureActive()
+                mutable.value = state.copy(unavailable = mark.id, problem = e.problem)
+                refreshIfReady()
+            }
+        }
+    }
+
     private fun run(block: suspend (ScheduleState) -> ScheduleState) {
-        val state = mutable.value?.takeUnless { it.busy }?.copy(problem = null) ?: return
+        val state = mutable.value?.takeUnless { it.busy }?.copy(problem = null, unavailable = null) ?: return
         mutable.value = state.copy(busy = true)
         request = scope.launch {
             try {

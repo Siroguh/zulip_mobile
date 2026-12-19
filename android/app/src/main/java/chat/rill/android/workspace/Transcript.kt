@@ -56,6 +56,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     val report by store.reports.state.collectAsStateWithLifecycle()
     val alerts by store.alerts.words.collectAsStateWithLifecycle()
     val preferences by store.preferences.state.collectAsStateWithLifecycle()
+    val reminders by store.schedule.reminders.collectAsStateWithLifecycle()
     val inlineNames = preferences.reactionNames == true
     val inspected = state.inspection?.takeIf { it.detail == Detail.Reactions }
     val selected = inspected?.let { view -> messages.find { it.id == view.id && !it.collapsed } }
@@ -152,9 +153,18 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
                             Text(stringResource(if (revealed) R.string.hide_message else R.string.reveal_message))
                         }
                     }
-                    if (!muted || revealed) MessageRow(message, client, screen == null, state.changing != null || state.markingRange, dispatch, state.canHideLinkPreviews,
-                        state.messageRules, state.permissionVersion, store::deleteAccess, if (inlineNames) names.people else emptyMap(),
-                        if (message.alerted) alerts else emptyList(), if (reasons.isEmpty()) null else { { store.reports.open(message) } })
+                    if (!muted || revealed) {
+                        MessageRow(message, client, screen == null, state.changing != null || state.markingRange, dispatch, state.canHideLinkPreviews,
+                            state.messageRules, state.permissionVersion, store::deleteAccess, if (inlineNames) names.people else emptyMap(),
+                            if (message.alerted) alerts else emptyList(), if (reasons.isEmpty()) null else { { store.reports.open(message) } })
+                        if (!message.collapsed) reminders[message.id]?.forEach { mark ->
+                            TextButton({ store.schedule.open(ScheduleKind.Reminders, mark.id) }) {
+                                Text(stringResource(if (mark.failed) R.string.reminder_failed else R.string.reminder_at, timeLabel(mark.at, true)),
+                                    style = type.labelMedium, color = if (mark.failed) palette.error else palette.onSurfaceVariant)
+                                Symbol(R.drawable.ms_chevron_right, Modifier.size(16.dp), palette.onSurfaceVariant)
+                            }
+                        }
+                    }
                     typists[message.id]?.let { TypingLabel(it, editing = true) }
                 }
             }
