@@ -123,9 +123,10 @@ private fun MessageTable(table: Block.Table, organization: String, alerts: List<
 private fun styled(spans: List<Run>, organization: String, alerts: List<String>): AnnotatedString {
     val colors = palette
     val profiles = LocalProfiles.current
+    val groups = LocalUserGroups.current
     val downloads = LocalDownloads.current
     val zone = ZoneId.systemDefault()
-    return remember(spans, organization, alerts, colors, profiles, downloads, zone) {
+    return remember(spans, organization, alerts, colors, profiles, groups, downloads, zone) {
         val links = TextLinkStyles(SpanStyle(color = colors.secondary))
         buildAnnotatedString {
             for (run in spans) {
@@ -143,8 +144,10 @@ private fun styled(spans: List<Run>, organization: String, alerts: List<String>)
                         else -> androidx.compose.ui.graphics.Color.Unspecified
                     }), start, length)
                 val id = run.mention
+                val group = run.group
                 val href = run.href
                 if (id != null && id > 0) addLink(LinkAnnotation.Clickable("user:$id", links) { profiles.open(id) }, start, length)
+                else if (group != null && group > 0) addLink(LinkAnnotation.Clickable("group:$group", links) { groups.open(group) }, start, length)
                 else if (href != null) {
                     val upload = uploadLink(href, organization)
                     if (upload != null) addLink(LinkAnnotation.Clickable(upload.url, links) { downloads.open(upload) }, start, length)

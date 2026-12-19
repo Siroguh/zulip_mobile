@@ -1,0 +1,8 @@
+{
+  "result":"success","msg":"","user_groups":[
+    {"id":10,"name":"role:owners","description":"Organization owners","members":[1],"direct_subgroup_ids":[],"is_system_group":true},
+    {"id":11,"name":"Design team","description":"Product design and typography","members":[2,6],"direct_subgroup_ids":[],"is_system_group":false},
+    {"id":12,"name":"Mobile","description":"Android release coordination","members":[1,3,6],"direct_subgroup_ids":[11],"is_system_group":false},
+    {"id":13,"name":"Beta testers","description":"Previous beta program","members":[4,5],"direct_subgroup_ids":[],"is_system_group":false,"deactivated":true}
+  ]
+}

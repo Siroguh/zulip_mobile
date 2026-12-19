@@ -27,6 +27,8 @@ While the workspace is resumed, a Zulip event queue updates the visible feed, to
 
 ## Profiles
 
+Open **Account → User groups** or tap a group mention. Search active or deactivated groups, follow subgroups and open members’ profiles. **Message members** opens a DM or preselects the recipients for review. It excludes yourself, counts each member once, and is unavailable if membership is incomplete or includes muted users. Zulip restricts the group directory for guests.
+
 Tap a sender’s name, use **View profile** in the message menu, or tap the person icon beside a name in **New direct message**. Enter an email there for an explicit lookup. Profiles show the role, availability, local time, visible email address and custom fields. Use **Direct message** to open a conversation, **Messages sent** to search by user ID, or **Subscribed channels** for visible active channels (Zulip 12.0 feature level 440). Your own card is under **Account → My profile**.
 
 **My profile → Edit profile** appears when your organization has editable custom fields. Choose dropdown values, dates and people or enter text, links and external account names. Clear an optional field to remove it. Only changed fields are sent on Save; Cancel discards the edits. Required fields must be filled in.

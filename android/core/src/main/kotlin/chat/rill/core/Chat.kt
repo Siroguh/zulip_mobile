@@ -74,6 +74,7 @@ sealed interface Change {
     data object Channels : Change
     data class Subscriptions(val items: List<Subscription>) : Change
     data object People : Change
+    data object Groups : Change
     data class Saved(val kind: CollectionKind) : Change
     data class Pending(val kind: ScheduleKind) : Change
     data class Visibility(val topics: Map<String, TopicVisibility>) : Change
@@ -87,7 +88,7 @@ sealed interface Change {
     data class Alerts(val words: List<String>) : Change
 }
 
-interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient {
+interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient, GroupClient {
     val me: Person
     val organization: String
     suspend fun topics(channel: Channel): List<Topic>

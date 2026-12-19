@@ -58,6 +58,7 @@ sealed interface Action {
     data class ViewProfile(val person: Person) : Action
     data object NewDirect : Action
     data object NewGroup : Action
+    data class MessageGroup(val id: Long) : Action
     data class ToggleRecipient(val person: Person) : Action
     data object OpenGroup : Action
     data object Back : Action
@@ -101,6 +102,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     val typing = Typing(client, scope)
     val availability = Availability(client, scope)
     val profiles = Profiles(client, scope)
+    val groups = UserGroups(client, scope)
     val reports = Reports(client, scope)
     val alerts = AlertWords(client, scope)
     val downloads = Downloads(client, scope)
@@ -155,6 +157,18 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
             is Action.OpenChannel -> push(Screen.Topics(action.channel))
             is Action.ViewProfile -> profiles.open(action.person.id)
             Action.NewDirect -> push(Screen.Directory)
+            is Action.MessageGroup -> {
+                val panel = groups.state.value
+                val group = panel.selected ?: return
+                if (group.id != action.id || group.inactive || panel.loading || panel.problem != null) return
+                val people = panel.directory?.recipients(group.id, client.me.id, current.mutedUsers).orEmpty()
+                if (!current.mutesLoaded || people.isEmpty()) return
+                if (people.size == 1) dispatch(Action.Open(Conversation.Direct.of(people, client.me)))
+                else {
+                    push(Screen.Directory)
+                    current = current.copy(recipients = people)
+                }
+            }
             Action.NewGroup -> {
                 val chat = (current.screen as? Screen.Thread)?.chat as? Conversation.Direct
                 if (current.screen != Screen.Directory && chat == null) return
@@ -248,6 +262,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
             availability.apply(changes)
             changes.filterIsInstance<Change.Alerts>().singleOrNull()?.let { alerts.apply(it.words) }
             val moderation = changes.filterIsInstance<Change.Moderation>().singleOrNull()
+            if (Change.Registered in changes || Change.Groups in changes || Change.People in changes) groups.invalidate()
             if (moderation != null || Change.Registered in changes) reports.configure(moderation?.types.orEmpty())
             val muted = changes.filterIsInstance<Change.MutedUsers>().singleOrNull()
             if (muted != null) mutes.apply(muted.ids)
@@ -303,6 +318,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         reports.close()
         downloads.close()
         profiles.close()
+        groups.close()
         inspection?.cancel()
         channels.close()
         composer.close()

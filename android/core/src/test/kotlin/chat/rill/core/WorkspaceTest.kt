@@ -34,6 +34,8 @@ class WorkspaceTest {
         }
         var directory = listOf(me)
         override suspend fun people() = directory
+        var groups = emptyList<UserGroup>()
+        override suspend fun groups() = groups
         var fields = emptyList<ProfileField>()
         val updatesToProfile = mutableListOf<List<ProfileField>>()
         override suspend fun updateProfile(changes: List<ProfileField>) {
@@ -135,6 +137,38 @@ class WorkspaceTest {
             val ids = if (before == null) (newest - 1)..newest else 1L..<before
             return Page(ids.map { Message(it, me, first, 0, "hello", it != 2L) }, before != null)
         }
+    }
+
+    @Test fun `group navigation refreshes nested membership and never addresses a partial audience`() = runTest {
+        val client = Client()
+        val team = UserGroup(11, "Team", "", setOf(1, 2), setOf(12))
+        val leads = UserGroup(12, "Leads", "", setOf(2, 3), emptySet())
+        client.groups = listOf(team)
+        client.directory = listOf(client.me, Person(2, "Maya"), Person(3, "Theo"))
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered))
+        store.groups.open(team.id)
+        runCurrent()
+        store.dispatch(Action.MessageGroup(team.id))
+        assertEquals(team, store.groups.state.value.selected)
+        client.groups = listOf(team, leads)
+        client.updates.emit(setOf(Change.Groups))
+        runCurrent()
+        store.groups.select(leads.id)
+        assertEquals(leads, store.groups.state.value.selected)
+        store.groups.back()
+        val directory = store.groups.state.value.directory!!
+        assertTrue(directory.recipients(team.id, 1, setOf(3)).isEmpty())
+        assertTrue(directory.copy(people = client.directory.take(2)).recipients(team.id, 1, emptySet()).isEmpty())
+        store.dispatch(Action.MessageGroup(team.id))
+        runCurrent()
+        assertEquals(Screen.Directory, store.state.value.screen)
+        assertEquals(client.directory.drop(1), store.state.value.recipients)
+        assertNull(store.groups.state.value.path)
+        assertEquals(0, client.sends)
+        job.cancelAndJoin()
     }
 
     @Test fun `typing starts only after permission and stops on idle, privacy changes and pause`() = runTest {

@@ -93,6 +93,7 @@ private val interests = mapOf(
     "subscription" to Change.Channels,
     "stream" to Change.Channels,
     "realm_user" to Change.People,
+    "user_group" to Change.Groups,
     "drafts" to Change.Saved(CollectionKind.Drafts),
     "saved_snippets" to Change.Saved(CollectionKind.Snippets),
     "scheduled_messages" to Change.Pending(ScheduleKind.Messages),

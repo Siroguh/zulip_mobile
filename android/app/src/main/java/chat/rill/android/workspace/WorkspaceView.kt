@@ -31,7 +31,7 @@ import chat.rill.core.*
 fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) {
     val state by store.state.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalMutedUsers provides state.mutedUsers, LocalDownloads provides store.downloads,
-        LocalProfiles provides store.profiles) {
+        LocalProfiles provides store.profiles, LocalUserGroups provides store.groups) {
         WorkspaceContent(store, session, state, signOut)
     }
 }
@@ -166,6 +166,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     DownloadDialog(store.downloads, state, client.organization, session.demo)
     AlertWordsDialog(store.alerts)
     ChannelDialog(store.channels, client.me)
+    GroupsDialog(store.groups, client.me, dispatch)
     val mutePanel by store.mutes.panel.collectAsStateWithLifecycle()
     mutePanel?.let { MuteDialog(it, state.mutedUsers, store.mutes) } ?: ProfileDialog(store, state, availability)
     state.moving?.let { MoveDialog(it, state, dispatch) }
@@ -183,6 +184,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             TextButton({ privacy = true }) { Text(stringResource(R.string.privacy)) }
             TextButton({ account = false; store.alerts.open() }) { Text(stringResource(R.string.alert_words)) }
             TextButton({ account = false; store.mutes.list() }, enabled = state.mutesLoaded) { Text(stringResource(R.string.muted_users)) }
+            TextButton({ account = false; store.groups.open() }, enabled = state.mutesLoaded) { Text(stringResource(R.string.user_groups)) }
             CollectionKind.entries.forEach { kind ->
                 TextButton({ account = false; store.library.open(kind) }) { Text(stringResource(kind.label)) }
             }

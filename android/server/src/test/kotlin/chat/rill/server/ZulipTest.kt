@@ -468,6 +468,28 @@ class ZulipTest {
         }
     }
 
+    @Test fun `group mentions resolve to nested groups and membership events invalidate the directory`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("user-groups"))
+            val groups = client.groups().associateBy { it.id }
+            val request = server.takeRequest()
+            assertEquals("/api/v1/user_groups", request.url.encodedPath)
+            assertEquals("true", request.url.queryParameter("include_deactivated_groups"))
+            assertTrue(groups.getValue(10).system)
+            assertTrue(groups.getValue(13).inactive)
+            val body = json.decodeFromString<Messages>(fixture("messages")).page(client.me).messages.single { it.id == 106L }.body
+            val id = (body.blocks.single() as Block.Paragraph).spans.last().group!!
+            assertEquals(setOf(11L), groups.getValue(id).subgroups)
+            server.reply(fixture("queue"))
+            server.reply(fixture("group-events"))
+            server.reply("""{"result":"success"}""")
+            val changes = withTimeout(5_000) { client.changes().take(2).toList() }
+            assertEquals(setOf(Change.Groups), changes.last())
+            assertTrue("user_group" in server.takeRequest().body!!.utf8())
+        }
+    }
+
     @Test fun `collection events invalidate only the corresponding lists`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

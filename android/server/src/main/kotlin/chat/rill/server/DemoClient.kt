@@ -18,6 +18,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private val fields = json.decodeFromString<ProfileFields>(load("profile-fields.json")).fields
     private val maya = json.decodeFromString<UserCard>(load("user-card.json")).user
     private val users = people.associateBy(Person::id)
+    private val groups = json.decodeFromString<GroupList>(load("user-groups.json")).groups.map(GroupWire::group)
+    override suspend fun groups() = groups
     private val personalFields = mutableMapOf<Long, ProfileField>()
     override suspend fun updateProfile(changes: List<ProfileField>) {
         changes.forEach { personalFields[it.id] = it }

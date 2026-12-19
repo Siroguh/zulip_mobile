@@ -21,7 +21,7 @@ data class Cell(val header: Boolean, val spans: List<Run>)
 data class Run(
     val text: String = "", val bold: Boolean = false, val italic: Boolean = false,
     val strike: Boolean = false, val code: Boolean = false, val highlight: Boolean = false,
-    val href: String? = null, val mention: Long? = null, val time: Instant? = null,
+    val href: String? = null, val mention: Long? = null, val time: Instant? = null, val group: Long? = null,
 )
 
 class MessageBody(html: String) {
@@ -130,7 +130,8 @@ private fun inline(node: Node, style: Run, output: MutableList<Run>, depth: Int)
         tag == "code" -> style.copy(code = true)
         tag == "time" -> style.copy(time = runCatching { Instant.parse(node.attr("datetime")) }.getOrNull())
         node.hasClass("user-mention") -> style.copy(mention = node.attr("data-user-id").toLongOrNull(), highlight = true)
-        node.hasClass("user-group-mention") || node.hasClass("highlight") -> style.copy(highlight = true)
+        node.hasClass("user-group-mention") -> style.copy(highlight = true, group = node.attr("data-user-group-id").toLongOrNull())
+        node.hasClass("highlight") -> style.copy(highlight = true)
         else -> style
     }
     for (child in node.childNodes()) inline(child, next, output, depth + 1)

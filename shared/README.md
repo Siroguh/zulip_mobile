@@ -12,6 +12,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | --- | --- | --- |
 | `profile.json` | `users/me` | User 1 is the signed-in person. |
 | `members.json` | `users` | New direct messages use user IDs. |
+| `user-groups.json`, `group-events.json` | `user_groups`, `events` | Expand nested membership without duplicates, invalidate on group changes and resolve group mentions by ID. |
 | `user-card.json`, `profile-fields.json`, `user-channels.json` | `users/{id}`, `users/{email}`, `realm/profile_fields`, `users/{id}/channels` | Show only delivery email, resolve custom fields and intersect channel IDs with visible active channels. |
 | `subscriptions.json` | `users/me/subscriptions` | Channels can be public or private. |
 | `streams.json`, `stream-info.json` | `streams`, `streams/70` | Discover public and web-public channels, exclude archived entries, verify a name before changing membership. |
@@ -71,6 +72,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 - In an empty draft open Format text, tap Bold and type between the markers. Check the preview and cancel it. Select a phrase and apply Spoiler, then insert a global time. Check that the time is localized and the spoiler stays closed until tapped.
 - Open Type scale and save `type-scale.txt` with the system document picker. Confirm the downloaded text includes `Body: 15 sp`.
 - In Type scale open `inter.png`, zoom and pan, reset, navigate to `mono.png` and back, and copy the original upload link. Cancel Save file and close the viewer with Back.
+- Tap the Mobile mention in Android beta. Open Design team, then go back. Message members should preselect Lee, Maya and Theo once each. Check the deactivated list under Account → User groups.
 - Create a saved snippet, insert it into a thread, and save a server draft. Open that draft from Account and check that it returns to the original destination without sending or overwriting local text.
 - Schedule a message for later, edit it and unschedule it. Set a reminder on an existing message, check it under Account and cancel it. Neither should immediately post in the thread.
 - Resolve and reopen a topic with an unsent draft. Rename the topic, move one message to another channel and check the remaining history. Delete a demo topic and verify it disappears.
