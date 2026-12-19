@@ -1079,6 +1079,14 @@
     <string name="confirm_delete_topic">Permanently delete all messages you can access in %1$s, including older messages? This cannot be undone. Your unsent drafts will stay on this device.</string>
     <string name="topic_deletion_uncertain">Couldn’t confirm deletion. Some messages may already be gone. Refresh and check what remains before trying again.</string>
     <string name="move_messages">Move messages</string>
+    <string name="topic_check_failed">Couldn’t check topic permissions. Reopen this menu to retry.</string>
+    <string name="move_topic_denied">You can’t change the topic name for this move. Keep the original name or choose another channel.</string>
+    <string name="move_channel_denied">You can’t move messages out of this channel.</string>
+    <string name="move_resolve_denied">You can’t resolve or reopen this topic.</string>
+    <string name="move_post_denied">You can’t post in the destination channel. Choose another channel.</string>
+    <string name="move_create_denied">You can only move messages to an existing topic in this channel.</string>
+    <string name="move_topic_expired">Older messages are past the move deadline. Try a smaller range starting with a newer message.</string>
+    <string name="move_expired">The deadline for moving this message has passed.</string>
     <string name="move">Move</string>
     <string name="this_message">Only this message</string>
     <string name="from_here">This and later messages</string>

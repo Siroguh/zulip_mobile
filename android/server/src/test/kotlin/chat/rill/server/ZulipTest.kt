@@ -2319,8 +2319,10 @@ class ZulipTest {
                 .map { it.filterIsInstance<Change.MessageRules>().single().policy }
             fun group(id: Long) = GroupPermission(emptySet(), setOf(id))
             assertEquals(MessagePolicy(525, editing = true, editLimit = 120, deleteLimit = 600, history = HistoryAccess.Moves,
+                move = MovePolicy(MoveGroups(group(11), group(10), GroupPermission(setOf(2), setOf(12))), withinLimit = 3600, acrossLimit = 600),
                 delete = DeleteGroups(group(10), GroupPermission(setOf(1), setOf(11)))), initial)
-            assertEquals(MessagePolicy(525, receipts = true, delete = DeleteGroups(GroupPermission(setOf(2), emptySet()), group(8))), updated)
+            assertEquals(MessagePolicy(525, receipts = true, delete = DeleteGroups(GroupPermission(setOf(2), emptySet()), group(8)),
+                move = MovePolicy(MoveGroups(group(11), GroupPermission(setOf(1), emptySet()), group(8)), acrossLimit = 120)), updated)
             repeat(3) { server.takeRequest() }
             server.reply(fixture("move-history"))
             val moves = client.revisions(109)
@@ -2334,7 +2336,18 @@ class ZulipTest {
             assertTrue(messages.all { it.moved })
             assertEquals(listOf(false, true), messages.map { it.edited })
             server.reply(fixture("message-permission-channel"))
-            assertEquals(DeleteGroups(group(12), GroupPermission(setOf(1), setOf(10))), client.channelInfo(30).delete)
+            val channel = client.channelInfo(30)
+            assertEquals(DeleteGroups(group(12), GroupPermission(setOf(1), setOf(10))), channel.delete)
+            assertEquals(MoveGroups(group(11), group(10), group(12)), channel.move)
+            assertEquals(group(9), channel.post)
+            assertEquals(group(11), channel.createTopic)
+            repeat(2) { server.takeRequest() }
+            server.reply(fixture("messages"))
+            client.messages(Feed.Chat(Conversation.Thread(channel.channel, "Build")), Position.Oldest, 1)
+            val query = server.takeRequest().url
+            assertEquals("oldest", query.queryParameter("anchor"))
+            assertEquals("0", query.queryParameter("num_before"))
+            assertEquals("1", query.queryParameter("num_after"))
         }
     }
 

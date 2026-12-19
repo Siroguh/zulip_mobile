@@ -17,8 +17,6 @@ import chat.rill.core.*
 
 internal val LocalEmptyTopic = compositionLocalOf { "" }
 
-private enum class DeleteCheck { Pending, Allowed, Denied, Failed }
-
 @Composable
 internal fun TopicIssue.label(rules: TopicRules) = when (this) {
     TopicIssue.Required -> stringResource(R.string.channel_requires_topic)
@@ -28,7 +26,7 @@ internal fun TopicIssue.label(rules: TopicRules) = when (this) {
 
 @Composable
 internal fun ConversationMenu(state: Workspace, channels: Channels, views: NavigationViews, viewState: ViewState,
-                              featureLevel: Int, inbox: Inbox?, canDelete: suspend (TopicDeletion) -> Boolean, dispatch: (Action) -> Unit) {
+                              featureLevel: Int, inbox: Inbox?, check: suspend (TopicDeletion) -> MoveAccess?, dispatch: (Action) -> Unit) {
     val screen = state.screen
     val thread = (screen as? Screen.Thread)?.chat as? Conversation.Thread
     var menu by remember(screen) { mutableStateOf(false) }
@@ -103,26 +101,29 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                 DropdownMenuItem(text = { Text(stringResource(label)) }, enabled = available,
                     onClick = { menu = false; dispatch(Action.SetVisibility(value)) })
             }
-            HorizontalDivider(color = palette.outlineVariant)
-            DropdownMenuItem(text = { Text(stringResource(if (thread.resolved) R.string.unresolve else R.string.resolve)) },
-                enabled = ready && thread.topic.isNotEmpty() && state.topicIssue(thread.toggleResolved()) == null,
-                onClick = { menu = false; dispatch(Action.ToggleResolved) })
-            DropdownMenuItem(text = { Text(stringResource(R.string.move_topic)) }, enabled = ready,
-                onClick = { menu = false; anchor?.let { dispatch(Action.StartMove(it, MoveRange.EntireTopic)) } })
             if (menu && review != null) key(review) {
-                val access by produceState(DeleteCheck.Pending) {
-                    value = try {
-                        if (canDelete(review)) DeleteCheck.Allowed else DeleteCheck.Denied
-                    } catch (e: ChatFailure) {
-                        if (e.problem == Problem.Forbidden) DeleteCheck.Denied else DeleteCheck.Failed
-                    }
+                var loading by remember { mutableStateOf(true) }
+                var failed by remember { mutableStateOf(false) }
+                var permissions by remember { mutableStateOf<MoveAccess?>(null) }
+                LaunchedEffect(Unit) {
+                    try { permissions = check(review) } catch (e: ChatFailure) { failed = e.problem != Problem.Forbidden }
+                    loading = false
                 }
-                when (access) {
-                    DeleteCheck.Allowed -> DropdownMenuItem(text = { Text(stringResource(R.string.delete_topic), color = palette.error) }, enabled = ready,
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+                if (failed) Text(stringResource(R.string.topic_check_failed), Modifier.padding(12.dp), style = type.bodySmall)
+                permissions?.let { access ->
+                    val sent = state.messages.last().timestamp
+                    val move = access.movable(sent, policyTime(state.messageRules, sent))
+                    val target = thread.toggleResolved()
+                    val resolve = access.resolve && thread.topic.isNotEmpty() && target.topic.isNotEmpty() &&
+                        state.topicRules.canonical(target.topic) == target.topic
+                    if (resolve || move || access.admin) HorizontalDivider(color = palette.outlineVariant)
+                    if (resolve) DropdownMenuItem(text = { Text(stringResource(if (thread.resolved) R.string.unresolve else R.string.resolve)) },
+                        enabled = ready && state.topicIssue(target) == null, onClick = { menu = false; dispatch(Action.ToggleResolved) })
+                    if (move) DropdownMenuItem(text = { Text(stringResource(R.string.move_topic)) }, enabled = ready,
+                        onClick = { menu = false; dispatch(Action.StartMove(review.anchor, MoveRange.EntireTopic)) })
+                    if (access.admin) DropdownMenuItem(text = { Text(stringResource(R.string.delete_topic), color = palette.error) }, enabled = ready,
                         onClick = { menu = false; deleting = true })
-                    DeleteCheck.Denied -> Unit
-                    DeleteCheck.Pending -> LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
-                    DeleteCheck.Failed -> Text(stringResource(R.string.delete_check_failed), Modifier.padding(12.dp), style = type.bodySmall)
                 }
             }
         }
@@ -166,12 +167,21 @@ internal fun Option(value: Boolean, label: String, enabled: Boolean, change: (Bo
 }
 
 @Composable
-internal fun MoveDialog(editor: MoveEditor, state: Workspace, dispatch: (Action) -> Unit) {
+internal fun MoveDialog(editor: MoveEditor, state: Workspace, check: suspend (Move) -> MoveOptions, dispatch: (Action) -> Unit) {
     val move = editor.move
     val enabled = state.changing == null && !state.sending
     val target = move.to
     val destination = state.destination(move)
-    val issue = state.topicIssue(target)
+    var retry by remember { mutableIntStateOf(0) }
+    val options = key(move.messageId, move.range, target.channel, state.permissionVersion, state.topicMoves[move.from.key], retry) {
+        produceState<Result<MoveOptions>?>(null) {
+            value = try { Result.success(check(move)) } catch (e: ChatFailure) { Result.failure(e) }
+        }.value
+    }
+    val choices = options?.getOrNull()
+    val issue = state.topicRules.issue(target.topic, choices?.policy ?: state.topicPolicy(target.channel))
+    val restriction = if (choices != null && destination != null) choices.issue(move.copy(to = destination),
+        policyTime(state.messageRules, choices.timestamp)) else null
     fun close() = dispatch(Action.CancelMove)
     fun edit(next: Move) = dispatch(Action.EditMove(next))
     var channelMenu by remember { mutableStateOf(false) }
@@ -194,7 +204,8 @@ internal fun MoveDialog(editor: MoveEditor, state: Workspace, dispatch: (Action)
                 }
             }
             Box {
-                ActionButton("#${target.channel.name}", enabled && editor.channels.isNotEmpty(), secondary = true) { channelMenu = true }
+                ActionButton("#${target.channel.name}", enabled && editor.channels.isNotEmpty() &&
+                    (choices?.access?.across == true || target.channel.id != move.from.channel.id), secondary = true) { channelMenu = true }
                 DropdownMenu(expanded = channelMenu, onDismissRequest = { channelMenu = false }, containerColor = palette.surface) {
                     editor.channels.forEach { channel ->
                         DropdownMenuItem(text = { Text("#${channel.name}") }, onClick = {
@@ -206,13 +217,27 @@ internal fun MoveDialog(editor: MoveEditor, state: Workspace, dispatch: (Action)
                 }
             }
             Field(target.topic, { edit(move.copy(to = target.copy(topic = it))) }, stringResource(R.string.topic_name), enabled = enabled)
+            if (options == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (options?.isFailure == true) {
+                ProblemText((options.exceptionOrNull() as ChatFailure).problem)
+                TextButton({ retry++ }, enabled = enabled) { Text(stringResource(R.string.retry)) }
+            }
             if (issue != null) Text(issue.label(state.topicRules), style = type.bodySmall, color = palette.error)
+            else if (restriction != null) Text(stringResource(when (restriction) {
+                MoveIssue.Topic -> R.string.move_topic_denied
+                MoveIssue.Channel -> R.string.move_channel_denied
+                MoveIssue.Resolve -> R.string.move_resolve_denied
+                MoveIssue.Post -> R.string.move_post_denied
+                MoveIssue.Create -> R.string.move_create_denied
+                MoveIssue.Expired -> if (move.range == MoveRange.EntireTopic) R.string.move_topic_expired else R.string.move_expired
+            }), style = type.bodySmall, color = palette.error)
             else if (destination?.topic == "") Text(destinationLabel(destination), style = type.bodySmall)
             if (target.channel.id != move.from.channel.id) Text(stringResource(R.string.move_audience), style = type.bodySmall)
             Option(move.notifyOld, R.string.notify_old, enabled) { edit(move.copy(notifyOld = it)) }
             Option(move.notifyNew, R.string.notify_new, enabled) { edit(move.copy(notifyNew = it)) }
             state.problem?.let { ProblemText(it) }
-        } }, confirmButton = { TextButton({ dispatch(Action.ConfirmMove) }, enabled = enabled && destination != null) {
+        } }, confirmButton = { TextButton({ dispatch(Action.ConfirmMove) }, enabled = enabled && destination != null &&
+            choices != null && issue == null && restriction == null) {
             Text(stringResource(R.string.move))
         } }, dismissButton = { TextButton(::close, enabled = enabled) { Text(stringResource(R.string.cancel)) } })
 }

@@ -1,1 +1,6 @@
-{"result":"success","msg":"","stream":{"stream_id":30,"name":"engineering","can_delete_any_message_group":12,"can_delete_own_message_group":{"direct_members":[1],"direct_subgroups":[10]}}}
+{"result":"success","msg":"","stream":{
+  "stream_id":30,"name":"engineering","can_delete_any_message_group":12,
+  "can_delete_own_message_group":{"direct_members":[1],"direct_subgroups":[10]},
+  "can_move_messages_within_channel_group":11,"can_move_messages_out_of_channel_group":10,
+  "can_resolve_topics_group":12,"can_send_message_group":9,"can_create_topic_group":11
+}}

@@ -2,5 +2,8 @@
   {"id":6,"type":"realm","op":"update_dict","data":{"allow_message_editing":false,"message_content_edit_limit_seconds":null,"message_content_delete_limit_seconds":null,"enable_read_receipts":true}},
   {"id":7,"type":"realm","op":"update","property":"message_edit_history_visibility_policy","value":"none"},
   {"id":8,"type":"realm","op":"update","property":"can_delete_own_message_group","value":8},
-  {"id":9,"type":"realm","op":"update","property":"can_delete_any_message_group","value":{"direct_members":[2],"direct_subgroups":[]}}
+  {"id":9,"type":"realm","op":"update","property":"can_delete_any_message_group","value":{"direct_members":[2],"direct_subgroups":[]}},
+  {"id":10,"type":"realm","op":"update_dict","data":{"move_messages_within_stream_limit_seconds":null,"move_messages_between_streams_limit_seconds":120}},
+  {"id":11,"type":"realm","op":"update","property":"can_resolve_topics_group","value":8},
+  {"id":12,"type":"realm","op":"update","property":"can_move_messages_between_channels_group","value":{"direct_members":[1],"direct_subgroups":[]}}
 ]}

@@ -450,6 +450,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.EmojiPolicy(GroupPermission(emptySet(), setOf(10L))),
             Change.UserPolicy(level, GroupPermission(emptySet(), setOf(10L)), botPolicy),
             Change.MessageRules(MessagePolicy(level, editing = true, history = HistoryAccess.All, receipts = true,
+                move = MovePolicy(MoveGroups(resolve = GroupPermission(emptySet(), setOf(9L)))),
                 delete = DeleteGroups(GroupPermission(emptySet(), setOf(10L)), GroupPermission(emptySet(), setOf(9L))))),
             Change.Topics(topicRules),
             Change.Retention(retention),
@@ -667,6 +668,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         }
         val page = when (position) {
             Position.Latest -> matches.takeLast(limit)
+            Position.Oldest -> matches.take(limit)
             is Position.Before -> matches.filter { it.id < position.id }.takeLast(limit)
             is Position.After -> matches.filter { it.id > position.id }.take(limit)
             Position.FirstUnread, is Position.Date, is Position.Around -> if (anchor == null) matches.takeLast(limit / 2)

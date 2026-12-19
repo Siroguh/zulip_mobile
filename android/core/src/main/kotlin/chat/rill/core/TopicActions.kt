@@ -106,7 +106,7 @@ data class MoveEditor(val move: Move, val channels: List<Channel> = emptyList())
 private val String.resolvedTopic get() = startsWith("✔ ")
 val Topic.resolved get() = name.resolvedTopic
 val Conversation.Thread.resolved get() = topic.resolvedTopic
-fun Conversation.Thread.toggleResolved() = copy(topic = if (resolved) topic.removePrefix("✔ ") else "✔ $topic")
+fun Conversation.Thread.toggleResolved() = copy(topic = if (resolved) topic.trimStart('✔', ' ') else "✔ $topic")
 
 fun Workspace.topicOrder(channel: Channel, preferences: PreferenceState): Setting.TopicOrder {
     val default = preferences.topicOrder ?: return Setting.TopicOrder.Recent

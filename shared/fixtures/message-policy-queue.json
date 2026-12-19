@@ -3,6 +3,9 @@
   "realm_allow_message_editing":true, "realm_message_content_edit_limit_seconds":120,
   "realm_message_content_delete_limit_seconds":600, "realm_can_delete_any_message_group":10,
   "realm_can_delete_own_message_group":{"direct_members":[1], "direct_subgroups":[11]},
+  "realm_can_move_messages_between_topics_group":11, "realm_can_move_messages_between_channels_group":10,
+  "realm_can_resolve_topics_group":{"direct_members":[2], "direct_subgroups":[12]},
+  "realm_move_messages_within_stream_limit_seconds":3600, "realm_move_messages_between_streams_limit_seconds":600,
   "realm_message_edit_history_visibility_policy":"moves", "realm_allow_edit_history":true,
   "realm_enable_read_receipts":false
 }

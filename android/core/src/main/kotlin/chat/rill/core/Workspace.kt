@@ -416,7 +416,11 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             is Action.Remind -> schedule.create(DeliveryTarget.Reminder(action.id))
             is Action.StartMove -> startMove(action.id, action.range)
-            is Action.EditMove -> current.moving?.let { current = current.copy(moving = it.copy(move = action.move)) }
+            is Action.EditMove -> current.moving?.let {
+                if (current.changing == null && action.move.messageId == it.move.messageId && action.move.from == it.move.from &&
+                    (action.move.to.channel == it.move.from.channel || action.move.to.channel in it.channels))
+                    current = current.copy(moving = it.copy(move = action.move), problem = null)
+            }
             Action.CancelMove -> if (current.changing == null) {
                 inspection?.cancel()
                 current = current.copy(moving = null, problem = null)
@@ -438,7 +442,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             Action.ToggleResolved -> {
                 val thread = (current.screen as? Screen.Thread)?.chat as? Conversation.Thread ?: return
                 val id = current.messages.lastOrNull()?.id ?: return
-                if (thread.topic.isNotEmpty()) changeTopic(Move(id, thread, thread.toggleResolved(), MoveRange.EntireTopic))
+                val target = thread.toggleResolved()
+                if (thread.topic.isNotEmpty() && target.topic.isNotEmpty() && current.topicRules.canonical(target.topic) == target.topic)
+                    changeTopic(Move(id, thread, target, MoveRange.EntireTopic))
             }
             is Action.DeleteTopic -> deleteTopic(action.review)
             is Action.SetVisibility -> setVisibility(action.value)
@@ -842,7 +848,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     private fun startMove(id: Long, range: MoveRange) {
         val thread = (current.screen as? Screen.Thread)?.chat as? Conversation.Thread ?: return
-        if (current.changing != null || current.messages.none { it.id == id }) return
+        if (current.changing != null || thread.key in current.topicMoves || current.messages.none { it.id == id && it.conversation.key == thread.key }) return
         inspection?.cancel()
         current = current.copy(moving = MoveEditor(Move(id, thread, thread, range)), problem = null)
         inspection = scope.launch {
@@ -855,6 +861,22 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 current = current.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)
             }
         }
+    }
+
+    suspend fun topicAccess(review: TopicDeletion): MoveAccess? {
+        val check = MessageCheck(client, current.messageRules)
+        val channel = check.channel(review.thread.channel.id)
+        if (channel.channel.name != review.thread.channel.name) return null
+        return check.access(channel).takeIf { current.topicDeletion() == review }
+    }
+
+    suspend fun moveOptions(move: Move): MoveOptions = moveOptions(move, confirming = false)
+
+    private suspend fun moveOptions(move: Move, confirming: Boolean): MoveOptions {
+        val anchor = current.messages.firstOrNull { it.id == move.messageId && it.conversation.key == move.from.key }
+            ?: throw ChatFailure(Problem.Forbidden)
+        if (move.from.key in current.topicMoves) throw ChatFailure(Problem.Forbidden)
+        return client.moveOptions(move, current.messageRules, anchor, confirming)
     }
 
     suspend fun canDeleteTopic(review: TopicDeletion): Boolean {
@@ -900,16 +922,26 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val thread = screen.chat as? Conversation.Thread ?: return
         val id = move.messageId
         val draft = drafts[thread.key]
+        val version = current.permissionVersion
         if (current.changing != null || drafts.sending(thread.key) || drafts.sending(move.to.key) || move.from != thread) return
         inspection?.cancel()
         current = current.copy(changing = id, problem = null)
         scope.launch {
             try {
+                val options = moveOptions(move, confirming = true)
+                val source = client.messageConversation(id) as? Conversation.Thread
+                ensureActive()
+                if (current.screen !== screen) return@launch
+                if (version != current.permissionVersion || source?.key != thread.key || move.resolution && source.topic != thread.topic ||
+                    current.messages.none { it.id == id && it.conversation.key == thread.key } || thread.key in current.topicMoves ||
+                    current.destination(move) != move.to || current.topicRules.issue(move.to.topic, options.policy) != null ||
+                    drafts.sending(thread.key) || drafts.sending(move.to.key) || options.issue(move, current.messageRules.now()) != null)
+                    throw ChatFailure(Problem.Forbidden)
                 client.move(move)
                 ensureActive()
                 if (move.range != MoveRange.One && thread.key != move.to.key && current.topicMoves[thread.key] == null)
                     applyMoves(listOf(TopicMove(thread.key, move.to.channel.id, move.to.topic, id, move.range)))
-                if (current.screen == screen) {
+                if (current.screen === screen) {
                     when {
                         move.range == MoveRange.EntireTopic && (current.topicMoves[thread.key]?.to ?: thread.key) == move.to.key -> {
                             if (draft != null) drafts.move(draft, move.to)
@@ -924,7 +956,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 }
             } catch (e: Exception) {
                 ensureActive()
-                current = current.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)
+                if (current.screen === screen) current = current.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)
             } finally {
                 current = current.copy(changing = null)
             }
@@ -987,7 +1019,18 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         dispatch(Action.Edit(prefix + text))
     }
 
-    suspend fun deleteAccess(message: Message): DeleteAccess {
+    suspend fun messageAccess(message: Message): MessageAccess {
+        val rules = current.messageRules
+        val version = current.permissionVersion
+        val check = MessageCheck(client, rules)
+        val delete = client.deleteAccess(message, rules, check)
+        val thread = message.conversation as? Conversation.Thread
+        val move = if (thread != null && delete != DeleteAccess.Unavailable && (current.screen as? Screen.Thread)?.chat?.key == thread.key &&
+            thread.key !in current.topicMoves) check.access(check.channel(thread.channel.id)) else null
+        return if (version == current.permissionVersion) MessageAccess(delete, move) else MessageAccess(DeleteAccess.None)
+    }
+
+    private suspend fun deleteAccess(message: Message): DeleteAccess {
         val version = current.permissionVersion
         val access = client.deleteAccess(message, current.messageRules)
         return if (current.permissionVersion == version) access else DeleteAccess.None

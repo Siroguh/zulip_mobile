@@ -243,6 +243,7 @@ private class ZulipClient(
     override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
         val (anchor, before, after) = when (position) {
             Position.Latest -> Triple("newest", limit, 0)
+            Position.Oldest -> Triple("oldest", 0, limit)
             Position.FirstUnread -> Triple("first_unread", limit / 2, limit / 2)
             is Position.Date -> Triple("date", limit / 2, limit / 2)
             is Position.Before -> Triple(position.id.toString(), limit, 0)

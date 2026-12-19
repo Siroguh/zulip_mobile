@@ -4296,10 +4296,96 @@ class WorkspaceTest {
         sync.cancel()
     }
 
+    @Test fun `topic moves combine recursive grants with independent resolution destination and time rules`() = runTest {
+        val base = Client().apply {
+            groups = listOf(UserGroup(11, "Team", "", emptySet(), setOf(12)), UserGroup(12, "Review", "", setOf(1), emptySet()))
+        }
+        val permit = GroupPermission(emptySet(), setOf(11))
+        val deny = GroupPermission(emptySet(), emptySet())
+        val source = ChannelInfo(channel, move = MoveGroups(across = permit))
+        val target = ChannelInfo(Channel(20, "engineering"), move = MoveGroups(within = permit), post = deny)
+        val policy = MessagePolicy(525, move = MovePolicy(withinLimit = 120, acrossLimit = 30))
+        val crossing = Move(3, first, second.copy(channel = target.channel), MoveRange.One)
+        val resolve = crossing.copy(to = first.toggleResolved(), range = MoveRange.EntireTopic)
+        val check = MessageCheck(base, policy)
+        val here = check.access(source)
+        assertTrue(here.across)
+        assertFalse(here.within)
+        assertEquals(MoveIssue.Resolve, here.issue(resolve, 0, 1000))
+        assertEquals(MoveIssue.Post, check.access(source, target).issue(crossing, 990, 1000))
+        assertEquals(MoveIssue.Post, check.access(source, target.copy(post = null)).issue(crossing, 990, 1000))
+        val allowed = check.access(source, target.copy(post = permit))
+        assertNull(allowed.issue(crossing, 971, 1000))
+        assertEquals(MoveIssue.Expired, allowed.issue(crossing, 970, 1000))
+        val local = ChannelInfo(channel, move = MoveGroups(resolve = permit))
+        assertNull(check.access(local).issue(resolve, 0, 1000))
+        assertFalse(MessageCheck(base, policy.copy(level = 401)).access(local).resolve)
+        assertFalse(MessageCheck(base, policy.copy(level = 395)).access(source).across)
+        val old = policy.copy(level = 366, move = MovePolicy(MoveGroups(within = permit)))
+        assertTrue(MessageCheck(base, old).access(source).resolve)
+        val legacy = MessageCheck(base, MessagePolicy(250, move = MovePolicy(legacyWithin = 1, legacyAcross = 2))).access(source)
+        assertTrue(legacy.resolve)
+        assertFalse(legacy.across)
+        base.admin = true
+        val admin = MessageCheck(base, policy).access(source)
+        assertTrue(admin.within && admin.across && !admin.resolve)
+        assertNull(admin.issue(crossing, 0, 1000))
+        assertEquals(first, first.copy(topic = "✔ ✔✔ Inbox").toggleResolved())
+    }
+
+    @Test fun `whole moves check unpaged history and refuse lost grants or a moved anchor before writing`() = runTest {
+        val base = Client().apply { linked = first }
+        val allow = GroupPermission(setOf(1), emptySet())
+        val writes = mutableListOf<Move>()
+        val now = System.currentTimeMillis() / 1000
+        val client = object : ChatClient by base {
+            override suspend fun channelInfo(id: Long) = ChannelInfo(channel, createTopic = GroupPermission(emptySet(), emptySet()))
+            override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
+                val old = position == Position.Oldest
+                return Page(listOf(Message(if (old) 1 else 3, me, first, now - if (old) 3600 else 10, "hello", false)), old)
+            }
+            override suspend fun move(move: Move) { writes += move }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        val live = Change.MessageRules(MessagePolicy(525, move = MovePolicy(MoveGroups(within = allow), withinLimit = 300)))
+        base.updates.emit(setOf(live))
+        store.dispatch(Action.StartMove(3, MoveRange.EntireTopic))
+        advanceUntilIdle()
+        val move = store.state.value.moving!!.move.copy(to = second)
+        val one = move.copy(range = MoveRange.One)
+        assertEquals(MoveIssue.Expired, store.moveOptions(move).issue(move, now))
+        assertEquals(MoveIssue.Create, store.moveOptions(one).issue(one, now))
+        base.channelTopics = listOf(Topic("typography", 2))
+        assertNull(store.moveOptions(one).issue(one, now))
+        store.dispatch(Action.EditMove(move))
+        store.dispatch(Action.ConfirmMove)
+        advanceUntilIdle()
+        store.dispatch(Action.EditMove(one))
+        store.dispatch(Action.ConfirmMove)
+        runCurrent()
+        base.updates.emit(setOf(Change.MessageRules(MessagePolicy(525))))
+        advanceUntilIdle()
+        assertEquals(one, store.state.value.moving?.move)
+        base.updates.emit(setOf(live))
+        base.linked = second
+        store.dispatch(Action.ConfirmMove)
+        advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        base.linked = first
+        store.dispatch(Action.ConfirmMove)
+        advanceUntilIdle()
+        assertEquals(listOf(one), writes)
+        sync.cancel()
+    }
+
     @Test fun `moving to the general chat alias normalizes before moving drafts and respects Unicode limits`() = runTest {
-        val base = Client()
+        val base = Client().apply { linked = first; admin = true }
         val writes = mutableListOf<Move>()
         val store = WorkspaceStore(object : ChatClient by base {
+            override suspend fun channelInfo(id: Long) = ChannelInfo(channel, createTopic = GroupPermission(setOf(1), emptySet()))
             override suspend fun move(move: Move) { writes += move }
         }, this)
         val sync = store.startRefreshing()
@@ -4309,7 +4395,7 @@ class WorkspaceTest {
         assertEquals(TopicIssue.TooLong, rules.issue("abcde🎨", TopicPolicy.Inherit))
         assertEquals(TopicIssue.Required, rules.issue(" (no topic) ", TopicPolicy.RequireName))
         assertEquals("(no topic)", rules.copy(noTopicAlias = false).canonical("(no topic)"))
-        base.updates.emit(setOf(Change.Topics(rules), Change.Subscriptions(listOf(Subscription(channel)))))
+        base.updates.emit(setOf(Change.Topics(rules), Change.Subscriptions(listOf(Subscription(channel))), Change.MessageRules(MessagePolicy(525))))
         val empty = first.copy(topic = "")
         store.dispatch(Action.Open(empty))
         store.dispatch(Action.Edit("Earlier"))
@@ -4337,7 +4423,16 @@ class WorkspaceTest {
     }
 
     @Test fun `resolving a topic follows the rename and preserves both unsent drafts`() = runTest {
-        val store = WorkspaceStore(Client(), this)
+        val base = Client().apply { linked = first }
+        val client = object : ChatClient by base {
+            override suspend fun move(move: Move) { base.linked = move.to }
+            override suspend fun messages(feed: Feed, position: Position, limit: Int) =
+                Page(listOf(Message(3, me, base.linked, 0, "hello", false)), true)
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        advanceUntilIdle()
+        base.updates.emit(setOf(Change.MessageRules(MessagePolicy(525, move = MovePolicy(MoveGroups(resolve = GroupPermission(setOf(1), emptySet())))))))
         store.dispatch(Action.Open(first.toggleResolved()))
         store.dispatch(Action.Edit("previous"))
         store.dispatch(Action.Back)
@@ -4357,6 +4452,7 @@ class WorkspaceTest {
         store.openDraft(store.localDrafts.value.single { it.parked != null })
         assertEquals("previous", store.state.value.draft)
         assertEquals(first.toggleResolved().key, store.localDrafts.value.first().chat.key)
+        sync.cancel()
     }
 
     @Test fun `policy changes survive navigation and reconnect replaces stale visibility`() = runTest {

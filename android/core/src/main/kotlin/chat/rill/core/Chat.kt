@@ -64,6 +64,7 @@ sealed interface Feed {
 
 sealed interface Position {
     data object Latest : Position
+    data object Oldest : Position
     data object FirstUnread : Position
     data class Date(val at: Long) : Position
     data class Before(val id: Long) : Position

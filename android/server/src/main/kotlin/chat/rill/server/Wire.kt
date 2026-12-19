@@ -80,6 +80,12 @@ internal fun retention(days: Int?): MessageRetention? = when {
     @SerialName("can_subscribe_group") val subscribe: JsonElement? = null,
     @SerialName("can_delete_any_message_group") val deleteAny: JsonElement? = null,
     @SerialName("can_delete_own_message_group") val deleteOwn: JsonElement? = null,
+    @SerialName("can_move_messages_within_channel_group") val moveWithin: JsonElement? = null,
+    @SerialName("can_move_messages_out_of_channel_group") val moveAcross: JsonElement? = null,
+    @SerialName("can_resolve_topics_group") val resolve: JsonElement? = null,
+    @SerialName("can_send_message_group") val post: JsonElement? = null,
+    @SerialName("can_create_topic_group") val createTopic: JsonElement? = null,
+    @SerialName("stream_post_policy") val legacyPost: Int? = null,
 ) {
     fun channel() = Channel(id, name, private)
     private val topics get() = when (policy) {
@@ -90,7 +96,9 @@ internal fun retention(days: Int?): MessageRetention? = when {
     }
     fun info() = ChannelInfo(channel(), description, webPublic, sharedHistory, topics, folder, defaultPush,
         SubscriberPermissions(add?.permission(), remove?.permission(), administer?.permission(), subscribe?.permission()), retention(retentionDays),
-        DeleteGroups(deleteAny?.permission(), deleteOwn?.permission()))
+        DeleteGroups(deleteAny?.permission(), deleteOwn?.permission()),
+        MoveGroups(moveWithin?.permission(), moveAcross?.permission(), resolve?.permission()), post?.permission(), createTopic?.permission(),
+        legacyPost.takeIf { post == null })
     fun subscription() = Subscription(channel(), ChannelOptions(pinned, muted, color, buildMap {
         desktop?.let { put(ChannelAlert.Desktop, it) }
         sound?.let { put(ChannelAlert.Sound, it) }

@@ -14,6 +14,10 @@ data class ChannelInfo(
     val permissions: SubscriberPermissions = SubscriberPermissions(),
     val retention: MessageRetention? = null,
     val delete: DeleteGroups = DeleteGroups(),
+    val move: MoveGroups = MoveGroups(),
+    val post: GroupPermission? = null,
+    val createTopic: GroupPermission? = null,
+    val legacyPost: Int? = null,
 )
 
 interface ChannelClient {

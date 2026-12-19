@@ -47,11 +47,12 @@ internal fun Reactions(message: Message, me: Person, busy: Boolean, names: Map<L
 private enum class Popup { Menu, Reaction, Delete }
 
 @Composable
-private fun policyTime(rules: MessagePolicy, message: Message): Long {
-    val now by produceState(rules.now(), rules, message.timestamp) {
+internal fun policyTime(rules: MessagePolicy, timestamp: Long): Long {
+    val now by produceState(rules.now(), rules, timestamp) {
         value = rules.now()
-        for (limit in listOfNotNull(rules.editLimit, rules.deleteLimit).sorted()) {
-            val remaining = message.timestamp + limit - rules.now()
+        val within = if (rules.level < 162) 72 * 3600L else rules.move.withinLimit
+        for (limit in listOfNotNull(rules.editLimit, rules.deleteLimit, within, rules.move.acrossLimit).sorted()) {
+            val remaining = timestamp + limit - rules.now()
             if (remaining > 0) delay(remaining * 1000)
             value = rules.now()
         }
@@ -61,16 +62,17 @@ private fun policyTime(rules: MessagePolicy, message: Message): Long {
 
 @Composable
 internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Boolean, dispatch: (Action) -> Unit, report: (() -> Unit)?,
-                         canHideLinkPreviews: Boolean, rules: MessagePolicy, version: Long, checkDelete: suspend (Message) -> DeleteAccess) {
+                         canHideLinkPreviews: Boolean, rules: MessagePolicy, version: Long, checkAccess: suspend (Message) -> MessageAccess) {
     var popup by remember(message.id, message.conversation.key, message.html) { mutableStateOf<Popup?>(null) }
-    var access by remember(version, message.id, message.conversation.key) { mutableStateOf<DeleteAccess?>(null) }
+    var permissions by remember(version, message.id, message.conversation.key) { mutableStateOf<MessageAccess?>(null) }
+    val access = permissions?.delete
     var failed by remember(version, message.id) { mutableStateOf(false) }
     val checking = popup == Popup.Menu || popup == Popup.Delete
-    val now = if (checking) policyTime(rules, message) else 0L
+    val now = if (checking) policyTime(rules, message.timestamp) else 0L
     if (checking) LaunchedEffect(version, message.id, message.conversation.key) {
-        access = null
+        permissions = null
         failed = false
-        try { access = checkDelete(message) } catch (_: ChatFailure) { failed = true }
+        try { permissions = checkAccess(message) } catch (_: ChatFailure) { failed = true }
     }
     val canDelete = rules.deletable(message, access ?: DeleteAccess.None, now)
     val links = LocalConversationLinks.current
@@ -118,7 +120,7 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
             if (message.unread) item(R.string.mark_read) { popup = null; dispatch(Action.Read(message.id)) }
             else item(R.string.mark_unread) { apply(MessageChange.Unread) }
             if (!inFeed) item(R.string.unread_from) { popup = null; dispatch(Action.MarkRange(false, message.id)) }
-            if (!inFeed && message.conversation is Conversation.Thread) item(R.string.move_messages) {
+            if (!inFeed && permissions?.move?.movable(message.timestamp, now) == true) item(R.string.move_messages) {
                 popup = null
                 dispatch(Action.StartMove(message.id, MoveRange.One))
             }
@@ -183,7 +185,8 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
             message != null && !message.collapsed && message.sender.id !in state.mutedUsers && !message.conversation.mutedDirect(state.mutedUsers), dispatch)
         return
     }
-    val editable = view.detail == Detail.Edit && message != null && state.messageRules.editable(message, me.id, policyTime(state.messageRules, message))
+    val editable = view.detail == Detail.Edit && message != null &&
+        state.messageRules.editable(message, me.id, policyTime(state.messageRules, message.timestamp))
     var edit by remember(view.id, original) { mutableStateOf(original.orEmpty()) }
     fun close() { if (state.changing == null) dispatch(Action.CloseInspection) }
     AlertDialog(onDismissRequest = ::close, containerColor = palette.surface,

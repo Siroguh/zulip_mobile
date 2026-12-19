@@ -155,7 +155,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
                     }
                     if (!muted || revealed) {
                         MessageRow(message, client, screen == null, state.changing != null || state.markingRange, dispatch, state.canHideLinkPreviews,
-                            state.messageRules, state.permissionVersion, store::deleteAccess, if (inlineNames) names.people else emptyMap(),
+                            state.messageRules, state.permissionVersion, store::messageAccess, if (inlineNames) names.people else emptyMap(),
                             if (message.alerted) alerts else emptyList(), if (reasons.isEmpty()) null else { { store.reports.open(message) } })
                         if (!message.collapsed) reminders[message.id]?.forEach { mark ->
                             TextButton({ store.schedule.open(ScheduleKind.Reminders, mark.id) }) {
@@ -238,7 +238,7 @@ private fun TypingLabel(names: List<String>, editing: Boolean) {
 
 @Composable
 private fun MessageRow(message: Message, client: ChatClient, inFeed: Boolean, busy: Boolean, dispatch: (Action) -> Unit,
-                       canHideLinkPreviews: Boolean, rules: MessagePolicy, permissionVersion: Long, checkDelete: suspend (Message) -> DeleteAccess,
+                       canHideLinkPreviews: Boolean, rules: MessagePolicy, permissionVersion: Long, checkAccess: suspend (Message) -> MessageAccess,
                        names: Map<Long, Person>, alerts: List<String>, report: (() -> Unit)?) {
     val own = message.sender.id == client.me.id
     val fill = if (own) Modifier.background(palette.surfaceContainerHigh, MaterialTheme.shapes.large).padding(start = 12.dp, bottom = 12.dp) else Modifier
@@ -253,7 +253,7 @@ private fun MessageRow(message: Message, client: ChatClient, inFeed: Boolean, bu
                 if (message.unread) UnreadDot()
                 if (message.starred) Text("★", color = palette.secondary)
             }
-            MessageMenu(message, client.me, inFeed, busy, dispatch, report, canHideLinkPreviews, rules, permissionVersion, checkDelete)
+            MessageMenu(message, client.me, inFeed, busy, dispatch, report, canHideLinkPreviews, rules, permissionVersion, checkAccess)
         }
         if (message.edited || message.moved) Text(listOfNotNull(
             if (message.edited) stringResource(R.string.edited) else null,

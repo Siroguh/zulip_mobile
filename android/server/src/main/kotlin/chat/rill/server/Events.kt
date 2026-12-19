@@ -17,6 +17,8 @@ import chat.rill.core.TopicVisibility
 import chat.rill.core.TopicRules
 import chat.rill.core.TopicMove
 import chat.rill.core.MoveRange
+import chat.rill.core.MoveGroups
+import chat.rill.core.MovePolicy
 import chat.rill.core.topicKey
 import chat.rill.core.Person
 import chat.rill.core.TypingTiming
@@ -112,6 +114,13 @@ private data class Registration(
     @SerialName("realm_delete_own_message_policy") val ownPolicy: Int? = null,
     @SerialName("realm_allow_message_deleting") val deleting: Boolean? = null,
     @SerialName("realm_allow_message_editing") val editing: Boolean? = null,
+    @SerialName("realm_can_move_messages_between_topics_group") val moveWithin: JsonElement? = null,
+    @SerialName("realm_can_move_messages_between_channels_group") val moveAcross: JsonElement? = null,
+    @SerialName("realm_can_resolve_topics_group") val resolve: JsonElement? = null,
+    @SerialName("realm_edit_topic_policy") val legacyWithin: Int? = null,
+    @SerialName("realm_move_messages_between_streams_policy") val legacyAcross: Int? = null,
+    @SerialName("realm_move_messages_within_stream_limit_seconds") val withinLimit: Long? = null,
+    @SerialName("realm_move_messages_between_streams_limit_seconds") val acrossLimit: Long? = null,
     @SerialName("realm_message_content_edit_limit_seconds") val editLimit: Long? = null,
     @SerialName("realm_message_content_delete_limit_seconds") val deleteLimit: Long? = null,
     @SerialName("realm_message_edit_history_visibility_policy") val history: String? = null,
@@ -214,7 +223,9 @@ private fun historyAccess(mode: String?, legacy: Boolean?) = when (mode) {
 private fun Registration.messagePolicy() = MessagePolicy(level, editing == true,
     editLimit?.takeIf { it > 0 }, deleteLimit?.takeIf { it > 0 }, historyAccess(history, legacyHistory),
     level >= 137 && receipts == true, DeleteGroups(deleteAny?.permission(), deleteOwn?.permission()),
-    ownPolicy ?: deleting?.let { if (it) 5 else 2 }, timestamp?.let { it.toLong() - System.currentTimeMillis() / 1000 } ?: 0)
+    ownPolicy ?: deleting?.let { if (it) 5 else 2 }, timestamp?.let { it.toLong() - System.currentTimeMillis() / 1000 } ?: 0,
+    MovePolicy(MoveGroups(moveWithin?.permission(), moveAcross?.permission(), resolve?.permission()),
+        legacyWithin, legacyAcross, withinLimit, acrossLimit))
 
 private fun MessagePolicy.updated(setting: (String) -> JsonElement?): MessagePolicy {
     fun flag(name: String) = (setting(name) as? JsonPrimitive)?.booleanOrNull
@@ -227,6 +238,13 @@ private fun MessagePolicy.updated(setting: (String) -> JsonElement?): MessagePol
     return copy(editing = flag("allow_message_editing") ?: editing,
         editLimit = limit("message_content_edit_limit_seconds", editLimit),
         deleteLimit = limit("message_content_delete_limit_seconds", deleteLimit),
+        move = MovePolicy(MoveGroups(setting("can_move_messages_between_topics_group")?.permission() ?: move.groups.within,
+            setting("can_move_messages_between_channels_group")?.permission() ?: move.groups.across,
+            setting("can_resolve_topics_group")?.permission() ?: move.groups.resolve),
+            (setting("edit_topic_policy") as? JsonPrimitive)?.intOrNull ?: move.legacyWithin,
+            (setting("move_messages_between_streams_policy") as? JsonPrimitive)?.intOrNull ?: move.legacyAcross,
+            limit("move_messages_within_stream_limit_seconds", move.withinLimit),
+            limit("move_messages_between_streams_limit_seconds", move.acrossLimit)),
         history = if (mode != null || legacy != null) historyAccess(mode, legacy) else history,
         receipts = level >= 137 && (flag("enable_read_receipts") ?: receipts),
         delete = DeleteGroups(setting("can_delete_any_message_group")?.permission() ?: delete.any,
@@ -304,7 +322,8 @@ internal fun Api.eventChanges(me: Person) = flow {
                 if (queue.level >= 399) queue.reminders?.let { add(Change.Reminders(it.reminderMarks())) }
                 if (initialUnreads != null) add(initialUnreads)
                 if (queue.editing != null || queue.history != null || queue.legacyHistory != null || queue.receipts != null ||
-                    queue.deleteAny != null || queue.deleteOwn != null || messagePolicy.legacyOwn != null) add(Change.MessageRules(messagePolicy))
+                    queue.deleteAny != null || queue.deleteOwn != null || messagePolicy.legacyOwn != null ||
+                    messagePolicy.move != MovePolicy()) add(Change.MessageRules(messagePolicy))
                 if (queue.topicLength != null || queue.emptyTopic != null || queue.topicPolicy != null || queue.mandatory != null)
                     add(Change.Topics(topicRules))
                 creation?.let { add(Change.ChannelCreation(it)) }

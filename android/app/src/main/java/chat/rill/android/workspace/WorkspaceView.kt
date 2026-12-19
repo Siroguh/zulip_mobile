@@ -114,7 +114,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             } else Tool(R.drawable.ms_chevron_left, stringResource(R.string.back), back)
             Header(state, client.organization, availability, Modifier.weight(1f))
             if (screen is Screen.Thread || screen is Screen.Topics || screen is Screen.Timeline || screen is Screen.Results || screen == Screen.Home(Tab.Recent)) {
-                ConversationMenu(state, store.channels, store.views, views, preferences.featureLevel, inbox, store::canDeleteTopic, dispatch)
+                ConversationMenu(state, store.channels, store.views, views, preferences.featureLevel, inbox, store::topicAccess, dispatch)
             }
             if (screen is Screen.Topics) {
                 val generalOnly = state.topicPolicy(screen.channel) == TopicPolicy.GeneralOnly
@@ -274,7 +274,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     UsersDialog(store.users, client.me.id, dispatch)
     val mutePanel by store.mutes.panel.collectAsStateWithLifecycle()
     mutePanel?.let { MuteDialog(it, state.mutedUsers, store.mutes) } ?: ProfileDialog(store, state, availability)
-    state.moving?.let { MoveDialog(it, state, dispatch) }
+    state.moving?.let { MoveDialog(it, state, store::moveOptions, dispatch) }
     val editor = editingStatus
     val details by store.account.panel.collectAsStateWithLifecycle()
     val organization by store.organization.state.collectAsStateWithLifecycle()
