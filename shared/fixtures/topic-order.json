@@ -1,0 +1,5 @@
+{"result":"success","msg":"","subscriptions":[
+  {"stream_id":10,"name":"general","web_left_sidebar_topics_order":0},
+  {"stream_id":20,"name":"design","web_left_sidebar_topics_order":1,"is_muted":true},
+  {"stream_id":30,"name":"engineering","web_left_sidebar_topics_order":2,"pin_to_top":true}
+]}

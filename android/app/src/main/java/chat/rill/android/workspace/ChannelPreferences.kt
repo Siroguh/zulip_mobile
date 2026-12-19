@@ -28,6 +28,12 @@ internal fun ChannelPreferences(panel: ChannelPanel.Options, preferences: Prefer
         Text("#${panel.original.channel.name}", style = type.titleSmall)
         Option(input.pinned, R.string.pin_channel, enabled) { change(input.copy(pinned = it)) }
         Option(input.muted, R.string.mute_channel, enabled) { change(input.copy(muted = it)) }
+        preferences.topicOrder?.let { default ->
+            SelectSetting(R.string.topic_order, input.topicOrder, listOf(null) + Setting.TopicOrder.entries, enabled, { order ->
+                if (order == null) stringResource(R.string.topic_order_default, stringResource(default.label))
+                else stringResource(order.label)
+            }) { change(input.copy(topicOrder = it)) }
+        }
         Field(input.color, { change(input.copy(color = it.trim())) }, "#3a5bf6", label = stringResource(R.string.channel_color),
             enabled = enabled) { Box(Modifier.padding(end = 16.dp)) { ChannelColor(input) } }
         if (input.color != original.color && !input.validColor) {

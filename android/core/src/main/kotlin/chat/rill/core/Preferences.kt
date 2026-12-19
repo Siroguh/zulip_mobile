@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.*
 
 enum class Preference {
     Clock24, ProfileZone, SuggestZone, EmailVisibility,
-    HomeView, EscapeHome, ChannelView, WebRead, ChannelFolders, InboxFolders,
+    HomeView, EscapeHome, ChannelView, TopicOrder, WebRead, ChannelFolders, InboxFolders,
     DirectDesktop, DirectSound, DirectEmail, DirectPush, PushWhileOnline,
     ChannelDesktop, ChannelSound, ChannelEmail, ChannelPush, ChannelWildcard,
     FollowedDesktop, FollowedSound, FollowedEmail, FollowedPush, FollowedWildcard,
@@ -27,6 +27,7 @@ sealed interface Setting {
     enum class ChannelView(val code: Int, val since: Int) : Setting {
         TopTopic(1, 269), Feed(2, 269), Topics(3, 383), TopUnread(4, 401),
     }
+    enum class TopicOrder(val code: Int) : Setting { Recent(1), ResolvedLast(2) }
     enum class Read(val code: Int) : Setting {
         Always(1), Conversations(2), Never(3);
 
@@ -75,6 +76,7 @@ data class PreferenceState(
     val emailAudience get() = (values[Preference.EmailVisibility] as? Setting.EmailAudience)?.takeIf { featureLevel >= 163 }
     val home get() = values[Preference.HomeView] as? Setting.Home
     val channelView get() = values[Preference.ChannelView] as? Setting.ChannelView
+    val topicOrder get() = (values[Preference.TopicOrder] as? Setting.TopicOrder)?.takeIf { featureLevel >= 525 }
     val channelChoices get() = Setting.ChannelView.entries.filter { it.since <= featureLevel }
     fun available(key: Preference) = key in values && notifications?.supports(key) != false
 }
@@ -101,6 +103,7 @@ class Preferences(private val client: ChatClient, private val scope: CoroutineSc
             is Setting.EmailAudience -> if (key != Preference.EmailVisibility || current.emailAudience == null) return
             is Setting.Home -> if (key != Preference.HomeView) return
             is Setting.ChannelView -> if (value !in current.channelChoices) return
+            is Setting.TopicOrder -> if (key != Preference.TopicOrder || current.topicOrder == null) return
             is Setting.Read -> if (key != Preference.WebRead) return
             is Setting.TimeZone -> if (key != Preference.ProfileZone || value.id !in java.time.ZoneId.getAvailableZoneIds()) return
             is Setting.Policy -> if (value !in key.policies) return

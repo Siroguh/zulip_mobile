@@ -63,5 +63,16 @@ interface TopicClient {
 
 data class MoveEditor(val move: Move, val channels: List<Channel> = emptyList())
 
-val Conversation.Thread.resolved get() = topic.startsWith("✔ ")
+private val String.resolvedTopic get() = startsWith("✔ ")
+val Conversation.Thread.resolved get() = topic.resolvedTopic
 fun Conversation.Thread.toggleResolved() = copy(topic = if (resolved) topic.removePrefix("✔ ") else "✔ $topic")
+
+fun Workspace.topicOrder(channel: Channel, preferences: PreferenceState): Setting.TopicOrder {
+    val default = preferences.topicOrder ?: return Setting.TopicOrder.Recent
+    return subscriptions[channel.id]?.options?.topicOrder ?: default
+}
+
+/** Use the same activity ranking in the list and when selecting the first eligible (unread) topic. */
+fun List<Topic>.orderedBy(order: Setting.TopicOrder) = sortedWith(
+    compareBy<Topic> { order == Setting.TopicOrder.ResolvedLast && it.name.resolvedTopic }.thenByDescending { it.lastMessageId }
+)

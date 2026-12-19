@@ -2581,6 +2581,53 @@ class WorkspaceTest {
         assertEquals(Screen.Thread(client.linked, 2), store.state.value.screen)
     }
 
+    @Test fun `topic ranking follows account and channel overrides in lists and both top destinations`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val done = first.toggleResolved()
+        val recent = Setting.TopicOrder.Recent
+        val resolvedLast = Setting.TopicOrder.ResolvedLast
+        val key = Preference.TopicOrder
+        val snapshot = Change.Preferences(mapOf(key to resolvedLast, Preference.ChannelView to Setting.ChannelView.TopTopic), featureLevel = 524)
+        val preferences = store.preferences
+        preferences.apply(snapshot, true)
+        preferences.set(key, recent)
+        assertNull(preferences.state.value.saving)
+        assertNull(preferences.state.value.topicOrder)
+        val job = store.startRefreshing()
+        store.dispatch(Action.Select(Tab.Channels))
+        advanceUntilIdle()
+        client.updates.emit(setOf(Change.Registered, snapshot.copy(featureLevel = 525), Change.UserPolicy(525)))
+        advanceUntilIdle()
+        client.channelTopics = listOf(Topic(done.topic, 15), Topic("", 4), Topic(second.topic, 8), Topic("✔ Previous", 9))
+        val order = store.state.value.topicOrder(channel, preferences.state.value)
+        assertEquals(listOf(second.topic, "", done.topic, "✔ Previous"), client.channelTopics.orderedBy(order).map { it.name })
+        store.dispatch(Action.SelectChannel(channel))
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(second), store.state.value.screen)
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        client.unreadPages = mapOf(Position.Latest to Page(listOf(Message(8, client.me, second, 0, "hello", true),
+            Message(15, client.me, done, 0, "done", true)), true))
+        preferences.apply(Change.Preferences(mapOf(Preference.ChannelView to Setting.ChannelView.TopUnread)), false)
+        store.dispatch(Action.SelectChannel(channel))
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(second, 8), store.state.value.screen)
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        store.channels.options(channel)
+        advanceUntilIdle()
+        store.channels.editOptions(ChannelOptions(topicOrder = recent))
+        store.channels.saveOptions()
+        advanceUntilIdle()
+        assertEquals(resolvedLast, preferences.state.value.topicOrder)
+        assertEquals(recent, store.state.value.topicOrder(channel, preferences.state.value))
+        store.dispatch(Action.SelectChannel(channel))
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(done, 15), store.state.value.screen)
+        job.cancel()
+    }
+
     @Test fun `channel navigation supports only server choices and explicit destinations bypass the default`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

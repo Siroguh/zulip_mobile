@@ -11,6 +11,7 @@ private val Preference.property get() = when (this) {
     Preference.HomeView -> "web_home_view"
     Preference.EscapeHome -> "web_escape_navigates_to_home_view"
     Preference.ChannelView -> "web_channel_default_view"
+    Preference.TopicOrder -> "web_left_sidebar_topics_order"
     Preference.WebRead -> "web_mark_read_on_scroll_policy"
     Preference.ChannelFolders -> "web_left_sidebar_show_channel_folders"
     Preference.InboxFolders -> "web_inbox_show_channel_folders"
@@ -61,6 +62,7 @@ private fun Preference.decode(value: JsonElement?): Setting? {
             else -> null
         }
         this == Preference.ChannelView -> Setting.ChannelView.entries.find { it.code == field.intOrNull }
+        this == Preference.TopicOrder -> Setting.TopicOrder.entries.find { it.code == field.intOrNull }
         this == Preference.WebRead -> Setting.Read.entries.find { it.code == field.intOrNull }
         this == Preference.DesktopSound -> field.contentOrNull?.let(Setting::Sound)
         this == Preference.EmailDelay -> field.intOrNull?.let(Setting::Delay)
@@ -92,6 +94,7 @@ internal suspend fun Api.setPreference(key: Preference, value: Setting) {
         Setting.Home.Inbox -> "inbox"
         Setting.Home.Combined -> "all_messages"
         is Setting.ChannelView -> value.code.toString()
+        is Setting.TopicOrder -> value.code.toString()
         is Setting.Read -> value.code.toString()
         is Setting.Toggle -> value.enabled.toString()
         is Setting.Sound -> value.name

@@ -1,11 +1,12 @@
 {
   "result":"success", "msg":"", "queue_id":"preferences-demo", "last_event_id":-1,
-  "zulip_feature_level":510,
+  "zulip_feature_level":525,
   "realm_push_notifications_enabled":true, "realm_digest_emails_enabled":true, "realm_plan_type":3,
   "max_avatar_file_size_mib":5, "realm_avatar_changes_disabled":false,
   "user_settings":{
     "timezone":"Europe/London", "twenty_four_hour_time":false, "web_suggest_update_timezone":true,
     "web_channel_default_view":3,
+    "web_left_sidebar_topics_order":1,
     "web_home_view":"recent", "web_escape_navigates_to_home_view":true,
     "web_mark_read_on_scroll_policy":1,
     "email_address_visibility":3,

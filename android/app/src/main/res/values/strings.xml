@@ -166,7 +166,12 @@
     <string name="channel_opens">When I tap a channel</string>
     <string name="top_topic">Top topic</string>
     <string name="top_unread_topic">Top unread topic</string>
-    <string name="channel_opens_hint">Also applies to the Zulip web sidebar. Top unread topic opens the most recent topic when you’re caught up. Use the channel or topic menu to see all topics.</string>
+    <string name="channel_opens_hint">Also applies to the Zulip web sidebar. Top unread topic opens the top topic when you’re caught up. Use the channel or topic menu to see all topics.</string>
+    <string name="topic_order">Topic order</string>
+    <string name="topic_order_default">Account default (%1$s)</string>
+    <string name="topic_order_recent">Recent activity</string>
+    <string name="topic_order_resolved_last">Resolved topics last</string>
+    <string name="topic_order_hint">Applies to topic lists and the Zulip web sidebar. Choose a different order for any channel in Channel preferences.</string>
     <string name="organization_default">Organization default</string>
     <string name="allow_empty">Topic names optional</string>
     <string name="topic_required">Require topic names</string>

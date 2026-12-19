@@ -7,6 +7,7 @@ data class ChannelOptions(
     val muted: Boolean = false,
     val color: String = "",
     val alerts: Map<ChannelAlert, Boolean> = emptyMap(),
+    val topicOrder: Setting.TopicOrder? = null,
 ) {
     val validColor get() = color.matches(Regex("#[0-9a-fA-F]{6}"))
 }

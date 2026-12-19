@@ -37,6 +37,10 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
             })
             if (before.pinned != options.pinned) change("pin_to_top", JsonPrimitive(options.pinned))
             if (before.muted != options.muted) change("is_muted", JsonPrimitive(options.muted))
+            if (before.topicOrder != options.topicOrder) {
+                if (api.featureLevel < 525) throw ChatFailure(Problem.Forbidden)
+                change("web_left_sidebar_topics_order", JsonPrimitive(options.topicOrder?.code ?: 0))
+            }
             if (before.color != options.color) {
                 require(options.validColor)
                 change("color", JsonPrimitive(options.color))

@@ -16,5 +16,7 @@
   {"id":15,"type":"user_settings","op":"update","property":"email_address_visibility","value":5},
   {"id":16,"type":"realm_user","op":"update","person":{"user_id":2,"delivery_email":"maya@example.org"}},
   {"id":17,"type":"realm_user","op":"update","person":{"user_id":2,"delivery_email":null}},
-  {"id":18,"type":"realm_user","op":"update","person":{"user_id":2,"email":"user2@demo.example.org"}}
+  {"id":18,"type":"realm_user","op":"update","person":{"user_id":2,"email":"user2@demo.example.org"}},
+  {"id":19,"type":"user_settings","op":"update","property":"web_left_sidebar_topics_order","value":2},
+  {"id":20,"type":"subscription","op":"update","stream_id":20,"property":"web_left_sidebar_topics_order","value":1}
 ]}

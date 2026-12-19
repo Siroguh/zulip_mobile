@@ -41,10 +41,13 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
     var collapsed by remember { mutableStateOf(emptySet<Long>()) }
     val channel = (state.screen as? Screen.Topics)?.channel
     fun policy(channel: Channel, topic: Topic) = Conversation.Thread(channel, topic.name).visibility(state.policies, state.subscriptions)
-    val topics = remember(state.topics, state.policies, state.subscriptions, query, channel, emptyTopic) {
-        state.topics.filter { it.name.ifEmpty { emptyTopic }.contains(query, true) }.sortedBy {
-            channel != null && policy(channel, it) == TopicVisibility.Muted
-        }
+    val order = channel?.let { state.topicOrder(it, preferences) }
+    val ranked = remember(state.topics, state.policies, state.subscriptions, channel, order) {
+        if (channel == null || order == null) emptyList() else state.topics.orderedBy(order)
+            .sortedBy { policy(channel, it) == TopicVisibility.Muted }
+    }
+    val topics = remember(ranked, query, emptyTopic) {
+        ranked.filter { it.name.ifEmpty { emptyTopic }.contains(query, true) }
     }
     val people = remember(state.people, query, state.recipients != null, state.mutedUsers) {
         state.people.filter { it.id !in state.mutedUsers && (state.recipients == null || it.id != me.id) && it.name.contains(query, true) }

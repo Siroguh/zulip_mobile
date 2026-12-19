@@ -45,7 +45,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private val webhooks = mutableMapOf<Long, WebhookService>()
     private val integrations by lazy { json.parseToJsonElement(load("integration-queue.json")).jsonObject.integrations() }
     override suspend fun integrations(bot: OrganizationUser): IntegrationCatalog {
-        if (!UsersPanel(organizationUsers(), level = 510).canIntegrate(me.id, bot)) throw ChatFailure(Problem.Forbidden)
+        if (!UsersPanel(organizationUsers(), level = level).canIntegrate(me.id, bot)) throw ChatFailure(Problem.Forbidden)
         val channels = subscriptions().map { IntegrationChannel(it.channel, if (it.topics == TopicPolicy.Inherit) TopicPolicy.AllowEmpty else it.topics) }
         return IntegrationCatalog(integrations, channels.sortedBy { it.channel.name }, 60)
     }
@@ -119,7 +119,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
     override suspend fun updateUser(id: Long, change: UserMutation) {
         val user = accounts[id] ?: throw ChatFailure(Problem.Server)
-        val panel = UsersPanel(organizationUsers(), level = 510, deleteMessages = currentRole() == UserRole.Owner)
+        val panel = UsersPanel(organizationUsers(), level = level, deleteMessages = currentRole() == UserRole.Owner)
             .copy(botDomain = botPolicy.domain, avatarMiB = 5)
         when (change) {
             is BotEdit -> {
@@ -326,6 +326,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             3L to LastSeen(time - 300, time), 5L to LastSeen(time - 60, time)), time, cursor + 1)
     }
     override suspend fun setPrivacy(setting: Privacy, value: Boolean) { privacy = privacy + (setting to value) }
+    private val level = 525
     private val initialSettings = json.parseToJsonElement(load("preferences-queue.json")).jsonObject.getValue("user_settings").jsonObject
     private var preferences = initialSettings.preferences()
     override suspend fun setPreference(key: Preference, value: Setting) { preferences = preferences + (key to value) }
@@ -336,16 +337,16 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.Views(views()),
             Change.EmojiList(custom),
             Change.EmojiPolicy(GroupPermission(emptySet(), setOf(10L))),
-            Change.UserPolicy(510, GroupPermission(emptySet(), setOf(10L)), botPolicy),
+            Change.UserPolicy(level, GroupPermission(emptySet(), setOf(10L)), botPolicy),
             Change.Topics(topicRules),
             Change.Retention(retention),
             Change.ChannelCreation(ChannelCreationPolicy(GroupPermission(emptySet(), setOf(9L)), GroupPermission(emptySet(), setOf(9L)),
                 GroupPermission(emptySet(), setOf(10L)), null, webEnabled = true, spectators = true, nameLimit = 60, descriptionLimit = 1024)),
             Change.AvatarSettings(5, false),
-            Change.AccountPolicy(AccountRules(false, false, true, 8, 128, featureLevel = 510)),
+            Change.AccountPolicy(AccountRules(false, false, true, 8, 128, featureLevel = level)),
             Change.CanHideLinkPreviews,
             Change.Calls(CallOptions(CallProvider.Jitsi, voice = true, jitsi = "https://meet.example.org")),
-            Change.Preferences(preferences, NotificationOptions(initialSettings.sounds(), push = true, digest = true, cloud = true), 510),
+            Change.Preferences(preferences, NotificationOptions(initialSettings.sounds(), push = true, digest = true, cloud = true), level),
             Change.Folders(folders(), FolderLimits(60, 1024, true)),
             Change.GroupSettings(GroupPermission(setOf(me.id), emptySet()), GroupPermission(setOf(me.id), emptySet()), groupRules),
             Change.PresenceStart(PresenceConfig(presence(-1, false), 60, 140))))

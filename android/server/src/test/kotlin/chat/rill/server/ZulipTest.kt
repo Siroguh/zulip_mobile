@@ -821,7 +821,7 @@ class ZulipTest {
             val home = if (level < 219) "default_view" else "web_home_view"
             val escape = if (level < 219) "escape_navigates_to_default_view" else "web_escape_navigates_to_home_view"
             val recent = if (level < 454) "recent_topics" else "recent"
-            fun settings(name: String) = fixture(name).replace("510", level.toString()).replace("web_home_view", home)
+            fun settings(name: String) = fixture(name).replace("525", level.toString()).replace("web_home_view", home)
                 .replace("web_escape_navigates_to_home_view", escape).replace("\"recent\"", "\"$recent\"")
             server.reply(settings("preferences-queue"))
             server.reply(settings("preferences-events"))
@@ -841,6 +841,38 @@ class ZulipTest {
         }
     }
 
+    @Test fun `topic order uses separate account and subscription settings with numeric inheritance`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue"))
+            server.reply(fixture("preferences-events"))
+            server.reply("""{"result":"success"}""")
+            val (initial, updates) = withTimeout(5_000) { client.changes().take(2).toList() }
+            repeat(3) { server.takeRequest() }
+            assertEquals(Setting.TopicOrder.Recent, initial.filterIsInstance<Change.Preferences>().single().values[Preference.TopicOrder])
+            assertEquals(Setting.TopicOrder.ResolvedLast, updates.filterIsInstance<Change.Preferences>().single().values[Preference.TopicOrder])
+            assertTrue(Change.Channels in updates)
+            server.reply("""{"result":"success"}""")
+            client.setPreference(Preference.TopicOrder, Setting.TopicOrder.Recent)
+            val account = server.takeRequest()
+            assertEquals("/api/v1/settings", account.url.encodedPath)
+            assertEquals("web_left_sidebar_topics_order=1", account.body!!.utf8())
+            server.reply(fixture("topic-order"))
+            val rows = client.subscriptions()
+            server.takeRequest()
+            assertEquals(listOf(null, Setting.TopicOrder.Recent, Setting.TopicOrder.ResolvedLast), rows.map { it.options.topicOrder })
+            for ((code, target) in rows.withIndex()) {
+                val before = rows[(code + 1) % rows.size]
+                server.reply("""{"result":"success"}""")
+                client.updateOptions(before, before.options.copy(topicOrder = target.options.topicOrder))
+                val request = server.takeRequest()
+                assertEquals("/api/v1/users/me/subscriptions/properties", request.url.encodedPath)
+                assertEquals("""subscription_data=[{"stream_id":${before.channel.id},"property":"web_left_sidebar_topics_order","value":$code}]""",
+                    java.net.URLDecoder.decode(request.body!!.utf8(), "UTF-8"))
+            }
+        }
+    }
+
     @Test fun `channel destination settings preserve explicit wire codes and feature level`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
@@ -850,7 +882,7 @@ class ZulipTest {
             val (initial, updates) = withTimeout(5_000) { client.changes().take(2).toList() }
                 .map { it.filterIsInstance<Change.Preferences>().single() }
             repeat(3) { server.takeRequest() }
-            assertEquals(510, initial.featureLevel)
+            assertEquals(525, initial.featureLevel)
             assertEquals(Setting.ChannelView.Topics, initial.values[Preference.ChannelView])
             assertEquals(Setting.ChannelView.TopUnread, updates.values[Preference.ChannelView])
             server.reply("""{"result":"success"}""")

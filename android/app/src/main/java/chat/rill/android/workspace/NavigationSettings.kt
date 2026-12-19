@@ -21,6 +21,11 @@ private val Setting.ChannelView.label get() = when (this) {
     Setting.ChannelView.Feed -> R.string.channel_feed
 }
 
+internal val Setting.TopicOrder.label get() = when (this) {
+    Setting.TopicOrder.Recent -> R.string.topic_order_recent
+    Setting.TopicOrder.ResolvedLast -> R.string.topic_order_resolved_last
+}
+
 private val Setting.Read.label get() = when (this) {
     Setting.Read.Always -> R.string.policy_always
     Setting.Read.Conversations -> R.string.conversations_only
@@ -65,6 +70,13 @@ internal fun NavigationSettings(state: PreferenceState, set: (Preference, Settin
                     { stringResource(it.label) }) { set(Preference.ChannelView, it) }
                 if (state.failed == Preference.ChannelView) state.problem?.let { ProblemText(it) }
                 Text(stringResource(R.string.channel_opens_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
+                HorizontalDivider(color = palette.outlineVariant)
+            }
+            state.topicOrder?.let { order ->
+                SelectSetting(R.string.topic_order, order, Setting.TopicOrder.entries, enabled,
+                    { stringResource(it.label) }) { set(Preference.TopicOrder, it) }
+                if (state.failed == Preference.TopicOrder) state.problem?.let { ProblemText(it) }
+                Text(stringResource(R.string.topic_order_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
                 HorizontalDivider(color = palette.outlineVariant)
             }
             device.options?.let { options ->

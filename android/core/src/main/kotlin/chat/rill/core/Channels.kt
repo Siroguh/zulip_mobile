@@ -292,6 +292,7 @@ class Channels(
     fun editOptions(input: ChannelOptions) {
         val state = mutable.value?.takeUnless { it.busy } ?: return
         val panel = state.panel as? ChannelPanel.Options ?: return
+        if (input.topicOrder != panel.original.options.topicOrder && featureLevel < 525) return
         mutable.value = ChannelState(panel.copy(input = input))
     }
 
@@ -299,6 +300,7 @@ class Channels(
         val panel = mutable.value?.panel as? ChannelPanel.Options ?: return
         if (!panel.valid) return
         run(write = true) {
+            if (panel.input.topicOrder != panel.original.options.topicOrder && featureLevel < 525) throw ChatFailure(Problem.Forbidden)
             client.updateOptions(panel.original, panel.input)
             currentCoroutineContext().ensureActive()
             optionsChanged(panel.original.copy(options = panel.input))

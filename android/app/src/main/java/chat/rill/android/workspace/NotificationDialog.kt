@@ -98,7 +98,7 @@ internal fun NotificationDialog(state: PreferenceState, set: (Preference, Settin
                                     is Setting.Sound -> SelectSetting(label, value.name, state.notifications?.sounds.orEmpty(), enabled,
                                         { it }) { set(preference, Setting.Sound(it)) }
                                     is Setting.Delay -> EmailBatching(value, enabled) { set(preference, it) }
-                                    is Setting.TimeZone, is Setting.ChannelView, is Setting.Read, is Setting.Home, is Setting.EmailAudience -> Unit
+                                    is Setting.TimeZone, is Setting.ChannelView, is Setting.TopicOrder, is Setting.Read, is Setting.Home, is Setting.EmailAudience -> Unit
                                 }
                                 if (state.failed == preference) state.problem?.let { ProblemText(it) }
                             }

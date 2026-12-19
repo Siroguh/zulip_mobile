@@ -244,7 +244,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     current.subscriptions[channel.id]?.topics == TopicPolicy.GeneralOnly -> push(Screen.Thread(Conversation.Thread(channel, "")))
                     view == Setting.ChannelView.Feed -> push(Screen.Timeline(channel))
                     view == null || view == Setting.ChannelView.Topics -> push(Screen.Topics(channel))
-                    else -> links.open(ChannelSelection(channel, view == Setting.ChannelView.TopUnread))
+                    else -> links.open(ChannelSelection(channel, view == Setting.ChannelView.TopUnread,
+                        current.topicOrder(channel, preferences.state.value)))
                 }
             }
             is Action.OpenChannel -> push(Screen.Topics(action.channel))
@@ -510,7 +511,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                         current = if (jump) updated.atAnchor(page, position) else updated
                     }
                     screen is Screen.Topics -> {
-                        val topics = client.topics(screen.channel).sortedByDescending { it.lastMessageId }
+                        val topics = client.topics(screen.channel)
                         ensureActive()
                         current = current.copy(topics = topics)
                     }

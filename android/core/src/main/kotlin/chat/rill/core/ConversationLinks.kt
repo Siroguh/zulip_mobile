@@ -29,7 +29,7 @@ sealed interface ConversationLink {
 }
 
 /** A Channels-tab selection has a configurable destination. Explicit topic and feed actions bypass it. */
-internal data class ChannelSelection(val channel: Channel, val unread: Boolean) : ConversationLink
+internal data class ChannelSelection(val channel: Channel, val unread: Boolean, val order: Setting.TopicOrder) : ConversationLink
 
 private fun String.positiveId() = takeIf { all { it in '0'..'9' } }?.toLongOrNull()?.takeIf { it > 0 }
 
@@ -125,7 +125,7 @@ class ConversationLinks(private val client: ChatClient, private val scope: Corou
 
     private suspend fun selectTopic(selection: ChannelSelection): Screen {
         val channel = selection.channel
-        val topics = client.topics(channel).sortedByDescending { it.lastMessageId }
+        val topics = client.topics(channel).orderedBy(selection.order)
             .map { Conversation.Thread(channel, it.name) }
         currentCoroutineContext().ensureActive()
         fun visible() = topics.filterNot { policies()[it.key] == TopicVisibility.Muted }
