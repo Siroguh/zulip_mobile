@@ -35,12 +35,13 @@ private fun NavigationView.title(): String {
 }
 
 @Composable
-internal fun ViewShortcuts(state: ViewState, store: WorkspaceStore, inbox: Inbox?) {
+internal fun ViewShortcuts(state: ViewState, store: WorkspaceStore, inbox: Inbox?, filter: @Composable () -> Unit) {
     val pinned = remember(state.configured) { state.items.filter { it.pinned && it.supported && it.builtIn != BuiltInView.Recent }
         .sortedBy { it.builtIn != null } }
     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         item { AssistChip(onClick = store.views::open, label = { Text(stringResource(R.string.views), style = type.labelMedium) },
             leadingIcon = { Symbol(R.drawable.ms_more_vert, Modifier.size(16.dp)) }) }
+        item { filter() }
         items(pinned, key = { it.fragment }) { view ->
             val count = when (view.builtIn) {
                 BuiltInView.Inbox -> inbox?.total

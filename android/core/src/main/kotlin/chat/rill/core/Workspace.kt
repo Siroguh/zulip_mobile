@@ -22,6 +22,7 @@ data class Workspace(
     val subscriptions: Map<Long, Subscription> = emptyMap(),
     val topics: List<Topic> = emptyList(),
     val topicFilter: TopicFilter = TopicFilter(),
+    val recentFilter: RecentFilter = RecentFilter(),
     val topicRules: TopicRules = TopicRules(),
     val people: List<Person> = emptyList(),
     val mutedUsers: Set<Long> = emptySet(),
@@ -81,6 +82,7 @@ sealed interface Action {
     data class SelectChannel(val channel: Channel) : Action
     data class OpenChannel(val channel: Channel) : Action
     data class FilterTopics(val filter: TopicFilter) : Action
+    data class FilterRecent(val filter: RecentFilter) : Action
     data class OpenFeed(val channel: Channel) : Action
     data class Open(val chat: Conversation, val target: Long? = null) : Action
     data class OpenUnread(val key: String) : Action
@@ -282,6 +284,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             is Action.OpenChannel -> push(Screen.Topics(action.channel))
             is Action.FilterTopics -> if (current.screen is Screen.Topics) current = current.copy(topicFilter = action.filter)
+            is Action.FilterRecent -> if (current.screen == Screen.Home(Tab.Recent)) current = current.copy(recentFilter = action.filter)
             is Action.OpenFeed -> push(Screen.Timeline(action.channel))
             is Action.ViewProfile -> profiles.open(action.person.id)
             is Action.ReplyMention -> {
@@ -553,6 +556,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             markingRange = current.markingRange, subscriptions = current.subscriptions, topicRules = current.topicRules,
             canHideLinkPreviews = current.canHideLinkPreviews,
             messageRules = current.messageRules, permissionVersion = current.permissionVersion,
+            recentFilter = current.recentFilter,
             unreads = current.unreads, inboxPeople = current.inboxPeople,
             mutedUsers = current.mutedUsers, mutesLoaded = current.mutesLoaded)
         load()

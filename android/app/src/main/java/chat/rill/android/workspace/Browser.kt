@@ -24,12 +24,15 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                      folders: FolderState, preferences: PreferenceState, inbox: Inbox?, openFolders: () -> Unit, openDefaults: () -> Unit) {
     val visible = remember(state.messages, state.screen, state.mutedUsers) { state.browsableMessages() }
     val emptyTopic = LocalEmptyTopic.current
-    val groups = remember(visible, state.policies, state.subscriptions, query, state.screen, state.mutedUsers, emptyTopic) {
+    val recent = state.screen == Screen.Home(Tab.Recent)
+    val rows = remember(recent, state.messages, state.policies, state.subscriptions, state.mutedUsers, state.unreads, state.recentFilter, emptyTopic, me.id) {
+        if (recent) state.recentRows(me.id, emptyTopic) else emptyList()
+    }
+    val groups = remember(visible, query, state.screen, state.mutedUsers) {
+        if (recent) return@remember emptyList()
         visible.asReversed().groupBy { it.conversation.key }.values.filter { messages ->
             val chat = messages.first().conversation
-            if (query.isEmpty()) state.screen is Screen.Results || chat.visibility(state.policies, state.subscriptions) != TopicVisibility.Muted
-            else (chat is Conversation.Thread && (chat.title.ifEmpty { emptyTopic }.contains(query, true) || chat.channel.name.contains(query, true))) ||
-                (chat is Conversation.Direct && chat.people.any { it.id !in state.mutedUsers && it.name.contains(query, true) }) ||
+            query.isEmpty() || (chat is Conversation.Direct && chat.people.any { it.id !in state.mutedUsers && it.name.contains(query, true) }) ||
                 messages.any { it.sender.id !in state.mutedUsers && (it.sender.name.contains(query, true) || !it.collapsed && it.preview.contains(query, true)) }
         }
     }
@@ -57,6 +60,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
         state.people.filter { it.id !in state.mutedUsers && (state.recipients == null || it.id != me.id) && it.name.contains(query, true) }
     }
     val list = rememberLazyListState()
+    if (recent) LaunchedEffect(state.recentFilter) { list.scrollToItem(0) }
     val inInbox = (state.screen as? Screen.Results)?.inbox == true
     val entries = remember(inInbox, inbox, groups) {
         if (!inInbox) emptyList() else inbox?.rows ?: groups.map { messages ->
@@ -142,6 +146,12 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                 if (preferences.enabled(Preference.ChannelFolders) == false) rows(rest)
                 else folderSections(rest, folders.active, collapsed, query.isEmpty(), { collapsed = it },
                     { state.subscriptions[it.id]?.folder }, ::rows)
+            } else if (recent) {
+                items(rows, key = { it.latest.conversation.key }) { row ->
+                    ConversationRow(row.latest, row.unread, me, availability = availability, count = row.count, visibility = row.visibility) {
+                        dispatch(Action.Open(row.latest.conversation))
+                    }
+                }
             } else {
                 items(groups, key = { it.first().conversation.key }) { messages ->
                     val count = inbox?.conversations?.get(messages.first().conversation.key)
@@ -153,10 +163,10 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
             }
         }
         val lookingUpEmail = state.screen == Screen.Directory && state.recipients == null && '@' in query
-        val noMessages = if (inInbox) entries.isEmpty() && inbox?.incomplete != true else groups.isEmpty()
+        val noMessages = if (inInbox) entries.isEmpty() && inbox?.incomplete != true else if (recent) rows.isEmpty() else groups.isEmpty()
         if (!lookingUpEmail && noMessages && channels.isEmpty() && topics.isEmpty() && people.isEmpty() && !state.loading && state.problem == null) {
             item { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
-                val filtered = query.isNotBlank() || channel != null && state.topicFilter != TopicFilter()
+                val filtered = query.isNotBlank() || channel != null && state.topicFilter != TopicFilter() || recent && state.recentFilter.active
                 Text(stringResource(if (filtered) R.string.no_matches else R.string.empty), color = palette.onSurfaceVariant)
             } }
         }
@@ -222,7 +232,8 @@ private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null,
 
 @Composable
 private fun ConversationRow(message: Message?, unread: Boolean, me: Person, expanded: Boolean = false,
-                            availability: AvailabilityState? = null, count: UnreadRow? = null, onClick: () -> Unit) {
+                            availability: AvailabilityState? = null, count: UnreadRow? = null,
+                            visibility: TopicVisibility? = null, onClick: () -> Unit) {
     val chat = count?.chat ?: requireNotNull(message).conversation
     val hidden = LocalMutedUsers.current
     val channel = (chat as? Conversation.Thread)?.channel
@@ -238,6 +249,9 @@ private fun ConversationRow(message: Message?, unread: Boolean, me: Person, expa
             val person = (chat as? Conversation.Direct)?.people?.singleOrNull()?.takeUnless { it.id in hidden }
             val status = if (person == null) null else availability?.description(person)
             StatusText(status, Modifier.weight(1f), channel?.name ?: stringResource(R.string.direct_messages), type.labelMedium, maxLines = 1)
+            if (visibility == TopicVisibility.Muted || visibility == TopicVisibility.Followed) {
+                Text(stringResource(if (visibility == TopicVisibility.Muted) R.string.muted else R.string.followed), color = muted, style = type.labelSmall)
+            }
             if (message != null) Text(timeLabel(message.timestamp), color = muted, style = type.labelSmall)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {

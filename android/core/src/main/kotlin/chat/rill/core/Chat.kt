@@ -77,7 +77,9 @@ sealed interface Change {
     data object Registered : Change
     data object Disconnected : Change
     data object NewMessage : Change
-    data class Unreads(val rows: List<UnreadRow>, val incomplete: Boolean = false) : Change
+    data class Unreads(val rows: List<UnreadRow>, val incomplete: Boolean = false) : Change {
+        internal val byConversation by lazy { rows.associateBy { it.chat.key } }
+    }
     data object History : Change
     data class MessageRules(val policy: MessagePolicy) : Change
     data object Channels : Change

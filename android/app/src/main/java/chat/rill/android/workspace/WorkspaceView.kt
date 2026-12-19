@@ -73,15 +73,19 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     var time by remember { mutableStateOf(false) }
     var navigation by remember { mutableStateOf(false) }
     val screen = state.screen
+    val recent = screen == Screen.Home(Tab.Recent)
+    @Composable fun filters() = RecentFilters(state.recentFilter, folders.active) { dispatch(Action.FilterRecent(it)) }
     var composing by remember(screen) { mutableStateOf(false) }
     var filter by remember(screen) { mutableStateOf(when {
         screen == Screen.Directory -> TextFieldValue()
         screen is Screen.Topics && state.topicFilter.query.isNotEmpty() -> state.topicFilter.query.let { TextFieldValue(it, TextRange(it.length)) }
+        recent && state.recentFilter.query.isNotEmpty() -> state.recentFilter.query.let { TextFieldValue(it, TextRange(it.length)) }
         else -> null
     }) }
     fun updateFilter(value: TextFieldValue?) {
         filter = value
         if (screen is Screen.Topics) dispatch(Action.FilterTopics(state.topicFilter.copy(query = value?.text.orEmpty())))
+        if (recent) dispatch(Action.FilterRecent(state.recentFilter.copy(query = value?.text.orEmpty())))
     }
     val filtering = filter != null && screen != Screen.Directory
     val back = { if (filtering) updateFilter(null) else dispatch(Action.Back) }
@@ -132,11 +136,11 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             }
         }
         if (screen is Screen.Home) Tabs(screen.tab, dispatch)
-        if (screen == Screen.Home(Tab.Recent) && !filtering) ViewShortcuts(views, store, inbox)
+        if (recent && !filtering) ViewShortcuts(views, store, inbox) { filters() }
         filter?.let { input ->
             val value = input.text
             val focus = remember { FocusRequester() }
-            LaunchedEffect(focus) { if (screen !is Screen.Topics || value.isEmpty()) focus.requestFocus() }
+            LaunchedEffect(focus) { if (!recent && screen !is Screen.Topics || value.isEmpty()) focus.requestFocus() }
             val hint = when {
                 screen is Screen.Results || screen is Screen.Timeline -> R.string.search_messages
                 screen == Screen.Directory -> R.string.filter_people
@@ -163,7 +167,8 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (link != null) AssistChip(onClick = { filter = null; store.links.open(link) },
+                    if (recent) filters()
+                    if (link != null) AssistChip(onClick = { updateFilter(null); store.links.open(link) },
                         label = { Text(stringResource(R.string.open_link), style = type.labelMedium) })
                     if (value.isNotBlank()) AssistChip(onClick = { submit(value) },
                         label = { Text(stringResource(R.string.search_all), style = type.labelMedium) })

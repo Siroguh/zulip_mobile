@@ -32,7 +32,7 @@ internal fun TopicFilters(filter: TopicFilter, change: (TopicFilter) -> Unit) {
 }
 
 @Composable
-private fun <T> TopicChoice(current: T, choices: List<T>, label: (T) -> Int, choose: (T) -> Unit) {
+internal fun <T> TopicChoice(current: T, choices: List<T>, label: (T) -> Int, choose: (T) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         TextButton({ expanded = true }, Modifier.heightIn(min = 48.dp), shape = control) {

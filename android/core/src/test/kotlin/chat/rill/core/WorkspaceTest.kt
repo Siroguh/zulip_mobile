@@ -3162,6 +3162,49 @@ class WorkspaceTest {
         assertEquals(Screen.Thread(client.linked, 2), store.state.value.screen)
     }
 
+    @Test fun `Recent combines participation folder visibility and indexed unread counts without exposing hidden text`() {
+        val me = Person(1, "Alex")
+        val sam = Person(2, "Sam")
+        val muted = Person(3, "Hidden")
+        val dm = Conversation.Direct.of(listOf(sam, muted), me)
+        val support = Channel(20, "support")
+        val empty = Conversation.Thread(support, "")
+        val base = Workspace(messages = listOf(
+            Message(1, me, first, 0, "hello", false), Message(2, sam, second, 0, "secret", false, collapsed = true),
+            Message(3, muted, first, 0, "private", false), Message(4, sam, dm, 0, "welcome", true),
+            Message(5, sam, empty, 0, "goodbye", false)),
+            subscriptions = mapOf(10L to Subscription(channel, ChannelOptions(muted = true), folder = 4), 20L to Subscription(support)),
+            mutedUsers = setOf(muted.id), policies = mapOf(first.key to TopicVisibility.Followed),
+            unreads = Change.Unreads(listOf(UnreadRow(first, 1, 1, 1, 0), UnreadRow(second, 2, 2, 1, 1))))
+        fun ids(filter: RecentFilter) = base.copy(recentFilter = filter).recentRows(me.id, "general chat").map { it.latest.id }
+        assertEquals(listOf(5L, 4L, 3L), ids(RecentFilter()))
+        assertEquals(listOf(4L, 3L), ids(RecentFilter(RecentTopics.Followed)))
+        assertEquals(listOf(3L), ids(RecentFilter(RecentTopics.Followed, includeDirect = false)))
+        assertEquals(listOf(3L, 2L), ids(RecentFilter(RecentTopics.All, unread = true)))
+        assertEquals(listOf(3L), ids(RecentFilter(folder = RecentFolder(4), unread = true, participated = true, query = "BOX des")))
+        assertEquals(listOf(5L), ids(RecentFilter(folder = RecentFolder(null), query = "chat support")))
+        assertEquals(listOf(4L), ids(RecentFilter(RecentTopics.Followed, query = "sam")))
+        for (word in listOf("Hidden", "private", "secret")) assertTrue(ids(RecentFilter(RecentTopics.All, query = word)).isEmpty())
+        val incomplete = base.copy(recentFilter = RecentFilter(unread = true), unreads = Change.Unreads(emptyList(), true))
+        assertEquals(dm.key, incomplete.recentRows(me.id, "general chat").single().latest.conversation.key)
+    }
+
+    @Test fun `Recent filter and keyword survive Back and tab switches in one workspace only`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val filter = RecentFilter(query = "inbox", participated = true)
+        store.dispatch(Action.FilterRecent(filter))
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Back)
+        assertEquals(filter, store.state.value.recentFilter)
+        store.dispatch(Action.Select(Tab.Direct))
+        store.dispatch(Action.FilterRecent(RecentFilter()))
+        store.dispatch(Action.Select(Tab.Recent))
+        advanceUntilIdle()
+        assertEquals(filter, store.state.value.recentFilter)
+        assertEquals(RecentFilter(), WorkspaceStore(client, this).state.value.recentFilter)
+    }
+
     @Test fun `topic filters retain the local selection across Back and distinguish explicit mutes from channel defaults`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

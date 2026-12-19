@@ -645,6 +645,16 @@
     <string name="filter_topics">Filter topics</string>
     <string name="all_topics">All topics</string>
     <string name="standard_topics">Standard view</string>
+    <string name="filters">Filters</string>
+    <string name="recent_filters">Filter recent conversations</string>
+    <string name="topics_only">Topics only</string>
+    <string name="include_dms">Include DMs</string>
+    <string name="participated">Participated</string>
+    <string name="recent_participation">Participated shows conversations where you sent a message in the loaded history.</string>
+    <string name="any_folder">Any folder</string>
+    <string name="unavailable_folder">Unavailable folder</string>
+    <string name="reset_filters">Reset filters</string>
+    <string name="apply_filters">Apply filters</string>
     <string name="not_followed">Not followed</string>
     <string name="muted_topics">Muted topics</string>
     <string name="any_topic_status">Any status</string>
