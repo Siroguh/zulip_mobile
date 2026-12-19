@@ -45,14 +45,19 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, dispatch: (Action) 
     var search by remember { mutableStateOf("") }
     var inactive by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf(UserFilter.People) }
+    val list = rememberLazyListState()
+    LaunchedEffect(filter, inactive, search) { list.scrollToItem(0) }
+    panel.edit?.let { editor ->
+        if (editor.target.person.id in muted) LaunchedEffect(editor) { users.cancel() }
+        else key(editor.target, editor.action) { UserEditor(panel, editor, me, users) }
+        return
+    }
     val results = remember(panel.users, muted, search, inactive, filter) { panel.matching(filter, inactive, search, me, muted) }
     AlertDialog(onDismissRequest = users::close, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
         title = { Text(stringResource(R.string.organization_users), style = type.titleLarge) },
         text = {
             val focus = LocalFocusManager.current
-            val list = rememberLazyListState()
-            LaunchedEffect(filter, inactive, search) { list.scrollToItem(0) }
             LazyColumn(Modifier.fillMaxWidth(), state = list) {
                 item {
                     Field(search, { search = it }, stringResource(R.string.find_user), icon = R.drawable.ms_search) {
@@ -102,8 +107,4 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, dispatch: (Action) 
                 }
             }
         }, confirmButton = { TextButton(users::close) { Text(stringResource(R.string.close)) } })
-    panel.edit?.let { editor ->
-        if (editor.target.person.id in muted) LaunchedEffect(editor) { users.cancel() }
-        else key(editor.target, editor.action) { UserEditor(panel, editor, me, users) }
-    }
 }

@@ -24,6 +24,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private val accounts = json.decodeFromString<Members>(load("members.json")).members.associateBy(User::id).toMutableMap()
     private val addresses = accounts.mapValues { "${it.value.name.substringBefore(' ').lowercase()}@example.org" }
     private val userUpdates = MutableSharedFlow<Set<Change>>()
+    private val deletedPictures = mutableSetOf<Long>()
     private val people get() = accounts.values.filter { it.active }.map(User::person)
     override suspend fun organizationUsers() = accounts.values.map(User::entry)
     private val fields = json.decodeFromString<ProfileFields>(load("profile-fields.json")).fields
@@ -73,7 +74,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
     override suspend fun updateUser(id: Long, change: UserMutation) {
         val user = accounts[id] ?: throw ChatFailure(Problem.Server)
-        val panel = UsersPanel(organizationUsers())
+        val panel = UsersPanel(organizationUsers(), level = 510, deleteMessages = currentRole() == UserRole.Owner)
         when (change) {
             is UserMutation.Rename -> {
                 if (UserAction.Rename !in panel.actions(me.id, user.entry()) || !validFullName(change.name)) throw ChatFailure(Problem.Forbidden)
@@ -85,10 +86,34 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
                 val owners = accounts.values.filter { it.role == UserRole.Owner.code }.mapTo(mutableSetOf()) { it.id }
                 groups = groups.map { if (it.system && it.name == "role:owners") it.copy(members = owners) else it }
             }
+            UserMutation.Reactivate -> {
+                if (UserAction.Reactivate !in panel.actions(me.id, user.entry())) throw ChatFailure(Problem.Forbidden)
+                accounts[id] = user.copy(active = true)
+            }
+            is UserMutation.Deactivate -> {
+                if (UserAction.Deactivate !in panel.actions(me.id, user.entry()) || !change.valid(panel)) throw ChatFailure(Problem.Forbidden)
+                val targets = accounts.values.filter { it.id == id || it.bot && it.owner == id }.map { it.id }.toSet()
+                for (target in targets) {
+                    accounts[target] = accounts.getValue(target).copy(active = false)
+                    if (UserDeletion.Profile in change.delete) {
+                        rename(target, "Deleted user")
+                        deletedPictures.add(target)
+                    }
+                }
+                history = history.filterNot { message ->
+                    if (message.sender.id !in targets) return@filterNot false
+                    val category = when (val chat = message.conversation) {
+                        is Conversation.Direct -> UserDeletion.DirectMessages
+                        is Conversation.Thread -> if (channelInfo(chat.channel.id).channel.private) UserDeletion.PrivateMessages else UserDeletion.PublicMessages
+                    }
+                    if (category in change.delete) versions.remove(message.id)
+                    category in change.delete
+                }
+            }
         }
         userUpdates.emit(buildSet {
             add(Change.People)
-            if (change is UserMutation.Rename) add(Change.History)
+            if (change is UserMutation.Rename || change is UserMutation.Deactivate) add(Change.History)
             if (id == me.id) add(Change.AccountChanged)
         })
     }
@@ -138,7 +163,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             timezone = "Europe/London", joined = "2025-01-19T13:00:00+00:00")
         val profile = user.copy(name = account.name, role = account.role, active = account.active, bot = account.bot)
             .profile(if (account.bot) emptyList() else fields, users)
-        if (id != me.id) return profile
+        if (id != me.id) return if (id in deletedPictures) profile.copy(avatar = null) else profile
         return profile.copy(email = "alex@example.org", fields = profile.fields.map { personalFields[it.id] ?: it }, avatar = avatar?.let { "/user_avatars/demo.png" },
             timezone = (preferences[Preference.ProfileZone] as? Setting.TimeZone)?.id ?: profile.timezone)
     }
@@ -199,6 +224,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.Views(views()),
             Change.EmojiList(custom),
             Change.EmojiPolicy(GroupPermission(emptySet(), setOf(10L))),
+            Change.UserPolicy(510, GroupPermission(emptySet(), setOf(10L))),
             Change.AvatarSettings(5, false),
             Change.AccountPolicy(AccountRules(false, false, true, 8, 128, featureLevel = 510)),
             Change.CanHideLinkPreviews,
@@ -420,6 +446,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
 
     override suspend fun send(to: Conversation, text: String): Long {
         if (to is Conversation.Thread) checkTarget(to)
+        if (to is Conversation.Direct && to.people.none { accounts[it.id]?.active == true }) throw ChatFailure(Problem.Forbidden)
         val id = nextId++
         val message = Message(id, me, to, now(), render(text), false, widget = widgetCommand(text))
         history = history + message

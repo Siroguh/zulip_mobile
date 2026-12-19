@@ -362,7 +362,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             typing.apply(changes)
             availability.apply(changes)
             account.apply(changes)
-            if (Change.Registered in changes || Change.People in changes) users.invalidate()
+            users.apply(changes)
             if (Change.Registered in changes) current = current.copy(canHideLinkPreviews = Change.CanHideLinkPreviews in changes)
             val avatar = changes.filterIsInstance<Change.AvatarSettings>().singleOrNull()
             val provider = changes.filterIsInstance<Change.Calls>().singleOrNull()

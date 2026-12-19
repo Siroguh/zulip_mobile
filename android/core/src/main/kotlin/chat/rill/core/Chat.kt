@@ -79,6 +79,7 @@ sealed interface Change {
     data object Channels : Change
     data class Subscriptions(val items: List<Subscription>) : Change
     data object People : Change
+    data class UserPolicy(val level: Int, val deleteMessages: GroupPermission? = null) : Change
     data class DeliveryEmails(val updates: Map<Long, String?>) : Change
     data class AccountPolicy(val rules: AccountRules) : Change
     data object AccountChanged : Change
@@ -131,5 +132,5 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun markRange(feed: Feed, read: Boolean, start: Long? = null)
 }
 
-enum class Problem { Address, Credentials, Forbidden, RateLimit, Network, Server, Storage, Send, Unsubscribed, LastOwner, LastUser }
+enum class Problem { Address, Credentials, Forbidden, RateLimit, Network, Server, Storage, Send, Unsubscribed, LastOwner, LastUser, PartialDeactivation }
 class ChatFailure(val problem: Problem) : Exception(problem.name)

@@ -13,11 +13,27 @@ internal val UserRole.code get() = when (this) {
 }
 
 internal suspend fun Api.updateUser(id: Long, change: UserMutation) {
-    val fields = when (change) {
-        is UserMutation.Rename -> mapOf("full_name" to if (featureLevel in 1..105) json.encodeToString(change.name) else change.name)
-        is UserMutation.ChangeRole -> mapOf("role" to change.role.code.toString())
+    val path = "users/$id"
+    val response: JsonObject = when (change) {
+        is UserMutation.Rename -> form("PATCH", path, mapOf("full_name" to if (featureLevel in 1..105) json.encodeToString(change.name) else change.name))
+        is UserMutation.ChangeRole -> form("PATCH", path, mapOf("role" to change.role.code.toString()))
+        UserMutation.Reactivate -> post("$path/reactivate", emptyMap())
+        is UserMutation.Deactivate -> {
+            if (change.length > 2000 || change.comment != null && featureLevel < 135 || change.delete.isNotEmpty() && featureLevel < 459)
+                throw ChatFailure(Problem.Server)
+            val query = if (change.delete.isEmpty()) emptyMap() else {
+                val actions = buildJsonObject {
+                    put("delete_profile", UserDeletion.Profile in change.delete)
+                    put("delete_public_channel_messages", UserDeletion.PublicMessages in change.delete)
+                    put("delete_private_channel_messages", UserDeletion.PrivateMessages in change.delete)
+                    put("delete_direct_messages", UserDeletion.DirectMessages in change.delete)
+                }
+                mapOf("actions" to actions.toString())
+            }
+            form("DELETE", path, change.comment?.let { mapOf("deactivation_notification_comment" to it) }.orEmpty(), query)
+        }
     }
-    val response = form<JsonObject>("PATCH", "users/$id", fields)
-    if (response.string("result") != "success" || !response["ignored_parameters_unsupported"]?.jsonArray.isNullOrEmpty())
-        throw ChatFailure(Problem.Server)
+    if (response.string("result") != "success") throw ChatFailure(Problem.Server)
+    if (response["ignored_parameters_unsupported"]?.let { (it as? JsonArray)?.isEmpty() != true } == true)
+        throw ChatFailure(if (change is UserMutation.Deactivate) Problem.PartialDeactivation else Problem.Server)
 }

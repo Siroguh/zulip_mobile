@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -17,6 +18,8 @@ import chat.rill.core.*
 internal val UserAction.label get() = when (this) {
     UserAction.Rename -> R.string.change_name
     UserAction.ChangeRole -> R.string.change_role
+    UserAction.Deactivate -> R.string.deactivate_user
+    UserAction.Reactivate -> R.string.reactivate_user
 }
 
 @Composable
@@ -24,21 +27,34 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
     val target = editor.target
     val person = target.person
     val allowed = editor.action in panel.actions(me, target)
-    val enabled = allowed && !panel.loading && !editor.saving
+    val enabled = allowed && !panel.loading && !editor.saving && editor.problem != Problem.PartialDeactivation
     val roles = panel.roles(me, target)
     var role by remember { mutableStateOf(target.role) }
     var name by remember { mutableStateOf(person.name) }
+    var removal by remember { mutableStateOf(UserMutation.Deactivate()) }
+    var review by remember { mutableStateOf(false) }
+    val reviewing = review && removal.valid(panel) && allowed
+    fun back() {
+        if (!editor.saving && reviewing && editor.problem == null) review = false else users.cancel()
+    }
     val change = when (editor.action) {
         UserAction.Rename -> UserMutation.Rename(name.trim()).takeIf { validFullName(it.name) && it.name != person.name }
         UserAction.ChangeRole -> UserMutation.ChangeRole(role).takeIf { role != target.role && role in roles }
+        UserAction.Deactivate -> removal.takeIf { it.valid(panel) }
+        UserAction.Reactivate -> UserMutation.Reactivate
     }
-    AlertDialog(onDismissRequest = users::cancel, containerColor = palette.surface,
+    AlertDialog(onDismissRequest = ::back, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
         title = { Text(stringResource(editor.action.label), style = type.titleLarge) },
-        text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        text = { key(reviewing) { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.user_identity, person.name, person.id), style = type.titleSmall)
             if (panel.loading || editor.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (!allowed) Text(stringResource(R.string.user_changed), color = palette.error)
+            val loadError = panel.problem
+            if (loadError != null) {
+                ProblemText(loadError)
+                TextButton(users::open) { Text(stringResource(R.string.retry)) }
+            } else if (editor.problem == Problem.PartialDeactivation) Unit
+            else if (!allowed) Text(stringResource(R.string.user_changed), color = palette.error)
             else when (editor.action) {
                 UserAction.Rename -> {
                     Field(name, { name = it }, stringResource(R.string.full_name), label = stringResource(R.string.full_name), enabled = enabled)
@@ -59,12 +75,31 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
                         Text(stringResource(note), style = type.bodyMedium)
                     }
                 }
+                UserAction.Deactivate -> DeactivationOptions(panel, removal, reviewing, enabled) { removal = it; review = false }
+                UserAction.Reactivate -> Text(stringResource(R.string.reactivate_note, stringResource(requireNotNull(target.role.label))))
             }
             editor.problem?.let { ProblemText(it) }
-        } }, confirmButton = {
+        } } }, confirmButton = {
             val focus = LocalFocusManager.current
-            TextButton({ focus.clearFocus(); change?.let(users::save) }, enabled = enabled && change != null) {
-                Text(stringResource(R.string.save))
+            val keyboard = LocalSoftwareKeyboardController.current
+            val next = editor.action == UserAction.Deactivate && !reviewing
+            val label = when (editor.action) {
+                UserAction.Deactivate -> if (next) R.string.review_deactivation else R.string.deactivate_user
+                UserAction.Reactivate -> R.string.reactivate_user
+                else -> R.string.save
             }
-        }, dismissButton = { TextButton(users::cancel, enabled = !editor.saving) { Text(stringResource(R.string.cancel)) } })
+            if (allowed && editor.problem != Problem.PartialDeactivation) TextButton({
+                keyboard?.hide()
+                focus.clearFocus()
+                if (next) review = true else change?.let(users::save)
+            }, enabled = enabled && change != null) {
+                Text(stringResource(label), color = if (reviewing && enabled) palette.error else LocalContentColor.current)
+            }
+        }, dismissButton = { TextButton(::back, enabled = !editor.saving) {
+            Text(stringResource(when {
+                !allowed || editor.problem == Problem.PartialDeactivation -> R.string.close
+                reviewing && editor.problem == null -> R.string.back
+                else -> R.string.cancel
+            }))
+        } })
 }

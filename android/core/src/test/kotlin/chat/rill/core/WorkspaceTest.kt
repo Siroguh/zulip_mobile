@@ -672,6 +672,46 @@ class WorkspaceTest {
         sync.cancel()
     }
 
+    @Test fun `deactivation gates notification and irreversible actions by version and current nested permissions`() = runTest {
+        val admin = OrganizationUser(Person(1, "Alex"), UserRole.Administrator, true)
+        val member = OrganizationUser(Person(2, "Sam"), UserRole.Member, true)
+        val owner = OrganizationUser(Person(3, "Jo"), UserRole.Owner, true)
+        val rows = listOf(admin, member, owner)
+        val panel = UsersPanel(rows)
+        assertFalse(UserAction.Deactivate in panel.actions(1, admin))
+        assertFalse(UserAction.Deactivate in panel.actions(1, owner))
+        assertTrue(UserAction.Deactivate in panel.actions(3, admin))
+        assertFalse(UserMutation.Deactivate("").valid(panel.copy(level = 134)))
+        assertTrue(UserMutation.Deactivate("").valid(panel.copy(level = 135)))
+        assertFalse(UserMutation.Deactivate(delete = setOf(UserDeletion.Profile)).valid(panel.copy(level = 458)))
+        val remove = UserMutation.Deactivate("📬".repeat(2000), setOf(UserDeletion.PrivateMessages))
+        assertFalse(remove.copy(comment = remove.comment + "!").valid(panel.copy(level = 459, deleteMessages = true)))
+        var permission = setOf(1L)
+        var writes = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun organizationUsers() = rows
+            override suspend fun groups() = listOf(UserGroup(4, "Parent", "", emptySet(), setOf(5)), UserGroup(5, "Child", "", permission, emptySet()))
+            override suspend fun updateUser(id: Long, change: UserMutation) { writes++ }
+        }
+        val users = OrganizationUsers(client, this)
+        users.apply(setOf(Change.UserPolicy(459, GroupPermission(emptySet(), setOf(4)))))
+        users.open()
+        advanceUntilIdle()
+        users.begin(member, UserAction.Deactivate)
+        advanceUntilIdle()
+        assertTrue(remove.valid(users.state.value!!))
+        permission = emptySet()
+        users.apply(setOf(Change.Groups))
+        users.save(remove)
+        advanceUntilIdle()
+        users.save(remove)
+        advanceUntilIdle()
+        assertEquals(0, writes)
+        users.save(remove.copy(delete = setOf(UserDeletion.Profile)))
+        advanceUntilIdle()
+        assertEquals(1, writes)
+    }
+
     @Test fun `administrators cannot grant ownership and role changes stop on stale identity or authority`() = runTest {
         val self = OrganizationUser(Person(1, "Alex"), UserRole.Owner, true)
         val member = OrganizationUser(Person(2, "Sam"), UserRole.Member, true)

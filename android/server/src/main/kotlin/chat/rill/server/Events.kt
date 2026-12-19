@@ -72,6 +72,7 @@ private data class Registration(
     @SerialName("alert_words") val alerts: List<String>? = null,
     @SerialName("realm_emoji") val emoji: JsonObject? = null,
     @SerialName("realm_can_add_custom_emoji_group") val addEmoji: JsonElement? = null,
+    @SerialName("realm_can_delete_any_message_group") val deleteAny: JsonElement? = null,
     @SerialName("realm_add_custom_emoji_policy") val emojiPolicy: Int? = null,
     @SerialName("realm_add_emoji_by_admins_only") val adminsOnly: Boolean? = null,
     @SerialName("navigation_views") val views: List<ViewWire>? = null,
@@ -167,6 +168,7 @@ internal fun Api.eventChanges(me: Person) = flow {
             var emoji = queue.emoji?.customEmoji().orEmpty()
             val rules = if (queue.level >= 326) (queue.options as? JsonObject)?.groupRules().orEmpty() else emptyMap()
             var groupSettings = Change.GroupSettings(queue.create?.permission(), queue.manage?.permission(), rules)
+            var userPolicy = Change.UserPolicy(queue.level, queue.deleteAny?.permission())
             var notifications = NotificationOptions(queue.settings?.sounds().orEmpty(), queue.push, queue.digest, queue.plan in 2..4)
             var avatar = queue.avatarLimit?.let { Change.AvatarSettings(it, queue.avatarRestricted || queue.avatarsLocked) }
             var account = AccountRules(if (queue.namesLocked) true else queue.nameRestricted, queue.emailRestricted,
@@ -175,6 +177,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 queue.zoom, queue.webex, queue.google)
             emit(buildSet {
                 add(Change.Registered)
+                if (queue.level > 0) add(userPolicy)
                 if (account.nameRestricted != null || account.emailRestricted != null || account.password || account.version != null)
                     add(Change.AccountPolicy(account))
                 calls.options()?.let { add(Change.Calls(it)) }
@@ -221,6 +224,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 }.toMap()
                 if (emails.isNotEmpty()) changes.add(Change.DeliveryEmails(emails))
                 val before = groupSettings
+                val previousUserPolicy = userPolicy
                 val previousOptions = notifications
                 val previousAvatar = avatar
                 val previousAccount = account
@@ -235,6 +239,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                         else -> null
                     }
                     (setting("video_chat_provider") as? JsonPrimitive)?.let { calls.provider = it.intOrNull }
+                    setting("can_delete_any_message_group")?.let { userPolicy = userPolicy.copy(deleteMessages = it.permission()) }
                     (setting("jitsi_server_url") as? JsonPrimitive)?.let { calls.custom = it.contentOrNull }
                     groupSettings = Change.GroupSettings(setting("can_create_groups")?.permission() ?: groupSettings.create,
                         setting("can_manage_all_groups")?.permission() ?: groupSettings.manage, rules)
@@ -252,6 +257,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                         digest = flag("digest_emails_enabled") ?: notifications.digest)
                 }
                 if (groupSettings != before) changes.add(groupSettings)
+                if (userPolicy != previousUserPolicy) changes.add(userPolicy)
                 newPolicy?.let { changes.add(it) }
                 val updates = batch.filter { it.string("type") == "realm_emoji" }
                 if (updates.isNotEmpty()) {

@@ -322,6 +322,61 @@ class ZulipTest {
         }
     }
 
+    @Test fun `admin deactivation distinguishes omitted and empty email comments, sends deletion flags only in query and reactivates by ID`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val success = """{"result":"success"}"""
+            val delete = UserMutation.Deactivate("Thanks & goodbye", setOf(UserDeletion.Profile, UserDeletion.DirectMessages))
+            assertTrue(runCatching { client.updateUser(3, delete) }.exceptionOrNull() is ChatFailure)
+            server.reply(fixture("account-queue"))
+            server.reply(success)
+            withTimeout(5_000) { client.changes().take(1).toList() }
+            repeat(2) { server.takeRequest() }
+            for (comment in listOf(null, "")) {
+                server.reply(success)
+                client.updateUser(3, UserMutation.Deactivate(comment))
+                val request = server.takeRequest()
+                assertEquals("DELETE", request.method)
+                assertEquals("/api/v1/users/3", request.url.encodedPath)
+                assertNull(request.url.query)
+                assertEquals(if (comment == null) "" else "deactivation_notification_comment=", request.body?.utf8().orEmpty())
+            }
+            server.reply(success)
+            client.updateUser(3, delete)
+            val request = server.takeRequest()
+            assertEquals("deactivation_notification_comment=Thanks+%26+goodbye", request.body!!.utf8())
+            assertEquals(setOf("actions"), request.url.queryParameterNames)
+            assertEquals(json.parseToJsonElement("""{"delete_profile":true,"delete_public_channel_messages":false,"delete_private_channel_messages":false,"delete_direct_messages":true}"""),
+                json.parseToJsonElement(request.url.queryParameter("actions")!!))
+            server.reply(success)
+            client.updateUser(3, UserMutation.Reactivate)
+            val restore = server.takeRequest()
+            assertEquals("POST", restore.method)
+            assertEquals("/api/v1/users/3/reactivate", restore.url.encodedPath)
+            assertEquals(0L, restore.bodySize)
+            server.reply("""{"result":"success","ignored_parameters_unsupported":["actions"]}""")
+            val failure = runCatching { client.updateUser(3, delete) }.exceptionOrNull() as ChatFailure
+            assertEquals(Problem.PartialDeactivation, failure.problem)
+        }
+    }
+
+    @Test fun `demo deactivation preserves memberships but permanently removes only selected user data`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val subscriptions = client.userChannels(3).map { it.id }
+        client.updateUser(3, UserMutation.Deactivate(delete = setOf(UserDeletion.DirectMessages, UserDeletion.Profile)))
+        assertFalse(client.profile(3).active)
+        assertFalse(client.people().any { it.id == 3L })
+        client.updateUser(3, UserMutation.Reactivate)
+        assertTrue(client.profile(3).active)
+        assertEquals("Deleted user", client.profile(3).person.name)
+        assertEquals(subscriptions, client.userChannels(3).map { it.id })
+        val remaining = client.messages(Feed.Recent).messages
+        assertFalse(remaining.any { it.id == 112L })
+        assertTrue(remaining.any { it.id == 107L })
+        assertTrue(remaining.any { it.id == 105L })
+        assertTrue(runCatching { client.updateUser(1, UserMutation.Deactivate()) }.exceptionOrNull() is ChatFailure)
+    }
+
     @Test fun `administrator edits send a single name or numeric role to the selected ID`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
@@ -409,6 +464,8 @@ class ZulipTest {
             val (initial, edits) = withTimeout(5_000) { client.changes().take(2).toList() }
             val rules = AccountRules(false, true, true, 10, 128, "12.0", 510)
             assertTrue(Change.AccountPolicy(rules) in initial)
+            assertTrue(Change.UserPolicy(510, GroupPermission(emptySet(), setOf(10L))) in initial)
+            assertTrue(Change.UserPolicy(510, GroupPermission(setOf(2L), setOf(11L))) in edits)
             assertTrue(Change.AvatarSettings(5, true) in initial)
             assertTrue(Change.AccountPolicy(rules.copy(nameRestricted = true, emailRestricted = false, password = false)) in edits)
             assertEquals(Change.OwnName("Alex & Sam"), edits.filterIsInstance<Change.OwnName>().single())
@@ -578,7 +635,7 @@ class ZulipTest {
             val folders = client.folders()
             assertEquals("true", server.takeRequest().url.queryParameter("include_archived"))
             assertEquals(listOf(1L, 2L, 3L), folders.map { it.id })
-            assertEquals(setOf(Change.Registered, Change.Folders(folders, FolderLimits(40, 1024, true))), batches.first())
+            assertEquals(setOf(Change.Registered, Change.UserPolicy(418), Change.Folders(folders, FolderLimits(40, 1024, true))), batches.first())
             assertEquals(setOf(Change.Folders()), batches.last())
             server.reply(fixture("profile"))
             assertTrue(client.folderAdmin())

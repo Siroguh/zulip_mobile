@@ -80,10 +80,12 @@ internal class Api(val http: OkHttpClient, origin: String, account: Account?) {
 
     suspend fun post(path: String, params: Map<String, String>): JsonObject = form("POST", path, params)
 
-    suspend inline fun <reified T> form(method: String, path: String, params: Map<String, String>): T {
+    suspend inline fun <reified T> form(method: String, path: String, params: Map<String, String>, query: Map<String, String> = emptyMap()): T {
+        val url = requireNotNull((base + path).toHttpUrlOrNull()).newBuilder()
+        query.forEach { (key, value) -> url.addQueryParameter(key, value) }
         val form = FormBody.Builder()
         params.forEach { (key, value) -> form.add(key, value) }
-        return execute(Request.Builder().url(base + path).method(method, OneShotForm(form.build())))
+        return execute(Request.Builder().url(url.build()).method(method, OneShotForm(form.build())))
     }
 
     suspend inline fun <reified T> execute(builder: Request.Builder, client: OkHttpClient = http): T = withContext(Dispatchers.IO) {

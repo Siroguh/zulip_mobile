@@ -24,6 +24,7 @@ fun ProblemText(problem: Problem, modifier: Modifier = Modifier) {
         Problem.Unsubscribed -> R.string.unsubscribed_error
         Problem.LastOwner -> R.string.last_owner_error
         Problem.LastUser -> R.string.last_user_error
+        Problem.PartialDeactivation -> R.string.partial_deactivation
     }
     Text(stringResource(message), modifier.semantics { liveRegion = LiveRegionMode.Polite },
         style = type.bodyMedium, color = palette.error)

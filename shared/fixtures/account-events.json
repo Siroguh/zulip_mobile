@@ -3,5 +3,6 @@
   {"id":2,"type":"realm","op":"update","property":"email_changes_disabled","value":false},
   {"id":3,"type":"realm","op":"update_dict","property":"default","data":{"authentication_methods":{"Email":{"enabled":false,"available":true}}}},
   {"id":4,"type":"realm_user","op":"update","person":{"user_id":1,"full_name":"Alex & Sam"}},
-  {"id":5,"type":"realm_user","op":"update","person":{"user_id":2,"full_name":"Maya Chen"}}
+  {"id":5,"type":"realm_user","op":"update","person":{"user_id":2,"full_name":"Maya Chen"}},
+  {"id":6,"type":"realm","op":"update","property":"can_delete_any_message_group","value":{"direct_members":[2],"direct_subgroups":[11]}}
 ]}
