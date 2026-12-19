@@ -271,6 +271,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
             availability.apply(changes)
             changes.filterIsInstance<Change.Alerts>().singleOrNull()?.let { alerts.apply(it.words) }
             val moderation = changes.filterIsInstance<Change.Moderation>().singleOrNull()
+            val settings = changes.filterIsInstance<Change.GroupSettings>().singleOrNull()
+            if (settings != null || Change.Registered in changes) groups.configure(settings)
             if (Change.Registered in changes || Change.Groups in changes || Change.People in changes) groups.invalidate()
             if (moderation != null || Change.Registered in changes) reports.configure(moderation?.types.orEmpty())
             val muted = changes.filterIsInstance<Change.MutedUsers>().singleOrNull()

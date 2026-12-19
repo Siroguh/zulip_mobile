@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.concurrent.TimeUnit
@@ -43,6 +44,8 @@ private data class Registration(
     val presences: JsonObject? = null,
     @SerialName("muted_users") val muted: List<JsonObject>? = null,
     @SerialName("alert_words") val alerts: List<String>? = null,
+    @SerialName("realm_can_create_groups") val create: JsonElement? = null,
+    @SerialName("realm_can_manage_all_groups") val manage: JsonElement? = null,
     @SerialName("realm_moderation_request_channel_id") val moderation: Long? = null,
     @SerialName("server_report_message_types") val reportTypes: List<ReportType>? = null,
 )
@@ -122,8 +125,10 @@ internal fun Api.eventChanges(me: Person) = flow {
             val poller = http.newBuilder().callTimeout(timeout, TimeUnit.SECONDS)
                 .readTimeout(timeout, TimeUnit.SECONDS).build()
             var cursor = queue.cursor
+            var groupSettings = Change.GroupSettings(queue.create?.permission(), queue.manage?.permission())
             emit(buildSet {
                 add(Change.Registered)
+                if (queue.create != null || queue.manage != null) add(groupSettings)
                 queue.moderation?.let { add(queue.reporting(it)) }
                 queue.alerts?.let { add(Change.Alerts(it)) }
                 queue.muted?.let { add(Change.MutedUsers(it.mapNotNull { user -> user.number("id") }.toSet())) }
@@ -143,6 +148,18 @@ internal fun Api.eventChanges(me: Person) = flow {
                 ), poller).events.filter { (it.number("id") ?: throw ChatFailure(Problem.Server)) > cursor }
                 backoff = 1_000L
                 val changes = batch.mapNotNull { interests[it.string("type")] }.toMutableSet<Change>()
+                val before = groupSettings
+                for (event in batch) {
+                    if (event.string("type") != "realm") continue
+                    fun setting(name: String) = when (event.string("op")) {
+                        "update" -> event["value"].takeIf { event.string("property") == name }
+                        "update_dict" -> (event["data"] as? JsonObject)?.get(name)
+                        else -> null
+                    }
+                    groupSettings = Change.GroupSettings(setting("can_create_groups")?.permission() ?: groupSettings.create,
+                        setting("can_manage_all_groups")?.permission() ?: groupSettings.manage)
+                }
+                if (groupSettings != before) changes.add(groupSettings)
                 val words = batch.lastOrNull { it.string("type") == "alert_words" }?.get("alert_words") as? JsonArray
                 if (words != null) changes.add(Change.Alerts(words.mapNotNull { (it as? JsonPrimitive)?.content }))
                 batch.asReversed().firstNotNullOfOrNull { it.moderationChannel() }?.let { changes.add(queue.reporting(it)) }

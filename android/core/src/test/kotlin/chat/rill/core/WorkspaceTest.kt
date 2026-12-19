@@ -36,6 +36,14 @@ class WorkspaceTest {
         override suspend fun people() = directory
         var groups = emptyList<UserGroup>()
         override suspend fun groups() = groups
+        var groupWrites = 0
+        override suspend fun saveGroup(edit: GroupEdit): Long {
+            groupWrites++
+            delay(100)
+            if (fail) throw ChatFailure(Problem.Forbidden)
+            groups = groups.map { if (it.id == edit.input.id) edit.input else it }
+            return edit.input.id
+        }
         var fields = emptyList<ProfileField>()
         val updatesToProfile = mutableListOf<List<ProfileField>>()
         override suspend fun updateProfile(changes: List<ProfileField>) {
@@ -137,6 +145,39 @@ class WorkspaceTest {
             val ids = if (before == null) (newest - 1)..newest else 1L..<before
             return Page(ids.map { Message(it, me, first, 0, "hello", it != 2L) }, before != null)
         }
+    }
+
+    @Test fun `group editor rejects cycles and duplicates, holds failed edits and serializes saves`() = runTest {
+        val client = Client()
+        val team = UserGroup(11, "Team", "", setOf(1), setOf(12))
+        val leads = UserGroup(12, "Leads", "", setOf(2), emptySet())
+        client.groups = listOf(team, leads)
+        val groups = UserGroups(client, this)
+        groups.configure(Change.GroupSettings(null, GroupPermission(setOf(1), emptySet())))
+        groups.open(12)
+        runCurrent()
+        groups.begin(GroupAction.Members)
+        groups.update(leads.copy(subgroups = setOf(11)))
+        groups.save()
+        groups.back()
+        groups.begin(GroupAction.Edit)
+        groups.update(leads.copy(name = " team "))
+        groups.save()
+        assertEquals(0, client.groupWrites)
+        groups.update(leads.copy(name = " Crew "))
+        client.fail = true
+        groups.save()
+        groups.invalidate()
+        groups.save()
+        advanceUntilIdle()
+        assertEquals(1, client.groupWrites)
+        assertEquals(Problem.Forbidden, groups.state.value.problem)
+        assertEquals(" Crew ", groups.state.value.edit!!.input.name)
+        client.fail = false
+        groups.save()
+        advanceUntilIdle()
+        assertEquals("Crew", groups.state.value.selected!!.name)
+        assertNull(groups.state.value.edit)
     }
 
     @Test fun `group navigation refreshes nested membership and never addresses a partial audience`() = runTest {

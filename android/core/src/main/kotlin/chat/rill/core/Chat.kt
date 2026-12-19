@@ -75,6 +75,7 @@ sealed interface Change {
     data class Subscriptions(val items: List<Subscription>) : Change
     data object People : Change
     data object Groups : Change
+    data class GroupSettings(val create: GroupPermission?, val manage: GroupPermission?) : Change
     data class Saved(val kind: CollectionKind) : Change
     data class Pending(val kind: ScheduleKind) : Change
     data class Visibility(val topics: Map<String, TopicVisibility>) : Change

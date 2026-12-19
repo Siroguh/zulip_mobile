@@ -7,12 +7,30 @@ data class UserGroup(
     val id: Long, val name: String, val description: String,
     val members: Set<Long>, val subgroups: Set<Long>, val system: Boolean = false, val inactive: Boolean = false,
     val mentionPermission: GroupPermission? = null,
+    val permissions: GroupPermissions = GroupPermissions(),
 )
 
 data class GroupPermission(val users: Set<Long>, val groups: Set<Long>)
+data class GroupPermissions(val manage: GroupPermission? = null, val add: GroupPermission? = null,
+    val remove: GroupPermission? = null, val join: GroupPermission? = null, val leave: GroupPermission? = null)
+
+enum class GroupAction { Create, Edit, Members, Join, Leave, Deactivate, Reactivate }
+
+data class GroupEdit(val action: GroupAction, val original: UserGroup?, val input: UserGroup) {
+    val name get() = input.name.trim()
+    val changed get() = when (action) {
+        GroupAction.Create -> name.isNotEmpty()
+        GroupAction.Edit -> name.isNotEmpty() && (name != original?.name || input.description != original.description)
+        GroupAction.Members -> input.members != original?.members || input.subgroups != original.subgroups
+        else -> true
+    }
+    fun duplicate(directory: GroupDirectory) = action in listOf(GroupAction.Create, GroupAction.Edit) &&
+        directory.groups.values.any { it.id != original?.id && it.name.equals(name, true) }
+}
 
 interface GroupClient {
     suspend fun groups(): List<UserGroup>
+    suspend fun saveGroup(edit: GroupEdit): Long
 }
 
 data class GroupDirectory(val groups: Map<Long, UserGroup>, val people: List<Person>) {
@@ -51,8 +69,31 @@ data class GroupDirectory(val groups: Map<Long, UserGroup>, val people: List<Per
 data class GroupState(
     val directory: GroupDirectory? = null, val path: List<Long>? = null,
     val loading: Boolean = false, val problem: Problem? = null,
+    val settings: Change.GroupSettings? = null, val edit: GroupEdit? = null, val saving: Boolean = false,
 ) {
     val selected get() = path?.lastOrNull()?.let { directory?.groups?.get(it) }
+    fun can(action: GroupAction, me: Long): Boolean {
+        val data = directory ?: return false
+        fun allowed(permission: GroupPermission?) = permission != null && data.allows(permission, me)
+        val group = selected ?: return path?.isEmpty() == true && action == GroupAction.Create && allowed(settings?.create)
+        if (group.system) return false
+        val manage = allowed(settings?.manage) || allowed(group.permissions.manage)
+        return when (action) {
+            GroupAction.Create -> false
+            GroupAction.Edit -> manage
+            GroupAction.Deactivate -> manage && !group.inactive
+            GroupAction.Reactivate -> manage && group.inactive
+            GroupAction.Members -> !group.inactive && (manage || allowed(group.permissions.add) || allowed(group.permissions.remove))
+            GroupAction.Join -> !group.inactive && me !in group.members && (manage || allowed(group.permissions.add) || allowed(group.permissions.join))
+            GroupAction.Leave -> !group.inactive && me in group.members && (manage || allowed(group.permissions.remove) || allowed(group.permissions.leave))
+        }
+    }
+
+    fun canChangeMember(add: Boolean, me: Long): Boolean {
+        if (edit?.action == GroupAction.Create) return can(GroupAction.Create, me)
+        val permission = selected?.permissions?.let { if (add) it.add else it.remove }
+        return can(GroupAction.Edit, me) || (permission != null && directory?.allows(permission, me) == true)
+    }
 }
 
 /** Load the directory only for an open group browser or a mention lookup. */
@@ -61,6 +102,54 @@ class UserGroups(private val client: ChatClient, private val scope: CoroutineSco
     val state = mutable.asStateFlow()
     private var current by mutable::value
     private var request: Job? = null
+    private var stale = false
+
+    fun configure(settings: Change.GroupSettings?) { current = current.copy(settings = settings) }
+
+    fun begin(action: GroupAction) {
+        if (current.edit != null || current.loading || current.problem != null || !current.can(action, client.me.id)) return
+        val group = current.selected
+        val input = group ?: UserGroup(0, "", "", emptySet(), emptySet())
+        val next = when (action) {
+            GroupAction.Join -> input.copy(members = input.members + client.me.id)
+            GroupAction.Leave -> input.copy(members = input.members - client.me.id)
+            GroupAction.Deactivate -> input.copy(inactive = true)
+            GroupAction.Reactivate -> input.copy(inactive = false)
+            else -> input
+        }
+        current = current.copy(edit = GroupEdit(action, group, next))
+    }
+
+    fun update(input: UserGroup) {
+        val edit = current.edit ?: return
+        if (current.saving || input.id != edit.input.id) return
+        current = current.copy(edit = edit.copy(input = input), problem = null)
+    }
+
+    fun save() {
+        val edit = current.edit ?: return
+        val directory = current.directory ?: return
+        if (current.saving || !edit.changed || edit.duplicate(directory) || !current.can(edit.action, client.me.id)) return
+        val input = edit.input
+        if (input.subgroups.any { input.id in directory.closure(it) }) return
+        if (edit.action == GroupAction.Members) {
+            val before = edit.original ?: return
+            if ((!before.members.containsAll(input.members) || !before.subgroups.containsAll(input.subgroups)) && !current.canChangeMember(true, client.me.id)) return
+            if ((!input.members.containsAll(before.members) || !input.subgroups.containsAll(before.subgroups)) && !current.canChangeMember(false, client.me.id)) return
+        }
+        current = current.copy(saving = true, problem = null)
+        request = scope.launch {
+            try {
+                val id = client.saveGroup(edit.copy(input = input.copy(name = edit.name)))
+                ensureActive()
+                current = current.copy(edit = null, saving = false, path = if (edit.original == null) listOf(id) else current.path)
+                load()
+            } catch (e: Exception) {
+                ensureActive()
+                current = current.copy(saving = false, problem = (e as? ChatFailure)?.problem ?: Problem.Server)
+            }
+        }
+    }
 
     fun open(id: Long? = null) {
         current = current.copy(path = listOfNotNull(id))
@@ -74,12 +163,19 @@ class UserGroups(private val client: ChatClient, private val scope: CoroutineSco
 
     fun back() {
         val path = current.path ?: return
+        if (current.saving) return
+        if (current.edit != null) {
+            current = current.copy(edit = null, problem = null)
+            if (stale) load()
+            return
+        }
         if (path.isEmpty()) close() else current = current.copy(path = path.dropLast(1))
     }
 
     fun close() {
         request?.cancel()
-        current = GroupState()
+        stale = false
+        current = GroupState(settings = current.settings)
     }
 
     fun invalidate() {
@@ -87,6 +183,11 @@ class UserGroups(private val client: ChatClient, private val scope: CoroutineSco
     }
 
     fun load() {
+        if (current.edit != null) {
+            stale = true
+            return
+        }
+        stale = false
         request?.cancel()
         current = current.copy(loading = true, problem = null)
         request = scope.launch {

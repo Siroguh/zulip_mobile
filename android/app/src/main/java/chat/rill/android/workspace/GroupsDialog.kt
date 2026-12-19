@@ -27,13 +27,21 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
     var inactive by remember { mutableStateOf(false) }
     val query = filter.trim()
     val hidden = LocalMutedUsers.current
+    val edit = state.edit
+    if (edit != null && directory != null) {
+        GroupEditor(groups, state, edit, directory, me.id)
+        return
+    }
     val members = remember(directory, selected) { selected?.let { directory?.members(it.id) }.orEmpty() }
     val canMessage = remember(directory, selected, hidden, me) {
         selected != null && !directory?.recipients(selected.id, me.id, hidden).isNullOrEmpty()
     }
     AlertDialog(onDismissRequest = groups::back, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
-        title = { Text(selected?.name ?: stringResource(R.string.user_groups), style = type.titleLarge) },
+        title = { Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(selected?.name ?: stringResource(R.string.user_groups), Modifier.weight(1f), style = type.titleLarge)
+            if (!state.loading && state.problem == null) GroupMenu(state, me.id, groups::begin)
+        } },
         text = { key(path) {
             LazyColumn(Modifier.fillMaxWidth()) {
                 if (state.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }

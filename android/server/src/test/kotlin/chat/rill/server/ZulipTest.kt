@@ -486,6 +486,56 @@ class ZulipTest {
         }
     }
 
+    @Test fun `group settings reconcile realm permissions and group-specific membership rules`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("group-settings-queue"))
+            server.reply(fixture("group-settings-events"))
+            server.reply("""{"result":"success"}""")
+            val settings = withTimeout(5_000) { client.changes().take(2).toList() }.map { it.filterIsInstance<Change.GroupSettings>().single() }
+            server.reply(fixture("user-groups"))
+            val directory = GroupDirectory(client.groups().associateBy { it.id }, emptyList())
+            val state = GroupState(directory, emptyList(), settings = settings.first())
+            assertTrue(state.can(GroupAction.Create, 6))
+            assertFalse(state.copy(settings = settings.last()).can(GroupAction.Create, 6))
+            assertTrue(state.copy(settings = settings.last(), path = listOf(12L)).can(GroupAction.Edit, 2))
+            val design = state.copy(path = listOf(11L))
+            assertTrue(design.can(GroupAction.Leave, 2))
+            assertFalse(design.can(GroupAction.Leave, 6))
+            assertTrue(design.can(GroupAction.Join, 3))
+            assertFalse(design.can(GroupAction.Members, 3))
+            assertFalse(state.copy(path = listOf(10L)).can(GroupAction.Edit, 1))
+        }
+    }
+
+    @Test fun `create and edit groups with sparse membership changes and explicit deactivation`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val input = UserGroup(0, "Review", "Design", setOf(1, 2), setOf(11))
+            server.reply(fixture("group-created"))
+            val id = client.saveGroup(GroupEdit(GroupAction.Create, null, input))
+            assertEquals(14L, id)
+            val create = server.takeRequest()
+            assertEquals("/api/v1/user_groups/create", create.url.encodedPath)
+            assertEquals("name=Review&description=Design&members=%5B1%2C2%5D&subgroups=%5B11%5D", create.body!!.utf8())
+            val group = input.copy(id = id)
+            suspend fun verify(action: GroupAction, updated: UserGroup, method: String, suffix: String, fields: String) {
+                server.reply("""{"result":"success"}""")
+                client.saveGroup(GroupEdit(action, group.copy(inactive = action == GroupAction.Reactivate), updated))
+                val request = server.takeRequest()
+                assertEquals(method, request.method)
+                assertEquals("/api/v1/user_groups/14$suffix", request.url.encodedPath)
+                assertEquals(fields, request.body?.utf8().orEmpty())
+            }
+            verify(GroupAction.Edit, group.copy(description = ""), "PATCH", "", "description=")
+            verify(GroupAction.Members, group.copy(members = setOf(2, 3), subgroups = setOf(12)), "POST", "/members",
+                "add=%5B3%5D&delete=%5B1%5D&add_subgroups=%5B12%5D&delete_subgroups=%5B11%5D")
+            verify(GroupAction.Members, group.copy(subgroups = emptySet()), "POST", "/subgroups", "delete=%5B11%5D")
+            verify(GroupAction.Deactivate, group.copy(inactive = true), "POST", "/deactivate", "")
+            verify(GroupAction.Reactivate, group, "PATCH", "", "deactivated=false")
+        }
+    }
+
     @Test fun `group mentions resolve to nested groups and membership events invalidate the directory`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
