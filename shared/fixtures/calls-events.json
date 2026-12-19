@@ -1,0 +1,4 @@
+{"result":"success","msg":"","events":[
+  {"id":1,"type":"has_google_meet_token","value":true},
+  {"id":2,"type":"realm","op":"update_dict","property":"default","data":{"video_chat_provider":9,"jitsi_server_url":null}}
+]}

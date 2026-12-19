@@ -12,6 +12,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | --- | --- | --- |
 | `server-settings.json`, `login.json` | `server_settings`, `POST fetch_api_key` | Check available login methods without Authorization. Allow LDAP usernames when advertised. Exchange the unmodified password for the returned email and key at the entered origin, then verify the profile. |
 | `profile.json` | `users/me` | User 1 is the signed-in person. |
+| `calls-queue.json`, `calls-events.json`, `call-created.json`, `bigbluebutton-created.json` | `POST register`, `events`, `calls/bigbluebutton/create`, `POST calls/{provider}/create` | Resolve the configured provider and token state. Prefer the realm Jitsi URL. Use voice options only for Jitsi, Zoom and BigBlueButton (337+). Treat BigBlueButton join paths as organization-relative. |
 | `members.json` | `users` | New direct messages use user IDs. |
 | `user-groups.json`, `group-events.json` | `user_groups`, `events` | Expand nested membership without duplicates, invalidate on group changes and resolve group mentions by ID. |
 | `group-created.json`, `group-settings-queue.json`, `group-settings-events.json` | `POST user_groups/create`, `POST register`, `events` | Use the returned group ID. Derive creation and management actions from organization and group permissions. |
@@ -84,6 +85,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 - Open Type scale and save `type-scale.txt` with the system document picker. Confirm the downloaded text includes `Body: 15 sp`.
 - In Type scale open `inter.png`, zoom and pan, reset, navigate to `mono.png` and back, and copy the original upload link. Cancel Save file and close the viewer with Back.
 - Check the two inline images in Type scale. Tap each to open the corresponding gallery item. In Coffee spots, hide the website preview, leave and return, then restore it. The original menu link should always be visible.
+- In a draft containing text, choose Add call link → Voice call → Insert. Preview the link and return to the unsent draft. Edit your own message and add a video call. Closing the editor discards the edit and leaves the separate draft alone.
 - Attach synthetic MP4 and MP3 files to a draft. In Preview, play each, pause and seek. Background the app during playback and check that it stays paused on return. Back returns to the preview without sending. Confirm that a malformed recording still offers Save file.
 - Tap the Mobile mention in Android beta. Open Design team, then go back. Message members should preselect Lee, Maya and Theo once each. Check the deactivated list under Account → User groups.
 - Create a group with Design team and one individual. Edit its direct members, join and leave, rename, deactivate and reactivate. In Design team, Mobile must not be offered as a subgroup because that would create a cycle.

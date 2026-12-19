@@ -22,6 +22,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import java.util.concurrent.TimeUnit
 
 internal class ExpiredQueue : Exception()
@@ -40,6 +42,13 @@ private data class Registration(
     @SerialName("max_avatar_file_size_mib") val avatarLimit: Int? = null,
     @SerialName("realm_avatar_changes_disabled") val avatarRestricted: Boolean = false,
     @SerialName("zulip_feature_level") val level: Int = 0,
+    @SerialName("realm_video_chat_provider") val callProvider: Int? = null,
+    @SerialName("realm_jitsi_server_url") val jitsi: String? = null,
+    @SerialName("server_jitsi_server_url") val defaultJitsi: String? = null,
+    @SerialName("jitsi_server_url") val legacyJitsi: String? = null,
+    @SerialName("has_zoom_token") val zoom: Boolean = false,
+    @SerialName("has_webex_token") val webex: Boolean = false,
+    @SerialName("has_google_meet_token") val google: Boolean = false,
     @SerialName("server_typing_started_wait_period_milliseconds") val repeatMs: Long = 10_000,
     @SerialName("server_typing_stopped_wait_period_milliseconds") val stopMs: Long = 5_000,
     @SerialName("server_typing_started_expiry_period_milliseconds") val expiryMs: Long = 15_000,
@@ -119,8 +128,8 @@ private val interests = mapOf(
 )
 
 private suspend fun Api.register() = form<Registration>("POST", "register", mapOf(
-    "event_types" to json.encodeToString(interests.keys.toList() + listOf("realm", "user_topic", "user_settings", "typing", "typing_edit_message", "presence", "user_status", "muted_users", "alert_words")),
-    "fetch_event_types" to json.encodeToString(listOf("realm", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views", "channel_folders")),
+    "event_types" to json.encodeToString(interests.keys.toList() + callEvents + listOf("realm", "user_topic", "user_settings", "typing", "typing_edit_message", "presence", "user_status", "muted_users", "alert_words")),
+    "fetch_event_types" to json.encodeToString(listOf("realm", "video_calls", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views", "channel_folders")),
     "include_subscribers" to "false",
     "slim_presence" to "true",
     "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true,"stream_typing_notifications":true,"user_settings_object":true,"simplified_presence_events":true}""",
@@ -144,8 +153,11 @@ internal fun Api.eventChanges(me: Person) = flow {
             var groupSettings = Change.GroupSettings(queue.create?.permission(), queue.manage?.permission(), rules)
             var notifications = NotificationOptions(queue.settings?.sounds().orEmpty(), queue.push, queue.digest, queue.plan in 2..4)
             var avatar = queue.avatarLimit?.let { Change.AvatarSettings(it, queue.avatarRestricted) }
+            val calls = CallSettings(queue.level, queue.callProvider, queue.jitsi, queue.defaultJitsi ?: queue.legacyJitsi,
+                queue.zoom, queue.webex, queue.google)
             emit(buildSet {
                 add(Change.Registered)
+                calls.options()?.let { add(Change.Calls(it)) }
                 if (queue.level >= 510) add(Change.CanHideLinkPreviews)
                 avatar?.let { add(it) }
                 if (queue.create != null || queue.manage != null || rules.isNotEmpty()) add(groupSettings)
@@ -174,13 +186,17 @@ internal fun Api.eventChanges(me: Person) = flow {
                 val before = groupSettings
                 val previousOptions = notifications
                 val previousAvatar = avatar
+                val previousCalls = calls.options()
                 for (event in batch) {
+                    calls.token(event)
                     if (event.string("type") != "realm") continue
                     fun setting(name: String) = when (event.string("op")) {
                         "update" -> event["value"].takeIf { event.string("property") == name }
                         "update_dict" -> (event["data"] as? JsonObject)?.get(name)
                         else -> null
                     }
+                    (setting("video_chat_provider") as? JsonPrimitive)?.let { calls.provider = it.intOrNull }
+                    (setting("jitsi_server_url") as? JsonPrimitive)?.let { calls.custom = it.contentOrNull }
                     groupSettings = Change.GroupSettings(setting("can_create_groups")?.permission() ?: groupSettings.create,
                         setting("can_manage_all_groups")?.permission() ?: groupSettings.manage, rules)
                     fun flag(name: String) = (setting(name) as? JsonPrimitive)?.booleanOrNull
@@ -189,6 +205,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                         digest = flag("digest_emails_enabled") ?: notifications.digest)
                 }
                 if (groupSettings != before) changes.add(groupSettings)
+                if (calls.options() != previousCalls) changes.add(Change.Calls(calls.options()))
                 if (avatar != previousAvatar) avatar?.let { changes.add(it) }
                 val words = batch.lastOrNull { it.string("type") == "alert_words" }?.get("alert_words") as? JsonArray
                 if (words != null) changes.add(Change.Alerts(words.mapNotNull { (it as? JsonPrimitive)?.content }))

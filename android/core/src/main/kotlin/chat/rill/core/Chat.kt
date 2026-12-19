@@ -93,6 +93,7 @@ sealed interface Change {
     data class Folders(val snapshot: List<ChannelFolder>? = null, val limits: FolderLimits? = null) : Change
     data class Preferences(val values: Map<Preference, Setting>, val notifications: NotificationOptions? = null) : Change
     data class AvatarSettings(val maxMiB: Int, val restricted: Boolean) : Change
+    data class Calls(val options: CallOptions?) : Change
     data object CanHideLinkPreviews : Change
 }
 
@@ -100,6 +101,7 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     val me: Person
     val organization: String
     val webOrigin: String get() = "https://$organization"
+    suspend fun createCall(options: CallOptions, name: String, voice: Boolean): String
     suspend fun messageConversation(id: Long): Conversation
     suspend fun topics(channel: Channel): List<Topic>
     suspend fun people(): List<Person>

@@ -15,6 +15,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     constructor(load: (String) -> String, now: () -> Long = { System.currentTimeMillis() / 1000 }) : this(load, now, DemoChannels(load))
     override val organization = "Northstar · Demo"
     override val webOrigin = "https://demo.example.org"
+    override suspend fun createCall(options: CallOptions, name: String, voice: Boolean) = jitsiLink(options, voice)
     override suspend fun messageConversation(id: Long) = history.singleOrNull { it.id == id }?.conversation
         ?: throw ChatFailure(Problem.Server)
     override val me = json.decodeFromString<User>(load("profile.json")).person()
@@ -121,6 +122,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.Views(views()),
             Change.AvatarSettings(5, false),
             Change.CanHideLinkPreviews,
+            Change.Calls(CallOptions(CallProvider.Jitsi, voice = true, jitsi = "https://meet.example.org")),
             Change.Preferences(preferences, NotificationOptions(initialSettings.sounds(), push = true, digest = true, cloud = true)),
             Change.Folders(folders(), FolderLimits(60, 1024, true)),
             Change.GroupSettings(GroupPermission(setOf(me.id), emptySet()), GroupPermission(setOf(me.id), emptySet()), groupRules),

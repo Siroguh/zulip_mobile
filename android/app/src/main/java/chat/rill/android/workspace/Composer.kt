@@ -24,6 +24,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
@@ -57,6 +58,8 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
         keyboard?.show()
     }
     fun apply(format: Format) = edit { it.format(format) }
+    val calls by store.calls.options.collectAsStateWithLifecycle()
+    CallDialog(store.calls, null) { label, url -> edit { it.insertCall(label, url) } }
     if (timePicker) GlobalTimePicker({ timePicker = false }) { instant ->
         timePicker = false
         edit { it.time(instant) }
@@ -78,6 +81,7 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
     }
     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         ComposerMenu(store.composer, store.library, store.client.organization, state.draft,
+            call = if (calls == null || state.sending) null else { { store.calls.open((state.screen as Screen.Thread).chat) } },
             format = { dismissed = true; formatting = true }, globalTime = { timePicker = true }, mention = {
                 edit { selection ->
                     val previous = selection.text.getOrNull(selection.start - 1)

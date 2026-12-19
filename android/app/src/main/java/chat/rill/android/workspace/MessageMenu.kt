@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
@@ -122,7 +123,7 @@ internal fun MessageMenu(message: Message, own: Boolean, busy: Boolean, dispatch
 }
 
 @Composable
-internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Action) -> Unit) {
+internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Action) -> Unit, calls: CallLinks) {
     val title = when (view.detail) {
         Detail.Edit -> R.string.edit_message
         Detail.Source -> R.string.source
@@ -141,6 +142,13 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
                 is MessageInfo.Source -> if (view.detail == Detail.Edit) {
                     Field(edit, { edit = it; dispatch(Action.Typing(view.id)) }, stringResource(R.string.message),
                         maxLines = 9, enabled = state.changing == null)
+                    val options by calls.options.collectAsStateWithLifecycle()
+                    if (options != null) TextButton({ calls.open((state.screen as Screen.Thread).chat, view.id) },
+                        enabled = state.changing == null) { Text(stringResource(R.string.add_call)) }
+                    CallDialog(calls, view.id) { label, url ->
+                        edit = Selection(edit, edit.length).insertCall(label, url).text
+                        dispatch(Action.Typing(view.id))
+                    }
                 } else SelectionContainer { Text(info.text, style = type.bodyMedium, fontFamily = mono) }
                 is MessageInfo.Readers -> {
                     val visible = info.people.filterNot { it.id in state.mutedUsers }

@@ -1,0 +1,7 @@
+{
+  "result": "success", "msg": "", "queue_id": "calls", "last_event_id": -1,
+  "zulip_feature_level": 528, "realm_video_chat_provider": 1,
+  "realm_jitsi_server_url": "https://meet.example.org/rooms?lang=en",
+  "server_jitsi_server_url": "https://default.example.org/",
+  "has_zoom_token": false, "has_webex_token": false, "has_google_meet_token": false
+}

@@ -92,7 +92,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
             }
         }
     }
-    state.inspection?.let { InspectionDialog(it, state, dispatch) }
+    state.inspection?.let { InspectionDialog(it, state, dispatch, store.calls) }
     report?.let { ReportDialog(it, reasons, store.reports) }
     if (screen.chat.mutedDirect(state.mutedUsers)) {
         TextButton({ store.mutes.ask((screen.chat as Conversation.Direct).people.single()) }, Modifier.fillMaxWidth()) {

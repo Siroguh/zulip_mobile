@@ -320,6 +320,15 @@
     <string name="uploads">My uploads</string>
     <string name="attach">Attach to draft</string>
     <string name="preview_message">Preview message</string>
+    <string name="add_call">Add call link</string>
+    <string name="video_call">Video call</string>
+    <string name="voice_call">Voice call</string>
+    <string name="join_video_call">Join video call.</string>
+    <string name="join_voice_call">Join voice call.</string>
+    <string name="meeting_name">Meeting name</string>
+    <string name="connect_call">Connect %1$s</string>
+    <string name="call_authorize">Sign in to the same Zulip account in your browser and connect your call provider. Return here to insert the link.</string>
+    <string name="call_review">Insert a link to review before sharing. Tap the link in the message to join.</string>
     <string name="delete_file">Delete file</string>
     <string name="save_file">Save file</string>
     <string name="file_saved">File saved</string>

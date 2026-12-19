@@ -15,6 +15,11 @@ class WorkspaceTest {
     private inner class Client : ChatClient {
         override val me = Person(1, "Alex")
         override val organization = "Demo"
+        override suspend fun createCall(options: CallOptions, name: String, voice: Boolean): String {
+            delay(100)
+            if (fail) throw ChatFailure(Problem.Forbidden)
+            return "https://meet.example.org/room"
+        }
         var savedViews = emptyList<NavigationView>()
         override suspend fun views() = savedViews
         override suspend fun saveView(before: NavigationView?, after: NavigationView) {
@@ -186,6 +191,52 @@ class WorkspaceTest {
             val ids = if (before == null) (newest - 1)..newest else 1L..<before
             return Page(ids.map { Message(it, me, first, 0, "hello", it != 2L) }, before != null)
         }
+    }
+
+    @Test fun `call links retain failed edits, wait for authorization and never follow a change of destination`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing()
+        val calls = store.calls
+        runCurrent()
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("draft"))
+        val zoom = CallOptions(CallProvider.Zoom, voice = true, connected = false)
+        client.updates.emit(setOf(Change.Registered, Change.Calls(zoom)))
+        calls.open(first)
+        calls.edit("QA", true)
+        calls.create()
+        assertFalse(calls.editor.value!!.busy)
+        client.updates.emit(setOf(Change.Calls(zoom.copy(connected = true))))
+        client.fail = true
+        calls.create()
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, calls.editor.value!!.problem)
+        assertTrue(calls.editor.value!!.voice)
+        client.fail = false
+        calls.create()
+        runCurrent()
+        store.dispatch(Action.Open(second))
+        advanceUntilIdle()
+        assertNull(calls.editor.value)
+        assertEquals("", store.state.value.draft)
+        store.dispatch(Action.Back)
+        assertEquals("draft", store.state.value.draft)
+        calls.open(first, 3)
+        calls.create()
+        client.updates.emit(setOf(Change.Calls(CallOptions(CallProvider.Nextcloud))))
+        advanceUntilIdle()
+        assertNull(calls.editor.value)
+        calls.open(first)
+        calls.edit("ignored", true)
+        assertEquals("#design > Inbox", calls.editor.value!!.name)
+        assertFalse(calls.editor.value!!.voice)
+        calls.create()
+        advanceUntilIdle()
+        val result = Selection("abc def", 1, 3).insertCall("Join", calls.editor.value!!.url!!)
+        assertEquals("abc\n[Join](https://meet.example.org/room)\n def", result.text)
+        assertEquals(0, client.sends)
+        job.cancel()
     }
 
     @Test fun `group editor rejects cycles and duplicates, holds failed edits and serializes saves`() = runTest {

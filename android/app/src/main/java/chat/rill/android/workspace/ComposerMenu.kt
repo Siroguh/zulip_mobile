@@ -42,7 +42,7 @@ private fun ContentResolver.document(uri: Uri): Upload {
 }
 
 @Composable
-internal fun ComposerMenu(tools: ComposerTools, library: Library, organization: String, draft: String,
+internal fun ComposerMenu(tools: ComposerTools, library: Library, organization: String, draft: String, call: (() -> Unit)?,
                           format: () -> Unit, globalTime: () -> Unit, mention: () -> Unit, sendLater: () -> Unit) {
     val panel by tools.panel.collectAsStateWithLifecycle()
     val resolver = LocalContext.current.applicationContext.contentResolver
@@ -62,6 +62,7 @@ internal fun ComposerMenu(tools: ComposerTools, library: Library, organization: 
             DropdownMenuItem(text = { Text(stringResource(R.string.format_text)) }, onClick = { menu = false; format() })
             DropdownMenuItem(text = { Text(stringResource(R.string.mention_person_group)) }, onClick = { menu = false; mention() })
             DropdownMenuItem(text = { Text(stringResource(R.string.global_time)) }, onClick = { menu = false; globalTime() })
+            if (call != null) DropdownMenuItem(text = { Text(stringResource(R.string.add_call)) }, onClick = { menu = false; call() })
             DropdownMenuItem(text = { Text(stringResource(R.string.preview_message)) }, enabled = draft.isNotBlank(),
                 onClick = { menu = false; tools.preview(draft) })
             DropdownMenuItem(text = { Text(stringResource(R.string.send_later)) }, enabled = draft.isNotBlank(),

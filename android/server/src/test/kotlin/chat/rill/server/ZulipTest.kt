@@ -24,6 +24,67 @@ class ZulipTest {
         return client
     }
 
+    @Test fun `calls respect Jitsi overrides, provider changes, OAuth and disabling calls`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("calls-queue"))
+            server.reply(fixture("calls-events"))
+            server.reply("""{"events":[{"id":3,"type":"has_google_meet_token","value":false}]}""")
+            server.reply("""{"events":[{"id":4,"type":"realm","op":"update","property":"video_chat_provider","value":1}]}""")
+            server.reply("""{"events":[{"id":5,"type":"realm","op":"update","property":"video_chat_provider","value":0}]}""")
+            server.reply("""{"result":"success"}""")
+            val options = withTimeout(5_000) { client.changes().take(5).toList() }
+                .map { it.filterIsInstance<Change.Calls>().single().options }
+            val registration = server.takeRequest().body!!.utf8()
+            for (event in callEvents + "video_calls") assertTrue(registration.contains(event))
+            repeat(5) { server.takeRequest() }
+            val voice = client.createCall(options[0]!!, "", true)
+            assertTrue(voice.startsWith("https://meet.example.org/rooms/"))
+            assertTrue(voice.endsWith("?lang=en#config.startWithVideoMuted=true"))
+            val video = client.createCall(options[3]!!, "", false)
+            assertTrue(video.startsWith("https://default.example.org/"))
+            assertTrue(video.endsWith("#config.startWithVideoMuted=false"))
+            assertEquals(CallProvider.GoogleMeet, options[1]!!.provider)
+            assertTrue(options[1]!!.connected)
+            assertFalse(options[2]!!.connected)
+            assertNull(options[4])
+            assertTrue(runCatching { client.createCall(options[2]!!, "", false) }.exceptionOrNull() is ChatFailure)
+            assertTrue(runCatching { client.createCall(options[1]!!, "", true) }.exceptionOrNull() is ChatFailure)
+            assertEquals(7, server.requestCount)
+        }
+    }
+
+    @Test fun `call creation only sends provider specific fields and accepts safe join links`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            fun provider(id: Int) = CallSettings(528, id, null, null, true, true, true).options()!!
+            for ((id, path, body) in listOf(Triple(3, "zoom", "is_video_call=false"), Triple(5, "zoom", "is_video_call=true"),
+                Triple(6, "constructorgroups", ""), Triple(7, "nextcloud_talk", "room_name=Design+%26+QA"),
+                Triple(8, "webex", ""), Triple(9, "google_meet", ""))) {
+                server.reply(fixture("call-created"))
+                assertEquals("https://meet.example.org/join/demo-room", client.createCall(provider(id), "Design & QA", id == 3))
+                val request = server.takeRequest()
+                assertEquals("POST", request.method)
+                assertEquals("/api/v1/calls/$path/create", request.url.encodedPath)
+                assertEquals(body, request.body?.utf8().orEmpty())
+            }
+            server.reply(fixture("bigbluebutton-created"))
+            assertEquals(server.url("/calls/bigbluebutton/join?bigbluebutton=synthetic").toString(),
+                client.createCall(provider(4), "Design & QA", true))
+            val request = server.takeRequest()
+            assertEquals("GET", request.method)
+            assertEquals("/api/v1/calls/bigbluebutton/create", request.url.encodedPath)
+            assertEquals("Design & QA", request.url.queryParameter("meeting_name"))
+            assertEquals("true", request.url.queryParameter("voice_only"))
+            for (url in listOf("//other.example.org/join", "https://user@other.example.org", "javascript:alert(1)")) {
+                server.reply("""{"url":"$url"}""")
+                assertTrue(runCatching { client.createCall(provider(7), "Name", false) }.exceptionOrNull() is ChatFailure)
+            }
+            assertNull(CallSettings(513, 9, null, null, true, true, true).options())
+            assertFalse(CallSettings(336, 4, null, null, false, false, false).options()!!.voice)
+        }
+    }
+
     @Test fun `permalinks look up the current message destination including empty topics`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
