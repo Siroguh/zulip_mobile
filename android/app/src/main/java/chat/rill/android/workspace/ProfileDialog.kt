@@ -27,6 +27,15 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
     val state by profiles.state.collectAsStateWithLifecycle()
     val panel = state ?: return
     val profile = panel.profile
+    val groups by store.groups.state.collectAsStateWithLifecycle()
+    val membership = groups.profile
+    if (membership != null && membership.person.id == profile?.person?.id) {
+        if (membership.person.id !in workspace.mutedUsers) {
+            ProfileGroupsDialog(membership, groups, store.groups, store.client.me.id)
+            return
+        }
+        LaunchedEffect(membership, groups.saving) { store.groups.backFromProfile() }
+    }
     val pictureSettings by profiles.avatarSettings.collectAsStateWithLifecycle()
     if (profile != null && panel.picture) {
         ProfilePicture(profile, panel, profiles, pictureSettings)
@@ -79,6 +88,9 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                         TextButton({ scope.launch {
                             clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, person.mention().markdown())))
                         } }) { Text(stringResource(R.string.copy_mention)) }
+                        TextButton({ store.groups.memberships(person) }, enabled = workspace.mutesLoaded) {
+                            Text(stringResource(R.string.user_groups))
+                        }
                     }
                     Row(Modifier.fillMaxWidth()) {
                         TextButton({ store.dispatch(Action.Find("sender:${person.id}")) }, Modifier.weight(1f)) {

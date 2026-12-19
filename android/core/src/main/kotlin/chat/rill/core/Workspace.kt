@@ -245,6 +245,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             is Action.ReplyMention -> {
                 if ((current.screen as? Screen.Thread)?.chat !is Conversation.Thread || action.person.id in current.mutedUsers) return
                 profiles.close()
+                users.close()
                 groups.close()
                 composer.close()
                 val prefix = current.draft.let { if (it.isEmpty() || it.last().isWhitespace()) it else "$it " }

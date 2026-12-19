@@ -71,6 +71,7 @@ data class GroupState(
     val directory: GroupDirectory? = null, val path: List<Long>? = null,
     val loading: Boolean = false, val problem: Problem? = null,
     val settings: Change.GroupSettings? = null, val edit: GroupEdit? = null, val saving: Boolean = false,
+    val profile: ProfileGroups? = null,
 ) {
     val selected get() = path?.lastOrNull()?.let { directory?.groups?.get(it) }
     fun can(action: GroupAction, me: Long): Boolean {
@@ -106,6 +107,46 @@ class UserGroups(private val client: ChatClient, private val scope: CoroutineSco
     private var stale = false
 
     fun configure(settings: Change.GroupSettings?) { current = current.copy(settings = settings) }
+
+    fun memberships(person: Person) {
+        if (current.edit != null || current.saving) return
+        current = current.copy(profile = ProfileGroups(person))
+        load()
+    }
+
+    fun backFromProfile() {
+        val profile = current.profile ?: return
+        if (current.saving) return
+        current = current.copy(profile = if (profile.pending == null) null else ProfileGroups(profile.person))
+    }
+
+    fun askMembership(row: Membership) {
+        val profile = current.profile ?: return
+        if (current.loading || current.saving || current.problem != null || !row.editable || row !in current.memberships(client.me.id)) return
+        current = current.copy(profile = ProfileGroups(profile.person, row))
+    }
+
+    fun confirmMembership() {
+        val profile = current.profile ?: return
+        val row = profile.pending ?: return
+        if (current.loading || current.saving || current.problem != null || row !in current.memberships(client.me.id)) return
+        val group = row.group
+        val id = profile.person.id
+        val updated = group.copy(members = if (row.direct) group.members - id else group.members + id)
+        current = current.copy(saving = true, profile = profile.copy(problem = null))
+        request = scope.launch {
+            try {
+                client.saveGroup(GroupEdit(GroupAction.Members, group, updated))
+                ensureActive()
+                current = current.copy(saving = false, profile = ProfileGroups(profile.person))
+                load()
+            } catch (error: Exception) {
+                ensureActive()
+                current = current.copy(saving = false, profile = profile.copy(problem = (error as? ChatFailure)?.problem ?: Problem.Server))
+                if (stale) load()
+            }
+        }
+    }
 
     fun begin(action: GroupAction) {
         if (current.edit != null || current.loading || current.problem != null || !current.can(action, client.me.id)) return
@@ -184,11 +225,11 @@ class UserGroups(private val client: ChatClient, private val scope: CoroutineSco
     }
 
     fun invalidate() {
-        if (current.path != null || current.directory != null || current.loading) load()
+        if (current.path != null || current.directory != null || current.loading || current.profile != null) load()
     }
 
     fun load() {
-        if (current.edit != null) {
+        if (current.edit != null || current.saving) {
             stale = true
             return
         }

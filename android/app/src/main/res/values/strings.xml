@@ -349,6 +349,16 @@
     <string name="directory">New direct message</string>
     <string name="new_group">New group message</string>
     <string name="user_groups">User groups</string>
+    <string name="membership_current">Member of</string>
+    <string name="membership_available">Available groups</string>
+    <string name="direct_membership">Direct member</string>
+    <string name="via_groups">Via %1$s</string>
+    <string name="remove_group_member">Remove</string>
+    <string name="add_group_member">Add</string>
+    <string name="remove_from_group">Remove %1$s as a direct member of %2$s? This may revoke access granted by the group.</string>
+    <string name="add_to_group">Add %1$s as a direct member of %2$s? This can grant access and send notifications.</string>
+    <string name="retains_membership">Membership through %1$s will continue.</string>
+    <string name="membership_changed">This membership or your permissions have changed. Review the group again.</string>
     <string name="create_group">Create group</string>
     <string name="edit_group">Edit group</string>
     <string name="group_name">Group name</string>

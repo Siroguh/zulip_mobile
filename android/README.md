@@ -59,6 +59,8 @@ Open **Profile picture** on a profile to load its picture. **Account → My prof
 
 Open **Account → User groups** or tap a group mention. Search active or deactivated groups, follow subgroups and open members’ profiles. **Message members** opens a DM or preselects the recipients for review. It excludes yourself, counts each member once, and is unavailable if membership is incomplete or includes muted users. Zulip restricts the group directory for guests.
 
+Open **User groups** on an active profile to search current memberships and groups you can add the person to. Each row distinguishes direct membership from membership via subgroups. Confirm one change at a time; removing a direct member preserves access through any subgroups. On your own profile these controls respect the group’s join and leave permissions.
+
 Where permitted, use **+** in User groups to create a group with people and subgroups. **Group actions** offers editing, joining, leaving, deactivation and reactivation. **Manage members** edits direct membership only; a person removed here may still belong through a subgroup. Changes are applied on Save. Zulip 10.0 feature level 311 adds combined member and subgroup updates, and Zulip 11.0 feature level 386 adds reactivation.
 
 In **Create group** or **Edit group**, open **Group permissions** to choose who can manage, add or remove members, join, leave or mention the group. Choices follow the server's permission metadata (feature level 326 or newer). **Done** returns to the editor; **Save** submits changed permissions with their previous values for conflict detection.
