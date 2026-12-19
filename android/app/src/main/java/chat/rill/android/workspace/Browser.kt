@@ -46,13 +46,17 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
         if (channel == null || order == null) emptyList() else state.topics.orderedBy(order)
             .sortedBy { policy(channel, it) == TopicVisibility.Muted }
     }
-    val topics = remember(ranked, query, emptyTopic) {
-        ranked.filter { it.name.ifEmpty { emptyTopic }.contains(query, true) }
+    val topics = remember(ranked, state.topicFilter, state.policies, channel, emptyTopic) {
+        if (channel == null) emptyList() else ranked.filter {
+            val explicit = state.policies[topicKey(channel.id, it.name)] ?: TopicVisibility.Default
+            state.topicFilter.matches(it, explicit, emptyTopic)
+        }
     }
     val people = remember(state.people, query, state.recipients != null, state.mutedUsers) {
         state.people.filter { it.id !in state.mutedUsers && (state.recipients == null || it.id != me.id) && it.name.contains(query, true) }
     }
     val list = rememberLazyListState()
+    if (channel != null) LaunchedEffect(state.topicFilter, order) { list.scrollToItem(0) }
     if ((state.screen as? Screen.Results)?.inbox == false) {
         LaunchedEffect(state.jump) {
             val index = visible.asReversed().indexOfFirst { it.id == state.feedAnchor }
@@ -133,7 +137,8 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
         val lookingUpEmail = state.screen == Screen.Directory && state.recipients == null && '@' in query
         if (!lookingUpEmail && groups.isEmpty() && channels.isEmpty() && topics.isEmpty() && people.isEmpty() && !state.loading && state.problem == null) {
             item { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
-                Text(stringResource(if (query.isBlank()) R.string.empty else R.string.no_matches), color = palette.onSurfaceVariant)
+                val filtered = query.isNotBlank() || channel != null && state.topicFilter != TopicFilter()
+                Text(stringResource(if (filtered) R.string.no_matches else R.string.empty), color = palette.onSurfaceVariant)
             } }
         }
         if (state.more) item { Older(state.loading, dispatch) }

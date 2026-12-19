@@ -64,6 +64,7 @@ interface TopicClient {
 data class MoveEditor(val move: Move, val channels: List<Channel> = emptyList())
 
 private val String.resolvedTopic get() = startsWith("✔ ")
+val Topic.resolved get() = name.resolvedTopic
 val Conversation.Thread.resolved get() = topic.resolvedTopic
 fun Conversation.Thread.toggleResolved() = copy(topic = if (resolved) topic.removePrefix("✔ ") else "✔ $topic")
 
@@ -74,5 +75,5 @@ fun Workspace.topicOrder(channel: Channel, preferences: PreferenceState): Settin
 
 /** Use the same activity ranking in the list and when selecting the first eligible (unread) topic. */
 fun List<Topic>.orderedBy(order: Setting.TopicOrder) = sortedWith(
-    compareBy<Topic> { order == Setting.TopicOrder.ResolvedLast && it.name.resolvedTopic }.thenByDescending { it.lastMessageId }
+    compareBy<Topic> { order == Setting.TopicOrder.ResolvedLast && it.resolved }.thenByDescending { it.lastMessageId }
 )

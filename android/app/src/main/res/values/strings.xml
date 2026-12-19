@@ -511,6 +511,13 @@
     <string name="search_hint">Filter loaded conversations</string>
     <string name="filter_channels">Filter channels</string>
     <string name="filter_topics">Filter topics</string>
+    <string name="all_topics">All topics</string>
+    <string name="standard_topics">Standard view</string>
+    <string name="not_followed">Not followed</string>
+    <string name="muted_topics">Muted topics</string>
+    <string name="any_topic_status">Any status</string>
+    <string name="unresolved_topics">Unresolved</string>
+    <string name="resolved_topics">Resolved</string>
     <string name="filter_people">Find a person</string>
     <string name="no_matches">No matches</string>
     <string name="empty">Nothing here yet</string>

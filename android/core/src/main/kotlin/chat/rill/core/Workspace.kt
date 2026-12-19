@@ -19,6 +19,7 @@ data class Workspace(
     val messages: List<Message> = emptyList(),
     val subscriptions: Map<Long, Subscription> = emptyMap(),
     val topics: List<Topic> = emptyList(),
+    val topicFilter: TopicFilter = TopicFilter(),
     val topicRules: TopicRules = TopicRules(),
     val people: List<Person> = emptyList(),
     val mutedUsers: Set<Long> = emptySet(),
@@ -73,6 +74,7 @@ sealed interface Action {
     data class Select(val tab: Tab) : Action
     data class SelectChannel(val channel: Channel) : Action
     data class OpenChannel(val channel: Channel) : Action
+    data class FilterTopics(val filter: TopicFilter) : Action
     data class OpenFeed(val channel: Channel) : Action
     data class Open(val chat: Conversation, val target: Long? = null) : Action
     data class Find(val text: String) : Action
@@ -249,6 +251,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 }
             }
             is Action.OpenChannel -> push(Screen.Topics(action.channel))
+            is Action.FilterTopics -> if (current.screen is Screen.Topics) current = current.copy(topicFilter = action.filter)
             is Action.OpenFeed -> push(Screen.Timeline(action.channel))
             is Action.ViewProfile -> profiles.open(action.person.id)
             is Action.ReplyMention -> {

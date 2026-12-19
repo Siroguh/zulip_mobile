@@ -2581,6 +2581,30 @@ class WorkspaceTest {
         assertEquals(Screen.Thread(client.linked, 2), store.state.value.screen)
     }
 
+    @Test fun `topic filters retain the local selection across Back and distinguish explicit mutes from channel defaults`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val done = Topic("✔ Project: phase-2", 100)
+        val filter = TopicFilter(TopicView.Standard, TopicStatus.Resolved, "2 PROJECT")
+        val normal = TopicVisibility.Default
+        assertTrue(filter.matches(done, normal, "general chat"))
+        assertFalse(filter.matches(done, TopicVisibility.Muted, "general chat"))
+        assertFalse(filter.matches(done.copy(name = "Project: phase-2"), normal, "general chat"))
+        val followed = filter.copy(view = TopicView.Followed, status = TopicStatus.Unresolved, query = "chat")
+        assertTrue(followed.matches(Topic("", 1), TopicVisibility.Followed, "general chat"))
+        assertFalse(followed.matches(Topic("", 1), TopicVisibility.Unmuted, "general chat"))
+        store.dispatch(Action.OpenChannel(channel))
+        store.dispatch(Action.FilterTopics(filter))
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.FilterTopics(followed))
+        assertEquals(TopicFilter(), store.state.value.topicFilter)
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        assertEquals(filter, store.state.value.topicFilter)
+        store.dispatch(Action.OpenChannel(Channel(30, "engineering")))
+        assertEquals(TopicFilter(), store.state.value.topicFilter)
+    }
+
     @Test fun `topic ranking follows account and channel overrides in lists and both top destinations`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

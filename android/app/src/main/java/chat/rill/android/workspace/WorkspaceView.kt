@@ -67,9 +67,17 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     var navigation by remember { mutableStateOf(false) }
     val screen = state.screen
     var composing by remember(screen) { mutableStateOf(false) }
-    var filter by remember(screen) { mutableStateOf(if (screen == Screen.Directory) TextFieldValue() else null) }
+    var filter by remember(screen) { mutableStateOf(when {
+        screen == Screen.Directory -> TextFieldValue()
+        screen is Screen.Topics && state.topicFilter.query.isNotEmpty() -> state.topicFilter.query.let { TextFieldValue(it, TextRange(it.length)) }
+        else -> null
+    }) }
+    fun updateFilter(value: TextFieldValue?) {
+        filter = value
+        if (screen is Screen.Topics) dispatch(Action.FilterTopics(state.topicFilter.copy(query = value?.text.orEmpty())))
+    }
     val filtering = filter != null && screen != Screen.Directory
-    val back = { if (filtering) filter = null else dispatch(Action.Back) }
+    val back = { if (filtering) updateFilter(null) else dispatch(Action.Back) }
     BackHandler(screen !is Screen.Home || filtering, back)
     var reconnect by remember(store) { mutableIntStateOf(0) }
     LifecycleResumeEffect(store, reconnect) {
@@ -108,7 +116,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                         is Screen.Timeline -> screen.channel?.let { "channel:${it.id} " } ?: "in:home "
                         else -> ""
                     }
-                    filter = if (filter != null) null else TextFieldValue(initial, TextRange(initial.length))
+                    updateFilter(if (filter != null) null else TextFieldValue(initial, TextRange(initial.length)))
                 }
             }
             Tool(R.drawable.ms_refresh, stringResource(R.string.refresh)) {
@@ -121,7 +129,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         filter?.let { input ->
             val value = input.text
             val focus = remember { FocusRequester() }
-            LaunchedEffect(focus) { focus.requestFocus() }
+            LaunchedEffect(focus) { if (screen !is Screen.Topics || value.isEmpty()) focus.requestFocus() }
             val hint = when {
                 screen is Screen.Results || screen is Screen.Timeline -> R.string.search_messages
                 screen == Screen.Directory -> R.string.filter_people
@@ -135,7 +143,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                     dispatch(Action.Find(query))
                 }
             }
-            Field(input, { filter = it }, stringResource(hint),
+            Field(input, ::updateFilter, stringResource(hint),
                 Modifier.padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(focus), icon = R.drawable.ms_search, maxLines = 1,
                 keyboard = KeyboardOptions(imeAction = if (state.feed != null) ImeAction.Search else ImeAction.Done),
                 actions = KeyboardActions(onSearch = { submit(value) })) {
@@ -161,6 +169,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 }
             }
         }
+        if (screen is Screen.Topics) TopicFilters(state.topicFilter) { dispatch(Action.FilterTopics(it)) }
         if (screen == Screen.Directory) {
             val email = filter?.text.orEmpty().trim()
             if (state.recipients == null && '@' in email) {
