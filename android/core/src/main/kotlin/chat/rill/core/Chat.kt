@@ -79,6 +79,7 @@ sealed interface Change {
     data object Channels : Change
     data class Subscriptions(val items: List<Subscription>) : Change
     data object People : Change
+    data class DeliveryEmails(val updates: Map<Long, String?>) : Change
     data object Groups : Change
     data class GroupSettings(val create: GroupPermission?, val manage: GroupPermission?,
         val rules: Map<GroupRule, PermissionOptions> = emptyMap()) : Change

@@ -7,6 +7,7 @@ private val Preference.property get() = when (this) {
     Preference.Clock24 -> "twenty_four_hour_time"
     Preference.ProfileZone -> "timezone"
     Preference.SuggestZone -> "web_suggest_update_timezone"
+    Preference.EmailVisibility -> "email_address_visibility"
     Preference.HomeView -> "web_home_view"
     Preference.EscapeHome -> "web_escape_navigates_to_home_view"
     Preference.ChannelView -> "web_channel_default_view"
@@ -52,6 +53,7 @@ private fun Preference.decode(value: JsonElement?): Setting? {
     val field = value as? JsonPrimitive ?: return null
     return when {
         this == Preference.ProfileZone -> field.contentOrNull?.let(Setting::TimeZone)
+        this == Preference.EmailVisibility -> Setting.EmailAudience.entries.find { it.code == field.intOrNull }
         this == Preference.HomeView -> when (field.content) {
             "recent", "recent_topics" -> Setting.Home.Recent
             "inbox" -> Setting.Home.Inbox
@@ -85,6 +87,7 @@ internal fun List<JsonObject>.preferenceUpdates() = mapNotNull { event ->
 internal suspend fun Api.setPreference(key: Preference, value: Setting) {
     val encoded = when (value) {
         is Setting.TimeZone -> value.id
+        is Setting.EmailAudience -> value.code.toString()
         Setting.Home.Recent -> if (featureLevel in 1..453) "recent_topics" else "recent"
         Setting.Home.Inbox -> "inbox"
         Setting.Home.Combined -> "all_messages"

@@ -12,5 +12,9 @@
   {"id":11,"type":"user_settings","op":"update","property":"web_channel_default_view","value":4},
   {"id":12,"type":"user_settings","op":"update","property":"web_mark_read_on_scroll_policy","value":2},
   {"id":13,"type":"user_settings","op":"update","property":"web_home_view","value":"inbox"},
-  {"id":14,"type":"user_settings","op":"update","property":"web_escape_navigates_to_home_view","value":false}
+  {"id":14,"type":"user_settings","op":"update","property":"web_escape_navigates_to_home_view","value":false},
+  {"id":15,"type":"user_settings","op":"update","property":"email_address_visibility","value":5},
+  {"id":16,"type":"realm_user","op":"update","person":{"user_id":2,"delivery_email":"maya@example.org"}},
+  {"id":17,"type":"realm_user","op":"update","person":{"user_id":2,"delivery_email":null}},
+  {"id":18,"type":"realm_user","op":"update","person":{"user_id":2,"email":"user2@demo.example.org"}}
 ]}

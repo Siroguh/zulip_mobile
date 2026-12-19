@@ -8,6 +8,7 @@
     "web_channel_default_view":3,
     "web_home_view":"recent", "web_escape_navigates_to_home_view":true,
     "web_mark_read_on_scroll_policy":1,
+    "email_address_visibility":3,
     "web_left_sidebar_show_channel_folders":true,
     "web_inbox_show_channel_folders":false,
     "enable_desktop_notifications":true, "enable_sounds":true,

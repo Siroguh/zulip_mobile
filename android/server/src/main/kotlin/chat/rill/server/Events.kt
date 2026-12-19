@@ -192,6 +192,14 @@ internal fun Api.eventChanges(me: Person) = flow {
                 ), poller).events.filter { (it.number("id") ?: throw ChatFailure(Problem.Server)) > cursor }
                 backoff = 1_000L
                 val changes = batch.mapNotNull { interests[it.string("type")] }.toMutableSet<Change>()
+                val emails = batch.mapNotNull { event ->
+                    if (event.string("type") != "realm_user" || event.string("op") != "update") return@mapNotNull null
+                    val user = event["person"] as? JsonObject ?: return@mapNotNull null
+                    if ("delivery_email" !in user) return@mapNotNull null
+                    val id = user.number("user_id") ?: return@mapNotNull null
+                    id to user.string("delivery_email")
+                }.toMap()
+                if (emails.isNotEmpty()) changes.add(Change.DeliveryEmails(emails))
                 val before = groupSettings
                 val previousOptions = notifications
                 val previousAvatar = avatar

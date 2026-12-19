@@ -13,17 +13,44 @@ import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
 
+private val Setting.EmailAudience.label get() = when (this) {
+    Setting.EmailAudience.Nobody -> R.string.audience_nobody
+    Setting.EmailAudience.Admins -> R.string.audience_admins
+    Setting.EmailAudience.Moderators -> R.string.audience_moderators
+    Setting.EmailAudience.Members -> R.string.audience_members
+    Setting.EmailAudience.Everyone -> R.string.audience_everyone
+}
+
 @Composable
-internal fun PrivacyDialog(typing: Typing, close: () -> Unit) {
+internal fun PrivacyDialog(typing: Typing, preferences: PreferenceState, set: (Preference, Setting) -> Unit, close: () -> Unit) {
     val state by typing.privacy.collectAsStateWithLifecycle()
-    AlertDialog(onDismissRequest = close, containerColor = palette.surface,
+    val audience = preferences.emailAudience
+    val enabled = state.saving == null && preferences.saving == null
+    var pending by remember(audience) { mutableStateOf<Setting.EmailAudience?>(null) }
+    pending?.let { choice ->
+        AlertDialog(onDismissRequest = { pending = null }, containerColor = palette.surface,
+            title = { Text(stringResource(R.string.share_email), style = type.titleLarge) },
+            text = { Text(stringResource(R.string.confirm_email_audience, stringResource(choice.label))) },
+            confirmButton = { TextButton({ pending = null; set(Preference.EmailVisibility, choice) }, enabled = enabled) {
+                Text(stringResource(R.string.save))
+            } }, dismissButton = { TextButton({ pending = null }) { Text(stringResource(R.string.cancel)) } })
+        return
+    }
+    AlertDialog(onDismissRequest = { if (enabled) close() }, containerColor = palette.surface,
         title = { Text(stringResource(R.string.privacy), style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            if (state.settings.isEmpty()) Text(stringResource(R.string.settings_unavailable))
+            if (state.settings.isEmpty() && audience == null) Text(stringResource(R.string.settings_unavailable))
             else Text(stringResource(R.string.account_settings_hint), style = type.bodySmall,
                 modifier = Modifier.padding(bottom = 10.dp))
-            if (state.saving != null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.problem?.let { ProblemText(it) }
+            if (audience != null) {
+                SelectSetting(R.string.email_audience, audience, Setting.EmailAudience.entries, enabled, { stringResource(it.label) }) {
+                    if (it > audience) pending = it else set(Preference.EmailVisibility, it)
+                }
+                if (preferences.failed == Preference.EmailVisibility) preferences.problem?.let { ProblemText(it) }
+                HorizontalDivider(color = palette.outlineVariant)
+            }
             for (setting in Privacy.entries) {
                 val value = state.settings[setting] ?: continue
                 val label = when (setting) {
@@ -33,7 +60,7 @@ internal fun PrivacyDialog(typing: Typing, close: () -> Unit) {
                     Privacy.ReadReceipts -> R.string.share_read_receipts
                     Privacy.Presence -> R.string.share_presence
                 }
-                Option(value, label, state.saving == null) { typing.setPrivacy(setting, it) }
+                Option(value, label, enabled) { typing.setPrivacy(setting, it) }
             }
-        } }, confirmButton = { TextButton(close) { Text(stringResource(R.string.back)) } })
+        } }, confirmButton = { TextButton(close, enabled = enabled) { Text(stringResource(R.string.back)) } })
 }

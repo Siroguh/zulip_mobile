@@ -206,6 +206,14 @@
     <string name="role_guest">Guest</string>
     <string name="role_bot">Bot</string>
     <string name="privacy">Privacy</string>
+    <string name="email_audience">Who can see my email address</string>
+    <string name="audience_nobody">Nobody</string>
+    <string name="audience_admins">Administrators and owners</string>
+    <string name="audience_moderators">Moderators and administrators</string>
+    <string name="audience_members">Members and above</string>
+    <string name="audience_everyone">Everyone, including guests</string>
+    <string name="share_email">Share your email address?</string>
+    <string name="confirm_email_audience">More people in this organization will be able to see your email address.\n\nNew audience: %1$s</string>
     <string name="online">Online</string>
     <string name="idle">Idle</string>
     <string name="offline">Offline</string>

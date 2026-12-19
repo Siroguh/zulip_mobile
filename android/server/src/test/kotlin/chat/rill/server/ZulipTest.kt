@@ -322,6 +322,28 @@ class ZulipTest {
         }
     }
 
+    @Test fun `email visibility orders audiences by access rather than by their wire values`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue"))
+            server.reply(fixture("preferences-events"))
+            server.reply("""{"result":"success"}""")
+            val batches = withTimeout(5_000) { client.changes().take(2).toList() }
+            assertEquals(Change.DeliveryEmails(mapOf(2L to null)), batches.last().filterIsInstance<Change.DeliveryEmails>().single())
+            val values = batches.map { it.filterIsInstance<Change.Preferences>().single().values[Preference.EmailVisibility] }
+            assertEquals(listOf(Setting.EmailAudience.Admins, Setting.EmailAudience.Moderators), values)
+            repeat(3) { server.takeRequest() }
+            for ((audience, code) in Setting.EmailAudience.entries.zip(listOf(4, 3, 5, 2, 1))) {
+                server.reply("""{"result":"success"}""")
+                client.setPreference(Preference.EmailVisibility, audience)
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method)
+                assertEquals("/api/v1/settings", request.url.encodedPath)
+                assertEquals("email_address_visibility=$code", request.body!!.utf8())
+            }
+        }
+    }
+
     @Test fun `home view and escape use the registered server names and recent encoding`() = runBlocking {
         for (level in listOf(218, 453, 454)) MockWebServer().use { server ->
             val client = server.login()

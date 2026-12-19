@@ -202,7 +202,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     state.moving?.let { MoveDialog(it, state, dispatch) }
     val editor = editingStatus
     if (editor != null) StatusDialog(editor, store.availability)
-    else if (privacy) PrivacyDialog(store.typing) { privacy = false }
+    else if (privacy) PrivacyDialog(store.typing, preferences, store.preferences::set) { privacy = false }
     else if (notifications) NotificationDialog(preferences, store.preferences::set) { notifications = false }
     else if (time) TimeSettings(preferences, store.preferences::set) { time = false }
     else if (navigation) NavigationSettings(preferences, store.preferences::set, store.reading, home = {

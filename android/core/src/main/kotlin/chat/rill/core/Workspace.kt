@@ -364,6 +364,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             val provider = changes.filterIsInstance<Change.Calls>().singleOrNull()
             if (provider != null || Change.Registered in changes) calls.configure(provider?.options)
             if (avatar != null || Change.Registered in changes) profiles.configure(avatar)
+            changes.filterIsInstance<Change.DeliveryEmails>().singleOrNull()?.let { profiles.emails(it.updates) }
             changes.filterIsInstance<Change.Views>().singleOrNull()?.let(views::apply)
             changes.filterIsInstance<Change.Folders>().singleOrNull()?.let(folders::apply)
             changes.filterIsInstance<Change.Preferences>().singleOrNull()?.let { preferences.apply(it, Change.Registered in changes) }

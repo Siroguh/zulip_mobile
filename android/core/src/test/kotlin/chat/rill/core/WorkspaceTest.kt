@@ -665,6 +665,28 @@ class WorkspaceTest {
         sync.cancel()
     }
 
+    @Test fun `email visibility revocation wins over a delayed profile lookup and channel navigation`() = runTest {
+        val client = object : ChatClient by Client() {
+            override suspend fun profile(id: Long): Profile {
+                delay(100)
+                return Profile(Person(id, "Maya"), email = "maya@example.org")
+            }
+        }
+        val profiles = Profiles(client, this)
+        profiles.open(2)
+        runCurrent()
+        profiles.emails(mapOf(2L to null))
+        advanceUntilIdle()
+        assertNull(profiles.state.value!!.profile!!.email)
+        profiles.emails(mapOf(2L to "updated@example.org"))
+        assertEquals("updated@example.org", profiles.state.value!!.profile!!.email)
+        profiles.channels()
+        profiles.emails(mapOf(2L to null))
+        advanceUntilIdle()
+        profiles.back()
+        assertNull(profiles.state.value!!.profile!!.email)
+    }
+
     @Test fun `profile pictures enforce account limits and retain the editor after a failed upload`() = runTest {
         val client = Client()
         val profiles = Profiles(client, this)

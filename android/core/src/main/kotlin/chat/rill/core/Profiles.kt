@@ -59,6 +59,20 @@ class Profiles(private val client: ChatClient, private val scope: CoroutineScope
     private val limits = MutableStateFlow<Change.AvatarSettings?>(null)
     val avatarSettings = limits.asStateFlow()
     private var request: Job? = null
+    // A null delivery email revokes visibility, including during an in-flight lookup.
+    private val pendingEmails = mutableMapOf<Long, String?>()
+
+    internal fun emails(updates: Map<Long, String?>) {
+        val panel = mutable.value ?: return
+        if (panel.busy) pendingEmails.putAll(updates)
+        mutable.value = panel.withEmails(updates)
+    }
+
+    private fun ProfileState.withEmails(updates: Map<Long, String?>): ProfileState {
+        val card = profile ?: return this
+        val id = card.person.id
+        return if (id in updates) copy(profile = card.copy(email = updates[id])) else this
+    }
 
     internal fun configure(settings: Change.AvatarSettings?) { limits.value = settings }
 
@@ -89,6 +103,7 @@ class Profiles(private val client: ChatClient, private val scope: CoroutineScope
 
     fun close() {
         request?.cancel()
+        pendingEmails.clear()
         mutable.value = null
     }
 
@@ -97,6 +112,7 @@ class Profiles(private val client: ChatClient, private val scope: CoroutineScope
         if (panel.editor?.saving == true || panel.picture && panel.busy) return
         if (panel.channels != null || panel.editor != null || panel.picture) {
             request?.cancel()
+            pendingEmails.clear()
             mutable.value = ProfileState(panel.profile)
         } else close()
     }
@@ -140,23 +156,26 @@ class Profiles(private val client: ChatClient, private val scope: CoroutineScope
             try {
                 client.updateProfile(updates.values.toList())
                 ensureActive()
-                mutable.value = ProfileState(profile.copy(fields = profile.fields.map { updates[it.id] ?: it }))
+                mutable.value = ProfileState(profile.copy(fields = profile.fields.map { updates[it.id] ?: it })).withEmails(pendingEmails)
             } catch (failure: ChatFailure) {
                 ensureActive()
-                mutable.value = panel.copy(problem = failure.problem)
+                mutable.value = panel.copy(problem = failure.problem).withEmails(pendingEmails)
             }
+            pendingEmails.clear()
         }
     }
 
     private fun load(initial: ProfileState, block: suspend () -> ProfileState) {
         request?.cancel()
+        pendingEmails.clear()
         mutable.value = initial.copy(busy = true)
         request = scope.launch {
             val result = try { block() } catch (e: Exception) {
                 initial.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)
             }
             ensureActive()
-            mutable.value = result
+            mutable.value = result.withEmails(pendingEmails)
+            pendingEmails.clear()
         }
     }
 }

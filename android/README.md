@@ -63,7 +63,7 @@ Choose **Mute user** on a profile. Zulip marks the sender’s messages as read a
 
 Use **Account → Set status** to share a short message and an optional emoji. To remove both, select **Clear status → Save**. Status and online, idle or offline indicators appear in the direct message directory and one-to-one conversations. Foreground sessions use incremental presence updates (Zulip 9.0 feature level 263) and server timeouts. Zulip enforces invisible mode; switch off **Show when I’m online** under Privacy.
 
-**Account → Privacy** controls typing notifications for direct messages and channels, incoming typing indicators, read receipts and online visibility. Changes apply immediately across devices. The app waits for the server’s preferences before sending typing notifications. Message edits use the edit-specific endpoint from Zulip 10.0 feature level 361. The transcript shows typing above the composer and editing under the relevant message. Indicators expire on the server’s schedule and clear on backgrounding.
+**Account → Privacy** controls typing notifications for direct messages and channels, incoming typing indicators, read receipts and online visibility. From feature level 163, choose who can see your email address. Narrowing access applies immediately; widening access asks for confirmation. Changes sync across devices. The app waits for the server’s preferences before sending typing notifications. Message edits use the edit-specific endpoint from Zulip 10.0 feature level 361. The transcript shows typing above the composer and editing under the relevant message. Indicators expire on the server’s schedule and clear on backgrounding.
 
 ## Channels
 

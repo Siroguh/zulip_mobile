@@ -4,7 +4,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 enum class Preference {
-    Clock24, ProfileZone, SuggestZone,
+    Clock24, ProfileZone, SuggestZone, EmailVisibility,
     HomeView, EscapeHome, ChannelView, WebRead, ChannelFolders, InboxFolders,
     DirectDesktop, DirectSound, DirectEmail, DirectPush, PushWhileOnline,
     ChannelDesktop, ChannelSound, ChannelEmail, ChannelPush, ChannelWildcard,
@@ -17,6 +17,10 @@ enum class Preference {
 sealed interface Setting {
     data class Toggle(val enabled: Boolean) : Setting
     data class TimeZone(val id: String) : Setting
+    // Audience order differs from Zulip's wire codes.
+    enum class EmailAudience(val code: Int) : Setting {
+        Nobody(4), Admins(3), Moderators(5), Members(2), Everyone(1),
+    }
     enum class Home(val view: BuiltInView) : Setting {
         Recent(BuiltInView.Recent), Inbox(BuiltInView.Inbox), Combined(BuiltInView.Feed),
     }
@@ -68,6 +72,7 @@ data class PreferenceState(
 ) {
     fun enabled(key: Preference) = (values[key] as? Setting.Toggle)?.enabled
     val profileZone get() = (values[Preference.ProfileZone] as? Setting.TimeZone)?.id
+    val emailAudience get() = (values[Preference.EmailVisibility] as? Setting.EmailAudience)?.takeIf { featureLevel >= 163 }
     val home get() = values[Preference.HomeView] as? Setting.Home
     val channelView get() = values[Preference.ChannelView] as? Setting.ChannelView
     val channelChoices get() = Setting.ChannelView.entries.filter { it.since <= featureLevel }
@@ -93,6 +98,7 @@ class Preferences(private val client: ChatClient, private val scope: CoroutineSc
         if (current.saving != null || !current.available(key) || before == value || before::class != value::class) return
         when (value) {
             is Setting.Toggle -> Unit
+            is Setting.EmailAudience -> if (key != Preference.EmailVisibility || current.emailAudience == null) return
             is Setting.Home -> if (key != Preference.HomeView) return
             is Setting.ChannelView -> if (value !in current.channelChoices) return
             is Setting.Read -> if (key != Preference.WebRead) return
