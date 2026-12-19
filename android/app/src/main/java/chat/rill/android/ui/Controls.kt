@@ -20,6 +20,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -59,7 +60,6 @@ fun Field(
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val source = remember { MutableInteractionSource() }
-    val focused by source.collectIsFocusedAsState()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (label != null) Text(label, style = type.titleSmall)
         BasicTextField(
@@ -68,24 +68,37 @@ fun Field(
             keyboardOptions = keyboard, keyboardActions = actions, visualTransformation = transformation,
             textStyle = type.bodyLarge.copy(color = palette.onSurface), cursorBrush = SolidColor(palette.primary),
             interactionSource = source,
-        ) { inner ->
-            Row(
-                Modifier.heightIn(min = 48.dp).background(palette.surface, control)
-                    .border(if (focused) 1.5.dp else 1.dp, if (focused) palette.primary else palette.outline, control)
-                    .padding(start = 12.dp, end = if (trailing == null) 12.dp else 0.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (icon != null) {
-                    Symbol(icon, Modifier.size(19.dp), palette.onSurfaceVariant)
-                    Spacer(Modifier.width(10.dp))
-                }
-                Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                    if (value.isEmpty()) Text(hint, color = palette.onSurfaceVariant, style = type.bodyLarge,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    inner()
-                }
-                trailing?.invoke()
-            }
+        ) { inner -> FieldFrame(source, value, hint, icon, trailing, inner) }
+    }
+}
+
+@Composable
+fun Field(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, hint: String, modifier: Modifier,
+          keyboard: KeyboardOptions, maxLines: Int, trailing: @Composable () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    BasicTextField(value, onChange, modifier.semantics { contentDescription = hint },
+        maxLines = maxLines, keyboardOptions = keyboard, interactionSource = source,
+        textStyle = type.bodyLarge.copy(color = palette.onSurface), cursorBrush = SolidColor(palette.primary),
+    ) { inner -> FieldFrame(source, value.text, hint, null, trailing, inner) }
+}
+
+@Composable
+private fun FieldFrame(source: MutableInteractionSource, value: String, hint: String, @DrawableRes icon: Int?,
+                       trailing: (@Composable () -> Unit)?, inner: @Composable () -> Unit) {
+    val focused by source.collectIsFocusedAsState()
+    Row(Modifier.heightIn(min = 48.dp).background(palette.surface, control)
+        .border(if (focused) 1.5.dp else 1.dp, if (focused) palette.primary else palette.outline, control)
+        .padding(start = 12.dp, end = if (trailing == null) 12.dp else 0.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) {
+            Symbol(icon, Modifier.size(19.dp), palette.onSurfaceVariant)
+            Spacer(Modifier.width(10.dp))
         }
+        Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
+            if (value.isEmpty()) Text(hint, color = palette.onSurfaceVariant, style = type.bodyLarge,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            inner()
+        }
+        trailing?.invoke()
     }
 }

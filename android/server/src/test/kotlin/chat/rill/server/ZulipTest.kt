@@ -614,6 +614,14 @@ class ZulipTest {
         }
     }
 
+    @Test fun `demo previews escape HTML and keep formatted spoiler text out of summaries`() {
+        val body = MessageBody(demoMarkdown("**Hello** <time:2027-01-15T18:00:00+01:00>\n```spoiler Details\n*Secret*\n```\n`**plain**` <div>"))
+        assertTrue((body.blocks.first() as Block.Paragraph).spans.first().bold)
+        assertNotNull((body.blocks.first() as Block.Paragraph).spans.last().time)
+        assertTrue(body.preview.endsWith("Details **plain** <div>"))
+        assertFalse(body.preview.contains("Secret"))
+    }
+
     @Test fun `demo links preserve filename and bytes until the upload is deleted`() = runBlocking {
         val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
         val file = client.upload(Upload("Notes + text.txt", "text/plain", null) { "Sample".byteInputStream() })
@@ -770,7 +778,7 @@ class ZulipTest {
         clock += 60
         assertTrue(client.messages(Feed.Chat(chat)).messages.isEmpty())
         clock += 30
-        assertEquals("Later", client.messages(Feed.Chat(chat)).messages.single().html)
+        assertEquals("Later", client.messages(Feed.Chat(chat)).messages.single().body.preview)
         assertTrue(client.pending(ScheduleKind.Messages).isEmpty())
         assertEquals(1, client.messages(Feed.Chat(chat)).messages.size)
     }

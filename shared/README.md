@@ -68,6 +68,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 - In that thread, tap the party reaction twice. Its count should go from one to two and back. Edit your message and verify the original and new text in Edit history. Mark the message unread; the topic should again have an unread indicator.
 - Search for `mockups` and submit. Open the match in `Inbox layout` and return to the search results. The Starred shortcut in a fresh demo should show `Weekly planning`.
 - Preview an unsent message, pick a test document, and confirm its link appears after the original text. Reuse it from My uploads, then remove the file and verify that the list is empty.
+- In an empty draft open Format text, tap Bold and type between the markers. Check the preview and cancel it. Select a phrase and apply Spoiler, then insert a global time. Check that the time is localized and the spoiler stays closed until tapped.
 - Open Type scale and save `type-scale.txt` with the system document picker. Confirm the downloaded text includes `Body: 15 sp`.
 - In Type scale open `inter.png`, zoom and pan, reset, navigate to `mono.png` and back, and copy the original upload link. Cancel Save file and close the viewer with Back.
 - Create a saved snippet, insert it into a thread, and save a server draft. Open that draft from Account and check that it returns to the original destination without sending or overwriting local text.

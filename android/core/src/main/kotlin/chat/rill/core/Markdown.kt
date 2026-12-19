@@ -1,0 +1,82 @@
+package chat.rill.core
+
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+
+enum class Format { Bold, Italic, Strike, InlineCode, Link, Bullets, Numbers, Quote, CodeBlock, Spoiler, Rule }
+
+/** UTF-16 offsets match the editor. Only the resulting text belongs in the conversation draft. */
+data class Selection(val text: String, val start: Int, val end: Int = start) {
+    init { require(start in 0..end && end <= text.length) }
+    private val selected get() = text.substring(start, end)
+
+    fun insert(value: String): Selection = Selection(text.replaceRange(start, end, value), start + value.length)
+
+    fun time(value: ZonedDateTime) = insert("<time:${value.withNano(0).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)}>")
+
+    fun format(style: Format): Selection = when (style) {
+        Format.Bold -> wrap("**")
+        Format.Italic -> wrap("*")
+        Format.Strike -> wrap("~~")
+        Format.InlineCode -> if ('\n' in selected || '`' in selected) fence("") else wrap("`")
+        Format.Link -> {
+            val label = selected.replace("[", "\\[").replace("]", "\\]")
+            val url = start + label.length + 3
+            val edited = insert("[$label](https://)")
+            if (label.isEmpty()) edited.copy(start = start + 1, end = start + 1)
+            else edited.copy(start = url, end = url + 8)
+        }
+        Format.Bullets, Format.Numbers -> list(style == Format.Numbers)
+        Format.Quote -> fence("quote")
+        Format.CodeBlock -> fence("")
+        Format.Spoiler -> fence("spoiler")
+        Format.Rule -> {
+            val prefix = if (start > 0 && text[start - 1] != '\n') "\n" else ""
+            Selection(text, end).insert("${if (end == start) prefix else "\n"}---\n")
+        }
+    }
+
+    private fun wrap(marker: String): Selection {
+        val n = marker.length
+        val before = text.substring(0, start)
+        val after = text.substring(end)
+        if (before.endsWith(marker) && after.startsWith(marker) &&
+            !(marker == "*" && before.endsWith("**") && after.startsWith("**") && !before.endsWith("***"))) {
+            return Selection(before.dropLast(n) + selected + after.drop(n), start - n, end - n)
+        }
+        return Selection(before + marker + selected + marker + after, start + n, end + n)
+    }
+
+    private fun fence(kind: String): Selection {
+        val longest = Regex("`+").findAll(selected).maxOfOrNull { it.value.length } ?: 0
+        val ticks = "`".repeat(maxOf(3, longest + 1))
+        val opening = "$ticks$kind\n"
+        val closing = "\n$ticks"
+        val before = text.substring(0, start)
+        val after = text.substring(end)
+        if (before.endsWith(opening) && after.startsWith(closing)) {
+            return Selection(before.dropLast(opening.length) + selected + after.drop(closing.length),
+                start - opening.length, end - opening.length)
+        }
+        val prefix = before + (if (before.isEmpty() || before.endsWith('\n')) "" else "\n") + opening
+        val suffix = closing + (if (after.startsWith('\n')) "" else "\n") + after
+        return Selection(prefix + selected + suffix, prefix.length, prefix.length + selected.length)
+    }
+
+    private fun list(numbered: Boolean): Selection {
+        val first = text.lastIndexOf('\n', start - 1) + 1
+        val last = if (end > start && text[end - 1] == '\n') end - 1 else text.indexOf('\n', end).let { if (it < 0) text.length else it }
+        val lines = text.substring(first, last).lines()
+        val marker = if (numbered) Regex("^\\d+\\. ") else Regex("^[-+*] ")
+        val remove = lines.all { marker.containsMatchIn(it.trimStart()) }
+        val edited = lines.mapIndexed { index, line ->
+            val indent = line.takeWhile { it == ' ' || it == '\t' }
+            val body = line.drop(indent.length)
+            val prefix = if (numbered) "${index + 1}. " else "* "
+            indent + if (remove) body.replaceFirst(marker, "") else prefix + body.replaceFirst(Regex("^(?:[-+*]|\\d+\\.) "), "")
+        }.joinToString("\n")
+        val result = text.replaceRange(first, last, edited)
+        if (start == end) return Selection(result, (start + result.length - text.length).coerceIn(first, first + edited.length))
+        return Selection(result, first, first + edited.length)
+    }
+}

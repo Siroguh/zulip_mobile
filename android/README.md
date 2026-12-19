@@ -71,6 +71,8 @@ Use the same menu to follow, mute, explicitly unmute a topic or return to its ch
 
 ## Message tools
 
+Select text in a conversation draft and choose **+ → Format text**. Scroll the toolbar sideways to apply emphasis, links, lists, quotes, code, spoilers or a divider. Without a selection, inline and block controls put the cursor between the Markdown markers. Hardware keyboards support Ctrl+B, Ctrl+I, Ctrl+Shift+C and Ctrl+Shift+L. **+ → Insert global time** uses the Android date and time pickers and inserts the chosen date’s local UTC offset. Preview before sending to see the rendered result.
+
 Tap **+** beside the composer to preview a draft with the organization's Markdown renderer or upload a file with Android's document picker. An upload immediately transfers the file to Zulip, then inserts a Markdown link. Send the message to share it. **My uploads** lets you reuse a link, save a copy or permanently delete a file after confirmation. The demo keeps a reference to the selected document during the session and simulates basic formatting.
 
 Tap an uploaded file link in a message or preview, then **Choose location** to save it with Android’s document picker. Rill requests short-lived access from Zulip and streams the file to the selected destination without sending account credentials to file storage. Cancelling a transfer can leave a partial document.

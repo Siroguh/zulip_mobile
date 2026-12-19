@@ -121,10 +121,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         }
     }
 
-    override suspend fun render(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-        .replace(Regex("""\*\*([^*\n]+)\*\*"""), "<strong>$1</strong>")
-        .replace(Regex("`([^`\n]+)`"), "<code>$1</code>").replace("\n", "<br>")
-        .replace(Regex("""\[([^\]]+)]\((/user_uploads/1/demo/\d+/[a-zA-Z0-9._%~-]+)\)"""), "<a href=\"$2\">$1</a>")
+    override suspend fun render(text: String) = demoMarkdown(text)
 
     override suspend fun upload(file: Upload): Attachment {
         val id = nextFileId++

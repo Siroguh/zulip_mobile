@@ -101,14 +101,9 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
         return
     }
     typists[null]?.let { Box(Modifier.padding(horizontal = 16.dp)) { TypingLabel(it, editing = false) } }
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        ComposerMenu(store.composer, store.library, client.organization, state.draft) { dispatch(Action.SendLater) }
-        Box(Modifier.weight(1f)) {
-            Composer(state) { action ->
-                if (action == Action.Send && messages.isNotEmpty()) scope.launch { list.scrollToItem(0) }
-                dispatch(action)
-            }
-        }
+    Composer(state, store) { action ->
+        if (action == Action.Send && messages.isNotEmpty()) scope.launch { list.scrollToItem(0) }
+        dispatch(action)
     }
 }
 

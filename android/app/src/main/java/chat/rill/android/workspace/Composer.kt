@@ -1,33 +1,134 @@
 package chat.rill.android.workspace
 
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.text.format.DateFormat
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
+import java.time.*
 
 @Composable
-internal fun Composer(state: Workspace, dispatch: (Action) -> Unit) {
-    val ready = state.draft.isNotBlank() && !state.sending
-    Field(state.draft, { dispatch(Action.Edit(it)); dispatch(Action.Typing()) }, stringResource(R.string.message),
-        Modifier.fillMaxWidth().padding(start = 2.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action) -> Unit) {
+    var editing by remember { mutableStateOf(TextFieldValue(state.draft, TextRange(state.draft.length))) }
+    val value = if (editing.text == state.draft) editing else TextFieldValue(state.draft, TextRange(state.draft.length))
+    SideEffect { editing = value }
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    var formatting by remember { mutableStateOf(false) }
+    var timePicker by remember { mutableStateOf(false) }
+    fun change(next: TextFieldValue) {
+        editing = next
+        if (next.text != value.text) {
+            dispatch(Action.Edit(next.text))
+            dispatch(Action.Typing())
+        }
+    }
+    fun edit(transform: (Selection) -> Selection) {
+        val result = transform(Selection(value.text, value.selection.min, value.selection.max))
+        change(TextFieldValue(result.text, TextRange(result.start, result.end)))
+        focus.requestFocus()
+        keyboard?.show()
+    }
+    fun apply(format: Format) = edit { it.format(format) }
+    if (timePicker) GlobalTimePicker({ timePicker = false }) { instant ->
+        timePicker = false
+        edit { it.time(instant) }
+    }
+    BackHandler(formatting) { formatting = false }
+    if (formatting) {
+        HorizontalDivider(color = palette.outlineVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 6.dp)) {
+                Format.entries.forEach { style ->
+                    TextButton({ apply(style) }) { Text(stringResource(style.label), style = type.labelMedium) }
+                }
+            }
+            Tool(R.drawable.ms_close, stringResource(R.string.close_formatting)) { formatting = false }
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        ComposerMenu(store.composer, store.library, store.client.organization, state.draft,
+            format = { formatting = true }, globalTime = { timePicker = true }, sendLater = { dispatch(Action.SendLater) })
+        MessageField(value, state.sending, Modifier.weight(1f).focusRequester(focus).onPreviewKeyEvent { event ->
+            if (!event.isCtrlPressed || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            when (event.key) {
+                Key.B -> apply(Format.Bold)
+                Key.I -> apply(Format.Italic)
+                Key.L if event.isShiftPressed -> apply(Format.Link)
+                Key.C if event.isShiftPressed -> apply(Format.InlineCode)
+                else -> return@onPreviewKeyEvent false
+            }
+            true
+        }, ::change) { dispatch(Action.Send) }
+    }
+}
+
+@Composable
+private fun MessageField(value: TextFieldValue, sending: Boolean, modifier: Modifier, change: (TextFieldValue) -> Unit, send: () -> Unit) {
+    val ready = value.text.isNotBlank() && !sending
+    Field(value, change, stringResource(R.string.message),
+        modifier.padding(start = 2.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
         keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), maxLines = 6) {
-        IconButton({ dispatch(Action.Send) }, enabled = ready, modifier = Modifier.size(48.dp)) {
+        IconButton(send, enabled = ready, modifier = Modifier.size(48.dp)) {
             Surface(shape = control, color = if (ready) palette.primary else palette.surfaceContainerHigh) {
-                if (state.sending) CircularProgressIndicator(Modifier.padding(8.dp).size(16.dp), strokeWidth = 2.dp)
+                if (sending) CircularProgressIndicator(Modifier.padding(8.dp).size(16.dp), strokeWidth = 2.dp)
                 else Icon(painterResource(R.drawable.ms_arrow_upward), stringResource(R.string.send),
                     Modifier.padding(6.dp).size(20.dp), tint = if (ready) palette.onPrimary else palette.onSurfaceVariant)
             }
         }
+    }
+}
+
+private val Format.label get() = when (this) {
+    Format.Bold -> R.string.md_bold
+    Format.Italic -> R.string.md_italic
+    Format.Strike -> R.string.md_strike
+    Format.InlineCode -> R.string.code
+    Format.CodeBlock -> R.string.md_block
+    Format.Link -> R.string.md_link
+    Format.Bullets -> R.string.md_bullets
+    Format.Numbers -> R.string.md_numbers
+    Format.Quote -> R.string.md_quote
+    Format.Spoiler -> R.string.spoiler
+    Format.Rule -> R.string.md_rule
+}
+
+@Composable
+private fun GlobalTimePicker(close: () -> Unit, insert: (ZonedDateTime) -> Unit) {
+    val context = LocalContext.current
+    val now = remember { ZonedDateTime.now() }
+    var date by remember { mutableStateOf<LocalDate?>(null) }
+    val submit by rememberUpdatedState(insert)
+    DisposableEffect(context, date) {
+        val day = date
+        val dialog = if (day == null) DatePickerDialog(context, { _, y, m, d -> date = LocalDate.of(y, m + 1, d) },
+            now.year, now.monthValue - 1, now.dayOfMonth)
+        else TimePickerDialog(context, { _, h, m -> submit(day.atTime(h, m).atZone(now.zone)) },
+            now.hour, now.minute, DateFormat.is24HourFormat(context))
+        dialog.setOnCancelListener { close() }
+        dialog.show()
+        onDispose { dialog.dismiss() }
     }
 }
 
