@@ -58,7 +58,7 @@ class Zulip(http: OkHttpClient = OkHttpClient()) {
     internal suspend fun connect(account: Account, origin: String): ChatClient {
         val api = Api(transport, origin, account)
         val me = api.get<User>("users/me").person()
-        return ZulipClient(api, me, origin.removePrefix("https://"))
+        return ZulipClient(api, me, account.origin.removePrefix("https://"))
     }
 }
 
@@ -174,6 +174,8 @@ private class ZulipClient(
     override suspend fun createBot(input: NewBot) = api.createBot(input)
     override suspend fun webhook(id: Long) = api.webhooks(setOf(id)).getValue(id)
     override suspend fun webhooks(ids: Set<Long>) = api.webhooks(ids)
+    override suspend fun integrations(bot: OrganizationUser) = api.integrations(me.id, bot)
+    override suspend fun integrationUrl(id: Long, form: IntegrationForm) = form.url(webOrigin, botKey(id, false))
     override suspend fun messageConversation(id: Long): Conversation {
         val result = api.get<LinkedMessage>("messages/$id", mapOf("allow_empty_topic_name" to "true", "apply_markdown" to "true"))
         if (result.message.id != id) throw ChatFailure(Problem.Server)

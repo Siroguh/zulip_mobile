@@ -125,6 +125,8 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun createBot(input: NewBot): Long
     suspend fun webhook(id: Long): WebhookService
     suspend fun webhooks(ids: Set<Long>): Map<Long, WebhookService> = ids.associateWith { webhook(it) }
+    suspend fun integrations(bot: OrganizationUser): IntegrationCatalog
+    suspend fun integrationUrl(id: Long, form: IntegrationForm): String
     suspend fun messages(feed: Feed, position: Position = Position.Latest, limit: Int = 75): Page
     fun changes(): Flow<Set<Change>> = emptyFlow()
     suspend fun typing(target: TypingTarget, start: Boolean)

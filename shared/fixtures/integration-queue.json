@@ -1,0 +1,23 @@
+{
+  "result":"success", "msg":"", "queue_id":"integrations", "last_event_id":-1,
+  "max_topic_length":60, "realm_topics_policy":"disable_empty_topic",
+  "realm_incoming_webhook_bots":[
+    {"name":"github","display_name":"GitHub","all_event_types":["push","pull_request","issues"],"url_options":[
+      {"key":"branches","label":"","input_type":"text"},
+      {"key":"ignore_private_repositories","label":"Exclude private repositories","input_type":"checkbox"},
+      {"key":"include_emoji_indicators","label":"Include emoji indicators","input_type":"checkbox_enabled"}
+    ]},
+    {"name":"slack","display_name":"Slack","all_event_types":null,"url_options":[{"key":"mapping","label":"","input_type":"text"}]},
+    {"name":"dbt","display_name":"dbt","all_event_types":null,"url_options":[{"key":"access_url","label":"dbt Access URL","validator":"check_string"}]}
+  ],
+  "realm_user_groups":[
+    {"id":1,"name":"role:everyone","description":"","is_system_group":true,"members":[]},
+    {"id":2,"name":"Team","description":"","members":[1]},
+    {"id":3,"name":"Maintainers","description":"","members":[3]}
+  ],
+  "subscriptions":[
+    {"stream_id":10,"name":"general","can_send_message_group":1,"topics_policy":"empty_topic_only"},
+    {"stream_id":20,"name":"design","can_send_message_group":{"direct_members":[],"direct_subgroups":[2]}},
+    {"stream_id":30,"name":"engineering","can_send_message_group":3}
+  ]
+}

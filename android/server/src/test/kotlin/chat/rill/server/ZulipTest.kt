@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -433,6 +434,57 @@ class ZulipTest {
         val old = demo.botKey(7, false)
         val next = demo.botKey(7, true)
         assertTrue(old.value != next.value && next.value == demo.botKey(7, false).value)
+    }
+
+    @Test fun `integration catalog limits channels and URL generation encodes events, branches, mappings and legacy options locally`() = runBlocking {
+        val bot = OrganizationUser(Person(7, "Build"), UserRole.Bot, true, botOwner = 1, botKind = BotKind.Incoming)
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("integration-queue"))
+            server.reply("""{"result":"success"}""")
+            val catalog = client.integrations(bot)
+            assertEquals(listOf(20L, 10L), catalog.channels.map { it.channel.id })
+            assertEquals(TopicPolicy.RequireName, catalog.channels.first().topics)
+            assertEquals(TopicPolicy.GeneralOnly, catalog.channels.last().topics)
+            val request = server.takeRequest()
+            assertTrue(request.body!!.utf8().contains("realm_incoming_webhook_bots"))
+            assertEquals("queue_id=integrations", server.takeRequest().body!!.utf8())
+            val git = IntegrationForm(catalog.items.single { it.name == "github" })
+            val form = git.destination(catalog.channels.first()).copy(mode = IntegrationTopic.Single, topic = "PR + & #1", events = setOf("push", "issues"))
+                .value("branches", "main, release/x").value("include_emoji_indicators", "false").value("ignore_private_repositories", "true")
+            assertTrue(form.valid(catalog))
+            server.reply(fixture("bot-key"))
+            val url = client.integrationUrl(7, form).toHttpUrl()
+            assertEquals("/api/v1/bots/7/api_key", server.takeRequest().url.encodedPath)
+            assertEquals(4, server.requestCount)
+            assertEquals("https", url.scheme)
+            assertEquals("office.example.org", url.host)
+            assertEquals("/api/v1/external/github", url.encodedPath)
+            assertTrue(url.queryParameter("api_key") == "synthetic-bot-credential")
+            assertEquals("20", url.queryParameter("stream"))
+            assertEquals("PR + & #1", url.queryParameter("topic"))
+            assertEquals("main,release/x", url.queryParameter("branches"))
+            assertEquals("false", url.queryParameter("include_emoji_indicators"))
+            assertEquals("true", url.queryParameter("ignore_private_repositories"))
+            assertEquals("""["issues","push"]""", url.queryParameter("only_events"))
+            fun IntegrationForm.link() = url("https://example.org", BotKey("synthetic-only")).toHttpUrl()
+            assertEquals(setOf("api_key", "include_emoji_indicators"), git.link().queryParameterNames)
+            assertEquals("", git.destination(catalog.channels.last()).link().queryParameter("topic"))
+            val slack = IntegrationForm(catalog.items.single { it.name == "slack" })
+            val mapping = slack.destination(null, map = true)
+            assertFalse(mapping.valid(catalog))
+            val mapped = mapping.copy(topic = "Updates").link()
+            assertNull(mapped.queryParameter("stream"))
+            assertEquals("channels", mapped.queryParameter("mapping"))
+            val topics = slack.destination(catalog.channels.first()).copy(mode = IntegrationTopic.SlackChannels).link()
+            assertEquals("1", topics.queryParameter("channels_map_to_topics"))
+            assertNull(topics.queryParameter("topic"))
+            val dbt = IntegrationForm(catalog.items.single { it.name == "dbt" })
+            val address = "https://example.org/a?b=c&api_key=ignored"
+            val legacy = dbt.value("access_url", address).link()
+            assertEquals(address, legacy.queryParameter("access_url"))
+            assertEquals(1, legacy.queryParameterValues("api_key").size)
+        }
     }
 
     @Test fun `webhook snapshots release queues even on failure and updates preserve legacy request formats`() = runBlocking {

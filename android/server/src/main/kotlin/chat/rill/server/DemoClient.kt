@@ -35,6 +35,13 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private val botPolicy = BotPolicy(GroupPermission(emptySet(), setOf(10L)), GroupPermission(emptySet(), setOf(12L)), domain = "demo.example.org")
     private val demoKeys = mutableMapOf<Long, BotKey>()
     private val webhooks = mutableMapOf<Long, WebhookService>()
+    private val integrations by lazy { json.parseToJsonElement(load("integration-queue.json")).jsonObject.integrations() }
+    override suspend fun integrations(bot: OrganizationUser): IntegrationCatalog {
+        if (!UsersPanel(organizationUsers(), level = 510).canIntegrate(me.id, bot)) throw ChatFailure(Problem.Forbidden)
+        val channels = subscriptions().map { IntegrationChannel(it.channel, if (it.topics == TopicPolicy.Inherit) TopicPolicy.AllowEmpty else it.topics) }
+        return IntegrationCatalog(integrations, channels.sortedBy { it.channel.name }, 60)
+    }
+    override suspend fun integrationUrl(id: Long, form: IntegrationForm) = form.url(webOrigin, botKey(id, false))
     override suspend fun webhook(id: Long): WebhookService {
         val bot = accounts[id]?.entry() ?: throw ChatFailure(Problem.Server)
         if (UserAction.Webhook !in UsersPanel(organizationUsers()).actions(me.id, bot)) throw ChatFailure(Problem.Forbidden)

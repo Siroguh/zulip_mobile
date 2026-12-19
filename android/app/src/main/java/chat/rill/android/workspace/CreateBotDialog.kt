@@ -44,6 +44,7 @@ internal fun CreateBotDialog(state: BotSetup, panel: UsersPanel, users: Organiza
                     Text(input.email(state.domain))
                     Text(stringResource(when {
                         outgoing -> R.string.bot_added_outgoing
+                        input.kind == BotKind.Incoming && panel.level >= 463 -> R.string.bot_added_incoming
                         panel.level >= 463 -> R.string.bot_added_note
                         else -> R.string.bot_added_legacy
                     }))

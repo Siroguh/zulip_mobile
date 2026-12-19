@@ -262,6 +262,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                         else -> null
                     }
                     (setting("video_chat_provider") as? JsonPrimitive)?.let { calls.provider = it.intOrNull }
+                    if (setting("topics_policy") != null) changes.add(Change.Channels)
                     setting("can_delete_any_message_group")?.let { userPolicy = userPolicy.copy(deleteMessages = it.permission()) }
                     val bots = userPolicy.bots
                     userPolicy = userPolicy.copy(bots = if (queue.level < 344) bots.copy(

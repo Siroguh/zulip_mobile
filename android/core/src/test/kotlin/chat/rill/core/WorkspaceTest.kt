@@ -81,6 +81,8 @@ class WorkspaceTest {
         override suspend fun botKey(id: Long, regenerate: Boolean) = BotKey("demo-only")
         override suspend fun createBot(input: NewBot) = 10L
         override suspend fun webhook(id: Long): WebhookService = throw ChatFailure(Problem.Forbidden)
+        override suspend fun integrations(bot: OrganizationUser): IntegrationCatalog = throw ChatFailure(Problem.Forbidden)
+        override suspend fun integrationUrl(id: Long, form: IntegrationForm): String = throw ChatFailure(Problem.Forbidden)
         override suspend fun people() = directory
         var linked: Conversation = second
         override suspend fun messageConversation(id: Long): Conversation {
@@ -815,6 +817,77 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(listOf(false, true, false, true, false), requests)
         assertNull(panel().key)
+    }
+
+    @Test fun `integration links require a valid current destination and discard delayed keys after changes or dismissal`() = runTest {
+        val actor = OrganizationUser(Person(1, "Alex"), UserRole.Member, true)
+        var bot = OrganizationUser(Person(7, "Build"), UserRole.Bot, true, botOwner = 1, botKind = BotKind.Incoming)
+        val channel = IntegrationChannel(channel, TopicPolicy.RequireName)
+        val service = Integration("git", "Git", listOf("push", "issues"), listOf(IntegrationOption("branches", "", IntegrationField.Branches)))
+        var catalog = IntegrationCatalog(listOf(service), listOf(channel), 4)
+        var reads = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun organizationUsers() = listOf(actor, bot)
+            override suspend fun integrations(bot: OrganizationUser) = catalog
+            override suspend fun integrationUrl(id: Long, form: IntegrationForm): String {
+                assertEquals(7L, id)
+                reads++
+                withContext(NonCancellable) { delay(10) }
+                return "synthetic-only"
+            }
+        }
+        val users = OrganizationUsers(client, this)
+        val store = users.integrations
+        var copies = 0
+        fun copy() = store.copyUrl { copies++ }
+        users.apply(setOf(Change.UserPolicy(462)))
+        users.open()
+        advanceUntilIdle()
+        store.open(bot)
+        assertNull(store.state.value)
+        users.apply(setOf(Change.UserPolicy(463)))
+        advanceUntilIdle()
+        store.open(bot)
+        advanceUntilIdle()
+        val form = IntegrationForm(service).destination(channel).copy(mode = IntegrationTopic.Single)
+        for (invalid in listOf(form, form.copy(topic = "12345"), form.copy(topic = "news", events = emptySet()),
+            form.copy(topic = "news", events = setOf("other")), form.copy(topic = "news").value("branches", "main,"))) {
+            store.edit(invalid)
+            copy()
+        }
+        advanceUntilIdle()
+        assertEquals(0, reads)
+        store.edit(form.copy(topic = "abc🎨"))
+        copy()
+        copy()
+        advanceUntilIdle()
+        assertTrue(store.state.value!!.copied)
+        assertFalse("synthetic-only" in store.state.value.toString())
+        assertEquals(1, copies)
+        copy()
+        runCurrent()
+        catalog = catalog.copy(channels = emptyList())
+        users.apply(setOf(Change.Channels))
+        advanceUntilIdle()
+        assertTrue(store.state.value!!.changed)
+        assertNull(store.state.value!!.form)
+        store.edit(IntegrationForm(service))
+        copy()
+        runCurrent()
+        store.close()
+        advanceUntilIdle()
+        assertEquals(1, copies)
+        assertNull(store.state.value)
+        store.open(bot)
+        advanceUntilIdle()
+        store.edit(IntegrationForm(service))
+        bot = bot.copy(botOwner = 3)
+        users.apply(setOf(Change.People))
+        advanceUntilIdle()
+        copy()
+        advanceUntilIdle()
+        assertEquals(3, reads)
+        assertEquals(1, copies)
     }
 
     @Test fun `config export rechecks the reviewed bots, includes outgoing tokens and never publishes partial credentials`() = runTest {

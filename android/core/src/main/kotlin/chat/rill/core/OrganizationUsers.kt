@@ -148,9 +148,12 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
     private var avatarMiB = 0
     val bots = BotCreation(client, scope, { mutable.value }, ::invalidate)
     val exports = BotExports(client, scope) { mutable.value }
+    val integrations = BotIntegrations(client, scope) { mutable.value }
 
     internal fun apply(changes: Set<Change>) {
         exports.apply(changes)
+        if (Change.Registered in changes || Change.Channels in changes || Change.Groups in changes || Change.People in changes)
+            integrations.reload()
         val panel = mutable.value
         val edit = panel?.edit
         if (edit?.action == UserAction.Status) {
@@ -382,6 +385,7 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
         if (bots.state.value?.saving == true) return
         bots.close()
         exports.close()
+        integrations.close()
         request?.cancel()
         mutable.value = null
     }

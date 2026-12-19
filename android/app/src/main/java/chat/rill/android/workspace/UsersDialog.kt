@@ -59,6 +59,12 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, dispatch: (Action) 
     val list = rememberLazyListState()
     LaunchedEffect(filter, inactive, search) { list.scrollToItem(0) }
     val setup by users.bots.state.collectAsStateWithLifecycle()
+    val integration by users.integrations.state.collectAsStateWithLifecycle()
+    integration?.let { editor ->
+        if (editor.bot.person.id in muted) LaunchedEffect(editor) { users.integrations.close() }
+        else IntegrationDialog(users, panel, editor, me)
+        return
+    }
     val export by users.exports.state.collectAsStateWithLifecycle()
     export?.let { review ->
         if (review.bots.any { it.person.id in muted }) LaunchedEffect(review) { users.exports.close() }
@@ -149,6 +155,9 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, dispatch: (Action) 
                             }
                             DropdownMenu(expanded, { expanded = false }, containerColor = palette.surface) {
                                 for (action in actions) {
+                                    if (action == UserAction.BotKey && panel.canIntegrate(me, user)) DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.integration_url)) }, enabled = !panel.loading,
+                                        onClick = { expanded = false; users.integrations.open(user) })
                                     DropdownMenuItem(text = { Text(stringResource(action.label)) },
                                         enabled = !panel.loading, onClick = { expanded = false; users.begin(user, action) })
                                     if (action == UserAction.BotKey && panel.canExport(me, user)) DropdownMenuItem(

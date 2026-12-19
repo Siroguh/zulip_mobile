@@ -120,10 +120,15 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
 
 @Composable
 internal fun Option(value: Boolean, label: Int, enabled: Boolean, change: (Boolean) -> Unit) {
+    Option(value, stringResource(label), enabled, change)
+}
+
+@Composable
+internal fun Option(value: Boolean, label: String, enabled: Boolean, change: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().toggleable(value, enabled, Role.Checkbox, onValueChange = change).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Checkbox(value, null, enabled = enabled)
-        Text(stringResource(label), style = type.bodyMedium)
+        Text(label, style = type.bodyMedium)
     }
 }
 
