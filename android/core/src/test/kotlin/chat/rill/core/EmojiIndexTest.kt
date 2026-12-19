@@ -5,6 +5,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class EmojiIndexTest {
+    @Test fun `composer completion respects the cursor and avoids URLs times and code`() = runBlocking {
+        val index = EmojiIndex.load(EmojiCatalog())
+        val before = "🚀 See :app"
+        val query = Selection("${before}le:, thanks!", before.length).emojiQuery()!!
+        val items = index.search(query.query)
+        assertEquals("apple", items.first().emoji.name)
+        val pineapple = items.single { it.emoji.name == "pineapple" }
+        assertEquals("🚀 See 🍍, thanks!", query.complete(pineapple).text)
+        assertEquals("👍 ", Selection(":+1", 3).emojiQuery()!!.complete(index.search("like").first()).text)
+        for (text in listOf(":", ":heart:", "https://host:44", "12:30", "`see :hea", "```\n:hea", "\\:hea", "a:hea", "(:)")) {
+            assertNull(text, Selection(text, text.length).emojiQuery())
+        }
+        assertNull(Selection(":heart", 1, 6).emojiQuery())
+    }
+
     @Test fun `picker uses Zulip names and unqualified reaction codes for native glyphs`() = runBlocking {
         val index = EmojiIndex.load(EmojiCatalog())
         assertEquals(1883, index.choices.map { it.emoji.key }.toSet().size)

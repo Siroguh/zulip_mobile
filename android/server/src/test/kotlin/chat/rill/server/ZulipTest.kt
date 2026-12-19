@@ -2454,6 +2454,14 @@ class ZulipTest {
         assertTrue(ids("streams:archived").isEmpty())
     }
 
+    @Test fun `demo shortcodes resolve aliases and prefer custom emoji without modifying code`() {
+        val custom = CustomEmoji("33", "apple", "/user_avatars/1/emoji/images/apple.png", null, false, 1)
+        val html = demoMarkdown(":apple: :pineapple: :+1: :thumbs_up: `:smile:` :flag_åland_islands: :unknown:",
+            custom = mapOf("apple" to custom))
+        assertTrue(custom.source in html)
+        assertEquals(":apple: 🍍 👍 👍 :smile: 🇦🇽 :unknown:", MessageBody(html).preview)
+    }
+
     @Test fun `demo Markdown links distinguish channels, topics, exact messages and empty topics`() = runBlocking {
         val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
         val text = "#**design** #**design>Inbox layout** #**design>Inbox layout@109** #**general>** `#**support**` #**unknown**"

@@ -11,8 +11,9 @@ data class EmojiChoice(val emoji: Emoji, val category: EmojiCategory, val text: 
 
     internal fun rank(term: String, words: List<String>): Int? = when {
         term in names || category != EmojiCategory.Custom && term == text.replace("\uFE0F", "") -> 0
-        names.any { it.startsWith(term) } -> 1
-        names.any { name -> words.all { it in name } } -> 2
+        emoji.name.startsWith(term) -> 1
+        aliases.any { it.startsWith(term) } -> 2
+        names.any { name -> words.all { it in name } } -> 3
         else -> null
     }
 }
@@ -28,6 +29,17 @@ class EmojiIndex private constructor(val choices: List<EmojiChoice>) {
                 }.toList()
             }
         }
+
+        private val byName by lazy {
+            buildMap {
+                for (choice in unicode) {
+                    put(choice.emoji.name, choice.text)
+                    for (alias in choice.aliases) put(alias, choice.text)
+                }
+            }
+        }
+
+        fun glyph(name: String): String? = byName[name]
 
         suspend fun load(catalog: EmojiCatalog): EmojiIndex = withContext(Dispatchers.Default) {
             val custom = catalog.active.map { EmojiChoice(it.emoji, EmojiCategory.Custom, it.emoji.label, emptyList()) }

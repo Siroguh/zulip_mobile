@@ -62,7 +62,7 @@ fun Selection.channelQuery(channels: List<Channel>, current: Channel?): ChannelQ
     return ChannelQuery(range, channel, query)
 }
 
-private fun String.inCode(until: Int): Boolean {
+internal fun String.inCode(until: Int): Boolean {
     var delimiter = 0
     var i = 0
     while (i < until) {

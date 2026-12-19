@@ -50,6 +50,7 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
     val cursor = if (focused && !dismissed && !state.sending) selection else null
     val channels = remember(state.subscriptions) { state.channels }
     val mention = remember(cursor) { cursor?.mentionQuery() }
+    val emoji = remember(cursor) { cursor?.emojiQuery() }
     val link = remember(cursor, chat, channels) {
         cursor?.channelQuery(channels, (chat as? Conversation.Thread)?.channel)
     }
@@ -86,7 +87,9 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
         edit { it.time(instant) }
     }
     BackHandler(formatting) { formatting = false }
-    if (link != null && (mention == null || link.range.start > mention.range.start)) {
+    if (emoji != null && (link == null || emoji.range.start > link.range.start)) {
+        EmojiSuggestions(emoji, dismiss = { dismissal = selection }, change = { next -> edit { next } })
+    } else if (link != null && (mention == null || link.range.start > mention.range.start)) {
         ChannelSuggestions(link, store, state, dismiss = { dismissal = selection }, change = { next -> edit { next } })
     } else if (mention != null) {
         MentionSuggestions(store.groups, mention, store.client.me.id, chat is Conversation.Thread,
@@ -127,7 +130,7 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
             Tool(R.drawable.ms_close, stringResource(R.string.close)) { dispatch(Action.DismissSendProblem) }
         }
     }
-    if (mention == null && link == null && !formatting && focused && !state.sending) key(chat.key) {
+    if (mention == null && link == null && emoji == null && !formatting && focused && !state.sending) key(chat.key) {
         val rules by store.composer.linkifiers.collectAsStateWithLifecycle()
         if (rules.isNotEmpty()) key(rules) {
             LinkSuggestion(value, rules) { result -> edit { result }; dismissal = result }

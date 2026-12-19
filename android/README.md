@@ -195,6 +195,8 @@ Choose **Message tools → Insert emoji**, **Add reaction**, or **Set status →
 
 **Custom emoji** shows the organization’s active emoji. Messages and reactions keep the original image when a name is reused. Images use a still frame where available, with `:name:` as a text fallback. Deactivated emoji stay visible in history.
 
+In a conversation, type a colon and part of an emoji name (such as `:app` or `:thumbs_up`). Tap a suggestion to complete the token at the cursor. Close the list to keep typing, or finish the shortcode yourself with a second colon. The demo also renders complete Unicode names and aliases like `:love:` and `:+1:` in ordinary text. Active custom emoji take precedence for matching shortcodes.
+
 In **Account → Custom emoji**, filter the active or deactivated list. If the organization allows uploads, choose **Add emoji**, enter a name and preview an image. Rill submits the original PNG, GIF, JPEG or WebP up to 5 MiB. The server may apply a smaller limit. Authors and administrators can deactivate an emoji with the × button after confirming the image and name.
 
 **Edit message** uses raw Markdown and includes the previous content hash so servers supporting conflict detection can reject stale edits. Rill checks the organization’s editing policy and deadline both in the menu and when saving. Archived channels are read-only. An expired editor keeps the unsaved text selectable for copying. **Edited** and **Moved** are separate indicators on Zulip feature level 365+. Resolving or reopening a topic alone does not count as a move. Earlier servers may report a move as an edit.

@@ -2,6 +2,7 @@ package chat.rill.server
 
 import chat.rill.core.UserGroup
 import chat.rill.core.CustomEmoji
+import chat.rill.core.EmojiIndex
 import chat.rill.core.LinkShortcuts
 import chat.rill.core.isImage
 import chat.rill.core.uploadLink
@@ -11,11 +12,12 @@ import java.time.OffsetDateTime
 private fun String.escaped() = replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 private val token = Regex("""`([^`]+)`|<time:([^>]+)>|\[([^\]]+)]\(((?:https?://|/user_uploads/|#narrow/)[^\s)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*|~~([^~]+)~~|@(_?)(?:\*\*([^*|]+)(?:\|(\d+))?\*\*|\*([^*]+)\*)|(?<![^\s'"({/<])#\*\*([^*>]+)(?:>([^*]*?)(?:@([0-9]+))?)?\*\*""")
 
-private val emojiToken = Regex(":([a-z0-9_-]+):")
+private val emojiToken = Regex(""":([\p{L}0-9_+-]+):""")
 private fun inlineDemo(line: String, directory: List<UserGroup>, custom: Map<String, CustomEmoji>, shortcuts: LinkShortcuts,
                        channelLink: (String, String?) -> String?): String = buildString {
     fun withEmoji(text: String) = emojiToken.replace(text.escaped()) { match ->
-        val item = custom[match.groupValues[1]] ?: return@replace match.value
+        val name = match.groupValues[1]
+        val item = custom[name] ?: return@replace EmojiIndex.glyph(name) ?: match.value
         "<img class=\"emoji\" alt=\"${match.value}\" src=\"${item.source.escaped()}\">"
     }
     fun plain(text: String) = buildString {

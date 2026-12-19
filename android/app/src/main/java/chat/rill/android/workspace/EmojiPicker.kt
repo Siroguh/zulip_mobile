@@ -1,7 +1,10 @@
 package chat.rill.android.workspace
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,6 +35,31 @@ private val EmojiCategory.label get() = when (this) {
 }
 
 @Composable
+private fun emojiIndex(): EmojiIndex? {
+    val catalog = LocalEmoji.current
+    return key(catalog) { produceState<EmojiIndex?>(null) { value = EmojiIndex.load(catalog) }.value }
+}
+
+@Composable
+internal fun EmojiSuggestions(query: EmojiQuery, dismiss: () -> Unit, change: (Selection) -> Unit) {
+    val index = emojiIndex()
+    val matches = remember(index, query.query) { index?.search(query.query)?.take(50).orEmpty() }
+    if (matches.isEmpty()) return
+    BackHandler(onBack = dismiss)
+    HorizontalDivider(color = palette.outlineVariant)
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp)) {
+        key(query.query) {
+            LazyColumn(Modifier.weight(1f).heightIn(max = 154.dp)) {
+                items(matches) { row ->
+                    EmojiCell(row, named = true, selected = false, reacting = false) { change(query.complete(row)) }
+                }
+            }
+        }
+        Tool(R.drawable.ms_close, stringResource(R.string.close), dismiss)
+    }
+}
+
+@Composable
 internal fun EmojiPicker(close: () -> Unit, selected: Set<Pair<String, String>> = emptySet(),
                          reactByName: ((String) -> Unit)? = null, choose: (EmojiChoice) -> Unit) {
     val catalog = LocalEmoji.current
@@ -39,7 +67,7 @@ internal fun EmojiPicker(close: () -> Unit, selected: Set<Pair<String, String>> 
     var category by remember { mutableStateOf<EmojiCategory?>(null) }
     val categories = EmojiCategory.entries.filter { it != EmojiCategory.Custom || catalog.active.isNotEmpty() }
     val filter = category?.takeIf { it in categories }
-    val index = key(catalog) { produceState<EmojiIndex?>(null) { value = EmojiIndex.load(catalog) }.value }
+    val index = emojiIndex()
     val matches = remember(index, query, filter) { index?.search(query, filter).orEmpty() }
     val quick = remember(index) {
         listOf("+1", "heart", "tada", "joy", "eyes", "check").mapNotNull { name ->
