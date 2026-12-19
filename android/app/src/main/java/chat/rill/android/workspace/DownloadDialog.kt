@@ -33,9 +33,10 @@ internal fun DownloadDialog(downloads: Downloads, workspace: Workspace, organiza
             resolver.openOutputStream(uri, "wt") ?: throw FileNotFoundException()
         }
     }
-    if (panel.attachment.isImage && !panel.saving && !panel.saved && panel.problem == null) {
+    val file = panel.attachment
+    if ((file.isImage || file.isVideo || file.isAudio) && !panel.saving && !panel.saved && panel.problem == null) {
         val gallery = remember(workspace.messages, workspace.mutedUsers, organization) { workspace.gallery(organization) }
-        ImageViewer(downloads, panel.attachment, gallery, if (demo) "" else "https://$organization") {
+        MediaViewer(downloads, file, gallery, if (demo) "" else "https://$organization") {
             picker.launch(panel.attachment.name)
         }
         return

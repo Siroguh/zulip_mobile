@@ -105,6 +105,8 @@ Tap an uploaded file link in a message or preview, then **Choose location** to s
 
 Rill displays matching Zulip thumbnails inline, capped at 2 MiB each and held in memory for the current workspace. Tap a thumbnail or uploaded image link for a full-screen preview. Pinch or double-tap to zoom, drag to pan, and use the arrows to browse images in loaded messages. The gallery skips spoilers, collapsed messages and muted senders. **Copy link** copies the original upload address. Full-screen previews are loaded on demand, limited to 8 MiB and decoded at up to 2,048 pixels on the longest side. **Save file** downloads the original even if the image cannot be previewed.
 
+Tap an uploaded audio or video link and choose **Play audio** or **Play video**. Rill downloads a private, temporary copy (up to 128 MiB), then uses Android’s player. Drag the playback position to seek. Playback pauses when the app loses focus or goes into the background. Videos also appear alongside images in the gallery. Use **Save file** for larger files or formats your device can’t play.
+
 Open **Server drafts** or **Saved snippets** from **+** or Account. New entries start with the current composition, if any. Saving creates an independent server copy. Edit or delete it from the list. Opening an addressed draft appends the text in its original conversation; inserting a snippet or an unaddressed draft uses the current conversation. Snippets require Zulip 10.0, with editing from feature level 368.
 
 Open lists of drafts, snippets, scheduled messages and reminders refresh on reconnect and when Zulip reports changes from another device. While editing, refresh waits for you to finish or cancel.

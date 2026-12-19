@@ -6,6 +6,45 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DownloadsTest {
+    @Test fun `gallery includes uploaded videos but audio stays separate and image search is precise`() {
+        val chat = Conversation.Thread(Channel(1, "design"), "Layout")
+        val html = """<p><audio src="/user_uploads/1/a/audio.MP3" title="Audio"></audio></p>
+            <div class="message_inline_image message_inline_video"><a href="/user_uploads/1/a/clip.mp4"><video src="/user_uploads/1/a/clip.mp4"></video></a></div>
+            <p><a href="/user_uploads/1/a/clip.mp4">Clip</a><a href="https://other.example.org/user_uploads/1/a/movie.mp4">Other</a></p>"""
+        val message = Message(10, Person(2, "Sam"), chat, 1, html, false)
+        val body = message.body
+        assertTrue(uploadLink((body.blocks.first() as Block.Paragraph).spans.single().href!!, "example.org")!!.isAudio)
+        assertTrue(body.images("example.org").isEmpty())
+        assertEquals("clip.mp4", Workspace(messages = listOf(message)).gallery("example.org").single().name)
+    }
+
+    @Test fun `playback enforces a byte limit with and without a declared length`() = runTest {
+        var known = true
+        val source = object : DownloadClient {
+            override suspend fun thumbnail(thumbnail: Thumbnail, output: OutputStream) = error("not a thumbnail")
+            override suspend fun downloadAvatar(url: String, output: OutputStream) = error("not an avatar")
+            override suspend fun download(path: String, output: OutputStream, progress: (Long, Long?) -> Unit) {
+                val chunk = ByteArray(1024 * 1024)
+                if (known) progress(0, playbackLimitMiB * chunk.size.toLong() + 1)
+                repeat(playbackLimitMiB) { output.write(chunk) }
+                output.write(1)
+            }
+        }
+        val downloads = Downloads(source, this)
+        val file = Attachment("movie.mp4", "/user_uploads/1/a/movie.mp4")
+        for (size in listOf(true, false)) {
+            known = size
+            var written = 0
+            val sink = object : OutputStream() {
+                override fun write(b: Int) { written++ }
+                override fun write(bytes: ByteArray, offset: Int, length: Int) { written += length }
+            }
+            val error = runCatching { downloads.media(file, sink) { _, _ -> } }.exceptionOrNull()
+            assertTrue(error is PreviewLimitExceeded)
+            assertEquals(if (known) 0 else playbackLimitMiB * 1024 * 1024, written)
+        }
+    }
+
     @Test fun `gallery deduplicates visible upload links and excludes hidden media`() {
         val sender = Person(2, "Maya")
         val chat = Conversation.Thread(Channel(1, "design"), "Layout")

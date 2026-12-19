@@ -44,7 +44,7 @@ internal suspend fun decodeImage(source: ImageDecoder.Source, software: Boolean 
 }
 
 @Composable
-internal fun ImageViewer(downloads: Downloads, file: Attachment, gallery: List<Attachment>, origin: String, save: () -> Unit) {
+internal fun MediaViewer(downloads: Downloads, file: Attachment, gallery: List<Attachment>, origin: String, save: () -> Unit) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val index = gallery.indexOfFirst { it.url == file.url }
@@ -57,7 +57,9 @@ internal fun ImageViewer(downloads: Downloads, file: Attachment, gallery: List<A
                     TextButton(save) { Text(stringResource(R.string.save_file)) }
                 }
                 HorizontalDivider(color = palette.outlineVariant)
-                key(file.url) { Preview(downloads, file) }
+                key(file.url) {
+                    if (file.isImage) Preview(downloads, file) else Playback(downloads, file)
+                }
                 HorizontalDivider(color = palette.outlineVariant)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton({ scope.launch {
@@ -65,12 +67,14 @@ internal fun ImageViewer(downloads: Downloads, file: Attachment, gallery: List<A
                     } }) { Text(stringResource(R.string.copy_link)) }
                     Spacer(Modifier.weight(1f))
                     if (index >= 0 && gallery.size > 1) {
-                        if (index > 0) Tool(R.drawable.ms_chevron_left, stringResource(R.string.previous_image)) {
-                            downloads.switchImage(gallery[index - 1])
+                        if (index > 0) Tool(R.drawable.ms_chevron_left,
+                            stringResource(if (gallery[index - 1].isImage) R.string.previous_image else R.string.previous_video)) {
+                            downloads.switchMedia(gallery[index - 1])
                         } else Spacer(Modifier.width(48.dp))
                         Text("${index + 1} / ${gallery.size}", style = type.labelMedium)
-                        if (index < gallery.lastIndex) Tool(R.drawable.ms_chevron_right, stringResource(R.string.next_image)) {
-                            downloads.switchImage(gallery[index + 1])
+                        if (index < gallery.lastIndex) Tool(R.drawable.ms_chevron_right,
+                            stringResource(if (gallery[index + 1].isImage) R.string.next_image else R.string.next_video)) {
+                            downloads.switchMedia(gallery[index + 1])
                         } else Spacer(Modifier.width(48.dp))
                     }
                 }

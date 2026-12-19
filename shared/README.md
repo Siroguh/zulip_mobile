@@ -84,6 +84,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 - Open Type scale and save `type-scale.txt` with the system document picker. Confirm the downloaded text includes `Body: 15 sp`.
 - In Type scale open `inter.png`, zoom and pan, reset, navigate to `mono.png` and back, and copy the original upload link. Cancel Save file and close the viewer with Back.
 - Check the two inline images in Type scale. Tap each to open the corresponding gallery item. In Coffee spots, hide the website preview, leave and return, then restore it. The original menu link should always be visible.
+- Attach synthetic MP4 and MP3 files to a draft. In Preview, play each, pause and seek. Background the app during playback and check that it stays paused on return. Back returns to the preview without sending. Confirm that a malformed recording still offers Save file.
 - Tap the Mobile mention in Android beta. Open Design team, then go back. Message members should preselect Lee, Maya and Theo once each. Check the deactivated list under Account → User groups.
 - Create a group with Design team and one individual. Edit its direct members, join and leave, rename, deactivate and reactivate. In Design team, Mobile must not be offered as a subgroup because that would create a cycle.
 - Change who can mention Design team. Remove the now-unavailable Organization owners role, select a person plus a group, check the summary, save and reopen. Then select Nobody and verify that Design team disappears from mention suggestions.

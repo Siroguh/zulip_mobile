@@ -335,6 +335,16 @@
     <string name="zoom_in">Zoom in</string>
     <string name="reset_zoom">Reset zoom</string>
     <string name="previous_image">Previous image</string>
+    <string name="previous_video">Previous video</string>
+    <string name="next_video">Next video</string>
+    <string name="play_audio">Play audio</string>
+    <string name="play_video">Play video</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="seek">Playback position</string>
+    <string name="loading_media">Preparing playback · %1$s</string>
+    <string name="media_error">Couldn’t play this file. Retry or save the original to open in another app.</string>
+    <string name="media_large">Playback is limited to %1$d MiB. Save the original to play it on your device.</string>
     <string name="next_image">Next image</string>
     <string name="large_image">This image is too large to preview. Save the original to view it on your device.</string>
     <string name="image_error">Couldn’t load the preview. You can try again or save the original.</string>

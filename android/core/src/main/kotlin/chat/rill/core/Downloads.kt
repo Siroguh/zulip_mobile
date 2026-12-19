@@ -32,6 +32,11 @@ interface DownloadClient {
 
 private val imageTypes = setOf("png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "heif", "bmp")
 val Attachment.isImage get() = name.substringAfterLast('.', "").lowercase() in imageTypes
+private val videos = setOf("mp4", "m4v", "webm", "mov", "mkv", "3gp")
+private val audio = setOf("mp3", "m4a", "aac", "ogg", "opus", "wav", "flac")
+val Attachment.isVideo get() = name.substringAfterLast('.', "").lowercase() in videos
+val Attachment.isAudio get() = name.substringAfterLast('.', "").lowercase() in audio
+const val playbackLimitMiB = 128
 
 /** Only an exact thumbnail of this upload may trigger an automatic authenticated request. */
 class Thumbnail private constructor(val file: Attachment, val path: String) {
@@ -51,13 +56,15 @@ class Thumbnail private constructor(val file: Attachment, val path: String) {
 /** Do not include an unrevealed spoiler, collapsed message or muted sender in gallery navigation. */
 fun Workspace.gallery(organization: String): List<Attachment> = messages.asSequence()
     .filter { !it.collapsed && it.sender.id !in mutedUsers && it.html.contains("/user_uploads/") }
-    .flatMap { it.body.images(organization) }.distinctBy { it.url }.toList()
+    .flatMap { it.body.media(organization) }.distinctBy { it.url }.toList()
 
-fun MessageBody.images(organization: String): List<Attachment> = buildList {
+fun MessageBody.images(organization: String) = media(organization).filter(Attachment::isImage)
+
+private fun MessageBody.media(organization: String): List<Attachment> = buildList {
     fun collect(spans: List<Run>) {
         for (span in spans) {
             val file = uploadLink(span.href ?: continue, organization) ?: continue
-            if (file.isImage) add(file)
+            if (file.isImage || file.isVideo) add(file)
         }
     }
     fun visit(blocks: List<Block>) {
@@ -120,8 +127,33 @@ class Downloads(private val client: DownloadClient, private val scope: Coroutine
         mutable.value = null
     }
 
-    fun switchImage(attachment: Attachment) {
-        if (mutable.value?.saving == false && attachment.isImage) mutable.value = DownloadPanel(attachment)
+    fun switchMedia(attachment: Attachment) {
+        if (mutable.value?.saving == false && (attachment.isImage || attachment.isVideo)) mutable.value = DownloadPanel(attachment)
+    }
+
+    /** Playback is opt-in. Unlike Save file, the private seekable copy must fit a bounded budget. */
+    suspend fun media(attachment: Attachment, output: OutputStream, progress: (Long, Long?) -> Unit) {
+        require(attachment.isVideo || attachment.isAudio)
+        val limit = playbackLimitMiB * 1024L * 1024L
+        val context = currentCoroutineContext()
+        val bounded = object : OutputStream() {
+            var remaining = limit
+            override fun write(b: Int) {
+                if (remaining == 0L) throw PreviewLimitExceeded()
+                output.write(b)
+                remaining--
+            }
+            override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                if (length > remaining) throw PreviewLimitExceeded()
+                output.write(bytes, offset, length)
+                remaining -= length
+            }
+        }
+        client.download(attachment.url, bounded) { bytes, total ->
+            context.ensureActive()
+            if (total != null && total > limit) throw PreviewLimitExceeded()
+            progress(bytes, total)
+        }
     }
 
     /** The caller's lifetime controls the request, including when switching between images. */
