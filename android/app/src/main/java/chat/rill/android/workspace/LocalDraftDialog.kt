@@ -20,6 +20,16 @@ internal fun LocalDraftDialog(store: WorkspaceStore, state: Workspace, demo: Boo
     val drafts by store.localDrafts.collectAsStateWithLifecycle()
     val visible = drafts.filterNot { it.chat.mutedDirect(state.mutedUsers) }
     var deleting by remember(visible) { mutableStateOf<LocalDraft?>(null) }
+    var reviewing by remember(visible) { mutableStateOf<LocalDraft?>(null) }
+    val review = reviewing
+    if (review != null) {
+        AlertDialog(onDismissRequest = { reviewing = null }, containerColor = palette.surface,
+            title = { Text(stringResource(R.string.check_schedule), style = type.titleLarge) },
+            text = { Text(stringResource(R.string.schedule_copy_warning)) },
+            confirmButton = { TextButton({ close(); store.openDraft(review, reviewed = true) }) { Text(stringResource(R.string.open_draft)) } },
+            dismissButton = { TextButton({ reviewing = null }) { Text(stringResource(R.string.cancel)) } })
+        return
+    }
     val selected = deleting
     if (selected != null) {
         AlertDialog(onDismissRequest = { deleting = null }, containerColor = palette.surface,
@@ -45,10 +55,14 @@ internal fun LocalDraftDialog(store: WorkspaceStore, state: Workspace, demo: Boo
                     Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
                         Text(destinationLabel(destination), style = type.titleSmall)
                         if (draft.parked != null) Text(stringResource(R.string.parked_draft), style = type.bodySmall, color = palette.onSurfaceVariant)
+                        if (draft.unconfirmedSchedule != null) Text(stringResource(R.string.check_schedule), style = type.bodySmall, color = palette.error)
                         Text(draft.text, style = type.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
                         draft.problem?.let { ProblemText(it) }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            TextButton({ close(); store.openDraft(draft) }, enabled = drafts.none { it.sending && it.chat.key == chat.key }) {
+                            TextButton({
+                                if (draft.unconfirmedSchedule != null) reviewing = draft
+                                else { close(); store.openDraft(draft) }
+                            }, enabled = drafts.none { it.sending && it.chat.key == chat.key }) {
                                 Text(stringResource(R.string.open_draft))
                             }
                             Spacer(Modifier.weight(1f))

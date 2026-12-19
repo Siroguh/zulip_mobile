@@ -227,6 +227,8 @@ Use **+ → Send later** to schedule a message or **Remind me** on an existing m
 
 Each pending reminder appears beneath its original message, earliest first. Tap a time to find that reminder in **Reminders**. The list shows a readable summary of the server’s reminder and offers **View Markdown** when the source differs. **Open original message** looks up the current conversation, even after a move. Back restores the list at the selected reminder and preserves your draft. If the original is gone or no longer accessible, you can still cancel the reminder.
 
+In **Account → Scheduled messages**, choose **Send now…** and review the destination, time and text. **Unschedule and open** cancels delivery and opens the message for editing. Tap **Send** when ready. An existing reply stays separate in **Local drafts**. Rill saves a recovery copy before cancelling. If cancellation can’t be confirmed, check both the schedule and conversation before sending that copy.
+
 ## Verification
 
 From `android/`, run `./gradlew --configure-on-demand :core:test :server:test` for the JVM suites without the Android SDK. Run `scripts/check.sh` before pushing Android changes, then follow the [demo acceptance path](../shared/README.md#demo-acceptance-path) on an emulator. Keep real accounts out of tests and screenshots.

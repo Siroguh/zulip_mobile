@@ -51,6 +51,8 @@ data class ScheduleState(
     val noteIgnored: Boolean = false,
     val focus: Long? = null,
     val unavailable: Long? = null,
+    val reclaiming: Boolean = false,
+    val notice: ScheduleNotice? = null,
 )
 
 class Schedule(
@@ -59,6 +61,7 @@ class Schedule(
     private val features: () -> SavedFeatures,
     private val now: () -> Long = { System.currentTimeMillis() / 1000 },
     private val canSend: (Conversation) -> Boolean = { true },
+    private val reclaim: suspend (Delivery) -> ScheduleNotice?,
     private val navigate: (Conversation, ReminderMark) -> Unit,
     private val submitted: (Conversation, String) -> Unit,
 ) {
@@ -143,7 +146,7 @@ class Schedule(
 
     fun back() {
         val state = mutable.value ?: return
-        if (state.busy && state.editing != null) return
+        if (state.reclaiming || state.busy && state.editing != null) return
         if (state.editing?.id != null) mutable.value = state.copy(editing = null, problem = null) else close()
         refreshIfReady()
     }
@@ -175,6 +178,22 @@ class Schedule(
         currentCoroutineContext().ensureActive()
         if (item.kind == ScheduleKind.Reminders && marks.remove(item.id) != null) publish()
         state.copy(items = state.items.filterNot { it.id == item.id })
+    }
+
+    fun sendNow(item: Delivery) {
+        val state = mutable.value ?: return
+        if (state.busy || state.editing != null || item !in state.items || item.kind != ScheduleKind.Messages) return
+        mutable.value = state.copy(busy = true, reclaiming = true, problem = null, notice = null)
+        request = scope.launch {
+            val notice = try { reclaim(item) } catch (e: Exception) {
+                ensureActive()
+                mutable.value = state.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server, notice = null)
+                return@launch
+            } ?: return@launch // The composer now owns the recovered draft.
+            ensureActive()
+            mutable.value = state.copy(notice = notice, problem = null)
+            if (notice != ScheduleNotice.Blocked) invalidate()
+        }
     }
 
     fun original(item: Delivery) {

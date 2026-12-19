@@ -3665,6 +3665,117 @@ class WorkspaceTest {
         assertEquals(0, client.sends)
     }
 
+    @Test fun `send now backs up before cancellation preserves another draft and waits for an explicit send`() = runTest {
+        var saved = emptyList<LocalDraft>()
+        val client = Client()
+        val to = Conversation.Direct.of(listOf(Person(2, "Sam")), client.me)
+        val item = Delivery(DeliveryTarget.Message(to), "scheduled", 3165826990, 7)
+        var cancels = 0
+        val api = object : ChatClient by client {
+            override suspend fun pending(kind: ScheduleKind) = listOf(item.copy(target = DeliveryTarget.Message(
+                Conversation.Direct.of(to.people, me))))
+            override suspend fun unschedule(kind: ScheduleKind, id: Long) {
+                assertEquals(7L, id)
+                assertEquals(ScheduleKind.Messages, kind)
+                assertEquals("scheduled", saved.single { it.unconfirmedSchedule == id }.text)
+                assertEquals("separate", saved.single { it.key == to.key }.text)
+                cancels++
+                delay(50)
+            }
+        }
+        val store = WorkspaceStore(api, this, storage = DraftStorage(saved) { delay(80); saved = it })
+        store.mutes.apply(emptySet())
+        store.dispatch(Action.Open(to))
+        store.dispatch(Action.Edit("separate"))
+        store.dispatch(Action.Back)
+        store.schedule.open(ScheduleKind.Messages)
+        advanceUntilIdle()
+        val listed = store.schedule.state.value!!.items.single()
+        store.schedule.sendNow(listed)
+        store.schedule.sendNow(listed)
+        store.schedule.back()
+        advanceUntilIdle()
+        assertNull(store.schedule.state.value)
+        assertEquals(1, cancels)
+        assertEquals(0, client.sends)
+        assertEquals(to.key, (store.state.value.screen as Screen.Thread).chat.key)
+        assertEquals("scheduled", store.state.value.draft)
+        assertEquals("separate", saved.single { it.parked != null }.text)
+        assertTrue(saved.none { it.unconfirmedSchedule != null })
+        store.dispatch(Action.Send)
+        advanceUntilIdle()
+        assertEquals(1, client.sends)
+        assertEquals("separate", saved.single().text)
+    }
+
+    @Test fun `changed schedules muted targets and failed local backups stop before destructive cancellation`() = runTest {
+        var failures = true
+        var cancels = 0
+        val dm = Conversation.Direct.of(listOf(Person(2, "Sam")), Person(1, "Alex"))
+        val client = Client()
+        val listed = Delivery(DeliveryTarget.Message(first), "one", 3165826990, 7)
+        client.deliveries = listOf(listed)
+        val api = object : ChatClient by client {
+            override suspend fun unschedule(kind: ScheduleKind, id: Long) { cancels++ }
+        }
+        val store = WorkspaceStore(api, this, storage = DraftStorage(emptyList()) { if (failures) throw ChatFailure(Problem.Storage) })
+        store.mutes.apply(setOf(2L))
+        store.schedule.open(ScheduleKind.Messages)
+        advanceUntilIdle()
+        store.schedule.sendNow(listed)
+        advanceUntilIdle()
+        assertEquals(Problem.Storage, store.schedule.state.value!!.problem)
+        assertTrue(store.localDrafts.value.isEmpty())
+        failures = false
+        val updated = listed.copy(target = DeliveryTarget.Message(dm))
+        client.deliveries = listOf(updated)
+        store.schedule.sendNow(listed)
+        advanceUntilIdle()
+        assertEquals(ScheduleNotice.Changed, store.schedule.state.value!!.notice)
+        assertEquals(updated, store.schedule.state.value!!.items.single())
+        store.schedule.sendNow(updated)
+        advanceUntilIdle()
+        assertEquals(ScheduleNotice.Blocked, store.schedule.state.value!!.notice)
+        assertTrue(store.localDrafts.value.isEmpty())
+        assertEquals(0, cancels)
+        assertEquals(0, client.sends)
+    }
+
+    @Test fun `lost cancellation response leaves a separate copy that needs review even after restarting`() = runTest {
+        var saved = emptyList<LocalDraft>()
+        val item = Delivery(DeliveryTarget.Message(first), "Check me", 3165826990, 7)
+        val client = Client().apply { deliveries = listOf(item) }
+        var attempts = 0
+        val api = object : ChatClient by client {
+            override suspend fun unschedule(kind: ScheduleKind, id: Long) {
+                attempts++
+                client.deliveries = emptyList()
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        fun restart() = WorkspaceStore(api, this, storage = DraftStorage(saved) { saved = it })
+        val store = restart()
+        store.mutes.apply(emptySet())
+        store.schedule.open(ScheduleKind.Messages)
+        advanceUntilIdle()
+        store.schedule.sendNow(item)
+        advanceUntilIdle()
+        assertEquals(ScheduleNotice.Unconfirmed, store.schedule.state.value!!.notice)
+        assertTrue(store.schedule.state.value!!.items.isEmpty())
+        val copy = saved.single()
+        assertEquals(7L, copy.unconfirmedSchedule)
+        val restored = restart()
+        restored.dispatch(Action.Open(first))
+        restored.openDraft(copy)
+        assertEquals("", restored.state.value.draft)
+        restored.openDraft(copy, reviewed = true)
+        advanceUntilIdle()
+        assertNull(saved.single().unconfirmedSchedule)
+        assertEquals("Check me", restored.state.value.draft)
+        assertEquals(1, attempts)
+        assertEquals(0, client.sends)
+    }
+
     @Test fun `a schedule tap is single flight and failure keeps the draft for recovery`() = runTest {
         val client = Client().apply { fail = true }
         val store = WorkspaceStore(client, this)

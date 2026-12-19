@@ -929,6 +929,16 @@
     <string name="scheduled">Scheduled</string>
     <string name="edit_scheduled">Edit scheduled message</string>
     <string name="cancel_delivery">Cancel this delivery?</string>
+    <string name="send_now">Send now…</string>
+    <string name="unschedule_compose">Unschedule and review?</string>
+    <string name="unschedule_open">Unschedule and open</string>
+    <string name="unschedule_review">Cancel the scheduled delivery and open this message in its conversation. Your current draft stays separate. You can edit the message before tapping Send.</string>
+    <string name="schedule_changed">This scheduled message changed or is no longer pending. Review the updated list.</string>
+    <string name="schedule_blocked">Can’t open this conversation for sending right now. Check the destination and any pending sends.</string>
+    <string name="schedule_unconfirmed">Couldn’t confirm cancellation. A copy is in Local drafts. Check the schedule and conversation before sending.</string>
+    <string name="schedule_parked">Delivery cancelled. Open the copy in Local drafts when the conversation is available.</string>
+    <string name="check_schedule">Check for an existing delivery</string>
+    <string name="schedule_copy_warning">This copy may still be scheduled or may already have arrived. Check Scheduled messages and the conversation before sending it again.</string>
     <string name="unschedule">Unschedule</string>
     <string name="keep">Keep</string>
     <string name="future_time">Choose a time in the future.</string>

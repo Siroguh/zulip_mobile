@@ -12,9 +12,10 @@ data class SendAttempt(val id: UUID, val topic: String?, val started: Long = Sys
 }
 
 data class LocalDraft(val chat: Conversation, val text: String, val retry: SendAttempt? = null, val problem: Problem? = null,
-                      val sending: Boolean = false, val parked: UUID? = null, val redirect: TopicMove? = null) {
+                      val sending: Boolean = false, val parked: UUID? = null, val redirect: TopicMove? = null,
+                      val unconfirmedSchedule: Long? = null) {
     val key get() = parked?.let { "parked:$it" } ?: chat.key
-    val movable get() = !sending && retry?.uncertain != true
+    val movable get() = !sending && retry?.uncertain != true && unconfirmedSchedule == null
     override fun toString() = "LocalDraft(redacted)"
 }
 
@@ -61,12 +62,29 @@ internal class LocalDrafts(scope: CoroutineScope, storage: DraftStorage?) {
         items[saved.key] = saved
     }
 
-    fun activate(draft: LocalDraft): Boolean {
+    /** A cancellation may reach Zulip even when Android never gets the response. Persist a
+     * separate, visibly unconfirmed copy before issuing DELETE; never displace a reply yet. */
+    fun backupScheduled(id: Long, chat: Conversation, text: String): LocalDraft {
+        val copy = LocalDraft(chat, text, parked = UUID.randomUUID(), redirect = routes[chat.key], unconfirmedSchedule = id)
+        items[copy.key] = copy
+        publish()
+        return copy
+    }
+
+    fun confirmCancellation(key: String): LocalDraft? {
+        val copy = items[key]?.takeIf { it.unconfirmedSchedule != null }?.copy(unconfirmedSchedule = null) ?: return null
+        items[key] = copy
+        publish()
+        return copy
+    }
+
+    fun activate(draft: LocalDraft, reviewed: Boolean = false): Boolean {
         if (items[draft.key] != draft || draft.sending || sending(draft.chat.key)) return false
+        if (draft.unconfirmedSchedule != null && !reviewed) return false
         if (draft.parked == null) return true
         items.remove(draft.key)
         items.remove(draft.chat.key)?.let { park(it, UUID.randomUUID()) }
-        items[draft.chat.key] = draft.copy(parked = null)
+        items[draft.chat.key] = draft.copy(parked = null, unconfirmedSchedule = null)
         publish()
         return true
     }

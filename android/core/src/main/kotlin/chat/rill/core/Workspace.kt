@@ -152,9 +152,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if ((current.screen as? Screen.Thread)?.chat?.key == draft.key) current = current.copy(draft = "", sendProblem = null)
     }
 
-    fun openDraft(draft: LocalDraft) {
+    fun openDraft(draft: LocalDraft, reviewed: Boolean = false) {
         val chat = draft.chat
-        if (chat.mutedDirect(current.mutedUsers) || !drafts.activate(draft)) return
+        if (chat.mutedDirect(current.mutedUsers) || !drafts.activate(draft, reviewed)) return
         val target = if (chat is Conversation.Thread) current.subscriptions[chat.channel.id]?.let { chat.copy(channel = it.channel) } ?: chat else chat
         if ((current.screen as? Screen.Thread)?.chat == target) {
             typing.stop()
@@ -228,7 +228,15 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private fun canReply(chat: Conversation) = current.topicIssue(chat) == null && chat.key !in current.topicMoves
 
     private fun savedFeatures() = preferences.state.value.savedFeatures
-    val schedule = Schedule(client, scope, ::savedFeatures, canSend = ::canReply, navigate = { chat, mark ->
+    private val scheduledDrafts = ScheduledDrafts(client, drafts, allowed = { chat ->
+        current.mutesLoaded && !drafts.sending(chat.key) && canReply(chat) && !chat.mutedDirect(current.mutedUsers)
+    }) { draft ->
+        if (drafts.activate(draft)) {
+            val screen = Screen.Thread(draft.chat)
+            if ((current.screen as? Screen.Thread)?.chat?.key == draft.chat.key) show(Workspace(screen = screen)) else push(screen)
+        }
+    }
+    val schedule = Schedule(client, scope, ::savedFeatures, reclaim = scheduledDrafts::reclaim, canSend = ::canReply, navigate = { chat, mark ->
         if (chat.mutedDirect(current.mutedUsers)) throw ChatFailure(Problem.Forbidden)
         push(Screen.Thread(chat, mark.messageId), returnReminder = mark.id)
     }) { chat, text ->

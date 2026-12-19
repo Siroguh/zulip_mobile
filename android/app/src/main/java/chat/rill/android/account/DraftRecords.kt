@@ -19,6 +19,7 @@ internal object DraftRecords {
                 })
             }
             draft.parked?.let { row.put("parked", it.toString()) }
+            draft.unconfirmedSchedule?.let { row.put("schedule", it) }
             draft.redirect?.let { row.put("moved", JSONObject().put("channel", it.channel).put("topic", it.topic)
                 .put("anchor", it.anchor).put("range", it.range.name)) }
             draft.retry?.let { row.put("request", it.id.toString()).put("request_topic", it.topic)
@@ -51,7 +52,8 @@ internal object DraftRecords {
             val parked = if (row.has("parked")) UUID.fromString(row.getString("parked")) else null
             val move = row.optJSONObject("moved")?.let { TopicMove(chat.key, it.getLong("channel"), it.getString("topic"),
                 it.getLong("anchor"), MoveRange.valueOf(it.getString("range"))) }
-            LocalDraft(chat, row.getString("text"), retry, failure, parked = parked, redirect = move)
+            val schedule = if (parked != null && row.has("schedule")) row.getLong("schedule") else null
+            LocalDraft(chat, row.getString("text"), retry, failure, parked = parked, redirect = move, unconfirmedSchedule = schedule)
         }
     }
 }
