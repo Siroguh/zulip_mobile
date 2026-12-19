@@ -187,10 +187,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val preferences = Preferences(client, scope)
     val reactionPeople = ReactionPeople(client, scope)
     val searchSuggestions = SearchSuggestions(client, scope)
-    val quotes = MessageQuotes(client, scope, { current }, ::appendQuote)
-    fun share(text: String) {
+    val quotes = MessageQuotes(client, scope, { current }, ::canAppendQuote, ::appendQuote)
+    fun share(text: String, files: List<Upload> = emptyList()) {
         interaction()
-        quotes.share(text)
+        quotes.share(text, files)
     }
     val reports = Reports(client, scope)
     val alerts = AlertWords(client, scope)
@@ -1075,9 +1075,11 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         appendQuote(chat, message.id, message.id, live.copy(conversation = chat).quoted(source.text, client.me))
     }
 
+    private fun canAppendQuote(chat: Conversation) = !chat.mutedDirect(current.mutedUsers) && canReply(chat) &&
+        !drafts.sending(chat.key) && drafts[chat.key]?.movable != false
+
     private fun appendQuote(chat: Conversation, from: Long?, target: Long?, text: String) {
-        if (chat.mutedDirect(current.mutedUsers) || !canReply(chat) || drafts.sending(chat.key) ||
-            drafts[chat.key]?.movable == false) throw ChatFailure(Problem.QuoteUnavailable)
+        if (!canAppendQuote(chat)) throw ChatFailure(Problem.QuoteUnavailable)
         current = current.copy(inspection = null)
         if ((current.screen as? Screen.Thread)?.chat?.key != chat.key) {
             if (from != null && (current.screen is Screen.Timeline || current.screen is Screen.Results)) current = current.copy(feedAnchor = from)

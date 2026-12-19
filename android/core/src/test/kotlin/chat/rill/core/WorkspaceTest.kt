@@ -3962,6 +3962,123 @@ class WorkspaceTest {
         sync.cancel()
     }
 
+    private fun document(name: String, size: Long? = null) = Upload(name, "text/plain", size) { name.byteInputStream() }
+
+    @Test fun `a lost upload response keeps completed links and requires confirmation for just the interrupted file`() = runTest {
+        val client = Client()
+        val writes = mutableListOf<String>()
+        val store = WorkspaceStore(object : ChatClient by client {
+            override suspend fun upload(file: Upload): Attachment {
+                writes.add(file.name)
+                if (writes.size == 2) throw ChatFailure(Problem.Network)
+                return Attachment(file.name, "/user_uploads/1/${writes.size}")
+            }
+        }, this)
+        val sync = store.startRefreshing()
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("original"))
+        advanceUntilIdle()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel)))))
+        store.share("  caption  ", listOf(document("A"), document("B"), document("C")))
+        val picker = store.quotes
+        picker.channel(channel)
+        advanceUntilIdle()
+        picker.reviewTopic(first.topic)
+        assertTrue(writes.isEmpty())
+        picker.compose()
+        picker.compose()
+        advanceUntilIdle()
+        val failed = picker.state.value!!
+        assertEquals(Problem.Network, failed.problem)
+        assertEquals("B", failed.files.single { it.uncertain }.file.name)
+        assertEquals("original", store.state.value.draft)
+        picker.compose()
+        picker.back()
+        picker.reviewTopic(first.topic)
+        picker.compose(failed)
+        advanceUntilIdle()
+        assertEquals(listOf("A", "B"), writes)
+        picker.compose(picker.state.value!!)
+        advanceUntilIdle()
+        assertEquals(listOf("A", "B", "B", "C"), writes)
+        assertEquals("original\n\n  caption  \n\n[A](/user_uploads/1/1)\n[B](/user_uploads/1/3)\n[C](/user_uploads/1/4)\n", store.state.value.draft)
+        assertNull(picker.state.value)
+        assertEquals(0, client.sends)
+        sync.cancel()
+    }
+
+    @Test fun `file reviews preflight the whole batch and recheck DM availability after uploading`() = runTest {
+        val maya = Person(2, "Maya")
+        val client = Client().apply { directory = listOf(me, maya) }
+        var writes = 0
+        val store = WorkspaceStore(object : ChatClient by client {
+            override suspend fun upload(file: Upload): Attachment {
+                writes++
+                client.directory = listOf(me)
+                return Attachment(file.name, "/user_uploads/1/$writes")
+            }
+        }, this)
+        val sync = store.startRefreshing()
+        advanceUntilIdle()
+        client.updates.emit(setOf(Change.Registered, Change.UploadLimit(1)))
+        store.share("", listOf(document("small"), document("large", 1_048_577L)))
+        val picker = store.quotes
+        picker.direct()
+        advanceUntilIdle()
+        picker.toggleRecipient(maya)
+        picker.reviewPeople()
+        picker.compose()
+        advanceUntilIdle()
+        assertEquals(0, writes)
+        assertEquals(Problem.UploadSize, picker.state.value?.problem)
+        picker.exclude(picker.state.value!!.files.last())
+        picker.compose()
+        advanceUntilIdle()
+        assertEquals(Problem.QuoteUnavailable, picker.state.value?.problem)
+        assertTrue(store.localDrafts.value.isEmpty())
+        assertNotNull(picker.state.value!!.files.single().result)
+        client.directory = listOf(client.me, maya)
+        picker.compose()
+        advanceUntilIdle()
+        assertEquals(1, writes)
+        assertEquals("[small](/user_uploads/1/1)\n", store.state.value.draft)
+        sync.cancel()
+    }
+
+    @Test fun `stop during a batch preserves the first upload and ignores a late completion`() = runTest {
+        val client = Client()
+        var writes = 0
+        val store = WorkspaceStore(object : ChatClient by client {
+            override suspend fun upload(file: Upload): Attachment {
+                if (++writes == 2) withContext(NonCancellable) { delay(100) }
+                return Attachment(file.name, "/user_uploads/1/$writes")
+            }
+        }, this)
+        val sync = store.startRefreshing()
+        advanceUntilIdle()
+        client.updates.emit(setOf(Change.Registered))
+        store.share("", listOf(document("one"), document("two")))
+        val picker = store.quotes
+        picker.direct()
+        advanceUntilIdle()
+        picker.toggleRecipient(client.me)
+        picker.reviewPeople()
+        picker.compose()
+        runCurrent()
+        assertEquals("two", picker.state.value?.uploading?.name)
+        picker.back()
+        advanceUntilIdle()
+        assertTrue(store.localDrafts.value.isEmpty())
+        assertEquals(QuoteStep.Review, picker.state.value?.step)
+        picker.exclude(picker.state.value!!.files.single { it.uncertain })
+        picker.compose()
+        advanceUntilIdle()
+        assertEquals("[one](/user_uploads/1/1)\n", store.state.value.draft)
+        assertEquals(2, writes)
+        assertEquals(0, client.sends)
+        sync.cancel()
+    }
+
     @Test fun `forwarding an excerpt requires the exact active DM audience and appends only at that destination`() = runTest {
         val client = Client().apply { linked = first }
         val maya = Person(2, "Maya")

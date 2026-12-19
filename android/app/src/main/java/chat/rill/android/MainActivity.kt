@@ -17,7 +17,6 @@ import chat.rill.android.account.SessionModel
 import chat.rill.android.account.AccountPicker
 import chat.rill.android.account.SignIn
 import chat.rill.android.account.ShareAccount
-import chat.rill.android.account.sharedText
 import chat.rill.android.ui.RillTheme
 import chat.rill.android.workspace.WorkspaceView
 import chat.rill.core.Preference
@@ -51,9 +50,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun receive(incoming: Intent) {
-        if (incoming.action != Intent.ACTION_SEND) return
+        if (incoming.action != Intent.ACTION_SEND && incoming.action != Intent.ACTION_SEND_MULTIPLE) return
         // A task restored from Recents is not a new share.
-        if (incoming.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) model.receive(incoming.sharedText())
+        if (incoming.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) model.receive(incoming)
         setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
     }
 

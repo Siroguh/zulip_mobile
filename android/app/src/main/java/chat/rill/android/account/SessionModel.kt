@@ -1,6 +1,7 @@
 package chat.rill.android.account
 
 import android.app.Application
+import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import chat.rill.core.*
@@ -30,29 +31,38 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
     val session = mutable.asStateFlow()
     private val workspaces = Workspaces(viewModelScope, DeviceReading(viewModelScope, DevicePreferences(application)))
     private var saved = emptyList<StoredAccount>()
-    private val pending = MutableStateFlow<IncomingText?>(null)
+    private val pending = MutableStateFlow<IncomingShare?>(null)
+    private var readingShare: Job? = null
     internal val incoming = pending.asStateFlow()
 
     init { restore() }
 
-    internal fun receive(text: String?) {
+    internal fun receive(intent: Intent) {
+        readingShare?.cancel()
         val quotes = mutable.value.workspace?.quotes
         if (quotes?.state?.value?.sharedText != null) quotes.close()
-        pending.value = IncomingText(text)
+        val loading = IncomingShare(loading = true)
+        pending.value = loading
+        readingShare = viewModelScope.launch {
+            val share = withContext(Dispatchers.IO) { intent.readShare(getApplication()) }
+            pending.compareAndSet(loading, share)
+        }
     }
-    internal fun dismiss(share: IncomingText) { pending.compareAndSet(share, null) }
+    internal fun dismiss(share: IncomingShare) {
+        if (pending.compareAndSet(share, null)) readingShare?.cancel()
+    }
 
-    internal fun shareTo(share: IncomingText, account: AccountLabel?) {
+    internal fun shareTo(share: IncomingShare, account: AccountLabel?) {
         val text = share.text ?: return
         val state = mutable.value
         if (state.busy || state.adding || state.choosing || pending.value !== share || state.workspace == null) return
         if (state.demo != (account == null) || account != null && account !in state.accounts) return
         if (state.demo || state.accounts.firstOrNull() == account) {
-            if (pending.compareAndSet(share, null)) state.workspace.share(text)
+            if (pending.compareAndSet(share, null)) state.workspace.share(text, share.files)
         } else attempt {
             val next = activate(saved.single { it.id == account?.id })
             // A newer intent or cancellation during login supersedes this review.
-            if (pending.compareAndSet(share, null)) requireNotNull(next.workspace).share(text)
+            if (pending.compareAndSet(share, null)) requireNotNull(next.workspace).share(text, share.files)
             next
         }
     }

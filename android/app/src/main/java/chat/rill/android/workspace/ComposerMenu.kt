@@ -29,7 +29,8 @@ internal fun ContentResolver.document(uri: Uri): Upload {
         name to size
     }
     val name = metadata?.first.orEmpty().substringAfterLast('/').substringAfterLast('\\')
-        .filterNot { it.isISOControl() }.ifBlank { "upload" }
+        .filterNot { it.isISOControl() || it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069' }.ifBlank { "upload" }
+    require(name.length <= 1024)
     return Upload(name, getType(uri), metadata?.second?.takeIf { it >= 0 }) {
         openInputStream(uri) ?: throw FileNotFoundException()
     }

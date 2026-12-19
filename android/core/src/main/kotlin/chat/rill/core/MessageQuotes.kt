@@ -6,6 +6,12 @@ import kotlinx.coroutines.flow.asStateFlow
 
 enum class QuoteStep { Messages, Channels, Topic, People, Review }
 
+data class SharedFile internal constructor(val file: Upload, val result: Attachment? = null, val uncertain: Boolean = false) {
+    fun oversized(limitMiB: Int?) = result == null && limitMiB != null &&
+        (limitMiB == 0 || (file.size ?: 0) > limitMiB * 1024L * 1024)
+    override fun toString() = "SharedFile(uploaded=${result != null})"
+}
+
 data class QuotePanel internal constructor(
     val anchor: Long?,
     val step: QuoteStep,
@@ -13,6 +19,8 @@ data class QuotePanel internal constructor(
     val choosing: Boolean,
     val excerpt: MessageInfo.Source? = null,
     val sharedText: String? = null,
+    val files: List<SharedFile> = emptyList(),
+    val uploading: Upload? = null,
     val channel: Channel? = null,
     val topics: List<Topic> = emptyList(),
     val people: List<Person> = emptyList(),
@@ -38,6 +46,7 @@ class MessageQuotes internal constructor(
     private val client: ChatClient,
     private val scope: CoroutineScope,
     private val workspace: () -> Workspace,
+    private val canAppend: (Conversation) -> Boolean,
     private val append: (Conversation, Long?, Long?, String) -> Unit,
 ) {
     private val mutable = MutableStateFlow<QuotePanel?>(null)
@@ -45,10 +54,10 @@ class MessageQuotes internal constructor(
     private var request: Job? = null
 
     /** Shares use the same reviewed audience as forwarding, but have no server message or permalink. */
-    internal fun share(text: String) {
-        if (text.isBlank()) return
+    internal fun share(text: String, files: List<Upload>) {
+        if (text.isBlank() && files.isEmpty()) return
         close()
-        mutable.value = QuotePanel(null, QuoteStep.Channels, emptyList(), false, sharedText = text)
+        mutable.value = QuotePanel(null, QuoteStep.Channels, emptyList(), false, sharedText = text, files = files.map { SharedFile(it) })
     }
 
     internal fun open(id: Long, forward: Boolean, excerpt: MessageInfo.Source? = null) {
@@ -66,6 +75,10 @@ class MessageQuotes internal constructor(
     fun back() {
         val panel = mutable.value ?: return
         request?.cancel()
+        if (panel.busy && panel.step == QuoteStep.Review && panel.files.isNotEmpty()) {
+            mutable.value = panel.stopped()
+            return
+        }
         val step = when (panel.step) {
             QuoteStep.Messages -> return close()
             QuoteStep.Channels -> if (panel.choosing) QuoteStep.Messages else return close()
@@ -76,6 +89,18 @@ class MessageQuotes internal constructor(
     }
 
     private fun at(step: QuoteStep) = mutable.value?.takeIf { it.step == step && !it.busy }
+
+    fun exclude(file: SharedFile) {
+        val panel = at(QuoteStep.Review) ?: return
+        if (file !in panel.files || panel.files.size == 1 && panel.sharedText.isNullOrBlank()) return
+        mutable.value = panel.copy(files = panel.files - file, problem = null)
+    }
+
+    private fun QuotePanel.stopped(problem: Problem? = null) = copy(busy = false, problem = problem, uploading = null,
+        files = files.map { row ->
+            if (row.file === uploading && (problem == null || problem == Problem.Network || problem == Problem.Server))
+                row.copy(uncertain = true) else row
+        })
 
     fun toggle(id: Long) {
         val panel = at(QuoteStep.Messages) ?: return
@@ -145,13 +170,17 @@ class MessageQuotes internal constructor(
         request = scope.launch {
             try { work() } catch (e: Exception) {
                 ensureActive()
-                mutable.value = panel.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)
+                mutable.value = mutable.value?.stopped((e as? ChatFailure)?.problem ?: Problem.Server)
             }
         }
     }
 
-    fun compose() {
+    fun compose() = compose(null)
+
+    /** Ambiguous writes need a second, explicit confirmation tied to this exact review. */
+    fun compose(confirmed: QuotePanel?) {
         val panel = at(QuoteStep.Review) ?: at(QuoteStep.Messages) ?: return
+        if (confirmed != null && confirmed !== panel || confirmed == null && panel.files.any { it.uncertain }) return
         val to = panel.destination ?: panel.reply ?: return
         run(panel) {
             fun requireCurrent(valid: Boolean) { if (!valid) throw ChatFailure(Problem.QuoteUnavailable) }
@@ -167,25 +196,55 @@ class MessageQuotes internal constructor(
                     append(row.copy(conversation = from).quoted(source, client.me))
                 }
             }
-            when (val destination = panel.destination) {
-                is Conversation.Direct -> {
-                    // Historical identity lookups can include deactivated accounts.
-                    val active = client.people().toSet()
-                    requireCurrent(destination.people.all { it in active && it.id !in workspace().mutedUsers })
-                }
-                is Conversation.Thread -> {
-                    val fresh = client.subscriptions().singleOrNull { it.channel.id == destination.channel.id }
-                    val current = workspace()
-                    requireCurrent(fresh?.channel == destination.channel && current.subscriptions[destination.channel.id]?.channel == destination.channel &&
-                        current.topicRules.canonical(destination.topic) == destination.topic && current.topicRules.issue(destination.topic, fresh.topics) == null)
-                }
-                null -> Unit
-            }
+            validate(panel.destination)
+            val draft = if (panel.files.isEmpty()) text else upload(panel, to, text)
             currentCoroutineContext().ensureActive()
             requireCurrent(panel.matches(workspace().quotable()))
-            append(to, panel.anchor, panel.selected.firstOrNull()?.id?.takeIf { panel.destination == null }, text)
+            append(to, panel.anchor, panel.selected.firstOrNull()?.id?.takeIf { panel.destination == null }, draft)
             close()
         }
+    }
+
+    private suspend fun upload(panel: QuotePanel, to: Conversation, caption: String): String {
+        var files = panel.files
+        if (files.any { it.oversized(workspace().uploadLimitMiB) }) throw ChatFailure(Problem.UploadSize)
+        for (row in panel.files) {
+            if (row.result != null) continue
+            val current = workspace()
+            if (!canAppend(to) || !current.mutesLoaded || when (to) {
+                    is Conversation.Direct -> to.people.any { it.id in current.mutedUsers }
+                    is Conversation.Thread -> current.subscriptions[to.channel.id]?.channel != to.channel
+                }) throw ChatFailure(Problem.QuoteUnavailable)
+            mutable.value = panel.copy(busy = true, problem = null, files = files, uploading = row.file)
+            val result = client.upload(row.file)
+            currentCoroutineContext().ensureActive()
+            files = files.map { if (it === row) row.copy(result = result, uncertain = false) else it }
+            mutable.value = panel.copy(busy = true, problem = null, files = files)
+        }
+        if (panel.files != files) validate(to)
+        return buildString {
+            if (caption.isNotEmpty()) append(caption).append("\n\n")
+            files.forEach { appendLine(requireNotNull(it.result).markdown()) }
+        }
+    }
+
+    private suspend fun validate(destination: Conversation?) {
+        val valid = when (destination) {
+            is Conversation.Direct -> {
+                // Historical identity lookups can include deactivated accounts.
+                val active = client.people().toSet()
+                destination.people.all { it in active && it.id !in workspace().mutedUsers }
+            }
+            is Conversation.Thread -> {
+                val fresh = client.subscriptions().singleOrNull { it.channel.id == destination.channel.id }
+                val current = workspace()
+                fresh?.channel == destination.channel && current.subscriptions[destination.channel.id]?.channel == destination.channel &&
+                    current.topicRules.canonical(destination.topic) == destination.topic && current.topicRules.issue(destination.topic, fresh.topics) == null
+            }
+            null -> true
+        }
+        currentCoroutineContext().ensureActive()
+        if (!valid) throw ChatFailure(Problem.QuoteUnavailable)
     }
 }
 

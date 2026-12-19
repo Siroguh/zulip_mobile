@@ -1,5 +1,6 @@
 package chat.rill.android.workspace
 
+import android.text.format.Formatter
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -8,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -20,6 +22,19 @@ import chat.rill.core.*
 @Composable
 internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Workspace, me: Person, account: String) {
     val shared = panel.sharedText
+    val files = panel.files
+    val pending = files.filter { it.result == null }
+    val oversized = pending.any { it.oversized(state.uploadLimitMiB) }
+    val uncertain = pending.firstOrNull { it.uncertain }
+    var retry by remember(panel) { mutableStateOf(false) }
+    if (retry && uncertain != null) {
+        AlertDialog(onDismissRequest = { retry = false }, containerColor = palette.surface,
+            title = { Text(stringResource(R.string.share_retry_title), style = type.titleLarge) },
+            text = { Text(stringResource(R.string.share_retry_warning, uncertain.file.name)) },
+            confirmButton = { TextButton({ retry = false; quotes.compose(panel) }) { Text(stringResource(R.string.share_retry)) } },
+            dismissButton = { TextButton({ retry = false }) { Text(stringResource(R.string.cancel)) } })
+        return
+    }
     var channelFilter by remember { mutableStateOf("") }
     var peopleFilter by remember { mutableStateOf("") }
     var topic by remember(panel.channel) { mutableStateOf("") }
@@ -41,7 +56,11 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
         QuoteStep.Channels -> if (shared == null) R.string.forward_to else R.string.share_destination
         QuoteStep.Topic -> R.string.forward_topic
         QuoteStep.People -> R.string.forward_direct
-        QuoteStep.Review -> if (shared == null) R.string.forward_review else R.string.share_review
+        QuoteStep.Review -> when {
+            files.isNotEmpty() -> R.string.share_files_review
+            shared == null -> R.string.forward_review
+            else -> R.string.share_review
+        }
     }
     AlertDialog(onDismissRequest = quotes::back, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
@@ -49,6 +68,8 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
         text = { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (shared != null) Text(account, style = type.labelMedium, color = palette.onSurfaceVariant)
             if (panel.busy || waiting) LinearProgressIndicator(Modifier.fillMaxWidth())
+            panel.uploading?.let { Text(stringResource(R.string.share_uploading, files.indexOfFirst { row -> row.file === it } + 1,
+                files.size, it.name), style = type.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             when {
                 waiting -> Text(stringResource(R.string.share_waiting), style = type.bodySmall)
                 changed -> Text(stringResource(R.string.quote_missing), color = palette.error, style = type.bodyMedium)
@@ -131,9 +152,20 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                 QuoteStep.Review -> if (!changed) LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item {
                         Text(destinationLabel(panel.destination), style = type.titleMedium)
-                        Text(stringResource(if (shared == null) R.string.forward_note else R.string.share_note), style = type.bodyMedium)
+                        Text(stringResource(when {
+                            files.isNotEmpty() -> R.string.share_files_note
+                            shared == null -> R.string.forward_note
+                            else -> R.string.share_note
+                        }), style = type.bodyMedium)
+                        if (files.isNotEmpty()) state.uploadLimitMiB?.let {
+                            Text(stringResource(R.string.upload_limit, it), style = type.bodySmall)
+                        }
                     }
-                    if (shared != null) item {
+                    items(files) { row ->
+                        SharedFileRow(row, state.uploadLimitMiB, !panel.busy && (files.size > 1 || !shared.isNullOrBlank()),
+                            panel.problem != null && pending.firstOrNull() == row) { quotes.exclude(row) }
+                    }
+                    if (!shared.isNullOrEmpty()) item {
                         HorizontalDivider(color = palette.outlineVariant)
                         Text(shared, style = type.bodyMedium)
                     }
@@ -159,9 +191,40 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                         else stringResource(R.string.continue_label))
                 }
                 QuoteStep.People -> TextButton(quotes::reviewPeople, enabled = enabled && recipientsReady) { Text(stringResource(R.string.continue_label)) }
-                QuoteStep.Review -> TextButton(quotes::compose, enabled = enabled) { Text(stringResource(R.string.forward_compose)) }
+                QuoteStep.Review -> TextButton({ if (uncertain == null) quotes.compose() else retry = true }, enabled = enabled && !oversized) {
+                    Text(stringResource(when {
+                        uncertain != null -> R.string.share_retry
+                        pending.isNotEmpty() -> R.string.share_upload
+                        else -> R.string.forward_compose
+                    }))
+                }
             }
-        }, dismissButton = { TextButton(quotes::back) { Text(stringResource(if (first) R.string.cancel else R.string.back)) } })
+        }, dismissButton = { TextButton(quotes::back) { Text(stringResource(when {
+            first -> R.string.cancel
+            step == QuoteStep.Review && panel.busy && files.isNotEmpty() -> R.string.share_stop
+            else -> R.string.back
+        })) } })
+}
+
+@Composable
+private fun SharedFileRow(row: SharedFile, limit: Int?, removable: Boolean, failed: Boolean, remove: () -> Unit) {
+    val size = row.file.size?.let { Formatter.formatShortFileSize(LocalContext.current, it) } ?: stringResource(R.string.share_unknown_size)
+    val status = when {
+        row.result != null -> R.string.share_uploaded
+        row.oversized(limit) -> R.string.share_too_large
+        row.uncertain -> R.string.share_uncertain
+        failed -> R.string.share_incomplete
+        else -> null
+    }
+    HorizontalDivider(color = palette.outlineVariant)
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(row.file.name, style = type.titleSmall)
+            Text(if (status == null) size else "$size · ${stringResource(status)}", style = type.bodySmall,
+                color = if (status != null && row.result == null) palette.error else palette.onSurfaceVariant)
+        }
+        if (removable) Tool(R.drawable.ms_close, stringResource(R.string.share_exclude, row.file.name), remove)
+    }
 }
 
 @Composable
