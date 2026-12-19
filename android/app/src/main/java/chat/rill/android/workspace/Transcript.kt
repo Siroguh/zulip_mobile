@@ -44,6 +44,17 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
         }
     }
     var positioned by remember { mutableStateOf(target == null) }
+    // LazyColumn keeps the previous message anchored when a new row arrives. Wait for
+    // the sent row itself before scrolling, including when its event beats the POST.
+    var scrolledTo by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(state.sentId, messages.lastOrNull()?.id, state.newer) {
+        val sent = state.sentId ?: return@LaunchedEffect
+        if (sent != scrolledTo && !state.newer && messages.any { it.id == sent }) {
+            list.scrollToItem(0)
+            scrolledTo = sent
+            positioned = true
+        }
+    }
     LaunchedEffect(owner, list, messages) {
         if (!positioned && messages.isNotEmpty()) {
             val index = messages.asReversed().indexOfFirst { it.id == target }
@@ -85,7 +96,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
         if (messages.isEmpty() && !state.loading && state.problem == null) {
             Text(stringResource(R.string.empty), Modifier.align(Alignment.Center), color = palette.onSurfaceVariant)
         }
-        val away by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
+        val away by remember { derivedStateOf { list.canScrollBackward } }
         if (away || state.newer) Surface(Modifier.align(Alignment.BottomEnd).padding(12.dp), shape = control, color = palette.surfaceContainerHigh) {
             Tool(R.drawable.ms_arrow_downward, stringResource(R.string.latest)) {
                 if (state.newer) dispatch(Action.Latest) else scope.launch { list.scrollToItem(0) }
@@ -101,10 +112,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
         return
     }
     typists[null]?.let { Box(Modifier.padding(horizontal = 16.dp)) { TypingLabel(it, editing = false) } }
-    Composer(state, store) { action ->
-        if (action == Action.Send && messages.isNotEmpty()) scope.launch { list.scrollToItem(0) }
-        dispatch(action)
-    }
+    Composer(state, store, dispatch)
 }
 
 @Composable

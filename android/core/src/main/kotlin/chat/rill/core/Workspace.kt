@@ -28,6 +28,7 @@ data class Workspace(
     val loading: Boolean = true,
     val draft: String = "",
     val sending: Boolean = false,
+    val sentId: Long? = null,
     val inspection: Inspection? = null,
     val moving: MoveEditor? = null,
     val policies: Map<String, TopicVisibility> = emptyMap(),
@@ -377,7 +378,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         library.close()
         schedule.close()
         val key = (next.screen as? Screen.Thread)?.chat?.key
-        current = next.copy(draft = drafts[key].orEmpty(), sending = pendingSend != null, problem = null,
+        current = next.copy(draft = drafts[key].orEmpty(), sending = pendingSend != null, sentId = null, problem = null,
             inspection = null, moving = null, changing = current.changing, policies = current.policies,
             markingRange = current.markingRange, subscriptions = current.subscriptions,
             canHideLinkPreviews = current.canHideLinkPreviews,
@@ -454,10 +455,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         current = current.copy(sending = true, problem = null)
         scope.launch {
             try {
-                client.send(chat, text)
+                val sent = client.send(chat, text)
                 if (drafts[chat.key] == text) drafts.remove(chat.key)
                 if ((current.screen as? Screen.Thread)?.chat?.key == chat.key) {
-                    current = current.copy(draft = drafts[chat.key].orEmpty())
+                    current = current.copy(draft = drafts[chat.key].orEmpty(), sentId = sent)
                     if (current.newer) {
                         dispatch(Action.Latest)
                         return@launch

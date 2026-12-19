@@ -1115,6 +1115,7 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(1, client.sends)
         assertEquals(Problem.Send, store.state.value.problem)
+        assertNull(store.state.value.sentId)
         store.dispatch(Action.Back)
         store.dispatch(Action.Open(second))
         assertEquals("", store.state.value.draft)
@@ -1126,6 +1127,9 @@ class WorkspaceTest {
         store.dispatch(Action.Edit("next draft"))
         advanceUntilIdle()
         assertEquals("next draft", store.state.value.draft)
+        assertEquals(4L, store.state.value.sentId)
+        store.dispatch(Action.Open(second))
+        assertNull(store.state.value.sentId)
     }
 
     @Test fun `refresh preserves overlapping history and only marks visible unread messages`() = runTest {
