@@ -107,8 +107,9 @@ internal fun retention(days: Int?): MessageRetention? = when {
     @SerialName("found_oldest") val oldest: Boolean,
     @SerialName("found_newest") val newest: Boolean = true,
     val anchor: Long? = null,
+    @SerialName("history_limited") val historyLimited: Boolean = false,
 ) {
-    fun page(me: Person) = Page(messages.map { it.message(me) }, oldest, newest, anchor)
+    fun page(me: Person) = Page(messages.map { it.message(me) }, oldest, newest, anchor, historyLimited)
 }
 
 @Serializable

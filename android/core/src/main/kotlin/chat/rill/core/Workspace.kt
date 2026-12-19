@@ -31,6 +31,7 @@ data class Workspace(
     val permissionVersion: Long = 0,
     val recipients: List<Person>? = null,
     val more: Boolean = false,
+    val historyLimited: Boolean = false,
     val newer: Boolean = false,
     val loading: Boolean = true,
     val draft: String = "",
@@ -649,14 +650,16 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private fun Workspace.merge(page: Page, position: Position, reconcile: Boolean): Workspace {
         val before = !page.oldest && page.messages.isNotEmpty()
         val after = !page.newest && page.messages.isNotEmpty()
-        if (position is Position.Before) return copy(messages = (page.messages + messages).distinctBy { it.id }, more = before)
+        // The plan boundary belongs to the oldest loaded page, even across a live tail refresh.
+        val limited = page.oldest && page.historyLimited
+        if (position is Position.Before) return copy(messages = (page.messages + messages).distinctBy { it.id }, more = before, historyLimited = limited)
         if (position is Position.After) return copy(messages = (messages + page.messages).distinctBy { it.id }, newer = after)
-        if (position is Position.Around || reconcile) return copy(messages = page.messages, more = before, newer = after)
+        if (position is Position.Around || reconcile) return copy(messages = page.messages, more = before, newer = after, historyLimited = limited)
         val first = page.messages.firstOrNull()?.id
         val overlap = messages.indexOfFirst { it.id == first }
         // Only retain older pages when the server snapshot and our window overlap.
         if (!page.oldest && overlap >= 0) return copy(messages = messages.take(overlap) + page.messages)
-        return copy(messages = page.messages, more = before, newer = after)
+        return copy(messages = page.messages, more = before, newer = after, historyLimited = limited)
     }
 
     private fun send() {

@@ -2253,6 +2253,17 @@ class ZulipTest {
         }
     }
 
+    @Test fun `the last page can report a plan boundary without returning any messages`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("history-limited"))
+            val page = client.messages(Feed.Recent, Position.Before(101))
+            assertTrue(page.historyLimited && page.oldest && page.messages.isEmpty())
+            server.reply(fixture("messages"))
+            assertFalse(client.messages(Feed.Recent).historyLimited)
+        }
+    }
+
     @Test fun `message permissions update independently and move history can omit all content`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

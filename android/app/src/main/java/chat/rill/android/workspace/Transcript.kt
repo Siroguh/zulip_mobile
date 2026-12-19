@@ -137,8 +137,9 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
                 }
             }
             if (state.more) item { Older(state.loading, dispatch) }
+            if (state.historyLimited) item { HistoryLimit() }
         }
-        if (messages.isEmpty() && !state.loading && state.problem == null) {
+        if (messages.isEmpty() && !state.loading && state.problem == null && !state.historyLimited) {
             Text(stringResource(if (state.messages.isEmpty()) R.string.empty else R.string.muted_page),
                 Modifier.align(Alignment.Center).padding(24.dp), color = palette.onSurfaceVariant)
         }

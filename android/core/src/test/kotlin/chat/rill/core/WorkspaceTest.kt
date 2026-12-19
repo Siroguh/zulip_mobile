@@ -4000,6 +4000,35 @@ class WorkspaceTest {
         assertEquals(listOf(3L), client.read)
     }
 
+    @Test fun `plan boundary follows the oldest page through refresh but not a jump or another conversation`() = runTest {
+        val client = Client()
+        val row = Message(10, client.me, first, 0, "hello", false)
+        client.pageFor = { _, position -> when (position) {
+            is Position.Before -> Page(emptyList(), true, false, historyLimited = true)
+            else -> Page(listOf(row), false)
+        } }
+        val store = WorkspaceStore(client, this)
+        advanceUntilIdle()
+        store.dispatch(Action.Older)
+        advanceUntilIdle()
+        assertTrue(store.state.value.historyLimited)
+        assertFalse(store.state.value.more)
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        assertFalse(store.state.value.historyLimited)
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        assertTrue(store.state.value.historyLimited)
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        store.dispatch(Action.Older)
+        advanceUntilIdle()
+        assertTrue(store.state.value.historyLimited)
+        store.dispatch(Action.Latest)
+        advanceUntilIdle()
+        assertFalse(store.state.value.historyLimited)
+    }
+
     @Test fun `refresh preserves overlapping history and only marks visible unread messages`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

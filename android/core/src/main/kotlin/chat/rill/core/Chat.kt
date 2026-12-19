@@ -69,7 +69,8 @@ sealed interface Position {
     data class After(val id: Long) : Position
 }
 
-data class Page(val messages: List<Message>, val oldest: Boolean, val newest: Boolean = true, val anchor: Long? = null)
+data class Page(val messages: List<Message>, val oldest: Boolean, val newest: Boolean = true, val anchor: Long? = null,
+                val historyLimited: Boolean = false)
 
 /** A queue batch invalidates snapshots. REST remains authoritative for each narrow. */
 sealed interface Change {

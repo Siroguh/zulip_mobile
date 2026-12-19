@@ -161,6 +161,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
             } }
         }
         if (state.more && (!inInbox || inbox == null)) item { Older(state.loading, dispatch) }
+        if (state.historyLimited && (!inInbox || inbox == null)) item { HistoryLimit() }
     }
 }
 
@@ -181,6 +182,12 @@ private fun <T> LazyListScope.folderSections(entries: List<T>, folders: List<Cha
     val other = sections[null] ?: return
     if (sections.size > 1) item { FolderHeading(stringResource(R.string.no_folder), other.size, false, false) {} }
     rows(other)
+}
+
+@Composable
+internal fun HistoryLimit() {
+    Text(stringResource(R.string.history_limited), Modifier.fillMaxWidth().padding(16.dp),
+        style = type.bodyMedium, color = palette.onSurfaceVariant)
 }
 
 @Composable
