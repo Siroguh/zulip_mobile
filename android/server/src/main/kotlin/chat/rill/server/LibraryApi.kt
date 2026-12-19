@@ -44,6 +44,8 @@ private val CollectionKind.path get() = when (this) {
 }
 
 internal class LibraryApi(private val api: Api, private val me: Person) : LibraryClient {
+    private val features get() = SavedFeatures(api.featureLevel)
+
     override suspend fun saved(kind: CollectionKind): List<SavedText> = when (kind) {
         CollectionKind.Drafts -> {
             val drafts = api.get<Drafts>(kind.path).drafts
@@ -53,20 +55,25 @@ internal class LibraryApi(private val api: Api, private val me: Person) : Librar
                 SavedText.Draft(requireNotNull(draft.id), draft.content, resolved[targets[index]], draft.timestamp)
             }
         }
-        CollectionKind.Snippets -> api.get<Snippets>(kind.path).snippets.map { SavedText.Snippet(it.id, it.content, it.title) }
+        CollectionKind.Snippets -> {
+            if (!features.available(kind)) throw ChatFailure(Problem.Forbidden)
+            api.get<Snippets>(kind.path).snippets.map { SavedText.Snippet(it.id, it.content, it.title) }
+        }
     }
 
     override suspend fun save(entry: SavedText): Long {
+        if (!features.editable(entry)) throw ChatFailure(Problem.Forbidden)
         val fields = when (entry) {
             is SavedText.Snippet -> mapOf("title" to entry.title, "content" to entry.text)
             is SavedText.Draft -> if (entry.id == null) mapOf("drafts" to json.encodeToString(listOf(entry.wire())))
                 else mapOf("draft" to json.encodeToString(entry.wire()))
         }
         entry.id?.let {
-            api.form<JsonObject>("PATCH", "${entry.kind.path}/$it", fields)
+            api.form<JsonObject>("PATCH", "${entry.kind.path}/$it", fields).requireApplied()
             return it
         }
         val result = api.post(entry.kind.path, fields)
+        result.requireApplied()
         return when (entry) {
             is SavedText.Snippet -> result.getValue("saved_snippet_id").jsonPrimitive.long
             is SavedText.Draft -> result.getValue("ids").jsonArray.single().jsonPrimitive.long
@@ -74,6 +81,7 @@ internal class LibraryApi(private val api: Api, private val me: Person) : Librar
     }
 
     override suspend fun delete(kind: CollectionKind, id: Long) {
-        api.form<JsonObject>("DELETE", "${kind.path}/$id", emptyMap())
+        if (!features.available(kind)) throw ChatFailure(Problem.Forbidden)
+        api.form<JsonObject>("DELETE", "${kind.path}/$id", emptyMap()).requireApplied()
     }
 }

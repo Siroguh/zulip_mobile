@@ -107,7 +107,7 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
             else item(R.string.quote) { inspect(Detail.Quote) }
             item(R.string.copy_message_link) { popup = null; copy(links.url(message)) }
             item(R.string.view_profile) { popup = null; dispatch(Action.ViewProfile(message.sender)) }
-            item(R.string.remind_me) { popup = null; dispatch(Action.Remind(message.id)) }
+            if (LocalSavedFeatures.current.reminders) item(R.string.remind_me) { popup = null; dispatch(Action.Remind(message.id)) }
             item(if (message.collapsed) R.string.expand_message else R.string.collapse_message) {
                 apply(MessageChange.Collapse(!message.collapsed))
             }

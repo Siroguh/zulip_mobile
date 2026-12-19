@@ -434,7 +434,9 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
     override suspend fun setPrivacy(setting: Privacy, value: Boolean) { privacy = privacy + (setting to value) }
     private val level = 525
-    private val initialSettings = json.parseToJsonElement(load("preferences-queue.json")).jsonObject.getValue("user_settings").jsonObject
+    private val settingsQueue = json.parseToJsonElement(load("preferences-queue.json")).jsonObject
+    private val initialSettings = settingsQueue.getValue("user_settings").jsonObject
+    private val savedFeatures = SavedFeatures(level, settingsQueue.number("max_reminder_note_length")?.toInt())
     private var preferences = initialSettings.preferences()
     override suspend fun setPreference(key: Preference, value: Setting) { preferences = preferences + (key to value) }
     override suspend fun typing(target: TypingTarget, start: Boolean) = Unit
@@ -456,7 +458,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.AccountPolicy(AccountRules(false, false, true, 8, 128, featureLevel = level)),
             Change.CanHideLinkPreviews,
             Change.Calls(CallOptions(CallProvider.Jitsi, voice = true, jitsi = "https://meet.example.org")),
-            Change.Preferences(preferences, NotificationOptions(initialSettings.sounds(), push = true, digest = true, cloud = true), level),
+            Change.Preferences(preferences, NotificationOptions(initialSettings.sounds(), push = true, digest = true, cloud = true), level, savedFeatures.noteLimit),
             Change.Folders(folders(), FolderLimits(60, 1024, true)),
             Change.GroupSettings(GroupPermission(setOf(me.id), emptySet()), GroupPermission(setOf(me.id), emptySet()), groupRules),
             Change.PresenceStart(PresenceConfig(presence(-1, false), 60, 140))))
@@ -470,12 +472,12 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         return outbox.values.filter { it.kind == kind }.sortedBy { it.at }
     }
 
-    override suspend fun schedule(delivery: Delivery): Long {
+    override suspend fun schedule(delivery: Delivery): ScheduleReceipt {
         deliverDue()
-        if (delivery.at <= now() || delivery.id != null && delivery.id !in outbox) throw ChatFailure(Problem.Server)
+        if (!savedFeatures.canSchedule(delivery) || delivery.at <= now() || delivery.id != null && delivery.id !in outbox) throw ChatFailure(Problem.Server)
         val id = delivery.id ?: nextDeliveryId++
         outbox[id] = delivery.copy(id = id, failed = false)
-        return id
+        return ScheduleReceipt(id)
     }
 
     override suspend fun unschedule(kind: ScheduleKind, id: Long) {

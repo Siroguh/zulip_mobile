@@ -42,8 +42,22 @@ private fun DeliveryEditor(item: Delivery, busy: Boolean, edit: (Delivery) -> Un
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(item.label(), style = type.titleSmall, color = palette.onSurface)
         val reminder = item.target is DeliveryTarget.Reminder
-        Field(item.content, { edit(item.copy(content = it)) }, stringResource(if (reminder) R.string.reminder_note else R.string.message),
-            maxLines = 6, enabled = !busy)
+        val features = LocalSavedFeatures.current
+        if (!features.editable(item)) {
+            Text(stringResource(R.string.saved_edit_unavailable), style = type.bodySmall, color = palette.error)
+            SelectionContainer { Text(item.content) }
+            if (features.reminders) TextButton({ edit(item.copy(content = "")) }, enabled = !busy) { Text(stringResource(R.string.remove_note)) }
+            return@Column
+        }
+        if (!reminder || features.notes) {
+            Field(item.content, { edit(item.copy(content = it)) }, stringResource(if (reminder) R.string.reminder_note else R.string.message),
+                maxLines = 6, enabled = !busy)
+            if (reminder) features.noteLimit?.let { limit ->
+                val count = item.content.codePointCount(0, item.content.length)
+                Text("$count / $limit", style = type.labelSmall, color = if (count > limit) palette.error else palette.onSurfaceVariant)
+            }
+        }
+        if (reminder && !features.available(item.kind)) Text(stringResource(R.string.reminder_create_only), style = type.bodySmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton({
                 DatePickerDialog(context, { _, year, month, day ->
@@ -70,6 +84,7 @@ private fun DeliveryEditor(item: Delivery, busy: Boolean, edit: (Delivery) -> Un
 internal fun ScheduleDialog(schedule: Schedule, workspace: Workspace) {
     val current by schedule.state.collectAsStateWithLifecycle()
     val state = current ?: return
+    val features = LocalSavedFeatures.current
     val editing = state.editing
     val chat = (editing?.target as? DeliveryTarget.Message)?.chat
     val issue = workspace.topicIssue(chat)
@@ -96,6 +111,7 @@ internal fun ScheduleDialog(schedule: Schedule, workspace: Workspace) {
         title = { Text(stringResource(title), style = type.titleLarge) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (state.noteIgnored) Text(stringResource(R.string.note_ignored), style = type.bodyMedium, color = palette.error)
             state.problem?.let { ProblemText(it) }
             if (issue != null) Text(issue.label(workspace.topicRules), color = palette.error, style = type.bodySmall)
             if (moved) Text(stringResource(R.string.moved_schedule), color = palette.error, style = type.bodySmall)
@@ -123,11 +139,11 @@ internal fun ScheduleDialog(schedule: Schedule, workspace: Workspace) {
             }
         } }, confirmButton = {
             when {
-                editing != null -> TextButton(schedule::save, enabled = issue == null && !moved && !state.busy && editing.at > Instant.now().epochSecond &&
+                editing != null -> TextButton(schedule::save, enabled = features.canSchedule(editing) && issue == null && !moved && !state.busy && editing.at > Instant.now().epochSecond &&
                     (editing.kind == ScheduleKind.Reminders || editing.content.isNotBlank())) {
                     Text(stringResource(if (editing.id == null) R.string.schedule else R.string.save))
                 }
-                confirmed != null -> TextButton({ schedule.open(state.kind) }) { Text(stringResource(state.kind.label)) }
+                confirmed != null && features.available(state.kind) -> TextButton({ schedule.open(state.kind) }) { Text(stringResource(state.kind.label)) }
                 state.problem != null -> TextButton({ schedule.open(state.kind) }) { Text(stringResource(R.string.refresh)) }
                 else -> Unit
             }

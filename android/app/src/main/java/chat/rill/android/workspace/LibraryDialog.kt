@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -39,6 +40,7 @@ private fun SavedText.label() = when (this) {
 internal fun LibraryDialog(library: Library, chat: Conversation?, draft: String) {
     val current by library.state.collectAsStateWithLifecycle()
     val state = current ?: return
+    val features = LocalSavedFeatures.current
     var deleting by remember(state.kind, state.entries, state.busy) { mutableStateOf<SavedText?>(null) }
     val selected = deleting
     if (selected != null) {
@@ -57,7 +59,14 @@ internal fun LibraryDialog(library: Library, chat: Conversation?, draft: String)
                 if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 state.problem?.let { ProblemText(it) }
                 if (editing != null) {
-                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) editor@{
+                        if (!features.editable(editing)) {
+                            Text(stringResource(R.string.saved_edit_unavailable), style = type.bodySmall, color = palette.error)
+                            SelectionContainer {
+                                Text("${editing.label()}\n${editing.text}", style = type.bodyMedium)
+                            }
+                            return@editor
+                        }
                         if (editing is SavedText.Snippet) Field(editing.title, { library.edit(editing.copy(title = it)) },
                             stringResource(R.string.snippet_title), enabled = !state.busy)
                         else Text(editing.label(), style = type.titleSmall)
@@ -83,7 +92,7 @@ internal fun LibraryDialog(library: Library, chat: Conversation?, draft: String)
                                     }
                                 }
                                 Spacer(Modifier.weight(1f))
-                                Tool(R.drawable.ms_edit_square, stringResource(R.string.edit)) { library.edit(entry) }
+                                if (features.editable(entry)) Tool(R.drawable.ms_edit_square, stringResource(R.string.edit)) { library.edit(entry) }
                                 Tool(R.drawable.ms_close, stringResource(R.string.delete)) { if (!state.busy) deleting = entry }
                             }
                         }
@@ -93,7 +102,7 @@ internal fun LibraryDialog(library: Library, chat: Conversation?, draft: String)
             }
         }, confirmButton = {
             when {
-                editing != null -> TextButton(library::save, enabled = !state.busy && editing.text.isNotBlank() &&
+                editing != null -> TextButton(library::save, enabled = features.editable(editing) && !state.busy && editing.text.isNotBlank() &&
                     (editing !is SavedText.Snippet || editing.title.isNotBlank())) { Text(stringResource(R.string.save)) }
                 state.problem != null -> TextButton(library::refresh) { Text(stringResource(R.string.refresh)) }
                 else -> TextButton({ library.edit(when (state.kind) {

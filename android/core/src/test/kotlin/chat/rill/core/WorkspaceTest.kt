@@ -156,11 +156,11 @@ class WorkspaceTest {
         var deliveries = emptyList<Delivery>()
         override suspend fun pending(kind: ScheduleKind) = deliveries.filter { it.kind == kind }
         var scheduled = 0
-        override suspend fun schedule(delivery: Delivery): Long {
+        override suspend fun schedule(delivery: Delivery): ScheduleReceipt {
             scheduled++
             delay(100)
             if (fail) throw ChatFailure(Problem.Network)
-            return 15L
+            return ScheduleReceipt(15L)
         }
         override suspend fun unschedule(kind: ScheduleKind, id: Long) = Unit
         override suspend fun move(move: Move) = Unit
@@ -719,9 +719,85 @@ class WorkspaceTest {
         assertEquals(4L, store.state.value.messages.last().id)
     }
 
+    @Test fun `snippet and reminder editors recheck capabilities without discarding input on reconnect`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        advanceUntilIdle()
+        suspend fun register(level: Int) {
+            client.updates.emit(setOf(Change.Registered, Change.Preferences(emptyMap(), featureLevel = level, noteLimit = 2)))
+            advanceUntilIdle()
+        }
+        val snippet = SavedText.Snippet(4, "edited", "Title")
+        store.library.open(CollectionKind.Snippets)
+        store.dispatch(Action.Remind(109))
+        assertNull(store.library.state.value)
+        assertNull(store.schedule.state.value)
+        register(297)
+        store.library.edit(snippet)
+        assertNull(store.library.state.value)
+        store.library.edit(snippet.copy(id = null))
+        store.library.save()
+        advanceUntilIdle()
+        assertEquals("edited", store.library.state.value!!.entries.single().text)
+        register(368)
+        store.library.edit(snippet)
+        register(367)
+        store.library.save()
+        advanceUntilIdle()
+        assertEquals(snippet, store.library.state.value!!.editing)
+        store.library.close()
+        register(381)
+        store.openView(NavigationView("reminders", true))
+        assertNull(store.schedule.state.value)
+        store.dispatch(Action.Remind(109))
+        val reminder = store.schedule.state.value!!.editing!!
+        store.schedule.edit(reminder.copy(content = "a"))
+        assertEquals("", store.schedule.state.value!!.editing!!.content)
+        register(415)
+        store.schedule.edit(reminder.copy(content = "📅🌸a"))
+        store.schedule.save()
+        advanceUntilIdle()
+        assertEquals(0, client.scheduled)
+        store.schedule.edit(reminder.copy(content = "📅🌸"))
+        register(414)
+        store.schedule.save()
+        advanceUntilIdle()
+        assertEquals(0, client.scheduled)
+        assertEquals("📅🌸", store.schedule.state.value!!.editing!!.content)
+        register(415)
+        store.schedule.save()
+        advanceUntilIdle()
+        assertEquals(1, client.scheduled)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `a reminder accepted without its note is confirmed once and cannot be resubmitted`() = runTest {
+        var submissions = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun schedule(delivery: Delivery): ScheduleReceipt {
+                submissions++
+                return ScheduleReceipt(42, noteIgnored = true)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        store.preferences.apply(Change.Preferences(emptyMap(), featureLevel = 415), true)
+        store.schedule.create(DeliveryTarget.Reminder(109), "Review")
+        store.schedule.save()
+        advanceUntilIdle()
+        val state = store.schedule.state.value!!
+        assertTrue(state.noteIgnored)
+        assertEquals("", state.confirmed!!.content)
+        assertNull(state.editing)
+        store.schedule.save()
+        advanceUntilIdle()
+        assertEquals(1, submissions)
+    }
+
     @Test fun `remote updates refresh open lists but wait for editors to close`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)
+        store.preferences.apply(Change.Preferences(emptyMap(), featureLevel = 368), true)
         val sync = store.startRefreshing()
         store.library.open(CollectionKind.Snippets)
         advanceUntilIdle()

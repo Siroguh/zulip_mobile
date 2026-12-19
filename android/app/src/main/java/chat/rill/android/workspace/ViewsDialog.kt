@@ -36,7 +36,9 @@ private fun NavigationView.title(): String {
 
 @Composable
 internal fun ViewShortcuts(state: ViewState, store: WorkspaceStore, inbox: Inbox?, filter: @Composable () -> Unit) {
-    val pinned = remember(state.configured) { state.items.filter { it.pinned && it.supported && it.builtIn != BuiltInView.Recent }
+    val reminders = LocalSavedFeatures.current.available(ScheduleKind.Reminders)
+    val pinned = remember(state.configured, reminders) { state.items.filter { it.pinned && it.supported && it.builtIn != BuiltInView.Recent &&
+        (reminders || it.builtIn != BuiltInView.Reminders) }
         .sortedBy { it.builtIn != null } }
     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         item { AssistChip(onClick = store.views::open, label = { Text(stringResource(R.string.views), style = type.labelMedium) },
@@ -66,7 +68,9 @@ internal fun ViewsDialog(state: ViewState, store: WorkspaceStore) {
         return
     }
     var filter by remember { mutableStateOf("") }
-    val matches = state.items.filter { it.title().contains(filter.trim(), true) || it.query?.text?.contains(filter.trim(), true) == true }
+    val reminders = LocalSavedFeatures.current.available(ScheduleKind.Reminders)
+    val matches = state.items.filter { (reminders || it.builtIn != BuiltInView.Reminders) &&
+        (it.title().contains(filter.trim(), true) || it.query?.text?.contains(filter.trim(), true) == true) }
     AlertDialog(onDismissRequest = views::back, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
         title = { Text(stringResource(R.string.views), style = type.titleLarge) },

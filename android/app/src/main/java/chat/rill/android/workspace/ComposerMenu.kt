@@ -78,7 +78,7 @@ internal fun ComposerMenu(tools: ComposerTools, library: Library, organization: 
             DropdownMenuItem(text = { Text(stringResource(R.string.send_later)) }, enabled = draft.isNotBlank() && sendLater != null,
                 onClick = { menu = false; sendLater?.invoke() })
             HorizontalDivider(color = palette.outlineVariant)
-            CollectionKind.entries.forEach { kind ->
+            CollectionKind.entries.filter(LocalSavedFeatures.current::available).forEach { kind ->
                 DropdownMenuItem(text = { Text(stringResource(kind.label)) }, onClick = { menu = false; library.open(kind) })
             }
         }

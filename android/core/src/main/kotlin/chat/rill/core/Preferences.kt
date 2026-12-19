@@ -67,6 +67,7 @@ data class PreferenceState(
     val values: Map<Preference, Setting> = emptyMap(),
     val notifications: NotificationOptions? = null,
     val featureLevel: Int = 0,
+    val noteLimit: Int? = null,
     val saving: Preference? = null,
     val failed: Preference? = null,
     val problem: Problem? = null,
@@ -79,6 +80,7 @@ data class PreferenceState(
     val topicOrder get() = (values[Preference.TopicOrder] as? Setting.TopicOrder)?.takeIf { featureLevel >= 525 }
     val channelChoices get() = Setting.ChannelView.entries.filter { it.since <= featureLevel }
     val reactionNames get() = enabled(Preference.ReactionNames)?.takeIf { featureLevel >= 125 }
+    val savedFeatures get() = SavedFeatures(featureLevel, noteLimit)
     fun available(key: Preference) = key in values && notifications?.supports(key) != false &&
         (key != Preference.ReactionNames || reactionNames != null)
 }
@@ -94,6 +96,7 @@ class Preferences(private val client: ChatClient, private val scope: CoroutineSc
         if (replace || current.saving in change.values) received = true
         current = current.copy(values = if (replace) change.values else current.values + change.values,
             featureLevel = if (replace) change.featureLevel else current.featureLevel,
+            noteLimit = if (replace) change.noteLimit else current.noteLimit,
             notifications = change.notifications ?: current.notifications.takeUnless { replace })
     }
 

@@ -65,6 +65,7 @@ class Zulip(http: OkHttpClient = OkHttpClient()) {
 internal class Api(val http: OkHttpClient, origin: String, account: Account?) {
     val base = "$origin/api/v1/"
     var featureLevel: Int = 0
+    var reminderNoteLimit: Int? = null
     private val auth = account?.let { Credentials.basic(it.email, it.key, Charsets.UTF_8) }
 
     fun thumbnailCall(image: Thumbnail): Call {

@@ -5,6 +5,18 @@ import kotlinx.coroutines.flow.*
 
 enum class CollectionKind { Drafts, Snippets }
 
+/** Creation, editing and management shipped in separate server releases. */
+data class SavedFeatures(val level: Int, val noteLimit: Int? = null) {
+    fun available(kind: CollectionKind) = kind == CollectionKind.Drafts || level >= 297
+    fun editable(entry: SavedText) = available(entry.kind) && (entry is SavedText.Draft || entry.id == null || level >= 368)
+    val reminders get() = level >= 381
+    val notes get() = level >= 415 && (noteLimit == null || noteLimit > 0)
+    fun available(kind: ScheduleKind) = kind == ScheduleKind.Messages || level >= 399
+    fun editable(item: Delivery) = item.target is DeliveryTarget.Message || reminders && item.id == null && (notes || item.content.isBlank())
+    fun canSchedule(item: Delivery) = editable(item) && (item.target is DeliveryTarget.Message || noteLimit == null ||
+        item.content.isBlank() || item.content.codePointCount(0, item.content.length) <= noteLimit)
+}
+
 sealed interface SavedText {
     val id: Long?
     val text: String
@@ -34,7 +46,8 @@ data class LibraryState(
 )
 
 /** Server copies are independent of unsent local text. Nothing is sent on insertion. */
-class Library(private val client: LibraryClient, private val scope: CoroutineScope, private val insert: (SavedText) -> Unit) {
+class Library(private val client: LibraryClient, private val scope: CoroutineScope, private val features: () -> SavedFeatures,
+              private val insert: (SavedText) -> Unit) {
     private val mutable = MutableStateFlow<LibraryState?>(null)
     val state = mutable.asStateFlow()
     private var request: Job? = null
@@ -47,6 +60,7 @@ class Library(private val client: LibraryClient, private val scope: CoroutineSco
     }
 
     fun open(kind: CollectionKind) {
+        if (!features().available(kind)) return
         close()
         mutable.value = LibraryState(kind)
         refresh()
@@ -55,6 +69,8 @@ class Library(private val client: LibraryClient, private val scope: CoroutineSco
     fun refresh() = run { state -> state.copy(entries = client.saved(state.kind)) }
 
     internal fun invalidate() {
+        val state = mutable.value ?: return
+        if (!features().available(state.kind) && state.editing == null) return close()
         stale = true
         refreshIfReady()
     }
@@ -68,7 +84,7 @@ class Library(private val client: LibraryClient, private val scope: CoroutineSco
     }
 
     fun edit(entry: SavedText) {
-        if (mutable.value?.busy == true) return
+        if (!features().editable(entry) || mutable.value?.busy == true || mutable.value?.let { it.kind != entry.kind } == true) return
         mutable.value = (mutable.value ?: LibraryState(entry.kind)).copy(editing = entry, problem = null)
     }
 
@@ -86,8 +102,13 @@ class Library(private val client: LibraryClient, private val scope: CoroutineSco
         insert(entry)
     }
 
-    fun save() = run { state ->
-        val input = requireNotNull(state.editing)
+    fun save() {
+        val input = mutable.value?.editing ?: return
+        if (!features().editable(input) || input.text.isBlank() || input is SavedText.Snippet && input.title.isBlank()) return
+        save(input)
+    }
+
+    private fun save(input: SavedText) = run { state ->
         val entry = when (input) {
             is SavedText.Draft -> input.copy(timestamp = System.currentTimeMillis() / 1000)
             is SavedText.Snippet -> input.copy(title = input.title.trim())
@@ -101,12 +122,14 @@ class Library(private val client: LibraryClient, private val scope: CoroutineSco
     }
 
     fun remove(entry: SavedText) = run { state ->
+        if (entry !in state.entries) return@run state
         client.delete(entry.kind, requireNotNull(entry.id))
         state.copy(entries = state.entries.filterNot { it.id == entry.id })
     }
 
     private fun run(block: suspend (LibraryState) -> LibraryState) {
         val state = mutable.value?.takeUnless { it.busy }?.copy(problem = null) ?: return
+        if (!features().available(state.kind)) return close()
         mutable.value = state.copy(busy = true)
         request = scope.launch {
             try {

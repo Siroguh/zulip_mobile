@@ -1845,7 +1845,7 @@ class ZulipTest {
         val feed = Feed.Chat(thread)
         assertEquals(thread, client.messages(feed).messages.first().conversation)
         val draft = Delivery(DeliveryTarget.Message(thread), "Delayed", clock + 60)
-        val id = client.schedule(draft)
+        val id = client.schedule(draft).id
         client.archive(channel.id, true)
         clock += 90
         assertEquals(4, client.messages(feed).messages.size)
@@ -2644,9 +2644,61 @@ class ZulipTest {
         }
     }
 
+    private suspend fun MockWebServer.registerLevel(client: ChatClient, level: Int): Change.Preferences {
+        reply(fixture("preferences-queue").replace("\"zulip_feature_level\":525", "\"zulip_feature_level\":$level"))
+        reply("{}")
+        val changes = withTimeout(5_000) { client.changes().take(1).toList().single() }
+        assertEquals("/api/v1/register", takeRequest().url.encodedPath)
+        assertEquals("DELETE", takeRequest().method)
+        return changes.filterIsInstance<Change.Preferences>().single()
+    }
+
+    @Test fun `earlier servers support only a subset of snippet and reminder operations`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val snippet = SavedText.Snippet(4, "abc", "Welcome")
+            val reminder = Delivery(DeliveryTarget.Reminder(109), "", 3165826990L)
+            suspend fun denied(block: suspend () -> Unit) {
+                val count = server.requestCount
+                assertEquals(Problem.Forbidden, (runCatching { block() }.exceptionOrNull() as? ChatFailure)?.problem)
+                assertEquals(count, server.requestCount)
+            }
+            server.registerLevel(client, 296)
+            denied { client.saved(CollectionKind.Snippets) }
+            denied { client.save(snippet.copy(id = null)) }
+            denied { client.delete(CollectionKind.Snippets, 4) }
+            server.registerLevel(client, 297)
+            server.reply(fixture("snippet-created"))
+            assertEquals(8L, client.save(snippet.copy(id = null)))
+            assertEquals("POST", server.takeRequest().method)
+            denied { client.save(snippet) }
+            denied { client.schedule(reminder) }
+            server.registerLevel(client, 381)
+            server.reply(fixture("reminder-created"))
+            assertEquals(ScheduleReceipt(42), client.schedule(reminder))
+            assertEquals("scheduled_delivery_timestamp=3165826990&message_id=109", server.takeRequest().body!!.utf8())
+            denied { client.pending(ScheduleKind.Reminders) }
+            denied { client.unschedule(ScheduleKind.Reminders, 42) }
+            server.registerLevel(client, 399)
+            server.reply(fixture("reminders"))
+            assertEquals(42L, client.pending(ScheduleKind.Reminders).single().id)
+            server.takeRequest()
+            denied { client.schedule(reminder.copy(content = "note")) }
+            assertEquals(200, server.registerLevel(client, 415).noteLimit)
+            denied { client.schedule(reminder.copy(content = "📅".repeat(201))) }
+            denied { client.schedule(reminder.copy(id = 42L)) }
+            server.reply(fixture("reminder-note-ignored"))
+            assertEquals(ScheduleReceipt(42, true), client.schedule(reminder.copy(content = "📅".repeat(200))))
+            server.takeRequest()
+            server.reply("""{"result":"success","ignored_parameters_unsupported":["title"]}""")
+            assertEquals(Problem.Server, (runCatching { client.save(snippet) }.exceptionOrNull() as? ChatFailure)?.problem)
+        }
+    }
+
     @Test fun `snippets keep Markdown and use the returned ID for edits and deletion`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
+            server.registerLevel(client, 368)
             server.reply(fixture("snippets"))
             val snippet = client.saved(CollectionKind.Snippets).single() as SavedText.Snippet
             assertEquals("Hello **team**", snippet.text)
@@ -2683,7 +2735,7 @@ class ZulipTest {
             assertEquals("/api/v1/scheduled_messages/7", update.url.encodedPath)
             assertEquals("scheduled_delivery_timestamp=3165826990&type=channel&to=20&topic=Inbox+layout&content=Notes", update.body!!.utf8())
             server.reply(fixture("scheduled-created"))
-            val id = client.schedule(pending.last().copy(id = null))
+            val id = client.schedule(pending.last().copy(id = null)).id
             assertEquals(9L, id)
             val create = server.takeRequest()
             assertEquals("POST", create.method)
@@ -2722,9 +2774,10 @@ class ZulipTest {
     @Test fun `a reminder references the original message but cancellation uses the reminder ID`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
+            server.registerLevel(client, 415)
             server.reply(fixture("reminder-created"))
             val reminder = Delivery(DeliveryTarget.Reminder(109), "Review", 3165826990L)
-            val id = client.schedule(reminder)
+            val id = client.schedule(reminder).id
             val create = server.takeRequest()
             assertEquals("/api/v1/reminders", create.url.encodedPath)
             assertEquals("scheduled_delivery_timestamp=3165826990&message_id=109&note=Review", create.body!!.utf8())
@@ -2744,8 +2797,8 @@ class ZulipTest {
         val client = DemoClient({ fixture(it.removeSuffix(".json")) }) { clock }
         val chat = Conversation.Thread(Channel(20, "design"), "Tomorrow")
         val delivery = Delivery(DeliveryTarget.Message(chat), "Later", clock + 60)
-        val id = client.schedule(delivery)
-        client.unschedule(ScheduleKind.Messages, client.schedule(delivery.copy(content = "Cancelled")))
+        val id = client.schedule(delivery).id
+        client.unschedule(ScheduleKind.Messages, client.schedule(delivery.copy(content = "Cancelled")).id)
         client.schedule(delivery.copy(id = id, at = clock + 90))
         clock += 60
         assertTrue(client.messages(Feed.Chat(chat)).messages.isEmpty())

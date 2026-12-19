@@ -226,13 +226,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val organization = OrganizationSettings(client, scope) { channels.apply(setOf(Change.Retention(it))) }
     private fun canReply(chat: Conversation) = current.topicIssue(chat) == null && chat.key !in current.topicMoves
 
-    val schedule = Schedule(client, scope, canSend = ::canReply) { chat, text ->
+    private fun savedFeatures() = preferences.state.value.savedFeatures
+    val schedule = Schedule(client, scope, ::savedFeatures, canSend = ::canReply) { chat, text ->
         if (drafts[chat.key]?.text == text) {
             drafts.edit(chat, "")
             if ((current.screen as? Screen.Thread)?.chat?.key == chat.key) current = current.copy(draft = "", sendProblem = null)
         }
     }
-    val library = Library(client, scope) { entry ->
+    val library = Library(client, scope, ::savedFeatures) { entry ->
         val to = (entry as? SavedText.Draft)?.to
         if (to != null && (current.screen as? Screen.Thread)?.chat?.key != to.key) dispatch(Action.Open(to))
         val prefix = current.draft.let { if (it.isEmpty() || it.last().isWhitespace()) it else "$it\n" }
@@ -264,6 +265,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     fun openView(view: NavigationView) {
         if (!view.supported || views.state.value.editor != null) return
+        if (view.builtIn == BuiltInView.Reminders && !savedFeatures().available(ScheduleKind.Reminders)) return
         views.back()
         when (view.builtIn) {
             BuiltInView.Recent -> dispatch(Action.Select(Tab.Recent))
@@ -478,7 +480,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             changes.filterIsInstance<Change.DeliveryEmails>().singleOrNull()?.let { profiles.emails(it.updates) }
             changes.filterIsInstance<Change.Views>().singleOrNull()?.let(views::apply)
             changes.filterIsInstance<Change.Folders>().singleOrNull()?.let(folders::apply)
-            changes.filterIsInstance<Change.Preferences>().singleOrNull()?.let { preferences.apply(it, Change.Registered in changes) }
+            val settingsChange = changes.filterIsInstance<Change.Preferences>().singleOrNull()
+            if (settingsChange != null) preferences.apply(settingsChange, Change.Registered in changes)
+            else if (Change.Registered in changes) preferences.apply(Change.Preferences(emptyMap(),
+                featureLevel = changes.filterIsInstance<Change.UserPolicy>().singleOrNull()?.level ?: 0), replace = true)
             changes.filterIsInstance<Change.Alerts>().singleOrNull()?.let { alerts.apply(it.words) }
             emoji.apply(changes)
             val moderation = changes.filterIsInstance<Change.Moderation>().singleOrNull()

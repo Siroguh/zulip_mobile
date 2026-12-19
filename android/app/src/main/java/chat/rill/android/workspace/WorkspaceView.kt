@@ -30,6 +30,8 @@ import chat.rill.android.account.ConfirmSignOut
 import chat.rill.android.ui.*
 import chat.rill.core.*
 
+internal val LocalSavedFeatures = compositionLocalOf { SavedFeatures(0) }
+
 @Composable
 fun WorkspaceView(store: WorkspaceStore, session: Session, switchAccount: () -> Unit, signOut: () -> Unit) {
     val state by store.state.collectAsStateWithLifecycle()
@@ -37,6 +39,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, switchAccount: () -> 
     val preferences by store.preferences.state.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalMutedUsers provides state.mutedUsers, LocalDownloads provides store.downloads,
         LocalEmoji provides emoji,
+        LocalSavedFeatures provides preferences.savedFeatures,
         LocalEmptyTopic provides (state.topicRules.emptyLabel ?: stringResource(R.string.no_topic)),
         LocalClock provides rememberClock(preferences),
         LocalThumbnails provides remember(store) { ThumbnailCache() },
@@ -309,10 +312,10 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             TextButton({ account = false; store.emoji.open() }) { Text(stringResource(R.string.custom_emoji)) }
             TextButton({ account = false; store.mutes.list() }, enabled = state.mutesLoaded) { Text(stringResource(R.string.muted_users)) }
             TextButton({ account = false; store.groups.open() }, enabled = state.mutesLoaded) { Text(stringResource(R.string.user_groups)) }
-            CollectionKind.entries.forEach { kind ->
+            CollectionKind.entries.filter(preferences.savedFeatures::available).forEach { kind ->
                 TextButton({ account = false; store.library.open(kind) }) { Text(stringResource(kind.label)) }
             }
-            ScheduleKind.entries.forEach { kind ->
+            ScheduleKind.entries.filter(preferences.savedFeatures::available).forEach { kind ->
                 TextButton({ account = false; store.schedule.open(kind) }) { Text(stringResource(kind.label)) }
             }
             session.problem?.let { ProblemText(it) }

@@ -122,7 +122,7 @@ sealed interface Change {
     data class Views(val snapshot: List<NavigationView>? = null) : Change
     data class Folders(val snapshot: List<ChannelFolder>? = null, val limits: FolderLimits? = null) : Change
     data class Preferences(val values: Map<Preference, Setting>, val notifications: NotificationOptions? = null,
-                           val featureLevel: Int = 0) : Change
+                           val featureLevel: Int = 0, val noteLimit: Int? = null) : Change
     data class AvatarSettings(val maxMiB: Int, val restricted: Boolean) : Change
     data class Calls(val options: CallOptions?) : Change
     data object CanHideLinkPreviews : Change

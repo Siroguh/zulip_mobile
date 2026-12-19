@@ -31,6 +31,8 @@ private val ScheduleKind.path get() = when (this) {
 }
 
 internal class ScheduleApi(private val api: Api, private val me: Person) : ScheduleClient {
+    private val features get() = SavedFeatures(api.featureLevel, api.reminderNoteLimit)
+
     override suspend fun pending(kind: ScheduleKind) = when (kind) {
         ScheduleKind.Messages -> {
             val messages = api.get<Scheduled>(kind.path).messages
@@ -41,12 +43,16 @@ internal class ScheduleApi(private val api: Api, private val me: Person) : Sched
                 Delivery(DeliveryTarget.Message(chat), message.content, message.at, message.id, message.failed)
             }
         }
-        ScheduleKind.Reminders -> api.get<Reminders>(kind.path).reminders.map {
-            Delivery(DeliveryTarget.Reminder(it.messageId), it.content, it.at, it.id, it.failed)
+        ScheduleKind.Reminders -> {
+            if (!features.available(kind)) throw ChatFailure(Problem.Forbidden)
+            api.get<Reminders>(kind.path).reminders.map {
+                Delivery(DeliveryTarget.Reminder(it.messageId), it.content, it.at, it.id, it.failed)
+            }
         }
     }
 
-    override suspend fun schedule(delivery: Delivery): Long {
+    override suspend fun schedule(delivery: Delivery): ScheduleReceipt {
+        if (!features.canSchedule(delivery)) throw ChatFailure(Problem.Forbidden)
         val path = delivery.kind.path
         val fields = buildMap {
             put("scheduled_delivery_timestamp", delivery.at.toString())
@@ -57,22 +63,28 @@ internal class ScheduleApi(private val api: Api, private val me: Person) : Sched
                     if (delivery.id == null) put("read_by_sender", (!target.chat.isSelfDm(me)).toString())
                 }
                 is DeliveryTarget.Reminder -> {
-                    require(delivery.id == null)
                     put("message_id", target.messageId.toString())
                     if (delivery.content.isNotBlank()) put("note", delivery.content)
                 }
             }
         }
         delivery.id?.let {
-            api.form<JsonObject>("PATCH", "$path/$it", fields)
-            return it
+            api.form<JsonObject>("PATCH", "$path/$it", fields).requireApplied()
+            return ScheduleReceipt(it)
         }
         val field = if (delivery.kind == ScheduleKind.Messages) "scheduled_message_id" else "reminder_id"
-        return api.post(path, fields).getValue(field).jsonPrimitive.long
+        val result = api.post(path, fields)
+        // A successful POST with an ignored note already created a reminder. Never offer to submit it again.
+        val noteIgnored = "note" in fields && result.string("result") == "success" &&
+            result["ignored_parameters_unsupported"] == JsonArray(listOf(JsonPrimitive("note")))
+        if (!noteIgnored) result.requireApplied()
+        val id = result.number(field)?.takeIf { it > 0 } ?: throw ChatFailure(Problem.Server)
+        return ScheduleReceipt(id, noteIgnored)
     }
 
     override suspend fun unschedule(kind: ScheduleKind, id: Long) {
-        api.form<JsonObject>("DELETE", "${kind.path}/$id", emptyMap())
+        if (!features.available(kind)) throw ChatFailure(Problem.Forbidden)
+        api.form<JsonObject>("DELETE", "${kind.path}/$id", emptyMap()).requireApplied()
     }
 }
 

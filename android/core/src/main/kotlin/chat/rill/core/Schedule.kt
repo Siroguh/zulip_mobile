@@ -23,9 +23,11 @@ data class Delivery(
     }
 }
 
+data class ScheduleReceipt(val id: Long, val noteIgnored: Boolean = false)
+
 interface ScheduleClient {
     suspend fun pending(kind: ScheduleKind): List<Delivery>
-    suspend fun schedule(delivery: Delivery): Long
+    suspend fun schedule(delivery: Delivery): ScheduleReceipt
     suspend fun unschedule(kind: ScheduleKind, id: Long)
 }
 
@@ -36,11 +38,13 @@ data class ScheduleState(
     val busy: Boolean = false,
     val problem: Problem? = null,
     val confirmed: Delivery? = null,
+    val noteIgnored: Boolean = false,
 )
 
 class Schedule(
     private val client: ScheduleClient,
     private val scope: CoroutineScope,
+    private val features: () -> SavedFeatures,
     private val now: () -> Long = { System.currentTimeMillis() / 1000 },
     private val canSend: (Conversation) -> Boolean = { true },
     private val submitted: (Conversation, String) -> Unit,
@@ -57,12 +61,15 @@ class Schedule(
     }
 
     fun open(kind: ScheduleKind) {
+        if (!features().available(kind)) return
         close()
         mutable.value = ScheduleState(kind)
         invalidate()
     }
 
     internal fun invalidate() {
+        val state = mutable.value ?: return
+        if (state.editing == null && state.confirmed == null && !features().available(state.kind)) return close()
         stale = true
         refreshIfReady()
     }
@@ -76,13 +83,17 @@ class Schedule(
     }
 
     fun create(target: DeliveryTarget, content: String = "") {
-        close()
         val delivery = Delivery(target, content, (now() / 60 + 60) * 60)
+        if (!features().editable(delivery)) return
+        close()
         mutable.value = ScheduleState(delivery.kind, editing = delivery)
     }
 
     fun edit(item: Delivery) {
         val state = mutable.value ?: return
+        val original = state.editing ?: state.items.find { it.id == item.id } ?: return
+        if (original.target != item.target || original.id != item.id || item.kind != state.kind) return
+        if (!features().editable(item)) return
         if (!state.busy) mutable.value = state.copy(editing = item, problem = null)
     }
 
@@ -95,18 +106,21 @@ class Schedule(
 
     fun save() {
         val item = mutable.value?.editing ?: return
+        if (!features().canSchedule(item)) return
         if (item.at <= now() || item.target is DeliveryTarget.Message && (item.content.isBlank() || !canSend(item.target.chat))) return
         run { state ->
-            val saved = item.copy(id = client.schedule(item), failed = false)
+            val receipt = client.schedule(item)
+            val saved = item.copy(id = receipt.id, failed = false, content = if (receipt.noteIgnored) "" else item.content)
             currentCoroutineContext().ensureActive()
             if (item.id == null) {
                 if (item.target is DeliveryTarget.Message) submitted(item.target.chat, item.content)
-                state.copy(editing = null, confirmed = saved)
+                state.copy(editing = null, confirmed = saved, noteIgnored = receipt.noteIgnored)
             } else state.copy(editing = null, items = state.items.map { if (it.id == saved.id) saved else it }.sortedBy(Delivery::at))
         }
     }
 
     fun remove(item: Delivery) = run { state ->
+        if (!features().available(item.kind) || item !in state.items) return@run state
         client.unschedule(item.kind, requireNotNull(item.id))
         state.copy(items = state.items.filterNot { it.id == item.id })
     }

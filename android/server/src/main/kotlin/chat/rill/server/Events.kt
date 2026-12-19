@@ -73,6 +73,7 @@ private data class Registration(
     @SerialName("zulip_version") val version: String? = null,
     @SerialName("zulip_feature_level") val level: Int = 0,
     @SerialName("max_topic_length") val topicLength: Int? = null,
+    @SerialName("max_reminder_note_length") val noteLimit: Int? = null,
     @SerialName("realm_empty_topic_display_name") val emptyTopic: String? = null,
     @SerialName("realm_topics_policy") val topicPolicy: String? = null,
     @SerialName("realm_mandatory_topics") val mandatory: Boolean? = null,
@@ -267,6 +268,7 @@ internal fun Api.eventChanges(me: Person) = flow {
         try {
             val queue = register()
             featureLevel = queue.level
+            reminderNoteLimit = queue.noteLimit
             registration = queue
             val timeout = queue.timeout.coerceIn(1, 2_147_483)
             val poller = http.newBuilder().callTimeout(timeout, TimeUnit.SECONDS)
@@ -327,7 +329,8 @@ internal fun Api.eventChanges(me: Person) = flow {
                 }
                 queue.settings?.let { add(Change.PrivacySettings(it.privacy(), TypingTiming(queue.repeatMs.coerceAtLeast(250),
                     queue.stopMs.coerceAtLeast(250), queue.expiryMs.coerceAtLeast(250), queue.level >= 361))) }
-                queue.settings?.preferences()?.let { add(Change.Preferences(it, notifications, queue.level)) }
+                if (queue.settings != null || queue.noteLimit != null)
+                    add(Change.Preferences(queue.settings?.preferences().orEmpty(), notifications, queue.level, queue.noteLimit))
                 if (queue.topics.isNotEmpty()) add(Change.Visibility(queue.topics.visibility()))
                 queue.subscriptions?.let { add(Change.Subscriptions(it.filterNot(Stream::archived).map(Stream::subscription))) }
             })

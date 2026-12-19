@@ -91,9 +91,9 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `attachments.json` | `attachments` | References and second/millisecond upload dates. |
 | `file-access.json` | `user_uploads/{realm_id}/{filename}` | Exchange only an organization upload path. Consume the temporary URL immediately without authentication or persistence. |
 | `drafts.json`, `draft-created.json` | `drafts` (GET, POST) | Channel, group and unaddressed drafts; batched create IDs. |
-| `snippets.json`, `snippet-created.json` | `saved_snippets` (GET, POST) | Reusable Markdown and newly assigned snippet IDs. |
+| `snippets.json`, `snippet-created.json` | `saved_snippets` (GET, POST, DELETE, PATCH) | Reusable Markdown and newly assigned snippet IDs from level 297. PATCH requires 368; reject ignored fields. |
 | `scheduled.json`, `scheduled-created.json` | `scheduled_messages` (GET, POST) | Failed channel sends, group recipients and scheduled IDs. Set `read_by_sender=true` on immediate sends and newly scheduled messages except scheduled self-DMs (`false`). Omit on edits and reminders. |
-| `reminders.json`, `reminder-created.json` | `reminders` (GET, POST) | Reminder IDs are separate from their target message IDs. |
+| `reminders.json`, `reminder-created.json`, `reminder-note-ignored.json`, `preferences-queue.json` | `reminders` (GET, POST, DELETE) | Create at level 381; list and cancel by reminder ID (not target message ID) from 399. Notes require 415; count Unicode code points against `max_reminder_note_length`. An ignored note on a successful POST is still a scheduled reminder. |
 | `topic-deletion.json` | `POST streams/20/delete_topic` | Repeat only on explicit incomplete success. |
 | `topic-events.json` | `events` | Last change wins for a case-insensitive topic; policy 0 clears an override. |
 | `topic-move-events.json` | `events`, `messages/{id}`, `streams/{id}` | Follow ordered `change_later` and `change_all` moves, including empty topics, without rerouting replies for `change_one`. Recheck the moved message and channel before transferring a draft. |
