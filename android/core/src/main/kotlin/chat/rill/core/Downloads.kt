@@ -107,6 +107,13 @@ data class DownloadPanel(
 class Downloads(private val client: DownloadClient, private val scope: CoroutineScope) {
     private val thumbnails = Semaphore(2)
 
+    suspend fun <T> emoji(item: CustomEmoji, decode: suspend (ByteArray) -> T): T = thumbnails.withPermit {
+        val output = PreviewBuffer(512 * 1024)
+        client.downloadAvatar(requireNotNull(item.image), output)
+        currentCoroutineContext().ensureActive()
+        decode(output.toByteArray())
+    }
+
     suspend fun <T> thumbnail(image: Thumbnail, decode: suspend (ByteArray) -> T): T = thumbnails.withPermit {
         val output = PreviewBuffer(2 * 1024 * 1024)
         client.thumbnail(image, output)

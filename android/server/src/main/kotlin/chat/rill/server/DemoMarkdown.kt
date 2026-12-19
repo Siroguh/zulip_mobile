@@ -1,6 +1,7 @@
 package chat.rill.server
 
 import chat.rill.core.UserGroup
+import chat.rill.core.CustomEmoji
 import chat.rill.core.isImage
 import chat.rill.core.uploadLink
 import java.time.OffsetDateTime
@@ -9,10 +10,15 @@ import java.time.OffsetDateTime
 private fun String.escaped() = replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 private val token = Regex("""`([^`]+)`|<time:([^>]+)>|\[([^\]]+)]\(((?:https?://|/user_uploads/|#narrow/)[^\s)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*|~~([^~]+)~~|@(_?)(?:\*\*([^*|]+)(?:\|(\d+))?\*\*|\*([^*]+)\*)""")
 
-private fun inlineDemo(line: String, directory: List<UserGroup>): String = buildString {
+private val emojiToken = Regex(":([a-z0-9_-]+):")
+private fun inlineDemo(line: String, directory: List<UserGroup>, custom: Map<String, CustomEmoji>): String = buildString {
+    fun plain(text: String) = emojiToken.replace(text.escaped()) { match ->
+        val item = custom[match.groupValues[1]] ?: return@replace match.value
+        "<img class=\"emoji\" alt=\"${match.value}\" src=\"${item.source.escaped()}\">"
+    }
     var cursor = 0
     for (match in token.findAll(line)) {
-        append(line.substring(cursor, match.range.first).escaped())
+        append(plain(line.substring(cursor, match.range.first)))
         val groups = match.groupValues
         when {
             groups[1].isNotEmpty() -> append("<code>${groups[1].escaped()}</code>")
@@ -44,12 +50,12 @@ private fun inlineDemo(line: String, directory: List<UserGroup>): String = build
         }
         cursor = match.range.last + 1
     }
-    append(line.substring(cursor).escaped())
+    append(plain(line.substring(cursor)))
 }
 
 private val numbered = Regex("^\\d+\\. ")
-internal fun demoMarkdown(text: String, groups: List<UserGroup> = emptyList()): String = buildString {
-    fun inlineDemo(line: String) = inlineDemo(line, groups)
+internal fun demoMarkdown(text: String, groups: List<UserGroup> = emptyList(), custom: Map<String, CustomEmoji> = emptyMap()): String = buildString {
+    fun inlineDemo(line: String) = inlineDemo(line, groups, custom)
     val lines = text.lines()
     var i = 0
     while (i < lines.size) {

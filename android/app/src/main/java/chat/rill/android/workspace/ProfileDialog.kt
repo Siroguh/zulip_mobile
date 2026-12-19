@@ -72,8 +72,7 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                     }
                     if (!profile.active) Text(stringResource(R.string.profile_inactive), color = palette.error)
                     else if (!muted) {
-                        val status = availability.description(person)
-                        if (status.isNotEmpty() && profile.role != UserRole.Bot) Text(status)
+                        if (profile.role != UserRole.Bot) StatusText(availability.description(person), style = type.bodyMedium)
                         if (person.id == store.client.me.id && profile.fields.any { it.canEdit }) {
                             ActionButton(stringResource(R.string.edit_profile), onClick = profiles::edit)
                         }

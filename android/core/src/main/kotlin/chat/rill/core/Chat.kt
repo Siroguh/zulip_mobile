@@ -91,6 +91,7 @@ sealed interface Change {
     data class MutedUsers(val ids: Set<Long>) : Change
     data class Moderation(val types: Map<String, String>) : Change
     data class Alerts(val words: List<String>) : Change
+    data class EmojiList(val items: Map<String, CustomEmoji>) : Change
     data class Views(val snapshot: List<NavigationView>? = null) : Change
     data class Folders(val snapshot: List<ChannelFolder>? = null, val limits: FolderLimits? = null) : Change
     data class Preferences(val values: Map<Preference, Setting>, val notifications: NotificationOptions? = null) : Change

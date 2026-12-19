@@ -26,6 +26,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `subscribers.json`, `channel-created.json` | `streams/70/members`, `POST channels/create` | Resolve subscriber IDs and use the newly created channel ID. |
 | `channel-email.json` | `streams/70/email_address` | The email gateway address is requested on demand. |
 | `messages.json` | `messages`, `POST messages/flags` | Channel, empty-topic, group and one-to-one messages, HTML and mixed read flags. Use `hide_link_previews` for website and embedded video cards at feature level 510. Authenticate only exact same-origin thumbnails of linked uploads, never their redirects. |
+| `emoji-queue.json`, `emoji-events.json` | `register`, `events` | Replace the whole custom emoji catalog on `realm_emoji/update`. Use only active names for selection, immutable IDs for reactions and statuses, and the original source URL for rendered images. Fetch only catalog images without credentials, preferring stills. |
 | `widgets.json`, `widget-events.json` | `messages`, `events`, `POST submessage` | Replay unique widget submessages by ID. Initial poll keys are `canned,index`, task keys `index,canned`; later additions use the sender ID in place of `canned`. Votes are signed per voter, strikes toggle exactly once, and only the message sender can rename. Refresh on submessage events. |
 | `linked-message.json` | `messages/{id}` | Resolve `/near/` message links and `/with/` topic links by ID to follow moves. Only handle the current origin; include all participants in DM permalinks. |
 | `queue.json` | `POST register` | Start long polling with the server cursor and timeout. |
@@ -75,6 +76,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 - Report Lee’s message in Inbox layout. Choose Other, check that a blank description disables submission, then add context and submit. Dismiss the confirmation to return to the same conversation.
 - Check the highlight on “dark mode” in Inbox layout. Under Account → Alert words, add a phrase, check duplicate detection, and remove “dark mode”. Its highlight should disappear.
 - Collapse the newest message in Inbox layout, check that Recent hides its body, then reopen the topic and tap Show more to restore the message and reaction.
+- In Inbox layout, insert `:northstar:` from Custom emoji. Preview and send it, react with `:shipped:`, then remove the reaction. Select a custom status emoji and reopen Set status.
 - Open Faster local builds. Tap the mention in the quote for Maya’s profile. Copy the Bash command, reveal Benchmark results, then hide the table again. The duration should be absent from conversation previews and local filters.
 - In Welcome to the team, follow #design, Type scale discussion and Maya’s design question. Check that the question is highlighted. Copy a message link, paste into message search and use Open conversation. Follow the backlink in a quote preview and use Back to recover the draft.
 - In the first 15 seconds of the demo, `Inbox layout` shows Maya typing and Lee editing. Disable incoming indicators under Account → Privacy, background and resume, and check that both stay hidden.

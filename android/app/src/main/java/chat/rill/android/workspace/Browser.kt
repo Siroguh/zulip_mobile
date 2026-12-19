@@ -147,7 +147,7 @@ internal fun Older(loading: Boolean, dispatch: (Action) -> Unit) {
 
 @Composable
 private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null, options: ChannelOptions? = null,
-                      detail: String = "", profile: (() -> Unit)? = null, onClick: () -> Unit) {
+                      detail: StatusLine? = null, profile: (() -> Unit)? = null, onClick: () -> Unit) {
     val muted = policy == TopicVisibility.Muted || options?.muted == true
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -155,7 +155,7 @@ private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null,
         else Symbol(icon, color = palette.onSurfaceVariant)
         Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
             Text(title, style = type.bodyLarge, color = if (muted) palette.onSurfaceVariant else palette.onSurface)
-            if (detail.isNotEmpty()) Text(detail, style = type.bodySmall, color = palette.onSurfaceVariant)
+            StatusText(detail)
         }
         if (options != null) ChannelColor(options)
         if (options?.pinned == true) Text(stringResource(R.string.pinned), style = type.labelSmall, color = palette.secondary)
@@ -183,9 +183,8 @@ private fun ConversationRow(message: Message, unread: Boolean, me: Person, expan
                 else -> R.drawable.ms_chat_bubble
             }, Modifier.size(16.dp), muted)
             val person = (chat as? Conversation.Direct)?.people?.singleOrNull()?.takeUnless { it.id in hidden }
-            val status = if (person == null) null else availability?.description(person)?.takeIf { it.isNotEmpty() }
-            Text(channel?.name ?: status ?: stringResource(R.string.direct_messages), Modifier.weight(1f),
-                color = muted, style = type.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val status = if (person == null) null else availability?.description(person)
+            StatusText(status, Modifier.weight(1f), channel?.name ?: stringResource(R.string.direct_messages), type.labelMedium, maxLines = 1)
             Text(timeLabel(message.timestamp), color = muted, style = type.labelSmall)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {

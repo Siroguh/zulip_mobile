@@ -24,6 +24,51 @@ class ZulipTest {
         return client
     }
 
+    @Test fun `custom emoji snapshots preserve inactive identities and post the selected reaction and status code`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("emoji-queue"))
+            server.reply(fixture("emoji-events"))
+            server.reply("""{"result":"success"}""")
+            val (initial, latest) = withTimeout(5_000) { client.changes().take(2).toList() }.map { changes ->
+                EmojiCatalog(changes.filterIsInstance<Change.EmojiList>().single().items)
+            }
+            assertTrue(server.takeRequest().body!!.utf8().contains("realm_emoji"))
+            server.takeRequest()
+            server.takeRequest()
+            val star = initial.names.getValue("northstar")
+            assertEquals("15", star.id)
+            assertEquals("/user_avatars/1/emoji/images/still/shipped.png", initial.names.getValue("shipped").image)
+            assertNull(star.copy(source = "//other.example.org/1/emoji/images/star.png").image)
+            assertNull(star.copy(source = "/user_avatars/1/emoji/images/../other.png").image)
+            assertEquals("https://cdn.example.org/1/emoji/images/star.png", star.copy(source = "https://cdn.example.org/1/emoji/images/star.png").image)
+            assertTrue(latest.find(star.emoji)!!.inactive)
+            assertEquals("16", latest.names.getValue("northstar").id)
+            assertFalse("shipped" in latest.names)
+            server.reply("""{"result":"success"}""")
+            client.change(101, MessageChange.React(star.emoji, false))
+            assertEquals("emoji_name=northstar&emoji_code=15&reaction_type=realm_emoji", server.takeRequest().body!!.utf8())
+            server.reply("""{"result":"success"}""")
+            client.setStatus(UserStatus("Ready", latest.names.getValue("northstar").emoji))
+            assertEquals("status_text=Ready&emoji_name=northstar&emoji_code=16&reaction_type=realm_emoji", server.takeRequest().body!!.utf8())
+        }
+    }
+
+    @Test fun `demo inline emoji retain accessible text and never resolve unknown image paths by name`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val html = client.render("Hello :northstar: `:shipped:` :missing:")
+        val body = MessageBody(html)
+        assertEquals("Hello :northstar: :shipped: :missing:", body.preview)
+        val spans = (body.blocks.single() as Block.Paragraph).spans
+        assertEquals(listOf("/user_avatars/1/emoji/images/star.png"), spans.mapNotNull { it.emojiSource })
+        val catalog = EmojiCatalog(client.changes().take(1).toList().single().filterIsInstance<Change.EmojiList>().single().items)
+        assertNull(catalog.images["https://other.example.org/1/emoji/images/star.png"])
+        assertTrue(catalog.images.getValue("/user_avatars/1/emoji/images/old.png").inactive)
+        val buffer = java.io.ByteArrayOutputStream()
+        client.downloadAvatar(catalog.names.getValue("shipped").image!!, buffer)
+        assertTrue(buffer.size() > 0)
+    }
+
     @Test fun `widgets replay ordered unique events and preserve web keys across duplicate options`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

@@ -2,26 +2,57 @@ package chat.rill.android.workspace
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
 
+internal data class StatusLine(val presence: String?, val status: UserStatus?)
+
 @Composable
-internal fun AvailabilityState.description(person: Person): String {
+internal fun AvailabilityState.description(person: Person): StatusLine? {
     val presence = when (presence(person.id)) {
         Presence.Active -> stringResource(R.string.online)
         Presence.Idle -> stringResource(R.string.idle)
         Presence.Offline -> stringResource(R.string.offline)
         null -> null
     }
-    return listOfNotNull(presence, statuses[person.id]?.label).joinToString(" · ")
+    val status = statuses[person.id]?.takeUnless { it.label.isBlank() }
+    return if (presence == null && status == null) null else StatusLine(presence, status)
+}
+
+@Composable
+internal fun StatusText(line: StatusLine?, modifier: Modifier = Modifier, fallback: String = "",
+                        style: TextStyle = type.bodySmall, maxLines: Int = Int.MAX_VALUE) {
+    if (line == null && fallback.isEmpty()) return
+    val status = line?.status
+    val emoji = status?.emoji
+    val item = emoji?.let { LocalEmoji.current.find(it) }
+    val bitmap = item?.let { emojiImage(it) }
+    val text = buildAnnotatedString {
+        if (line == null) append(fallback)
+        line?.presence?.let { append(it) }
+        if (status != null) {
+            if (length > 0) append(" · ")
+            if (emoji != null) {
+                if (bitmap == null) append(emoji.label) else appendInlineContent("emoji", emoji.label)
+                if (status.text.isNotBlank()) append(" ")
+            }
+            append(status.text)
+        }
+    }
+    Text(text, modifier, style = style, color = palette.onSurfaceVariant, maxLines = maxLines, overflow = TextOverflow.Ellipsis,
+        inlineContent = if (bitmap == null) emptyMap() else mapOf("emoji" to inlineEmoji(bitmap)))
 }
 
 private val emojiChoices = listOf(Emoji("calendar", "1f4c6"), Emoji("headphones", "1f3a7"), Emoji("coffee", "2615"),
@@ -32,6 +63,14 @@ internal fun StatusDialog(editor: StatusEditor, availability: Availability) {
     val input = editor.input
     val enabled = !editor.saving
     val valid = input.length <= 60
+    var choosing by remember { mutableStateOf(false) }
+    if (choosing) {
+        EmojiPicker({ choosing = false }) { emoji ->
+            choosing = false
+            availability.change(input.copy(emoji = emoji))
+        }
+        return
+    }
     AlertDialog(onDismissRequest = availability::close, containerColor = palette.surface,
         title = { Text(stringResource(R.string.set_status), style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -49,10 +88,13 @@ internal fun StatusDialog(editor: StatusEditor, availability: Availability) {
                         border = if (selected) BorderStroke(1.dp, palette.primary) else null,
                         color = if (selected) palette.surfaceContainerHigh else palette.surface) {
                         Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                            Text(emoji.label, style = type.titleLarge)
+                            EmojiLabel(emoji, large = true)
                         }
                     }
                 }
+            }
+            if (LocalEmoji.current.active.isNotEmpty()) TextButton({ choosing = true }, enabled = enabled) {
+                Text(stringResource(R.string.custom_emoji))
             }
             TextButton({ availability.change(UserStatus()) }, enabled = enabled && input != UserStatus()) {
                 Text(stringResource(R.string.clear_status))

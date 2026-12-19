@@ -127,6 +127,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     val preferences = Preferences(client, scope)
     val reports = Reports(client, scope)
     val alerts = AlertWords(client, scope)
+    private val emoji = MutableStateFlow(EmojiCatalog())
+    val customEmoji = emoji.asStateFlow()
     val downloads = Downloads(client, scope)
     val calls = CallLinks(client, scope)
     val links = ConversationLinks(client, scope) { screen ->
@@ -329,6 +331,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
             changes.filterIsInstance<Change.Folders>().singleOrNull()?.let(folders::apply)
             changes.filterIsInstance<Change.Preferences>().singleOrNull()?.let { preferences.apply(it, Change.Registered in changes) }
             changes.filterIsInstance<Change.Alerts>().singleOrNull()?.let { alerts.apply(it.words) }
+            changes.filterIsInstance<Change.EmojiList>().singleOrNull()?.let { emoji.value = EmojiCatalog(it.items) }
             val moderation = changes.filterIsInstance<Change.Moderation>().singleOrNull()
             val settings = changes.filterIsInstance<Change.GroupSettings>().singleOrNull()
             if (settings != null || Change.Registered in changes) groups.configure(settings)

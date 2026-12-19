@@ -53,14 +53,14 @@ internal fun RecipientBar(state: Workspace, dispatch: (Action) -> Unit) {
 }
 
 @Composable
-internal fun RecipientRow(person: Person, selected: Boolean, detail: String, dispatch: (Action) -> Unit) {
+internal fun RecipientRow(person: Person, selected: Boolean, detail: StatusLine?, dispatch: (Action) -> Unit) {
     Row(Modifier.fillMaxWidth().toggleable(selected, role = Role.Checkbox) { dispatch(Action.ToggleRecipient(person)) }
         .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Checkbox(selected, null)
         Column(Modifier.weight(1f)) {
             Text(person.name, style = type.bodyLarge)
-            if (detail.isNotEmpty()) Text(detail, style = type.bodySmall, color = palette.onSurfaceVariant)
+            StatusText(detail)
         }
     }
     HorizontalDivider(Modifier.padding(start = 49.dp), color = palette.outlineVariant)

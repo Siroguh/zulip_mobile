@@ -3,6 +3,8 @@ package chat.rill.android.workspace
 import android.content.ClipData
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -45,7 +47,7 @@ private fun BodyBlocks(blocks: List<Block>, organization: String, alerts: List<S
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         for (block in blocks) when (block) {
             is Block.Paragraph -> {
-                Text(styled(block.spans, organization, alerts), style = when (block.heading) {
+                RichText(block.spans, organization, alerts, style = when (block.heading) {
                     0 -> type.bodyLarge
                     1 -> type.headlineMedium
                     2 -> type.titleLarge
@@ -133,12 +135,26 @@ private fun MessageTable(table: Block.Table, organization: String, alerts: List<
             if (index > 0) HorizontalDivider(color = palette.outlineVariant, modifier = Modifier.width(widths.fold(0.dp) { a, b -> a + b }))
             Row {
                 row.forEachIndexed { col, cell ->
-                    Text(styled(cell.spans, organization, alerts), Modifier.width(widths[col]).padding(10.dp),
+                    RichText(cell.spans, organization, alerts, Modifier.width(widths[col]).padding(10.dp),
                         style = if (cell.header) type.titleSmall else type.bodyMedium)
                 }
             }
         }
     }
+}
+
+@Composable
+private fun RichText(spans: List<Run>, organization: String, alerts: List<String>, modifier: Modifier = Modifier, style: TextStyle) {
+    val catalog = LocalEmoji.current
+    val sources = remember(spans, catalog) {
+        spans.asSequence().mapNotNull { it.emojiSource }.distinct().mapNotNull { catalog.images[it] }.take(12).toList()
+    }
+    val inline = mutableMapOf<String, InlineTextContent>()
+    for (item in sources) key(item.id) {
+        val bitmap = emojiImage(item)
+        if (bitmap != null) inline[item.source] = inlineEmoji(bitmap)
+    }
+    Text(styled(spans, organization, alerts), modifier, style = style, inlineContent = inline)
 }
 
 @Composable
@@ -155,7 +171,8 @@ private fun styled(spans: List<Run>, organization: String, alerts: List<String>)
             for (run in spans) {
                 val start = length
                 val label = run.time?.atZone(zone)?.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT))
-                append(label ?: run.text)
+                val emoji = run.emojiSource
+                if (emoji == null) append(label ?: run.text) else appendInlineContent(emoji, run.text)
                 if (start == length) continue
                 addStyle(SpanStyle(fontWeight = if (run.bold) FontWeight.Bold else null,
                     fontStyle = if (run.italic) FontStyle.Italic else null,

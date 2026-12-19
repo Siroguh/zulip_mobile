@@ -41,12 +41,18 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         return updated.id
     }
     private val personalFields = mutableMapOf<Long, ProfileField>()
+    private val custom = json.parseToJsonElement(load("emoji-queue.json")).jsonObject.getValue("realm_emoji").jsonObject.customEmoji()
     private var avatar: ByteArray? = null
     override suspend fun setAvatar(png: ByteArray?): String? {
         avatar = png?.copyOf()
         return avatar?.let { "/user_avatars/demo.png" }
     }
     override suspend fun downloadAvatar(url: String, output: OutputStream) {
+        if (custom.values.any { it.image == url }) {
+            val name = url.substringAfterLast('/')
+            withContext(Dispatchers.IO) { requireNotNull(javaClass.getResourceAsStream("/demo/$name")).use { it.copyTo(output) } }
+            return
+        }
         if (url == maya.avatar) {
             withContext(Dispatchers.IO) { requireNotNull(javaClass.getResourceAsStream("/demo/maya.png")).use { it.copyTo(output) } }
             return
@@ -120,6 +126,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         emit(setOf<Change>(Change.Registered, Change.Alerts(alerts), Change.MutedUsers(mutedUsers.toSet()), Change.PrivacySettings(privacy, TypingTiming(supportsEdits = true)),
             Change.Subscriptions(subscriptions()), Change.Visibility(policies.toMap()), Change.Statuses(statuses), Change.Moderation(reasons),
             Change.Views(views()),
+            Change.EmojiList(custom),
             Change.AvatarSettings(5, false),
             Change.CanHideLinkPreviews,
             Change.Calls(CallOptions(CallProvider.Jitsi, voice = true, jitsi = "https://meet.example.org")),
@@ -166,7 +173,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         }
     }
 
-    override suspend fun render(text: String) = demoMarkdown(text, groups)
+    override suspend fun render(text: String) = demoMarkdown(text, groups, EmojiCatalog(custom).names)
 
     override suspend fun upload(file: Upload): Attachment {
         val id = nextFileId++

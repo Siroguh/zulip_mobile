@@ -1,0 +1,4 @@
+{"events":[{"id":10,"type":"realm_emoji","op":"update","realm_emoji":{
+  "15":{"id":"15","name":"northstar","source_url":"/user_avatars/1/emoji/images/star.png","deactivated":true,"author_id":2},
+  "16":{"id":"16","name":"northstar","source_url":"/user_avatars/1/emoji/images/new.png","deactivated":false,"author_id":1}
+}}]}

@@ -1,0 +1,8 @@
+{
+  "queue_id":"emoji-demo", "last_event_id":9,
+  "realm_emoji": {
+    "15":{"id":"15","name":"northstar","source_url":"/user_avatars/1/emoji/images/star.png","still_url":null,"deactivated":false,"author_id":2},
+    "18":{"id":"18","name":"shipped","source_url":"/user_avatars/1/emoji/images/shipped.gif","still_url":"/user_avatars/1/emoji/images/still/shipped.png","deactivated":false,"author_id":1},
+    "14":{"id":"14","name":"northstar","source_url":"/user_avatars/1/emoji/images/old.png","deactivated":true,"author_id":null}
+  }
+}

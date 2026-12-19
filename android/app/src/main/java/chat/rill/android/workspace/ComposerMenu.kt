@@ -43,7 +43,7 @@ private fun ContentResolver.document(uri: Uri): Upload {
 
 @Composable
 internal fun ComposerMenu(tools: ComposerTools, library: Library, organization: String, draft: String, call: (() -> Unit)?,
-                          widget: (String) -> Unit,
+                          widget: (String) -> Unit, emoji: () -> Unit,
                           format: () -> Unit, globalTime: () -> Unit, mention: () -> Unit, sendLater: () -> Unit) {
     val panel by tools.panel.collectAsStateWithLifecycle()
     val resolver = LocalContext.current.applicationContext.contentResolver
@@ -66,6 +66,8 @@ internal fun ComposerMenu(tools: ComposerTools, library: Library, organization: 
             DropdownMenuItem(text = { Text(stringResource(R.string.uploads)) }, onClick = { menu = false; tools.files() })
             DropdownMenuItem(text = { Text(stringResource(R.string.format_text)) }, onClick = { menu = false; format() })
             DropdownMenuItem(text = { Text(stringResource(R.string.mention_person_group)) }, onClick = { menu = false; mention() })
+            if (LocalEmoji.current.active.isNotEmpty()) DropdownMenuItem(text = { Text(stringResource(R.string.custom_emoji)) },
+                onClick = { menu = false; emoji() })
             DropdownMenuItem(text = { Text(stringResource(R.string.global_time)) }, onClick = { menu = false; globalTime() })
             if (call != null) DropdownMenuItem(text = { Text(stringResource(R.string.add_call)) }, onClick = { menu = false; call() })
             if (draft.isBlank()) WidgetKind.entries.forEach { kind ->

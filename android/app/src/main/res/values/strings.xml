@@ -280,6 +280,7 @@
     <string name="actions_for">Message actions for %1$s</string>
     <string name="react">Add reaction</string>
     <string name="emoji_name">Emoji name, e.g. octopus</string>
+    <string name="custom_emoji">Custom emoji</string>
     <string name="add_reaction">Add reaction: %1$s</string>
     <string name="remove_reaction">Remove reaction: %1$s</string>
     <string name="star">Star message</string>

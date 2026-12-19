@@ -61,6 +61,7 @@ private data class Registration(
     val presences: JsonObject? = null,
     @SerialName("muted_users") val muted: List<JsonObject>? = null,
     @SerialName("alert_words") val alerts: List<String>? = null,
+    @SerialName("realm_emoji") val emoji: JsonObject? = null,
     @SerialName("navigation_views") val views: List<ViewWire>? = null,
     @SerialName("channel_folders") val folders: List<FolderWire>? = null,
     @SerialName("max_channel_folder_name_length") val folderName: Int = 60,
@@ -129,8 +130,8 @@ private val interests = mapOf(
 )
 
 private suspend fun Api.register() = form<Registration>("POST", "register", mapOf(
-    "event_types" to json.encodeToString(interests.keys.toList() + callEvents + listOf("realm", "user_topic", "user_settings", "typing", "typing_edit_message", "presence", "user_status", "muted_users", "alert_words")),
-    "fetch_event_types" to json.encodeToString(listOf("realm", "video_calls", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views", "channel_folders")),
+    "event_types" to json.encodeToString(interests.keys.toList() + callEvents + listOf("realm", "realm_emoji", "user_topic", "user_settings", "typing", "typing_edit_message", "presence", "user_status", "muted_users", "alert_words")),
+    "fetch_event_types" to json.encodeToString(listOf("realm", "realm_emoji", "video_calls", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views", "channel_folders")),
     "include_subscribers" to "false",
     "slim_presence" to "true",
     "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true,"stream_typing_notifications":true,"user_settings_object":true,"simplified_presence_events":true}""",
@@ -164,6 +165,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 if (queue.create != null || queue.manage != null || rules.isNotEmpty()) add(groupSettings)
                 queue.moderation?.let { add(queue.reporting(it)) }
                 queue.alerts?.let { add(Change.Alerts(it)) }
+                queue.emoji?.let { add(Change.EmojiList(it.customEmoji())) }
                 queue.views?.let { add(Change.Views(it.map(ViewWire::view))) }
                 queue.folders?.let { add(Change.Folders(it.ordered(), FolderLimits(queue.folderName, queue.folderDescription, queue.level >= 414))) }
                 queue.muted?.let { add(Change.MutedUsers(it.mapNotNull { user -> user.number("id") }.toSet())) }
@@ -206,6 +208,8 @@ internal fun Api.eventChanges(me: Person) = flow {
                         digest = flag("digest_emails_enabled") ?: notifications.digest)
                 }
                 if (groupSettings != before) changes.add(groupSettings)
+                val emoji = batch.lastOrNull { it.string("type") == "realm_emoji" && it.string("op") == "update" }
+                (emoji?.get("realm_emoji") as? JsonObject)?.let { changes.add(Change.EmojiList(it.customEmoji())) }
                 if (calls.options() != previousCalls) changes.add(Change.Calls(calls.options()))
                 if (avatar != previousAvatar) avatar?.let { changes.add(it) }
                 val words = batch.lastOrNull { it.string("type") == "alert_words" }?.get("alert_words") as? JsonArray

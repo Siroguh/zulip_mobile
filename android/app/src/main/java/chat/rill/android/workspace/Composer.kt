@@ -39,6 +39,7 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
     val keyboard = LocalSoftwareKeyboardController.current
     var formatting by remember { mutableStateOf(false) }
     var timePicker by remember { mutableStateOf(false) }
+    var emojiPicker by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     var dismissed by remember(value.text, value.selection) { mutableStateOf(false) }
     val mention = remember(value.text, value.selection, focused, dismissed) {
@@ -60,6 +61,13 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
     fun apply(format: Format) = edit { it.format(format) }
     val calls by store.calls.options.collectAsStateWithLifecycle()
     CallDialog(store.calls, null) { label, url -> edit { it.insertCall(label, url) } }
+    if (emojiPicker) EmojiPicker({ emojiPicker = false }) { emoji ->
+        emojiPicker = false
+        edit { selection ->
+            val previous = selection.text.getOrNull(selection.start - 1)
+            selection.insert(if (previous == null || previous.isWhitespace()) emoji.label else " ${emoji.label}")
+        }
+    }
     if (timePicker) GlobalTimePicker({ timePicker = false }) { instant ->
         timePicker = false
         edit { it.time(instant) }
@@ -81,6 +89,7 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
     }
     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         ComposerMenu(store.composer, store.library, store.client.organization, state.draft,
+            emoji = { emojiPicker = true },
             call = if (calls == null || state.sending) null else { { store.calls.open((state.screen as Screen.Thread).chat) } },
             widget = { if (state.draft.isBlank() && !state.sending) change(TextFieldValue(it, TextRange(it.length))) },
             format = { dismissed = true; formatting = true }, globalTime = { timePicker = true }, mention = {

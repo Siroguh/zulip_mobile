@@ -32,7 +32,9 @@ import chat.rill.core.*
 @Composable
 fun WorkspaceView(store: WorkspaceStore, session: Session, switchAccount: () -> Unit, signOut: () -> Unit) {
     val state by store.state.collectAsStateWithLifecycle()
+    val emoji by store.customEmoji.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalMutedUsers provides state.mutedUsers, LocalDownloads provides store.downloads,
+        LocalEmoji provides emoji,
         LocalThumbnails provides remember(store) { ThumbnailCache() },
         LocalProfiles provides store.profiles, LocalUserGroups provides store.groups, LocalConversationLinks provides store.links) {
         WorkspaceContent(store, session, state, switchAccount, signOut)
@@ -202,8 +204,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(client.organization)
             if (!session.demo) session.accounts.firstOrNull()?.let { Text(it.email, style = type.bodySmall) }
-            val status = availability.description(client.me)
-            if (status.isNotEmpty()) Text(status, style = type.bodySmall, modifier = Modifier.padding(vertical = 6.dp))
+            StatusText(availability.description(client.me), Modifier.padding(vertical = 6.dp))
             if (!session.demo) TextButton({ account = false; switchAccount() }, enabled = !session.busy) {
                 Text(stringResource(R.string.switch_account))
             }
@@ -253,10 +254,9 @@ private fun Header(state: Workspace, organization: String, availability: Availab
                 else -> null
             }
             val person = (screen.chat as? Conversation.Direct)?.people?.singleOrNull()?.takeUnless { it.id in state.mutedUsers }
-            val subtitle = channel?.let { "# ${it.name}" } ?: person?.let { availability.description(it) }?.takeIf { it.isNotEmpty() }
-                ?: stringResource(R.string.direct_messages)
-            Text(if (label == null) subtitle else "$subtitle · ${stringResource(label)}",
-                style = type.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = palette.onSurfaceVariant)
+            val subtitle = channel?.let { "# ${it.name}" } ?: stringResource(R.string.direct_messages)
+            StatusText(person?.let { availability.description(it) }, maxLines = 1,
+                fallback = if (label == null) subtitle else "$subtitle · ${stringResource(label)}")
         }
     }
 }

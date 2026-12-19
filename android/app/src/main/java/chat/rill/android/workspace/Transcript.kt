@@ -193,7 +193,7 @@ private fun MessageRow(message: Message, client: ChatClient, inFeed: Boolean, bu
                 if (message.edited) Text(stringResource(R.string.edited), style = type.labelSmall, color = palette.onSurfaceVariant)
                 if (message.starred) Text("★", color = palette.secondary)
             }
-            MessageMenu(message, own, inFeed, busy, dispatch, report, canHideLinkPreviews)
+            MessageMenu(message, client.me, inFeed, busy, dispatch, report, canHideLinkPreviews)
         }
         if (message.collapsed) {
             TextButton({ dispatch(Action.ChangeMessage(message.id, MessageChange.Collapse(false))) }, enabled = !busy) {

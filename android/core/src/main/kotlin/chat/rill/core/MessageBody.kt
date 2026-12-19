@@ -24,7 +24,7 @@ data class Run(
     val text: String = "", val bold: Boolean = false, val italic: Boolean = false,
     val strike: Boolean = false, val code: Boolean = false, val highlight: Boolean = false,
     val href: String? = null, val mention: Long? = null, val time: Instant? = null, val group: Long? = null,
-    val image: InlineImage? = null,
+    val image: InlineImage? = null, val emojiSource: String? = null,
 )
 
 data class InlineImage(val original: String, val src: String, val ratio: Float?)
@@ -59,6 +59,7 @@ class MessageBody(html: String, hidePreviews: Boolean = false) {
         // A single large Markdown message is one lazy-list item. Bound its decoded images while
         // keeping all originals accessible through their links and the gallery.
         root.select(".message_inline_image img, img.inline-image[data-original-src]").drop(6).forEach { it.removeAttr("src") }
+        root.select("img.emoji").drop(32).forEach { it.removeClass("emoji") }
         blocks = blocks(root, 0)
     }
     val preview by lazy { summary(blocks).replace(whitespace, " ").trim() }
@@ -169,6 +170,7 @@ private fun inline(node: Node, style: Run, output: MutableList<Run>, depth: Int)
             val url = node.attr("data-original-url").ifBlank { node.attr("src") }
             return output.addRun(style.copy(href = url), node.attr("title").ifBlank { url.substringAfterLast('/') })
         }
+        tag == "img" && node.hasClass("emoji") -> return output.addRun(style.copy(emojiSource = node.attr("src")), node.attr("alt"))
         tag == "img" -> return output.addRun(style, node.attr("alt"))
         node.hasClass("emoji") -> {
             val code = node.classNames().firstOrNull { it.startsWith("emoji-") }?.removePrefix("emoji-")

@@ -29,18 +29,23 @@ internal fun Reactions(message: Message, me: Person, busy: Boolean, dispatch: (A
             val emoji = (mine ?: votes.first()).emoji
             val label = stringResource(if (mine == null) R.string.add_reaction else R.string.remove_reaction, emoji.name)
             Surface(onClick = { dispatch(Action.ChangeMessage(message.id, MessageChange.React(emoji, mine == null))) },
-                modifier = Modifier.semantics { contentDescription = label }, shape = control, enabled = !busy,
+                modifier = Modifier.semantics { contentDescription = label }, shape = control,
+                enabled = !busy && (mine != null || LocalEmoji.current.find(emoji)?.inactive != true),
                 color = palette.surfaceContainer, border = BorderStroke(1.dp, if (mine != null) palette.secondary else palette.outlineVariant)) {
-                Text("${emoji.label}  ${votes.size}", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = type.bodyMedium)
+                Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    EmojiLabel(emoji)
+                    Text(votes.size.toString(), style = type.bodyMedium)
+                }
             }
         }
     }
 }
 
-private enum class Popup { Menu, Reaction, Delete }
+private enum class Popup { Menu, Reaction, Custom, Delete }
 
 @Composable
-internal fun MessageMenu(message: Message, own: Boolean, inFeed: Boolean, busy: Boolean, dispatch: (Action) -> Unit, report: (() -> Unit)?,
+internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Boolean, dispatch: (Action) -> Unit, report: (() -> Unit)?,
                          canHideLinkPreviews: Boolean) {
     var popup by remember(message.id) { mutableStateOf<Popup?>(null) }
     val links = LocalConversationLinks.current
@@ -88,30 +93,42 @@ internal fun MessageMenu(message: Message, own: Boolean, inFeed: Boolean, busy: 
             item(R.string.history) { inspect(Detail.History) }
             item(R.string.readers) { inspect(Detail.Readers) }
             if (report != null) item(R.string.report_message) { popup = null; report() }
-            if (own) {
+            if (message.sender.id == me.id) {
                 HorizontalDivider(color = palette.outlineVariant)
                 if (!inFeed && message.widget == null) item(R.string.edit_message) { inspect(Detail.Edit) }
                 item(R.string.delete_message) { popup = Popup.Delete }
             }
         }
     }
-    if (popup == Popup.Reaction) {
+    if (popup == Popup.Custom || popup == Popup.Reaction) {
         var name by remember { mutableStateOf("") }
+        fun react(emoji: Emoji) {
+            val mine = message.reactions.any { it.userId == me.id && it.emoji.key == emoji.key }
+            apply(MessageChange.React(emoji, !mine))
+        }
+        if (popup == Popup.Custom) {
+            EmojiPicker({ popup = Popup.Reaction }, ::react)
+            return
+        }
         AlertDialog(onDismissRequest = { popup = null }, containerColor = palette.surface,
             title = { Text(stringResource(R.string.react), style = type.titleLarge) },
             text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
                     quickEmoji.forEach { emoji ->
-                        IconButton({ apply(MessageChange.React(emoji, true)) }, Modifier.semantics { contentDescription = emoji.name }) {
+                        IconButton({ react(emoji) }, Modifier.semantics { contentDescription = emoji.name }) {
                             Text(emoji.label, style = type.headlineLarge)
                         }
                     }
                 }
                 Field(name, { name = it }, stringResource(R.string.emoji_name))
+                if (LocalEmoji.current.active.isNotEmpty()) TextButton({ popup = Popup.Custom }) {
+                    Text(stringResource(R.string.custom_emoji))
+                }
             } },
             confirmButton = {
                 val value = name.trim().trim(':')
-                TextButton({ apply(MessageChange.React(Emoji(value), true)) }, enabled = value.isNotBlank()) {
+                val custom = LocalEmoji.current.names[value.lowercase()]
+                TextButton({ react(custom?.emoji ?: Emoji(value)) }, enabled = value.isNotBlank()) {
                     Text(stringResource(R.string.react))
                 }
             }, dismissButton = { TextButton({ popup = null }) { Text(stringResource(R.string.cancel)) } })
