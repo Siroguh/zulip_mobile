@@ -56,6 +56,7 @@ sealed interface Action {
     data class Open(val chat: Conversation, val target: Long? = null) : Action
     data class Find(val text: String) : Action
     data class ViewProfile(val person: Person) : Action
+    data class ReplyMention(val person: Person) : Action
     data object NewDirect : Action
     data object NewGroup : Action
     data class MessageGroup(val id: Long) : Action
@@ -156,6 +157,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
             }
             is Action.OpenChannel -> push(Screen.Topics(action.channel))
             is Action.ViewProfile -> profiles.open(action.person.id)
+            is Action.ReplyMention -> {
+                if ((current.screen as? Screen.Thread)?.chat !is Conversation.Thread || action.person.id in current.mutedUsers) return
+                profiles.close()
+                groups.close()
+                composer.close()
+                val prefix = current.draft.let { if (it.isEmpty() || it.last().isWhitespace()) it else "$it " }
+                dispatch(Action.Edit("$prefix${action.person.mention().markdown()} "))
+            }
             Action.NewDirect -> push(Screen.Directory)
             is Action.MessageGroup -> {
                 val panel = groups.state.value

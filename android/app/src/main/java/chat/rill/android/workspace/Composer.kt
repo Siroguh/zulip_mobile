@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -37,6 +38,11 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
     val keyboard = LocalSoftwareKeyboardController.current
     var formatting by remember { mutableStateOf(false) }
     var timePicker by remember { mutableStateOf(false) }
+    var focused by remember { mutableStateOf(false) }
+    var dismissed by remember(value.text, value.selection) { mutableStateOf(false) }
+    val mention = remember(value.text, value.selection, focused, dismissed) {
+        if (focused && !dismissed) Selection(value.text, value.selection.min, value.selection.max).mentionQuery() else null
+    }
     fun change(next: TextFieldValue) {
         editing = next
         if (next.text != value.text) {
@@ -56,7 +62,10 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
         edit { it.time(instant) }
     }
     BackHandler(formatting) { formatting = false }
-    if (formatting) {
+    if (mention != null) {
+        MentionSuggestions(store.groups, mention, store.client.me.id, (state.screen as Screen.Thread).chat is Conversation.Thread,
+            dismiss = { dismissed = true }, change = { next -> edit { next } })
+    } else if (formatting) {
         HorizontalDivider(color = palette.outlineVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 6.dp)) {
@@ -69,8 +78,13 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
     }
     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         ComposerMenu(store.composer, store.library, store.client.organization, state.draft,
-            format = { formatting = true }, globalTime = { timePicker = true }, sendLater = { dispatch(Action.SendLater) })
-        MessageField(value, state.sending, Modifier.weight(1f).focusRequester(focus).onPreviewKeyEvent { event ->
+            format = { dismissed = true; formatting = true }, globalTime = { timePicker = true }, mention = {
+                edit { selection ->
+                    val previous = selection.text.getOrNull(selection.start - 1)
+                    selection.insert(if (previous == null || previous.isWhitespace()) "@" else " @")
+                }
+            }, sendLater = { dispatch(Action.SendLater) })
+        MessageField(value, state.sending, Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
             if (!event.isCtrlPressed || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             when (event.key) {
                 Key.B -> apply(Format.Bold)

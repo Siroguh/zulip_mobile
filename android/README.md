@@ -73,6 +73,8 @@ Use the same menu to follow, mute, explicitly unmute a topic or return to its ch
 
 ## Message tools
 
+Type `@` and part of a name or choose **+ → Mention a person or group**. IDs distinguish people with the same name. Select **Silent** or start with `@_` to refer to someone without notifying them. Suggestions exclude muted users, inactive groups and groups you cannot mention. In channels, type `@topic` or `@all` for the topic and channel audiences. Your organization can restrict broadcast mentions. A profile also offers **Copy mention syntax** and, in a channel conversation, **Reply with mention**.
+
 Select text in a conversation draft and choose **+ → Format text**. Scroll the toolbar sideways to apply emphasis, links, lists, quotes, code, spoilers or a divider. Without a selection, inline and block controls put the cursor between the Markdown markers. Hardware keyboards support Ctrl+B, Ctrl+I, Ctrl+Shift+C and Ctrl+Shift+L. **+ → Insert global time** uses the Android date and time pickers and inserts the chosen date’s local UTC offset. Preview before sending to see the rendered result.
 
 Tap **+** beside the composer to preview a draft with the organization's Markdown renderer or upload a file with Android's document picker. An upload immediately transfers the file to Zulip, then inserts a Markdown link. Send the message to share it. **My uploads** lets you reuse a link, save a copy or permanently delete a file after confirmation. The demo keeps a reference to the selected document during the session and simulates basic formatting.

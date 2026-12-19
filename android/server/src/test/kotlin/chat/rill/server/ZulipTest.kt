@@ -468,6 +468,24 @@ class ZulipTest {
         }
     }
 
+    @Test fun `group autocomplete respects named and anonymous permission groups and demo previews resolve IDs`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("user-groups"))
+            val groups = client.groups()
+            val directory = GroupDirectory(groups.associateBy { it.id }, emptyList())
+            val query = Selection("@", 1).mentionQuery()!!
+            assertEquals(listOf("Design team", "Mobile"), query.matches(directory, 1, emptySet(), true).map { it.name })
+            assertEquals("Mobile", query.matches(directory, 3, emptySet(), true).single().name)
+            assertTrue(query.matches(directory, 6, emptySet(), true).isEmpty())
+            val body = MessageBody(demoMarkdown("@_**Maya Chen|2** @*Design team* `@**topic**`", groups))
+            assertEquals("Maya Chen @Design team @**topic**", body.preview)
+            val spans = (body.blocks.single() as Block.Paragraph).spans
+            assertEquals(2L, spans.first().mention)
+            assertEquals(11L, spans.single { it.group != null }.group)
+        }
+    }
+
     @Test fun `group mentions resolve to nested groups and membership events invalidate the directory`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

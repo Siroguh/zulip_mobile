@@ -5,6 +5,28 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MarkdownTest {
+    @Test fun `mention completion replaces just the current token and preserves the rest of the draft`() {
+        val maya = Person(2, "Maya Chen").mention()
+        val query = Selection("Hi @ma, see @Lee", 6).mentionQuery()!!
+        assertEquals("Hi @**Maya Chen|2**, see @Lee", query.complete(maya).text)
+        assertEquals("Hi @_**Maya Chen|2**, see @Lee", query.toggle().mentionQuery()!!.complete(maya).text)
+        assertEquals("@_*Design team* ", Selection("@_De", 4).mentionQuery()!!.complete(Mention("Design team", MentionKind.Group, 9)).text)
+        for (text in listOf("user@example", "@**Maya Chen|2** ", "@first\nsecond", "\\@text", "@*Design team*")) {
+            assertNull(Selection(text, text.length).mentionQuery())
+        }
+        assertNull(Selection("@Maya", 1, 5).mentionQuery())
+    }
+
+    @Test fun `channel broadcasts are suggested only for explicit non-silent channel queries`() {
+        val directory = GroupDirectory(emptyMap(), listOf(Person(2, "Allison")))
+        fun find(text: String, channel: Boolean) = Selection(text, text.length).mentionQuery()!!.matches(directory, 1, setOf(2), channel)
+        assertEquals("@**all**", find("@ev", true).single().markdown())
+        assertEquals("@**topic**", find("@to", true).single().markdown())
+        assertTrue(find("@al", false).isEmpty())
+        assertTrue(find("@_al", true).isEmpty())
+        assertTrue(find("@", true).isEmpty())
+    }
+
     @Test fun `selection stays inside formatting and toggling restores surrounding text`() {
         val original = Selection("🚀 Launch now", 3, 9)
         val bold = original.format(Format.Bold)

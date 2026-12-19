@@ -1,12 +1,13 @@
 package chat.rill.server
 
+import chat.rill.core.UserGroup
 import java.time.OffsetDateTime
 
 // Small, offline subset for the demo. Real previews and sent messages always use Zulip's renderer.
 private fun String.escaped() = replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
-private val token = Regex("""`([^`]+)`|<time:([^>]+)>|\[([^\]]+)]\(((?:https?://|/user_uploads/)[^\s)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*|~~([^~]+)~~""")
+private val token = Regex("""`([^`]+)`|<time:([^>]+)>|\[([^\]]+)]\(((?:https?://|/user_uploads/)[^\s)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*|~~([^~]+)~~|@(_?)(?:\*\*([^*|]+)(?:\|(\d+))?\*\*|\*([^*]+)\*)""")
 
-private fun inlineDemo(line: String): String = buildString {
+private fun inlineDemo(line: String, directory: List<UserGroup>): String = buildString {
     var cursor = 0
     for (match in token.findAll(line)) {
         append(line.substring(cursor, match.range.first).escaped())
@@ -20,7 +21,16 @@ private fun inlineDemo(line: String): String = buildString {
             groups[3].isNotEmpty() -> append("<a href=\"${groups[4].escaped()}\">${groups[3].escaped()}</a>")
             groups[5].isNotEmpty() -> append("<strong>${groups[5].escaped()}</strong>")
             groups[6].isNotEmpty() -> append("<em>${groups[6].escaped()}</em>")
-            else -> append("<del>${groups[7].escaped()}</del>")
+            groups[7].isNotEmpty() -> append("<del>${groups[7].escaped()}</del>")
+            else -> {
+                val group = groups[11].isNotEmpty()
+                val name = if (group) groups[11] else groups[9]
+                val id = if (group) directory.find { it.name == name && !it.inactive }?.id else groups[10].toLongOrNull()
+                val kind = if (group) "user-group" else "user"
+                val prefix = if (groups[8].isEmpty()) "@" else ""
+                if (id == null && (group || name !in listOf("all", "topic", "everyone", "channel"))) append(match.value.escaped())
+                else append("<span class=\"$kind-mention\" data-$kind-id=\"${id ?: "*"}\">$prefix${name.escaped()}</span>")
+            }
         }
         cursor = match.range.last + 1
     }
@@ -28,7 +38,8 @@ private fun inlineDemo(line: String): String = buildString {
 }
 
 private val numbered = Regex("^\\d+\\. ")
-internal fun demoMarkdown(text: String): String = buildString {
+internal fun demoMarkdown(text: String, groups: List<UserGroup> = emptyList()): String = buildString {
+    fun inlineDemo(line: String) = inlineDemo(line, groups)
     val lines = text.lines()
     var i = 0
     while (i < lines.size) {

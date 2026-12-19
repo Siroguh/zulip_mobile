@@ -6,13 +6,20 @@ import kotlinx.coroutines.flow.*
 data class UserGroup(
     val id: Long, val name: String, val description: String,
     val members: Set<Long>, val subgroups: Set<Long>, val system: Boolean = false, val inactive: Boolean = false,
+    val mentionPermission: GroupPermission? = null,
 )
+
+data class GroupPermission(val users: Set<Long>, val groups: Set<Long>)
 
 interface GroupClient {
     suspend fun groups(): List<UserGroup>
 }
 
 data class GroupDirectory(val groups: Map<Long, UserGroup>, val people: List<Person>) {
+    fun allows(permission: GroupPermission, user: Long) = user in permission.users || permission.groups.any { id ->
+        closure(id).any { groups[it]?.let { group -> !group.inactive && user in group.members } == true }
+    }
+
     /** A role can be a subgroup. A user can be both a direct member and reachable via several paths. */
     fun closure(id: Long): Set<Long> = buildSet {
         val queue = ArrayDeque<Long>()

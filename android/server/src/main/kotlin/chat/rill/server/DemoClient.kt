@@ -123,7 +123,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         }
     }
 
-    override suspend fun render(text: String) = demoMarkdown(text)
+    override suspend fun render(text: String) = demoMarkdown(text, groups)
 
     override suspend fun upload(file: Upload): Attachment {
         val id = nextFileId++

@@ -1,11 +1,14 @@
 package chat.rill.android.workspace
 
+import android.content.ClipData
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -16,6 +19,7 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availability: AvailabilityState) {
@@ -24,6 +28,8 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
     val panel = state ?: return
     val profile = panel.profile
     val channels = panel.channels
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     panel.editor?.let {
         EditProfileDialog(it, panel.busy, panel.problem, profiles)
         return
@@ -68,6 +74,12 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                             if ((workspace.screen as? Screen.Thread)?.chat?.key == chat.key) profiles.close()
                             else store.dispatch(Action.Open(chat))
                         }
+                        if ((workspace.screen as? Screen.Thread)?.chat is Conversation.Thread) {
+                            TextButton({ store.dispatch(Action.ReplyMention(person)) }) { Text(stringResource(R.string.reply_mention)) }
+                        }
+                        TextButton({ scope.launch {
+                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, person.mention().markdown())))
+                        } }) { Text(stringResource(R.string.copy_mention)) }
                     }
                     Row(Modifier.fillMaxWidth()) {
                         TextButton({ store.dispatch(Action.Find("sender:${person.id}")) }, Modifier.weight(1f)) {
