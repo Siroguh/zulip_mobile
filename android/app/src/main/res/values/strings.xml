@@ -802,6 +802,14 @@
     <string name="mark_read">Mark as read</string>
     <string name="quote">Quote and reply</string>
     <string name="source">View Markdown</string>
+    <string name="markdown_select_hint">Long-press to select part of the message.</string>
+    <string name="copy_close">Copy and close</string>
+    <string name="copy_selection_close">Copy selection and close</string>
+    <string name="share_markdown">Share</string>
+    <string name="share_selection">Share selection</string>
+    <string name="quote_selection">Quote selection</string>
+    <string name="markdown_share_failed">Couldn’t copy or share this text. Try a shorter selection.</string>
+    <string name="quote_unavailable">Couldn’t add the quote. Open the latest conversation and check its destination and pending sends.</string>
     <string name="history">Edit history</string>
     <string name="readers">Read receipts</string>
     <string name="no_receipts">No read receipts available</string>

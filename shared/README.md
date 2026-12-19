@@ -81,7 +81,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `alert-words.json`, `alert-queue.json`, `alert-events.json` | `users/me/alert_words`, `POST register`, `events` | Replace alert phrases on each snapshot, including an empty list. Highlight only messages flagged `has_alert_word`. |
 | `navigation-views.json`, `navigation-events.json` | `navigation_views`, `POST register`, `events` | Merge built-in pin overrides by fragment, preserve escaped web search operands and reconcile after add, update or removal. |
 | `expired-queue.json` | `events` (400) | Re-register after the server discards a queue. |
-| `message-source.json` | `messages/109?apply_markdown=false` | Raw Markdown for editing and quoting. |
+| `message-source.json` | `messages/109?apply_markdown=false` | Raw Markdown for editing, copying, sharing and quoting. Use selection offsets in the displayed source, verify the conversation before replying and preserve existing draft text. |
 | `edit-history.json` | `messages/109/history` | Ordered snapshots, including a null historical editor. |
 | `move-history.json`, `moved-messages.json` | `messages/109/history`, `messages` | Accept snapshots without content under moves-only history. Request `allow_empty_topic_name=true`. Preserve channel transitions and distinguish `last_moved_timestamp` from `last_edit_timestamp`. |
 | `message-policy-queue.json`, `message-policy-events.json`, `message-permission-channel.json` | `POST register`, `events`, `streams/30` | Apply editing, history, receipts and deletion settings live. Explicit null clears a time limit. Organization and channel grants are additive; only unrestricted deletion bypasses the sender deadline. |

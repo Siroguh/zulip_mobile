@@ -104,7 +104,7 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
             if (rules.canInspect(message, me.id, Detail.Reactions)) item(R.string.see_reactions) { inspect(Detail.Reactions) }
             item(if (message.starred) R.string.unstar else R.string.star) { apply(MessageChange.Star(!message.starred)) }
             if (inFeed) item(R.string.open_link) { popup = null; dispatch(Action.Open(message.conversation, message.id)) }
-            else item(R.string.quote) { inspect(Detail.Quote) }
+            if (!message.conversation.mutedDirect(LocalMutedUsers.current)) item(R.string.quote) { inspect(Detail.Quote) }
             item(R.string.copy_message_link) { popup = null; copy(links.url(message)) }
             item(R.string.view_profile) { popup = null; dispatch(Action.ViewProfile(message.sender)) }
             if (LocalSavedFeatures.current.reminders) item(R.string.remind_me) { popup = null; dispatch(Action.Remind(message.id)) }
@@ -204,6 +204,10 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
     }
     val original = (view.info as? MessageInfo.Source)?.text
     val message = state.messages.find { it.id == view.id }
+    if (view.detail == Detail.Source && original != null) {
+        MarkdownSource(view, original, message != null && !message.conversation.mutedDirect(state.mutedUsers), dispatch)
+        return
+    }
     val editable = view.detail == Detail.Edit && message != null && state.messageRules.editable(message, me.id, policyTime(state.messageRules, message))
     var edit by remember(view.id, original) { mutableStateOf(original.orEmpty()) }
     fun close() { if (state.changing == null) dispatch(Action.CloseInspection) }

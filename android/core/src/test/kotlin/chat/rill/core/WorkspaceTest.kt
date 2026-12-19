@@ -3684,19 +3684,76 @@ class WorkspaceTest {
     }
 
     @Test fun `explicit unread wins over a pending read and quote preserves the current draft`() = runTest {
-        val client = Client()
+        val client = Client().apply { linked = first }
         val store = WorkspaceStore(client, this)
         store.dispatch(Action.Open(first))
         advanceUntilIdle()
         store.dispatch(Action.Edit("draft"))
         store.dispatch(Action.Inspect(3, Detail.Quote))
         advanceUntilIdle()
-        assertEquals("draft\n\nAlex [wrote](#narrow/channel/10-design/topic/Inbox/near/3):\n> original\n\n", store.state.value.draft)
+        assertEquals("draft\n\n@_**Alex|1** [wrote](#narrow/channel/10-design/topic/Inbox/near/3):\n```quote\noriginal\n```\n\n", store.state.value.draft)
         store.dispatch(Action.Seen(listOf(3)))
         store.dispatch(Action.ChangeMessage(3, MessageChange.Unread))
         advanceUntilIdle()
         assertTrue(client.read.isEmpty())
         assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+    }
+
+    @Test fun `selected Markdown from a search hit uses the displayed text and preserves both drafts and Back anchor`() = runTest {
+        val base = Client().apply { linked = first }
+        var fetches = 0
+        val client = object : ChatClient by base {
+            override suspend fun source(id: Long) = if (++fetches == 1) "omit 🚀\n```js\n42\n``` end" else "changed"
+        }
+        val store = WorkspaceStore(client, this)
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("draft"))
+        store.dispatch(Action.Open(second))
+        store.dispatch(Action.Edit("different"))
+        store.dispatch(Action.Find("hello"))
+        advanceUntilIdle()
+        store.dispatch(Action.Inspect(3, Detail.Source))
+        advanceUntilIdle()
+        val view = store.state.value.inspection!!
+        val end = (view.info as MessageInfo.Source).text.indexOf(" end")
+        store.dispatch(Action.QuoteSelection(view, 5, end))
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(first, 3), store.state.value.screen)
+        assertEquals("draft\n\n@_**Alex|1** [wrote](#narrow/channel/10-design/topic/Inbox/near/3):\n````quote\n🚀\n```js\n42\n```\n````\n\n", store.state.value.draft)
+        assertEquals(1, fetches)
+        assertEquals(0, base.sends)
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        assertEquals(3L, store.state.value.feedAnchor)
+        assertNull(store.state.value.inspection)
+        store.dispatch(Action.Back)
+        assertEquals("different", store.state.value.draft)
+    }
+
+    @Test fun `a changed destination, stale selection or cancelled lookup never quotes into another draft`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("mine"))
+        advanceUntilIdle()
+        store.dispatch(Action.Inspect(3, Detail.Source))
+        advanceUntilIdle()
+        val old = store.state.value.inspection!!
+        store.dispatch(Action.Inspect(3, Detail.Source))
+        advanceUntilIdle()
+        store.dispatch(Action.QuoteSelection(old, 0, 3))
+        advanceUntilIdle()
+        assertEquals(Detail.Source, store.state.value.inspection?.detail)
+        store.dispatch(Action.Inspect(3, Detail.Quote))
+        advanceUntilIdle()
+        assertEquals(Problem.QuoteUnavailable, store.state.value.problem)
+        client.linked = first
+        store.dispatch(Action.Inspect(3, Detail.Quote))
+        runCurrent()
+        store.dispatch(Action.Open(second))
+        advanceUntilIdle()
+        assertEquals("", store.state.value.draft)
+        assertEquals("mine", store.localDrafts.value.single().text)
     }
 
     @Test fun `leaving a conversation cancels pending composer work without attaching to another draft`() = runTest {

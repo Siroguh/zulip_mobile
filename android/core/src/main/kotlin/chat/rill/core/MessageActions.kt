@@ -27,7 +27,9 @@ sealed interface MessageChange {
 enum class Detail { Source, Edit, History, Readers, Reactions, Quote, Voters, RenameWidget, AddItem }
 
 sealed interface MessageInfo {
-    data class Source(val text: String) : MessageInfo
+    data class Source(val text: String, val destination: String) : MessageInfo {
+        override fun toString() = "Source(redacted)"
+    }
     data class History(val revisions: List<Revision>) : MessageInfo
     data class Readers(val people: List<Person>) : MessageInfo
     data class Widget(val original: MessageWidget) : MessageInfo
@@ -42,3 +44,8 @@ interface MessageClient {
 }
 
 data class Inspection(val id: Long, val detail: Detail, val info: MessageInfo? = null, val item: String? = null)
+
+internal fun Message.quoted(source: String, me: Person): String {
+    val quote = Selection(source, 0, source.length).format(Format.Quote).text
+    return "${sender.mention().markdown(silent = true)} [wrote](${fragment(me)}):\n$quote\n"
+}

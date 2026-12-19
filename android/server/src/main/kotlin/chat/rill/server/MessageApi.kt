@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import java.security.MessageDigest
 
 @Serializable private data class Single(val message: Raw)
-@Serializable private data class Raw(val content: String)
+@Serializable private data class Raw(val id: Long, val content: String, @SerialName("content_type") val type: String)
 @Serializable private data class EditHistory(@SerialName("message_history") val history: List<Snapshot>)
 @Serializable private data class Snapshot(
     @SerialName("user_id") val author: Long?,
@@ -38,7 +38,11 @@ internal class MessageApi(private val api: Api) : MessageClient {
         })
     }
 
-    override suspend fun source(id: Long) = api.get<Single>("messages/$id", mapOf("apply_markdown" to "false")).message.content
+    override suspend fun source(id: Long): String {
+        val raw = api.get<Single>("messages/$id", mapOf("apply_markdown" to "false")).message
+        if (raw.id != id || raw.type != "text/x-markdown") throw ChatFailure(Problem.Server)
+        return raw.content
+    }
 
     override suspend fun revisions(id: Long) = api.get<EditHistory>("messages/$id/history", mapOf("allow_empty_topic_name" to "true")).history.map {
         Revision(it.author, it.timestamp, it.topic, it.content, it.previousChannel, it.stream)

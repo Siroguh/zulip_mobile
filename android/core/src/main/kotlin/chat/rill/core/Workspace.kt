@@ -114,6 +114,7 @@ sealed interface Action {
     data class Read(val id: Long) : Action
     data class MarkRange(val read: Boolean, val start: Long? = null) : Action
     data class Inspect(val id: Long, val detail: Detail, val item: String? = null) : Action
+    data class QuoteSelection(val view: Inspection, val start: Int, val end: Int) : Action
     data object CloseInspection : Action
     data class ChangeMessage(val id: Long, val change: MessageChange) : Action
     data class Remind(val id: Long) : Action
@@ -442,6 +443,13 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             is Action.Read -> markRead(listOf(action.id), manual = true)
             is Action.MarkRange -> markRange(action)
             is Action.Inspect -> inspect(action.id, action.detail, action.item)
+            is Action.QuoteSelection -> {
+                val view = current.inspection?.takeIf { it === action.view && it.detail == Detail.Source } ?: return
+                val info = view.info as? MessageInfo.Source ?: return
+                if (action.start !in 0 until action.end || action.end > info.text.length) return
+                val selection = info.text.substring(action.start, action.end).takeIf { it.isNotBlank() } ?: return
+                inspect(view.id, Detail.Quote, null, info.copy(text = selection))
+            }
             Action.CloseInspection -> {
                 calls.close()
                 typing.stop()
@@ -877,7 +885,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
     }
 
-    private fun inspect(id: Long, detail: Detail, item: String?) {
+    private fun inspect(id: Long, detail: Detail, item: String?, selection: MessageInfo.Source? = null) {
         if (detail == Detail.Edit) typing.stop()
         val message = current.messages.firstOrNull { it.id == id } ?: return
         if (!current.messageRules.canInspect(message, client.me.id, detail)) return
@@ -898,20 +906,32 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                         MessageInfo.History(if (current.messageRules.history == HistoryAccess.All) revisions
                             else revisions.map { it.copy(source = null) })
                     }
-                    else -> MessageInfo.Source(client.source(id))
+                    else -> selection ?: MessageInfo.Source(client.source(id), message.conversation.key)
                 }
                 ensureActive()
                 if (detail == Detail.Quote && info is MessageInfo.Source) {
-                    val quote = info.text.lines().joinToString("\n") { "> $it" }
-                    val prefix = current.draft.let { if (it.isEmpty()) "" else "$it\n\n" }
-                    dispatch(Action.Edit("$prefix${message.sender.name} [wrote](${message.fragment(client.me)}):\n$quote\n\n"))
-                    current = current.copy(inspection = null)
+                    quote(message, info)
                 } else current = current.copy(inspection = Inspection(id, detail, info, item))
             } catch (e: Exception) {
                 ensureActive()
                 current = current.copy(inspection = null, problem = (e as? ChatFailure)?.problem ?: Problem.Server)
             }
         }
+    }
+
+    private suspend fun quote(message: Message, source: MessageInfo.Source) {
+        val chat = client.messageConversation(message.id)
+        currentCoroutineContext().ensureActive()
+        val thread = current.screen as? Screen.Thread
+        val live = current.transcriptMessages().firstOrNull { it.id == message.id }
+        if (chat.key != source.destination || live?.conversation?.key != chat.key || live.sender.id != message.sender.id ||
+            thread != null && thread.chat.key != chat.key || chat.mutedDirect(current.mutedUsers) || !canReply(chat) ||
+            drafts.sending(chat.key) || drafts[chat.key]?.movable == false) throw ChatFailure(Problem.QuoteUnavailable)
+
+        current = current.copy(inspection = null)
+        if (thread == null) dispatch(Action.Open(chat, message.id))
+        val prefix = current.draft.let { if (it.isEmpty()) "" else "$it\n\n" }
+        dispatch(Action.Edit(prefix + live.copy(conversation = chat).quoted(source.text, client.me)))
     }
 
     suspend fun deleteAccess(message: Message): DeleteAccess {
