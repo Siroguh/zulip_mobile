@@ -2,9 +2,18 @@ package chat.rill.server
 
 import chat.rill.core.*
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.*
 
 @Serializable private data class Deletion(val complete: Boolean)
+
+internal fun moveDeadline(error: JsonObject): MoveDeadline? {
+    if (error.string("result") != "error" || error.string("code") != "MOVE_MESSAGES_TIME_LIMIT_EXCEEDED") return null
+    fun positive(key: String) = (error[key] as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 }
+    val first = positive("first_message_id_allowed_to_move")
+    val allowed = positive("total_messages_allowed_to_move")
+    val total = positive("total_messages_in_topic")
+    return MoveDeadline(if (allowed != null && total != null && allowed < total) MoveWindow(first, allowed, total) else MoveWindow(first))
+}
 
 internal class TopicApi(private val api: Api) : TopicClient {
     override suspend fun visibility(thread: Conversation.Thread, value: TopicVisibility) {

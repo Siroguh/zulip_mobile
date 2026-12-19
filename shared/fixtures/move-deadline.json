@@ -1,0 +1,8 @@
+{
+  "result": "error",
+  "code": "MOVE_MESSAGES_TIME_LIMIT_EXCEEDED",
+  "msg": "Only the most recent messages can be moved.",
+  "first_message_id_allowed_to_move": 111,
+  "total_messages_allowed_to_move": 2,
+  "total_messages_in_topic": 3
+}

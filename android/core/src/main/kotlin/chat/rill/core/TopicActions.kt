@@ -101,7 +101,11 @@ interface TopicClient {
     suspend fun deleteTopic(thread: Conversation.Thread)
 }
 
-data class MoveEditor(val move: Move, val channels: List<Channel> = emptyList())
+data class MoveWindow(val first: Long?, val allowed: Long? = null, val total: Long? = null)
+class MoveDeadline(val window: MoveWindow) : Exception()
+data class MoveStart(val id: Long, val timestamp: Long)
+data class MoveEditor(val move: Move, val channels: List<Channel> = emptyList(), val deadline: MoveWindow? = null,
+                      val start: MoveStart? = null, val finding: Boolean = false)
 
 private val String.resolvedTopic get() = startsWith("✔ ")
 val Topic.resolved get() = name.resolvedTopic

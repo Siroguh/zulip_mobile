@@ -1087,6 +1087,10 @@
     <string name="move_create_denied">You can only move messages to an existing topic in this channel.</string>
     <string name="move_topic_expired">Older messages are past the move deadline. Try a smaller range starting with a newer message.</string>
     <string name="move_expired">The deadline for moving this message has passed.</string>
+    <string name="move_start">Starting at message #%1$d · %2$s</string>
+    <string name="move_recent_count">Only the most recent %1$d of %2$d messages can be moved.</string>
+    <string name="move_ask_moderator">To keep the conversation together, cancel and ask a moderator to move the entire topic.</string>
+    <string name="move_review_recent">Review recent messages only</string>
     <string name="move">Move</string>
     <string name="this_message">Only this message</string>
     <string name="from_here">This and later messages</string>

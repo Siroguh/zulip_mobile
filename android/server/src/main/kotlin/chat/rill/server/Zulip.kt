@@ -119,6 +119,11 @@ internal suspend fun Call.awaitText(): String = suspendCancellableCoroutine { co
         override fun onResponse(call: Call, response: Response) {
             response.use {
                 if (!it.isSuccessful) {
+                    if (it.code == 400 && call.request().method == "PATCH" && call.request().url.encodedPath.startsWith("/api/v1/messages/")) {
+                        val deadline = runCatching { moveDeadline(json.parseToJsonElement(it.body.string()).jsonObject) }.getOrNull()
+                        continuation.resumeWithException(deadline ?: ChatFailure(Problem.Server))
+                        return
+                    }
                     if (call.request().method == "POST" && call.request().url.encodedPath == "/api/v1/messages" && it.code in listOf(400, 409)) {
                         val code = runCatching { json.parseToJsonElement(it.body.string()).jsonObject.string("code") }.getOrNull()
                         val problem = when (code) {

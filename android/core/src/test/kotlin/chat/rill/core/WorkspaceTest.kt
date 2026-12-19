@@ -4381,6 +4381,68 @@ class WorkspaceTest {
         sync.cancel()
     }
 
+    @Test fun `reviewing the allowed suffix looks up its exact unpaged start and never submits it automatically`() = runTest {
+        val base = Client().apply { linked = first }
+        val allow = GroupPermission(setOf(1), emptySet())
+        val now = System.currentTimeMillis() / 1000
+        val writes = mutableListOf<Move>()
+        val client = object : ChatClient by base {
+            override suspend fun channelInfo(id: Long) = ChannelInfo(channel, createTopic = allow)
+            override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
+                val id = (position as? Position.Around)?.id ?: 3L
+                return Page(listOf(Message(id, me, first, now - 20, "hello", false)), false, anchor = id)
+            }
+            override suspend fun move(move: Move) {
+                writes += move
+                if (move.range == MoveRange.EntireTopic) throw MoveDeadline(MoveWindow(2, 2, 3))
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        base.updates.emit(setOf(Change.MessageRules(MessagePolicy(525, move = MovePolicy(MoveGroups(within = allow))))))
+        store.dispatch(Action.StartMove(3, MoveRange.EntireTopic))
+        advanceUntilIdle()
+        val request = Move(3, first, second, MoveRange.EntireTopic, true, false)
+        store.dispatch(Action.EditMove(request))
+        store.dispatch(Action.ConfirmMove)
+        advanceUntilIdle()
+        val editor = store.state.value.moving!!
+        assertEquals(MoveWindow(2, 2, 3), editor.deadline)
+        store.dispatch(Action.ConfirmMove)
+        store.dispatch(Action.ReviewRecentMove(editor))
+        advanceUntilIdle()
+        val adjusted = request.copy(messageId = 2, range = MoveRange.FromHere)
+        assertEquals(adjusted, store.state.value.moving!!.move)
+        assertEquals(MoveStart(2, now - 20), store.state.value.moving!!.start)
+        assertEquals(listOf(request), writes)
+        store.dispatch(Action.ConfirmMove)
+        advanceUntilIdle()
+        assertEquals(listOf(request, adjusted), writes)
+        sync.cancel()
+    }
+
+    @Test fun `recent move cutoff uses the stricter deadline and rejects the newest fallback`() = runTest {
+        val access = MoveAccess(true, true, false, true, true, false, 300, 60)
+        val move = Move(3, first, second.copy(channel = Channel(20, "other")), MoveRange.EntireTopic)
+        val rules = MessagePolicy(525)
+        val now = rules.now()
+        assertEquals(now - 59, access.recentSince(move, now))
+        val choices = MoveOptions(access, now - 1000, null, TopicPolicy.Inherit)
+        var sent = now - 100
+        val client = Client().apply {
+            pageFor = { _, position ->
+                assertTrue(position is Position.Date)
+                Page(listOf(Message(3, me, first, sent, "hello", false)), false, anchor = 3)
+            }
+        }
+        assertNull(client.recentStart(move, null, choices, rules))
+        sent = now - 20
+        assertEquals(MoveStart(3, sent), client.recentStart(move, null, choices, rules))
+        assertNull(client.recentStart(move, MoveWindow(null), choices, rules))
+    }
+
     @Test fun `moving to the general chat alias normalizes before moving drafts and respects Unicode limits`() = runTest {
         val base = Client().apply { linked = first; admin = true }
         val writes = mutableListOf<Move>()

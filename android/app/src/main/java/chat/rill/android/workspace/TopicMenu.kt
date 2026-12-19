@@ -169,7 +169,7 @@ internal fun Option(value: Boolean, label: String, enabled: Boolean, change: (Bo
 @Composable
 internal fun MoveDialog(editor: MoveEditor, state: Workspace, check: suspend (Move) -> MoveOptions, dispatch: (Action) -> Unit) {
     val move = editor.move
-    val enabled = state.changing == null && !state.sending
+    val enabled = state.changing == null && !state.sending && !editor.finding
     val target = move.to
     val destination = state.destination(move)
     var retry by remember { mutableIntStateOf(0) }
@@ -192,6 +192,11 @@ internal fun MoveDialog(editor: MoveEditor, state: Workspace, check: suspend (Mo
         title = { Text(stringResource(R.string.move_messages), style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(destinationLabel(move.from), style = type.titleSmall)
+            if (move.range != MoveRange.EntireTopic) {
+                val timestamp = editor.start?.timestamp ?: state.messages.find { it.id == move.messageId }?.timestamp
+                if (timestamp != null) Text(stringResource(R.string.move_start, move.messageId, LocalClock.current.exact(timestamp)),
+                    style = type.bodySmall, color = palette.onSurfaceVariant)
+            }
             Box {
                 ActionButton(stringResource(labels.getValue(move.range)), enabled, secondary = true) { rangeMenu = true }
                 DropdownMenu(expanded = rangeMenu, onDismissRequest = { rangeMenu = false }, containerColor = palette.surface) {
@@ -217,19 +222,37 @@ internal fun MoveDialog(editor: MoveEditor, state: Workspace, check: suspend (Mo
                 }
             }
             Field(target.topic, { edit(move.copy(to = target.copy(topic = it))) }, stringResource(R.string.topic_name), enabled = enabled)
-            if (options == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (options == null || editor.finding) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (options?.isFailure == true) {
                 ProblemText((options.exceptionOrNull() as ChatFailure).problem)
                 TextButton({ retry++ }, enabled = enabled) { Text(stringResource(R.string.retry)) }
             }
             if (issue != null) Text(issue.label(state.topicRules), style = type.bodySmall, color = palette.error)
-            else if (restriction != null) Text(stringResource(when (restriction) {
+            else if (editor.deadline != null || restriction == MoveIssue.Expired) {
+                val window = editor.deadline
+                val whole = move.range == MoveRange.EntireTopic
+                val allowed = window?.allowed
+                val total = window?.total
+                val message = when {
+                    !whole -> stringResource(R.string.move_expired)
+                    allowed != null && total != null -> stringResource(R.string.move_recent_count, allowed, total)
+                    else -> stringResource(R.string.move_topic_expired)
+                }
+                Text(message, style = type.bodySmall, color = palette.error)
+                if (whole) {
+                    Text(stringResource(R.string.move_ask_moderator), style = type.bodySmall)
+                    if (window?.first != null || window == null && state.messageRules.level >= 445)
+                        ActionButton(stringResource(R.string.move_review_recent), enabled && choices != null, secondary = true) {
+                            dispatch(Action.ReviewRecentMove(editor))
+                        }
+                }
+            } else if (restriction != null) Text(stringResource(when (restriction) {
                 MoveIssue.Topic -> R.string.move_topic_denied
                 MoveIssue.Channel -> R.string.move_channel_denied
                 MoveIssue.Resolve -> R.string.move_resolve_denied
                 MoveIssue.Post -> R.string.move_post_denied
                 MoveIssue.Create -> R.string.move_create_denied
-                MoveIssue.Expired -> if (move.range == MoveRange.EntireTopic) R.string.move_topic_expired else R.string.move_expired
+                MoveIssue.Expired -> R.string.move_expired
             }), style = type.bodySmall, color = palette.error)
             else if (destination?.topic == "") Text(destinationLabel(destination), style = type.bodySmall)
             if (target.channel.id != move.from.channel.id) Text(stringResource(R.string.move_audience), style = type.bodySmall)
@@ -237,7 +260,7 @@ internal fun MoveDialog(editor: MoveEditor, state: Workspace, check: suspend (Mo
             Option(move.notifyNew, R.string.notify_new, enabled) { edit(move.copy(notifyNew = it)) }
             state.problem?.let { ProblemText(it) }
         } }, confirmButton = { TextButton({ dispatch(Action.ConfirmMove) }, enabled = enabled && destination != null &&
-            choices != null && issue == null && restriction == null) {
+            choices != null && issue == null && restriction == null && editor.deadline == null) {
             Text(stringResource(R.string.move))
-        } }, dismissButton = { TextButton(::close, enabled = enabled) { Text(stringResource(R.string.cancel)) } })
+        } }, dismissButton = { TextButton(::close, enabled = state.changing == null) { Text(stringResource(R.string.cancel)) } })
 }

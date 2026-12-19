@@ -2985,6 +2985,22 @@ class ZulipTest {
         }
     }
 
+    @Test fun `move deadline responses preserve a possible start without repeating the request`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val thread = Conversation.Thread(Channel(20, "design"), "Inbox layout")
+            val move = Move(113, thread, thread.copy(topic = "Review"), MoveRange.EntireTopic)
+            for ((body, window) in listOf(fixture("move-deadline") to MoveWindow(111, 2, 3),
+                """{"result":"error","code":"MOVE_MESSAGES_TIME_LIMIT_EXCEEDED","first_message_id_allowed_to_move":null}""" to MoveWindow(null))) {
+                server.enqueue(MockResponse.Builder().code(400).body(body).build())
+                val failure = runCatching { client.move(move) }.exceptionOrNull() as MoveDeadline
+                assertEquals(window, failure.window)
+                assertTrue(server.takeRequest().body!!.utf8().contains("propagate_mode=change_all"))
+            }
+            assertEquals(3, server.requestCount)
+        }
+    }
+
     @Test fun `moving a suffix keeps unrelated messages and records the topic in edit history`() = runBlocking {
         val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
         val source = Conversation.Thread(Channel(20, "design"), "Inbox layout")

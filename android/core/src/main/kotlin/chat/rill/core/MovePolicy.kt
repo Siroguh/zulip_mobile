@@ -19,6 +19,12 @@ data class MoveAccess(
     fun movable(timestamp: Long, now: Long) = (within && (withinLimit == null || now - timestamp < withinLimit)) ||
         (across && (acrossLimit == null || now - timestamp < acrossLimit))
 
+    fun recentSince(move: Move, now: Long): Long? {
+        val within = withinLimit?.takeIf { move.from.topic != move.to.topic && !move.resolution }
+        val across = acrossLimit?.takeIf { move.from.channel.id != move.to.channel.id }
+        return listOfNotNull(within, across).minOrNull()?.let { now - it + 1 }
+    }
+
     fun issue(move: Move, timestamp: Long, now: Long): MoveIssue? {
         val crossing = move.from.channel.id != move.to.channel.id
         val rename = move.from.topic != move.to.topic
@@ -91,19 +97,34 @@ data class MoveOptions(val access: MoveAccess, val timestamp: Long, val topics: 
 }
 
 /** Re-read both channels. A group can allow renaming in the destination but not the source. */
-internal suspend fun ChatClient.moveOptions(move: Move, rules: MessagePolicy, anchor: Message, confirming: Boolean): MoveOptions {
+internal suspend fun ChatClient.moveOptions(move: Move, rules: MessagePolicy, anchor: Long, confirming: Boolean): MoveOptions {
     val check = MessageCheck(this, rules)
     val source = check.channel(move.from.channel.id)
     val target = check.channel(move.to.channel.id)
     if (source.channel.name != move.from.channel.name || target.channel.name != move.to.channel.name) throw ChatFailure(Problem.Forbidden)
     val access = check.access(source, target)
     if (confirming && move.resolution)
-        return MoveOptions(access, anchor.timestamp, null, target.topics)
+        return MoveOptions(access, anchor, null, target.topics)
     // The chosen anchor may be recent even when older pages prevent moving the entire topic.
     val timestamp = if (move.range == MoveRange.EntireTopic && (access.withinLimit != null || access.acrossLimit != null)) {
         messages(Feed.Chat(move.from), Position.Oldest, 1).messages.firstOrNull()?.takeIf { it.conversation.key == move.from.key }
             ?.timestamp ?: throw ChatFailure(Problem.Forbidden)
-    } else anchor.timestamp
+    } else anchor
     val existing = if (access.create || !access.post) null else topics(target.channel).mapTo(mutableSetOf()) { it.name.lowercase() }
     return MoveOptions(access, timestamp, existing, target.topics)
+}
+
+/** Date anchors fall back to the newest message when no message meets the cutoff. Never offer that fallback. */
+internal suspend fun ChatClient.recentStart(move: Move, window: MoveWindow?, choices: MoveOptions, rules: MessagePolicy): MoveStart? {
+    val first = window?.first
+    val since = choices.access.recentSince(move, rules.now())
+    val position = when {
+        first != null -> Position.Around(first)
+        window == null && since != null && rules.level >= 445 -> Position.Date(since)
+        else -> return null
+    }
+    val page = messages(Feed.Chat(move.from), position, 2)
+    val row = page.messages.firstOrNull { it.id == (first ?: page.anchor) && it.conversation.key == move.from.key } ?: return null
+    if (choices.access.issue(move.copy(range = MoveRange.FromHere), row.timestamp, rules.now()) != null) return null
+    return MoveStart(row.id, row.timestamp)
 }

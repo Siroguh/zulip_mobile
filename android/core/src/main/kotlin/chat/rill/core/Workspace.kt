@@ -124,6 +124,7 @@ sealed interface Action {
     data class EditMove(val move: Move) : Action
     data object CancelMove : Action
     data object ConfirmMove : Action
+    data class ReviewRecentMove(val editor: MoveEditor) : Action
     data class ReviewMove(val move: TopicMove) : Action
     data class FollowMove(val review: MoveReview, val transfer: Boolean) : Action
     data class StayHere(val move: TopicMove) : Action
@@ -417,15 +418,18 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             is Action.Remind -> schedule.create(DeliveryTarget.Reminder(action.id))
             is Action.StartMove -> startMove(action.id, action.range)
             is Action.EditMove -> current.moving?.let {
-                if (current.changing == null && action.move.messageId == it.move.messageId && action.move.from == it.move.from &&
+                if (current.changing == null && !it.finding && action.move.messageId == it.move.messageId && action.move.from == it.move.from &&
                     (action.move.to.channel == it.move.from.channel || action.move.to.channel in it.channels))
-                    current = current.copy(moving = it.copy(move = action.move), problem = null)
+                    current = current.copy(moving = it.copy(move = action.move, deadline = it.deadline.takeIf { _ ->
+                        it.move.range == action.move.range && it.move.to == action.move.to
+                    }), problem = null)
             }
             Action.CancelMove -> if (current.changing == null) {
                 inspection?.cancel()
                 current = current.copy(moving = null, problem = null)
             }
-            Action.ConfirmMove -> current.moving?.let { changeTopic(it.move) }
+            Action.ConfirmMove -> current.moving?.takeIf { !it.finding && it.deadline == null }?.let { changeTopic(it.move) }
+            is Action.ReviewRecentMove -> reviewRecentMove(action.editor)
             is Action.ReviewMove -> reviewMove(action.move)
             is Action.FollowMove -> if (current.moveReview == action.review && action.review.destination != null && !action.review.checking)
                 reviewMove(action.review.move, action.review.destination, action.transfer)
@@ -872,11 +876,42 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     suspend fun moveOptions(move: Move): MoveOptions = moveOptions(move, confirming = false)
 
+    private fun moveTimestamp(move: Move): Long? {
+        val loaded = current.messages.firstOrNull { it.id == move.messageId }
+        if (loaded != null) return loaded.timestamp.takeIf { loaded.conversation.key == move.from.key }
+        // A server-proposed starting message can be outside the visible page.
+        return current.moving?.takeIf { it.move.from == move.from }?.start?.takeIf { it.id == move.messageId }?.timestamp
+    }
+
     private suspend fun moveOptions(move: Move, confirming: Boolean): MoveOptions {
-        val anchor = current.messages.firstOrNull { it.id == move.messageId && it.conversation.key == move.from.key }
-            ?: throw ChatFailure(Problem.Forbidden)
+        val anchor = moveTimestamp(move) ?: throw ChatFailure(Problem.Forbidden)
         if (move.from.key in current.topicMoves) throw ChatFailure(Problem.Forbidden)
         return client.moveOptions(move, current.messageRules, anchor, confirming)
+    }
+
+    private fun reviewRecentMove(editor: MoveEditor) {
+        if (current.moving != editor || editor.finding || current.changing != null || editor.move.range != MoveRange.EntireTopic) return
+        val move = editor.move.copy(to = current.destination(editor.move) ?: return)
+        val version = current.permissionVersion
+        val rules = current.messageRules
+        inspection?.cancel()
+        current = current.copy(moving = editor.copy(finding = true), problem = null)
+        inspection = scope.launch {
+            try {
+                val choices = moveOptions(move)
+                val issue = choices.issue(move, rules.now())
+                if (issue != MoveIssue.Expired && (issue != null || editor.deadline?.first == null)) throw ChatFailure(Problem.Forbidden)
+                val start = client.recentStart(move, editor.deadline, choices, rules)
+                ensureActive()
+                if (version != current.permissionVersion || move.from.key in current.topicMoves) throw ChatFailure(Problem.Forbidden)
+                val next = if (start == null) editor.copy(deadline = MoveWindow(null)) else editor.copy(
+                    move = editor.move.copy(messageId = start.id, range = MoveRange.FromHere), start = start, deadline = null)
+                current = current.copy(moving = next)
+            } catch (e: Exception) {
+                ensureActive()
+                current = current.copy(moving = editor, problem = (e as? ChatFailure)?.problem ?: Problem.Server)
+            }
+        }
     }
 
     suspend fun canDeleteTopic(review: TopicDeletion): Boolean {
@@ -933,7 +968,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 ensureActive()
                 if (current.screen !== screen) return@launch
                 if (version != current.permissionVersion || source?.key != thread.key || move.resolution && source.topic != thread.topic ||
-                    current.messages.none { it.id == id && it.conversation.key == thread.key } || thread.key in current.topicMoves ||
+                    moveTimestamp(move) == null || thread.key in current.topicMoves ||
                     current.destination(move) != move.to || current.topicRules.issue(move.to.topic, options.policy) != null ||
                     drafts.sending(thread.key) || drafts.sending(move.to.key) || options.issue(move, current.messageRules.now()) != null)
                     throw ChatFailure(Problem.Forbidden)
@@ -956,7 +991,12 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 }
             } catch (e: Exception) {
                 ensureActive()
-                if (current.screen === screen) current = current.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)
+                if (current.screen === screen) {
+                    val editor = current.moving
+                    current = if (e is MoveDeadline && editor != null && editor.move == requested)
+                        current.copy(moving = editor.copy(deadline = e.window))
+                    else current.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)
+                }
             } finally {
                 current = current.copy(changing = null)
             }
