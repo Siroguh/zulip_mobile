@@ -1143,6 +1143,37 @@ class ZulipTest {
         }
     }
 
+    @Test fun `administrators fetch another user's status and send only changed text and emoji fields`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val success = """{"result":"success"}"""
+            server.reply(fixture("availability-queue"))
+            server.reply(success)
+            withTimeout(5_000) { client.changes().take(1).toList() }
+            repeat(2) { server.takeRequest() }
+            server.reply(fixture("user-status"))
+            val original = client.userStatus(2)
+            assertEquals(UserStatus("Planning", Emoji("northstar", "21", "realm_emoji")), original)
+            val get = server.takeRequest()
+            assertEquals("GET", get.method)
+            assertEquals("/api/v1/users/2/status", get.url.encodedPath)
+            suspend fun change(before: UserStatus, after: UserStatus, expected: String) {
+                server.reply(success)
+                client.updateUser(2, UserMutation.Status(before, after))
+                val request = server.takeRequest()
+                assertEquals("POST", request.method)
+                assertEquals(get.url, request.url)
+                assertEquals(expected, request.body!!.utf8())
+            }
+            change(original, original.copy(text = "Design"), "status_text=Design")
+            change(original, original.copy(emoji = null), "emoji_name=")
+            change(original, UserStatus(), "status_text=&emoji_name=")
+            change(UserStatus(), original, "status_text=Planning&emoji_name=northstar&emoji_code=21&reaction_type=realm_emoji")
+            server.reply("""{"result":"success","status":{}}""")
+            assertEquals(UserStatus(), client.userStatus(2))
+        }
+    }
+
     @Test fun `sparse status events retain the other field across batches and ignore away-only changes`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

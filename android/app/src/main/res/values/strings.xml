@@ -260,6 +260,8 @@
     <string name="offline">Offline</string>
     <string name="set_status">Set status</string>
     <string name="status_text">What’s your status?</string>
+    <string name="user_status_text">Status message</string>
+    <string name="status_conflict">This status changed elsewhere. Reopen it to review the latest version before editing.</string>
     <string name="status_emoji">Status emoji</string>
     <string name="clear_status">Clear status</string>
     <string name="account_settings_hint">Changes apply to your Zulip account on all devices.</string>

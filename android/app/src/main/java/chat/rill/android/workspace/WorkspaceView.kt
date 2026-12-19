@@ -204,7 +204,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     val editor = editingStatus
     val details by store.account.panel.collectAsStateWithLifecycle()
     val name by store.account.name.collectAsStateWithLifecycle()
-    if (editor != null) StatusDialog(editor, store.availability)
+    if (editor != null) StatusDialog(editor, store.availability::change, store.availability::save, store.availability::close)
     else if (details != null) AccountDetailsDialog(requireNotNull(details), store.account, client.organization, session, signOut)
     else if (privacy) PrivacyDialog(store.typing, preferences, store.preferences::set) { privacy = false }
     else if (notifications) NotificationDialog(preferences, store.preferences::set) { notifications = false }

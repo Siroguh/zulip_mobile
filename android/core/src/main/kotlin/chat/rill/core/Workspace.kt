@@ -127,7 +127,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val availability = Availability(client, scope)
     val profiles = Profiles(client, scope)
     val account = AccountDetails(client, scope)
-    val users = OrganizationUsers(client, scope)
+    val users = OrganizationUsers(client, scope) { id, status -> availability.apply(setOf(Change.Statuses(mapOf(id to status)))) }
     val groups = UserGroups(client, scope)
     val views = NavigationViews(client, scope)
     val folders = ChannelFolders(client, scope)

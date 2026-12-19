@@ -21,8 +21,23 @@ data class AvailabilityState(
 
 data class StatusEditor(val input: UserStatus, val saving: Boolean = false, val problem: Problem? = null)
 
+data class ManagedStatus(val original: UserStatus, val input: UserStatus = original, val conflict: Boolean = false) {
+    val value get() = input.copy(text = input.text.trim())
+    val valid get() = !conflict && input.length <= 60 && value != original
+
+    fun refresh(latest: UserStatus): ManagedStatus {
+        val textChanged = original.text != input.text
+        val emojiChanged = original.emoji != input.emoji
+        val overlap = textChanged && latest.text != original.text && latest.text != input.text ||
+            emojiChanged && latest.emoji != original.emoji && latest.emoji != input.emoji
+        return ManagedStatus(latest, UserStatus(if (textChanged) input.text else latest.text,
+            if (emojiChanged) input.emoji else latest.emoji), conflict || overlap)
+    }
+}
+
 interface AvailabilityClient {
     suspend fun presence(cursor: Long, input: Boolean): PresencePage
+    suspend fun userStatus(id: Long): UserStatus
     suspend fun setStatus(status: UserStatus)
 }
 

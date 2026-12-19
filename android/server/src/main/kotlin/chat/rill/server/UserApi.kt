@@ -18,6 +18,17 @@ internal suspend fun Api.updateUser(id: Long, change: UserMutation) {
         is UserMutation.Rename -> form("PATCH", path, mapOf("full_name" to if (featureLevel in 1..105) json.encodeToString(change.name) else change.name))
         is UserMutation.ChangeRole -> form("PATCH", path, mapOf("role" to change.role.code.toString()))
         is UserMutation.ProfileData -> form("PATCH", path, mapOf("profile_data" to profileData(change.fields).toString()))
+        is UserMutation.Status -> {
+            val status = change.value
+            if (featureLevel < 407 || status.length > 60 || status == change.original) throw ChatFailure(Problem.Server)
+            post("$path/status", buildMap {
+                if (status.text != change.original.text) put("status_text", status.text)
+                if (status.emoji != change.original.emoji) {
+                    put("emoji_name", status.emoji?.name.orEmpty())
+                    status.emoji?.let { put("emoji_code", it.code); put("reaction_type", it.type) }
+                }
+            })
+        }
         UserMutation.Reactivate -> post("$path/reactivate", emptyMap())
         is UserMutation.Deactivate -> {
             if (change.length > 2000 || change.comment != null && featureLevel < 135 || change.delete.isNotEmpty() && featureLevel < 459)

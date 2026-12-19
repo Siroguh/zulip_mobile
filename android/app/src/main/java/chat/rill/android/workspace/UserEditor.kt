@@ -19,6 +19,7 @@ internal val UserAction.label get() = when (this) {
     UserAction.Rename -> R.string.change_name
     UserAction.ChangeRole -> R.string.change_role
     UserAction.Profile -> R.string.edit_profile
+    UserAction.Status -> R.string.set_status
     UserAction.Deactivate -> R.string.deactivate_user
     UserAction.Reactivate -> R.string.reactivate_user
 }
@@ -28,6 +29,13 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
     val target = editor.target
     val person = target.person
     val allowed = editor.action in panel.actions(me, target)
+    val status = editor.status
+    if (allowed && status != null) {
+        StatusDialog(StatusEditor(status.input, editor.saving, editor.problem), users::changeStatus,
+            { users.save(UserMutation.Status(status.original, status.value)) }, users::cancel,
+            person, panel.loading, status.conflict, status.valid)
+        return
+    }
     if (allowed && editor.profile != null) {
         val profile = requireNotNull(editor.profile)
         EditProfileDialog(profile.copy(saving = editor.saving), panel.loading || editor.saving, editor.problem, users::changeField,
@@ -49,7 +57,7 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
         UserAction.ChangeRole -> UserMutation.ChangeRole(role).takeIf { role != target.role && role in roles }
         UserAction.Deactivate -> removal.takeIf { it.valid(panel) }
         UserAction.Reactivate -> UserMutation.Reactivate
-        UserAction.Profile -> null
+        UserAction.Profile, UserAction.Status -> null
     }
     AlertDialog(onDismissRequest = ::back, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
@@ -86,6 +94,7 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
                 UserAction.Deactivate -> DeactivationOptions(panel, removal, reviewing, enabled) { removal = it; review = false }
                 UserAction.Reactivate -> Text(stringResource(R.string.reactivate_note, stringResource(requireNotNull(target.role.label))))
                 UserAction.Profile -> if (editor.conflict) Text(stringResource(R.string.user_changed), color = palette.error)
+                UserAction.Status -> Unit
             }
             editor.problem?.let { ProblemText(it) }
         } } }, confirmButton = {

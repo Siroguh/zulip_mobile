@@ -217,6 +217,7 @@ class WorkspaceTest {
             return PresencePage(mapOf(2L to LastSeen(980, 1000)), 1000, cursor + 1)
         }
         override suspend fun setStatus(status: UserStatus) { if (fail) throw ChatFailure(Problem.Network) }
+        override suspend fun userStatus(id: Long) = UserStatus()
         var fetches = 0
         var pageFor: (suspend (Feed, Position) -> Page)? = null
         override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
@@ -744,6 +745,70 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(setOf(2L), store.state.value.mutedUsers)
         sync.cancel()
+    }
+
+    @Test fun `managed status edits require admin access, preserve unrelated updates and defer to a newer event during save`() = runTest {
+        val admin = OrganizationUser(Person(1, "Alex"), UserRole.Administrator, true)
+        val member = OrganizationUser(Person(2, "Sam"), UserRole.Member, true)
+        val rows = listOf(admin, member)
+        assertFalse(UserAction.Status in UsersPanel(rows, 406).actions(1, member))
+        assertFalse(UserAction.Status in UsersPanel(rows, 407).actions(2, admin))
+        assertFalse(UserAction.Status in UsersPanel(rows, 407).actions(1, admin))
+        val away = UserStatus("Busy", Emoji("car", "1f697"))
+        var remote = away
+        var rejected = true
+        val writes = mutableListOf<UserMutation>()
+        val client = object : ChatClient by Client() {
+            override suspend fun organizationUsers() = rows
+            override suspend fun userStatus(id: Long) = remote
+            override suspend fun updateUser(id: Long, change: UserMutation) {
+                assertEquals(2L, id)
+                writes.add(change)
+                delay(50)
+                if (rejected) throw ChatFailure(Problem.Forbidden)
+            }
+        }
+        val results = mutableListOf<UserStatus>()
+        val users = OrganizationUsers(client, this) { _, status -> results.add(status) }
+        users.apply(setOf(Change.UserPolicy(407)))
+        users.open()
+        advanceUntilIdle()
+        users.begin(member, UserAction.Status)
+        advanceUntilIdle()
+        fun edit() = users.state.value!!.edit!!
+        fun status() = edit().status!!
+        fun save() = users.save(UserMutation.Status(status().original, status().value))
+        fun event(value: UserStatus) {
+            remote = value
+            users.apply(setOf(Change.Statuses(mapOf(2L to value))))
+        }
+        assertEquals(away, status().input)
+        users.changeStatus(away.copy(text = "🎨".repeat(61)))
+        save()
+        assertTrue(writes.isEmpty())
+        val text = "🎨".repeat(60)
+        users.changeStatus(away.copy(text = text))
+        event(away.copy(emoji = null))
+        assertEquals(UserStatus(text), status().value)
+        save()
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, edit().problem)
+        assertEquals(UserStatus(text), status().input)
+        event(UserStatus("Back"))
+        assertTrue(status().conflict)
+        save()
+        assertEquals(1, writes.size)
+        users.cancel()
+        rejected = false
+        users.begin(member, UserAction.Status)
+        advanceUntilIdle()
+        users.changeStatus(UserStatus())
+        save()
+        event(UserStatus("In a meeting"))
+        advanceUntilIdle()
+        assertEquals(UserMutation.Status(UserStatus("Back"), UserStatus()), writes.last())
+        assertTrue(results.isEmpty())
+        assertNull(users.state.value!!.edit)
     }
 
     @Test fun `administrator profile edits merge untouched fields, keep failed changes and stop on conflicting updates`() = runTest {

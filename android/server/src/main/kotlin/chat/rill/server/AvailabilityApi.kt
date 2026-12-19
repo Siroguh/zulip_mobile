@@ -12,6 +12,11 @@ import kotlinx.serialization.json.*
 )
 
 internal class AvailabilityApi(private val api: Api) : AvailabilityClient {
+    override suspend fun userStatus(id: Long): UserStatus {
+        val response = api.get<JsonObject>("users/$id/status")
+        return (response["status"] as? JsonObject)?.userStatus() ?: throw ChatFailure(Problem.Server)
+    }
+
     override suspend fun presence(cursor: Long, input: Boolean): PresencePage {
         val result = api.form<PresenceResponse>("POST", "users/me/presence", mapOf(
             "status" to "active", "last_update_id" to cursor.toString(), "new_user_input" to input.toString()))

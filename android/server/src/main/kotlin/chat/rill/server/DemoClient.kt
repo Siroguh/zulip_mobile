@@ -94,6 +94,14 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
                 if (UserAction.Profile !in panel.actions(me.id, user.entry())) throw ChatFailure(Problem.Forbidden)
                 updateFields(id, change.fields)
             }
+            is UserMutation.Status -> {
+                if (UserAction.Status !in panel.actions(me.id, user.entry())) throw ChatFailure(Problem.Forbidden)
+                val merged = ManagedStatus(change.original, change.value).refresh(userStatus(id))
+                if (!merged.valid) throw ChatFailure(Problem.Server)
+                statuses = statuses + (id to merged.value)
+                userUpdates.emit(setOf(Change.Statuses(mapOf(id to merged.value))))
+                return
+            }
             is UserMutation.Deactivate -> {
                 if (UserAction.Deactivate !in panel.actions(me.id, user.entry()) || !change.valid(panel)) throw ChatFailure(Problem.Forbidden)
                 val targets = accounts.values.filter { it.id == id || it.bot && it.owner == id }.map { it.id }.toSet()
@@ -219,6 +227,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
     private var statuses = mapOf(2L to UserStatus("Design review", Emoji("art", "1f3a8")), 3L to UserStatus("In a meeting"))
     override suspend fun setStatus(status: UserStatus) { statuses = statuses + (me.id to status) }
+    override suspend fun userStatus(id: Long) = statuses[id] ?: UserStatus()
     override suspend fun presence(cursor: Long, input: Boolean): PresencePage {
         val time = now()
         return PresencePage(mapOf(1L to LastSeen(time, time), 2L to LastSeen(time - 10, time),

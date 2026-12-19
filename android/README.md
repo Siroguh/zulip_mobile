@@ -81,6 +81,8 @@ Use **Account → Set status** to share a short message and an optional emoji. T
 
 Changes from other clients can update the status text or emoji independently. Changing online visibility leaves both intact.
 
+On Zulip 11.0 (feature level 407) or later, administrators can use **Organization users → ⋮ → Set status** for another active person. Check the name and ID before saving. Changing one field preserves the other. If another client updates the same field, reopen the editor to review the latest status.
+
 **Account → Privacy** controls typing notifications for direct messages and channels, incoming typing indicators, read receipts and online visibility. From feature level 163, choose who can see your email address. Narrowing access applies immediately; widening access asks for confirmation. Changes sync across devices. The app waits for the server’s preferences before sending typing notifications. Message edits use the edit-specific endpoint from Zulip 10.0 feature level 361. The transcript shows typing above the composer and editing under the relevant message. Indicators expire on the server’s schedule and clear on backgrounding.
 
 ## Channels
