@@ -264,7 +264,6 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     AlertWordsDialog(store.alerts)
     EmojiManagement(store.emoji, client.me.id)
     if (views.open) ViewsDialog(views, store)
-    ChannelDialog(store.channels, client.me, folders.active, preferences) { dispatch(Action.OpenFeed(it)) }
     if (folders.open) FolderDialog(store.folders, folders, client.organization, state.subscriptions.values, store.preferences)
     DefaultChannelsDialog(store.defaults)
     GroupsDialog(store.groups, client.me, dispatch)
@@ -282,7 +281,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     else if (organization != null) OrganizationDialog(requireNotNull(organization), store.organization, client.organization)
     else if (invitations != null) InvitationsDialog(requireNotNull(invitations), store.invitations, client.me.id, state.mutedUsers, session.demo)
     else if (privacy) PrivacyDialog(store.typing, preferences, store.preferences::set) { privacy = false }
-    else if (notifications) NotificationDialog(preferences, store.preferences::set) { notifications = false }
+    else if (notifications) NotificationDialog(preferences, store.preferences::set, state.subscriptions, store.channels::options) { notifications = false }
     else if (time) TimeSettings(preferences, store.preferences::set) { time = false }
     else if (emojiSettings && preferences.reactionNames != null) EmojiSettings(preferences, store.preferences::set) { emojiSettings = false }
     else if (navigation) NavigationSettings(preferences, store.preferences::set, store.reading, home = {
@@ -333,6 +332,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             Text(stringResource(if (session.demo) R.string.leave_demo else R.string.sign_out), color = palette.error)
         } },
         dismissButton = { TextButton({ account = false }) { Text(stringResource(R.string.close)) } })
+    ChannelDialog(store.channels, client.me, folders.active, preferences, notifications) { dispatch(Action.OpenFeed(it)) }
 }
 
 @Composable

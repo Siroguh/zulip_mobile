@@ -56,7 +56,10 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
                 change(property, JsonPrimitive(value))
             }
         }
-        if (changes.isNotEmpty()) api.post("users/me/subscriptions/properties", mapOf("subscription_data" to changes.toString()))
+        if (changes.isEmpty()) return
+        val result = api.post("users/me/subscriptions/properties", mapOf("subscription_data" to changes.toString()))
+        if (result.string("result") != "success" || !result["ignored_parameters_unsupported"]?.jsonArray.isNullOrEmpty())
+            throw ChatFailure(Problem.Server)
     }
 
     override suspend fun discover() = api.get<Streams>("streams", mapOf("include_web_public" to "true"))

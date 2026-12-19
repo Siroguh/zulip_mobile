@@ -3493,6 +3493,76 @@ class WorkspaceTest {
         job.cancel()
     }
 
+    @Test fun `channel notification reset is staged, preserves inheritance and rechecks defaults before saving`() = runTest {
+        val original = ChannelOptions(pinned = true, muted = true, color = "#998877", topicOrder = Setting.TopicOrder.ResolvedLast,
+            alerts = mapOf(ChannelAlert.Email to true, ChannelAlert.Push to true))
+        var saved = Subscription(channel, original)
+        var writes = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun subscriptions() = listOf(saved)
+            override suspend fun updateOptions(original: Subscription, options: ChannelOptions) {
+                writes++
+                saved = original.copy(options = options)
+                throw ChatFailure(Problem.Server) // server committed, response lost
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val settings = store.preferences
+        settings.apply(Change.Preferences(mapOf(Preference.ChannelEmail to Setting.Toggle(false), Preference.ChannelPush to Setting.Toggle(false),
+            Preference.ChannelSound to Setting.Toggle(true)), NotificationOptions(emptyList(), push = false, digest = true, cloud = true)), true)
+        val channels = store.channels
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Options
+        fun reset() = channels.resetNotifications(panel(), settings.state.value.channelDefaults)
+        channels.options(channel)
+        advanceUntilIdle()
+        channels.editOptions(original.copy(alerts = original.alerts + (ChannelAlert.Sound to false)))
+        reset()
+        assertEquals(original.copy(muted = false, alerts = original.alerts + (ChannelAlert.Email to false)), panel().input)
+        assertEquals(original, saved.options)
+        settings.apply(Change.Preferences(mapOf(Preference.ChannelEmail to Setting.Toggle(true))), false)
+        channels.saveOptions()
+        advanceUntilIdle()
+        assertTrue(panel().changed)
+        assertEquals(original, panel().input)
+        assertEquals(0, writes)
+        reset()
+        channels.saveOptions()
+        channels.saveOptions()
+        advanceUntilIdle()
+        assertEquals(1, writes)
+        assertNull(channels.state.value)
+        assertEquals(original.copy(muted = false), store.state.value.subscriptions[channel.id]?.options)
+        assertTrue(saved.options.differences(settings.state.value.channelDefaults).isEmpty())
+        settings.apply(Change.Preferences(mapOf(Preference.ChannelEmail to Setting.Toggle(false), Preference.ChannelSound to Setting.Toggle(false))), false)
+        assertEquals(listOf(ChannelAlert.Email), saved.options.differences(settings.state.value.channelDefaults))
+    }
+
+    @Test fun `remote channel changes block stale alert resets and merge independent edits`() = runTest {
+        var saved = Subscription(channel, ChannelOptions(muted = true, alerts = mapOf(ChannelAlert.Sound to true)))
+        var writes = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun subscriptions() = listOf(saved)
+            override suspend fun updateOptions(original: Subscription, options: ChannelOptions) { writes++ }
+        }
+        val store = WorkspaceStore(client, this)
+        store.preferences.apply(Change.Preferences(mapOf(Preference.ChannelSound to Setting.Toggle(false))), true)
+        val channels = store.channels
+        channels.options(channel)
+        advanceUntilIdle()
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Options
+        channels.resetNotifications(panel(), store.preferences.state.value.channelDefaults)
+        channels.editOptions(panel().input.copy(pinned = true))
+        saved = saved.copy(options = saved.options.copy(color = "#776655", alerts = emptyMap()))
+        channels.saveOptions()
+        advanceUntilIdle()
+        assertEquals(0, writes)
+        assertEquals(saved.options.copy(pinned = true), panel().input)
+        assertTrue(panel().changed)
+        assertEquals(saved, store.state.value.subscriptions[channel.id])
+        channels.back()
+        assertNull(channels.state.value)
+    }
+
     @Test fun `channel navigation supports only server choices and explicit destinations bypass the default`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

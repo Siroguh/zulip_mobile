@@ -207,7 +207,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
     private var refreshGeneration = 0L
     private var awaitingHome = true
-    val channels = Channels(client, scope, muted = { current.mutedUsers }, optionsChanged = { subscription ->
+    val channels = Channels(client, scope, muted = { current.mutedUsers }, defaults = { preferences.state.value.channelDefaults }, optionsChanged = { subscription ->
         current = current.copy(subscriptions = current.subscriptions + (subscription.channel.id to subscription))
     }, channelChanged = { info ->
         if (info == null) {

@@ -1,6 +1,15 @@
 package chat.rill.core
 
-enum class ChannelAlert { Desktop, Sound, Push, Email, Wildcard }
+enum class ChannelAlert(val preference: Preference) {
+    Desktop(Preference.ChannelDesktop), Sound(Preference.ChannelSound), Push(Preference.ChannelPush),
+    Email(Preference.ChannelEmail), Wildcard(Preference.ChannelWildcard),
+}
+
+val PreferenceState.channelDefaults: Map<ChannelAlert, Boolean> get() = buildMap {
+    for (alert in ChannelAlert.entries) if (available(alert.preference)) {
+        enabled(alert.preference)?.let { put(alert, it) }
+    }
+}
 
 data class ChannelOptions(
     val pinned: Boolean = false,
@@ -10,6 +19,13 @@ data class ChannelOptions(
     val topicOrder: Setting.TopicOrder? = null,
 ) {
     val validColor get() = color.matches(Regex("#[0-9a-fA-F]{6}"))
+
+    fun differences(defaults: Map<ChannelAlert, Boolean>) = defaults.keys.filter { it in alerts && alerts[it] != defaults[it] }
+
+    // The properties endpoint accepts booleans, not null. Leave inherited values inherited.
+    fun resetNotifications(original: ChannelOptions, defaults: Map<ChannelAlert, Boolean>) = copy(
+        muted = false, alerts = original.alerts.mapValues { (key, value) -> defaults[key] ?: value },
+    )
 }
 
 data class Subscription(val channel: Channel, val options: ChannelOptions = ChannelOptions(), val topics: TopicPolicy = TopicPolicy.Inherit,

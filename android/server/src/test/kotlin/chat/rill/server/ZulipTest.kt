@@ -1510,6 +1510,17 @@ class ZulipTest {
             val subscription = initial.filterIsInstance<Change.Subscriptions>().single().items.single()
             assertTrue(subscription.options.pinned && subscription.options.muted)
             assertEquals(design.channel, subscription.channel)
+            assertTrue("notification_settings_null" in server.takeRequest().body!!.utf8())
+            server.takeRequest() // queue cleanup
+            val defaults = mapOf(ChannelAlert.Push to false, ChannelAlert.Sound to true, ChannelAlert.Email to false,
+                ChannelAlert.Desktop to false, ChannelAlert.Wildcard to true)
+            val reset = subscription.options.resetNotifications(subscription.options, defaults)
+            server.reply("""{"result":"success"}""")
+            client.updateOptions(subscription, reset)
+            assertEquals("""subscription_data=[{"stream_id":20,"property":"is_muted","value":false},{"stream_id":20,"property":"email_notifications","value":false},{"stream_id":20,"property":"wildcard_mentions_notify","value":true}]""",
+                java.net.URLDecoder.decode(server.takeRequest().body!!.utf8(), "UTF-8"))
+            server.reply("""{"result":"success","ignored_parameters_unsupported":["subscription_data"]}""")
+            assertTrue(runCatching { client.updateOptions(subscription, reset) }.exceptionOrNull() is ChatFailure)
         }
     }
 

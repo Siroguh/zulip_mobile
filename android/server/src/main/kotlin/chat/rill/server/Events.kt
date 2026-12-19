@@ -200,7 +200,7 @@ private suspend fun Api.register() = form<Registration>("POST", "register", mapO
     "fetch_event_types" to json.encodeToString(listOf("message", "update_message_flags", "realm", "realm_emoji", "realm_linkifiers", "video_calls", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views", "channel_folders", "reminders")),
     "include_subscribers" to "false",
     "slim_presence" to "true",
-    "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true,"stream_typing_notifications":true,"user_settings_object":true,"simplified_presence_events":true,"individual_emoji_changes":true,"linkifier_url_template":true}""",
+    "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true,"stream_typing_notifications":true,"user_settings_object":true,"simplified_presence_events":true,"individual_emoji_changes":true,"linkifier_url_template":true,"notification_settings_null":true}""",
     "apply_markdown" to "true",
 ))
 

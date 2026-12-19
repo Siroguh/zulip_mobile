@@ -69,7 +69,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `widgets.json`, `widget-events.json` | `messages`, `events`, `POST submessage` | Replay unique widget submessages by ID. Initial poll keys are `canned,index`, task keys `index,canned`; later additions use the sender ID in place of `canned`. Votes are signed per voter, strikes toggle exactly once, and only the message sender can rename. Refresh on submessage events. |
 | `linked-message.json` | `messages/{id}` | Resolve `/near/` message links and `/with/` topic links by ID to follow moves. Only handle the current origin; include all participants in DM permalinks. |
 | `queue.json` | `POST register` | Start long polling with the server cursor and timeout. |
-| `subscribed-queue.json` | `POST register` | Seed mute, pin and color before opening the channel list. |
+| `subscribed-queue.json` | `POST register`, `POST users/me/subscriptions/properties` | Advertise `notification_settings_null`. Seed mute, pin, color and nullable overrides. Reset by unmuting and copying current account booleans to differing explicit overrides. Omit inherited, unsupported and unchanged properties. |
 | `typing-queue.json`, `typing-events.json` | `POST register`, `events` | Read notification permissions and timers, then match typing and editing to the conversation and sender. |
 | `availability-queue.json`, `availability-events.json`, `presence.json` | `POST register`, `events`, `POST users/me/presence` | Merge live presence, incremental polling and status changes; age online and idle timestamps against server time. |
 | `status-events.json` | `user_status` events | Apply text and emoji independently in queue order. An empty value clears that field; omission and legacy away-only events preserve it. |
@@ -157,6 +157,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 - Under **Channels → design**, create `Release review`, send a message, and return. The topic should now be first. An empty thread should never create a topic on the server.
 - Browse and join `research`, then leave it. Create a private channel, add Maya, verify the subscriber list and remove her. Check that leaving the private channel removes it from discovery.
 - Pin and mute a channel. Check the list order and muted label, follow one topic in that channel and verify it reappears in Recent. Check that unedited notification settings still show their defaults.
+- In Notifications → Channel notifications → Customize by channel, reset #design and save. Change the account email default to On. Check that #design reappears with Email: Off, while channels without email overrides follow the new default.
 - In Account → Notifications, change the followed-topic email setting, desktop sound, automatic follow policy and email interval. Reopen each section to check the selections. Intervals outside 1–604800 seconds cannot be saved.
 - Rename a channel, change its topic policy, and check that cancelling a wider audience leaves visibility unchanged. Archive and restore it, then check its earlier messages.
 - Under **Direct**, start a message with Maya Chen. Check that the existing group message opens with Sam Rivera and Nora Park and replies stay in that group.

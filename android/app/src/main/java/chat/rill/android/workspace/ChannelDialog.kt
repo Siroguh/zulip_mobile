@@ -20,7 +20,7 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
-internal fun ChannelDialog(channels: Channels, me: Person, folders: List<ChannelFolder>, preferences: PreferenceState,
+internal fun ChannelDialog(channels: Channels, me: Person, folders: List<ChannelFolder>, preferences: PreferenceState, alertsOnly: Boolean,
                            openFeed: (Channel) -> Unit) {
     val current by channels.state.collectAsStateWithLifecycle()
     val state = current ?: return
@@ -64,7 +64,7 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
     val person = selected
     val title = when (panel) {
         is ChannelPanel.Loading -> "#${panel.channel.name}"
-        is ChannelPanel.Options -> stringResource(R.string.channel_preferences)
+        is ChannelPanel.Options -> stringResource(if (alertsOnly) R.string.channel_alerts else R.string.channel_preferences)
         is ChannelPanel.Edit -> stringResource(R.string.edit_channel)
         is ChannelPanel.Email -> stringResource(R.string.channel_email)
         is ChannelPanel.Archived -> stringResource(R.string.archived_channels)
@@ -102,7 +102,10 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
                     SelectionContainer { Text(panel.address, style = type.bodyMedium) }
                     Text(stringResource(R.string.channel_email_note), style = type.bodySmall)
                 }
-                is ChannelPanel.Options -> ChannelPreferences(panel, preferences, enabled, channels::editOptions)
+                is ChannelPanel.Options -> {
+                    if (panel.changed) Text(stringResource(R.string.channel_options_changed), style = type.bodySmall, color = palette.error)
+                    ChannelPreferences(panel, preferences, alertsOnly, enabled, channels::editOptions, channels::resetNotifications)
+                }
                 is ChannelPanel.Create -> Unit
                 is ChannelPanel.Created -> Text(stringResource(R.string.created_without_joining, panel.channel.name))
                 is ChannelPanel.Details -> Column(Modifier.verticalScroll(rememberScrollState()),

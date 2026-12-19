@@ -2,6 +2,8 @@ package chat.rill.android.workspace
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -49,8 +51,14 @@ private enum class Section(val title: Int, val rows: Map<Preference, Int>, val h
 }
 
 @Composable
-internal fun NotificationDialog(state: PreferenceState, set: (Preference, Setting) -> Unit, close: () -> Unit) {
+internal fun NotificationDialog(state: PreferenceState, set: (Preference, Setting) -> Unit,
+                                subscriptions: Map<Long, Subscription>, edit: (Channel) -> Unit, close: () -> Unit) {
     var section by remember { mutableStateOf<Section?>(null) }
+    var customizing by remember { mutableStateOf(false) }
+    if (customizing) {
+        ChannelNotifications(subscriptions, state.channelDefaults, edit) { customizing = false }
+        return
+    }
     val selected = section
     val enabled = state.saving == null
     fun back() {
@@ -87,6 +95,10 @@ internal fun NotificationDialog(state: PreferenceState, set: (Preference, Settin
                         }
                     } else {
                         selected.hint?.let { Text(stringResource(it), style = type.bodySmall, modifier = Modifier.padding(bottom = 10.dp)) }
+                        if (selected == Section.Channels) {
+                            TextButton({ customizing = true }, enabled = enabled) { Text(stringResource(R.string.customize_channels)) }
+                            HorizontalDivider(color = palette.outlineVariant)
+                        }
                         for ((preference, label) in selected.rows) {
                             if (!state.available(preference)) continue
                             val value = state.values.getValue(preference)
@@ -107,6 +119,46 @@ internal fun NotificationDialog(state: PreferenceState, set: (Preference, Settin
                 }
             }
         } }, confirmButton = { TextButton(::back, enabled = enabled) { Text(stringResource(R.string.back)) } })
+}
+
+@Composable
+private fun ChannelNotifications(subscriptions: Map<Long, Subscription>, defaults: Map<ChannelAlert, Boolean>,
+                                 edit: (Channel) -> Unit, back: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    var all by remember { mutableStateOf(false) }
+    val rows = remember(subscriptions, defaults, query, all) {
+        subscriptions.values.filter { sub ->
+            sub.channel.name.contains(query.trim().removePrefix("#"), true) &&
+                (all || sub.options.muted || sub.options.differences(defaults).isNotEmpty())
+        }.sortedBy { it.channel.name.lowercase() }
+    }
+    AlertDialog(onDismissRequest = back, containerColor = palette.surface,
+        modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
+        title = { Text(stringResource(R.string.customize_channels), style = type.titleLarge) },
+        text = { Column(Modifier.fillMaxWidth()) {
+            Field(query, { query = it }, stringResource(R.string.filter_channels), icon = R.drawable.ms_search)
+            Option(all, R.string.show_all_subscriptions, true) { all = it }
+            if (rows.isEmpty()) Text(stringResource(if (query.isBlank() && !all) R.string.no_channel_overrides else R.string.no_matches),
+                style = type.bodyMedium)
+            LazyColumn(Modifier.weight(1f, fill = false)) {
+                items(rows, key = { it.channel.id }) { sub ->
+                    HorizontalDivider(color = palette.outlineVariant)
+                    Row(Modifier.fillMaxWidth().clickable { edit(sub.channel) }.heightIn(min = 56.dp).padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChannelColor(sub.options)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("#${sub.channel.name}", style = type.titleSmall, color = palette.onSurface)
+                            val labels = mutableListOf<String>()
+                            if (sub.options.muted) labels.add(stringResource(R.string.muted))
+                            for (alert in sub.options.differences(defaults)) labels.add(stringResource(R.string.channel_setting_value,
+                                stringResource(alert.label), stringResource(if (sub.options.alerts[alert] == true) R.string.enabled else R.string.disabled)))
+                            Text(if (labels.isEmpty()) stringResource(R.string.matches_defaults) else labels.joinToString(" · "), style = type.bodySmall)
+                        }
+                        Symbol(R.drawable.ms_chevron_right)
+                    }
+                }
+            }
+        } }, confirmButton = { TextButton(back) { Text(stringResource(R.string.back)) } })
 }
 
 @Composable

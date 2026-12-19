@@ -49,8 +49,26 @@ sealed interface ChannelPanel {
     data class Email(val details: Details, val address: String) : ChannelPanel
     data class Archived(val items: List<ChannelInfo> = emptyList()) : ChannelPanel
     data class Members(val details: Details, val people: List<Person>, val adding: Boolean, val canNotify: Boolean) : ChannelPanel
-    data class Options(val original: Subscription, val input: ChannelOptions = original.options) : ChannelPanel {
+    data class Options(val original: Subscription, val input: ChannelOptions = original.options,
+                       val reset: Map<ChannelAlert, Boolean>? = null, val changed: Boolean = false) : ChannelPanel {
         val valid get() = input != original.options && (input.color == original.options.color || input.validColor)
+
+        // Keep local edits to untouched properties, but let a newer server value win on conflicts.
+        internal fun review(fresh: Subscription, defaults: Map<ChannelAlert, Boolean>): Options {
+            val before = original.options
+            val now = fresh.options
+            val staleReset = reset != null && (reset != defaults || before.alerts != now.alerts || before.muted != now.muted)
+            val alerts = now.alerts + input.alerts.filter { (key, value) ->
+                value != before.alerts[key] && now.alerts[key] == before.alerts[key] && !staleReset
+            }
+            return Options(fresh, now.copy(
+                color = if (before.color == now.color) input.color else now.color,
+                pinned = if (before.pinned == now.pinned) input.pinned else now.pinned,
+                topicOrder = if (before.topicOrder == now.topicOrder) input.topicOrder else now.topicOrder,
+                muted = if (!staleReset && before.muted == now.muted) input.muted else now.muted,
+                alerts = alerts,
+            ), reset.takeUnless { staleReset }, changed = true)
+        }
     }
 }
 
@@ -60,6 +78,7 @@ class Channels(
     private val client: ChatClient,
     private val scope: CoroutineScope,
     private val muted: () -> Set<Long>,
+    private val defaults: () -> Map<ChannelAlert, Boolean>,
     private val optionsChanged: (Subscription) -> Unit,
     private val channelChanged: (ChannelInfo?) -> Unit,
     private val membershipChanged: (Channel?) -> Unit,
@@ -294,15 +313,42 @@ class Channels(
         val state = mutable.value?.takeUnless { it.busy } ?: return
         val panel = state.panel as? ChannelPanel.Options ?: return
         if (input.topicOrder != panel.original.options.topicOrder && featureLevel < 525) return
-        mutable.value = ChannelState(panel.copy(input = input))
+        val reset = panel.reset?.takeIf { panel.input.muted == input.muted && panel.input.alerts == input.alerts }
+        mutable.value = ChannelState(panel.copy(input = input, reset = reset, changed = false))
+    }
+
+    fun resetNotifications(reviewed: ChannelPanel.Options, values: Map<ChannelAlert, Boolean>) {
+        val state = mutable.value?.takeUnless { it.busy } ?: return
+        if (state.panel != reviewed || values != defaults()) return
+        val input = reviewed.input.resetNotifications(reviewed.original.options, values)
+        mutable.value = ChannelState(reviewed.copy(input = input, reset = values, changed = false))
     }
 
     fun saveOptions() {
         val panel = mutable.value?.panel as? ChannelPanel.Options ?: return
         if (!panel.valid) return
         run(write = true) {
+            suspend fun latest(): Subscription {
+                val subscription = client.subscriptions().singleOrNull { it.channel.id == panel.original.channel.id }
+                    ?: throw ChatFailure(Problem.Forbidden)
+                currentCoroutineContext().ensureActive()
+                return subscription
+            }
+            val fresh = latest()
+            val values = defaults()
+            if (fresh != panel.original || panel.reset != null && panel.reset != values) {
+                optionsChanged(fresh)
+                return@run panel.review(fresh, values)
+            }
             if (panel.input.topicOrder != panel.original.options.topicOrder && featureLevel < 525) throw ChatFailure(Problem.Forbidden)
-            client.updateOptions(panel.original, panel.input)
+            try {
+                client.updateOptions(fresh, panel.input)
+            } catch (failure: ChatFailure) {
+                val after = try { latest() } catch (_: ChatFailure) { throw failure }
+                if (after == fresh) throw failure
+                optionsChanged(after)
+                return@run if (after.options == panel.input) null else panel.review(after, defaults())
+            }
             currentCoroutineContext().ensureActive()
             optionsChanged(panel.original.copy(options = panel.input))
             null
