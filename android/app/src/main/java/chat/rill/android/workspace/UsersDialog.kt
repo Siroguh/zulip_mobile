@@ -59,6 +59,12 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, dispatch: (Action) 
     val list = rememberLazyListState()
     LaunchedEffect(filter, inactive, search) { list.scrollToItem(0) }
     val setup by users.bots.state.collectAsStateWithLifecycle()
+    val export by users.exports.state.collectAsStateWithLifecycle()
+    export?.let { review ->
+        if (review.bots.any { it.person.id in muted }) LaunchedEffect(review) { users.exports.close() }
+        else BotExportDialog(users, panel, review, me)
+        return
+    }
     setup?.let { current ->
         CreateBotDialog(current, panel, users) { id ->
             search = "#$id"
@@ -94,6 +100,13 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, dispatch: (Action) 
                         focus.clearFocus()
                         users.bots.open()
                     }, enabled = !panel.loading) { Text(stringResource(R.string.add_bot)) }
+                    if (filter == UserFilter.MyBots && !inactive) {
+                        val outgoing = remember(panel, me) { panel.outgoingBots(me) }
+                        if (outgoing.isNotEmpty() && outgoing.none { it.person.id in muted }) TextButton({
+                            focus.clearFocus()
+                            users.exports.open()
+                        }, enabled = !panel.loading) { Text(stringResource(R.string.export_botserverrc)) }
+                    }
                     if (panel.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                     if (muted.isNotEmpty()) Text(stringResource(R.string.hidden_members), style = type.bodySmall)
                 }
@@ -135,8 +148,13 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, dispatch: (Action) 
                                 expanded = true
                             }
                             DropdownMenu(expanded, { expanded = false }, containerColor = palette.surface) {
-                                for (action in actions) DropdownMenuItem(text = { Text(stringResource(action.label)) },
-                                    enabled = !panel.loading, onClick = { expanded = false; users.begin(user, action) })
+                                for (action in actions) {
+                                    DropdownMenuItem(text = { Text(stringResource(action.label)) },
+                                        enabled = !panel.loading, onClick = { expanded = false; users.begin(user, action) })
+                                    if (action == UserAction.BotKey && panel.canExport(me, user)) DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.export_zuliprc)) }, enabled = !panel.loading,
+                                        onClick = { expanded = false; users.exports.open(user) })
+                                }
                             }
                         }
                     }

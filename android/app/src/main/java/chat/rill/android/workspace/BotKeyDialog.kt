@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -22,6 +23,12 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 import kotlinx.coroutines.launch
 
+internal suspend fun Clipboard.copySensitive(value: String) {
+    val data = ClipData.newPlainText(null, value)
+    data.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+    setClipEntry(ClipEntry(data))
+}
+
 @Composable
 internal fun SensitiveValue(value: String, initiallyVisible: Boolean, show: Int, hide: Int, copy: Int, copiedLabel: Int) {
     val clipboard = LocalClipboard.current
@@ -33,9 +40,7 @@ internal fun SensitiveValue(value: String, initiallyVisible: Boolean, show: Int,
     ActionButton(stringResource(if (visible) hide else show), secondary = true) { visible = !visible }
     ActionButton(stringResource(if (copied) copiedLabel else copy)) {
         scope.launch {
-            val data = ClipData.newPlainText(null, value)
-            data.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
-            clipboard.setClipEntry(ClipEntry(data))
+            clipboard.copySensitive(value)
             copied = true
         }
     }

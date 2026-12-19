@@ -817,6 +817,83 @@ class WorkspaceTest {
         assertNull(panel().key)
     }
 
+    @Test fun `config export rechecks the reviewed bots, includes outgoing tokens and never publishes partial credentials`() = runTest {
+        val actor = OrganizationUser(Person(1, "Alex"), UserRole.Member, true)
+        val incoming = OrganizationUser(Person(7, "Build"), UserRole.Bot, true, botOwner = 1, botKind = BotKind.Incoming,
+            botEmail = "build-bot@example.org")
+        fun outgoing(id: Long) = incoming.copy(person = Person(id, "Relay $id"), botKind = BotKind.Outgoing, botEmail = "$id-bot@example.org")
+        var rows = listOf(actor, incoming, outgoing(11), outgoing(10))
+        val reads = mutableListOf<Long>()
+        var failed: Long? = 11L
+        val client = object : ChatClient by Client() {
+            override val webOrigin = "https://example.org:8443"
+            override suspend fun organizationUsers() = rows
+            override suspend fun webhooks(ids: Set<Long>): Map<Long, WebhookService> {
+                assertEquals(setOf(10L, 11L), ids)
+                return ids.associateWith { WebhookService(WebhookConfig("https://example.org/hook", WebhookFormat.Zulip), "token-$it") }
+            }
+            override suspend fun botKey(id: Long, regenerate: Boolean): BotKey {
+                assertFalse(regenerate)
+                reads.add(id)
+                withContext(NonCancellable) { delay(10) }
+                if (failed == id) throw ChatFailure(Problem.Network)
+                return BotKey("synthetic-$id")
+            }
+        }
+        val users = OrganizationUsers(client, this)
+        users.apply(setOf(Change.UserPolicy(463)))
+        users.open()
+        advanceUntilIdle()
+        val exports = users.exports
+        val writes = mutableListOf<String>()
+        fun submit() = exports.export(exports.state.value!!, ExportDestination.File) { writes.add(it) }
+        exports.open(incoming)
+        assertTrue(reads.isEmpty())
+        submit()
+        submit()
+        advanceUntilIdle()
+        assertTrue(writes.single() == "[api]\nemail=build-bot@example.org\nkey=synthetic-7\nsite=https://example.org:8443\n")
+        assertEquals(ExportDestination.File, exports.state.value!!.completed)
+        exports.close()
+        writes.clear()
+        exports.open()
+        submit()
+        advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        assertEquals(Problem.Network, exports.state.value!!.problem)
+        failed = null
+        submit()
+        advanceUntilIdle()
+        assertTrue(writes.single() == listOf(10, 11).joinToString("") {
+            "[]\nemail=$it-bot@example.org\nkey=synthetic-$it\nsite=https://example.org:8443\ntoken=token-$it\n"
+        })
+        assertFalse("synthetic-" in exports.state.value.toString() || "token-" in exports.state.value.toString())
+        exports.close()
+        writes.clear()
+        exports.open()
+        rows = rows.dropLast(1)
+        submit()
+        advanceUntilIdle()
+        assertTrue(exports.state.value!!.changed)
+        assertEquals(listOf(7L, 10L, 11L, 10L, 11L), reads)
+        exports.close()
+        exports.open(incoming)
+        submit()
+        runCurrent()
+        users.apply(setOf(Change.People))
+        advanceUntilIdle()
+        assertTrue(exports.state.value!!.changed)
+        assertTrue(writes.isEmpty())
+        exports.close()
+        exports.open(incoming)
+        submit()
+        runCurrent()
+        exports.close()
+        advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        assertNull(exports.state.value)
+    }
+
     @Test fun `bot pictures require a server limit and a current managed bot even after choosing a file`() = runTest {
         val actor = OrganizationUser(Person(1, "Alex"), UserRole.Member, true)
         var bot = OrganizationUser(Person(7, "Build"), UserRole.Bot, true, botOwner = 1, botKind = BotKind.Incoming,

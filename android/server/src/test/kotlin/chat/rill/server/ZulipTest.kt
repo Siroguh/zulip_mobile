@@ -451,6 +451,12 @@ class ZulipTest {
             val release = server.takeRequest()
             assertEquals("DELETE", release.method)
             assertEquals("queue_id=webhooks", release.body!!.utf8())
+            server.reply(fixture("webhook-queue"))
+            server.reply(success)
+            val services = client.webhooks(setOf(10L, 11L))
+            assertTrue(services.getValue(10).token == service.token && services.getValue(11).token == "another-synthetic-token")
+            assertEquals("POST", server.takeRequest().method)
+            assertEquals("DELETE", server.takeRequest().method)
             for (bad in listOf(fixture("webhook-queue").replace("\"interface\":2", "\"interface\":9"),
                 fixture("webhook-queue").replace("\"user_id\":10", "\"user_id\":12"))) {
                 server.reply(bad)

@@ -2,6 +2,7 @@
   "result":"success","msg":"","queue_id":"webhooks","last_event_id":-1,
   "realm_bots":[
     {"user_id":7,"services":[]},
+    {"user_id":11,"services":[{"base_url":"https://example.org/other","interface":1,"token":"another-synthetic-token"}]},
     {"user_id":10,"services":[{"base_url":"https://example.org/hook?room=demo","interface":2,"token":"synthetic-only"}]}
   ]
 }

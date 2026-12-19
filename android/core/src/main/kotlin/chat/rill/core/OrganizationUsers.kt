@@ -147,8 +147,10 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
     private var policy = Change.UserPolicy(0)
     private var avatarMiB = 0
     val bots = BotCreation(client, scope, { mutable.value }, ::invalidate)
+    val exports = BotExports(client, scope) { mutable.value }
 
     internal fun apply(changes: Set<Change>) {
+        exports.apply(changes)
         val panel = mutable.value
         val edit = panel?.edit
         if (edit?.action == UserAction.Status) {
@@ -232,6 +234,7 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
                 ensureActive()
                 if (!stale) {
                     mutable.value = panel.copy(edit = mutable.value?.edit?.let { panel.edit ?: it })
+                    exports.reconcile(panel)
                     bots.configure(policy.bots)
                 }
             } while (stale)
@@ -378,6 +381,7 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
     fun close() {
         if (bots.state.value?.saving == true) return
         bots.close()
+        exports.close()
         request?.cancel()
         mutable.value = null
     }

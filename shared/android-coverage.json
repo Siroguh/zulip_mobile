@@ -26,7 +26,7 @@
   "help": {
     "covered": ["view-the-markdown-source-of-a-message", "report-a-message", "collapse-a-message",
       "change-the-time-format", "view-the-exact-time-a-message-was-sent", "configure-where-you-land", "deactivate-your-account", "find-administrators",
-      "deactivate-or-reactivate-a-bot", "set-default-channels-for-new-users"],
+      "deactivate-or-reactivate-a-bot", "manage-a-bot", "set-default-channels-for-new-users"],
     "partial": [
       "dark-theme", "delete-a-message", "direct-messages", "edit-a-message", "emoji-reactions", "finding-a-conversation-to-read", "list-of-topics",
       "logging-in", "logging-out", "switching-between-organizations", "marking-messages-as-read", "reading-conversations",
@@ -49,7 +49,7 @@
       "link-to-a-message-or-conversation", "linking-to-zulip", "image-video-and-website-previews", "start-a-call",
       "create-a-poll", "collaborative-to-do-lists", "custom-emoji", "change-your-timezone", "scroll-to-date", "configure-home-view",
       "configure-email-visibility", "change-your-email-address", "change-your-name", "change-your-password", "view-zulip-version",
-      "view-all-bots-in-your-organization", "view-your-bots", "manage-a-bot", "add-a-bot-or-integration", "outgoing-webhooks", "bots-overview",
+      "view-all-bots-in-your-organization", "view-your-bots", "add-a-bot-or-integration", "outgoing-webhooks", "bots-overview",
       "user-roles", "manage-a-user", "change-a-users-name", "deactivate-or-reactivate-a-user"
     ]
   }

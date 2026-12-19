@@ -314,6 +314,16 @@
     <string name="key_uncertain">The key may have changed. Check the current key before replacing it again.</string>
     <string name="key_check_web">The key may have changed. Check this bot’s key in Zulip on the web.</string>
     <string name="copy_key">Copy API key</string>
+    <string name="export_zuliprc">Export zuliprc</string>
+    <string name="export_botserverrc">Export botserverrc</string>
+    <string name="zuliprc_note">This configuration includes the bot’s address, API key and organization URL.</string>
+    <string name="zuliprc_outgoing_note">This configuration includes the bot’s address, API key, organization URL and webhook verification token.</string>
+    <string name="botserverrc_note">This file includes API keys and verification tokens for all your active outgoing webhook bots:</string>
+    <string name="config_private">Anyone with this configuration can act as the listed bots. Keep it private.</string>
+    <string name="export_changed">The bots or your permissions have changed. Reopen the export to check the list.</string>
+    <string name="config_write_error">Couldn’t export the configuration. Try another destination.</string>
+    <string name="copy_config">Copy configuration</string>
+    <string name="config_copied">Configuration copied</string>
     <string name="key_copied">API key copied</string>
     <string name="reactivate_bot">Reactivate bot</string>
     <string name="deactivate_bot_note">Integrations using this bot will stop working. Its messages will remain. Reactivating it requires permission to create this type of bot.</string>

@@ -14,21 +14,29 @@ internal val BotKind.code get() = when (this) {
 private val WebhookFormat.code get() = if (this == WebhookFormat.Zulip) "1" else "2"
 
 /** Only registration supplies services. Fetch a short-lived snapshot on demand, never a workspace cache. */
-internal suspend fun Api.webhook(id: Long): WebhookService {
+internal suspend fun Api.webhooks(ids: Set<Long>): Map<Long, WebhookService> {
+    if (ids.isEmpty()) return emptyMap()
     val snapshot = post("register", mapOf("event_types" to """["realm_bot"]""", "fetch_event_types" to """["realm_bot"]"""))
     val queue = snapshot.string("queue_id")?.takeIf(String::isNotBlank) ?: throw ChatFailure(Problem.Server)
     try {
         val bots = snapshot["realm_bots"] as? JsonArray ?: throw ChatFailure(Problem.Server)
-        val bot = bots.filterIsInstance<JsonObject>().singleOrNull { it.number("user_id") == id } ?: throw ChatFailure(Problem.Forbidden)
-        val service = (bot["services"] as? JsonArray)?.singleOrNull() as? JsonObject ?: throw ChatFailure(Problem.Server)
-        val format = when (service.number("interface")) {
-            1L -> WebhookFormat.Zulip
-            2L -> WebhookFormat.Slack
-            else -> throw ChatFailure(Problem.Server)
+        val selected = mutableMapOf<Long, WebhookService>()
+        for (bot in bots.filterIsInstance<JsonObject>()) {
+            val id = bot.number("user_id") ?: continue
+            if (id !in ids) continue
+            if (id in selected) throw ChatFailure(Problem.Server)
+            val service = (bot["services"] as? JsonArray)?.singleOrNull() as? JsonObject ?: throw ChatFailure(Problem.Server)
+            val format = when (service.number("interface")) {
+                1L -> WebhookFormat.Zulip
+                2L -> WebhookFormat.Slack
+                else -> throw ChatFailure(Problem.Server)
+            }
+            fun field(name: String) = (service[name] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content
+                ?: throw ChatFailure(Problem.Server)
+            selected[id] = WebhookService(WebhookConfig(field("base_url"), format), field("token"))
         }
-        fun field(name: String) = (service[name] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content
-            ?: throw ChatFailure(Problem.Server)
-        return WebhookService(WebhookConfig(field("base_url"), format), field("token"))
+        if (selected.keys != ids) throw ChatFailure(Problem.Forbidden)
+        return selected
     } finally {
         releaseQueue(queue)
     }
