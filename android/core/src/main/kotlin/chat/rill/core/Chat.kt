@@ -119,6 +119,7 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun people(): List<Person>
     suspend fun organizationUsers(): List<OrganizationUser>
     suspend fun updateUser(id: Long, change: UserMutation)
+    suspend fun botKey(id: Long, regenerate: Boolean): BotKey
     suspend fun messages(feed: Feed, position: Position = Position.Latest, limit: Int = 75): Page
     fun changes(): Flow<Set<Change>> = emptyFlow()
     suspend fun typing(target: TypingTarget, start: Boolean)

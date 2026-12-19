@@ -24,6 +24,7 @@ internal val UserAction.label get() = when (this) {
     UserAction.Reactivate -> R.string.reactivate_user
     UserAction.DeactivateBot -> R.string.deactivate_bot
     UserAction.ReactivateBot -> R.string.reactivate_bot
+    UserAction.BotKey -> R.string.bot_key
 }
 
 @Composable
@@ -31,6 +32,10 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
     val target = editor.target
     val person = target.person
     val allowed = editor.action in panel.actions(me, target)
+    if (editor.action == UserAction.BotKey) {
+        BotKeyDialog(panel, editor, allowed, users)
+        return
+    }
     val status = editor.status
     if (allowed && status != null) {
         StatusDialog(StatusEditor(status.input, editor.saving, editor.problem), users::changeStatus,
@@ -62,7 +67,7 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
         UserAction.Reactivate -> UserMutation.Reactivate
         UserAction.DeactivateBot -> UserMutation.DeactivateBot
         UserAction.ReactivateBot -> UserMutation.ReactivateBot(owner).takeIf { panel.canRestoreBot && panel.ownerState(target) == owner }
-        UserAction.Profile, UserAction.Status -> null
+        UserAction.Profile, UserAction.Status, UserAction.BotKey -> null
     }
     AlertDialog(onDismissRequest = ::back, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
@@ -111,7 +116,7 @@ internal fun UserEditor(panel: UsersPanel, editor: UserEdit, me: Long, users: Or
                     }))
                 }
                 UserAction.Profile -> if (editor.conflict) Text(stringResource(R.string.user_changed), color = palette.error)
-                UserAction.Status -> Unit
+                UserAction.Status, UserAction.BotKey -> Unit
             }
             editor.problem?.let { ProblemText(it) }
         } } }, confirmButton = {

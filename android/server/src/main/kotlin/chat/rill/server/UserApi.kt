@@ -3,6 +3,15 @@ package chat.rill.server
 import chat.rill.core.*
 import kotlinx.serialization.json.*
 
+internal suspend fun Api.botKey(id: Long, regenerate: Boolean): BotKey {
+    val path = "bots/$id/api_key"
+    val response = if (regenerate) post("$path/regenerate", emptyMap()) else get<JsonObject>(path)
+    val value = response["api_key"] as? JsonPrimitive
+    if (response.string("result") != "success" || value?.isString != true || value.content.isBlank() ||
+        value.content.any { it.isWhitespace() || it.isISOControl() }) throw ChatFailure(Problem.Server)
+    return BotKey(value.content)
+}
+
 internal val UserRole.code get() = when (this) {
     UserRole.Owner -> 100
     UserRole.Administrator -> 200

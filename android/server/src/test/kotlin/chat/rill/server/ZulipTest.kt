@@ -410,6 +410,31 @@ class ZulipTest {
         assertTrue(runCatching { client.updateUser(3, UserMutation.Rename("Test")) }.exceptionOrNull() is ChatFailure)
     }
 
+    @Test fun `bot keys are fetched and rotated at separate endpoints with no secrets in URLs or object descriptions`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            for (rotate in listOf(false, true)) {
+                server.reply(fixture("bot-key"))
+                val key = client.botKey(7, rotate)
+                assertTrue(key.value.isNotBlank())
+                assertFalse(key.value in key.toString())
+                val request = server.takeRequest()
+                assertEquals(if (rotate) "POST" else "GET", request.method)
+                assertEquals("/api/v1/bots/7/api_key" + if (rotate) "/regenerate" else "", request.url.encodedPath)
+                assertNull(request.url.query)
+                assertEquals(0L, request.bodySize)
+            }
+            for (bad in listOf("null", "123", "\"\"", "\"invalid value\"")) {
+                server.reply("""{"result":"success","api_key":$bad}""")
+                assertTrue(runCatching { client.botKey(7, false) }.exceptionOrNull() is ChatFailure)
+            }
+        }
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val old = demo.botKey(7, false)
+        val next = demo.botKey(7, true)
+        assertTrue(old.value != next.value && next.value == demo.botKey(7, false).value)
+    }
+
     @Test fun `bot access uses distinct deletion and restoration routes and receives current group policy`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

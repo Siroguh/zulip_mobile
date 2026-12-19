@@ -254,6 +254,16 @@
     <string name="bot_owner">Owner: %1$s</string>
     <string name="inactive_bot_owner">Owner: %1$s (deactivated)</string>
     <string name="deactivate_bot">Deactivate bot</string>
+    <string name="bot_key">Bot API key</string>
+    <string name="bot_key_note">Anyone with the key can act as this bot. Only copy it into a trusted integration.</string>
+    <string name="bot_key_legacy">This server only returns the key when you replace it.</string>
+    <string name="replace_bot_key">Replace API key</string>
+    <string name="replace_bot_key_note">The current key will stop working immediately. Every integration that uses this bot will need the new key. This cannot be undone.</string>
+    <string name="bot_key_replaced">Key replaced. Update your integrations with the new key.</string>
+    <string name="key_uncertain">The key may have changed. Check the current key before replacing it again.</string>
+    <string name="key_check_web">The key may have changed. Check this bot’s key in Zulip on the web.</string>
+    <string name="copy_key">Copy API key</string>
+    <string name="key_copied">API key copied</string>
     <string name="reactivate_bot">Reactivate bot</string>
     <string name="deactivate_bot_note">Integrations using this bot will stop working. Its messages will remain. Reactivating it requires permission to create this type of bot.</string>
     <string name="cannot_restore_bot">You need permission to create this type of bot to reactivate it.</string>

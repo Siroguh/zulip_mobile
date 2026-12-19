@@ -33,6 +33,13 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private val groupRules = json.decodeFromString<kotlinx.serialization.json.JsonObject>(load("group-rules.json")).groupRules()
     private var groups = json.decodeFromString<GroupList>(load("user-groups.json")).groups.map(GroupWire::group)
     private val botPolicy = BotPolicy(GroupPermission(emptySet(), setOf(10L)), GroupPermission(emptySet(), setOf(12L)))
+    private val demoKeys = mutableMapOf<Long, BotKey>()
+    override suspend fun botKey(id: Long, regenerate: Boolean): BotKey {
+        val target = accounts[id]?.entry() ?: throw ChatFailure(Problem.Server)
+        if (UserAction.BotKey !in UsersPanel(organizationUsers()).actions(me.id, target)) throw ChatFailure(Problem.Forbidden)
+        if (regenerate) demoKeys.remove(id)
+        return demoKeys.getOrPut(id) { BotKey("demo-${java.util.UUID.randomUUID()}") }
+    }
     override suspend fun groups() = groups
     override suspend fun saveGroup(edit: GroupEdit): Long {
         var updated = if (edit.original == null) edit.input.copy(id = groups.maxOf { it.id } + 1) else edit.input
@@ -101,6 +108,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
                     !botPolicy.permits(accounts.getValue(me.id).entry(), requireNotNull(target.botKind), ::groups))
                     throw ChatFailure(Problem.Forbidden)
                 accounts[id] = user.copy(active = true, owner = if (change.owner == BotOwnerState.Transfer) me.id else user.owner)
+                if (change.owner == BotOwnerState.Transfer) demoKeys.remove(id)
             }
             is UserMutation.ProfileData -> {
                 if (UserAction.Profile !in panel.actions(me.id, user.entry())) throw ChatFailure(Problem.Forbidden)

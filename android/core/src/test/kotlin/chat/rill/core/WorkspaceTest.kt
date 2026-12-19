@@ -76,6 +76,7 @@ class WorkspaceTest {
         var directory = listOf(me)
         override suspend fun organizationUsers() = directory.map { OrganizationUser(it, UserRole.Member, true) }
         override suspend fun updateUser(id: Long, change: UserMutation) = Unit
+        override suspend fun botKey(id: Long, regenerate: Boolean) = BotKey("demo-only")
         override suspend fun people() = directory
         var linked: Conversation = second
         override suspend fun messageConversation(id: Long): Conversation {
@@ -747,6 +748,71 @@ class WorkspaceTest {
         sync.cancel()
     }
 
+    @Test fun `bot keys stay private across interrupted requests, stale authority and ambiguous rotations`() = runTest {
+        val member = OrganizationUser(Person(1, "Alex"), UserRole.Member, true)
+        val bot = OrganizationUser(Person(3, "Build"), UserRole.Bot, true, botOwner = 1, botKind = BotKind.Incoming)
+        var target = bot
+        val requests = mutableListOf<Boolean>()
+        var fail = false
+        val client = object : ChatClient by Client() {
+            override suspend fun organizationUsers() = listOf(member, target)
+            override suspend fun botKey(id: Long, regenerate: Boolean): BotKey {
+                requests.add(regenerate)
+                withContext(NonCancellable) { delay(100) }
+                if (fail) throw ChatFailure(Problem.Network)
+                return BotKey("synthetic-only")
+            }
+        }
+        val users = OrganizationUsers(client, this)
+        fun panel() = users.state.value!!.edit!!.keyPanel!!
+        users.apply(setOf(Change.UserPolicy(462)))
+        users.open()
+        advanceUntilIdle()
+        users.begin(bot, UserAction.BotKey)
+        advanceUntilIdle()
+        users.requestBotKey(false)
+        users.requestBotKey(true)
+        advanceUntilIdle()
+        assertTrue(requests.isEmpty())
+        users.apply(setOf(Change.UserPolicy(463)))
+        advanceUntilIdle()
+        users.requestBotKey(false)
+        advanceUntilIdle()
+        assertNotNull(panel().key)
+        assertFalse("synthetic-only" in users.state.value.toString())
+        users.forgetBotKey()
+        assertNull(panel().key)
+        users.confirmKeyReplacement(true)
+        users.requestBotKey(true)
+        users.requestBotKey(true)
+        runCurrent()
+        users.forgetBotKey()
+        advanceUntilIdle()
+        assertNull(panel().key)
+        assertTrue(panel().uncertain)
+        users.confirmKeyReplacement(true)
+        users.requestBotKey(true)
+        users.requestBotKey(false)
+        advanceUntilIdle()
+        assertFalse(panel().uncertain)
+        fail = true
+        users.confirmKeyReplacement(true)
+        users.requestBotKey(true)
+        advanceUntilIdle()
+        assertTrue(panel().uncertain)
+        assertNull(panel().key)
+        fail = false
+        users.requestBotKey(false)
+        runCurrent()
+        target = bot.copy(botOwner = 4)
+        users.apply(setOf(Change.People))
+        advanceUntilIdle()
+        users.requestBotKey(false)
+        advanceUntilIdle()
+        assertEquals(listOf(false, true, false, true, false), requests)
+        assertNull(panel().key)
+    }
+
     @Test fun `bot owners and administrators can disable bots but restoring requires current creation permission and owner state`() = runTest {
         val member = OrganizationUser(Person(1, "Alex"), UserRole.Member, true)
         val admin = OrganizationUser(Person(2, "Sam"), UserRole.Administrator, true)
@@ -755,8 +821,8 @@ class WorkspaceTest {
         val system = bot.copy(person = Person(5, "Zulip"), system = true)
         val rows = listOf(member, admin, bot, other, system)
         val panel = UsersPanel(rows)
-        assertEquals(listOf(UserAction.DeactivateBot), panel.actions(1, bot))
-        assertEquals(listOf(UserAction.DeactivateBot), panel.actions(2, bot))
+        assertEquals(listOf(UserAction.BotKey, UserAction.DeactivateBot), panel.actions(1, bot))
+        assertEquals(listOf(UserAction.BotKey, UserAction.DeactivateBot), panel.actions(2, bot))
         assertTrue(panel.actions(4, bot).isEmpty())
         assertTrue(panel.actions(2, system).isEmpty())
         assertTrue(BotPolicy(legacy = 2).permits(member, BotKind.Incoming) { error("legacy") })

@@ -7,7 +7,7 @@
       "get-subscribers", "archive-stream", "get-stream-email-address", "set-typing-status", "set-typing-status-for-message-edit",
       "update-profile-data", "remove-profile-data", "mute-user", "unmute-user", "report-message",
       "get-alert-words", "add-alert-words", "remove-alert-words", "get-file-temporary-url", "get-user-status", "update-status-for-user",
-      "get-custom-emoji", "upload-custom-emoji", "deactivate-custom-emoji",
+      "get-custom-emoji", "upload-custom-emoji", "deactivate-custom-emoji", "get-bot-api-key", "regenerate-bot-api-key",
       "deactivate-user-group", "update-user-group-members", "update-user-group-subgroups",
       "get-navigation-views", "edit-navigation-view", "remove-navigation-view",
       "get-channel-folders", "create-channel-folder", "update-channel-folder", "patch-channel-folders",
@@ -49,7 +49,7 @@
       "link-to-a-message-or-conversation", "linking-to-zulip", "image-video-and-website-previews", "start-a-call",
       "create-a-poll", "collaborative-to-do-lists", "custom-emoji", "change-your-timezone", "scroll-to-date", "configure-home-view",
       "configure-email-visibility", "change-your-email-address", "change-your-name", "change-your-password", "view-zulip-version",
-      "view-all-bots-in-your-organization", "view-your-bots", "user-roles", "manage-a-user", "change-a-users-name", "deactivate-or-reactivate-a-user"
+      "view-all-bots-in-your-organization", "view-your-bots", "manage-a-bot", "user-roles", "manage-a-user", "change-a-users-name", "deactivate-or-reactivate-a-user"
     ]
   }
 }

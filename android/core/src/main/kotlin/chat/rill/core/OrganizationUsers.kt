@@ -11,7 +11,7 @@ data class OrganizationUser(
 
 enum class UserFilter { People, Owners, Administrators, Moderators, Members, Guests, Bots, MyBots }
 
-enum class UserAction { Rename, ChangeRole, Profile, Status, Deactivate, Reactivate, DeactivateBot, ReactivateBot }
+enum class UserAction { Rename, ChangeRole, Profile, Status, Deactivate, Reactivate, BotKey, DeactivateBot, ReactivateBot }
 
 enum class UserDeletion { Profile, PublicMessages, PrivateMessages, DirectMessages }
 
@@ -30,7 +30,8 @@ sealed interface UserMutation {
 }
 
 data class UserEdit(val target: OrganizationUser, val action: UserAction, val saving: Boolean = false, val problem: Problem? = null,
-                    val profile: ProfileEditor? = null, val conflict: Boolean = false, val status: ManagedStatus? = null)
+                    val profile: ProfileEditor? = null, val conflict: Boolean = false, val status: ManagedStatus? = null,
+                    val keyPanel: BotKeyPanel? = null)
 
 class UserIndex(val rows: List<OrganizationUser>) {
     val byId = rows.associateBy { it.person.id }
@@ -79,7 +80,11 @@ data class UsersPanel(
             if (target.botKind == null || target.imported || byId[target.person.id] != target) return emptyList()
             val actor = byId[me]?.takeIf { it.active } ?: return emptyList()
             if (target.botOwner != me && actor.role != UserRole.Owner && actor.role != UserRole.Administrator) return emptyList()
-            return listOf(if (target.active) UserAction.DeactivateBot else UserAction.ReactivateBot)
+            return buildList {
+                if (target.active && actor.role != UserRole.Guest && actor.role != UserRole.Bot && actor.role != UserRole.Unknown)
+                    add(UserAction.BotKey)
+                add(if (target.active) UserAction.DeactivateBot else UserAction.ReactivateBot)
+            }
         }
         val actor = manager(me, target) ?: return emptyList()
         return buildList {
@@ -164,7 +169,10 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
 
     fun open() {
         if (mutable.value?.loading == true || mutable.value?.edit?.saving == true) return
-        mutable.value = (mutable.value ?: UsersPanel()).copy(loading = true, problem = null)
+        val previous = mutable.value ?: UsersPanel()
+        val editor = previous.edit
+        val cleared = if (editor?.action == UserAction.BotKey) editor.copy(keyPanel = BotKeyPanel(uncertain = editor.keyPanel?.uncertain == true)) else editor
+        mutable.value = previous.copy(loading = true, problem = null, edit = cleared)
         request = scope.launch {
             do {
                 stale = false
@@ -212,6 +220,46 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
         val status = edit.status ?: return
         if (panel.loading || edit.saving || status.conflict || edit.action !in panel.actions(client.me.id, edit.target)) return
         mutable.value = panel.copy(edit = edit.copy(status = status.copy(input = input), problem = null))
+    }
+
+    fun confirmKeyReplacement(confirm: Boolean) {
+        val panel = mutable.value ?: return
+        val edit = panel.edit ?: return
+        val key = edit.keyPanel ?: return
+        if (panel.loading || edit.saving || edit.action !in panel.actions(client.me.id, edit.target) || key.uncertain) return
+        mutable.value = panel.copy(edit = edit.copy(keyPanel = BotKeyPanel(confirming = confirm), problem = null))
+    }
+
+    fun requestBotKey(regenerate: Boolean) {
+        val panel = mutable.value ?: return
+        val edit = panel.edit ?: return
+        val key = edit.keyPanel ?: return
+        if (panel.loading || edit.saving || edit.action !in panel.actions(client.me.id, edit.target)) return
+        if (regenerate != key.confirming || regenerate && key.uncertain || !regenerate && panel.level < 463) return
+        val working = edit.copy(keyPanel = BotKeyPanel(rotating = regenerate), saving = true, problem = null)
+        mutable.value = panel.copy(edit = working)
+        request = scope.launch {
+            val result = try {
+                val value = client.botKey(edit.target.person.id, regenerate)
+                edit.copy(keyPanel = BotKeyPanel(value, replaced = regenerate), problem = null)
+            } catch (error: ChatFailure) {
+                edit.copy(keyPanel = BotKeyPanel(uncertain = key.uncertain || regenerate), problem = error.problem)
+            }
+            ensureActive()
+            if (stale) {
+                mutable.value = panel.copy(edit = edit.copy(keyPanel = BotKeyPanel(uncertain = key.uncertain || regenerate)))
+                open()
+            } else mutable.value = panel.copy(edit = result)
+        }
+    }
+
+    fun forgetBotKey() {
+        val panel = mutable.value ?: return
+        val editor = panel.edit?.takeIf { it.action == UserAction.BotKey } ?: return
+        if (editor.saving) request?.cancel()
+        val uncertain = editor.keyPanel?.let { it.rotating || it.uncertain } == true
+        mutable.value = panel.copy(edit = editor.copy(saving = false, keyPanel = BotKeyPanel(uncertain = uncertain), problem = null))
+        if (stale) open()
     }
 
     fun changeField(input: ProfileField) {

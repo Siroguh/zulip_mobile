@@ -18,3 +18,11 @@ data class BotPolicy(val create: GroupPermission? = null, val incoming: GroupPer
 }
 
 enum class BotOwnerState { Unchanged, Transfer, Unknown }
+
+/** Transient dialog data. Never include the API key in generated diagnostics. */
+class BotKey(val value: String) {
+    override fun toString() = "BotKey([redacted])"
+}
+
+data class BotKeyPanel(val key: BotKey? = null, val confirming: Boolean = false, val rotating: Boolean = false,
+                       val replaced: Boolean = false, val uncertain: Boolean = false)
