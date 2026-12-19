@@ -47,6 +47,8 @@ Select **⋮ → Bot API key** on an active bot. **Show API key** fetches its ke
 
 Search **All bots** or **My bots** by email, name or ID. Bot owners and administrators can change the name or, from feature level 447, edit the username and preview the new address. Administrators can change a bot’s role (130+) or **Change bot owner**. Select an active person and review the transfer. Manual transfers keep the key; replace it separately if the previous owner should lose access. From feature level 359 the bot retains all channel memberships on transfer, even in private channels.
 
+From either active bot list choose **Add a bot** (feature level 30+). Pick **Incoming webhook** for notifications, **Generic bot** for automation, or **Outgoing webhook** for an HTTPS service that receives mentions and direct messages in Zulip or Slack-compatible format. Available types follow organization permissions. **View bot** finds the new account by ID in **My bots**. Use **Bot API key** to connect it. The demo creates local accounts and never contacts a webhook.
+
 Administrators can use the three-dot menu beside a person to change their name or role. Only owners can grant or remove ownership, and the last active owner cannot step down. Review the current and new roles before saving, particularly when changing your own access. Changes to the target account or your permissions can invalidate an open editor.
 
 **Edit profile** in this menu also includes administrator-only fields, such as **Job title** in the demo. Only changed fields are sent. Unedited values follow live changes; if someone changes a field you’re editing, reopen the profile to review the conflict before saving. Personal edits under **My profile** use the organization’s self-service field permissions.

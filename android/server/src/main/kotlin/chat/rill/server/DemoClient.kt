@@ -34,6 +34,16 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var groups = json.decodeFromString<GroupList>(load("user-groups.json")).groups.map(GroupWire::group)
     private val botPolicy = BotPolicy(GroupPermission(emptySet(), setOf(10L)), GroupPermission(emptySet(), setOf(12L)), domain = "demo.example.org")
     private val demoKeys = mutableMapOf<Long, BotKey>()
+    override suspend fun createBot(input: NewBot): Long {
+        val bot = input.normalized
+        if (!bot.valid || !botPolicy.permits(accounts.getValue(me.id).entry(), bot.kind, ::groups)) throw ChatFailure(Problem.Forbidden)
+        val email = bot.email(requireNotNull(botPolicy.domain))
+        if (accounts.values.any { it.active && it.name == bot.name || it.email.equals(email, true) }) throw ChatFailure(Problem.Server)
+        val id = accounts.keys.max() + 1
+        accounts[id] = User(id, bot.name, role = UserRole.Member.code, bot = true, owner = me.id, botType = bot.kind.code, email = email)
+        userUpdates.emit(setOf(Change.People))
+        return id
+    }
     override suspend fun botKey(id: Long, regenerate: Boolean): BotKey {
         val target = accounts[id]?.entry() ?: throw ChatFailure(Problem.Server)
         if (UserAction.BotKey !in UsersPanel(organizationUsers()).actions(me.id, target)) throw ChatFailure(Problem.Forbidden)

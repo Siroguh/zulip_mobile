@@ -435,6 +435,43 @@ class ZulipTest {
         assertTrue(old.value != next.value && next.value == demo.botKey(7, false).value)
     }
 
+    @Test fun `bot creation encodes only outgoing webhook URLs as JSON and returns the new ID`() = runBlocking {
+        val input = NewBot("Release CI", "ci+run", BotKind.Outgoing, "https://example.org/run?a=b&c=d")
+        MockWebServer().use { server ->
+            val client = server.login()
+            for ((bot, type) in listOf(input.copy(kind = BotKind.Generic) to 1, input.copy(kind = BotKind.Incoming) to 2,
+                input to 3, input.copy(format = WebhookFormat.Slack) to 3)) {
+                server.reply(fixture("bot-created"))
+                assertEquals(10L, client.createBot(bot))
+                val request = server.takeRequest()
+                assertEquals("POST", request.method)
+                assertEquals("/api/v1/bots", request.url.encodedPath)
+                assertNull(request.url.query)
+                val fields = request.body!!.utf8().split('&').associate { field ->
+                    field.substringBefore('=') to java.net.URLDecoder.decode(field.substringAfter('='), "UTF-8")
+                }
+                val expected = mutableMapOf("full_name" to "Release CI", "short_name" to "ci+run", "bot_type" to type.toString())
+                if (type == 3) {
+                    expected["payload_url"] = "\"https://example.org/run?a=b&c=d\""
+                    expected["interface_type"] = if (bot.format == WebhookFormat.Slack) "2" else "1"
+                }
+                assertEquals(expected, fields)
+            }
+            for (bad in listOf("""{"result":"success"}""", """{"result":"success","user_id":10,"ignored_parameters_unsupported":["bot_type"]}""")) {
+                server.reply(bad)
+                assertTrue(runCatching { client.createBot(input) }.exceptionOrNull() is ChatFailure)
+            }
+        }
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val id = demo.createBot(input)
+        val bot = demo.organizationUsers().single { it.person.id == id }
+        assertEquals(BotKind.Outgoing, bot.botKind)
+        assertEquals(1L, bot.botOwner)
+        assertEquals("ci+run-bot@demo.example.org", bot.botEmail)
+        assertTrue(runCatching { demo.createBot(input.copy(name = "Another bot")) }.exceptionOrNull() is ChatFailure)
+        assertTrue(runCatching { demo.createBot(input.copy(username = "other")) }.exceptionOrNull() is ChatFailure)
+    }
+
     @Test fun `edits send just one property to the bot endpoint and preserve its key and bot identity`() = runBlocking {
         val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
         val original = demo.botKey(7, false)

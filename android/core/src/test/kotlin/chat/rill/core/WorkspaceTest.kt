@@ -77,6 +77,7 @@ class WorkspaceTest {
         override suspend fun organizationUsers() = directory.map { OrganizationUser(it, UserRole.Member, true) }
         override suspend fun updateUser(id: Long, change: UserMutation) = Unit
         override suspend fun botKey(id: Long, regenerate: Boolean) = BotKey("demo-only")
+        override suspend fun createBot(input: NewBot) = 10L
         override suspend fun people() = directory
         var linked: Conversation = second
         override suspend fun messageConversation(id: Long): Conversation {
@@ -811,6 +812,66 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(listOf(false, true, false, true, false), requests)
         assertNull(panel().key)
+    }
+
+    @Test fun `bot creation rechecks permission, protects outgoing details and prevents replay after uncertain creation`() = runTest {
+        val actor = OrganizationUser(Person(1, "Alex"), UserRole.Member, true)
+        val input = NewBot("  Reports ", " reports ", BotKind.Outgoing, "https://example.org/hook?token=synthetic", WebhookFormat.Slack)
+        assertTrue(input.valid)
+        assertFalse("synthetic" in input.toString())
+        for (invalid in listOf("http://example.org", "https://", "https://user@example.org", "https://example.org/#x", "https://example.org:70000"))
+            assertFalse(input.copy(url = invalid).valid)
+        var fullAccess = false
+        var rows = listOf(actor)
+        val writes = mutableListOf<NewBot>()
+        val client = object : ChatClient by Client() {
+            override suspend fun organizationUsers() = rows
+            override suspend fun groups() = listOf(UserGroup(10, "Team", "", if (fullAccess) setOf(1) else emptySet(), emptySet()))
+            override suspend fun createBot(input: NewBot): Long {
+                writes.add(input)
+                delay(50)
+                rows = rows + OrganizationUser(Person(10, input.name), UserRole.Bot, true, botOwner = 1,
+                    botKind = input.kind, botEmail = input.email("demo.example.org"))
+                if (writes.size == 1) throw ChatFailure(Problem.Network)
+                return 10
+            }
+        }
+        val users = OrganizationUsers(client, this)
+        val policy = BotPolicy(GroupPermission(emptySet(), setOf(10)), GroupPermission(setOf(1), emptySet()), domain = "demo.example.org")
+        users.apply(setOf(Change.UserPolicy(510, bots = policy)))
+        users.open()
+        advanceUntilIdle()
+        val bots = users.bots
+        bots.open()
+        advanceUntilIdle()
+        fun setup() = bots.state.value!!
+        assertEquals(listOf(BotKind.Incoming), setup().kinds)
+        bots.edit(input)
+        bots.create()
+        assertTrue(writes.isEmpty())
+        fullAccess = true
+        users.apply(setOf(Change.Groups))
+        advanceUntilIdle()
+        assertTrue(setup().ready(users.state.value!!))
+        bots.create()
+        bots.create()
+        bots.close()
+        advanceUntilIdle()
+        assertEquals(listOf(input.normalized), writes)
+        assertEquals(Problem.Network, setup().failed)
+        assertTrue(setup().nameUsed(users.state.value!!.users))
+        assertTrue(setup().emailUsed(users.state.value!!.users))
+        bots.create()
+        advanceUntilIdle()
+        assertEquals(1, writes.size)
+        bots.edit(input.copy(name = "Updates", username = "updates", kind = BotKind.Incoming))
+        bots.create()
+        advanceUntilIdle()
+        assertEquals("", writes.last().url)
+        assertEquals(10L, setup().created)
+        bots.create()
+        advanceUntilIdle()
+        assertEquals(2, writes.size)
     }
 
     @Test fun `bot management separates account roles, email usernames and stale ownership choices`() = runTest {

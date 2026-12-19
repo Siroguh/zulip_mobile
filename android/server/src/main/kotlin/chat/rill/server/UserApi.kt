@@ -3,6 +3,30 @@ package chat.rill.server
 import chat.rill.core.*
 import kotlinx.serialization.json.*
 
+internal val BotKind.code get() = when (this) {
+    BotKind.Generic -> 1
+    BotKind.Incoming -> 2
+    BotKind.Outgoing -> 3
+    else -> throw ChatFailure(Problem.Server)
+}
+
+internal suspend fun Api.createBot(input: NewBot): Long {
+    if (!input.valid) throw ChatFailure(Problem.Server)
+    val response = post("bots", buildMap {
+        put("full_name", input.name.trim())
+        put("short_name", input.username.trim())
+        put("bot_type", input.kind.code.toString())
+        if (input.kind == BotKind.Outgoing) {
+            put("payload_url", json.encodeToString(input.url.trim()))
+            put("interface_type", if (input.format == WebhookFormat.Zulip) "1" else "2")
+        }
+    })
+    if (response.string("result") != "success" || response["ignored_parameters_unsupported"]?.let { (it as? JsonArray)?.isEmpty() != true } == true)
+        throw ChatFailure(Problem.Server)
+    // The creation response may include the bot key. Only the secure key dialog retrieves credentials.
+    return response.number("user_id")?.takeIf { it > 0 } ?: throw ChatFailure(Problem.Server)
+}
+
 internal suspend fun Api.botKey(id: Long, regenerate: Boolean): BotKey {
     val path = "bots/$id/api_key"
     val response = if (regenerate) post("$path/regenerate", emptyMap()) else get<JsonObject>(path)

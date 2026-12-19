@@ -58,6 +58,16 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, dispatch: (Action) 
     var filter by remember { mutableStateOf(UserFilter.People) }
     val list = rememberLazyListState()
     LaunchedEffect(filter, inactive, search) { list.scrollToItem(0) }
+    val setup by users.bots.state.collectAsStateWithLifecycle()
+    setup?.let { current ->
+        CreateBotDialog(current, panel, users) { id ->
+            search = "#$id"
+            inactive = false
+            filter = UserFilter.MyBots
+            users.bots.close()
+        }
+        return
+    }
     panel.edit?.let { editor ->
         if (editor.target.person.id in muted) LaunchedEffect(editor) { users.cancel() }
         else key(editor.target, editor.action) { UserEditor(panel, editor, me, users) }
@@ -80,6 +90,10 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, dispatch: (Action) 
                         filter = it
                     }
                     Option(inactive, R.string.inactive_users, true) { focus.clearFocus(); inactive = it }
+                    if (botList && !inactive && panel.canAddBot(me)) TextButton({
+                        focus.clearFocus()
+                        users.bots.open()
+                    }, enabled = !panel.loading) { Text(stringResource(R.string.add_bot)) }
                     if (panel.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                     if (muted.isNotEmpty()) Text(stringResource(R.string.hidden_members), style = type.bodySmall)
                 }

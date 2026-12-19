@@ -49,7 +49,8 @@
       "link-to-a-message-or-conversation", "linking-to-zulip", "image-video-and-website-previews", "start-a-call",
       "create-a-poll", "collaborative-to-do-lists", "custom-emoji", "change-your-timezone", "scroll-to-date", "configure-home-view",
       "configure-email-visibility", "change-your-email-address", "change-your-name", "change-your-password", "view-zulip-version",
-      "view-all-bots-in-your-organization", "view-your-bots", "manage-a-bot", "user-roles", "manage-a-user", "change-a-users-name", "deactivate-or-reactivate-a-user"
+      "view-all-bots-in-your-organization", "view-your-bots", "manage-a-bot", "add-a-bot-or-integration", "outgoing-webhooks", "bots-overview",
+      "user-roles", "manage-a-user", "change-a-users-name", "deactivate-or-reactivate-a-user"
     ]
   }
 }

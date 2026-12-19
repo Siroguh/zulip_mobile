@@ -59,6 +59,10 @@ data class UsersPanel(
 
     fun owner(bot: OrganizationUser) = byId[bot.botOwner]
     fun current(user: OrganizationUser) = byId[user.person.id] == user
+    fun canAddBot(me: Long): Boolean {
+        val actor = byId[me] ?: return false
+        return level >= 30 && !botDomain.isNullOrBlank() && actor.active && actor.role !in setOf(UserRole.Guest, UserRole.Bot, UserRole.Unknown)
+    }
     fun ownerState(bot: OrganizationUser) = when {
         bot.botOwner == null -> BotOwnerState.Unchanged
         owner(bot) == null -> BotOwnerState.Unknown
@@ -139,6 +143,7 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
     private var request: Job? = null
     private var stale = false
     private var policy = Change.UserPolicy(0)
+    val bots = BotCreation(client, scope, { mutable.value }, ::invalidate)
 
     internal fun apply(changes: Set<Change>) {
         val panel = mutable.value
@@ -154,6 +159,7 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
         if (updated != null || Change.Registered in changes) policy = updated ?: Change.UserPolicy(0)
         if (updated != null || Change.Registered in changes || Change.People in changes ||
             Change.Groups in changes && (edit?.action == UserAction.Deactivate || edit?.action == UserAction.ReactivateBot)) invalidate()
+        else if (Change.Groups in changes) bots.reload()
     }
 
     private suspend fun canDeleteMessages(): Boolean {
@@ -211,7 +217,10 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
                     UsersPanel(problem = error.problem)
                 }
                 ensureActive()
-                if (!stale) mutable.value = panel.copy(edit = mutable.value?.edit?.let { panel.edit ?: it })
+                if (!stale) {
+                    mutable.value = panel.copy(edit = mutable.value?.edit?.let { panel.edit ?: it })
+                    bots.configure(policy.bots)
+                }
             } while (stale)
         }
     }
@@ -223,7 +232,7 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
 
     fun begin(target: OrganizationUser, action: UserAction) {
         val panel = mutable.value ?: return
-        if (panel.loading || panel.edit != null || action !in panel.actions(client.me.id, target)) return
+        if (panel.loading || panel.edit != null || bots.state.value != null || action !in panel.actions(client.me.id, target)) return
         mutable.value = panel.copy(edit = UserEdit(target, action))
         if (target.role == UserRole.Bot || action != UserAction.Rename && action != UserAction.ChangeRole) open()
     }
@@ -326,6 +335,8 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
     }
 
     fun close() {
+        if (bots.state.value?.saving == true) return
+        bots.close()
         request?.cancel()
         mutable.value = null
     }

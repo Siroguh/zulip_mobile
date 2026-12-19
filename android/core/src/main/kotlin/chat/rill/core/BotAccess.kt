@@ -4,6 +4,16 @@ enum class BotKind { Generic, Incoming, Outgoing, Embedded, Unknown }
 
 data class BotPolicy(val create: GroupPermission? = null, val incoming: GroupPermission? = null,
                      val legacy: Int? = null, val domain: String? = null) {
+    suspend fun creationKinds(actor: OrganizationUser, groups: suspend () -> List<UserGroup>): List<BotKind> {
+        var snapshot: List<UserGroup>? = null
+        suspend fun directory() = snapshot ?: groups().also { snapshot = it }
+        return when {
+            permits(actor, BotKind.Generic, ::directory) -> listOf(BotKind.Incoming, BotKind.Generic, BotKind.Outgoing)
+            permits(actor, BotKind.Incoming, ::directory) -> listOf(BotKind.Incoming)
+            else -> emptyList()
+        }
+    }
+
     suspend fun permits(actor: OrganizationUser, kind: BotKind, groups: suspend () -> List<UserGroup>): Boolean {
         if (actor.role in setOf(UserRole.Guest, UserRole.Bot, UserRole.Unknown) || !actor.active) return false
         if (legacy != null) return actor.role == UserRole.Owner || actor.role == UserRole.Administrator ||

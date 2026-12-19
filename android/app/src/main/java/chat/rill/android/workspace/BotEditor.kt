@@ -19,9 +19,10 @@ import chat.rill.core.*
 
 @Composable
 internal fun BotUsernameField(input: String, domain: String, enabled: Boolean, change: (String) -> Unit) {
-    Field(input, change, "build", label = stringResource(R.string.bot_username), enabled = enabled,
+    Field(input, change, stringResource(R.string.bot_username_hint), label = stringResource(R.string.bot_username), enabled = enabled,
         keyboard = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false))
-    if (!validBotUsername(input.trim())) Text(stringResource(R.string.bot_username_invalid), style = type.bodySmall, color = palette.error)
+    if (input.isBlank()) Text("…-bot@$domain", style = type.bodyMedium)
+    else if (!validBotUsername(input.trim())) Text(stringResource(R.string.bot_username_invalid), style = type.bodySmall, color = palette.error)
     else Text("${input.trim()}-bot@$domain", style = type.bodyMedium)
 }
 
