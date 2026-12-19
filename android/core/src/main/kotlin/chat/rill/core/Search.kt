@@ -5,7 +5,7 @@ import java.time.ZoneId
 
 data class Term(val operator: String, val operand: String, val negated: Boolean = false)
 
-enum class SearchIssue { InvalidId, InvalidDate, MultipleAnchors, UnsupportedDate, ConflictingScope }
+enum class SearchIssue { InvalidId, InvalidDate, MultipleAnchors, UnsupportedDate, ConflictingScope, MultipleWith, UnsupportedWith }
 
 /** Preserve quoted phrases and unknown prefixes (notably https:) as search text. Keep the
  * conversation structural: its topic may contain quotes or look like a filter itself. */
@@ -27,6 +27,9 @@ data class Search(val text: String, val scope: Conversation? = null) {
     // near and date position a window; neither is a server-side filter.
     private val anchors = input.filter { it.operator in positions }
     val anchored get() = anchors.isNotEmpty()
+    val followsMessage = input.any { it.operator == "with" }
+    // The target may have moved between showing the results and submitting a bulk update.
+    val canMarkRange get() = !anchored && !followsMessage
     val terms = buildList {
         when (scope) {
             is Conversation.Thread -> {
@@ -42,7 +45,10 @@ data class Search(val text: String, val scope: Conversation? = null) {
     fun issue(level: Int): SearchIssue? = when {
         scope != null && input.any { it.operator in scopeOperators } -> SearchIssue.ConflictingScope
         anchors.size > 1 -> SearchIssue.MultipleAnchors
-        input.any { it.operator == "id" && !it.operand.validId() || it.operator == "near" && (it.negated || !it.operand.validId()) } -> SearchIssue.InvalidId
+        input.count { it.operator == "with" } > 1 -> SearchIssue.MultipleWith
+        input.any { it.operator == "id" && !it.operand.validId() || (it.operator == "near" || it.operator == "with") &&
+            (it.negated || !it.operand.validId()) } -> SearchIssue.InvalidId
+        followsMessage && level < 271 -> SearchIssue.UnsupportedWith
         anchors.any { it.operator == "date" && (it.negated || it.operand.date() == null) } -> SearchIssue.InvalidDate
         anchors.any { it.operator == "date" } && level < 445 -> SearchIssue.UnsupportedDate
         else -> null
@@ -60,8 +66,8 @@ data class Search(val text: String, val scope: Conversation? = null) {
     private companion object {
         val token = Regex("""(?:[^\s"]++|"[^"]*"?)+""")
         val positions = setOf("near", "date")
-        val positioned = positions + "id"
-        val scopeOperators = setOf("channel", "channels", "topic", "dm")
+        val positioned = positions + setOf("id", "with")
+        val scopeOperators = setOf("channel", "channels", "topic", "dm", "with")
         val operators = setOf("is", "has", "sender", "mentions", "dm-including", "in") + scopeOperators + positioned
     }
 }

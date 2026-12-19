@@ -14,6 +14,8 @@ internal val SearchIssue.label get() = when (this) {
     SearchIssue.MultipleAnchors -> R.string.search_one_anchor
     SearchIssue.UnsupportedDate -> R.string.search_no_dates
     SearchIssue.ConflictingScope -> R.string.search_scope_conflict
+    SearchIssue.UnsupportedWith -> R.string.search_no_with
+    SearchIssue.MultipleWith -> R.string.search_one_with
 }
 
 @Composable
@@ -29,6 +31,7 @@ internal fun SearchFilters(level: Int, scoped: Boolean, insert: (String) -> Unit
                 } }, onClick = { open = false; insert(prefix) })
             }
             option("id:", R.string.search_id, "12345")
+            if (!scoped && level >= 271) option("with:", R.string.search_with, "12345")
             option("near:", R.string.search_near, "12345")
             if (level >= 445) option("date:", R.string.search_date, "2025-01-31")
             option("sender:", R.string.search_sender, "me")

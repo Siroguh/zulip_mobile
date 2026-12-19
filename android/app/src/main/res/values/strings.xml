@@ -639,12 +639,15 @@
     <string name="search_conversation">Search this conversation</string>
     <string name="search_filters">Add filter</string>
     <string name="search_id">Exact message ID</string>
+    <string name="search_with">Conversation containing a message</string>
+    <string name="search_no_with">This server does not support with: searches.</string>
+    <string name="search_one_with">Use only one with: message ID.</string>
     <string name="search_near">Around a message ID</string>
     <string name="search_date">Around a date</string>
     <string name="search_sender">From a sender</string>
     <string name="search_channel">In a channel</string>
     <string name="search_topic">In a topic</string>
-    <string name="search_invalid_id">Use a positive message ID, like id:12345 or near:12345.</string>
+    <string name="search_invalid_id">Use a positive message ID, like id:12345, with:12345 or near:12345.</string>
     <string name="search_invalid_date">Enter a calendar date, like date:2025-01-31.</string>
     <string name="search_one_anchor">Choose one starting point: near: or date:.</string>
     <string name="search_no_dates">This server does not support searching by date.</string>

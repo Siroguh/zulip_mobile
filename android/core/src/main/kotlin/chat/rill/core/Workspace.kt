@@ -975,7 +975,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private fun markRange(action: Action.MarkRange) {
         val screen = current.screen
         // A position-only search can have an empty narrow, covering the whole organization.
-        if (screen is Screen.Results && screen.query.anchored) return
+        if (screen is Screen.Results && !screen.query.canMarkRange) return
         val feed = if (screen is Screen.Topics) Feed.ChannelHistory(screen.channel) else current.feed ?: return
         if (current.markingRange || current.changing != null || !action.read && feed == Feed.Recent) return
         current = current.copy(markingRange = true, problem = null)

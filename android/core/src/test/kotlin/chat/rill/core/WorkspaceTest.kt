@@ -4438,6 +4438,27 @@ class WorkspaceTest {
         assertFalse(NavigationView("narrow/id/bad", true).supported)
     }
 
+    @Test fun `with is a dynamic conversation filter independent of paging and explicit scopes`() {
+        val query = Search("with:109 sender:me near:111")
+        assertEquals(SearchIssue.UnsupportedWith, query.issue(270))
+        assertNull(query.issue(271))
+        assertEquals(Position.Around(111), query.initialPosition())
+        assertEquals(listOf(Term("with", "109"), Term("sender", "me")), query.terms)
+        assertEquals(SearchIssue.ConflictingScope, Search("with:109", first).issue(525))
+        assertEquals(SearchIssue.MultipleWith, Search("with:109 with:110").issue(525))
+        for (invalid in listOf("with:", "with:0", "-with:1", "with:2a"))
+            assertEquals(SearchIssue.InvalidId, Search(invalid).issue(525))
+        val saved = Search("channel:10 topic:Inbox with:109")
+        assertFalse(saved.canMarkRange)
+        assertEquals(saved, NavigationView(saved.viewFragment(emptyList())!!, true).query)
+
+        val muted = Person(3, "Sam")
+        val row = Message(109, muted, Conversation.Direct.of(listOf(muted), Person(1, "Me")), 1, "", false)
+        val results = Workspace(Screen.Results(Search("dm:2 with:109")), listOf(row), mutedUsers = setOf(3))
+        assertTrue(results.browsableMessages().isEmpty())
+        assertEquals(listOf(row), results.copy(screen = Screen.Results(Search("dm:3"))).browsableMessages())
+    }
+
     @Test fun `date jumps respect server support, retain the narrow and ignore cancelled responses`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

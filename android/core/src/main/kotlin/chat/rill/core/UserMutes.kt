@@ -83,6 +83,8 @@ fun Conversation.mutedDirect(muted: Set<Long>) = this is Conversation.Direct && 
 
 fun Workspace.browsableMessages(): List<Message> {
     if (mutedUsers.isEmpty()) return messages
-    val explicit = (screen as? Screen.Results)?.query?.terms?.any { it.operator == "dm" && !it.negated } == true
+    val query = (screen as? Screen.Results)?.query
+    // A with: target overrides even an explicit dm: fallback, possibly with a different person.
+    val explicit = query != null && !query.followsMessage && query.terms.any { it.operator == "dm" && !it.negated }
     return if (explicit) messages else messages.filterNot { it.conversation.mutedDirect(mutedUsers) }
 }

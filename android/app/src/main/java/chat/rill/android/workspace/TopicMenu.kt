@@ -87,7 +87,7 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                 DropdownMenuItem(text = { Text(stringResource(R.string.jump_to)) }, enabled = available && !state.sending,
                     onClick = { menu = false; jumping = true })
             }
-            if (screen is Screen.Results && screen.query.anchored) return@DropdownMenu
+            if (screen is Screen.Results && !screen.query.canMarkRange) return@DropdownMenu
             DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_read)) }, enabled = available,
                 onClick = { menu = false; read = true })
             if (screen !is Screen.Home) DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_unread)) }, enabled = available,

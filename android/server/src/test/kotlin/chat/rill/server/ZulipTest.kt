@@ -2418,6 +2418,27 @@ class ZulipTest {
         }
     }
 
+    @Test fun `with keeps fallback terms on the wire and follows only the matching conversation in demo`() = runBlocking {
+        val query = Feed.Results(Search("channel:20 topic:\"Inbox layout\" with:109 -sender:6"))
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("messages"))
+            client.messages(query)
+            assertEquals("""[{"operator":"channel","operand":20},{"operator":"topic","operand":"Inbox layout"},{"operator":"with","operand":109},{"operator":"sender","operand":6,"negated":true}]""",
+                server.takeRequest().url.queryParameter("narrow"))
+        }
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        assertEquals(listOf(108L, 109L, 113L), client.messages(query).messages.map { it.id })
+        val old = client.messageConversation(109) as Conversation.Thread
+        val new = Conversation.Thread(Channel(30, "engineering"), "Review")
+        client.move(Move(109, old, new, MoveRange.One))
+        assertEquals(listOf(109L), client.messages(query).messages.map { it.id })
+        client.deleteTopic(new)
+        assertEquals(listOf(108L, 113L), client.messages(query).messages.map { it.id })
+        assertTrue(runCatching { client.messages(Feed.Results(Search("channel:20 with:109"))) }.exceptionOrNull() is ChatFailure)
+        assertEquals(listOf(112L), client.messages(Feed.Results(Search("channel:20 with:112"))).messages.map { it.id })
+    }
+
     @Test fun `conversation search sends exact topic and DM identities with numeric id filters and separate anchors`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

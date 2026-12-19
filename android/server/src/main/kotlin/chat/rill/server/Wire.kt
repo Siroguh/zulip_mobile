@@ -174,7 +174,7 @@ internal fun Feed.narrow(me: Person) = buildJsonArray {
         is Feed.Results -> query.terms.forEach { filter ->
             val operand = filter.operand
             val value = when (filter.operator) {
-                "channel", "id" -> operand.toLongOrNull()?.let { JsonPrimitive(it) } ?: JsonPrimitive(operand)
+                "channel", "id", "with" -> operand.toLongOrNull()?.let { JsonPrimitive(it) } ?: JsonPrimitive(operand)
                 "sender", "mentions", "dm-including" -> when {
                     operand == "me" -> JsonPrimitive(me.id)
                     else -> operand.toLongOrNull()?.let { JsonPrimitive(it) } ?: JsonPrimitive(operand)

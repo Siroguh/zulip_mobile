@@ -608,18 +608,36 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         if (thread.channel.id == channel.id) Topic(thread.topic, message.id) else null
     }.distinctBy { it.name.lowercase() }
 
-    private fun matches(message: Message, feed: Feed) = when (feed) {
-        Feed.Recent -> true
-        Feed.Directs -> message.conversation is Conversation.Direct
-        is Feed.ChannelHistory -> (message.conversation as? Conversation.Thread)?.channel?.id == feed.channel.id
-        is Feed.Chat -> message.conversation.key == feed.conversation.key
-        is Feed.Results -> feed.query.terms.all { matches(message, it) != it.negated }
+    private fun matcher(feed: Feed): (Message) -> Boolean = when (feed) {
+        Feed.Recent -> { _ -> true }
+        Feed.Directs -> { row -> row.conversation is Conversation.Direct }
+        is Feed.ChannelHistory -> { row -> (row.conversation as? Conversation.Thread)?.channel?.id == feed.channel.id }
+        is Feed.Chat -> { row -> row.conversation.key == feed.conversation.key }
+        is Feed.Results -> searchMatcher(feed.query)
+    }
+
+    private fun searchMatcher(search: Search): (Message) -> Boolean {
+        var terms = search.terms
+        if (search.followsMessage) {
+            val id = terms.singleOrNull { it.operator == "with" }?.operand?.toLongOrNull() ?: throw ChatFailure(Problem.Server)
+            val chat = history.find { it.id == id }?.conversation
+            terms = terms.filterNot { it.operator == "with" }
+            if (chat != null) {
+                val filters = terms.filterNot { it.operator in setOf("channel", "topic", "dm") }
+                return { row -> row.conversation.key == chat.key && filters.all { matches(row, it) != it.negated } }
+            }
+            // An inaccessible original only falls back to a complete conversation narrow.
+            val scope = terms.filterNot { it.negated }.map { it.operator }
+            if ("dm" !in scope && !("channel" in scope && "topic" in scope)) throw ChatFailure(Problem.Server)
+        }
+        return { row -> terms.all { matches(row, it) != it.negated } }
     }
 
     override suspend fun markRange(feed: Feed, read: Boolean, start: Long?) {
         var skipped = false
+        val matches = matcher(feed)
         history = history.map { message ->
-            if (start != null && message.id < start || !matches(message, feed)) message
+            if (start != null && message.id < start || !matches(message)) message
             else if (!read && !message.canMarkUnread()) message.also { skipped = true }
             else message.copy(unread = !read)
         }
@@ -631,7 +649,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
         deliverDue()
         val phrase = (feed as? Feed.Results)?.query?.terms?.firstOrNull { it.operator == "search" }?.operand?.trim('"')
-        val matches = history.filter { matches(it, feed) }
+        val matches = history.filter(matcher(feed))
         val anchor = when (position) {
             Position.FirstUnread -> matches.firstOrNull {
                 it.unread && policies[it.conversation.key] != TopicVisibility.Muted
