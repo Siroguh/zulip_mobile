@@ -29,11 +29,18 @@ class ZulipTest {
             val client = server.login()
             server.reply(fixture("emoji-queue"))
             server.reply(fixture("emoji-events"))
+            server.reply(fixture("emoji-individual"))
             server.reply("""{"result":"success"}""")
-            val (initial, latest) = withTimeout(5_000) { client.changes().take(2).toList() }.map { changes ->
+            val (initial, latest, incremental) = withTimeout(5_000) { client.changes().take(3).toList() }.map { changes ->
                 EmojiCatalog(changes.filterIsInstance<Change.EmojiList>().single().items)
             }
-            assertTrue(server.takeRequest().body!!.utf8().contains("realm_emoji"))
+            val registration = server.takeRequest().body!!.utf8()
+            assertTrue(registration.contains("realm_emoji"))
+            assertTrue(registration.contains("individual_emoji_changes"))
+            assertEquals("21", incremental.names.getValue("northstar").id)
+            assertTrue(incremental.items.getValue("16").inactive)
+            assertEquals("/user_avatars/1/emoji/images/new.png", incremental.items.getValue("16").source)
+            server.takeRequest()
             server.takeRequest()
             server.takeRequest()
             val star = initial.names.getValue("northstar")

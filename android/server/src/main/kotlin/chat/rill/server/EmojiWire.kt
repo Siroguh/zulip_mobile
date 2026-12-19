@@ -13,3 +13,30 @@ internal fun JsonObject.customEmoji(): Map<String, CustomEmoji> = buildMap {
         put(id, CustomEmoji(id, name, source, row.string("still_url"), inactive, row.number("author_id")))
     }
 }
+
+/** An event batch can deactivate an image and immediately reuse its name. Apply it in wire order. */
+internal fun Map<String, CustomEmoji>.updatedEmoji(events: List<JsonObject>): Map<String, CustomEmoji> {
+    val result = toMutableMap()
+    for (event in events) {
+        when (event.string("op")) {
+            "update" -> {
+                val snapshot = event["realm_emoji"] as? JsonObject ?: continue
+                result.clear()
+                result.putAll(snapshot.customEmoji())
+            }
+            "add" -> {
+                val item = event["emoji"] as? JsonObject ?: continue
+                val id = item.string("id") ?: continue
+                result.putAll(JsonObject(mapOf(id to item)).customEmoji())
+            }
+            "update_one" -> {
+                val id = event.string("emoji_id") ?: continue
+                val item = result[id] ?: continue
+                val data = event["data"] as? JsonObject ?: continue
+                val inactive = (data["deactivated"] as? JsonPrimitive)?.booleanOrNull ?: continue
+                result[id] = item.copy(inactive = inactive)
+            }
+        }
+    }
+    return result
+}

@@ -134,7 +134,7 @@ private suspend fun Api.register() = form<Registration>("POST", "register", mapO
     "fetch_event_types" to json.encodeToString(listOf("realm", "realm_emoji", "video_calls", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views", "channel_folders")),
     "include_subscribers" to "false",
     "slim_presence" to "true",
-    "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true,"stream_typing_notifications":true,"user_settings_object":true,"simplified_presence_events":true}""",
+    "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true,"stream_typing_notifications":true,"user_settings_object":true,"simplified_presence_events":true,"individual_emoji_changes":true}""",
     "apply_markdown" to "true",
 ))
 
@@ -151,6 +151,7 @@ internal fun Api.eventChanges(me: Person) = flow {
             val poller = http.newBuilder().callTimeout(timeout, TimeUnit.SECONDS)
                 .readTimeout(timeout, TimeUnit.SECONDS).build()
             var cursor = queue.cursor
+            var emoji = queue.emoji?.customEmoji().orEmpty()
             val rules = if (queue.level >= 326) (queue.options as? JsonObject)?.groupRules().orEmpty() else emptyMap()
             var groupSettings = Change.GroupSettings(queue.create?.permission(), queue.manage?.permission(), rules)
             var notifications = NotificationOptions(queue.settings?.sounds().orEmpty(), queue.push, queue.digest, queue.plan in 2..4)
@@ -165,7 +166,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 if (queue.create != null || queue.manage != null || rules.isNotEmpty()) add(groupSettings)
                 queue.moderation?.let { add(queue.reporting(it)) }
                 queue.alerts?.let { add(Change.Alerts(it)) }
-                queue.emoji?.let { add(Change.EmojiList(it.customEmoji())) }
+                if (queue.emoji != null) add(Change.EmojiList(emoji))
                 queue.views?.let { add(Change.Views(it.map(ViewWire::view))) }
                 queue.folders?.let { add(Change.Folders(it.ordered(), FolderLimits(queue.folderName, queue.folderDescription, queue.level >= 414))) }
                 queue.muted?.let { add(Change.MutedUsers(it.mapNotNull { user -> user.number("id") }.toSet())) }
@@ -208,8 +209,11 @@ internal fun Api.eventChanges(me: Person) = flow {
                         digest = flag("digest_emails_enabled") ?: notifications.digest)
                 }
                 if (groupSettings != before) changes.add(groupSettings)
-                val emoji = batch.lastOrNull { it.string("type") == "realm_emoji" && it.string("op") == "update" }
-                (emoji?.get("realm_emoji") as? JsonObject)?.let { changes.add(Change.EmojiList(it.customEmoji())) }
+                val updates = batch.filter { it.string("type") == "realm_emoji" }
+                if (updates.isNotEmpty()) {
+                    emoji = emoji.updatedEmoji(updates)
+                    changes.add(Change.EmojiList(emoji))
+                }
                 if (calls.options() != previousCalls) changes.add(Change.Calls(calls.options()))
                 if (avatar != previousAvatar) avatar?.let { changes.add(it) }
                 val words = batch.lastOrNull { it.string("type") == "alert_words" }?.get("alert_words") as? JsonArray

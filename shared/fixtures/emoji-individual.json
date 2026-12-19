@@ -1,0 +1,4 @@
+{"events":[
+  {"id":11,"type":"realm_emoji","op":"update_one","emoji_id":"16","data":{"deactivated":true}},
+  {"id":12,"type":"realm_emoji","op":"add","emoji":{"id":"21","name":"northstar","source_url":"/user_avatars/1/emoji/images/latest.png","still_url":null,"deactivated":false,"author_id":1}}
+]}
