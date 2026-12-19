@@ -272,7 +272,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
     override suspend fun profileByEmail(email: String) = people.map { profile(it.id) }.firstOrNull { it.email.equals(email, true) }
         ?: throw ChatFailure(Problem.Server)
-    override suspend fun userChannels(id: Long) = discover().map { it.channel }.filter { users[id] in subscribers(it.id) }
+    override suspend fun isSubscribed(user: Long, channel: Long) = subscribers(channel).any { it.id == user }
+    override suspend fun channelMemberships(id: Long) = discover().map { ChannelMembership(it, isSubscribed(id, it.channel.id)) }
     private var history = json.decodeFromString<Messages>(load("messages.json")).page(me).messages.let { messages ->
         val offset = now() - messages.last().timestamp - 120
         messages.map { it.copy(timestamp = it.timestamp + offset) }

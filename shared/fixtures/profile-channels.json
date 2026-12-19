@@ -1,0 +1,7 @@
+{
+  "result":"success","msg":"","streams":[
+    {"stream_id":70,"name":"research","can_remove_subscribers_group":12,"can_administer_channel_group":10},
+    {"stream_id":80,"name":"notes","invite_only":true,"can_subscribe_group":11,"can_add_subscribers_group":{"direct_members":[1],"direct_subgroups":[12]}},
+    {"stream_id":90,"name":"archive","is_archived":true}
+  ]
+}

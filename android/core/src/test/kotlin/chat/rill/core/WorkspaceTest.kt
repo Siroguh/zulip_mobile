@@ -125,7 +125,8 @@ class WorkspaceTest {
         }
         override suspend fun downloadAvatar(url: String, output: java.io.OutputStream) = output.write(1)
         override suspend fun thumbnail(thumbnail: Thumbnail, output: java.io.OutputStream) = output.write(1)
-        override suspend fun userChannels(id: Long) = listOf(channel)
+        override suspend fun channelMemberships(id: Long) = listOf(ChannelMembership(ChannelInfo(channel), true))
+        override suspend fun isSubscribed(user: Long, channel: Long) = true
         override suspend fun render(text: String) = text
         override suspend fun upload(file: Upload) = Attachment(file.name, "/user_uploads/1/a/b/file")
         override suspend fun files() = emptyList<OwnedFile>()
@@ -1889,6 +1890,112 @@ class WorkspaceTest {
         assertEquals(locked, profiles.state.value?.profile?.fields?.last())
     }
 
+    @Test fun `profile subscription changes require content access and fresh target, membership and group permissions`() = runTest {
+        val base = Client()
+        val maya = Person(2, "Maya")
+        base.directory = listOf(base.me, maya)
+        val team = GroupPermission(emptySet(), setOf(11L))
+        base.groups = listOf(UserGroup(11, "Team", "", emptySet(), setOf(12)), UserGroup(12, "Leads", "", setOf(1), emptySet()))
+        val public = ChannelInfo(channel, permissions = SubscriberPermissions(remove = team))
+        val private = ChannelInfo(Channel(42, "plans", true), sharedHistory = false)
+        val accessible = private.copy(channel = Channel(43, "notes", true), permissions = SubscriberPermissions(add = team))
+        var joined = false
+        var writes = 0
+        var apply = false
+        val client = object : ChatClient by base {
+            override suspend fun channelMemberships(id: Long) = listOf(ChannelMembership(public, joined),
+                ChannelMembership(private, false), ChannelMembership(accessible, false))
+            override suspend fun channelInfo(id: Long) = public
+            override suspend fun isSubscribed(user: Long, channel: Long) = joined
+            override suspend fun subscribe(channel: Channel, join: Boolean, user: Person?, notify: Boolean?) {
+                assertEquals(maya, user)
+                assertEquals(false, notify)
+                writes++
+                if (apply) joined = join
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val subscriptions = ProfileSubscriptions(client, this)
+        fun state() = subscriptions.state.value!!
+        fun review() = subscriptions.review(state().rows.single { it.info.channel == channel })
+        subscriptions.apply(setOf(Change.UserPolicy(515, addSubscribers = team)))
+        subscriptions.open(Profile(maya))
+        advanceUntilIdle()
+        assertEquals(listOf(public, accessible), state().rows.map { it.info })
+        review()
+        subscriptions.apply(setOf(Change.UserPolicy(515)))
+        advanceUntilIdle()
+        assertNull(state().review)
+        assertTrue(state().reviewExpired)
+        subscriptions.apply(setOf(Change.UserPolicy(515, addSubscribers = team)))
+        advanceUntilIdle()
+        review()
+        joined = true
+        subscriptions.confirm(false)
+        advanceUntilIdle()
+        assertEquals(0, writes)
+        assertTrue(state().rows.first().subscribed)
+        review()
+        subscriptions.confirm(false)
+        subscriptions.confirm(false)
+        advanceUntilIdle()
+        assertEquals(1, writes)
+        assertEquals(Problem.Network, state().failed)
+        assertNotNull(state().review)
+        apply = true
+        subscriptions.confirm(false)
+        advanceUntilIdle()
+        assertNull(state().failed)
+        assertNull(state().review)
+        assertFalse(joined)
+        review()
+        base.groups = emptyList()
+        subscriptions.confirm(false)
+        advanceUntilIdle()
+        assertTrue(state().rows.isEmpty())
+        assertEquals(2, writes)
+        base.directory = listOf(base.me, maya.copy(name = "Changed"))
+        subscriptions.apply(setOf(Change.People))
+        advanceUntilIdle()
+        assertTrue(state().changed)
+    }
+
+    @Test fun `profile bot subscriptions require support and ownership, and navigation cancels late responses`() = runTest {
+        val base = Client()
+        val bot = Person(7, "Reports")
+        var owner = base.me.id
+        var requests = 0
+        val subscriptions = ProfileSubscriptions(object : ChatClient by base {
+            override suspend fun subscriptionUsers(id: Long) = listOf(OrganizationUser(bot, UserRole.Bot, true, owner),
+                OrganizationUser(base.me, UserRole.Member, true))
+            override suspend fun channelMemberships(id: Long): List<ChannelMembership> {
+                requests++
+                withContext(NonCancellable) { delay(30) }
+                return base.channelMemberships(id)
+            }
+        }, this)
+        subscriptions.apply(setOf(Change.UserPolicy(457)))
+        subscriptions.open(Profile(bot, UserRole.Bot))
+        advanceUntilIdle()
+        assertTrue(subscriptions.state.value!!.unsupported)
+        assertEquals(0, requests)
+        subscriptions.apply(setOf(Change.UserPolicy(458)))
+        advanceUntilIdle()
+        val row = subscriptions.state.value!!.rows.single()
+        assertTrue(row.editable)
+        subscriptions.review(row)
+        owner = 9L
+        subscriptions.apply(setOf(Change.People))
+        advanceUntilIdle()
+        assertNull(subscriptions.state.value!!.review)
+        assertFalse(subscriptions.state.value!!.rows.single().editable)
+        subscriptions.reload()
+        runCurrent()
+        subscriptions.back()
+        advanceUntilIdle()
+        assertNull(subscriptions.state.value)
+    }
+
     @Test fun `a late card cannot replace another profile or reopen after navigating`() = runTest {
         val client = Client()
         val maya = Person(2, "Maya")
@@ -1901,7 +2008,7 @@ class WorkspaceTest {
         assertEquals(client.me, store.profiles.state.value?.profile?.person)
         store.profiles.channels()
         advanceUntilIdle()
-        assertEquals(listOf(channel), store.profiles.state.value?.channels)
+        assertEquals(listOf(channel), store.profiles.subscriptions.state.value?.rows?.map { it.info.channel })
         store.profiles.back()
         assertEquals(client.me, store.profiles.state.value?.profile?.person)
         store.profiles.open(maya.id)

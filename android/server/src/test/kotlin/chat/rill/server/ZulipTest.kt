@@ -14,6 +14,7 @@ import org.junit.Test
 class ZulipTest {
     private val account = Account.create("office.example.org/", "alex@example.org", "test-key")
     private fun fixture(name: String) = javaClass.getResource("/$name.json")!!.readText()
+    private suspend fun ChatClient.userChannels(id: Long) = channelMemberships(id).filter { it.subscribed }.map { it.info.channel }
     private fun MockWebServer.reply(body: String) = enqueue(MockResponse.Builder().body(body).build())
     private suspend fun MockWebServer.login(): ChatClient {
         start()
@@ -1170,6 +1171,34 @@ class ZulipTest {
         demo.archive(80, true)
         demo.archive(80, false)
         assertFalse(demo.defaultChannels().any { it.selected })
+    }
+
+    @Test fun `profile channels join visible metadata, membership, subscription authority and exact user status`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("profile-channels-queue"))
+            server.reply(fixture("profile-channels-events"))
+            server.reply("""{"result":"success"}""")
+            val policies = withTimeout(5_000) { client.changes().take(2).toList() }.map { it.filterIsInstance<Change.UserPolicy>().single() }
+            assertEquals(GroupPermission(emptySet(), setOf(12L)), policies.first().addSubscribers)
+            assertEquals(GroupPermission(setOf(2L), setOf(11L)), policies.last().addSubscribers)
+            repeat(3) { server.takeRequest() }
+            server.reply(fixture("user-channels"))
+            server.reply(fixture("profile-channels"))
+            val rows = client.channelMemberships(2)
+            assertEquals(listOf(true, false), rows.map { it.subscribed })
+            assertEquals(setOf(12L), rows.first().info.permissions.remove?.groups)
+            assertEquals(setOf(10L), rows.first().info.permissions.administer?.groups)
+            assertEquals(GroupPermission(setOf(1L), setOf(12L)), rows.last().info.permissions.add)
+            assertEquals(setOf(11L), rows.last().info.permissions.subscribe?.groups)
+            repeat(2) { server.takeRequest() }
+            server.reply(fixture("subscription-status"))
+            assertFalse(client.isSubscribed(2, 80))
+            assertEquals("/api/v1/users/2/subscriptions/80", server.takeRequest().url.encodedPath)
+            server.reply(fixture("members"))
+            assertEquals(UserRole.Owner, client.subscriptionUsers(2).first().role)
+            assertEquals("[1,2]", server.takeRequest().url.queryParameter("user_ids"))
+        }
     }
 
     @Test fun `notification choices are sent in the membership form for the selected principal only`() = runBlocking {

@@ -213,6 +213,12 @@
     <string name="profile_sent">Messages sent</string>
     <string name="profile_channels">Subscribed channels</string>
     <string name="visible_channels">Only channels you can see are listed.</string>
+    <string name="subscribed_to">Subscribed to</string>
+    <string name="available_channels">Available to add</string>
+    <string name="unsubscribe_from">Unsubscribe from #%1$s</string>
+    <string name="subscribe_to">Subscribe to #%1$s</string>
+    <string name="subscriptions_unavailable">Viewing this account’s subscriptions requires a connection to a Zulip server at feature level %1$d or newer.</string>
+    <string name="subscription_changed">The channel, membership or your permissions changed. Review the latest details.</string>
     <string name="profile_time">Local time</string>
     <string name="time_settings">Time and time zone</string>
     <string name="device_time">Device time: %1$s · %2$s</string>

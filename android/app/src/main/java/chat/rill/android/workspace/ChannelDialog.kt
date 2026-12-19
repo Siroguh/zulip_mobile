@@ -196,12 +196,14 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
 
 @Composable
 internal fun SubscriberReview(person: Person, info: ChannelInfo, adding: Boolean, canNotify: Boolean, enabled: Boolean,
-                              cancel: () -> Unit, confirm: (Boolean?) -> Unit) {
+                              cancel: () -> Unit, failure: Problem? = null, confirm: (Boolean?) -> Unit) {
     val action = stringResource(if (adding) R.string.add_subscriber else R.string.remove_subscriber)
     var notify by remember(person, info.channel, adding) { mutableStateOf(true) }
     AlertDialog(onDismissRequest = cancel, containerColor = palette.surface,
         title = { Text(action, style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
+            failure?.let { ProblemText(it) }
             Text(stringResource(if (adding) R.string.add_to_channel else R.string.remove_from_channel, person.name, info.channel.name))
             if (info.channel.private) Text(stringResource(when {
                 !adding -> R.string.loses_private_access
@@ -212,5 +214,5 @@ internal fun SubscriberReview(person: Person, info: ChannelInfo, adding: Boolean
             else if (adding) Text(stringResource(R.string.automatic_subscriber_notification), style = type.bodySmall)
         } }, confirmButton = { TextButton({ confirm(notify.takeIf { canNotify }) }, enabled = enabled) {
             Text(action, color = if (adding) palette.primary else palette.error)
-        } }, dismissButton = { TextButton(cancel) { Text(stringResource(R.string.cancel)) } })
+        } }, dismissButton = { TextButton(cancel, enabled = enabled) { Text(stringResource(R.string.cancel)) } })
 }

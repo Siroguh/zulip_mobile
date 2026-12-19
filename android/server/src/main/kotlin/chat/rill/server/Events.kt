@@ -98,6 +98,7 @@ private data class Registration(
     @SerialName("realm_emoji") val emoji: JsonObject? = null,
     @SerialName("realm_can_add_custom_emoji_group") val addEmoji: JsonElement? = null,
     @SerialName("realm_can_delete_any_message_group") val deleteAny: JsonElement? = null,
+    @SerialName("realm_can_add_subscribers_group") val addSubscribers: JsonElement? = null,
     @SerialName("realm_can_create_bots_group") val createBots: JsonElement? = null,
     @SerialName("realm_can_create_write_only_bots_group") val createIncoming: JsonElement? = null,
     @SerialName("realm_bot_creation_policy") val botCreation: Int? = null,
@@ -216,7 +217,8 @@ internal fun Api.eventChanges(me: Person) = flow {
                     queue.webChannels?.permission(), queue.channelTopics?.permission(), queue.webEnabled, queue.spectators,
                     queue.channelName, queue.channelDescription) else null
             var userPolicy = Change.UserPolicy(queue.level, queue.deleteAny?.permission(),
-                BotPolicy(queue.createBots?.permission(), queue.createIncoming?.permission(), queue.botCreation.takeIf { queue.level < 344 }, queue.botDomain))
+                BotPolicy(queue.createBots?.permission(), queue.createIncoming?.permission(), queue.botCreation.takeIf { queue.level < 344 }, queue.botDomain),
+                queue.addSubscribers?.permission())
             var notifications = NotificationOptions(queue.settings?.sounds().orEmpty(), queue.push, queue.digest, queue.plan in 2..4)
             var avatar = queue.avatarLimit?.let { Change.AvatarSettings(it, queue.avatarRestricted || queue.avatarsLocked) }
             var account = AccountRules(if (queue.namesLocked) true else queue.nameRestricted, queue.emailRestricted,
@@ -308,6 +310,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                         }
                     }
                     setting("can_delete_any_message_group")?.let { userPolicy = userPolicy.copy(deleteMessages = it.permission()) }
+                    setting("can_add_subscribers_group")?.let { userPolicy = userPolicy.copy(addSubscribers = it.permission()) }
                     val bots = userPolicy.bots
                     userPolicy = userPolicy.copy(bots = if (queue.level < 344) bots.copy(
                         legacy = (setting("bot_creation_policy") as? JsonPrimitive)?.intOrNull ?: bots.legacy)

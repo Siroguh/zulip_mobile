@@ -83,7 +83,8 @@ sealed interface Change {
     data class Subscriptions(val items: List<Subscription>) : Change
     data object People : Change
     data class BotService(val id: Long) : Change
-    data class UserPolicy(val level: Int, val deleteMessages: GroupPermission? = null, val bots: BotPolicy = BotPolicy()) : Change
+    data class UserPolicy(val level: Int, val deleteMessages: GroupPermission? = null, val bots: BotPolicy = BotPolicy(),
+                          val addSubscribers: GroupPermission? = null) : Change
     data class DeliveryEmails(val updates: Map<Long, String?>) : Change
     data class AccountPolicy(val rules: AccountRules) : Change
     data object AccountChanged : Change
@@ -122,6 +123,7 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun topics(channel: Channel): List<Topic>
     suspend fun people(): List<Person>
     suspend fun organizationUsers(): List<OrganizationUser>
+    suspend fun subscriptionUsers(id: Long) = organizationUsers().filter { it.person.id == id || it.person.id == me.id }
     suspend fun updateUser(id: Long, change: UserMutation)
     suspend fun botKey(id: Long, regenerate: Boolean): BotKey
     suspend fun createBot(input: NewBot): Long

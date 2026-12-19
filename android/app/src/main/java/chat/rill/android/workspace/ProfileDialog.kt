@@ -41,7 +41,16 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
         ProfilePicture(profile, panel, profiles, pictureSettings)
         return
     }
-    val channels = panel.channels
+    val subscriptions by profiles.subscriptions.state.collectAsStateWithLifecycle()
+    subscriptions?.let { membership ->
+        ProfileChannelsDialog(membership, profiles.subscriptions) { channel ->
+            profiles.close()
+            store.users.close()
+            if (channel.id in workspace.subscriptions) store.dispatch(Action.OpenChannel(channel))
+            else store.channels.details(channel, joined = false)
+        }
+        return
+    }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     panel.editor?.let {
@@ -49,22 +58,12 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
         return
     }
     AlertDialog(onDismissRequest = profiles::back, containerColor = palette.surface,
-        title = { Text(if (channels != null) stringResource(R.string.profile_channels)
-            else profile?.person?.name ?: stringResource(R.string.view_profile), style = type.titleLarge) },
-        text = { key(channels != null, profile?.person?.id) {
+        title = { Text(profile?.person?.name ?: stringResource(R.string.view_profile), style = type.titleLarge) },
+        text = { key(profile?.person?.id) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (panel.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 panel.problem?.let { ProblemText(it) }
-                if (channels != null && !panel.busy && panel.problem == null) {
-                    Text(stringResource(R.string.visible_channels), style = type.bodySmall, color = palette.onSurfaceVariant)
-                    if (channels.isEmpty()) Text(stringResource(R.string.empty))
-                    for (channel in channels) TextButton({
-                        profiles.close()
-                        store.users.close()
-                        if (channel.id in workspace.subscriptions) store.dispatch(Action.OpenChannel(channel))
-                        else store.channels.details(channel, joined = false)
-                    }) { Text("# ${channel.name}") }
-                } else if (profile != null && channels == null) {
+                if (profile != null) {
                     val person = profile.person
                     val muted = person.id in workspace.mutedUsers
                     profile.role.label?.let { Text(stringResource(it), style = type.titleSmall) }
@@ -96,7 +95,9 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                         TextButton({ store.dispatch(Action.Find("sender:${person.id}")) }, Modifier.weight(1f)) {
                             Text(stringResource(R.string.profile_sent))
                         }
-                        TextButton(profiles::channels, Modifier.weight(1f)) { Text(stringResource(R.string.profile_channels)) }
+                        if (!muted) TextButton(profiles::channels, Modifier.weight(1f), enabled = workspace.mutesLoaded) {
+                            Text(stringResource(R.string.profile_channels))
+                        }
                     }
                     HorizontalDivider(color = palette.outlineVariant)
                     SelectionContainer { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -110,14 +111,14 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                 }
             }
         } }, dismissButton = {
-            if (channels == null && profile != null && profile.person.id != store.client.me.id && workspace.mutesLoaded) {
+            if (profile != null && profile.person.id != store.client.me.id && workspace.mutesLoaded) {
                 val muted = profile.person.id in workspace.mutedUsers
                 TextButton({ store.mutes.ask(profile.person) }) {
                     Text(stringResource(if (muted) R.string.unmute_user else R.string.mute_user))
                 }
             }
         }, confirmButton = { TextButton(profiles::back) {
-            Text(stringResource(if (channels == null) R.string.close else R.string.back))
+            Text(stringResource(R.string.close))
         } })
 }
 

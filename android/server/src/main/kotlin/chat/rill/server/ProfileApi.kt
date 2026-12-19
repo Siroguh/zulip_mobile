@@ -11,6 +11,7 @@ import okhttp3.Request
 @Serializable internal data class UserCard(val user: ProfileUser)
 @Serializable private data class AvatarResponse(@SerialName("avatar_url") val url: String?)
 @Serializable private data class UserChannels(@SerialName("subscribed_channel_ids") val ids: Set<Long>)
+@Serializable private data class SubscriptionStatus(@SerialName("is_subscribed") val subscribed: Boolean)
 @Serializable internal data class ProfileFields(@SerialName("custom_fields") val fields: List<FieldDefinition>)
 @Serializable internal data class FieldDefinition(
     val id: Long, val name: String, val type: Int, val order: Int, val hint: String = "",
@@ -103,10 +104,12 @@ internal class ProfileApi(private val api: Api) : ProfileClient {
         return user.profile(fields, users)
     }
 
-    override suspend fun userChannels(id: Long): List<Channel> {
+    override suspend fun isSubscribed(user: Long, channel: Long) =
+        api.get<SubscriptionStatus>("users/$user/subscriptions/$channel").subscribed
+
+    override suspend fun channelMemberships(id: Long): List<ChannelMembership> {
         val ids = api.get<UserChannels>("users/$id/channels").ids
-        if (ids.isEmpty()) return emptyList()
         return api.get<Streams>("streams", mapOf("include_all" to "true")).streams
-            .filter { it.id in ids && !it.archived }.map(Stream::channel)
+            .filterNot { it.archived }.map { ChannelMembership(it.info(), it.id in ids) }
     }
 }

@@ -11,6 +11,7 @@ data class ChannelInfo(
     val topics: TopicPolicy = TopicPolicy.Inherit,
     val folder: Long? = null,
     val defaultPush: Boolean? = null,
+    val permissions: SubscriberPermissions = SubscriberPermissions(),
 )
 
 interface ChannelClient {

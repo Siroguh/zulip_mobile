@@ -169,6 +169,8 @@ private class ZulipClient(
     GroupClient by GroupApi(api), ViewClient by ViewApi(api), FolderClient by FolderApi(api), EmojiClient by EmojiApi(api) {
     override suspend fun people() = api.get<Members>("users").members.filter { it.active }.map(User::person)
     override suspend fun organizationUsers() = api.get<Members>("users").members.map(User::entry)
+    override suspend fun subscriptionUsers(id: Long) = api.get<Members>("users", mapOf(
+        "user_ids" to json.encodeToString(listOf(me.id, id)))).members.map(User::entry)
     override suspend fun updateUser(id: Long, change: UserMutation) = api.updateUser(id, change)
     override suspend fun botKey(id: Long, regenerate: Boolean) = api.botKey(id, regenerate)
     override suspend fun createBot(input: NewBot) = api.createBot(input)

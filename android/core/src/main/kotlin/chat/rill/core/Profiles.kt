@@ -30,7 +30,8 @@ data class Profile(
 interface ProfileClient {
     suspend fun profile(id: Long): Profile
     suspend fun profileByEmail(email: String): Profile
-    suspend fun userChannels(id: Long): List<Channel>
+    suspend fun channelMemberships(id: Long): List<ChannelMembership>
+    suspend fun isSubscribed(user: Long, channel: Long): Boolean
     suspend fun updateProfile(changes: List<ProfileField>)
     suspend fun setAvatar(png: ByteArray?): String?
 }
@@ -52,13 +53,14 @@ data class ProfileEditor(val original: List<ProfileField>, val fields: List<Prof
 }
 
 data class ProfileState(
-    val profile: Profile? = null, val channels: List<Channel>? = null,
+    val profile: Profile? = null,
     val busy: Boolean = false, val problem: Problem? = null,
     val editor: ProfileEditor? = null,
     val picture: Boolean = false,
 )
 
 class Profiles(private val client: ChatClient, private val scope: CoroutineScope) {
+    val subscriptions = ProfileSubscriptions(client, scope)
     private val mutable = MutableStateFlow<ProfileState?>(null)
     val state = mutable.asStateFlow()
     private val limits = MutableStateFlow<Change.AvatarSettings?>(null)
@@ -107,6 +109,7 @@ class Profiles(private val client: ChatClient, private val scope: CoroutineScope
     }
 
     fun close() {
+        subscriptions.close()
         request?.cancel()
         pendingEmails.clear()
         mutable.value = null
@@ -115,7 +118,8 @@ class Profiles(private val client: ChatClient, private val scope: CoroutineScope
     fun back() {
         val panel = mutable.value ?: return
         if (panel.editor?.saving == true || panel.picture && panel.busy) return
-        if (panel.channels != null || panel.editor != null || panel.picture) {
+        if (subscriptions.state.value != null) return subscriptions.back()
+        if (panel.editor != null || panel.picture) {
             request?.cancel()
             pendingEmails.clear()
             mutable.value = ProfileState(panel.profile)
@@ -126,10 +130,8 @@ class Profiles(private val client: ChatClient, private val scope: CoroutineScope
     fun lookup(email: String) = load(ProfileState()) { ProfileState(client.profileByEmail(email.trim())) }
 
     fun channels() {
-        val profile = mutable.value?.profile ?: return
-        load(ProfileState(profile, emptyList())) {
-            ProfileState(profile, client.userChannels(profile.person.id).sortedBy { it.name.lowercase() })
-        }
+        val panel = mutable.value?.takeUnless { it.busy } ?: return
+        subscriptions.open(panel.profile ?: return)
     }
 
     fun edit() {
@@ -166,6 +168,7 @@ class Profiles(private val client: ChatClient, private val scope: CoroutineScope
     }
 
     private fun load(initial: ProfileState, block: suspend () -> ProfileState) {
+        subscriptions.close()
         request?.cancel()
         pendingEmails.clear()
         mutable.value = initial.copy(busy = true)

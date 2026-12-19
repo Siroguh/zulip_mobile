@@ -64,6 +64,10 @@ internal fun userRole(role: Int, bot: Boolean) = if (bot) UserRole.Bot else when
     @SerialName("push_notifications") val push: Boolean? = null,
     @SerialName("email_notifications") val email: Boolean? = null,
     @SerialName("wildcard_mentions_notify") val wildcard: Boolean? = null,
+    @SerialName("can_add_subscribers_group") val add: JsonElement? = null,
+    @SerialName("can_remove_subscribers_group") val remove: JsonElement? = null,
+    @SerialName("can_administer_channel_group") val administer: JsonElement? = null,
+    @SerialName("can_subscribe_group") val subscribe: JsonElement? = null,
 ) {
     fun channel() = Channel(id, name, private)
     private val topics get() = when (policy) {
@@ -72,7 +76,8 @@ internal fun userRole(role: Int, bot: Boolean) = if (bot) UserRole.Bot else when
         "empty_topic_only" -> TopicPolicy.GeneralOnly
         else -> TopicPolicy.Inherit
     }
-    fun info() = ChannelInfo(channel(), description, webPublic, sharedHistory, topics, folder, defaultPush)
+    fun info() = ChannelInfo(channel(), description, webPublic, sharedHistory, topics, folder, defaultPush,
+        SubscriberPermissions(add?.permission(), remove?.permission(), administer?.permission(), subscribe?.permission()))
     fun subscription() = Subscription(channel(), ChannelOptions(pinned, muted, color, buildMap {
         desktop?.let { put(ChannelAlert.Desktop, it) }
         sound?.let { put(ChannelAlert.Sound, it) }

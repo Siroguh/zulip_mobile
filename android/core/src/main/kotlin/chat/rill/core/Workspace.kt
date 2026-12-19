@@ -157,6 +157,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             calls.close()
         }
         if (chat?.mutedDirect(ids) == true) calls.close()
+        if (profiles.subscriptions.state.value?.person?.id in ids) profiles.subscriptions.close()
         current = current.copy(mutedUsers = ids, mutesLoaded = true, inspection = current.inspection.takeUnless { hide })
     }
     private var refreshGeneration = 0L
@@ -372,6 +373,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             account.apply(changes)
             users.apply(changes)
             defaults.apply(changes)
+            profiles.subscriptions.apply(changes)
             channels.apply(changes)
             val rules = changes.filterIsInstance<Change.Topics>().singleOrNull()?.rules
             if (rules != null || Change.Registered in changes) current = current.copy(topicRules = rules ?: TopicRules())
