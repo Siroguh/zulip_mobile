@@ -63,7 +63,7 @@ class WorkspaceTest {
         override suspend fun defaultChannels() = emptyList<DefaultChannel>()
         override suspend fun setDefaultChannel(id: Long, selected: Boolean) = Unit
         override suspend fun subscribers(id: Long) = listOf(me)
-        override suspend fun subscribe(channel: Channel, join: Boolean, user: Person?) = Unit
+        override suspend fun subscribe(channel: Channel, join: Boolean, user: Person?, notify: Boolean?) = Unit
         override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) = Unit
         override suspend fun channelEmail(id: Long) = "demo@example.org"
         override suspend fun archivedChannels() = emptyList<ChannelInfo>()
@@ -2055,6 +2055,43 @@ class WorkspaceTest {
         assertEquals(Screen.Topics(Channel(30, "Operations", true)), store.state.value.screen)
         store.dispatch(Action.Back)
         assertEquals(Screen.Home(Tab.Channels), store.state.value.screen)
+    }
+
+    @Test fun `subscriber notifications use separate add and removal capabilities and never affect self subscriptions`() = runTest {
+        val base = Client()
+        val maya = Person(2, "Maya")
+        base.directory = listOf(base.me, maya)
+        val writes = mutableListOf<Boolean?>()
+        val client = object : ChatClient by base {
+            override suspend fun subscribers(id: Long) = if (writes.isEmpty()) listOf(base.me) else base.directory
+            override suspend fun subscribe(channel: Channel, join: Boolean, user: Person?, notify: Boolean?) {
+                writes += notify
+            }
+        }
+        val channels = WorkspaceStore(client, this).channels
+        fun level(value: Int) = channels.apply(setOf(Change.UserPolicy(value)))
+        fun choice() = (channels.state.value!!.panel as ChannelPanel.Members).canNotify
+        level(396)
+        channels.details(channel, joined = true)
+        advanceUntilIdle()
+        channels.changeMembership(notify = false)
+        channels.members(adding = true)
+        advanceUntilIdle()
+        assertFalse(choice())
+        channels.changeMembership(maya, false)
+        level(397)
+        assertTrue(choice())
+        channels.changeMembership(maya, false)
+        advanceUntilIdle()
+        channels.members()
+        advanceUntilIdle()
+        level(514)
+        assertFalse(choice())
+        level(515)
+        assertTrue(choice())
+        channels.changeMembership(maya, true)
+        advanceUntilIdle()
+        assertEquals(listOf(false, true), writes)
     }
 
     @Test fun `channel creation enforces current group access, role, audience and Unicode limits without losing edits`() = runTest {

@@ -72,7 +72,7 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
     override suspend fun channelInfo(id: Long) = catalog.getValue(id)
     override suspend fun subscribers(id: Long) = members.getValue(id).toList()
 
-    override suspend fun subscribe(channel: Channel, join: Boolean, user: Person?) {
+    override suspend fun subscribe(channel: Channel, join: Boolean, user: Person?, notify: Boolean?) {
         val group = members.getValue(channel.id)
         if (join) {
             group.add(user ?: me)

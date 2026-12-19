@@ -67,24 +67,20 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
         is ChannelPanel.Details -> "#${panel.info.channel.name}"
         is ChannelPanel.Members -> stringResource(if (panel.adding) R.string.add_subscribers else R.string.subscribers)
     }
-    if (leaving || person != null && panel is ChannelPanel.Members) {
-        val adding = panel is ChannelPanel.Members && panel.adding
-        val action = when {
-            leaving -> R.string.leave_channel
-            adding -> R.string.add_subscriber
-            else -> R.string.remove_subscriber
+    if (person != null && panel is ChannelPanel.Members) {
+        SubscriberReview(person, panel.details.info, panel.adding, panel.canNotify, enabled, { selected = null }) { notify ->
+            selected = null
+            channels.changeMembership(person, notify)
         }
-        fun dismiss() { leaving = false; selected = null }
-        AlertDialog(onDismissRequest = ::dismiss, containerColor = palette.surface,
-            title = { Text(stringResource(action), style = type.titleLarge) },
-            text = {
-                if (panel is ChannelPanel.Members && person != null) {
-                    Text(stringResource(if (adding) R.string.add_to_channel else R.string.remove_from_channel,
-                        person.name, panel.details.info.channel.name))
-                } else Text(stringResource(R.string.confirm_leave, title))
-            }, confirmButton = { TextButton({ dismiss(); channels.changeMembership(person) }, enabled = enabled) {
-                Text(stringResource(action), color = if (adding) palette.primary else palette.error)
-            } }, dismissButton = { TextButton(::dismiss) { Text(stringResource(R.string.cancel)) } })
+        return
+    }
+    if (leaving) {
+        AlertDialog(onDismissRequest = { leaving = false }, containerColor = palette.surface,
+            title = { Text(stringResource(R.string.leave_channel), style = type.titleLarge) },
+            text = { Text(stringResource(R.string.confirm_leave, title)) },
+            confirmButton = { TextButton({ leaving = false; channels.changeMembership() }, enabled = enabled) {
+                Text(stringResource(R.string.leave_channel), color = palette.error)
+            } }, dismissButton = { TextButton({ leaving = false }) { Text(stringResource(R.string.cancel)) } })
         return
     }
     AlertDialog(onDismissRequest = channels::back, containerColor = palette.surface,
@@ -196,4 +192,25 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
                 else -> R.string.close
             }))
         } })
+}
+
+@Composable
+internal fun SubscriberReview(person: Person, info: ChannelInfo, adding: Boolean, canNotify: Boolean, enabled: Boolean,
+                              cancel: () -> Unit, confirm: (Boolean?) -> Unit) {
+    val action = stringResource(if (adding) R.string.add_subscriber else R.string.remove_subscriber)
+    var notify by remember(person, info.channel, adding) { mutableStateOf(true) }
+    AlertDialog(onDismissRequest = cancel, containerColor = palette.surface,
+        title = { Text(action, style = type.titleLarge) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(if (adding) R.string.add_to_channel else R.string.remove_from_channel, person.name, info.channel.name))
+            if (info.channel.private) Text(stringResource(when {
+                !adding -> R.string.loses_private_access
+                info.sharedHistory -> R.string.shared_history
+                else -> R.string.no_history
+            }), style = type.bodySmall)
+            if (canNotify) Option(notify, R.string.notify_subscriber, enabled) { notify = it }
+            else if (adding) Text(stringResource(R.string.automatic_subscriber_notification), style = type.bodySmall)
+        } }, confirmButton = { TextButton({ confirm(notify.takeIf { canNotify }) }, enabled = enabled) {
+            Text(action, color = if (adding) palette.primary else palette.error)
+        } }, dismissButton = { TextButton(cancel) { Text(stringResource(R.string.cancel)) } })
 }

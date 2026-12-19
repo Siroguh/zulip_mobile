@@ -117,7 +117,7 @@ Use **Channels → +** to search available channels by name or description, insp
 
 In **Channel folders**, toggle grouping separately for the Channels tab (feature level 411) and Inbox (431). Each setting also changes your corresponding web view. Inbox keeps direct conversations separate from channel folders.
 
-From a channel’s topic list, choose **View actions → Channel information** to see its description, history policy and subscribers, or to leave. Search subscribers to remove a person or choose **Add subscribers** to invite someone from the organization. Membership changes are subject to server permissions. The demo keeps changes in memory.
+From a channel’s topic list, choose **View actions → Channel information** to see its description, history policy and subscribers, or to leave. Search subscribers to remove a person or choose **Add subscribers** to invite someone from the organization. Review access to private history and choose whether Notification Bot should send a direct message when adding (feature level 397+) or removing (515+) someone. Earlier servers notify only on addition. Membership changes are subject to server permissions. The demo keeps changes in memory and sends no notifications.
 
 **View actions → Channel preferences** can pin, mute, set a personal hex color and override desktop, sound, push, email or wildcard notifications on the server. Default means the channel inherits your account setting. Only changed options are submitted. Pinned channels come first. Muted channels are hidden from Recent except for followed or explicitly unmuted topics. The notification preferences affect Zulip delivery settings; this Android build does not yet register for push delivery.
 

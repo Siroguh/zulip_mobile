@@ -1172,6 +1172,25 @@ class ZulipTest {
         assertFalse(demo.defaultChannels().any { it.selected })
     }
 
+    @Test fun `notification choices are sent in the membership form for the selected principal only`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val channel = Channel(70, "research")
+            val person = Person(2, "Maya")
+            for (adding in listOf(true, false)) {
+                server.reply(fixture("stream-info"))
+                server.reply(if (adding) """{"result":"success","subscribed":{"2":["research"]}}""" else fixture("subscriber-removed"))
+                client.subscribe(channel, adding, person, notify = !adding)
+                server.takeRequest()
+                val request = server.takeRequest()
+                assertEquals(if (adding) "POST" else "DELETE", request.method)
+                assertEquals(if (adding) """subscriptions=[{"name":"research"}]&principals=[2]&send_new_subscription_messages=false"""
+                    else """subscriptions=["research"]&principals=[2]&send_messages_to_removed_subscribers=true""",
+                    java.net.URLDecoder.decode(request.body!!.utf8(), "UTF-8"))
+            }
+        }
+    }
+
     @Test fun `channel membership validates the name and distinguishes self from other subscribers`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

@@ -22,7 +22,7 @@ interface ChannelClient {
     suspend fun setDefaultChannel(id: Long, selected: Boolean)
     suspend fun channelInfo(id: Long): ChannelInfo
     suspend fun subscribers(id: Long): List<Person>
-    suspend fun subscribe(channel: Channel, join: Boolean, user: Person? = null)
+    suspend fun subscribe(channel: Channel, join: Boolean, user: Person? = null, notify: Boolean? = null)
     suspend fun createChannel(input: NewChannel): Channel
     suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo)
     suspend fun channelEmail(id: Long): String
@@ -41,7 +41,7 @@ sealed interface ChannelPanel {
     }
     data class Email(val details: Details, val address: String) : ChannelPanel
     data class Archived(val items: List<ChannelInfo> = emptyList()) : ChannelPanel
-    data class Members(val details: Details, val people: List<Person>, val adding: Boolean) : ChannelPanel
+    data class Members(val details: Details, val people: List<Person>, val adding: Boolean, val canNotify: Boolean) : ChannelPanel
     data class Options(val original: Subscription, val input: ChannelOptions = original.options) : ChannelPanel {
         val valid get() = input != original.options && (input.color == original.options.color || input.validColor)
     }
@@ -62,13 +62,19 @@ class Channels(
     private var writing = false
     private var policy: ChannelCreationPolicy? = null
     private var choicesChanged = false
-    private var pushSupported = false
+    private var featureLevel = 0
+    private val pushSupported get() = featureLevel >= 507
     private var detailsChanged = false
 
     internal fun apply(changes: Set<Change>) {
         val level = changes.filterIsInstance<Change.UserPolicy>().singleOrNull()?.level
         val before = pushSupported
-        if (level != null || Change.Registered in changes) pushSupported = (level ?: 0) >= 507
+        if (level != null || Change.Registered in changes) {
+            featureLevel = level ?: 0
+            val state = mutable.value
+            val panel = state?.panel
+            if (panel is ChannelPanel.Members) mutable.value = state.copy(panel = panel.copy(canNotify = canNotifySubscriber(featureLevel, panel.adding)))
+        }
         val refresh = before != pushSupported || Change.Registered in changes || Change.People in changes || Change.AccountChanged in changes
         if (refresh || Change.Channels in changes) {
             val panel = mutable.value?.panel
@@ -275,11 +281,11 @@ class Channels(
                 val ids = members.mapTo(mutableSetOf()) { it.id }
                 client.people().filterNot { it.id in ids || it.id == client.me.id }
             }
-            ChannelPanel.Members(details, people.sortedBy { it.name.lowercase() }, adding)
+            ChannelPanel.Members(details, people.sortedBy { it.name.lowercase() }, adding, canNotifySubscriber(featureLevel, adding))
         }
     }
 
-    fun changeMembership(person: Person? = null) {
+    fun changeMembership(person: Person? = null, notify: Boolean? = null) {
         val panel = mutable.value?.panel
         val details = when (panel) {
             is ChannelPanel.Details -> panel.takeIf { person == null }
@@ -287,9 +293,10 @@ class Channels(
             else -> null
         } ?: return
         val joining = if (panel is ChannelPanel.Members) panel.adding else !details.joined
+        if (notify != null && (person == null || !canNotifySubscriber(featureLevel, joining))) return
         val channel = details.info.channel
         run(write = true) {
-            client.subscribe(channel, joining, person)
+            client.subscribe(channel, joining, person, notify)
             currentCoroutineContext().ensureActive()
             if (panel is ChannelPanel.Members) panel.copy(people = panel.people - requireNotNull(person))
             else {
@@ -327,3 +334,5 @@ class Channels(
         }
     }
 }
+
+internal fun canNotifySubscriber(level: Int, adding: Boolean) = level >= if (adding) 397 else 515
