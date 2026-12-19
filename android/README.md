@@ -39,6 +39,10 @@ While the workspace is resumed, a Zulip event queue updates the visible feed, to
 
 ## Profiles
 
+**Account → Account details** shows your full name, delivery email and Zulip server version. Tap your name to change it, or your email address to request a confirmation link. The existing address stays in use until you follow the link. If required, sign in again with your new address. Organization and server restrictions apply, with administrator and owner exceptions for name and email changes.
+
+**Change password** appears when Zulip email authentication is enabled. Enter your current password and confirm a new one within the server’s length limits. The server checks its strength. Passwords are cleared when the app goes into the background. The demo accepts `demo-only` as its current password, discards the replacement and sends no email.
+
 **Account → Time and time zone** changes the 12/24-hour clock and the local time shown to others on your profile. Search for a city or region, select a zone and choose **Save**. You can turn off suggestions to update the zone when you travel. Message times, global times and scheduled deliveries always use your device’s time zone. Open a message’s three-dot menu for its date, exact time in seconds and UTC offset.
 
 Open **Profile picture** on a profile to load its picture. **Account → My profile → Profile picture** lets you choose an image, adjust the square crop, preview it and save, or reset to the organization default. Rill uploads just the cropped PNG, scaled down to fit the server limit. Organizations can reserve changes for owners and administrators. The demo keeps the picture in memory until you leave.

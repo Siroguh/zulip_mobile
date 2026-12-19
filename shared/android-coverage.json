@@ -47,7 +47,7 @@
       "mobile-notifications", "digest-emails", "hide-message-content-in-emails", "change-your-profile-picture",
       "link-to-a-message-or-conversation", "linking-to-zulip", "image-video-and-website-previews", "start-a-call",
       "create-a-poll", "collaborative-to-do-lists", "custom-emoji", "change-your-timezone", "scroll-to-date", "configure-home-view",
-      "configure-email-visibility"
+      "configure-email-visibility", "change-your-email-address", "change-your-name", "change-your-password", "view-zulip-version"
     ]
   }
 }

@@ -322,6 +322,63 @@ class ZulipTest {
         }
     }
 
+    @Test fun `account rules follow organization and server restrictions and ignore unrelated renames`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("account-queue"))
+            server.reply(fixture("account-events"))
+            server.reply("""{"result":"success"}""")
+            val (initial, edits) = withTimeout(5_000) { client.changes().take(2).toList() }
+            val rules = AccountRules(false, true, true, 10, 128, "12.0", 510)
+            assertTrue(Change.AccountPolicy(rules) in initial)
+            assertTrue(Change.AvatarSettings(5, true) in initial)
+            assertTrue(Change.AccountPolicy(rules.copy(nameRestricted = true, emailRestricted = false, password = false)) in edits)
+            assertEquals(Change.OwnName("Alex & Sam"), edits.filterIsInstance<Change.OwnName>().single())
+            assertTrue(Change.AccountChanged in edits)
+        }
+    }
+
+    @Test fun `account updates isolate fields and verify names using the signed in profile`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            fun patch(expected: String) {
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method)
+                assertEquals("/api/v1/settings", request.url.encodedPath)
+                assertNull(request.url.query)
+                assertEquals(expected, request.body!!.utf8())
+            }
+            server.reply("""{"result":"success"}""")
+            server.reply(fixture("profile").replace("Alex Miller", "Alex & Sam"))
+            val updated = client.changeName("Alex & Sam")
+            assertEquals("alex@example.org", updated.email)
+            assertEquals("Alex & Sam", updated.person.name)
+            patch("full_name=Alex+%26+Sam")
+            assertEquals("/api/v1/users/me", server.takeRequest().url.encodedPath)
+            server.reply("""{"result":"success"}""")
+            client.requestEmail("alex+demo@example.org")
+            patch("email=alex%2Bdemo%40example.org")
+            server.enqueue(MockResponse.Builder().code(307).addHeader("Location", "/elsewhere").build())
+            assertTrue(runCatching { client.changePassword(" old ", "synthetic+sample") }.exceptionOrNull() is ChatFailure)
+            patch("old_password=+old+&new_password=synthetic%2Bsample")
+            assertEquals(5, server.requestCount)
+        }
+    }
+
+    @Test fun `demo rename updates profile, history and memberships without changing delivery address`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val before = client.myAccount()
+        val channels = client.userChannels(before.person.id)
+        val updated = client.changeName("River Stone")
+        assertEquals("River Stone", updated.person.name)
+        assertEquals(before.email, updated.email)
+        assertTrue(updated.person in client.people())
+        assertEquals(channels, client.userChannels(updated.person.id))
+        assertTrue(client.messages(Feed.Recent).messages.any { it.sender == updated.person })
+        client.requestEmail("new@example.org")
+        assertEquals(before.email, client.myAccount().email)
+    }
+
     @Test fun `email visibility orders audiences by access rather than by their wire values`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

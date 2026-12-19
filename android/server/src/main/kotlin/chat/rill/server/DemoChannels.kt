@@ -4,7 +4,7 @@ import chat.rill.core.*
 
 internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderClient {
     private val people = json.decodeFromString<Members>(load("members.json")).members.map(User::person)
-    private val me = json.decodeFromString<User>(load("profile.json")).person()
+    private var me = json.decodeFromString<User>(load("profile.json")).person()
     private val joined = json.decodeFromString<Subscriptions>(load("subscriptions.json")).subscriptions
     private val streams = joined + json.decodeFromString<Streams>(load("streams.json")).streams
     private val catalog = streams.associate { it.id to it.info() }.toMutableMap()
@@ -14,6 +14,10 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
     }.toMutableMap()
 
     private val preferences = joined.associate { it.id to it.subscription().options }.toMutableMap()
+    fun renameSelf(person: Person) {
+        members.values.forEach { if (it.remove(me)) it.add(person) }
+        me = person
+    }
     private var folders = json.decodeFromString<FolderList>(load("channel-folders.json")).items.ordered()
     override suspend fun folders() = folders
     override suspend fun folderAdmin() = true

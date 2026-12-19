@@ -201,7 +201,10 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     mutePanel?.let { MuteDialog(it, state.mutedUsers, store.mutes) } ?: ProfileDialog(store, state, availability)
     state.moving?.let { MoveDialog(it, state, dispatch) }
     val editor = editingStatus
+    val details by store.account.panel.collectAsStateWithLifecycle()
+    val name by store.account.name.collectAsStateWithLifecycle()
     if (editor != null) StatusDialog(editor, store.availability)
+    else if (details != null) AccountDetailsDialog(requireNotNull(details), store.account, session.demo)
     else if (privacy) PrivacyDialog(store.typing, preferences, store.preferences::set) { privacy = false }
     else if (notifications) NotificationDialog(preferences, store.preferences::set) { notifications = false }
     else if (time) TimeSettings(preferences, store.preferences::set) { time = false }
@@ -211,7 +214,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         store.goHome()
     }) { navigation = false }
     else if (account) AlertDialog(onDismissRequest = { account = false }, containerColor = palette.surface,
-        title = { Text(client.me.name, style = type.titleLarge) },
+        title = { Text(name, style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(client.organization)
             if (!session.demo) session.accounts.firstOrNull()?.let { Text(it.email, style = type.bodySmall) }
@@ -220,6 +223,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 Text(stringResource(R.string.switch_account))
             }
             TextButton({ account = false; store.profiles.open(client.me.id) }) { Text(stringResource(R.string.my_profile)) }
+            TextButton(store.account::open) { Text(stringResource(R.string.account_details)) }
             TextButton(store.availability::open) { Text(stringResource(R.string.set_status)) }
             TextButton({ privacy = true }) { Text(stringResource(R.string.privacy)) }
             TextButton({ notifications = true }) { Text(stringResource(R.string.notifications)) }

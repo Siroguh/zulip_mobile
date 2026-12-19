@@ -100,6 +100,10 @@ internal suspend fun Api.setPreference(key: Preference, value: Setting) {
             else (key.policies.indexOf(value) + 1).toString()
     }
     val property = if (featureLevel in 1..218) legacyNames[key] ?: key.property else key.property
-    val result = form<JsonObject>("PATCH", "settings", mapOf(property to encoded))
+    patchSettings(mapOf(property to encoded))
+}
+
+internal suspend fun Api.patchSettings(fields: Map<String, String>) {
+    val result = form<JsonObject>("PATCH", "settings", fields)
     if (!result["ignored_parameters_unsupported"]?.jsonArray.isNullOrEmpty()) throw ChatFailure(Problem.Server)
 }

@@ -1,6 +1,7 @@
 package chat.rill.server
 
 import chat.rill.core.Change
+import chat.rill.core.AccountRules
 import chat.rill.core.FolderLimits
 import chat.rill.core.NotificationOptions
 import chat.rill.core.CollectionKind
@@ -41,6 +42,14 @@ private data class Registration(
     @SerialName("realm_plan_type") val plan: Int = 1,
     @SerialName("max_avatar_file_size_mib") val avatarLimit: Int? = null,
     @SerialName("realm_avatar_changes_disabled") val avatarRestricted: Boolean = false,
+    @SerialName("server_avatar_changes_disabled") val avatarsLocked: Boolean = false,
+    @SerialName("server_name_changes_disabled") val namesLocked: Boolean = false,
+    @SerialName("realm_name_changes_disabled") val nameRestricted: Boolean? = null,
+    @SerialName("realm_email_changes_disabled") val emailRestricted: Boolean? = null,
+    @SerialName("realm_email_auth_enabled") val emailAuth: Boolean = false,
+    @SerialName("password_min_length") val minimum: Int = 1,
+    @SerialName("password_max_length") val maximum: Int? = null,
+    @SerialName("zulip_version") val version: String? = null,
     @SerialName("zulip_feature_level") val level: Int = 0,
     @SerialName("realm_video_chat_provider") val callProvider: Int? = null,
     @SerialName("realm_jitsi_server_url") val jitsi: String? = null,
@@ -159,11 +168,15 @@ internal fun Api.eventChanges(me: Person) = flow {
             val rules = if (queue.level >= 326) (queue.options as? JsonObject)?.groupRules().orEmpty() else emptyMap()
             var groupSettings = Change.GroupSettings(queue.create?.permission(), queue.manage?.permission(), rules)
             var notifications = NotificationOptions(queue.settings?.sounds().orEmpty(), queue.push, queue.digest, queue.plan in 2..4)
-            var avatar = queue.avatarLimit?.let { Change.AvatarSettings(it, queue.avatarRestricted) }
+            var avatar = queue.avatarLimit?.let { Change.AvatarSettings(it, queue.avatarRestricted || queue.avatarsLocked) }
+            var account = AccountRules(if (queue.namesLocked) true else queue.nameRestricted, queue.emailRestricted,
+                queue.emailAuth, queue.minimum, queue.maximum, queue.version, queue.level)
             val calls = CallSettings(queue.level, queue.callProvider, queue.jitsi, queue.defaultJitsi ?: queue.legacyJitsi,
                 queue.zoom, queue.webex, queue.google)
             emit(buildSet {
                 add(Change.Registered)
+                if (account.nameRestricted != null || account.emailRestricted != null || account.password || account.version != null)
+                    add(Change.AccountPolicy(account))
                 calls.options()?.let { add(Change.Calls(it)) }
                 if (queue.level >= 510) add(Change.CanHideLinkPreviews)
                 avatar?.let { add(it) }
@@ -192,9 +205,16 @@ internal fun Api.eventChanges(me: Person) = flow {
                 ), poller).events.filter { (it.number("id") ?: throw ChatFailure(Problem.Server)) > cursor }
                 backoff = 1_000L
                 val changes = batch.mapNotNull { interests[it.string("type")] }.toMutableSet<Change>()
-                val emails = batch.mapNotNull { event ->
+                val people = batch.mapNotNull { event ->
                     if (event.string("type") != "realm_user" || event.string("op") != "update") return@mapNotNull null
-                    val user = event["person"] as? JsonObject ?: return@mapNotNull null
+                    event["person"] as? JsonObject
+                }
+                val own = people.filter { it.number("user_id") == me.id }
+                if (own.any { "full_name" in it || "delivery_email" in it || "role" in it || "is_active" in it }) {
+                    changes.add(Change.AccountChanged)
+                    own.asReversed().firstNotNullOfOrNull { it.string("full_name") }?.let { changes.add(Change.OwnName(it)) }
+                }
+                val emails = people.mapNotNull { user ->
                     if ("delivery_email" !in user) return@mapNotNull null
                     val id = user.number("user_id") ?: return@mapNotNull null
                     id to user.string("delivery_email")
@@ -203,6 +223,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 val before = groupSettings
                 val previousOptions = notifications
                 val previousAvatar = avatar
+                val previousAccount = account
                 val previousCalls = calls.options()
                 var newPolicy: Change.EmojiPolicy? = null
                 for (event in batch) {
@@ -220,7 +241,13 @@ internal fun Api.eventChanges(me: Person) = flow {
                     fun flag(name: String) = (setting(name) as? JsonPrimitive)?.booleanOrNull
                     emojiPolicy(setting("can_add_custom_emoji_group"), (setting("add_custom_emoji_policy") as? JsonPrimitive)?.intOrNull,
                         flag("add_emoji_by_admins_only"))?.let { newPolicy = it }
-                    flag("avatar_changes_disabled")?.let { avatar = avatar?.copy(restricted = it) }
+                    flag("avatar_changes_disabled")?.let { avatar = avatar?.copy(restricted = it || queue.avatarsLocked) }
+                    val email = (setting("authentication_methods") as? JsonObject)?.get("Email")
+                    val password = ((email as? JsonObject)?.get("enabled") as? JsonPrimitive)?.booleanOrNull
+                        ?: (email as? JsonPrimitive)?.booleanOrNull
+                    account = account.copy(nameRestricted = if (queue.namesLocked) true else flag("name_changes_disabled") ?: account.nameRestricted,
+                        emailRestricted = flag("email_changes_disabled") ?: account.emailRestricted,
+                        password = password ?: account.password)
                     notifications = notifications.copy(push = flag("push_notifications_enabled") ?: notifications.push,
                         digest = flag("digest_emails_enabled") ?: notifications.digest)
                 }
@@ -233,6 +260,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 }
                 if (calls.options() != previousCalls) changes.add(Change.Calls(calls.options()))
                 if (avatar != previousAvatar) avatar?.let { changes.add(it) }
+                if (account != previousAccount) changes.add(Change.AccountPolicy(account))
                 val words = batch.lastOrNull { it.string("type") == "alert_words" }?.get("alert_words") as? JsonArray
                 if (words != null) changes.add(Change.Alerts(words.mapNotNull { (it as? JsonPrimitive)?.content }))
                 batch.asReversed().firstNotNullOfOrNull { it.moderationChannel() }?.let { changes.add(queue.reporting(it)) }

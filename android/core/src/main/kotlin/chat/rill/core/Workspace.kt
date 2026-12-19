@@ -126,6 +126,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val typing = Typing(client, scope)
     val availability = Availability(client, scope)
     val profiles = Profiles(client, scope)
+    val account = AccountDetails(client, scope)
     val groups = UserGroups(client, scope)
     val views = NavigationViews(client, scope)
     val folders = ChannelFolders(client, scope)
@@ -359,6 +360,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }.collect { changes ->
             typing.apply(changes)
             availability.apply(changes)
+            account.apply(changes)
             if (Change.Registered in changes) current = current.copy(canHideLinkPreviews = Change.CanHideLinkPreviews in changes)
             val avatar = changes.filterIsInstance<Change.AvatarSettings>().singleOrNull()
             val provider = changes.filterIsInstance<Change.Calls>().singleOrNull()
@@ -445,6 +447,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         downloads.close()
         calls.close()
         profiles.close()
+        account.close()
         groups.close()
         emoji.close()
         inspection?.cancel()

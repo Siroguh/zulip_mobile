@@ -18,11 +18,12 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun createCall(options: CallOptions, name: String, voice: Boolean) = jitsiLink(options, voice)
     override suspend fun messageConversation(id: Long) = history.singleOrNull { it.id == id }?.conversation
         ?: throw ChatFailure(Problem.Server)
-    override val me = json.decodeFromString<User>(load("profile.json")).person()
-    private val people = json.decodeFromString<Members>(load("members.json")).members.map(User::person)
+    override var me = json.decodeFromString<User>(load("profile.json")).person()
+        private set
+    private val people = json.decodeFromString<Members>(load("members.json")).members.map(User::person).toMutableList()
     private val fields = json.decodeFromString<ProfileFields>(load("profile-fields.json")).fields
     private val maya = json.decodeFromString<UserCard>(load("user-card.json")).user
-    private val users = people.associateBy(Person::id)
+    private val users = people.associateBy(Person::id).toMutableMap()
     private val groupRules = json.decodeFromString<kotlinx.serialization.json.JsonObject>(load("group-rules.json")).groupRules()
     private var groups = json.decodeFromString<GroupList>(load("user-groups.json")).groups.map(GroupWire::group)
     override suspend fun groups() = groups
@@ -44,6 +45,26 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var custom = json.parseToJsonElement(load("emoji-queue.json")).jsonObject.getValue("realm_emoji").jsonObject.customEmoji()
     override suspend fun customEmoji() = custom
     override suspend fun currentRole() = UserRole.Owner
+    override suspend fun myAccount() = profile(me.id)
+    override suspend fun changeName(name: String): Profile {
+        if (!validFullName(name)) throw ChatFailure(Problem.Server)
+        me = me.copy(name = name.trim())
+        users[me.id] = me
+        people.replaceAll { if (it.id == me.id) me else it }
+        directory.renameSelf(me)
+        history = history.map { message ->
+            val chat = message.conversation as? Conversation.Direct
+            message.copy(sender = if (message.sender.id == me.id) me else message.sender,
+                conversation = if (chat?.people?.singleOrNull()?.id == me.id) Conversation.Direct.of(listOf(me), me) else message.conversation)
+        }
+        return myAccount()
+    }
+    override suspend fun requestEmail(email: String) {
+        if (people.any { profile(it.id).email.equals(email, true) }) throw ChatFailure(Problem.Server)
+    }
+    override suspend fun changePassword(current: String, replacement: String) {
+        if (current != "demo-only") throw ChatFailure(Problem.Server)
+    }
     override suspend fun uploadEmoji(name: String, file: Upload) {
         if (!validEmojiName(name) || name in EmojiCatalog(custom).names) throw ChatFailure(Problem.Server)
         val id = (custom.keys.maxOfOrNull { it.toLong() }?.plus(1) ?: 1L).toString()
@@ -83,7 +104,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             role = if (id == me.id) 100 else 400, timezone = "Europe/London", joined = "2025-01-19T13:00:00+00:00")
         val profile = user.profile(fields, users)
         if (id != me.id) return profile
-        return profile.copy(fields = profile.fields.map { personalFields[it.id] ?: it }, avatar = avatar?.let { "/user_avatars/demo.png" },
+        return profile.copy(email = "alex@example.org", fields = profile.fields.map { personalFields[it.id] ?: it }, avatar = avatar?.let { "/user_avatars/demo.png" },
             timezone = (preferences[Preference.ProfileZone] as? Setting.TimeZone)?.id ?: profile.timezone)
     }
     override suspend fun profileByEmail(email: String) = people.map { profile(it.id) }.firstOrNull { it.email.equals(email, true) }
@@ -144,6 +165,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.EmojiList(custom),
             Change.EmojiPolicy(GroupPermission(emptySet(), setOf(10L))),
             Change.AvatarSettings(5, false),
+            Change.AccountPolicy(AccountRules(false, false, true, 8, 128, featureLevel = 510)),
             Change.CanHideLinkPreviews,
             Change.Calls(CallOptions(CallProvider.Jitsi, voice = true, jitsi = "https://meet.example.org")),
             Change.Preferences(preferences, NotificationOptions(initialSettings.sounds(), push = true, digest = true, cloud = true), 510),

@@ -80,6 +80,9 @@ sealed interface Change {
     data class Subscriptions(val items: List<Subscription>) : Change
     data object People : Change
     data class DeliveryEmails(val updates: Map<Long, String?>) : Change
+    data class AccountPolicy(val rules: AccountRules) : Change
+    data object AccountChanged : Change
+    data class OwnName(val name: String) : Change
     data object Groups : Change
     data class GroupSettings(val create: GroupPermission?, val manage: GroupPermission?,
         val rules: Map<GroupRule, PermissionOptions> = emptyMap()) : Change
@@ -105,7 +108,7 @@ sealed interface Change {
     data object CanHideLinkPreviews : Change
 }
 
-interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient, GroupClient, ViewClient, FolderClient, EmojiClient {
+interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient, GroupClient, ViewClient, FolderClient, EmojiClient, AccountClient {
     val me: Person
     val organization: String
     val webOrigin: String get() = "https://$organization"

@@ -92,6 +92,10 @@ class WorkspaceTest {
             return edit.input.id
         }
         var fields = emptyList<ProfileField>()
+        override suspend fun myAccount() = Profile(me, UserRole.Member, email = "alex@example.org")
+        override suspend fun changeName(name: String) = myAccount().copy(person = me.copy(name = name))
+        override suspend fun requestEmail(email: String) = Unit
+        override suspend fun changePassword(current: String, replacement: String) = Unit
         val updatesToProfile = mutableListOf<List<ProfileField>>()
         override suspend fun updateProfile(changes: List<ProfileField>) {
             delay(100)
@@ -663,6 +667,73 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(setOf(2L), store.state.value.mutedUsers)
         sync.cancel()
+    }
+
+    @Test fun `account edits recheck rules and reject silently ignored renames`() = runTest {
+        var writes = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun changeName(name: String): Profile {
+                writes++
+                delay(50)
+                return if (writes == 1) myAccount() else myAccount().copy(person = me.copy(name = name))
+            }
+        }
+        val details = AccountDetails(client, this)
+        val rules = AccountRules(false, false, true, 8, 24)
+        details.open()
+        advanceUntilIdle()
+        details.edit(AccountField.Name)
+        assertNull(details.panel.value!!.field)
+        details.apply(setOf(Change.AccountPolicy(rules)))
+        details.edit(AccountField.Name)
+        for (invalid in listOf(" ", "a@b", "Alex|12", "A\u200bB", "🎉".repeat(101))) details.saveName(invalid)
+        advanceUntilIdle()
+        assertEquals(0, writes)
+        val locked = rules.copy(nameRestricted = true, emailRestricted = true)
+        assertTrue(locked.allows(client.myAccount().copy(role = UserRole.Owner), AccountField.Email))
+        details.apply(setOf(Change.AccountPolicy(locked)))
+        details.saveName("New name")
+        advanceUntilIdle()
+        assertEquals(0, writes)
+        details.apply(setOf(Change.AccountPolicy(rules)))
+        details.saveName("New name")
+        details.saveName("Second tap")
+        details.back()
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, details.panel.value!!.problem)
+        assertEquals(AccountField.Name, details.panel.value!!.field)
+        assertEquals("Alex", details.name.value)
+        details.saveName("  New name ")
+        advanceUntilIdle()
+        assertEquals("New name", details.name.value)
+        assertEquals(AccountField.Name, details.panel.value!!.completed)
+    }
+
+    @Test fun `confirmation requests retain the verified address and password limits count unicode characters`() = runTest {
+        var passwords = 0
+        val emails = mutableListOf<String>()
+        val client = object : ChatClient by Client() {
+            override suspend fun requestEmail(email: String) { emails.add(email) }
+            override suspend fun changePassword(current: String, replacement: String) { passwords++ }
+        }
+        val details = AccountDetails(client, this)
+        details.apply(setOf(Change.AccountPolicy(AccountRules(false, false, true, 8, 10))))
+        details.open()
+        advanceUntilIdle()
+        details.edit(AccountField.Email)
+        for (email in listOf("bad", "alex@example.org", " new@example.org ")) {
+            details.requestEmail(email)
+            advanceUntilIdle()
+        }
+        assertEquals(listOf("new@example.org"), emails)
+        assertEquals("alex@example.org", details.panel.value!!.profile!!.email)
+        details.edit(AccountField.Password)
+        details.savePassword("demo", "🎉".repeat(6))
+        details.savePassword("demo", "x".repeat(11))
+        details.savePassword("demo", "🎉".repeat(8))
+        advanceUntilIdle()
+        assertEquals(1, passwords)
+        assertEquals(AccountField.Password, details.panel.value!!.completed)
     }
 
     @Test fun `email visibility revocation wins over a delayed profile lookup and channel navigation`() = runTest {
