@@ -129,5 +129,5 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun markRange(feed: Feed, read: Boolean, start: Long? = null)
 }
 
-enum class Problem { Address, Credentials, Forbidden, RateLimit, Network, Server, Storage, Send, Unsubscribed }
+enum class Problem { Address, Credentials, Forbidden, RateLimit, Network, Server, Storage, Send, Unsubscribed, LastOwner, LastUser }
 class ChatFailure(val problem: Problem) : Exception(problem.name)

@@ -65,6 +65,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun changePassword(current: String, replacement: String) {
         if (current != "demo-only") throw ChatFailure(Problem.Server)
     }
+    override suspend fun deactivateSelf() = Unit // Leaving the demo discards the whole workspace.
     override suspend fun uploadEmoji(name: String, file: Upload) {
         if (!validEmojiName(name) || name in EmojiCatalog(custom).names) throw ChatFailure(Problem.Server)
         val id = (custom.keys.maxOfOrNull { it.toLong() }?.plus(1) ?: 1L).toString()

@@ -1,0 +1,4 @@
+{
+  "result":"error", "code":"CANNOT_DEACTIVATE_LAST_USER", "msg":"Cannot deactivate the only organization owner",
+  "entity":"organization owner", "is_last_owner":true
+}

@@ -43,6 +43,8 @@ While the workspace is resumed, a Zulip event queue updates the visible feed, to
 
 **Change password** appears when Zulip email authentication is enabled. Enter your current password and confirm a new one within the server’s length limits. The server checks its strength. Passwords are cleared when the app goes into the background. The demo accepts `demo-only` as its current password, discards the replacement and sends no email.
 
+**Account → Account details → Deactivate account** asks for confirmation with the current organization and identity. Deactivation disables access across devices and disables your bots. Messages and files remain. Ask an administrator to reactivate the account. Rill signs out only that account after Zulip confirms success. If you’re the only owner or last active user, the dialog explains what to do. In the demo this ends the local session.
+
 **Account → Time and time zone** changes the 12/24-hour clock and the local time shown to others on your profile. Search for a city or region, select a zone and choose **Save**. You can turn off suggestions to update the zone when you travel. Message times, global times and scheduled deliveries always use your device’s time zone. Open a message’s three-dot menu for its date, exact time in seconds and UTC offset.
 
 Open **Profile picture** on a profile to load its picture. **Account → My profile → Profile picture** lets you choose an image, adjust the square crop, preview it and save, or reset to the organization default. Rill uploads just the cropped PNG, scaled down to fit the server limit. Organizations can reserve changes for owners and administrators. The demo keeps the picture in memory until you leave.

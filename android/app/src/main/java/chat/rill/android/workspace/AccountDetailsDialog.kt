@@ -19,14 +19,37 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
+import chat.rill.android.account.Session
 import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
-internal fun AccountDetailsDialog(panel: AccountPanel, account: AccountDetails, demo: Boolean) {
+internal fun AccountDetailsDialog(panel: AccountPanel, account: AccountDetails, organization: String, session: Session, signOut: () -> Unit) {
+    val demo = session.demo
     val rules by account.rules.collectAsStateWithLifecycle()
     val profile = panel.profile
     val field = panel.field
+    if (panel.deactivation != null && profile != null) {
+        val done = panel.deactivation == Deactivation.Done
+        val busy = panel.busy || session.busy
+        AlertDialog(onDismissRequest = account::back, containerColor = palette.surface,
+            title = { Text(stringResource(if (done) R.string.account_deactivated else R.string.deactivate_account), style = type.titleLarge) },
+            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(profile.email ?: profile.person.name, style = type.titleSmall)
+                Text(organization, style = type.bodyMedium)
+                if (!done) Text(stringResource(if (demo) R.string.deactivate_demo else R.string.confirm_deactivate_account))
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                (if (done) session.problem else panel.problem)?.let { ProblemText(it) }
+            } },
+            confirmButton = { TextButton({ if (done) signOut() else account.deactivate(signOut) },
+                enabled = !busy && panel.problem !in listOf(Problem.LastOwner, Problem.LastUser),
+                colors = ButtonDefaults.textButtonColors(contentColor = palette.error)) {
+                Text(stringResource(if (done) R.string.sign_out else R.string.deactivate_account))
+            } }, dismissButton = {
+                if (!done) TextButton(account::back, enabled = !busy) { Text(stringResource(R.string.cancel)) }
+            })
+        return
+    }
     if (profile != null && field != null) {
         key(field) { AccountEdit(panel, profile, field, account, rules, demo) }
         return
@@ -64,6 +87,10 @@ internal fun AccountDetailsDialog(panel: AccountPanel, account: AccountDetails, 
                 row(R.string.full_name, profile.person.name, AccountField.Name)
                 profile.email?.let { row(R.string.email, it, AccountField.Email) }
                 if (rules.password) row(R.string.change_password, null, AccountField.Password)
+                if (profile.active) TextButton(account::confirmDeactivation, enabled = !panel.busy && !session.busy,
+                    colors = ButtonDefaults.textButtonColors(contentColor = palette.error), contentPadding = PaddingValues(0.dp)) {
+                    Text(stringResource(R.string.deactivate_account))
+                }
             }
             if (rules.featureLevel > 0) {
                 Text(stringResource(R.string.server_version, rules.version ?: if (demo) stringResource(R.string.demo_server) else "—",

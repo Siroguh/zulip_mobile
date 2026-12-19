@@ -322,6 +322,30 @@ class ZulipTest {
         }
     }
 
+    @Test fun `self deactivation distinguishes the last owner from the last user and requires explicit success`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val refusal = fixture("last-owner")
+            for ((body, expected) in listOf(refusal to Problem.LastOwner, refusal.replace("true", "false") to Problem.LastUser,
+                refusal.replace("CANNOT_DEACTIVATE_LAST_USER", "UNKNOWN") to Problem.Server)) {
+                server.enqueue(MockResponse.Builder().code(400).body(body).build())
+                val failure = runCatching { client.deactivateSelf() }.exceptionOrNull() as ChatFailure
+                assertEquals(expected, failure.problem)
+            }
+            server.reply("{}")
+            assertTrue(runCatching { client.deactivateSelf() }.exceptionOrNull() is ChatFailure)
+            server.reply("""{"result":"success","msg":""}""")
+            client.deactivateSelf()
+            repeat(5) {
+                val request = server.takeRequest()
+                assertEquals("DELETE", request.method)
+                assertEquals("/api/v1/users/me", request.url.encodedPath)
+                assertEquals(0L, request.bodySize)
+                assertNull(request.url.query)
+            }
+        }
+    }
+
     @Test fun `account rules follow organization and server restrictions and ignore unrelated renames`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

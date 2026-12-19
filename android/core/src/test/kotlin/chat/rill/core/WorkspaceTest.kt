@@ -96,6 +96,7 @@ class WorkspaceTest {
         override suspend fun changeName(name: String) = myAccount().copy(person = me.copy(name = name))
         override suspend fun requestEmail(email: String) = Unit
         override suspend fun changePassword(current: String, replacement: String) = Unit
+        override suspend fun deactivateSelf() = Unit
         val updatesToProfile = mutableListOf<List<ProfileField>>()
         override suspend fun updateProfile(changes: List<ProfileField>) {
             delay(100)
@@ -667,6 +668,45 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(setOf(2L), store.state.value.mutedUsers)
         sync.cancel()
+    }
+
+    @Test fun `self deactivation needs confirmation and signs out just once after a successful response`() = runTest {
+        var requests = 0
+        var exits = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun deactivateSelf() {
+                delay(50)
+                if (++requests == 1) throw ChatFailure(Problem.LastOwner)
+            }
+        }
+        val details = AccountDetails(client, this)
+        details.open()
+        advanceUntilIdle()
+        details.confirmDeactivation()
+        details.back()
+        advanceUntilIdle()
+        details.deactivate { exits++ }
+        advanceUntilIdle()
+        assertEquals(0, requests)
+        details.confirmDeactivation()
+        details.deactivate { exits++ }
+        details.back()
+        details.apply(setOf(Change.AccountChanged))
+        advanceUntilIdle()
+        assertEquals(Problem.LastOwner, details.panel.value!!.problem)
+        assertEquals(0, exits)
+        details.back()
+        advanceUntilIdle()
+        details.confirmDeactivation()
+        details.deactivate { exits++ }
+        details.close()
+        details.deactivate { exits++ }
+        advanceUntilIdle()
+        assertEquals(Deactivation.Done, details.panel.value!!.deactivation)
+        details.deactivate { exits++ }
+        advanceUntilIdle()
+        assertEquals(2, requests)
+        assertEquals(1, exits)
     }
 
     @Test fun `account edits recheck rules and reject silently ignored renames`() = runTest {

@@ -223,6 +223,12 @@
     <string name="clear_status">Clear status</string>
     <string name="account_settings_hint">Changes apply to your Zulip account on all devices.</string>
     <string name="account_details">Account details</string>
+    <string name="deactivate_account">Deactivate account</string>
+    <string name="account_deactivated">Account deactivated</string>
+    <string name="confirm_deactivate_account">You’ll lose access to this organization on all devices. Your messages and files will remain, your bots will be disabled, and local drafts will be lost.\n\nAn administrator will need to reactivate your account if you want to return.</string>
+    <string name="deactivate_demo">This ends the demo and discards local changes. You can start a fresh demo at any time.</string>
+    <string name="last_owner_error">You’re the only owner. Make someone else an owner before deactivating your account.</string>
+    <string name="last_user_error">You’re the last active user. Another user must be active before you can deactivate your account.</string>
     <string name="managed_field">Managed by your organization</string>
     <string name="server_version">Zulip %1$s · Feature level %2$d</string>
     <string name="demo_server">demo</string>

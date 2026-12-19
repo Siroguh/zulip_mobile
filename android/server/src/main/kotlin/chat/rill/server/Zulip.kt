@@ -126,6 +126,15 @@ internal suspend fun Call.awaitText(): String = suspendCancellableCoroutine { co
                         400 -> when (call.request().url.encodedPath) {
                             "/api/v1/server_settings" -> Problem.Address
                             "/api/v1/fetch_api_key" -> Problem.Credentials
+                            "/api/v1/users/me" -> if (call.request().method != "DELETE") Problem.Server else runCatching {
+                                val error = json.parseToJsonElement(it.body.string()).jsonObject
+                                if (error.string("code") != "CANNOT_DEACTIVATE_LAST_USER") Problem.Server
+                                else when ((error["is_last_owner"] as? JsonPrimitive)?.booleanOrNull) {
+                                    true -> Problem.LastOwner
+                                    false -> Problem.LastUser
+                                    null -> Problem.Server
+                                }
+                            }.getOrDefault(Problem.Server)
                             else -> Problem.Server
                         }
                         401 -> Problem.Credentials
