@@ -1819,6 +1819,27 @@ class ZulipTest {
         }
     }
 
+    @Test fun `send transmits the requested UUID and distinguishes rejection from an in flight retry`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val chat = Conversation.Thread(Channel(20, "design"), "Layout")
+            val requestId = java.util.UUID.randomUUID()
+            suspend fun attempt() = runCatching { client.send(chat, "hello", requestId) }.exceptionOrNull() as ChatFailure
+            server.enqueue(MockResponse.Builder().code(409).body(fixture("send-pending")).build())
+            assertEquals(Problem.SendPending, attempt().problem)
+            server.enqueue(MockResponse.Builder().code(400).body(fixture("send-rejected")).build())
+            assertEquals(Problem.BroadcastDenied, attempt().problem)
+            repeat(2) { assertEquals(requestId.toString(), server.takeRequest().headers["Idempotency-Key"]) }
+            for ((code, problem) in listOf(400 to Problem.Rejected, 401 to Problem.Credentials, 403 to Problem.Forbidden,
+                409 to Problem.Rejected, 429 to Problem.RateLimit, 502 to Problem.Server)) {
+                server.enqueue(MockResponse.Builder().code(code).body("{}").build())
+                assertEquals(problem, attempt().problem)
+            }
+            server.reply("""{"id":0}""")
+            assertEquals(Problem.Server, attempt().problem)
+        }
+    }
+
     @Test fun `event queue acknowledges heartbeats, ignores replays and closes on cancellation`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

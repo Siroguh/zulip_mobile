@@ -47,7 +47,12 @@
     <string name="network_error">Couldn’t reach Zulip. Check your connection and organization URL.</string>
     <string name="server_error">Couldn’t load data from this Zulip server.</string>
     <string name="storage_error">Couldn’t access secure storage. Please try again.</string>
-    <string name="send_error">Couldn’t confirm delivery. Your draft is saved. Check the conversation before resending.</string>
+    <string name="send_error">Couldn’t confirm delivery. Check the latest messages before sending again.</string>
+    <string name="send_rejected">Zulip rejected this message. Check the text and recipients.</string>
+    <string name="send_broadcast_denied">Message not sent. Remove the channel or topic mention and try again.</string>
+    <string name="send_missing_channel">Message not sent. This channel no longer exists or is inaccessible.</string>
+    <string name="send_pending">Zulip is still processing this message. Check again in a moment.</string>
+    <string name="check_latest">Check latest</string>
     <string name="recent">Recent</string>
     <string name="channels">Channels</string>
     <string name="browse_channels">Browse channels</string>

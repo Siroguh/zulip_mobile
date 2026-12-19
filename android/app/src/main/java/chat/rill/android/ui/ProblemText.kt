@@ -21,6 +21,10 @@ fun ProblemText(problem: Problem, modifier: Modifier = Modifier) {
         Problem.Server -> R.string.server_error
         Problem.Storage -> R.string.storage_error
         Problem.Send -> R.string.send_error
+        Problem.Rejected -> R.string.send_rejected
+        Problem.BroadcastDenied -> R.string.send_broadcast_denied
+        Problem.MissingChannel -> R.string.send_missing_channel
+        Problem.SendPending -> R.string.send_pending
         Problem.Unsubscribed -> R.string.unsubscribed_error
         Problem.LastOwner -> R.string.last_owner_error
         Problem.LastUser -> R.string.last_user_error

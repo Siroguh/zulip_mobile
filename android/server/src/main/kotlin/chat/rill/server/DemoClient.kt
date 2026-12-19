@@ -662,7 +662,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         }
     }
 
-    override suspend fun send(to: Conversation, text: String) = deliver(to, text, unread = false)
+    override suspend fun send(to: Conversation, text: String, requestId: java.util.UUID) = deliver(to, text, unread = false)
 
     private suspend fun deliver(to: Conversation, text: String, unread: Boolean): Long {
         if (to is Conversation.Thread) checkTarget(to)

@@ -31,6 +31,7 @@ data class Workspace(
     val loading: Boolean = true,
     val draft: String = "",
     val sending: Boolean = false,
+    val sendProblem: Problem? = null,
     val sentId: Long? = null,
     val feedAnchor: Long? = null,
     val jump: Long = 0,
@@ -95,6 +96,7 @@ sealed interface Action {
     data class Edit(val text: String) : Action
     data class Typing(val editing: Long? = null) : Action
     data object Send : Action
+    data object DismissSendProblem : Action
     data class Seen(val ids: List<Long>) : Action
     data class Read(val id: Long) : Action
     data class MarkRange(val read: Boolean, val start: Long? = null) : Action
@@ -121,11 +123,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val disconnected = offline.asStateFlow()
     private var current by mutable::value
     private val history = ArrayDeque<Workspace>()
-    private val drafts = mutableMapOf<String, String>()
+    private val drafts = LocalDrafts()
     private var request: Job? = null
     private var inspection: Job? = null
     private val reads = mutableMapOf<Long, Job>()
-    private var pendingSend: String? = null
     val typing = Typing(client, scope)
     val availability = Availability(client, scope)
     val profiles = Profiles(client, scope)
@@ -185,9 +186,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
     val organization = OrganizationSettings(client, scope) { channels.apply(setOf(Change.Retention(it))) }
     val schedule = Schedule(client, scope, canSend = { current.topicIssue(it) == null }) { chat, text ->
-        if (drafts[chat.key] == text) {
-            drafts.remove(chat.key)
-            if ((current.screen as? Screen.Thread)?.chat?.key == chat.key) current = current.copy(draft = "")
+        if (drafts[chat.key].text == text) {
+            drafts.edit(chat.key, "")
+            if ((current.screen as? Screen.Thread)?.chat?.key == chat.key) current = current.copy(draft = "", sendProblem = null)
         }
     }
     val library = Library(client, scope) { entry ->
@@ -318,8 +319,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 current.screen is Screen.Timeline || (current.screen as? Screen.Results)?.inbox == false)) load(Position.Date(action.at))
             is Action.Edit -> {
                 val key = (current.screen as? Screen.Thread)?.chat?.key ?: return
-                if (action.text.isEmpty()) drafts.remove(key) else drafts[key] = action.text
-                current = current.copy(draft = action.text)
+                drafts.edit(key, action.text)
+                current = current.copy(draft = action.text, sendProblem = drafts[key].problem)
                 if (action.text.isEmpty()) typing.stop()
             }
             is Action.Typing -> {
@@ -328,6 +329,11 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (action.editing != null || current.draft.isNotEmpty()) typing.activity(TypingTarget(chat, action.editing))
             }
             Action.Send -> send()
+            Action.DismissSendProblem -> {
+                val key = (current.screen as? Screen.Thread)?.chat?.key ?: return
+                drafts.dismiss(key)
+                current = current.copy(sendProblem = null)
+            }
             Action.SendLater -> {
                 typing.stop()
                 val chat = (current.screen as? Screen.Thread)?.chat ?: return
@@ -485,7 +491,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         library.close()
         schedule.close()
         val key = (next.screen as? Screen.Thread)?.chat?.key
-        current = next.copy(draft = drafts[key].orEmpty(), sending = pendingSend != null, sentId = null, problem = null,
+        val draft = drafts[key]
+        current = next.copy(draft = draft.text, sending = drafts.sending(key), sendProblem = draft.problem, sentId = null, problem = null,
             inspection = null, moving = null, changing = current.changing, policies = current.policies,
             markingRange = current.markingRange, subscriptions = current.subscriptions, topicRules = current.topicRules,
             canHideLinkPreviews = current.canHideLinkPreviews,
@@ -498,7 +505,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val screen = current.screen
         val feed = current.feed
         val target = (screen as? Screen.Thread)?.target
-        current = current.copy(loading = !silent, problem = current.problem?.takeIf { silent && it in setOf(Problem.Send, Problem.Unsubscribed) })
+        current = current.copy(loading = !silent, problem = current.problem?.takeIf { silent && it == Problem.Unsubscribed })
         request = scope.launch {
             try {
                 when {
@@ -571,29 +578,30 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private fun send() {
         val chat = (current.screen as? Screen.Thread)?.chat ?: return
         val text = current.draft
-        if (pendingSend != null || text.isBlank() || current.topicIssue(chat) != null) return
+        if (drafts.sending(chat.key) || text.isBlank() || current.topicIssue(chat) != null) return
         typing.stop()
-        pendingSend = chat.key
-        current = current.copy(sending = true, problem = null)
+        val attempt = drafts.begin(chat)
+        current = current.copy(sending = true, sendProblem = null, problem = null)
         scope.launch {
-            try {
-                val sent = client.send(chat, text)
-                if (drafts[chat.key] == text) drafts.remove(chat.key)
-                if ((current.screen as? Screen.Thread)?.chat?.key == chat.key) {
-                    current = current.copy(draft = drafts[chat.key].orEmpty(), sentId = sent)
-                    if (current.newer) {
-                        dispatch(Action.Latest)
-                        return@launch
-                    }
+            val sent = try {
+                client.send(chat, text, attempt.id).also {
+                    ensureActive()
+                    drafts.finish(chat.key, attempt, null)
                 }
+            } catch (e: Exception) {
+                ensureActive()
+                drafts.finish(chat.key, attempt, (e as? ChatFailure)?.problem ?: Problem.Send)
+                null
+            }
+            val visible = current.screen as? Screen.Thread
+            if (visible?.chat?.key == chat.key) {
+                val draft = drafts[chat.key]
+                current = current.copy(sending = false, draft = draft.text, sendProblem = draft.problem, sentId = sent)
+                if (sent != null) {
+                    if (current.newer) dispatch(Action.Latest) else load(silent = true)
+                }
+            } else if (sent != null && visible == null && current.feed != null && !current.loading) {
                 load(silent = true)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                current = current.copy(problem = Problem.Send)
-            } finally {
-                pendingSend = null
-                current = current.copy(sending = false)
             }
         }
     }
@@ -640,7 +648,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val screen = current.screen as? Screen.Thread ?: return
         val thread = screen.chat as? Conversation.Thread ?: return
         val id = move?.messageId ?: current.messages.lastOrNull()?.id ?: return
-        if (current.changing != null || pendingSend != null || move != null && move.from != thread) return
+        if (current.changing != null || drafts.sending(thread.key) || drafts.sending(move?.to?.key) || move != null && move.from != thread) return
         inspection?.cancel()
         current = current.copy(changing = id, problem = null)
         scope.launch {
@@ -648,9 +656,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (move == null) client.deleteTopic(thread) else client.move(move)
                 ensureActive()
                 if (move?.range == MoveRange.EntireTopic && thread.key != move.to.key) {
-                    drafts.remove(thread.key)?.let { draft ->
-                        drafts[move.to.key] = listOfNotNull(drafts[move.to.key], draft).joinToString("\n\n")
-                    }
+                    drafts.move(thread.key, move.to.key)
                 }
                 if (current.screen == screen) {
                     when {

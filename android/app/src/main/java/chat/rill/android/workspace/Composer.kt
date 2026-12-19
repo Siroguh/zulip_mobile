@@ -90,6 +90,15 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
         }
     }
     val chat = (state.screen as Screen.Thread).chat
+    state.sendProblem?.let { problem ->
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            ProblemText(problem, Modifier.weight(1f).padding(vertical = 8.dp))
+            if (problem == Problem.Send || problem == Problem.SendPending) {
+                TextButton({ keyboard?.hide(); dispatch(Action.Latest) }) { Text(stringResource(R.string.check_latest)) }
+            }
+            Tool(R.drawable.ms_close, stringResource(R.string.close)) { dispatch(Action.DismissSendProblem) }
+        }
+    }
     if (mention == null && !formatting && focused && !state.sending) key(chat.key) {
         val rules by store.composer.linkifiers.collectAsStateWithLifecycle()
         if (rules.isNotEmpty()) key(rules) {

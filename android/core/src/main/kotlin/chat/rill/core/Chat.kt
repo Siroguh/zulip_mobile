@@ -149,10 +149,10 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun muteUser(id: Long, mute: Boolean)
     suspend fun alertWords(): List<String>
     suspend fun changeAlertWord(word: String, add: Boolean): List<String>
-    suspend fun send(to: Conversation, text: String): Long
+    suspend fun send(to: Conversation, text: String, requestId: java.util.UUID = java.util.UUID.randomUUID()): Long
     suspend fun markRead(ids: List<Long>)
     suspend fun markRange(feed: Feed, read: Boolean, start: Long? = null)
 }
 
-enum class Problem { Address, Credentials, Forbidden, RateLimit, Network, Server, Storage, Send, Unsubscribed, LastOwner, LastUser, PartialDeactivation }
+enum class Problem { Address, Credentials, Forbidden, RateLimit, Network, Server, Storage, Send, Rejected, MissingChannel, BroadcastDenied, SendPending, Unsubscribed, LastOwner, LastUser, PartialDeactivation }
 class ChatFailure(val problem: Problem) : Exception(problem.name)

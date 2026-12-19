@@ -200,7 +200,7 @@ class WorkspaceTest {
         }
         var sends = 0
         var fail = false
-        override suspend fun send(to: Conversation, text: String): Long {
+        override suspend fun send(to: Conversation, text: String, requestId: java.util.UUID): Long {
             sends++
             delay(100)
             if (fail) throw ChatFailure(Problem.Network)
@@ -3426,6 +3426,80 @@ class WorkspaceTest {
         assertEquals("draft at work", accounts.open("https://work.example.org", alex).state.value.draft)
     }
 
+    @Test fun `overlapping sends finish independently and late failures follow only their own draft`() = runTest {
+        val client = object : ChatClient by Client() {
+            override suspend fun send(to: Conversation, text: String, requestId: java.util.UUID): Long {
+                if (to == first) {
+                    delay(50)
+                    throw ChatFailure(Problem.BroadcastDenied)
+                }
+                delay(100)
+                return 21
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        for (chat in listOf(first, second)) {
+            store.dispatch(Action.Open(chat))
+            assertFalse(store.state.value.sending)
+            store.dispatch(Action.Edit("same text"))
+            store.dispatch(Action.Send)
+        }
+        advanceTimeBy(75)
+        assertTrue(store.state.value.sending)
+        assertNull(store.state.value.problem)
+        assertNull(store.state.value.sendProblem)
+        store.dispatch(Action.Back)
+        assertFalse(store.state.value.sending)
+        assertEquals(Problem.BroadcastDenied, store.state.value.sendProblem)
+        advanceUntilIdle()
+        assertNull(store.state.value.sentId)
+        assertEquals("same text", store.state.value.draft)
+        assertEquals(Problem.BroadcastDenied, store.state.value.sendProblem)
+        store.dispatch(Action.Open(second))
+        assertEquals("", store.state.value.draft)
+        assertNull(store.state.value.sendProblem)
+    }
+
+    @Test fun `manual retry keeps its request ID only for an exact retry of a retryable failure`() = runTest {
+        val ids = mutableListOf<java.util.UUID>()
+        var failure = Problem.Network
+        val client = object : ChatClient by Client() {
+            override suspend fun send(to: Conversation, text: String, requestId: java.util.UUID): Long {
+                ids.add(requestId)
+                throw ChatFailure(failure)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        fun send() {
+            store.dispatch(Action.Send)
+            advanceUntilIdle()
+        }
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("hello"))
+        send()
+        store.dispatch(Action.Latest)
+        advanceUntilIdle()
+        assertEquals(Problem.Send, store.state.value.sendProblem)
+        store.dispatch(Action.DismissSendProblem)
+        store.dispatch(Action.Back)
+        store.dispatch(Action.Open(first))
+        for (issue in listOf(Problem.SendPending, Problem.RateLimit, Problem.Credentials, Problem.Forbidden)) {
+            failure = issue
+            send()
+            assertEquals(issue, store.state.value.sendProblem)
+            assertEquals(ids.first(), ids.last())
+        }
+        failure = Problem.Server
+        send()
+        assertNotEquals(ids.first(), ids.last())
+        store.dispatch(Action.Edit("changed"))
+        assertNull(store.state.value.sendProblem)
+        send()
+        store.dispatch(Action.Open(first.copy(topic = "INBOX")))
+        send()
+        assertEquals(4, ids.distinct().size)
+    }
+
     @Test fun `drafts survive navigation and failed sends without leaking into other topics`() = runTest {
         val client = Client().apply { fail = true }
         val store = WorkspaceStore(client, this)
@@ -3435,7 +3509,7 @@ class WorkspaceTest {
         store.dispatch(Action.Send)
         advanceUntilIdle()
         assertEquals(1, client.sends)
-        assertEquals(Problem.Send, store.state.value.problem)
+        assertEquals(Problem.Send, store.state.value.sendProblem)
         assertNull(store.state.value.sentId)
         store.dispatch(Action.Back)
         store.dispatch(Action.Open(second))

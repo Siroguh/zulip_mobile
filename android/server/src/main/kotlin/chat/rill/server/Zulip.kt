@@ -80,12 +80,15 @@ internal class Api(val http: OkHttpClient, origin: String, account: Account?) {
 
     suspend fun post(path: String, params: Map<String, String>): JsonObject = form("POST", path, params)
 
-    suspend inline fun <reified T> form(method: String, path: String, params: Map<String, String>, query: Map<String, String> = emptyMap()): T {
+    suspend inline fun <reified T> form(method: String, path: String, params: Map<String, String>, query: Map<String, String> = emptyMap(),
+                                       requestId: java.util.UUID? = null): T {
         val url = requireNotNull((base + path).toHttpUrlOrNull()).newBuilder()
         query.forEach { (key, value) -> url.addQueryParameter(key, value) }
         val form = FormBody.Builder()
         params.forEach { (key, value) -> form.add(key, value) }
-        return execute(Request.Builder().url(url.build()).method(method, OneShotForm(form.build())))
+        val request = Request.Builder().url(url.build()).method(method, OneShotForm(form.build()))
+        if (requestId != null) request.header("Idempotency-Key", requestId.toString())
+        return execute(request)
     }
 
     suspend inline fun <reified T> execute(builder: Request.Builder, client: OkHttpClient = http): T = withContext(Dispatchers.IO) {
@@ -115,6 +118,17 @@ internal suspend fun Call.awaitText(): String = suspendCancellableCoroutine { co
         override fun onResponse(call: Call, response: Response) {
             response.use {
                 if (!it.isSuccessful) {
+                    if (call.request().method == "POST" && call.request().url.encodedPath == "/api/v1/messages" && it.code in listOf(400, 409)) {
+                        val code = runCatching { json.parseToJsonElement(it.body.string()).jsonObject.string("code") }.getOrNull()
+                        val problem = when (code) {
+                            "IDEMPOTENCY_KEY_IN_USE" -> Problem.SendPending
+                            "STREAM_DOES_NOT_EXIST" -> Problem.MissingChannel
+                            "STREAM_WILDCARD_MENTION_NOT_ALLOWED", "TOPIC_WILDCARD_MENTION_NOT_ALLOWED" -> Problem.BroadcastDenied
+                            else -> Problem.Rejected
+                        }
+                        continuation.resumeWithException(ChatFailure(problem))
+                        return
+                    }
                     // This endpoint can report partial success with HTTP 400.
                     if (it.code == 400 && call.request().method == "POST" && call.request().url.encodedPath == "/api/v1/invites") {
                         val rejection = runCatching { invitationRejection(json.parseToJsonElement(it.body.string()).jsonObject) }.getOrNull()
@@ -237,9 +251,11 @@ private class ZulipClient(
         return api.get<Messages>("messages", query).page(me)
     }
 
-    override suspend fun send(to: Conversation, text: String): Long =
-        api.post("messages", to.destination() + mapOf("content" to text, "read_by_sender" to "true"))
-            .getValue("id").jsonPrimitive.long
+    override suspend fun send(to: Conversation, text: String, requestId: java.util.UUID): Long {
+        val result = api.form<JsonObject>("POST", "messages", to.destination() + mapOf("content" to text, "read_by_sender" to "true"),
+            requestId = requestId)
+        return (result["id"] as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 } ?: throw ChatFailure(Problem.Server)
+    }
 
     override suspend fun markRead(ids: List<Long>) = api.flags(ids, "read", true)
     override suspend fun markRange(feed: Feed, read: Boolean, start: Long?) = api.markRange(feed, me, read, start)
