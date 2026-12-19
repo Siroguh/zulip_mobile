@@ -25,7 +25,7 @@ interface ComposerClient {
 
 sealed interface ComposerPanel {
     data object Working : ComposerPanel
-    data class Preview(val html: String) : ComposerPanel
+    data class Preview(val html: String, val widget: MessageWidget? = null) : ComposerPanel
     data class Files(val items: List<OwnedFile>) : ComposerPanel
     data class Failed(val problem: Problem) : ComposerPanel
 }
@@ -45,7 +45,10 @@ class ComposerTools(
         mutable.value = null
     }
 
-    fun preview(text: String) = run { ComposerPanel.Preview(client.render(text)) }
+    fun preview(text: String) = run {
+        val widget = widgetCommand(text)
+        ComposerPanel.Preview(if (widget == null) client.render(text) else "", widget)
+    }
     fun files() = run { ComposerPanel.Files(client.files().sortedByDescending { it.created }) }
     fun remove(file: OwnedFile) = run {
         client.removeFile(file.id)

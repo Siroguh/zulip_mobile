@@ -16,18 +16,20 @@ sealed interface MessageChange {
     data class Star(val enabled: Boolean) : MessageChange
     data class Collapse(val enabled: Boolean) : MessageChange
     data class HidePreviews(val enabled: Boolean) : MessageChange
+    data class Interact(val action: WidgetAction) : MessageChange
     data object Unread : MessageChange
     data class React(val emoji: Emoji, val add: Boolean) : MessageChange
     data class Edit(val original: String, val replacement: String) : MessageChange
     data object Delete : MessageChange
 }
 
-enum class Detail { Source, Edit, History, Readers, Quote }
+enum class Detail { Source, Edit, History, Readers, Quote, Voters, RenameWidget, AddItem }
 
 sealed interface MessageInfo {
     data class Source(val text: String) : MessageInfo
     data class History(val revisions: List<Revision>) : MessageInfo
     data class Readers(val people: List<Person>) : MessageInfo
+    data class Widget(val original: MessageWidget) : MessageInfo
 }
 
 interface MessageClient {
@@ -38,4 +40,4 @@ interface MessageClient {
     suspend fun change(id: Long, change: MessageChange)
 }
 
-data class Inspection(val id: Long, val detail: Detail, val info: MessageInfo? = null)
+data class Inspection(val id: Long, val detail: Detail, val info: MessageInfo? = null, val item: String? = null)

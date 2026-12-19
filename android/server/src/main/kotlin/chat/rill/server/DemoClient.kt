@@ -333,7 +333,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun send(to: Conversation, text: String): Long {
         if (to is Conversation.Thread) checkTarget(to)
         val id = nextId++
-        val message = Message(id, me, to, now(), render(text), false)
+        val message = Message(id, me, to, now(), render(text), false, widget = widgetCommand(text))
         history = history + message
         versions[id] = mutableListOf(Revision(me.id, message.timestamp, message.topic, text))
         return id
@@ -363,12 +363,18 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             is MessageChange.Star -> message.copy(starred = change.enabled)
             is MessageChange.Collapse -> message.copy(collapsed = change.enabled)
             is MessageChange.HidePreviews -> message.copy(previewsHidden = change.enabled)
+            is MessageChange.Interact -> {
+                val widget = message.widget ?: throw ChatFailure(Problem.Server)
+                val next = widget.apply(change.action, me.id, message.sender.id)
+                if (next == widget) throw ChatFailure(Problem.Forbidden)
+                message.copy(widget = next)
+            }
             is MessageChange.React -> {
                 val others = message.reactions.filterNot { it.userId == me.id && it.emoji.key == change.emoji.key }
                 message.copy(reactions = if (change.add) others + Reaction(change.emoji, me.id) else others)
             }
             is MessageChange.Edit -> {
-                if (message.sender != me || source(id) != change.original) throw ChatFailure(Problem.Forbidden)
+                if (message.widget != null || message.sender != me || source(id) != change.original) throw ChatFailure(Problem.Forbidden)
                 versions.getValue(id).add(Revision(me.id, now(), message.topic, change.replacement))
                 message.copy(html = render(change.replacement), edited = true)
             }

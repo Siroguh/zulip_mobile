@@ -74,7 +74,7 @@ sealed interface Action {
     data object Send : Action
     data class Seen(val ids: List<Long>) : Action
     data class MarkRange(val read: Boolean, val start: Long? = null) : Action
-    data class Inspect(val id: Long, val detail: Detail) : Action
+    data class Inspect(val id: Long, val detail: Detail, val item: String? = null) : Action
     data object CloseInspection : Action
     data class ChangeMessage(val id: Long, val change: MessageChange) : Action
     data class Remind(val id: Long) : Action
@@ -277,7 +277,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
             is Action.SetVisibility -> setVisibility(action.value)
             is Action.Seen -> markRead(action.ids)
             is Action.MarkRange -> markRange(action)
-            is Action.Inspect -> inspect(action.id, action.detail)
+            is Action.Inspect -> inspect(action.id, action.detail, action.item)
             Action.CloseInspection -> {
                 calls.close()
                 typing.stop()
@@ -548,14 +548,19 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         }
     }
 
-    private fun inspect(id: Long, detail: Detail) {
+    private fun inspect(id: Long, detail: Detail, item: String?) {
         if (detail == Detail.Edit) typing.stop()
         val message = current.messages.firstOrNull { it.id == id } ?: return
+        if (detail == Detail.Edit && message.widget != null) return
+        if (detail == Detail.RenameWidget && message.sender.id != client.me.id) return
+        if (detail in listOf(Detail.AddItem, Detail.RenameWidget, Detail.Voters) && (message.widget == null || message.collapsed)) return
         inspection?.cancel()
         current = current.copy(inspection = Inspection(id, detail), problem = null)
         inspection = scope.launch {
             try {
                 val info = when (detail) {
+                    Detail.Voters -> MessageInfo.Readers(client.people())
+                    Detail.RenameWidget, Detail.AddItem -> MessageInfo.Widget(requireNotNull(message.widget))
                     Detail.Readers -> MessageInfo.Readers(client.readers(id))
                     Detail.History -> MessageInfo.History(client.revisions(id))
                     else -> MessageInfo.Source(client.source(id))
@@ -566,7 +571,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
                     val prefix = current.draft.let { if (it.isEmpty()) "" else "$it\n\n" }
                     dispatch(Action.Edit("$prefix${message.sender.name} [wrote](${message.fragment(client.me)}):\n$quote\n\n"))
                     current = current.copy(inspection = null)
-                } else current = current.copy(inspection = Inspection(id, detail, info))
+                } else current = current.copy(inspection = Inspection(id, detail, info, item))
             } catch (e: Exception) {
                 ensureActive()
                 current = current.copy(inspection = null, problem = (e as? ChatFailure)?.problem ?: Problem.Server)
@@ -577,7 +582,16 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     private fun changeMessage(id: Long, change: MessageChange) {
         if (change is MessageChange.HidePreviews && !current.canHideLinkPreviews) return
         if (change is MessageChange.Edit) typing.stop()
-        if (current.changing != null || current.messages.none { it.id == id }) return
+        if (current.changing != null) return
+        val message = current.messages.firstOrNull { it.id == id } ?: return
+        if (change is MessageChange.Edit && message.widget != null) return
+        val updated = if (change is MessageChange.Interact) {
+            val widget = message.widget ?: return
+            if (message.collapsed) return
+            val result = widget.apply(change.action, client.me.id, message.sender.id)
+            if (result == widget) return
+            result
+        } else null
         val screen = current.screen
         current = current.copy(changing = id, problem = null)
         scope.launch {
@@ -587,6 +601,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
                 client.change(id, change)
                 ensureActive()
                 if (current.screen == screen) {
+                    // A strike toggles, so never reapply it to a newer snapshot from the event queue.
+                    if (updated != null) current = current.copy(messages = current.messages.map {
+                        if (it.id == id && it.widget == message.widget) it.copy(widget = updated) else it
+                    })
                     current = current.copy(inspection = null)
                     if (change == MessageChange.Unread && screen is Screen.Thread) dispatch(Action.Back)
                     else load(silent = true, reconcile = true)

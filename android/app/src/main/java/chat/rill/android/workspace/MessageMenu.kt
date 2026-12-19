@@ -89,7 +89,7 @@ internal fun MessageMenu(message: Message, own: Boolean, busy: Boolean, dispatch
             if (report != null) item(R.string.report_message) { popup = null; report() }
             if (own) {
                 HorizontalDivider(color = palette.outlineVariant)
-                item(R.string.edit_message) { inspect(Detail.Edit) }
+                if (message.widget == null) item(R.string.edit_message) { inspect(Detail.Edit) }
                 item(R.string.delete_message) { popup = Popup.Delete }
             }
         }
@@ -117,19 +117,26 @@ internal fun MessageMenu(message: Message, own: Boolean, busy: Boolean, dispatch
     }
     if (popup == Popup.Delete) AlertDialog(onDismissRequest = { popup = null }, containerColor = palette.surface,
         title = { Text(stringResource(R.string.confirm_delete), style = type.titleLarge) },
-        text = { Text(message.body.preview, style = type.bodyMedium, maxLines = 5) },
+        text = { Text(message.preview, style = type.bodyMedium, maxLines = 5) },
         confirmButton = { TextButton({ apply(MessageChange.Delete) }) { Text(stringResource(R.string.delete_message), color = palette.error) } },
         dismissButton = { TextButton({ popup = null }) { Text(stringResource(R.string.cancel)) } })
 }
 
 @Composable
-internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Action) -> Unit, calls: CallLinks) {
+internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Action) -> Unit, calls: CallLinks, me: Person) {
+    val widget = state.messages.find { it.id == view.id && !it.collapsed }?.widget
+    if (view.detail == Detail.RenameWidget || view.detail == Detail.AddItem) {
+        WidgetEditor(view, widget, me, state, dispatch)
+        return
+    }
     val title = when (view.detail) {
         Detail.Edit -> R.string.edit_message
         Detail.Source -> R.string.source
         Detail.History -> R.string.history
         Detail.Readers -> R.string.readers
         Detail.Quote -> R.string.quote
+        Detail.Voters -> R.string.voters
+        Detail.AddItem, Detail.RenameWidget -> return
     }
     val original = (view.info as? MessageInfo.Source)?.text
     var edit by remember(view.id, original) { mutableStateOf(original.orEmpty()) }
@@ -139,6 +146,7 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (val info = view.info) {
                 null -> CircularProgressIndicator(Modifier.size(24.dp).align(Alignment.CenterHorizontally))
+                is MessageInfo.Widget -> Unit
                 is MessageInfo.Source -> if (view.detail == Detail.Edit) {
                     Field(edit, { edit = it; dispatch(Action.Typing(view.id)) }, stringResource(R.string.message),
                         maxLines = 9, enabled = state.changing == null)
@@ -151,8 +159,14 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
                     }
                 } else SelectionContainer { Text(info.text, style = type.bodyMedium, fontFamily = mono) }
                 is MessageInfo.Readers -> {
-                    val visible = info.people.filterNot { it.id in state.mutedUsers }
-                    if (visible.isEmpty()) Text(stringResource(R.string.no_receipts))
+                    val people = if (view.detail == Detail.Voters) {
+                        val option = widget?.items?.find { it.key == view.item }
+                        if (option != null) Text(option.label, style = type.titleMedium)
+                        val directory = info.people.associateBy { it.id }
+                        option?.voters.orEmpty().map { directory[it] ?: Person(it, "#$it") }
+                    } else info.people
+                    val visible = people.filterNot { it.id in state.mutedUsers }
+                    if (visible.isEmpty()) Text(stringResource(if (view.detail == Detail.Voters) R.string.no_voters else R.string.no_receipts))
                     visible.forEach { Text(it.name, style = type.bodyLarge) }
                 }
                 is MessageInfo.History -> info.revisions.forEach { version ->

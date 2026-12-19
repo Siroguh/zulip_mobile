@@ -26,6 +26,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `subscribers.json`, `channel-created.json` | `streams/70/members`, `POST channels/create` | Resolve subscriber IDs and use the newly created channel ID. |
 | `channel-email.json` | `streams/70/email_address` | The email gateway address is requested on demand. |
 | `messages.json` | `messages`, `POST messages/flags` | Channel, empty-topic, group and one-to-one messages, HTML and mixed read flags. Use `hide_link_previews` for website and embedded video cards at feature level 510. Authenticate only exact same-origin thumbnails of linked uploads, never their redirects. |
+| `widgets.json`, `widget-events.json` | `messages`, `events`, `POST submessage` | Replay unique widget submessages by ID. Initial poll keys are `canned,index`, task keys `index,canned`; later additions use the sender ID in place of `canned`. Votes are signed per voter, strikes toggle exactly once, and only the message sender can rename. Refresh on submessage events. |
 | `linked-message.json` | `messages/{id}` | Resolve `/near/` message links and `/with/` topic links by ID to follow moves. Only handle the current origin; include all participants in DM permalinks. |
 | `queue.json` | `POST register` | Start long polling with the server cursor and timeout. |
 | `subscribed-queue.json` | `POST register` | Seed mute, pin and color before opening the channel list. |
@@ -86,6 +87,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 - In Type scale open `inter.png`, zoom and pan, reset, navigate to `mono.png` and back, and copy the original upload link. Cancel Save file and close the viewer with Back.
 - Check the two inline images in Type scale. Tap each to open the corresponding gallery item. In Coffee spots, hide the website preview, leave and return, then restore it. The original menu link should always be visible.
 - In a draft containing text, choose Add call link → Voice call → Insert. Preview the link and return to the unsent draft. Edit your own message and add a video call. Closing the editor discards the edit and leaves the separate draft alone.
+- From an empty draft, create a poll, reorder two options, preview, send, vote, inspect voters and withdraw the vote. Add another option and edit the question. Repeat with a to-do list including a description; complete and reopen a task, add a new task, and rename the list. Sending should bring the newest row into view.
 - Attach synthetic MP4 and MP3 files to a draft. In Preview, play each, pause and seek. Background the app during playback and check that it stays paused on return. Back returns to the preview without sending. Confirm that a malformed recording still offers Save file.
 - Tap the Mobile mention in Android beta. Open Design team, then go back. Message members should preselect Lee, Maya and Theo once each. Check the deactivated list under Account → User groups.
 - Create a group with Design team and one individual. Edit its direct members, join and leave, rename, deactivate and reactivate. In Design team, Mobile must not be offered as a subgroup because that would create a cycle.

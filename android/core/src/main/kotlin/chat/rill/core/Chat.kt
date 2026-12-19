@@ -45,8 +45,10 @@ data class Message(
     val alerted: Boolean = false,
     val collapsed: Boolean = false,
     val previewsHidden: Boolean = false,
+    val widget: MessageWidget? = null,
 ) {
     val body by lazy { MessageBody(html, previewsHidden) }
+    val preview get() = widget?.let { listOf(it.title).plus(it.items.map(WidgetItem::label)).joinToString(" ") } ?: body.preview
 }
 
 sealed interface Feed {

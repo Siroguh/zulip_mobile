@@ -133,7 +133,15 @@ class WorkspaceTest {
             delay(100)
             if (fail) throw ChatFailure(Problem.Network)
         }
+        var widget: MessageWidget? = null
+        var interactions = 0
         override suspend fun change(id: Long, change: MessageChange) {
+            if (change is MessageChange.Interact) {
+                interactions++
+                delay(100)
+                if (fail) throw ChatFailure(Problem.Forbidden)
+                widget = widget?.apply(change.action, me.id, me.id)
+            }
             if (change == MessageChange.Unread) read.remove(id)
         }
         override suspend fun topics(channel: Channel) = listOf(Topic(first.topic, 2))
@@ -189,8 +197,49 @@ class WorkspaceTest {
             fetches++
             if (feed == Feed.Recent) withContext(NonCancellable) { delay(300) }
             val ids = if (before == null) (newest - 1)..newest else 1L..<before
-            return Page(ids.map { Message(it, me, first, 0, "hello", it != 2L) }, before != null)
+            return Page(ids.map { id -> Message(id, me, first, 0, "hello", id != 2L, widget = widget.takeIf { id == 3L }) }, before != null)
         }
+    }
+
+    @Test fun `task changes serialize, preserve failed input and reconcile other readers without disturbing drafts`() = runTest {
+        val client = Client().apply { widget = widgetCommand("/todo Plan\n- Review: Code") }
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing()
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("Unsent"))
+        runCurrent()
+        fun widget() = store.state.value.messages.last().widget!!
+        fun change(action: WidgetAction) = store.dispatch(Action.ChangeMessage(3, MessageChange.Interact(action)))
+        store.dispatch(Action.Inspect(3, Detail.Edit))
+        assertNull(store.state.value.inspection)
+        store.dispatch(Action.Inspect(3, Detail.AddItem))
+        runCurrent()
+        val editor = store.state.value.inspection!!
+        client.fail = true
+        val task = WidgetAction.Add(WidgetKind.Tasks, 1, "Ship")
+        change(task)
+        change(task)
+        advanceUntilIdle()
+        assertEquals(1, client.interactions)
+        assertEquals(Problem.Forbidden, store.state.value.problem)
+        assertEquals(editor, store.state.value.inspection)
+        assertEquals(1, widget().items.size)
+        client.fail = false
+        change(task)
+        advanceUntilIdle()
+        assertNull(store.state.value.inspection)
+        val strike = WidgetAction.Strike("1,1")
+        change(strike)
+        change(strike)
+        advanceUntilIdle()
+        assertTrue(widget().items.last().completed)
+        assertEquals(3, client.interactions)
+        client.widget = widget().apply(strike, 2, 1)
+        client.updates.emit(setOf(Change.History))
+        advanceUntilIdle()
+        assertFalse(widget().items.last().completed)
+        assertEquals("Unsent", store.state.value.draft)
+        job.cancel()
     }
 
     @Test fun `call links retain failed edits, wait for authorization and never follow a change of destination`() = runTest {

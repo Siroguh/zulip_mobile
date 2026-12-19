@@ -82,6 +82,7 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         ComposerMenu(store.composer, store.library, store.client.organization, state.draft,
             call = if (calls == null || state.sending) null else { { store.calls.open((state.screen as Screen.Thread).chat) } },
+            widget = { if (state.draft.isBlank() && !state.sending) change(TextFieldValue(it, TextRange(it.length))) },
             format = { dismissed = true; formatting = true }, globalTime = { timePicker = true }, mention = {
                 edit { selection ->
                     val previous = selection.text.getOrNull(selection.start - 1)

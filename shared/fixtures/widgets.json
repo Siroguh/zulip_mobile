@@ -1,0 +1,31 @@
+{
+  "result": "success", "msg": "", "found_oldest": true, "found_newest": true,
+  "messages": [
+    {
+      "id": 601, "sender_id": 2, "sender_full_name": "Maya Chen", "type": "stream",
+      "timestamp": 1700000000, "stream_id": 10, "display_recipient": "design", "subject": "Planning",
+      "content": "<p>/poll Where?</p>",
+      "submessages": [
+        {"id": 1, "message_id": 601, "sender_id": 2, "msg_type": "widget", "content": "{\"widget_type\":\"poll\",\"extra_data\":{\"question\":\"Where?\",\"options\":[\"Garden\",\"Garden\",\"Cafe\"]}}"},
+        {"id": 2, "message_id": 601, "sender_id": 1, "msg_type": "widget", "content": "{\"type\":\"new_option\",\"idx\":4,\"option\":\"Beach\"}"},
+        {"id": 3, "message_id": 601, "sender_id": 2, "msg_type": "widget", "content": "{\"type\":\"vote\",\"key\":\"1,4\",\"vote\":1}"},
+        {"id": 4, "message_id": 601, "sender_id": 1, "msg_type": "widget", "content": "{\"type\":\"vote\",\"key\":\"canned,2\",\"vote\":1}"},
+        {"id": 5, "message_id": 601, "sender_id": 2, "msg_type": "widget", "content": "{\"type\":\"question\",\"question\":\"Lunch?\"}"},
+        {"id": 6, "message_id": 601, "sender_id": 1, "msg_type": "widget", "content": "{\"type\":\"question\",\"question\":\"Not the author\"}"},
+        {"id": 7, "message_id": 601, "sender_id": 2, "msg_type": "widget", "content": "not JSON"}
+      ]
+    },
+    {
+      "id": 602, "sender_id": 1, "sender_full_name": "Alex Miller", "type": "stream",
+      "timestamp": 1700000001, "stream_id": 10, "display_recipient": "design", "subject": "Planning",
+      "content": "<p>/todo Party</p>",
+      "submessages": [
+        {"id": 8, "message_id": 602, "sender_id": 1, "msg_type": "widget", "content": "{\"widget_type\":\"todo\",\"extra_data\":{\"task_list_title\":\"Party\",\"tasks\":[{\"task\":\"Cakes\",\"desc\":\"Pick up\"}]}}"},
+        {"id": 10, "message_id": 602, "sender_id": 1, "msg_type": "widget", "content": "{\"type\":\"strike\",\"key\":\"2,3\"}"},
+        {"id": 9, "message_id": 602, "sender_id": 3, "msg_type": "widget", "content": "{\"type\":\"new_task\",\"key\":2,\"task\":\"Music\",\"desc\":\"\",\"completed\":false}"},
+        {"id": 10, "message_id": 602, "sender_id": 1, "msg_type": "widget", "content": "{\"type\":\"strike\",\"key\":\"2,3\"}"},
+        {"id": 11, "message_id": 602, "sender_id": 1, "msg_type": "widget", "content": "{\"type\":\"new_task_list_title\",\"title\":\"Friday\"}"}
+      ]
+    }
+  ]
+}

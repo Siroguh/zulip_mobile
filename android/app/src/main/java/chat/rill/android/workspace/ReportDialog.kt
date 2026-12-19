@@ -41,7 +41,7 @@ internal fun ReportDialog(report: MessageReport, reasons: Map<String, String>, r
                 Surface(shape = control, color = palette.surfaceContainerHigh) {
                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
                         Text(report.message.sender.name, style = type.titleSmall)
-                        Text(report.message.body.preview, style = type.bodyMedium,
+                        Text(report.message.preview, style = type.bodyMedium,
                             maxLines = 4, overflow = TextOverflow.Ellipsis)
                     }
                 }

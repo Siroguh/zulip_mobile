@@ -43,6 +43,7 @@ private fun ContentResolver.document(uri: Uri): Upload {
 
 @Composable
 internal fun ComposerMenu(tools: ComposerTools, library: Library, organization: String, draft: String, call: (() -> Unit)?,
+                          widget: (String) -> Unit,
                           format: () -> Unit, globalTime: () -> Unit, mention: () -> Unit, sendLater: () -> Unit) {
     val panel by tools.panel.collectAsStateWithLifecycle()
     val resolver = LocalContext.current.applicationContext.contentResolver
@@ -50,6 +51,10 @@ internal fun ComposerMenu(tools: ComposerTools, library: Library, organization: 
         if (uri != null) tools.upload { resolver.document(uri) }
     }
     var menu by remember { mutableStateOf(false) }
+    var building by remember { mutableStateOf<WidgetKind?>(null) }
+    building?.let { kind ->
+        WidgetComposer(kind, close = { building = null }, insert = { building = null; widget(it) })
+    }
     Box {
         Tool(R.drawable.ms_add, stringResource(R.string.composer_tools)) { menu = true }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = palette.surface,
@@ -63,6 +68,9 @@ internal fun ComposerMenu(tools: ComposerTools, library: Library, organization: 
             DropdownMenuItem(text = { Text(stringResource(R.string.mention_person_group)) }, onClick = { menu = false; mention() })
             DropdownMenuItem(text = { Text(stringResource(R.string.global_time)) }, onClick = { menu = false; globalTime() })
             if (call != null) DropdownMenuItem(text = { Text(stringResource(R.string.add_call)) }, onClick = { menu = false; call() })
+            if (draft.isBlank()) WidgetKind.entries.forEach { kind ->
+                DropdownMenuItem(text = { Text(stringResource(kind.createLabel)) }, onClick = { menu = false; building = kind })
+            }
             DropdownMenuItem(text = { Text(stringResource(R.string.preview_message)) }, enabled = draft.isNotBlank(),
                 onClick = { menu = false; tools.preview(draft) })
             DropdownMenuItem(text = { Text(stringResource(R.string.send_later)) }, enabled = draft.isNotBlank(),
@@ -85,7 +93,9 @@ internal fun ComposerMenu(tools: ComposerTools, library: Library, organization: 
                 ComposerPanel.Working -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 is ComposerPanel.Failed -> ProblemText(active.problem)
                 is ComposerPanel.Preview -> Box(Modifier.verticalScroll(rememberScrollState())) {
-                    MessageText(remember(active.html) { MessageBody(active.html) }, organization)
+                    val widget = active.widget
+                    if (widget != null) WidgetCard(widget)
+                    else MessageText(remember(active.html) { MessageBody(active.html) }, organization)
                 }
                 is ComposerPanel.Files -> Unit
             }

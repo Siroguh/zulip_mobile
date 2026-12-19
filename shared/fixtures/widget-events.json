@@ -1,0 +1,3 @@
+{"result":"success","msg":"","events":[
+  {"id":100,"type":"submessage","msg_type":"widget","message_id":601,"submessage_id":12,"sender_id":1,"content":"{\"type\":\"vote\",\"key\":\"canned,2\",\"vote\":-1}"}
+]}

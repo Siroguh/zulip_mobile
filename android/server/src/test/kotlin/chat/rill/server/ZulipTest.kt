@@ -24,6 +24,47 @@ class ZulipTest {
         return client
     }
 
+    @Test fun `widgets replay ordered unique events and preserve web keys across duplicate options`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("widgets"))
+            val (poll, tasks) = client.messages(Feed.Recent).messages.map { it.widget!! }
+            server.takeRequest()
+            assertEquals("Lunch?", poll.title)
+            assertEquals(listOf(WidgetItem("canned,0", "Garden"), WidgetItem("canned,2", "Cafe", voters = setOf(1L)),
+                WidgetItem("1,4", "Beach", voters = setOf(2L))), poll.items)
+            assertEquals(5, poll.nextIndex(1))
+            assertEquals("Friday", tasks.title)
+            assertEquals(listOf(WidgetItem("0,canned", "Cakes", "Pick up"), WidgetItem("2,3", "Music", completed = true)), tasks.items)
+            server.reply(fixture("queue"))
+            server.reply(fixture("widget-events"))
+            server.reply("""{"result":"success"}""")
+            assertEquals(setOf(Change.History), withTimeout(5_000) { client.changes().take(2).toList().last() })
+            assertTrue(server.takeRequest().body!!.utf8().contains("submessage"))
+        }
+    }
+
+    @Test fun `submessage writes use signed votes, numeric additions and string toggle keys`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            suspend fun check(id: Long, action: WidgetAction, expected: String) {
+                server.reply("""{"result":"success"}""")
+                client.change(id, MessageChange.Interact(action))
+                val request = server.takeRequest()
+                assertEquals("POST", request.method)
+                assertEquals("/api/v1/submessage", request.url.encodedPath)
+                assertEquals("message_id=$id&msg_type=widget&content=$expected", java.net.URLDecoder.decode(request.body!!.utf8(), "UTF-8"))
+            }
+            check(601, WidgetAction.Vote("canned,2", false), """{"type":"vote","key":"canned,2","vote":-1}""")
+            check(601, WidgetAction.Add(WidgetKind.Poll, 5, "A & B"), """{"type":"new_option","idx":5,"option":"A & B"}""")
+            check(601, WidgetAction.Rename(WidgetKind.Poll, "When?"), """{"type":"question","question":"When?"}""")
+            check(602, WidgetAction.Strike("2,3"), """{"type":"strike","key":"2,3"}""")
+            check(602, WidgetAction.Rename(WidgetKind.Tasks, "Party"), """{"type":"new_task_list_title","title":"Party"}""")
+            check(602, WidgetAction.Add(WidgetKind.Tasks, 1, "Drinks", "Tea"),
+                """{"type":"new_task","key":1,"task":"Drinks","desc":"Tea","completed":false}""")
+        }
+    }
+
     @Test fun `calls respect Jitsi overrides, provider changes, OAuth and disabling calls`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

@@ -115,6 +115,7 @@ private val interests = mapOf(
     "delete_message" to Change.History,
     "update_message_flags" to Change.History,
     "reaction" to Change.History,
+    "submessage" to Change.History,
     "subscription" to Change.Channels,
     "stream" to Change.Channels,
     "realm_user" to Change.People,

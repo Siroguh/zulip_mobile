@@ -44,6 +44,21 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
         }
     }
     var positioned by remember { mutableStateOf(target == null) }
+    // The IME can pan the underlying list while a widget dialog is open. Keep the
+    // card at its original offset, even if another message arrived during editing.
+    val editingWidget = state.inspection?.detail in listOf(Detail.AddItem, Detail.RenameWidget)
+    var widgetAnchor by remember { mutableStateOf<Pair<Long, Int>?>(null) }
+    LaunchedEffect(editingWidget) {
+        if (editingWidget) {
+            val first = list.firstVisibleItemIndex - if (state.newer) 1 else 0
+            widgetAnchor = messages.asReversed().getOrNull(first)?.id?.let { it to list.firstVisibleItemScrollOffset }
+        } else {
+            val (id, offset) = widgetAnchor ?: return@LaunchedEffect
+            widgetAnchor = null
+            val index = messages.asReversed().indexOfFirst { it.id == id }
+            if (index >= 0) list.scrollToItem(index + if (state.newer) 1 else 0, offset)
+        }
+    }
     // LazyColumn keeps the previous message anchored when a new row arrives. Wait for
     // the sent row itself before scrolling, including when its event beats the POST.
     var scrolledTo by remember { mutableStateOf<Long?>(null) }
@@ -103,7 +118,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
             }
         }
     }
-    state.inspection?.let { InspectionDialog(it, state, dispatch, store.calls) }
+    state.inspection?.let { InspectionDialog(it, state, dispatch, store.calls, client.me) }
     report?.let { ReportDialog(it, reasons, store.reports) }
     if (screen.chat.mutedDirect(state.mutedUsers)) {
         TextButton({ store.mutes.ask((screen.chat as Conversation.Direct).people.single()) }, Modifier.fillMaxWidth()) {
@@ -151,7 +166,9 @@ private fun MessageRow(message: Message, client: ChatClient, busy: Boolean, disp
             }
         } else {
             Box(Modifier.padding(end = if (own) 12.dp else 0.dp)) {
-                SelectionContainer { MessageText(message.body, client.organization, alerts) }
+                val widget = message.widget
+                if (widget != null) WidgetCard(widget, message, client.me, busy, dispatch)
+                else SelectionContainer { MessageText(message.body, client.organization, alerts) }
             }
             if (message.reactions.isNotEmpty()) Reactions(message, client.me, busy, dispatch)
         }
