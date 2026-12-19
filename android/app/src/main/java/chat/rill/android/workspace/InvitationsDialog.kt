@@ -49,7 +49,7 @@ internal fun InvitationsDialog(panel: InvitePanel, invitations: Invitations, me:
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { invitations.close() }
     val creation by invitations.creation.state.collectAsStateWithLifecycle()
     creation?.let {
-        InviteCreationDialog(it, invitations.creation)
+        InviteCreationDialog(it, invitations.creation, demo)
         return
     }
     @Composable fun details(item: Invitation) {

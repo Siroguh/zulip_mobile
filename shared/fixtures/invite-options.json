@@ -1,6 +1,7 @@
 {
   "result":"success","msg":"","queue_id":"invite-options","last_event_id":-1,"zulip_feature_level":525,
   "realm_create_multiuse_invite_group":12,"realm_can_add_subscribers_group":8,"realm_can_manage_all_groups":8,
+  "realm_can_invite_users_group":{"direct_members":[],"direct_subgroups":[12]},
   "realm_default_streams":[10],
   "realm_user_groups":[
     {"id":8,"name":"role:nobody","description":"Nobody","members":[],"is_system_group":true},

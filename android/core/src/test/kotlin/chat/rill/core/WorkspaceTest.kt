@@ -18,6 +18,7 @@ class WorkspaceTest {
         override suspend fun invitations() = InvitationList(emptyList(), emptyMap())
         override suspend fun inviteOptions(): InviteOptions = throw ChatFailure(Problem.Forbidden)
         override suspend fun createInviteLink(input: NewInvite): String = throw ChatFailure(Problem.Forbidden)
+        override suspend fun sendInvitations(input: NewInvite, notifyChoice: Boolean): InviteDelivery = throw ChatFailure(Problem.Forbidden)
         override suspend fun resendInvitation(id: Long) = Unit
         override suspend fun revokeInvitation(key: InviteKey) = Unit
         override suspend fun createCall(options: CallOptions, name: String, voice: Boolean): String {
@@ -2068,6 +2069,86 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(listOf(channel), store.state.value.channels)
         assertTrue(store.state.value.messages.isEmpty())
+    }
+
+    @Test fun `invitation delivery permissions are independent across legacy and group policies`() {
+        val directory = GroupDirectory(mapOf(7L to UserGroup(7, "role:fullmembers", "", setOf(1), emptySet(), system = true)), emptyList())
+        val all = GroupPermission(setOf(1), emptySet())
+        fun options(level: Int, role: UserRole, policy: Int, group: GroupPermission? = null) = inviteOptions(
+            1, role, level, directory, all, null, null, emptyList(), emptySet(), emptySet(), group, policy)
+        assertFalse(options(266, UserRole.Member, 1).notifyChoice)
+        assertTrue(options(267, UserRole.Member, 1).notifyChoice)
+        assertEquals(listOf(InviteMethod.Link), options(320, UserRole.Member, 2).methods)
+        assertTrue(InviteMethod.Email in options(320, UserRole.Member, 3).methods)
+        assertTrue(InviteMethod.Email in options(320, UserRole.Moderator, 4).methods)
+        assertEquals(listOf(InviteMethod.Link), options(321, UserRole.Owner, 1).methods)
+        assertTrue(InviteMethod.Email in options(321, UserRole.Member, 6, all).methods)
+        assertTrue(options(525, UserRole.Guest, 1, all).methods.isEmpty())
+    }
+
+    @Test fun `email review retains rejected input and never replays partial or ambiguous sends`() = runTest {
+        var choices = InviteOptions(listOf(UserRole.Member), emptyList(), emptyList(), emptyList(), false,
+            listOf(InviteMethod.Email), true)
+        var posts = 0
+        var refreshes = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun inviteOptions() = choices
+            override suspend fun sendInvitations(input: NewInvite, notifyChoice: Boolean): InviteDelivery {
+                delay(10)
+                return when (++posts) {
+                    1 -> InviteDelivery(false, limit = InviteLimit.Daily)
+                    2 -> InviteDelivery(true, listOf("maya@example.org"))
+                    else -> throw ChatFailure(Problem.Network)
+                }
+            }
+        }
+        val store = InviteCreation(client, this) { refreshes++ }
+        store.open()
+        advanceUntilIdle()
+        assertEquals(InviteMethod.Email, store.state.value!!.input.method)
+        val input = NewInvite(method = InviteMethod.Email, addresses = " jo@example.org, JO@example.org\nmaya@example.org", notify = false)
+        assertEquals(listOf("jo@example.org", "maya@example.org"), input.recipients)
+        assertFalse(choices.valid(input.copy(addresses = "jo@example.org, bad")))
+        assertFalse(choices.valid(input.copy(addresses = ", \n")))
+        assertFalse(input.toString().contains("@"))
+        store.edit(input)
+        store.review()
+        choices = choices.copy(methods = listOf(InviteMethod.Link))
+        store.submit()
+        advanceUntilIdle()
+        assertEquals(0, posts)
+        assertFalse(store.state.value!!.ready)
+        choices = choices.copy(methods = listOf(InviteMethod.Email))
+        store.apply(setOf(Change.InvitePermissions))
+        advanceUntilIdle()
+        store.review()
+        store.submit()
+        advanceUntilIdle()
+        assertEquals(input, store.state.value!!.input)
+        assertEquals(InviteLimit.Daily, store.state.value!!.delivery?.limit)
+        store.review()
+        store.submit()
+        store.submit()
+        advanceUntilIdle()
+        assertEquals(listOf("maya@example.org"), store.state.value!!.delivery?.rejected)
+        assertTrue(store.state.value!!.finished)
+        store.apply(setOf(Change.Registered))
+        store.review()
+        store.submit()
+        advanceUntilIdle()
+        assertEquals(2, posts)
+        store.back()
+        assertEquals(1, refreshes)
+        store.open()
+        advanceUntilIdle()
+        store.edit(input)
+        store.review()
+        store.submit()
+        advanceUntilIdle()
+        assertTrue(store.state.value!!.uncertain)
+        assertFalse(store.state.value!!.ready)
+        store.back()
+        assertEquals(2, refreshes)
     }
 
     @Test fun `creating invitation links rechecks defaults and private history then identifies the exact returned link`() = runTest {

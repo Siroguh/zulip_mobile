@@ -34,14 +34,19 @@ private val InviteWelcome.label get() = when (this) {
 }
 
 @Composable
-internal fun InviteCreationDialog(panel: InviteSetup, store: InviteCreation) {
+internal fun InviteCreationDialog(panel: InviteSetup, store: InviteCreation, demo: Boolean) {
     val input = panel.input
+    val delivery = panel.delivery
+    val email = input.method == InviteMethod.Email
     val options = panel.options
     val scroll = rememberScrollState()
+    LaunchedEffect(panel.problem, panel.delivery, panel.changed) {
+        if (panel.problem != null || panel.delivery != null || panel.changed) scroll.scrollTo(0)
+    }
     var picker by remember { mutableStateOf<Int?>(null) }
     val enabled = !panel.saving && !panel.loading
     val created = panel.created
-    if (options != null && !panel.reviewing && !panel.uncertain) when (picker) {
+    if (options != null && !panel.reviewing && !panel.finished) when (picker) {
         R.string.channels -> {
             InvitePicker(R.string.channels, R.string.filter_channels, options.channels, input.channels, enabled,
                 { "#${it.channel.name}" }, { if (it.channel.private) stringResource(R.string.private_channel) else null },
@@ -56,6 +61,7 @@ internal fun InviteCreationDialog(panel: InviteSetup, store: InviteCreation) {
     }
     val title = when {
         created != null -> R.string.invite_created_link
+        panel.delivery?.sent == true -> R.string.invite_results
         panel.reviewing -> R.string.review_invitation
         else -> R.string.new_invitation
     }
@@ -70,13 +76,15 @@ internal fun InviteCreationDialog(panel: InviteSetup, store: InviteCreation) {
                 panel.problem?.let { ProblemText(it) }
                 when {
                     created != null -> Text(stringResource(R.string.invite_ready, created.key.id))
-                    panel.uncertain -> Text(stringResource(R.string.invite_uncertain))
+                    panel.uncertain -> Text(stringResource(if (email) R.string.invite_email_uncertain else R.string.invite_uncertain))
+                    delivery?.sent == true -> DeliveryReport(input, delivery, demo)
                     options == null -> Unit
                     options.roles.isEmpty() -> Text(stringResource(R.string.invite_denied))
-                    panel.reviewing -> InviteSummary(input, options)
+                    panel.reviewing -> InviteSummary(input, options, demo)
                     else -> {
+                        panel.delivery?.let { DeliveryReport(input, it, demo) }
                         if (panel.changed) Text(stringResource(R.string.invite_options_changed), color = palette.error)
-                        Text(stringResource(R.string.reusable_invite), style = type.titleSmall)
+                        InviteDestination(input, options, enabled, store::edit)
                         SelectSetting(R.string.invite_role, input.role, options.roles, enabled, { stringResource(requireNotNull(it.label)) }) {
                             store.edit(input.copy(role = it, defaults = it != UserRole.Guest && (input.defaults || input.role == UserRole.Guest)))
                         }
@@ -121,18 +129,64 @@ internal fun InviteCreationDialog(panel: InviteSetup, store: InviteCreation) {
             val focus = LocalFocusManager.current
             when {
                 created != null -> TextButton(store::viewLink) { Text(stringResource(R.string.review_link)) }
-                panel.uncertain -> TextButton(store::back) { Text(stringResource(R.string.invitations)) }
+                panel.finished -> TextButton(store::back) { Text(stringResource(R.string.invitations)) }
                 options == null && panel.problem != null -> TextButton(store::open) { Text(stringResource(R.string.retry)) }
-                panel.reviewing -> TextButton(store::submit, enabled = panel.ready) { Text(stringResource(R.string.create_invite_link)) }
+                panel.reviewing -> TextButton(store::submit, enabled = panel.ready) {
+                    Text(stringResource(when {
+                        !email -> R.string.create_invite_link
+                        demo -> R.string.invite_simulate
+                        else -> R.string.send_invites
+                    }))
+                }
                 !options?.roles.isNullOrEmpty() -> TextButton({ focus.clearFocus(); store.review() }, enabled = panel.ready) {
                     Text(stringResource(R.string.review_invitation))
                 }
             }
         }, dismissButton = {
-            if (!panel.uncertain) TextButton(store::back, enabled = !panel.saving) {
+            if (!panel.finished || created != null) TextButton(store::back, enabled = !panel.saving) {
                 Text(stringResource(if (panel.reviewing || created != null) R.string.back else R.string.cancel))
             }
         })
+}
+
+@Composable
+private fun InviteDestination(input: NewInvite, options: InviteOptions, enabled: Boolean, edit: (NewInvite) -> Unit) {
+    val focus = LocalFocusManager.current
+    val method = input.method
+    val available = method in options.methods
+    if (!available || options.methods.size > 1) {
+        SelectSetting(R.string.invite_method, method, options.methods, enabled, {
+            stringResource(if (it == InviteMethod.Link) R.string.reusable_invite else R.string.invite_email)
+        }) {
+            focus.clearFocus()
+            edit(input.copy(method = it))
+        }
+        if (!available) Text(stringResource(R.string.invite_select_method), color = palette.error)
+    } else Text(stringResource(if (method == InviteMethod.Link) R.string.reusable_invite else R.string.invite_email), style = type.titleSmall)
+    if (method == InviteMethod.Email && available) {
+        Field(input.addresses, { edit(input.copy(addresses = it)) }, stringResource(R.string.invite_recipients),
+            keyboard = KeyboardOptions(keyboardType = KeyboardType.Email), maxLines = 4, enabled = enabled)
+        val invalid = input.addresses.isNotEmpty() && !input.validAddresses
+        Text(stringResource(if (invalid) R.string.invite_invalid_email else R.string.invite_separators),
+            style = type.bodySmall, color = if (invalid) palette.error else palette.onSurfaceVariant)
+        if (options.notifyChoice) Option(input.notify, R.string.invite_notify_me, enabled) { edit(input.copy(notify = it)) }
+    }
+}
+
+@Composable
+private fun DeliveryReport(input: NewInvite, result: InviteDelivery, demo: Boolean) {
+    if (result.sent) {
+        Text(stringResource(if (demo) R.string.invite_simulated else R.string.invite_accepted), style = type.titleSmall)
+        Text((input.recipients - result.rejected.toSet()).joinToString("\n"))
+    } else Text(stringResource(when (result.limit) {
+        InviteLimit.Daily -> R.string.invite_daily_limit
+        InviteLimit.Licenses -> R.string.invite_license_limit
+        null -> R.string.invite_rejected
+    }), color = palette.error)
+    if (result.rejected.isNotEmpty()) {
+        Text(stringResource(if (result.sent) R.string.invite_existing else R.string.invite_check), style = type.titleSmall)
+        for (address in result.rejected) Text(if (address in result.inactive) stringResource(R.string.invite_inactive, address) else address)
+    }
 }
 
 @Composable
@@ -141,8 +195,14 @@ private fun DefaultInviteChannels(options: InviteOptions) {
 }
 
 @Composable
-private fun InviteSummary(input: NewInvite, options: InviteOptions) {
-    Text(stringResource(R.string.invite_link_access, stringResource(requireNotNull(input.role.label))), style = type.titleSmall)
+private fun InviteSummary(input: NewInvite, options: InviteOptions, demo: Boolean) {
+    val role = stringResource(requireNotNull(input.role.label))
+    if (input.method == InviteMethod.Email) {
+        Text(stringResource(R.string.invite_email_access, role), style = type.titleSmall)
+        if (demo) Text(stringResource(R.string.invite_simulation_note))
+        Text(input.recipients.joinToString("\n"))
+        Text(stringResource(if (input.notify) R.string.invite_notify_me else R.string.invite_no_notification))
+    } else Text(stringResource(R.string.invite_link_access, role), style = type.titleSmall)
     if (input.role == UserRole.Administrator || input.role == UserRole.Owner) Text(stringResource(R.string.invite_elevated), color = palette.error)
     val period = if (input.period == InvitePeriod.Custom) stringResource(R.string.invite_minutes_count, requireNotNull(input.minutes))
         else stringResource(input.period.label)

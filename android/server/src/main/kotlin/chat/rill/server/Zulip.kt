@@ -115,6 +115,12 @@ internal suspend fun Call.awaitText(): String = suspendCancellableCoroutine { co
         override fun onResponse(call: Call, response: Response) {
             response.use {
                 if (!it.isSuccessful) {
+                    // This endpoint can report partial success with HTTP 400.
+                    if (it.code == 400 && call.request().method == "POST" && call.request().url.encodedPath == "/api/v1/invites") {
+                        val rejection = runCatching { invitationRejection(json.parseToJsonElement(it.body.string()).jsonObject) }.getOrNull()
+                        continuation.resumeWithException(rejection ?: ChatFailure(Problem.Server))
+                        return
+                    }
                     if (it.code == 400 && call.request().url.encodedPath == "/api/v1/events") {
                         val expired = runCatching {
                             json.parseToJsonElement(it.body.string()).jsonObject["code"]?.jsonPrimitive?.content == "BAD_EVENT_QUEUE_ID"

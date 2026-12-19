@@ -1183,6 +1183,7 @@ class ZulipTest {
                 assertEquals(listOf(11L), options.groups.map { it.id })
                 assertEquals(owner, options.welcome)
                 assertTrue(UserRole.Member in options.roles)
+                assertTrue(InviteMethod.Email in options.methods)
                 assertEquals(owner, UserRole.Owner in options.roles)
             }
             server.reply(fixture("profile"))
@@ -1192,6 +1193,44 @@ class ZulipTest {
             repeat(2) { server.takeRequest() }
             assertEquals("DELETE", server.takeRequest().method)
         }
+    }
+
+    @Test fun `batch invitations report partial success and never promote unreviewed server addresses`() = runBlocking {
+        val input = NewInvite(method = InviteMethod.Email, notify = false,
+            addresses = "Maya@example.org,robin@example.org\n jo+test@example.org, maya@example.org")
+        MockWebServer().use { server ->
+            val client = server.login()
+            fun reject(body: String) = server.enqueue(MockResponse.Builder().code(400).body(body).build())
+            reject(fixture("invite-partial"))
+            val result = client.sendInvitations(input, true)
+            assertEquals(InviteDelivery(true, listOf("Maya@example.org", "robin@example.org"), setOf("robin@example.org")), result)
+            assertFalse(result.toString().contains("@"))
+            val request = server.takeRequest()
+            assertEquals("/api/v1/invites", request.url.encodedPath)
+            assertNull(request.url.query)
+            assertEquals("POST", request.method)
+            val fields = request.body!!.utf8().split('&').associate { field ->
+                field.substringBefore('=') to java.net.URLDecoder.decode(field.substringAfter('='), "UTF-8")
+            }
+            assertEquals("Maya@example.org,robin@example.org,jo+test@example.org", fields["invitee_emails"])
+            assertEquals("false", fields["notify_referrer_on_join"])
+            assertEquals("[]", fields["stream_ids"])
+            reject(fixture("invite-partial").replace("maya@example.org", "other@example.org"))
+            assertTrue(runCatching { client.sendInvitations(input, true) }.exceptionOrNull() is ChatFailure)
+            server.takeRequest()
+            reject("""{"result":"error","code":"INVITATION_FAILED","sent_invitations":false,"errors":[],"license_limit_reached":true}""")
+            assertEquals(InviteLimit.Licenses, client.sendInvitations(input, true).limit)
+            server.takeRequest()
+            server.reply("""{"result":"success","msg":""}""")
+            assertEquals(InviteDelivery(true), client.sendInvitations(input.copy(notify = true), false))
+            assertFalse(server.takeRequest().body!!.utf8().contains("notify_referrer_on_join"))
+        }
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        assertEquals(2, demo.sendInvitations(input, true).rejected.size)
+        val created = demo.invitations().items.single { it.email == "jo+test@example.org" }
+        assertFalse(created.notify)
+        assertFalse(created.key.reusable)
+        assertEquals(604800L, created.expires!! - created.created)
     }
 
     @Test fun `link creation distinguishes server duration and welcome defaults from explicit clearing`() = runBlocking {

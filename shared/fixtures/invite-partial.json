@@ -1,0 +1,5 @@
+{
+  "result":"error","code":"INVITATION_FAILED","msg":"Some addresses were skipped.",
+  "sent_invitations":true,"license_limit_reached":false,"daily_limit_reached":false,
+  "errors":[["maya@example.org","Already has an account.",false],["robin@example.org","Deactivated.",true]]
+}

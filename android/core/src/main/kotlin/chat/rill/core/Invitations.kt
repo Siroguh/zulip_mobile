@@ -27,6 +27,7 @@ interface InvitationClient {
     suspend fun invitations(): InvitationList
     suspend fun inviteOptions(): InviteOptions
     suspend fun createInviteLink(input: NewInvite): String
+    suspend fun sendInvitations(input: NewInvite, notifyChoice: Boolean): InviteDelivery
     suspend fun revokeInvitation(key: InviteKey)
     suspend fun resendInvitation(id: Long)
 }

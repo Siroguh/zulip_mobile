@@ -29,22 +29,42 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun organizationUsers() = accounts.values.map(User::entry)
     private val pendingInvites = json.decodeFromString<InviteResponse>(load("invites.json")).snapshot()
     private val revoked = mutableSetOf<InviteKey>()
-    private val newInvites = mutableMapOf<Invitation, String>()
+    private val newInvites = mutableMapOf<Invitation, String?>()
     override suspend fun inviteOptions(): InviteOptions {
         val owners = GroupPermission(emptySet(), setOf(10L))
         return inviteOptions(me.id, currentRole(), level, GroupDirectory(groups.associateBy { it.id }, emptyList()),
             owners, owners, owners, discover(), subscriptions().mapTo(mutableSetOf()) { it.channel.id },
-            defaultChannels().filter { it.selected }.mapTo(mutableSetOf()) { it.channel.id })
+            defaultChannels().filter { it.selected }.mapTo(mutableSetOf()) { it.channel.id }, email = owners)
     }
-    override suspend fun createInviteLink(input: NewInvite): String {
-        if (!inviteOptions().valid(input)) throw ChatFailure(Problem.Forbidden)
-        val key = InviteKey(2L + newInvites.size, true)
+    private fun addInvite(input: NewInvite, email: String? = null, url: String? = null) {
+        val reusable = email == null
+        val id = (pendingInvites.items + newInvites.keys).filter { it.key.reusable == reusable }.maxOf { it.key.id } + 1
         val created = now()
         val minutes = if (input.period == InvitePeriod.Default) 14400 else input.minutes
+        newInvites[Invitation(InviteKey(id, reusable), email, input.role, me.id, created, minutes?.let { created + it * 60L },
+            reusable || input.notify)] = url
+    }
+    override suspend fun createInviteLink(input: NewInvite): String {
+        if (input.method != InviteMethod.Link || !inviteOptions().valid(input)) throw ChatFailure(Problem.Forbidden)
         val url = "$webOrigin/join/demo-${java.util.UUID.randomUUID()}/"
-        newInvites[Invitation(key, null, input.role, me.id, created, minutes?.let { created + it * 60L }, true)] = url
+        addInvite(input, url = url)
         userUpdates.emit(setOf(Change.Invitations))
         return url
+    }
+    override suspend fun sendInvitations(input: NewInvite, notifyChoice: Boolean): InviteDelivery {
+        if (input.method != InviteMethod.Email || !inviteOptions().valid(input)) throw ChatFailure(Problem.Forbidden)
+        val rejected = mutableListOf<String>()
+        val inactive = mutableSetOf<String>()
+        for (address in input.recipients) {
+            val match = addresses.entries.firstOrNull { it.value.equals(address, true) }
+            if (match == null) addInvite(input, email = address) else {
+                rejected.add(address)
+                if (accounts[match.key]?.active == false) inactive.add(address)
+            }
+        }
+        val sent = rejected.size < input.recipients.size
+        if (sent) userUpdates.emit(setOf(Change.Invitations))
+        return InviteDelivery(sent, rejected, inactive)
     }
     override suspend fun invitations(): InvitationList {
         val role = currentRole()
