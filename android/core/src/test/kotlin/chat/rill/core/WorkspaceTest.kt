@@ -92,6 +92,7 @@ class WorkspaceTest {
             return png?.let { "/user_avatars/1.png" }
         }
         override suspend fun downloadAvatar(url: String, output: java.io.OutputStream) = output.write(1)
+        override suspend fun thumbnail(thumbnail: Thumbnail, output: java.io.OutputStream) = output.write(1)
         override suspend fun userChannels(id: Long) = listOf(channel)
         override suspend fun render(text: String) = text
         override suspend fun upload(file: Upload) = Attachment(file.name, "/user_uploads/1/a/b/file")

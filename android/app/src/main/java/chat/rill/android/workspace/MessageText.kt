@@ -14,6 +14,7 @@ import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import chat.rill.android.R
 import chat.rill.android.ui.*
@@ -43,12 +44,17 @@ internal fun MessageText(body: MessageBody, organization: String, alerts: List<S
 private fun BodyBlocks(blocks: List<Block>, organization: String, alerts: List<String>) {
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         for (block in blocks) when (block) {
-            is Block.Paragraph -> Text(styled(block.spans, organization, alerts), style = when (block.heading) {
-                0 -> type.bodyLarge
-                1 -> type.headlineMedium
-                2 -> type.titleLarge
-                else -> type.titleMedium
-            })
+            is Block.Paragraph -> {
+                Text(styled(block.spans, organization, alerts), style = when (block.heading) {
+                    0 -> type.bodyLarge
+                    1 -> type.headlineMedium
+                    2 -> type.titleLarge
+                    else -> type.titleMedium
+                })
+                for (span in block.spans) span.image?.let { MessageImage(it, organization) }
+            }
+            is Block.ImagePreview -> MessageImage(block.image, organization)
+            is Block.LinkPreview -> LinkCard(block, organization)
             is Block.Item -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(block.marker, style = type.bodyLarge, color = palette.onSurfaceVariant)
                 BodyBlocks(block.body, organization, alerts)
@@ -78,6 +84,22 @@ private fun BodyBlocks(blocks: List<Block>, organization: String, alerts: List<S
             }
             Block.Rule -> HorizontalDivider(color = palette.outline)
         }
+    }
+}
+
+@Composable
+private fun LinkCard(block: Block.LinkPreview, organization: String) {
+    val url = remember(block.href) { runCatching { URI(block.href) }.getOrNull() } ?: return
+    val host = url.host ?: return
+    if (url.userInfo != null || url.scheme !in setOf("http", "https")) return
+    Column(Modifier.fillMaxWidth().border(1.dp, palette.outlineVariant, control).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(if (block.video) stringResource(R.string.video_host, host) else host,
+            style = type.labelMedium, color = palette.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val title = block.title.ifBlank { block.href }
+        Text(styled(listOf(Run(title, href = block.href)), organization, emptyList()),
+            style = type.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        if (block.description.isNotBlank()) Text(block.description, style = type.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
     }
 }
 

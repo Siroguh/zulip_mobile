@@ -24,7 +24,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `streams.json`, `stream-info.json` | `streams`, `streams/70` | Discover public and web-public channels, exclude archived entries, verify a name before changing membership. |
 | `subscribers.json`, `channel-created.json` | `streams/70/members`, `POST channels/create` | Resolve subscriber IDs and use the newly created channel ID. |
 | `channel-email.json` | `streams/70/email_address` | The email gateway address is requested on demand. |
-| `messages.json` | `messages` | Channel, empty-topic, group and one-to-one messages, HTML, and mixed read flags. |
+| `messages.json` | `messages`, `POST messages/flags` | Channel, empty-topic, group and one-to-one messages, HTML and mixed read flags. Use `hide_link_previews` for website and embedded video cards at feature level 510. Authenticate only exact same-origin thumbnails of linked uploads, never their redirects. |
 | `linked-message.json` | `messages/{id}` | Resolve `/near/` message links and `/with/` topic links by ID to follow moves. Only handle the current origin; include all participants in DM permalinks. |
 | `queue.json` | `POST register` | Start long polling with the server cursor and timeout. |
 | `subscribed-queue.json` | `POST register` | Seed mute, pin and color before opening the channel list. |
@@ -83,6 +83,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 - In an empty draft open Format text, tap Bold and type between the markers. Check the preview and cancel it. Select a phrase and apply Spoiler, then insert a global time. Check that the time is localized and the spoiler stays closed until tapped.
 - Open Type scale and save `type-scale.txt` with the system document picker. Confirm the downloaded text includes `Body: 15 sp`.
 - In Type scale open `inter.png`, zoom and pan, reset, navigate to `mono.png` and back, and copy the original upload link. Cancel Save file and close the viewer with Back.
+- Check the two inline images in Type scale. Tap each to open the corresponding gallery item. In Coffee spots, hide the website preview, leave and return, then restore it. The original menu link should always be visible.
 - Tap the Mobile mention in Android beta. Open Design team, then go back. Message members should preselect Lee, Maya and Theo once each. Check the deactivated list under Account → User groups.
 - Create a group with Design team and one individual. Edit its direct members, join and leave, rename, deactivate and reactivate. In Design team, Mobile must not be offered as a subgroup because that would create a cycle.
 - Change who can mention Design team. Remove the now-unavailable Organization owners role, select a person plus a group, check the summary, save and reopen. Then select Nobody and verify that Design team disappears from mention suggestions.

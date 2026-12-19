@@ -5,6 +5,8 @@ import java.io.ByteArrayOutputStream
 import java.net.URI
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /** A canonical upload path can be exchanged for short-lived access on this account only. */
 fun uploadLink(href: String, organization: String): Attachment? {
@@ -23,12 +25,28 @@ fun uploadLink(href: String, organization: String): Attachment? {
 }
 
 interface DownloadClient {
+    suspend fun thumbnail(thumbnail: Thumbnail, output: OutputStream)
     suspend fun download(path: String, output: OutputStream, progress: (Long, Long?) -> Unit)
     suspend fun downloadAvatar(url: String, output: OutputStream)
 }
 
 private val imageTypes = setOf("png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "heif", "bmp")
 val Attachment.isImage get() = name.substringAfterLast('.', "").lowercase() in imageTypes
+
+/** Only an exact thumbnail of this upload may trigger an automatic authenticated request. */
+class Thumbnail private constructor(val file: Attachment, val path: String) {
+    companion object {
+        private val format = Regex("[a-zA-Z0-9_-]+\\.[a-zA-Z0-9]+")
+
+        fun from(image: InlineImage, organization: String): Thumbnail? {
+            val file = uploadLink(image.original, organization)?.takeIf { it.isImage } ?: return null
+            val name = image.src.substringAfterLast('/')
+            if (!format.matches(name)) return null
+            val path = "/user_uploads/thumbnail/${file.url.removePrefix("/user_uploads/")}/$name"
+            return if (image.src == path || image.src == "https://$organization$path") Thumbnail(file, path) else null
+        }
+    }
+}
 
 /** Do not include an unrevealed spoiler, collapsed message or muted sender in gallery navigation. */
 fun Workspace.gallery(organization: String): List<Attachment> = messages.asSequence()
@@ -58,14 +76,14 @@ private const val previewLimit = 8 * 1024 * 1024
 
 class PreviewLimitExceeded : Exception()
 
-internal class PreviewBuffer : ByteArrayOutputStream() {
+internal class PreviewBuffer(private val limit: Int = previewLimit) : ByteArrayOutputStream() {
     override fun write(b: Int) {
-        if (count == previewLimit) throw PreviewLimitExceeded()
+        if (count == limit) throw PreviewLimitExceeded()
         super.write(b)
     }
 
     override fun write(bytes: ByteArray, offset: Int, length: Int) {
-        if (length > previewLimit - count) throw PreviewLimitExceeded()
+        if (length > limit - count) throw PreviewLimitExceeded()
         super.write(bytes, offset, length)
     }
 }
@@ -80,6 +98,15 @@ data class DownloadPanel(
 )
 
 class Downloads(private val client: DownloadClient, private val scope: CoroutineScope) {
+    private val thumbnails = Semaphore(2)
+
+    suspend fun <T> thumbnail(image: Thumbnail, decode: suspend (ByteArray) -> T): T = thumbnails.withPermit {
+        val output = PreviewBuffer(2 * 1024 * 1024)
+        client.thumbnail(image, output)
+        currentCoroutineContext().ensureActive()
+        decode(output.toByteArray())
+    }
+
     private val mutable = MutableStateFlow<DownloadPanel?>(null)
     val panel = mutable.asStateFlow()
     private var request: Job? = null

@@ -39,7 +39,8 @@ internal fun Reactions(message: Message, me: Person, busy: Boolean, dispatch: (A
 private enum class Popup { Menu, Reaction, Delete }
 
 @Composable
-internal fun MessageMenu(message: Message, own: Boolean, busy: Boolean, dispatch: (Action) -> Unit, report: (() -> Unit)?) {
+internal fun MessageMenu(message: Message, own: Boolean, busy: Boolean, dispatch: (Action) -> Unit, report: (() -> Unit)?,
+                         canHideLinkPreviews: Boolean) {
     var popup by remember(message.id) { mutableStateOf<Popup?>(null) }
     val links = LocalConversationLinks.current
     val copy = rememberCopyLink()
@@ -68,6 +69,11 @@ internal fun MessageMenu(message: Message, own: Boolean, busy: Boolean, dispatch
             item(R.string.remind_me) { popup = null; dispatch(Action.Remind(message.id)) }
             item(if (message.collapsed) R.string.expand_message else R.string.collapse_message) {
                 apply(MessageChange.Collapse(!message.collapsed))
+            }
+            if (canHideLinkPreviews && (message.previewsHidden || message.body.hasLinkPreviews)) {
+                item(if (message.previewsHidden) R.string.show_link_previews else R.string.hide_link_previews) {
+                    apply(MessageChange.HidePreviews(!message.previewsHidden))
+                }
             }
             item(R.string.mark_unread) { apply(MessageChange.Unread) }
             item(R.string.unread_from) { popup = null; dispatch(Action.MarkRange(false, message.id)) }

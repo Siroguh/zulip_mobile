@@ -146,6 +146,7 @@ internal fun Api.eventChanges(me: Person) = flow {
             var avatar = queue.avatarLimit?.let { Change.AvatarSettings(it, queue.avatarRestricted) }
             emit(buildSet {
                 add(Change.Registered)
+                if (queue.level >= 510) add(Change.CanHideLinkPreviews)
                 avatar?.let { add(it) }
                 if (queue.create != null || queue.manage != null || rules.isNotEmpty()) add(groupSettings)
                 queue.moderation?.let { add(queue.reporting(it)) }

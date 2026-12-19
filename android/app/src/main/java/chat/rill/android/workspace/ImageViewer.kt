@@ -30,14 +30,14 @@ import kotlinx.coroutines.*
 import java.nio.ByteBuffer
 import kotlin.math.roundToInt
 
-internal suspend fun decodeImage(source: ImageDecoder.Source, software: Boolean = false) = withContext(Dispatchers.IO) {
+internal suspend fun decodeImage(source: ImageDecoder.Source, software: Boolean = false, maxSide: Int = 2048) = withContext(Dispatchers.IO) {
     ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
         if (software) decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         val size = info.size
         val longest = maxOf(size.width, size.height)
         if (longest > 16384 || size.width.toLong() * size.height > 64_000_000) throw PreviewLimitExceeded()
-        if (longest > 2048) {
-            val scale = 2048f / longest
+        if (longest > maxSide) {
+            val scale = maxSide.toFloat() / longest
             decoder.setTargetSize((size.width * scale).roundToInt().coerceAtLeast(1), (size.height * scale).roundToInt().coerceAtLeast(1))
         }
     }.asImageBitmap()

@@ -903,6 +903,47 @@ class ZulipTest {
         assertEquals(108L, client.messages(query, Position.Before(109)).messages.single().id)
     }
 
+    @Test fun `only the matching thumbnail path receives credentials, even when storage is on the same origin`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("messages"))
+            val body = client.messages(Feed.Recent).messages.first { it.id == 103L }.body
+            server.takeRequest()
+            val image = body.blocks.filterIsInstance<Block.ImagePreview>().first().image
+            server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "/blob").build())
+            server.reply("image bytes")
+            val out = java.io.ByteArrayOutputStream()
+            client.thumbnail(Thumbnail.from(image, client.organization)!!, out)
+            val request = server.takeRequest()
+            assertEquals(image.src, request.url.encodedPath)
+            assertNotNull(request.headers["Authorization"])
+            assertNull(server.takeRequest().headers["Authorization"])
+            assertEquals("image bytes", out.toString("UTF-8"))
+        }
+    }
+
+    @Test fun `link preview visibility syncs by message and preserves original text`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue"))
+            server.reply("""{"result":"success"}""")
+            assertTrue(Change.CanHideLinkPreviews in client.changes().take(1).toList().single())
+            repeat(2) { server.takeRequest() }
+            for (op in listOf("add", "remove")) {
+                server.reply("""{"result":"success"}""")
+                client.change(104, MessageChange.HidePreviews(op == "add"))
+                assertEquals("op=$op&flag=hide_link_previews&messages=%5B104%5D", server.takeRequest().body!!.utf8())
+            }
+            server.reply(fixture("messages").replace("\"read\"", "\"read\",\"hide_link_previews\""))
+            val message = client.messages(Feed.Recent).messages.first { it.id == 104L }
+            assertTrue(message.previewsHidden && message.body.hasLinkPreviews)
+            assertTrue(message.body.blocks.single() is Block.Paragraph)
+            val shown = message.copy(previewsHidden = false).body
+            assertEquals("Northside Coffee", (shown.blocks.last() as Block.LinkPreview).title)
+            assertEquals(shown.preview, message.body.preview)
+        }
+    }
+
     @Test fun `temporary access is authenticated once but file requests and redirects never carry account credentials`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

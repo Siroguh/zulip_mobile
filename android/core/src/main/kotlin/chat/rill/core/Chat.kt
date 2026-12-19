@@ -44,8 +44,9 @@ data class Message(
     val mentioned: Boolean = false,
     val alerted: Boolean = false,
     val collapsed: Boolean = false,
+    val previewsHidden: Boolean = false,
 ) {
-    val body by lazy { MessageBody(html) }
+    val body by lazy { MessageBody(html, previewsHidden) }
 }
 
 sealed interface Feed {
@@ -92,6 +93,7 @@ sealed interface Change {
     data class Folders(val snapshot: List<ChannelFolder>? = null, val limits: FolderLimits? = null) : Change
     data class Preferences(val values: Map<Preference, Setting>, val notifications: NotificationOptions? = null) : Change
     data class AvatarSettings(val maxMiB: Int, val restricted: Boolean) : Change
+    data object CanHideLinkPreviews : Change
 }
 
 interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient, GroupClient, ViewClient, FolderClient {

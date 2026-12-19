@@ -5,6 +5,7 @@ import kotlinx.coroutines.*
 import kotlinx.serialization.Serializable
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl
+import okhttp3.Call
 import okhttp3.Request
 import java.io.IOException
 import java.io.OutputStream
@@ -18,6 +19,17 @@ internal class DownloadApi(private val api: Api) : DownloadClient {
     // Signed links are single-purpose. Never add the API Authorization header or cache the response.
     private val files = api.http.newBuilder().cache(null).followRedirects(true).followSslRedirects(false)
         .callTimeout(0, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
+
+    override suspend fun thumbnail(thumbnail: Thumbnail, output: OutputStream) {
+        // Zulip serves thumbnails directly or redirects to signed storage. Drop credentials even
+        // for same-origin redirects, and never retry with the full-sized image automatically.
+        val call = api.thumbnailCall(thumbnail)
+        val redirect = transfer(call, output) { _, _ -> } ?: return
+        val origin = call.request().url
+        val url = origin.resolve(redirect) ?: throw ChatFailure(Problem.Server)
+        if (url.scheme != origin.scheme || url.username.isNotEmpty() || url.password.isNotEmpty()) throw ChatFailure(Problem.Server)
+        transfer(url, output) { _, _ -> }
+    }
 
     override suspend fun download(path: String, output: OutputStream, progress: (Long, Long?) -> Unit) {
         if (!path.startsWith("/user_uploads/") || uploadLink(path, "")?.url != path) throw ChatFailure(Problem.Server)
@@ -39,11 +51,19 @@ internal class DownloadApi(private val api: Api) : DownloadClient {
 
     private suspend fun transfer(url: HttpUrl, output: OutputStream, progress: (Long, Long?) -> Unit) {
         val call = files.newCall(Request.Builder().url(url).build())
+        if (transfer(call, output, progress) != null) throw ChatFailure(Problem.Server)
+    }
+
+    private suspend fun transfer(call: Call, output: OutputStream, progress: (Long, Long?) -> Unit): String? =
         withContext(Dispatchers.IO) {
-            suspendCancellableCoroutine<Unit> { continuation ->
+            suspendCancellableCoroutine { continuation ->
                 continuation.invokeOnCancellation { call.cancel() }
                 try {
                     call.execute().use { response ->
+                        if (response.isRedirect) {
+                            continuation.resume(response.header("Location") ?: throw ChatFailure(Problem.Server))
+                            return@suspendCancellableCoroutine
+                        }
                         if (!response.isSuccessful) throw ChatFailure(if (response.code == 403) Problem.Forbidden else Problem.Server)
                         val input = response.body.byteStream()
                         val total = response.body.contentLength().takeIf { it >= 0 }
@@ -57,7 +77,7 @@ internal class DownloadApi(private val api: Api) : DownloadClient {
                             progress(bytes, total)
                         }
                     }
-                    continuation.resume(Unit)
+                    continuation.resume(null)
                 } catch (_: IOException) {
                     continuation.resumeWithException(ChatFailure(Problem.Network))
                 } catch (e: Exception) {
@@ -65,5 +85,4 @@ internal class DownloadApi(private val api: Api) : DownloadClient {
                 }
             }
         }
-    }
 }

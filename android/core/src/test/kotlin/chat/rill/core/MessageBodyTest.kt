@@ -5,6 +5,33 @@ import org.junit.Test
 import java.time.Instant
 
 class MessageBodyTest {
+    @Test fun `inline images use the original upload and only its matching thumbnail`() {
+        val path = "/user_uploads/1/a/photo.png"
+        val source = "/user_uploads/thumbnail/1/a/photo.png/840x560.webp"
+        val body = MessageBody("""<p>Look: <img alt="Sunrise" class="inline-image" data-original-src="$path"
+            data-original-dimensions="720x480" src="$source"></p>""")
+        assertEquals("Look: Sunrise", body.preview)
+        val image = (body.blocks.single() as Block.Paragraph).spans.last().image!!
+        assertEquals(1.5f, image.ratio)
+        assertEquals(path, body.images("example.org").single().url)
+        assertEquals(source, Thumbnail.from(image, "example.org")?.path)
+        for (src in listOf("https://other.example.org$source", source.replace("photo", "other"), source + "?secret", "/spinner.png",
+            source.replace("840x560.webp", ".."))) assertNull(Thumbnail.from(image.copy(src = src), "example.org"))
+        assertNull(Thumbnail.from(image.copy(original = "https://elsewhere.org$path"), "example.org"))
+    }
+
+    @Test fun `hidden video cards keep a usable link and never remove uploaded images or audio`() {
+        val html = """<div class="youtube-video message_inline_image"><a href="https://example.org/watch" title="Clip"><img src="/thumb"></a></div>
+            <p><audio src="https://cdn.example.org/file" data-original-url="/user_uploads/1/song.mp3" title="Song"></audio></p>
+            <div class="message_inline_image"><a href="/user_uploads/1/pic.jpg"><img src="/thumb"></a></div>"""
+        val card = MessageBody(html).blocks.first() as Block.LinkPreview
+        assertTrue(card.video)
+        val hidden = MessageBody(html, true)
+        assertTrue(hidden.hasLinkPreviews)
+        assertEquals(listOf(card.href, "/user_uploads/1/song.mp3", "/user_uploads/1/pic.jpg"),
+            hidden.blocks.map { (it as Block.Paragraph).spans.single().href })
+    }
+
     @Test fun `media-only messages keep a usable link without duplicating named attachments`() {
         val url = "/user_uploads/1/a/photo.png"
         val image = """<div class="message_inline_image"><a href="$url"><img src="/thumbnail"></a></div>"""

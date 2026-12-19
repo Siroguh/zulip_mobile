@@ -1,6 +1,8 @@
 package chat.rill.server
 
 import chat.rill.core.UserGroup
+import chat.rill.core.isImage
+import chat.rill.core.uploadLink
 import java.time.OffsetDateTime
 
 // Small, offline subset for the demo. Real previews and sent messages always use Zulip's renderer.
@@ -18,7 +20,15 @@ private fun inlineDemo(line: String, directory: List<UserGroup>): String = build
                 val instant = runCatching { OffsetDateTime.parse(groups[2]).toInstant() }.getOrNull()
                 if (instant == null) append(match.value.escaped()) else append("<time datetime=\"$instant\">$instant</time>")
             }
-            groups[3].isNotEmpty() -> append("<a href=\"${groups[4].escaped()}\">${groups[3].escaped()}</a>")
+            groups[3].isNotEmpty() -> {
+                val url = groups[4].escaped()
+                val label = groups[3].escaped()
+                val file = uploadLink(groups[4], "")
+                if (file?.isImage == true) {
+                    val thumbnail = "/user_uploads/thumbnail/${url.removePrefix("/user_uploads/")}/840x560.webp"
+                    append("<img class=\"inline-image\" alt=\"$label\" data-original-src=\"$url\" src=\"$thumbnail\">")
+                } else append("<a href=\"$url\">$label</a>")
+            }
             groups[5].isNotEmpty() -> append("<strong>${groups[5].escaped()}</strong>")
             groups[6].isNotEmpty() -> append("<em>${groups[6].escaped()}</em>")
             groups[7].isNotEmpty() -> append("<del>${groups[7].escaped()}</del>")

@@ -66,6 +66,11 @@ internal class Api(val http: OkHttpClient, origin: String, account: Account?) {
     val base = "$origin/api/v1/"
     private val auth = account?.let { Credentials.basic(it.email, it.key, Charsets.UTF_8) }
 
+    fun thumbnailCall(image: Thumbnail): Call {
+        val url = requireNotNull(base.toHttpUrlOrNull()).newBuilder().encodedPath(image.path).build()
+        return http.newCall(Request.Builder().url(url).header("Authorization", requireNotNull(auth)).build())
+    }
+
     suspend inline fun <reified T> get(path: String, params: Map<String, String> = emptyMap(), client: OkHttpClient = http): T {
         val url = requireNotNull((base + path).toHttpUrlOrNull()).newBuilder()
         params.forEach { (key, value) -> url.addQueryParameter(key, value) }

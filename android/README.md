@@ -79,6 +79,8 @@ Messages and composer previews render headings, nested lists, quotes, inline for
 
 **Collapse message** hides the body, reactions and conversation preview for your account. Choose **Show more** under the sender’s name to restore it. Both changes sync with Zulip.
 
+Website and embedded video cards show the host and server-provided details. **Hide link previews** and **Show link previews** change just your view of that message on Zulip 13.0 (feature level 510) or newer. The original links and uploaded images stay available. Rill doesn’t fetch third-party previews.
+
 Where the organization enables moderation requests (Zulip 11.0 feature level 382 or newer), choose **Report message** from a message’s menu. Review the selected message, choose a reason and add up to 1,000 characters of context. **Other** requires a description. Moderators receive the selected message and report; reporting grants no additional access to the conversation. The demo simulates submission locally.
 
 Open the three-dot menu beside a message to star it, mark it unread, quote it into the current draft, inspect its Markdown, check available read receipts or see its edit history. Marking a message unread returns to the previous screen to preserve the unread flag. Use Add reaction for quick emoji or enter an emoji name. Tap an existing reaction to add or remove your vote. Named custom emoji are shown as `:name:`.
@@ -101,7 +103,7 @@ Tap **+** beside the composer to preview a draft with the organization's Markdow
 
 Tap an uploaded file link in a message or preview, then **Choose location** to save it with Android’s document picker. Rill requests short-lived access from Zulip and streams the file to the selected destination without sending account credentials to file storage. Cancelling a transfer can leave a partial document.
 
-Tap an uploaded image link for a full-screen preview. Pinch or double-tap to zoom, drag to pan, and use the arrows to browse images in loaded messages. The gallery skips spoilers, collapsed messages and muted senders. **Copy link** copies the original upload address. Previews are loaded on demand, limited to 8 MiB and decoded at up to 2,048 pixels on the longest side. **Save file** downloads the original even if the image cannot be previewed.
+Rill displays matching Zulip thumbnails inline, capped at 2 MiB each and held in memory for the current workspace. Tap a thumbnail or uploaded image link for a full-screen preview. Pinch or double-tap to zoom, drag to pan, and use the arrows to browse images in loaded messages. The gallery skips spoilers, collapsed messages and muted senders. **Copy link** copies the original upload address. Full-screen previews are loaded on demand, limited to 8 MiB and decoded at up to 2,048 pixels on the longest side. **Save file** downloads the original even if the image cannot be previewed.
 
 Open **Server drafts** or **Saved snippets** from **+** or Account. New entries start with the current composition, if any. Saving creates an independent server copy. Edit or delete it from the list. Opening an addressed draft appends the text in its original conversation; inserting a snippet or an unaddressed draft uses the current conversation. Snippets require Zulip 10.0, with editing from feature level 368.
 

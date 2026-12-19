@@ -14,6 +14,8 @@ sealed interface Block {
     data class Code(val language: String, val text: String) : Block
     data class Spoiler(val header: String, val body: List<Block>) : Block
     data class Table(val rows: List<List<Cell>>) : Block
+    data class LinkPreview(val href: String, val title: String, val description: String, val video: Boolean) : Block
+    data class ImagePreview(val image: InlineImage) : Block
     data object Rule : Block
 }
 
@@ -22,10 +24,43 @@ data class Run(
     val text: String = "", val bold: Boolean = false, val italic: Boolean = false,
     val strike: Boolean = false, val code: Boolean = false, val highlight: Boolean = false,
     val href: String? = null, val mention: Long? = null, val time: Instant? = null, val group: Long? = null,
+    val image: InlineImage? = null,
 )
 
-class MessageBody(html: String) {
-    val blocks = blocks(Jsoup.parseBodyFragment(html).body(), 0)
+data class InlineImage(val original: String, val src: String, val ratio: Float?)
+
+private fun Element.image(original: String): InlineImage {
+    val dimensions = attr("data-original-dimensions")
+    val width = dimensions.substringBefore('x').toIntOrNull() ?: 0
+    val height = dimensions.substringAfter('x', "").toIntOrNull() ?: 0
+    return InlineImage(original, attr("src"), if (width > 0 && height > 0) width.toFloat() / height else null)
+}
+
+class MessageBody(html: String, hidePreviews: Boolean = false) {
+    val blocks: List<Block>
+    val hasLinkPreviews: Boolean
+    init {
+        val root = Jsoup.parseBodyFragment(html).body()
+        // Never load embed CSS, iframe markup or third-party thumbnails. Retain the original link.
+        val previews = root.select(".message_embed, .embed-video, .youtube-video")
+        hasLinkPreviews = previews.isNotEmpty()
+        if (hidePreviews && hasLinkPreviews) {
+            val originals = root.select("a[href]").filter { it.parents().none { p -> p in previews } }
+                .mapTo(mutableSetOf()) { it.attr("href") }
+            for (preview in previews) {
+                // Some video embeds replace the original paragraph entirely.
+                val link = preview.selectFirst("a[href]")?.attr("href")
+                if (link != null && originals.add(link)) {
+                    preview.before(Element("p").appendChild(Element("a").attr("href", link).text(link)))
+                }
+                preview.remove()
+            }
+        }
+        // A single large Markdown message is one lazy-list item. Bound its decoded images while
+        // keeping all originals accessible through their links and the gallery.
+        root.select(".message_inline_image img, img.inline-image[data-original-src]").drop(6).forEach { it.removeAttr("src") }
+        blocks = blocks(root, 0)
+    }
     val preview by lazy { summary(blocks).replace(whitespace, " ").trim() }
 }
 
@@ -38,6 +73,7 @@ private fun summary(blocks: List<Block>): String = blocks.joinToString(" ") { bl
         is Block.Code -> block.text
         is Block.Spoiler -> block.header.ifBlank { "…" }
         is Block.Table -> block.rows.flatten().joinToString(" ") { cell -> cell.spans.joinToString("") { it.text } }
+        is Block.LinkPreview, is Block.ImagePreview -> ""
         Block.Rule -> ""
     }
 }
@@ -88,13 +124,20 @@ private fun blocks(parent: Element, depth: Int): List<Block> = buildList {
                 val rows = node.select("tr").map { row -> row.children().map { Cell(it.normalName() == "th", spans(it)) } }
                 if (rows.isNotEmpty()) add(Block.Table(rows))
             }
+            node.hasClass("message_embed") || node.hasClass("embed-video") || node.hasClass("youtube-video") -> {
+                val anchor = node.selectFirst("a[href]") ?: continue
+                val title = node.selectFirst(".message_embed_title")?.text() ?: anchor.attr("title")
+                val description = node.selectFirst(".message_embed_description")?.text().orEmpty()
+                add(Block.LinkPreview(anchor.attr("href"), title, description, !node.hasClass("message_embed")))
+            }
             node.hasClass("message_inline_image") || node.hasClass("message_inline_ref") -> {
                 // Zulip removes the paragraph when a bare media URL is the entire message.
                 val href = node.selectFirst("a[href]")?.attr("href") ?: continue
+                val image = node.selectFirst("img")?.image(href)
                 if (href !in namedLinks) {
                     val label = node.selectFirst("img[alt]")?.attr("alt").orEmpty().ifBlank { href.substringAfterLast('/').ifBlank { href } }
-                    add(Block.Paragraph(listOf(Run(label, href = href))))
-                }
+                    add(Block.Paragraph(listOf(Run(label, href = href, image = image))))
+                } else if (image != null) add(Block.ImagePreview(image))
             }
             else -> addAll(blocks(node, depth + 1))
         }
@@ -117,6 +160,15 @@ private fun inline(node: Node, style: Run, output: MutableList<Run>, depth: Int)
     val tag = node.normalName()
     val next = when {
         tag == "br" -> return output.addRun(style, "\n")
+        tag == "img" && node.hasClass("inline-image") -> {
+            val url = node.attr("data-original-src").ifBlank { node.attr("src") }
+            val label = node.attr("alt").ifBlank { url.substringAfterLast('/') }
+            return output.addRun(style.copy(href = url, image = node.image(url)), label)
+        }
+        tag == "audio" || tag == "video" -> {
+            val url = node.attr("data-original-url").ifBlank { node.attr("src") }
+            return output.addRun(style.copy(href = url), node.attr("title").ifBlank { url.substringAfterLast('/') })
+        }
         tag == "img" -> return output.addRun(style, node.attr("alt"))
         node.hasClass("emoji") -> {
             val code = node.classNames().firstOrNull { it.startsWith("emoji-") }?.removePrefix("emoji-")

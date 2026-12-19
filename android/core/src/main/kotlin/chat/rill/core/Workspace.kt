@@ -21,6 +21,7 @@ data class Workspace(
     val people: List<Person> = emptyList(),
     val mutedUsers: Set<Long> = emptySet(),
     val mutesLoaded: Boolean = false,
+    val canHideLinkPreviews: Boolean = false,
     val recipients: List<Person>? = null,
     val more: Boolean = false,
     val newer: Boolean = false,
@@ -293,6 +294,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         }.collect { changes ->
             typing.apply(changes)
             availability.apply(changes)
+            if (Change.Registered in changes) current = current.copy(canHideLinkPreviews = Change.CanHideLinkPreviews in changes)
             val avatar = changes.filterIsInstance<Change.AvatarSettings>().singleOrNull()
             if (avatar != null || Change.Registered in changes) profiles.configure(avatar)
             changes.filterIsInstance<Change.Views>().singleOrNull()?.let(views::apply)
@@ -369,6 +371,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         current = next.copy(draft = drafts[key].orEmpty(), sending = pendingSend != null, problem = null,
             inspection = null, moving = null, changing = current.changing, policies = current.policies,
             markingRange = current.markingRange, subscriptions = current.subscriptions,
+            canHideLinkPreviews = current.canHideLinkPreviews,
             mutedUsers = current.mutedUsers, mutesLoaded = current.mutesLoaded)
         load()
     }
@@ -562,6 +565,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     }
 
     private fun changeMessage(id: Long, change: MessageChange) {
+        if (change is MessageChange.HidePreviews && !current.canHideLinkPreviews) return
         if (change is MessageChange.Edit) typing.stop()
         if (current.changing != null || current.messages.none { it.id == id }) return
         val screen = current.screen

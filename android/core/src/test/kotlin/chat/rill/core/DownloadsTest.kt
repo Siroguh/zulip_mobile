@@ -21,6 +21,7 @@ class DownloadsTest {
     @Test fun `an unknown-size preview stops at the limit even when the server omits progress`() = runTest {
         var written = 0
         val client = object : DownloadClient {
+            override suspend fun thumbnail(thumbnail: Thumbnail, output: OutputStream) = error("not a thumbnail")
             override suspend fun downloadAvatar(url: String, output: OutputStream) = error("not an attachment")
             override suspend fun download(path: String, output: OutputStream, progress: (Long, Long?) -> Unit) {
                 val chunk = ByteArray(1024 * 1024)

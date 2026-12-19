@@ -75,7 +75,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
                             Text(stringResource(if (revealed) R.string.hide_message else R.string.reveal_message))
                         }
                     }
-                    if (!muted || revealed) MessageRow(message, client, state.changing != null || state.markingRange, dispatch,
+                    if (!muted || revealed) MessageRow(message, client, state.changing != null || state.markingRange, dispatch, state.canHideLinkPreviews,
                         if (message.alerted) alerts else emptyList(), if (reasons.isEmpty()) null else { { store.reports.open(message) } })
                     typists[message.id]?.let { TypingLabel(it, editing = true) }
                 }
@@ -121,7 +121,7 @@ private fun TypingLabel(names: List<String>, editing: Boolean) {
 
 @Composable
 private fun MessageRow(message: Message, client: ChatClient, busy: Boolean, dispatch: (Action) -> Unit,
-                       alerts: List<String>, report: (() -> Unit)?) {
+                       canHideLinkPreviews: Boolean, alerts: List<String>, report: (() -> Unit)?) {
     val own = message.sender.id == client.me.id
     val fill = if (own) Modifier.background(palette.surfaceContainerHigh, MaterialTheme.shapes.large).padding(start = 12.dp, bottom = 12.dp) else Modifier
     Column(Modifier.fillMaxWidth().then(fill)) {
@@ -135,7 +135,7 @@ private fun MessageRow(message: Message, client: ChatClient, busy: Boolean, disp
                 if (message.edited) Text(stringResource(R.string.edited), style = type.labelSmall, color = palette.onSurfaceVariant)
                 if (message.starred) Text("★", color = palette.secondary)
             }
-            MessageMenu(message, own, busy, dispatch, report)
+            MessageMenu(message, own, busy, dispatch, report, canHideLinkPreviews)
         }
         if (message.collapsed) {
             TextButton({ dispatch(Action.ChangeMessage(message.id, MessageChange.Collapse(false))) }, enabled = !busy) {

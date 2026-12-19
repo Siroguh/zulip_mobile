@@ -120,6 +120,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.Subscriptions(subscriptions()), Change.Visibility(policies.toMap()), Change.Statuses(statuses), Change.Moderation(reasons),
             Change.Views(views()),
             Change.AvatarSettings(5, false),
+            Change.CanHideLinkPreviews,
             Change.Preferences(preferences, NotificationOptions(initialSettings.sounds(), push = true, digest = true, cloud = true)),
             Change.Folders(folders(), FolderLimits(60, 1024, true)),
             Change.GroupSettings(GroupPermission(setOf(me.id), emptySet()), GroupPermission(setOf(me.id), emptySet()), groupRules),
@@ -180,6 +181,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         uploads.find { it.id == id }?.let { documents.remove(it.attachment.url) }
         uploads.removeAll { it.id == id }
     }
+
+    override suspend fun thumbnail(thumbnail: Thumbnail, output: OutputStream) = download(thumbnail.file.url, output) { _, _ -> }
 
     override suspend fun download(path: String, output: OutputStream, progress: (Long, Long?) -> Unit) {
         val file = documents[path] ?: when (path) {
@@ -357,6 +360,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             MessageChange.Unread -> message.copy(unread = true)
             is MessageChange.Star -> message.copy(starred = change.enabled)
             is MessageChange.Collapse -> message.copy(collapsed = change.enabled)
+            is MessageChange.HidePreviews -> message.copy(previewsHidden = change.enabled)
             is MessageChange.React -> {
                 val others = message.reactions.filterNot { it.userId == me.id && it.emoji.key == change.emoji.key }
                 message.copy(reactions = if (change.add) others + Reaction(change.emoji, me.id) else others)

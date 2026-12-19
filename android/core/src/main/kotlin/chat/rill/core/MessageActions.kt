@@ -15,6 +15,7 @@ data class Revision(val author: Long?, val timestamp: Long, val topic: String, v
 sealed interface MessageChange {
     data class Star(val enabled: Boolean) : MessageChange
     data class Collapse(val enabled: Boolean) : MessageChange
+    data class HidePreviews(val enabled: Boolean) : MessageChange
     data object Unread : MessageChange
     data class React(val emoji: Emoji, val add: Boolean) : MessageChange
     data class Edit(val original: String, val replacement: String) : MessageChange

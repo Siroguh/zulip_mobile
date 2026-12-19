@@ -144,6 +144,10 @@
     <string name="view_profile">View profile</string>
     <string name="report_message">Report message</string>
     <string name="collapse_message">Collapse message</string>
+    <string name="hide_link_previews">Hide link previews</string>
+    <string name="show_link_previews">Show link previews</string>
+    <string name="video_host">Video · %1$s</string>
+    <string name="open_image">Open %1$s</string>
     <string name="show_spoiler">Show spoiler</string>
     <string name="hide_spoiler">Hide spoiler</string>
     <string name="spoiler">Spoiler</string>
