@@ -88,13 +88,15 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
             positioned = true
         }
     }
-    LaunchedEffect(owner, list, messages) {
+    val reading by store.reading.state.collectAsStateWithLifecycle()
+    val automatic = reading.policy?.automatic(state.screen) == true
+    LaunchedEffect(owner, list, messages, automatic) {
         if (!positioned && messages.isNotEmpty()) {
             val index = messages.asReversed().indexOfFirst { it.id == target }
             if (index >= 0) list.scrollToItem(index + if (state.newer) 1 else 0)
             positioned = true
         }
-        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+        if (automatic) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             snapshotFlow { list.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Long } }.collect { ids ->
                 dispatch(Action.Seen(ids))
             }
@@ -190,6 +192,7 @@ private fun MessageRow(message: Message, client: ChatClient, inFeed: Boolean, bu
                 Text(if (own) stringResource(R.string.you) else message.sender.name,
                     Modifier.weight(1f, fill = false), style = type.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(timeLabel(message.timestamp, full = true), style = type.labelSmall, color = palette.onSurfaceVariant)
+                if (message.unread) UnreadDot()
                 if (message.edited) Text(stringResource(R.string.edited), style = type.labelSmall, color = palette.onSurfaceVariant)
                 if (message.starred) Text("★", color = palette.secondary)
             }

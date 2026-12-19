@@ -85,7 +85,8 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
                     apply(MessageChange.HidePreviews(!message.previewsHidden))
                 }
             }
-            item(R.string.mark_unread) { apply(MessageChange.Unread) }
+            if (message.unread) item(R.string.mark_read) { popup = null; dispatch(Action.Read(message.id)) }
+            else item(R.string.mark_unread) { apply(MessageChange.Unread) }
             if (!inFeed) item(R.string.unread_from) { popup = null; dispatch(Action.MarkRange(false, message.id)) }
             if (!inFeed && message.conversation is Conversation.Thread) item(R.string.move_messages) {
                 popup = null

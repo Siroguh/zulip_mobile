@@ -173,7 +173,6 @@ private fun ConversationRow(message: Message, unread: Boolean, me: Person, expan
     val hidden = LocalMutedUsers.current
     val channel = (chat as? Conversation.Thread)?.channel
     val muted = palette.onSurfaceVariant
-    val unreadDescription = stringResource(R.string.unread)
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 13.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -190,8 +189,7 @@ private fun ConversationRow(message: Message, unread: Boolean, me: Person, expan
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(chat.displayTitle(), Modifier.weight(1f), style = type.titleMedium,
                 fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (unread) Box(Modifier.padding(start = 8.dp).size(8.dp).background(palette.secondary, CircleShape)
-                .semantics { contentDescription = unreadDescription })
+            if (unread) UnreadDot(Modifier.padding(start = 8.dp))
         }
         if (message.sender.id in hidden) Text(stringResource(R.string.muted_message), color = muted, style = type.bodyMedium)
         else if (message.collapsed) Text(stringResource(R.string.collapsed_message), color = muted, style = type.bodyMedium)
@@ -202,4 +200,10 @@ private fun ConversationRow(message: Message, unread: Boolean, me: Person, expan
         }
     }
     HorizontalDivider(Modifier.padding(start = 16.dp), color = palette.outlineVariant)
+}
+
+@Composable
+internal fun UnreadDot(modifier: Modifier = Modifier) {
+    val label = stringResource(R.string.unread)
+    Box(modifier.size(8.dp).background(palette.secondary, CircleShape).semantics { contentDescription = label })
 }

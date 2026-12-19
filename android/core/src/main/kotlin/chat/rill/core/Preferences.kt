@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.*
 
 enum class Preference {
     Clock24, ProfileZone, SuggestZone,
-    ChannelView, ChannelFolders, InboxFolders,
+    ChannelView, WebRead, ChannelFolders, InboxFolders,
     DirectDesktop, DirectSound, DirectEmail, DirectPush, PushWhileOnline,
     ChannelDesktop, ChannelSound, ChannelEmail, ChannelPush, ChannelWildcard,
     FollowedDesktop, FollowedSound, FollowedEmail, FollowedPush, FollowedWildcard,
@@ -19,6 +19,15 @@ sealed interface Setting {
     data class TimeZone(val id: String) : Setting
     enum class ChannelView(val code: Int, val since: Int) : Setting {
         TopTopic(1, 269), Feed(2, 269), Topics(3, 383), TopUnread(4, 401),
+    }
+    enum class Read(val code: Int) : Setting {
+        Always(1), Conversations(2), Never(3);
+
+        fun automatic(screen: Screen) = when (screen) {
+            is Screen.Thread -> this != Never
+            is Screen.Timeline -> this == Always
+            else -> false
+        }
     }
     data class Sound(val name: String) : Setting
     data class Delay(val seconds: Int) : Setting
@@ -81,6 +90,7 @@ class Preferences(private val client: ChatClient, private val scope: CoroutineSc
         when (value) {
             is Setting.Toggle -> Unit
             is Setting.ChannelView -> if (value !in current.channelChoices) return
+            is Setting.Read -> if (key != Preference.WebRead) return
             is Setting.TimeZone -> if (key != Preference.ProfileZone || value.id !in java.time.ZoneId.getAvailableZoneIds()) return
             is Setting.Policy -> if (value !in key.policies) return
             is Setting.Delay -> if (value.seconds !in 1..604800) return

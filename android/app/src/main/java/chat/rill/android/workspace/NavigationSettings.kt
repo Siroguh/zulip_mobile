@@ -5,9 +5,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
@@ -19,18 +21,42 @@ private val Setting.ChannelView.label get() = when (this) {
     Setting.ChannelView.Feed -> R.string.channel_feed
 }
 
+private val Setting.Read.label get() = when (this) {
+    Setting.Read.Always -> R.string.policy_always
+    Setting.Read.Conversations -> R.string.conversations_only
+    Setting.Read.Never -> R.string.policy_never
+}
+
 @Composable
-internal fun NavigationSettings(state: PreferenceState, set: (Preference, Setting) -> Unit, close: () -> Unit) {
-    val enabled = state.saving == null
+internal fun NavigationSettings(state: PreferenceState, set: (Preference, Setting) -> Unit, reading: DeviceReading, close: () -> Unit) {
+    val device by reading.state.collectAsStateWithLifecycle()
+    val enabled = state.saving == null && !device.saving
     AlertDialog(onDismissRequest = { if (enabled) close() }, containerColor = palette.surface,
         title = { Text(stringResource(R.string.navigation_settings), style = type.titleLarge) },
         text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
-            state.channelView?.let { view ->
+            state.channelView?.takeIf { state.channelChoices.isNotEmpty() }?.let { view ->
                 SelectSetting(R.string.channel_opens, view, state.channelChoices, enabled,
                     { stringResource(it.label) }) { set(Preference.ChannelView, it) }
                 if (state.failed == Preference.ChannelView) state.problem?.let { ProblemText(it) }
                 Text(stringResource(R.string.channel_opens_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
+                HorizontalDivider(color = palette.outlineVariant)
+            }
+            Text(stringResource(R.string.read_on_scroll), style = type.titleMedium)
+            Text(stringResource(R.string.read_on_scroll_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
+            device.policy?.let { policy ->
+                SelectSetting(R.string.read_device, policy, Setting.Read.entries, enabled, { stringResource(it.label) }, reading::set)
+            }
+            if (device.problem != null) {
+                Text(stringResource(R.string.device_setting_error), style = type.bodySmall, color = palette.error)
+                if (device.policy == null) TextButton(reading::restore) { Text(stringResource(R.string.retry)) }
+            }
+            (state.values[Preference.WebRead] as? Setting.Read)?.let { policy ->
+                HorizontalDivider(color = palette.outlineVariant)
+                SelectSetting(R.string.read_web, policy, Setting.Read.entries, enabled, { stringResource(it.label) }) {
+                    set(Preference.WebRead, it)
+                }
+                if (state.failed == Preference.WebRead) state.problem?.let { ProblemText(it) }
             }
         } }, confirmButton = { TextButton(close, enabled = enabled) { Text(stringResource(R.string.close)) } })
 }

@@ -161,7 +161,11 @@ class WorkspaceTest {
         var unreadPages = emptyMap<Position, Page>()
         override suspend fun topics(channel: Channel) = channelTopics
         val read = mutableListOf<Long>()
-        override suspend fun markRead(ids: List<Long>) { delay(100); read.addAll(ids) }
+        override suspend fun markRead(ids: List<Long>) {
+            delay(100)
+            if (fail) throw ChatFailure(Problem.Network)
+            read.addAll(ids)
+        }
         override suspend fun markRange(feed: Feed, read: Boolean, start: Long?) {
             if (!read) this.read.removeAll { start == null || it >= start }
         }
@@ -1404,6 +1408,77 @@ class WorkspaceTest {
         assertEquals(4L, store.state.value.sentId)
         store.dispatch(Action.Open(second))
         assertNull(store.state.value.sentId)
+    }
+
+    @Test fun `device reading waits for restore, ignores web settings and allows explicit reads with retry`() = runTest {
+        val disk = object : ReadPolicyStorage {
+            var value = Setting.Read.Never
+            var failure = true
+            override suspend fun load(): Setting.Read {
+                delay(500)
+                if (failure) error("unavailable")
+                return value
+            }
+            override suspend fun save(policy: Setting.Read) {
+                if (failure) error("unavailable")
+                value = policy
+            }
+        }
+        val client = Client()
+        val reading = DeviceReading(this, disk)
+        val store = WorkspaceStore(client, this, reading)
+        store.dispatch(Action.Open(first))
+        runCurrent()
+        store.dispatch(Action.Seen(listOf(3)))
+        advanceUntilIdle()
+        assertEquals(Problem.Storage, reading.state.value.problem)
+        store.dispatch(Action.Seen(listOf(3)))
+        disk.failure = false
+        reading.restore()
+        advanceUntilIdle()
+        store.preferences.apply(Change.Preferences(mapOf(Preference.WebRead to Setting.Read.Always)), true)
+        store.dispatch(Action.Seen(listOf(3)))
+        advanceUntilIdle()
+        assertTrue(client.read.isEmpty())
+        client.fail = true
+        store.dispatch(Action.Read(3))
+        advanceUntilIdle()
+        assertEquals(Problem.Network, store.state.value.problem)
+        assertTrue(store.state.value.messages.last().unread)
+        client.fail = false
+        store.dispatch(Action.Read(3))
+        advanceUntilIdle()
+        assertFalse(store.state.value.messages.last().unread)
+        assertEquals(listOf(3L), client.read)
+        disk.failure = true
+        reading.set(Setting.Read.Always)
+        advanceUntilIdle()
+        assertEquals(Setting.Read.Never, reading.state.value.policy)
+        assertEquals(Problem.Storage, reading.state.value.problem)
+        disk.failure = false
+        reading.set(Setting.Read.Conversations)
+        advanceUntilIdle()
+        assertNull(reading.state.value.problem)
+        assertEquals(Setting.Read.Conversations, disk.value)
+    }
+
+    @Test fun `conversations only leaves channel and combined feeds unread and marks visible thread messages`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        store.reading.set(Setting.Read.Conversations)
+        store.dispatch(Action.OpenFeed(channel))
+        advanceUntilIdle()
+        store.dispatch(Action.Seen(listOf(3)))
+        store.openView(NavigationView("feed", true))
+        advanceUntilIdle()
+        store.dispatch(Action.Seen(listOf(3)))
+        advanceUntilIdle()
+        assertTrue(client.read.isEmpty())
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        store.dispatch(Action.Seen(listOf(3)))
+        advanceUntilIdle()
+        assertEquals(listOf(3L), client.read)
     }
 
     @Test fun `refresh preserves overlapping history and only marks visible unread messages`() = runTest {

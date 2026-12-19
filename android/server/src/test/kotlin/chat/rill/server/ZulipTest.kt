@@ -340,6 +340,23 @@ class ZulipTest {
         }
     }
 
+    @Test fun `web read on scroll has its own policy independent of Android`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue"))
+            server.reply(fixture("preferences-events"))
+            server.reply("""{"result":"success"}""")
+            val (initial, updates) = withTimeout(5_000) { client.changes().take(2).toList() }
+                .map { it.filterIsInstance<Change.Preferences>().single().values }
+            repeat(3) { server.takeRequest() }
+            assertEquals(Setting.Read.Always, initial[Preference.WebRead])
+            assertEquals(Setting.Read.Conversations, updates[Preference.WebRead])
+            server.reply("""{"result":"success"}""")
+            client.setPreference(Preference.WebRead, Setting.Read.Never)
+            assertEquals("web_mark_read_on_scroll_policy=3", server.takeRequest().body!!.utf8())
+        }
+    }
+
     @Test fun `grouping in inbox and channel list sync independently with the web client`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

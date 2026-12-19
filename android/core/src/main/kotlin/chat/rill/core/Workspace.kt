@@ -90,6 +90,7 @@ sealed interface Action {
     data class Typing(val editing: Long? = null) : Action
     data object Send : Action
     data class Seen(val ids: List<Long>) : Action
+    data class Read(val id: Long) : Action
     data class MarkRange(val read: Boolean, val start: Long? = null) : Action
     data class Inspect(val id: Long, val detail: Detail, val item: String? = null) : Action
     data object CloseInspection : Action
@@ -107,7 +108,7 @@ sealed interface Action {
 }
 
 /** Serialized on the UI dispatcher. Each workspace owns its requests and unsent drafts. */
-class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) {
+class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, val reading: DeviceReading = DeviceReading(scope)) {
     private val mutable = MutableStateFlow(Workspace())
     val state = mutable.asStateFlow()
     private val offline = MutableStateFlow(false)
@@ -306,7 +307,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
             }
             Action.DeleteTopic -> changeTopic(null)
             is Action.SetVisibility -> setVisibility(action.value)
-            is Action.Seen -> markRead(action.ids)
+            is Action.Seen -> if (reading.state.value.policy?.automatic(current.screen) == true) markRead(action.ids)
+            is Action.Read -> markRead(listOf(action.id), manual = true)
             is Action.MarkRange -> markRange(action)
             is Action.Inspect -> inspect(action.id, action.detail, action.item)
             Action.CloseInspection -> {
@@ -684,7 +686,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         dispatch(Action.Back)
     }
 
-    private fun markRead(visible: List<Long>) {
+    private fun markRead(visible: List<Long>, manual: Boolean = false) {
         if ((current.screen !is Screen.Thread && current.screen !is Screen.Timeline) || current.markingRange) return
         val ids = current.transcriptMessages().filter { it.unread && it.id in visible && it.id != current.changing && it.id !in reads }.map { it.id }
         if (ids.isEmpty()) return
@@ -694,8 +696,12 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
                 current = current.copy(messages = current.messages.map { if (it.id in ids) it.copy(unread = false) else it })
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                // Leave unread flags intact; the next visible snapshot can retry.
+            } catch (e: Exception) {
+                ensureActive()
+                // Automatic reads retry on a subsequent visible snapshot.
+                if (manual && current.messages.any { it.id in ids }) {
+                    current = current.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)
+                }
             } finally {
                 ids.forEach { reads.remove(it) }
             }

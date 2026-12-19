@@ -28,7 +28,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
     private val zulip = Zulip()
     private val mutable = MutableStateFlow(Session())
     val session = mutable.asStateFlow()
-    private val workspaces = Workspaces(viewModelScope)
+    private val workspaces = Workspaces(viewModelScope, DeviceReading(viewModelScope, DevicePreferences(application)))
     private var saved = emptyList<StoredAccount>()
 
     init { restore() }

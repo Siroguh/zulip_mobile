@@ -103,6 +103,12 @@
     <string name="channel_access">Who can read this channel</string>
     <string name="channel_topics">Topics</string>
     <string name="navigation_settings">Navigation</string>
+    <string name="read_on_scroll">Mark as read on scroll</string>
+    <string name="read_on_scroll_hint">Conversations include topics and direct messages. Choose Never to mark messages manually from the message or view menu.</string>
+    <string name="read_device">This device · all accounts</string>
+    <string name="read_web">Web and desktop · this account</string>
+    <string name="conversations_only">Only in conversations</string>
+    <string name="device_setting_error">Couldn’t access settings on this device.</string>
     <string name="channel_opens">When I tap a channel</string>
     <string name="top_topic">Top topic</string>
     <string name="top_unread_topic">Top unread topic</string>
@@ -309,6 +315,7 @@
     <string name="star">Star message</string>
     <string name="unstar">Unstar message</string>
     <string name="mark_unread">Mark as unread</string>
+    <string name="mark_read">Mark as read</string>
     <string name="quote">Quote and reply</string>
     <string name="source">View Markdown</string>
     <string name="history">Edit history</string>
