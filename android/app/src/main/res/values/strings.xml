@@ -765,6 +765,10 @@
     <string name="no_receipts">No read receipts available</string>
     <string name="edit_message">Edit message</string>
     <string name="edited">Edited</string>
+    <string name="moved">Moved</string>
+    <string name="move_history">Move history</string>
+    <string name="delete_check_failed">Couldn’t check deletion permissions. Reopen this menu to retry.</string>
+    <string name="edit_expired">This message can no longer be edited.</string>
     <string name="delete_message">Delete message</string>
     <string name="confirm_delete">Permanently delete this message?</string>
     <string name="save">Save</string>

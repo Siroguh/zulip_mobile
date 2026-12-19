@@ -256,6 +256,111 @@ class WorkspaceTest {
         }
     }
 
+    @Test fun `message access respects time limits channel moderators nested groups and current bot ownership`() = runTest {
+        val actor = Person(1, "Alex")
+        val member = Person(2, "Sam")
+        val bot = Person(3, "Build reports")
+        var owner = actor.id
+        var archived = false
+        val permit = GroupPermission(emptySet(), setOf(11L))
+        var local = DeleteGroups(own = permit)
+        val client = object : ChatClient by Client() {
+            override suspend fun channelInfo(id: Long): ChannelInfo {
+                if (archived) throw ChatFailure(Problem.Forbidden)
+                return ChannelInfo(channel, delete = local)
+            }
+            override suspend fun groups() = listOf(UserGroup(11, "Team", "", emptySet(), setOf(12)),
+                UserGroup(12, "Review", "", setOf(actor.id), emptySet()))
+            override suspend fun subscriptionUsers(id: Long) = listOf(OrganizationUser(bot, UserRole.Bot, true, owner))
+        }
+        val policy = MessagePolicy(525, editing = true, editLimit = 60, deleteLimit = 120)
+        val message = Message(10, actor, first, policy.now(), "", false)
+        assertTrue(policy.editable(message, actor.id, message.timestamp + 59))
+        assertFalse(policy.editable(message, actor.id, message.timestamp + 60))
+        assertFalse(policy.editable(message, member.id))
+        assertEquals(DeleteAccess.Own, client.deleteAccess(message, policy))
+        assertEquals(DeleteAccess.None, client.deleteAccess(message.copy(sender = member), policy))
+        assertEquals(DeleteAccess.Own, client.deleteAccess(message.copy(sender = bot), policy))
+        owner = member.id
+        assertEquals(DeleteAccess.None, client.deleteAccess(message.copy(sender = bot), policy))
+        val old = message.copy(timestamp = message.timestamp - 120)
+        assertEquals(DeleteAccess.None, client.deleteAccess(old, policy))
+        local = DeleteGroups(any = permit)
+        assertEquals(DeleteAccess.Any, client.deleteAccess(old.copy(sender = member), policy))
+        val dm = old.copy(conversation = Conversation.Direct.of(listOf(member), actor))
+        assertEquals(DeleteAccess.None, client.deleteAccess(dm, policy))
+        assertEquals(DeleteAccess.Any, client.deleteAccess(dm, policy.copy(delete = DeleteGroups(any = permit))))
+        assertEquals(DeleteAccess.Own, client.deleteAccess(message, MessagePolicy(245, legacyOwn = 1)))
+        assertEquals(DeleteAccess.None, client.deleteAccess(message, MessagePolicy(245, legacyOwn = 4)))
+        archived = true
+        assertEquals(DeleteAccess.Unavailable, client.deleteAccess(message, policy.copy(delete = DeleteGroups(any = permit))))
+    }
+
+    @Test fun `policy revocation closes confidential details and invalidates pending writes`() = runTest {
+        val base = Client().apply { linked = first }
+        val writes = mutableListOf<MessageChange>()
+        val client = object : ChatClient by base {
+            override suspend fun channelInfo(id: Long): ChannelInfo {
+                delay(50)
+                return base.channelInfo(id)
+            }
+            override suspend fun change(id: Long, change: MessageChange) { writes += change }
+            override suspend fun revisions(id: Long) = listOf(Revision(1, 0, "Inbox", "private"))
+        }
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing()
+        val full = MessagePolicy(525, editing = true, history = HistoryAccess.All, receipts = true,
+            delete = DeleteGroups(any = GroupPermission(setOf(1), emptySet())))
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        base.updates.emit(setOf(Change.Registered, Change.MessageRules(full)))
+        advanceUntilIdle()
+        store.dispatch(Action.Inspect(3, Detail.History))
+        advanceUntilIdle()
+        assertNotNull(store.state.value.inspection)
+        base.updates.emit(setOf(Change.MessageRules(full.copy(history = HistoryAccess.Moves))))
+        advanceUntilIdle()
+        assertNull(store.state.value.inspection)
+        store.dispatch(Action.Inspect(3, Detail.History))
+        advanceUntilIdle()
+        assertNull((store.state.value.inspection!!.info as MessageInfo.History).revisions.single().source)
+        store.dispatch(Action.Inspect(3, Detail.Readers))
+        advanceUntilIdle()
+        assertNotNull(store.state.value.inspection)
+        store.dispatch(Action.ChangeMessage(3, MessageChange.Delete))
+        runCurrent()
+        base.updates.emit(setOf(Change.MessageRules(MessagePolicy(525))))
+        advanceUntilIdle()
+        assertNull(store.state.value.inspection)
+        store.dispatch(Action.Inspect(3, Detail.Edit))
+        store.dispatch(Action.Inspect(3, Detail.Readers))
+        store.dispatch(Action.Inspect(3, Detail.History))
+        store.dispatch(Action.ChangeMessage(3, MessageChange.Edit("old", "new")))
+        advanceUntilIdle()
+        assertNull(store.state.value.inspection)
+        assertTrue(writes.isEmpty())
+        base.updates.emit(setOf(Change.MessageRules(full)))
+        advanceUntilIdle()
+        store.dispatch(Action.Inspect(3, Detail.Edit))
+        advanceUntilIdle()
+        store.dispatch(Action.ChangeMessage(3, MessageChange.Edit("original", "new")))
+        runCurrent()
+        base.updates.emit(setOf(Change.MessageRules(full.copy(editing = false))))
+        advanceUntilIdle()
+        assertEquals(Detail.Edit, store.state.value.inspection?.detail)
+        assertTrue(writes.isEmpty())
+        store.dispatch(Action.CloseInspection)
+        base.linked = second
+        store.dispatch(Action.ChangeMessage(3, MessageChange.Delete))
+        advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        base.linked = first
+        store.dispatch(Action.ChangeMessage(3, MessageChange.Delete))
+        advanceUntilIdle()
+        assertEquals(listOf(MessageChange.Delete), writes)
+        job.cancel()
+    }
+
     @Test fun `task changes serialize, preserve failed input and reconcile other readers without disturbing drafts`() = runTest {
         val client = Client().apply { widget = widgetCommand("/todo Plan\n- Review: Code") }
         val store = WorkspaceStore(client, this)
@@ -492,8 +597,8 @@ class WorkspaceTest {
         store.dispatch(Action.Typing())
         runCurrent()
         assertTrue(client.indicators.isEmpty())
-        client.updates.emit(setOf(Change.Registered, Change.PrivacySettings(mapOf(Privacy.ChannelTyping to true),
-            TypingTiming(1000, 800, 2000, true))))
+        client.updates.emit(setOf(Change.Registered, Change.MessageRules(MessagePolicy(525, editing = true)),
+            Change.PrivacySettings(mapOf(Privacy.ChannelTyping to true), TypingTiming(1000, 800, 2000, true))))
         runCurrent()
         val target = TypingTarget(first)
         store.dispatch(Action.Typing())

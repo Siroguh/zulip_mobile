@@ -2253,6 +2253,35 @@ class ZulipTest {
         }
     }
 
+    @Test fun `message permissions update independently and move history can omit all content`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("message-policy-queue"))
+            server.reply(fixture("message-policy-events"))
+            server.reply("{}")
+            val (initial, updated) = withTimeout(5_000) { client.changes().take(2).toList() }
+                .map { it.filterIsInstance<Change.MessageRules>().single().policy }
+            fun group(id: Long) = GroupPermission(emptySet(), setOf(id))
+            assertEquals(MessagePolicy(525, editing = true, editLimit = 120, deleteLimit = 600, history = HistoryAccess.Moves,
+                delete = DeleteGroups(group(10), GroupPermission(setOf(1), setOf(11)))), initial)
+            assertEquals(MessagePolicy(525, receipts = true, delete = DeleteGroups(GroupPermission(setOf(2), emptySet()), group(8))), updated)
+            repeat(3) { server.takeRequest() }
+            server.reply(fixture("move-history"))
+            val moves = client.revisions(109)
+            assertEquals("true", server.takeRequest().url.queryParameter("allow_empty_topic_name"))
+            assertEquals(listOf("Inbox layout", "", "Review"), moves.map { it.topic })
+            assertTrue(moves.all { it.source == null })
+            assertEquals(20L, moves[1].previousChannel)
+            assertEquals(30L, moves[1].channel)
+            server.reply(fixture("moved-messages"))
+            val messages = client.messages(Feed.Recent).messages
+            assertTrue(messages.all { it.moved })
+            assertEquals(listOf(false, true), messages.map { it.edited })
+            server.reply(fixture("message-permission-channel"))
+            assertEquals(DeleteGroups(group(12), GroupPermission(setOf(1), setOf(10))), client.channelInfo(30).delete)
+        }
+    }
+
     @Test fun `editing uses raw Markdown and the hash of the unmodified original`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
@@ -2683,6 +2712,7 @@ class ZulipTest {
         assertEquals(listOf(108L, 109L), client.messages(Feed.Chat(source)).messages.map { it.id })
         assertEquals(listOf(111L, 113L), client.messages(Feed.Chat(target)).messages.map { it.id })
         assertEquals(listOf("Inbox layout", "Review"), client.revisions(111).map { it.topic })
+        assertTrue(client.messages(Feed.Chat(target)).messages.all { it.moved && !it.edited })
         client.deleteTopic(target)
         assertTrue(client.messages(Feed.Chat(target)).messages.isEmpty())
         assertEquals(2, client.messages(Feed.Chat(source)).messages.size)

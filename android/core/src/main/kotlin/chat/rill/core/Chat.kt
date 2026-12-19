@@ -46,6 +46,7 @@ data class Message(
     val collapsed: Boolean = false,
     val previewsHidden: Boolean = false,
     val widget: MessageWidget? = null,
+    val moved: Boolean = false,
 ) {
     val body by lazy { MessageBody(html, previewsHidden) }
     val preview get() = widget?.let { listOf(it.title).plus(it.items.map(WidgetItem::label)).joinToString(" ") } ?: body.preview
@@ -77,6 +78,7 @@ sealed interface Change {
     data object NewMessage : Change
     data class Unreads(val rows: List<UnreadRow>, val incomplete: Boolean = false) : Change
     data object History : Change
+    data class MessageRules(val policy: MessagePolicy) : Change
     data object Channels : Change
     data class ChannelCreation(val policy: ChannelCreationPolicy) : Change
     data class Retention(val policy: RetentionPolicy?) : Change

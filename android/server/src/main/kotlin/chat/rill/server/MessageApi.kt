@@ -13,7 +13,9 @@ import java.security.MessageDigest
     @SerialName("user_id") val author: Long?,
     val timestamp: Long,
     val topic: String,
-    val content: String,
+    val content: String? = null,
+    @SerialName("prev_stream") val previousChannel: Long? = null,
+    val stream: Long? = null,
 )
 @Serializable private data class Receipts(@SerialName("user_ids") val ids: List<Long>)
 @Serializable private data class FlagResult(
@@ -38,8 +40,8 @@ internal class MessageApi(private val api: Api) : MessageClient {
 
     override suspend fun source(id: Long) = api.get<Single>("messages/$id", mapOf("apply_markdown" to "false")).message.content
 
-    override suspend fun revisions(id: Long) = api.get<EditHistory>("messages/$id/history").history.map {
-        Revision(it.author, it.timestamp, it.topic, it.content)
+    override suspend fun revisions(id: Long) = api.get<EditHistory>("messages/$id/history", mapOf("allow_empty_topic_name" to "true")).history.map {
+        Revision(it.author, it.timestamp, it.topic, it.content, it.previousChannel, it.stream)
     }
 
     override suspend fun readers(id: Long): List<Person> {

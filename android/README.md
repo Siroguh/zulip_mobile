@@ -173,7 +173,11 @@ Open **Custom emoji** from the composer’s **+** menu, **Add reaction**, or **S
 
 In **Account → Custom emoji**, filter the active or deactivated list. If the organization allows uploads, choose **Add emoji**, enter a name and preview an image. Rill submits the original PNG, GIF, JPEG or WebP up to 5 MiB. The server may apply a smaller limit. Authors and administrators can deactivate an emoji with the × button after confirming the image and name.
 
-Your own messages also offer Edit and Delete. Edits start from raw Markdown and include the previous content hash so servers supporting conflict detection can reject stale edits. Deletion requires confirmation. Organization permissions and time limits apply. Demo changes are local and reset on exit.
+**Edit message** uses raw Markdown and includes the previous content hash so servers supporting conflict detection can reject stale edits. Rill checks the organization’s editing policy and deadline both in the menu and when saving. Archived channels are read-only. An expired editor keeps the unsaved text selectable for copying. **Edited** and **Moved** are separate indicators on Zulip feature level 365+. Resolving or reopening a topic alone does not count as a move. Earlier servers may report a move as an edit.
+
+Organizations can disable read receipts and history, or limit history to moves. **Move history** shows topic and channel changes without past message bodies. Changing these policies closes any affected history or receipt dialog.
+
+**Delete message** checks current organization and channel permissions, including nested groups, when the menu opens and again after confirmation. A grant to delete any message overrides the sender’s time limit; otherwise you need permission to delete your own messages and must still be within the deadline. The latter also covers messages sent by bots you own. Review the sender and text before confirming. The demo owner can moderate other senders’ messages; changes are local and reset on exit.
 
 The topic header menu offers resolve/reopen, rename, move and permanent deletion. Moving a whole topic follows the destination with your unsent text. **Move messages** on an individual channel message can also move just that message or the conversation from there onward. Select a subscribed channel, topic name and which topics should receive a notice. Zulip enforces the organization's permissions. The demo records moves in edit history without generating bot notices.
 

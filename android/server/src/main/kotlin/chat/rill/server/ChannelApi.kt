@@ -108,7 +108,8 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
 
     override suspend fun channelInfo(id: Long): ChannelInfo {
         val stream = api.get<StreamDetails>("streams/$id").stream
-        if (stream.id != id || stream.archived) throw ChatFailure(Problem.Server)
+        if (stream.id != id) throw ChatFailure(Problem.Server)
+        if (stream.archived) throw ChatFailure(Problem.Forbidden)
         return stream.info()
     }
 

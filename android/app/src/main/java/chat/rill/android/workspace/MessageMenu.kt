@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
+import kotlinx.coroutines.delay
 
 private val quickEmoji = listOf(
     Emoji("+1", "1f44d"), Emoji("heart", "2764"), Emoji("tada", "1f389"),
@@ -45,9 +46,32 @@ internal fun Reactions(message: Message, me: Person, busy: Boolean, dispatch: (A
 private enum class Popup { Menu, Reaction, Custom, Delete }
 
 @Composable
+private fun policyTime(rules: MessagePolicy, message: Message): Long {
+    val now by produceState(rules.now(), rules, message.timestamp) {
+        value = rules.now()
+        for (limit in listOfNotNull(rules.editLimit, rules.deleteLimit).sorted()) {
+            val remaining = message.timestamp + limit - rules.now()
+            if (remaining > 0) delay(remaining * 1000)
+            value = rules.now()
+        }
+    }
+    return now
+}
+
+@Composable
 internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Boolean, dispatch: (Action) -> Unit, report: (() -> Unit)?,
-                         canHideLinkPreviews: Boolean) {
-    var popup by remember(message.id) { mutableStateOf<Popup?>(null) }
+                         canHideLinkPreviews: Boolean, rules: MessagePolicy, version: Long, checkDelete: suspend (Message) -> DeleteAccess) {
+    var popup by remember(message.id, message.conversation.key, message.html) { mutableStateOf<Popup?>(null) }
+    var access by remember(version, message.id, message.conversation.key) { mutableStateOf<DeleteAccess?>(null) }
+    var failed by remember(version, message.id) { mutableStateOf(false) }
+    val checking = popup == Popup.Menu || popup == Popup.Delete
+    val now = if (checking) policyTime(rules, message) else 0L
+    if (checking) LaunchedEffect(version, message.id, message.conversation.key) {
+        access = null
+        failed = false
+        try { access = checkDelete(message) } catch (_: ChatFailure) { failed = true }
+    }
+    val canDelete = rules.deletable(message, access ?: DeleteAccess.None, now)
     val links = LocalConversationLinks.current
     val copy = rememberCopyLink()
     fun apply(change: MessageChange) {
@@ -94,13 +118,18 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
             }
             HorizontalDivider(color = palette.outlineVariant)
             item(R.string.source) { inspect(Detail.Source) }
-            item(R.string.history) { inspect(Detail.History) }
-            item(R.string.readers) { inspect(Detail.Readers) }
+            if (rules.canInspect(message, me.id, Detail.History)) {
+                item(if (rules.history == HistoryAccess.Moves) R.string.move_history else R.string.history) { inspect(Detail.History) }
+            }
+            if (rules.receipts) item(R.string.readers) { inspect(Detail.Readers) }
             if (report != null) item(R.string.report_message) { popup = null; report() }
-            if (message.sender.id == me.id) {
+            val edit = !inFeed && (access != null || failed) && access != DeleteAccess.Unavailable && rules.editable(message, me.id, now)
+            if (edit || canDelete || access == null) {
                 HorizontalDivider(color = palette.outlineVariant)
-                if (!inFeed && message.widget == null) item(R.string.edit_message) { inspect(Detail.Edit) }
-                item(R.string.delete_message) { popup = Popup.Delete }
+                if (edit) item(R.string.edit_message) { inspect(Detail.Edit) }
+                if (canDelete) item(R.string.delete_message) { popup = Popup.Delete }
+                if (failed) Text(stringResource(R.string.delete_check_failed), Modifier.padding(12.dp), style = type.bodySmall)
+                else if (access == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }
     }
@@ -139,8 +168,14 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
     }
     if (popup == Popup.Delete) AlertDialog(onDismissRequest = { popup = null }, containerColor = palette.surface,
         title = { Text(stringResource(R.string.confirm_delete), style = type.titleLarge) },
-        text = { Text(message.preview, style = type.bodyMedium, maxLines = 5) },
-        confirmButton = { TextButton({ apply(MessageChange.Delete) }) { Text(stringResource(R.string.delete_message), color = palette.error) } },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(message.sender.name, style = type.titleSmall)
+            Text(message.preview, style = type.bodyMedium, maxLines = 5)
+            if (failed) Text(stringResource(R.string.delete_check_failed))
+            else if (access == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else if (!canDelete) ProblemText(Problem.Forbidden)
+        } },
+        confirmButton = { TextButton({ apply(MessageChange.Delete) }, enabled = canDelete && !busy) { Text(stringResource(R.string.delete_message)) } },
         dismissButton = { TextButton({ popup = null }) { Text(stringResource(R.string.cancel)) } })
 }
 
@@ -154,13 +189,15 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
     val title = when (view.detail) {
         Detail.Edit -> R.string.edit_message
         Detail.Source -> R.string.source
-        Detail.History -> R.string.history
+        Detail.History -> if (state.messageRules.history == HistoryAccess.Moves) R.string.move_history else R.string.history
         Detail.Readers -> R.string.readers
         Detail.Quote -> R.string.quote
         Detail.Voters -> R.string.voters
         Detail.AddItem, Detail.RenameWidget -> return
     }
     val original = (view.info as? MessageInfo.Source)?.text
+    val message = state.messages.find { it.id == view.id }
+    val editable = view.detail == Detail.Edit && message != null && state.messageRules.editable(message, me.id, policyTime(state.messageRules, message))
     var edit by remember(view.id, original) { mutableStateOf(original.orEmpty()) }
     fun close() { if (state.changing == null) dispatch(Action.CloseInspection) }
     AlertDialog(onDismissRequest = ::close, containerColor = palette.surface,
@@ -170,10 +207,14 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
                 null -> CircularProgressIndicator(Modifier.size(24.dp).align(Alignment.CenterHorizontally))
                 is MessageInfo.Widget -> Unit
                 is MessageInfo.Source -> if (view.detail == Detail.Edit) {
-                    Field(edit, { edit = it; dispatch(Action.Typing(view.id)) }, stringResource(R.string.message),
+                    if (editable) Field(edit, { edit = it; dispatch(Action.Typing(view.id)) }, stringResource(R.string.message),
                         maxLines = 9, enabled = state.changing == null)
+                    else {
+                        Text(stringResource(R.string.edit_expired), style = type.bodySmall, color = palette.error)
+                        SelectionContainer { Text(edit, style = type.bodyMedium) }
+                    }
                     val options by calls.options.collectAsStateWithLifecycle()
-                    if (options != null) TextButton({ calls.open((state.screen as Screen.Thread).chat, view.id) },
+                    if (options != null && editable) TextButton({ calls.open((state.screen as Screen.Thread).chat, view.id) },
                         enabled = state.changing == null) { Text(stringResource(R.string.add_call)) }
                     CallDialog(calls, view.id) { label, url ->
                         edit = Selection(edit, edit.length).insertCall(label, url).text
@@ -193,9 +234,13 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
                 }
                 is MessageInfo.History -> info.revisions.forEach { version ->
                     Text(listOfNotNull(timeLabel(version.timestamp, true), version.author?.let { "#$it" },
-                        if ((state.screen as? Screen.Thread)?.chat is Conversation.Thread) version.topic.ifEmpty { LocalEmptyTopic.current }
+                        if (message?.conversation is Conversation.Thread) version.topic.ifEmpty { LocalEmptyTopic.current }
                         else null).joinToString(" · "), style = type.labelSmall)
-                    SelectionContainer { Text(version.source, style = type.bodyMedium) }
+                    fun channel(id: Long) = state.subscriptions[id]?.channel?.name ?: id.toString()
+                    version.channel?.let { to ->
+                        Text(listOfNotNull(version.previousChannel?.let { "#${channel(it)}" }, "#${channel(to)}").joinToString(" → "), style = type.bodySmall)
+                    }
+                    version.source?.let { SelectionContainer { Text(it, style = type.bodyMedium) } }
                     HorizontalDivider(color = palette.outlineVariant)
                 }
             }
@@ -204,7 +249,7 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
         confirmButton = {
             if (view.detail == Detail.Edit && original != null) {
                 TextButton({ dispatch(Action.ChangeMessage(view.id, MessageChange.Edit(original, edit))) },
-                    enabled = state.changing == null && edit.isNotBlank() && edit != original) { Text(stringResource(R.string.save)) }
+                    enabled = editable && state.changing == null && edit.isNotBlank() && edit != original) { Text(stringResource(R.string.save)) }
             }
         }, dismissButton = { TextButton(::close, enabled = state.changing == null) { Text(stringResource(R.string.close)) } })
 }

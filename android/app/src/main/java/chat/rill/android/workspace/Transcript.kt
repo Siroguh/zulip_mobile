@@ -131,6 +131,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
                         }
                     }
                     if (!muted || revealed) MessageRow(message, client, screen == null, state.changing != null || state.markingRange, dispatch, state.canHideLinkPreviews,
+                        state.messageRules, state.permissionVersion, store::deleteAccess,
                         if (message.alerted) alerts else emptyList(), if (reasons.isEmpty()) null else { { store.reports.open(message) } })
                     typists[message.id]?.let { TypingLabel(it, editing = true) }
                 }
@@ -189,7 +190,8 @@ private fun TypingLabel(names: List<String>, editing: Boolean) {
 
 @Composable
 private fun MessageRow(message: Message, client: ChatClient, inFeed: Boolean, busy: Boolean, dispatch: (Action) -> Unit,
-                       canHideLinkPreviews: Boolean, alerts: List<String>, report: (() -> Unit)?) {
+                       canHideLinkPreviews: Boolean, rules: MessagePolicy, permissionVersion: Long, checkDelete: suspend (Message) -> DeleteAccess,
+                       alerts: List<String>, report: (() -> Unit)?) {
     val own = message.sender.id == client.me.id
     val fill = if (own) Modifier.background(palette.surfaceContainerHigh, MaterialTheme.shapes.large).padding(start = 12.dp, bottom = 12.dp) else Modifier
     Column(Modifier.fillMaxWidth().then(fill)) {
@@ -201,11 +203,14 @@ private fun MessageRow(message: Message, client: ChatClient, inFeed: Boolean, bu
                     Modifier.weight(1f, fill = false), style = type.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(timeLabel(message.timestamp, full = true), style = type.labelSmall, color = palette.onSurfaceVariant)
                 if (message.unread) UnreadDot()
-                if (message.edited) Text(stringResource(R.string.edited), style = type.labelSmall, color = palette.onSurfaceVariant)
                 if (message.starred) Text("★", color = palette.secondary)
             }
-            MessageMenu(message, client.me, inFeed, busy, dispatch, report, canHideLinkPreviews)
+            MessageMenu(message, client.me, inFeed, busy, dispatch, report, canHideLinkPreviews, rules, permissionVersion, checkDelete)
         }
+        if (message.edited || message.moved) Text(listOfNotNull(
+            if (message.edited) stringResource(R.string.edited) else null,
+            if (message.moved) stringResource(R.string.moved) else null,
+        ).joinToString(" · "), Modifier.padding(bottom = 6.dp), style = type.labelSmall, color = palette.onSurfaceVariant)
         if (message.collapsed) {
             TextButton({ dispatch(Action.ChangeMessage(message.id, MessageChange.Collapse(false))) }, enabled = !busy) {
                 Text(stringResource(R.string.expand_message))

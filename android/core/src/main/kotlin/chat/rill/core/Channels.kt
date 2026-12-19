@@ -13,6 +13,7 @@ data class ChannelInfo(
     val defaultPush: Boolean? = null,
     val permissions: SubscriberPermissions = SubscriberPermissions(),
     val retention: MessageRetention? = null,
+    val delete: DeleteGroups = DeleteGroups(),
 )
 
 interface ChannelClient {

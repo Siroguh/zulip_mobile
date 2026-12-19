@@ -27,6 +27,8 @@ data class Workspace(
     val mutedUsers: Set<Long> = emptySet(),
     val mutesLoaded: Boolean = false,
     val canHideLinkPreviews: Boolean = false,
+    val messageRules: MessagePolicy = MessagePolicy(),
+    val permissionVersion: Long = 0,
     val recipients: List<Person>? = null,
     val more: Boolean = false,
     val newer: Boolean = false,
@@ -360,6 +362,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             is Action.Typing -> {
                 val chat = (current.screen as? Screen.Thread)?.chat ?: return
+                if (action.editing != null && current.messages.none { it.id == action.editing && current.messageRules.editable(it, client.me.id) }) return
                 if (chat.mutedDirect(current.mutedUsers) || action.editing == null && current.topicIssue(chat) != null) return
                 if (action.editing != null || current.draft.isNotEmpty()) typing.activity(TypingTarget(chat, action.editing))
             }
@@ -425,6 +428,15 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             composer.apply(changes)
             profiles.subscriptions.apply(changes)
             channels.apply(changes)
+            val policy = changes.filterIsInstance<Change.MessageRules>().singleOrNull()?.policy
+            if (policy != null || Change.Registered in changes || Change.Groups in changes || Change.People in changes || Change.Channels in changes) {
+                val next = policy ?: if (Change.Registered in changes) MessagePolicy() else current.messageRules
+                val detail = current.inspection?.detail
+                if (detail == Detail.History && next.history != current.messageRules.history || detail == Detail.Readers && !next.receipts)
+                    dispatch(Action.CloseInspection)
+                if (detail == Detail.Edit && next != current.messageRules) typing.stop()
+                current = current.copy(messageRules = next, permissionVersion = current.permissionVersion + 1)
+            }
             val rules = changes.filterIsInstance<Change.Topics>().singleOrNull()?.rules
             if (rules != null || Change.Registered in changes) current = current.copy(topicRules = rules ?: TopicRules())
             if (Change.Registered in changes) current = current.copy(canHideLinkPreviews = Change.CanHideLinkPreviews in changes)
@@ -539,6 +551,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             inspection = null, moving = null, changing = current.changing, policies = current.policies,
             markingRange = current.markingRange, subscriptions = current.subscriptions, topicRules = current.topicRules,
             canHideLinkPreviews = current.canHideLinkPreviews,
+            messageRules = current.messageRules, permissionVersion = current.permissionVersion,
             unreads = current.unreads, inboxPeople = current.inboxPeople,
             mutedUsers = current.mutedUsers, mutesLoaded = current.mutesLoaded)
         load()
@@ -752,18 +765,23 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private fun inspect(id: Long, detail: Detail, item: String?) {
         if (detail == Detail.Edit) typing.stop()
         val message = current.messages.firstOrNull { it.id == id } ?: return
-        if (detail == Detail.Edit && message.widget != null) return
+        if (!current.messageRules.canInspect(message, client.me.id, detail)) return
         if (detail == Detail.RenameWidget && message.sender.id != client.me.id) return
         if (detail in listOf(Detail.AddItem, Detail.RenameWidget, Detail.Voters) && (message.widget == null || message.collapsed)) return
         inspection?.cancel()
         current = current.copy(inspection = Inspection(id, detail), problem = null)
         inspection = scope.launch {
             try {
+                if (detail == Detail.Edit) (message.conversation as? Conversation.Thread)?.let { client.channelInfo(it.channel.id) }
                 val info = when (detail) {
                     Detail.Voters -> MessageInfo.Readers(client.people())
                     Detail.RenameWidget, Detail.AddItem -> MessageInfo.Widget(requireNotNull(message.widget))
                     Detail.Readers -> MessageInfo.Readers(client.readers(id))
-                    Detail.History -> MessageInfo.History(client.revisions(id))
+                    Detail.History -> {
+                        val revisions = client.revisions(id)
+                        MessageInfo.History(if (current.messageRules.history == HistoryAccess.All) revisions
+                            else revisions.map { it.copy(source = null) })
+                    }
                     else -> MessageInfo.Source(client.source(id))
                 }
                 ensureActive()
@@ -780,12 +798,21 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
     }
 
+    suspend fun deleteAccess(message: Message): DeleteAccess {
+        val version = current.permissionVersion
+        val access = client.deleteAccess(message, current.messageRules)
+        return if (current.permissionVersion == version) access else DeleteAccess.None
+    }
+
     private fun changeMessage(id: Long, change: MessageChange) {
         if (change is MessageChange.HidePreviews && !current.canHideLinkPreviews) return
         if (change is MessageChange.Edit) typing.stop()
         if (current.changing != null) return
         val message = current.messages.firstOrNull { it.id == id } ?: return
-        if (change is MessageChange.Edit && message.widget != null) return
+        if (change is MessageChange.Edit && !current.messageRules.editable(message, client.me.id)) {
+            current = current.copy(problem = Problem.Forbidden)
+            return
+        }
         val updated = if (change is MessageChange.Interact) {
             val widget = message.widget ?: return
             if (message.collapsed) return
@@ -794,9 +821,22 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             result
         } else null
         val screen = current.screen
+        val version = current.permissionVersion
         current = current.copy(changing = id, problem = null)
         scope.launch {
             try {
+                if (change is MessageChange.Edit) {
+                    (message.conversation as? Conversation.Thread)?.let { client.channelInfo(it.channel.id) }
+                    if (current.screen != screen || current.messages.none { it.id == id && it.conversation.key == message.conversation.key } ||
+                        !current.messageRules.editable(message, client.me.id)) throw ChatFailure(Problem.Forbidden)
+                }
+                if (change == MessageChange.Delete) {
+                    val access = deleteAccess(message)
+                    if (!current.messageRules.deletable(message, access) || client.messageConversation(id).key != message.conversation.key ||
+                        current.permissionVersion != version || current.screen != screen ||
+                        current.messages.none { it.id == id && it.html == message.html && it.conversation.key == message.conversation.key } ||
+                        !current.messageRules.deletable(message, access)) throw ChatFailure(Problem.Forbidden)
+                }
                 // A mark-as-read already in flight must not undo the user's explicit unread action.
                 if (change == MessageChange.Unread) reads[id]?.join()
                 client.change(id, change)

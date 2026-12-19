@@ -205,8 +205,8 @@ private class ZulipClient(
         if (message.conversation !is Conversation.Direct) throw ChatFailure(Problem.Server)
         return message.body
     }
-    override suspend fun subscriptionUsers(id: Long) = api.get<Members>("users", mapOf(
-        "user_ids" to json.encodeToString(listOf(me.id, id)))).members.map(User::entry)
+    override suspend fun subscriptionUsers(id: Long) = if (api.featureLevel in 1..383) super.subscriptionUsers(id)
+        else api.get<Members>("users", mapOf("user_ids" to json.encodeToString(listOf(me.id, id)))).members.map(User::entry)
     override suspend fun updateUser(id: Long, change: UserMutation) = api.updateUser(id, change)
     override suspend fun botKey(id: Long, regenerate: Boolean) = api.botKey(id, regenerate)
     override suspend fun createBot(input: NewBot) = api.createBot(input)

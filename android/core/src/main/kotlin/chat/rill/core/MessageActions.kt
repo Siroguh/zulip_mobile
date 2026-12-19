@@ -10,7 +10,8 @@ data class Emoji(val name: String, val code: String = "", val type: String = "un
 }
 
 data class Reaction(val emoji: Emoji, val userId: Long)
-data class Revision(val author: Long?, val timestamp: Long, val topic: String, val source: String)
+data class Revision(val author: Long?, val timestamp: Long, val topic: String, val source: String?,
+                    val previousChannel: Long? = null, val channel: Long? = null)
 
 sealed interface MessageChange {
     data class Star(val enabled: Boolean) : MessageChange

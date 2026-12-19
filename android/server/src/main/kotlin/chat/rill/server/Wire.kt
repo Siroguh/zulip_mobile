@@ -78,6 +78,8 @@ internal fun retention(days: Int?): MessageRetention? = when {
     @SerialName("can_remove_subscribers_group") val remove: JsonElement? = null,
     @SerialName("can_administer_channel_group") val administer: JsonElement? = null,
     @SerialName("can_subscribe_group") val subscribe: JsonElement? = null,
+    @SerialName("can_delete_any_message_group") val deleteAny: JsonElement? = null,
+    @SerialName("can_delete_own_message_group") val deleteOwn: JsonElement? = null,
 ) {
     fun channel() = Channel(id, name, private)
     private val topics get() = when (policy) {
@@ -87,7 +89,8 @@ internal fun retention(days: Int?): MessageRetention? = when {
         else -> TopicPolicy.Inherit
     }
     fun info() = ChannelInfo(channel(), description, webPublic, sharedHistory, topics, folder, defaultPush,
-        SubscriberPermissions(add?.permission(), remove?.permission(), administer?.permission(), subscribe?.permission()), retention(retentionDays))
+        SubscriberPermissions(add?.permission(), remove?.permission(), administer?.permission(), subscribe?.permission()), retention(retentionDays),
+        DeleteGroups(deleteAny?.permission(), deleteOwn?.permission()))
     fun subscription() = Subscription(channel(), ChannelOptions(pinned, muted, color, buildMap {
         desktop?.let { put(ChannelAlert.Desktop, it) }
         sound?.let { put(ChannelAlert.Sound, it) }
@@ -119,6 +122,7 @@ internal data class WireMessage(
     val reactions: List<WireReaction> = emptyList(),
     val submessages: List<JsonObject> = emptyList(),
     @SerialName("last_edit_timestamp") val lastEdit: Long? = null,
+    @SerialName("last_moved_timestamp") val lastMoved: Long? = null,
     @SerialName("stream_id") val streamId: Long? = null,
     @SerialName("sender_id") val senderId: Long,
     @SerialName("sender_full_name") val senderName: String,
@@ -136,7 +140,7 @@ internal data class WireMessage(
         return Message(id, Person(senderId, senderName), to, timestamp, content, "read" !in flags,
             starred = "starred" in flags, reactions = reactions.map(WireReaction::reaction), edited = lastEdit != null,
             mentioned = "mentioned" in flags, alerted = "has_alert_word" in flags, collapsed = "collapsed" in flags,
-            previewsHidden = "hide_link_previews" in flags, widget = widget())
+            previewsHidden = "hide_link_previews" in flags, widget = widget(), moved = lastMoved != null)
     }
 }
 

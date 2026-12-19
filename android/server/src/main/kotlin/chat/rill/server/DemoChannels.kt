@@ -73,7 +73,10 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
         if (updated.channel.private) defaults.remove(original.channel.id)
         catalog[original.channel.id] = updated
     }
-    override suspend fun channelInfo(id: Long) = catalog.getValue(id)
+    override suspend fun channelInfo(id: Long): ChannelInfo {
+        checkActive(id)
+        return catalog[id] ?: throw ChatFailure(Problem.MissingChannel)
+    }
     override suspend fun subscribers(id: Long) = members.getValue(id).toList()
 
     override suspend fun subscribe(channel: Channel, join: Boolean, user: Person?, notify: Boolean?) {

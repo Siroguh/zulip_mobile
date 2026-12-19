@@ -446,6 +446,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.EmojiList(custom),
             Change.EmojiPolicy(GroupPermission(emptySet(), setOf(10L))),
             Change.UserPolicy(level, GroupPermission(emptySet(), setOf(10L)), botPolicy),
+            Change.MessageRules(MessagePolicy(level, editing = true, history = HistoryAccess.All, receipts = true,
+                delete = DeleteGroups(GroupPermission(emptySet(), setOf(10L)), GroupPermission(emptySet(), setOf(9L))))),
             Change.Topics(topicRules),
             Change.Retention(retention),
             Change.ChannelCreation(ChannelCreationPolicy(GroupPermission(emptySet(), setOf(9L)), GroupPermission(emptySet(), setOf(9L)),
@@ -574,8 +576,10 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             }
             if (!selected) message else {
                 val edits = versions.getValue(message.id)
-                edits.add(Revision(me.id, now(), move.to.topic, edits.last().source))
-                message.copy(conversation = move.to, edited = true)
+                val crossed = move.from.channel.id != move.to.channel.id
+                edits.add(Revision(me.id, now(), move.to.topic, edits.last().source,
+                    move.from.channel.id.takeIf { crossed }, move.to.channel.id.takeIf { crossed }))
+                message.copy(conversation = move.to, moved = message.moved || crossed || move.from.toggleResolved().topic != move.to.topic)
             }
         }
     }
@@ -688,7 +692,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         history = history.map { if (it.id in ids) it.copy(unread = false) else it }
     }
 
-    override suspend fun source(id: Long) = versions.getValue(id).last().source
+    override suspend fun source(id: Long) = requireNotNull(versions.getValue(id).last().source)
     override suspend fun revisions(id: Long) = versions.getValue(id).toList()
     override suspend fun readers(id: Long): List<Person> {
         val message = history.single { it.id == id }
@@ -724,7 +728,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
                 message.copy(html = render(change.replacement), edited = true)
             }
             MessageChange.Delete -> {
-                if (message.sender != me) throw ChatFailure(Problem.Forbidden)
+                if (message.sender != me && currentRole() != UserRole.Owner && accounts[message.sender.id]?.owner != me.id)
+                    throw ChatFailure(Problem.Forbidden)
                 versions.remove(id)
                 null
             }

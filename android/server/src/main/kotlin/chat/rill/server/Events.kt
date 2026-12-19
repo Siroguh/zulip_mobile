@@ -5,6 +5,9 @@ import chat.rill.core.AccountRules
 import chat.rill.core.BotPolicy
 import chat.rill.core.ChannelCreationPolicy
 import chat.rill.core.FolderLimits
+import chat.rill.core.HistoryAccess
+import chat.rill.core.MessagePolicy
+import chat.rill.core.DeleteGroups
 import chat.rill.core.NotificationOptions
 import chat.rill.core.CollectionKind
 import chat.rill.core.ScheduleKind
@@ -28,6 +31,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import java.util.concurrent.TimeUnit
 
 internal class ExpiredQueue : Exception()
@@ -100,6 +104,15 @@ private data class Registration(
     @SerialName("realm_emoji") val emoji: JsonObject? = null,
     @SerialName("realm_can_add_custom_emoji_group") val addEmoji: JsonElement? = null,
     @SerialName("realm_can_delete_any_message_group") val deleteAny: JsonElement? = null,
+    @SerialName("realm_can_delete_own_message_group") val deleteOwn: JsonElement? = null,
+    @SerialName("realm_delete_own_message_policy") val ownPolicy: Int? = null,
+    @SerialName("realm_allow_message_deleting") val deleting: Boolean? = null,
+    @SerialName("realm_allow_message_editing") val editing: Boolean? = null,
+    @SerialName("realm_message_content_edit_limit_seconds") val editLimit: Long? = null,
+    @SerialName("realm_message_content_delete_limit_seconds") val deleteLimit: Long? = null,
+    @SerialName("realm_message_edit_history_visibility_policy") val history: String? = null,
+    @SerialName("realm_allow_edit_history") val legacyHistory: Boolean? = null,
+    @SerialName("realm_enable_read_receipts") val receipts: Boolean? = null,
     @SerialName("realm_can_add_subscribers_group") val addSubscribers: JsonElement? = null,
     @SerialName("realm_can_create_bots_group") val createBots: JsonElement? = null,
     @SerialName("realm_can_create_write_only_bots_group") val createIncoming: JsonElement? = null,
@@ -187,6 +200,37 @@ private suspend fun Api.register() = form<Registration>("POST", "register", mapO
     "apply_markdown" to "true",
 ))
 
+private fun historyAccess(mode: String?, legacy: Boolean?) = when (mode) {
+    "all" -> HistoryAccess.All
+    "moves" -> HistoryAccess.Moves
+    null -> if (legacy == true) HistoryAccess.All else HistoryAccess.None
+    else -> HistoryAccess.None
+}
+
+private fun Registration.messagePolicy() = MessagePolicy(level, editing == true,
+    editLimit?.takeIf { it > 0 }, deleteLimit?.takeIf { it > 0 }, historyAccess(history, legacyHistory),
+    level >= 137 && receipts == true, DeleteGroups(deleteAny?.permission(), deleteOwn?.permission()),
+    ownPolicy ?: deleting?.let { if (it) 5 else 2 }, timestamp?.let { it.toLong() - System.currentTimeMillis() / 1000 } ?: 0)
+
+private fun MessagePolicy.updated(setting: (String) -> JsonElement?): MessagePolicy {
+    fun flag(name: String) = (setting(name) as? JsonPrimitive)?.booleanOrNull
+    fun limit(name: String, previous: Long?): Long? {
+        val value = setting(name) ?: return previous
+        return (value as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 }
+    }
+    val mode = (setting("message_edit_history_visibility_policy") as? JsonPrimitive)?.contentOrNull
+    val legacy = flag("allow_edit_history").takeIf { level < 358 }
+    return copy(editing = flag("allow_message_editing") ?: editing,
+        editLimit = limit("message_content_edit_limit_seconds", editLimit),
+        deleteLimit = limit("message_content_delete_limit_seconds", deleteLimit),
+        history = if (mode != null || legacy != null) historyAccess(mode, legacy) else history,
+        receipts = level >= 137 && (flag("enable_read_receipts") ?: receipts),
+        delete = DeleteGroups(setting("can_delete_any_message_group")?.permission() ?: delete.any,
+            setting("can_delete_own_message_group")?.permission() ?: delete.own),
+        legacyOwn = (setting("delete_own_message_policy") as? JsonPrimitive)?.intOrNull
+            ?: flag("allow_message_deleting")?.let { if (it) 5 else 2 } ?: legacyOwn)
+}
+
 private fun Registration.topicRules(): TopicRules {
     val empty = when {
         level < 334 -> false
@@ -218,6 +262,7 @@ internal fun Api.eventChanges(me: Person) = flow {
             val rules = if (queue.level >= 326) (queue.options as? JsonObject)?.groupRules().orEmpty() else emptyMap()
             var groupSettings = Change.GroupSettings(queue.create?.permission(), queue.manage?.permission(), rules)
             var topicRules = queue.topicRules()
+            var messagePolicy = queue.messagePolicy()
             var plan = queue.plan
             var days = queue.retentionDays ?: -1
             fun retentionPolicy() = retentionPolicy(days, plan, queue.level)
@@ -237,6 +282,8 @@ internal fun Api.eventChanges(me: Person) = flow {
             emit(buildSet {
                 add(Change.Registered)
                 if (initialUnreads != null) add(initialUnreads)
+                if (queue.editing != null || queue.history != null || queue.legacyHistory != null || queue.receipts != null ||
+                    queue.deleteAny != null || queue.deleteOwn != null || messagePolicy.legacyOwn != null) add(Change.MessageRules(messagePolicy))
                 if (queue.topicLength != null || queue.emptyTopic != null || queue.topicPolicy != null || queue.mandatory != null)
                     add(Change.Topics(topicRules))
                 creation?.let { add(Change.ChannelCreation(it)) }
@@ -303,6 +350,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 val previousCreation = creation
                 val previousRetention = retentionPolicy()
                 val previousTopics = topicRules
+                val previousMessages = messagePolicy
                 val previousOptions = notifications
                 val previousAvatar = avatar
                 val previousAccount = account
@@ -316,6 +364,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                         "update_dict" -> (event["data"] as? JsonObject)?.get(name)
                         else -> null
                     }
+                    messagePolicy = messagePolicy.updated(::setting)
                     (setting("video_chat_provider") as? JsonPrimitive)?.let { calls.provider = it.intOrNull }
                     setting("message_retention_days")?.let { days = (it as? JsonPrimitive)?.intOrNull ?: 0 }
                     if (setting("send_welcome_emails") != null || setting("welcome_message_custom_text") != null) changes.add(Change.Onboarding)
@@ -365,6 +414,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 }
                 if (groupSettings != before) changes.add(groupSettings)
                 if (topicRules != previousTopics) changes.add(Change.Topics(topicRules))
+                if (messagePolicy != previousMessages) changes.add(Change.MessageRules(messagePolicy))
                 if (creation != previousCreation) creation?.let { changes.add(Change.ChannelCreation(it)) }
                 if (retentionPolicy() != previousRetention) changes.add(Change.Retention(retentionPolicy()))
                 if (userPolicy != previousUserPolicy) changes.add(userPolicy)

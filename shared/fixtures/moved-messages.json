@@ -1,0 +1,7 @@
+{
+  "result":"success","msg":"","found_oldest":true,"found_newest":true,
+  "messages":[
+    {"id":109,"type":"stream","stream_id":30,"display_recipient":"engineering","subject":"Review","sender_id":1,"sender_full_name":"Alex Miller","timestamp":1767078100,"last_moved_timestamp":1767078500,"content":"<p>First</p>","flags":["read"]},
+    {"id":111,"type":"stream","stream_id":30,"display_recipient":"engineering","subject":"Review","sender_id":2,"sender_full_name":"Maya Chen","timestamp":1767078110,"last_moved_timestamp":1767078500,"last_edit_timestamp":1767078300,"content":"<p>Second</p>","flags":["read"]}
+  ]
+}
