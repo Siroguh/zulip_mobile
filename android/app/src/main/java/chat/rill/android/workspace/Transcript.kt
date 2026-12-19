@@ -34,6 +34,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
     val active by store.typing.active.collectAsStateWithLifecycle()
     val reasons by store.reports.options.collectAsStateWithLifecycle()
     val report by store.reports.state.collectAsStateWithLifecycle()
+    val alerts by store.alerts.words.collectAsStateWithLifecycle()
     val typists = remember(screen.chat.key, active, messages, state.mutedUsers) {
         val here = active.filter { it.key == screen.chat.key && it.sender !in state.mutedUsers }
         val participants = (screen.chat as? Conversation.Direct)?.people.orEmpty()
@@ -75,7 +76,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore) {
                         }
                     }
                     if (!muted || revealed) MessageRow(message, client, state.changing != null || state.markingRange, dispatch,
-                        if (reasons.isEmpty()) null else { { store.reports.open(message) } })
+                        if (message.alerted) alerts else emptyList(), if (reasons.isEmpty()) null else { { store.reports.open(message) } })
                     typists[message.id]?.let { TypingLabel(it, editing = true) }
                 }
             }
@@ -124,7 +125,8 @@ private fun TypingLabel(names: List<String>, editing: Boolean) {
 }
 
 @Composable
-private fun MessageRow(message: Message, client: ChatClient, busy: Boolean, dispatch: (Action) -> Unit, report: (() -> Unit)?) {
+private fun MessageRow(message: Message, client: ChatClient, busy: Boolean, dispatch: (Action) -> Unit,
+                       alerts: List<String>, report: (() -> Unit)?) {
     val own = message.sender.id == client.me.id
     val fill = if (own) Modifier.background(palette.surfaceContainerHigh, MaterialTheme.shapes.large).padding(start = 12.dp, bottom = 12.dp) else Modifier
     Column(Modifier.fillMaxWidth().then(fill)) {
@@ -141,7 +143,7 @@ private fun MessageRow(message: Message, client: ChatClient, busy: Boolean, disp
             MessageMenu(message, own, busy, dispatch, report)
         }
         Box(Modifier.padding(end = if (own) 12.dp else 0.dp)) {
-            SelectionContainer { MessageText(message.html, client.organization) }
+            SelectionContainer { MessageText(message.html, client.organization, alerts) }
         }
         if (message.reactions.isNotEmpty()) Reactions(message, client.me, busy, dispatch)
     }

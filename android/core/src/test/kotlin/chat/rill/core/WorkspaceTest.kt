@@ -104,6 +104,18 @@ class WorkspaceTest {
             delay(100)
             if (fail) throw ChatFailure(Problem.Network)
         }
+        var alerts = listOf("Design")
+        override suspend fun alertWords(): List<String> {
+            val before = alerts
+            delay(100)
+            return before
+        }
+        override suspend fun changeAlertWord(word: String, add: Boolean): List<String> {
+            delay(100)
+            if (fail) throw ChatFailure(Problem.Network)
+            alerts = if (add) alerts + word else alerts - word
+            return alerts
+        }
         val polls = mutableListOf<Pair<Long, Boolean>>()
         override suspend fun presence(cursor: Long, input: Boolean): PresencePage {
             polls.add(cursor to input)
@@ -286,6 +298,46 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(emptyList<Delivery>(), store.schedule.state.value?.items)
         sync.cancelAndJoin()
+    }
+
+    @Test fun `alert phrases handle duplicates, stale reads, failed writes and removal while typing`() = runTest {
+        val client = Client()
+        val alerts = AlertWords(client, this)
+        alerts.open()
+        runCurrent()
+        client.alerts = listOf("Mobile")
+        alerts.apply(client.alerts)
+        advanceUntilIdle()
+        assertEquals(listOf("Mobile"), alerts.words.value)
+        alerts.edit(" mobile ")
+        alerts.add()
+        advanceUntilIdle()
+        assertEquals(listOf("Mobile"), client.alerts)
+        alerts.edit(" Design review ")
+        client.fail = true
+        alerts.add()
+        advanceUntilIdle()
+        assertEquals(Problem.Network, alerts.panel.value?.problem)
+        assertEquals(" Design review ", alerts.panel.value?.input)
+        client.fail = false
+        alerts.add()
+        alerts.add()
+        advanceUntilIdle()
+        assertEquals(listOf("Design review", "Mobile"), alerts.words.value)
+        alerts.edit("Release")
+        alerts.remove("Mobile")
+        advanceUntilIdle()
+        assertEquals(listOf("Design review"), client.alerts)
+        assertEquals("Release", alerts.panel.value?.input)
+        alerts.apply(emptyList())
+        assertTrue(alerts.words.value.isEmpty())
+        assertEquals("Release", alerts.panel.value?.input)
+    }
+
+    @Test fun `alert highlighting matches literal phrases at punctuation boundaries`() {
+        val text = "C++! (Dark Mode), darker mode. NotC++ or C++builder; dark mode?"
+        val ranges = alertRanges(text, listOf("c++", "dark mode", ""))
+        assertEquals(listOf("C++", "Dark Mode", "dark mode"), ranges.map { text.substring(it) })
     }
 
     @Test fun `reporting uses configured reasons, counts code points and keeps failed submissions editable`() = runTest {

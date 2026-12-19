@@ -33,6 +33,8 @@ Tap a sender’s name, use **View profile** in the message menu, or tap the pers
 
 ## Availability, typing and privacy
 
+Under **Account → Alert words**, add one word or phrase at a time or remove an existing alert. The list syncs with your Zulip account. In messages Zulip flagged for an alert, matching words are highlighted without regard to capitalization. Notification delivery follows the server’s preferences.
+
 Choose **Mute user** on a profile. Zulip marks the sender’s messages as read and stops their notifications. Rill hides one-to-one conversations, masks group recipients and replaces the sender’s channel and group messages with notices. Tap **Reveal** to read an individual message, then **Hide message** to collapse it. Search `dm:123` for a specific conversation by user ID. **Account → Muted users** lists muted accounts and lets you unmute them. The initial message list waits for the account’s mute settings.
 
 Use **Account → Set status** to share a short message and an optional emoji. To remove both, select **Clear status → Save**. Status and online, idle or offline indicators appear in the direct message directory and one-to-one conversations. Foreground sessions use incremental presence updates (Zulip 9.0 feature level 263) and server timeouts. Zulip enforces invisible mode; switch off **Show when I’m online** under Privacy.

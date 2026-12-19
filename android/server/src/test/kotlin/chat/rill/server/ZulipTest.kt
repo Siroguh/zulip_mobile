@@ -364,6 +364,33 @@ class ZulipTest {
         }
     }
 
+    @Test fun `alert words use complete snapshots including clears and send a phrase as one JSON string`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("alert-queue"))
+            server.reply(fixture("alert-events"))
+            server.reply("""{"result":"success"}""")
+            val batches = withTimeout(5_000) { client.changes().take(2).toList() }
+            val words = listOf("dark mode", "build cache")
+            assertEquals(setOf(Change.Registered, Change.Alerts(words)), batches.first())
+            assertEquals(setOf(Change.Alerts(emptyList())), batches.last())
+            assertEquals(2, Regex("alert_words").findAll(server.takeRequest().body!!.utf8()).count())
+            repeat(2) { server.takeRequest() }
+            server.reply(fixture("alert-words"))
+            assertEquals(words, client.alertWords())
+            assertEquals("/api/v1/users/me/alert_words", server.takeRequest().url.encodedPath)
+            for (method in listOf("POST", "DELETE")) {
+                server.reply(fixture("alert-words"))
+                assertEquals(words, client.changeAlertWord("A & B", method == "POST"))
+                val request = server.takeRequest()
+                assertEquals(method, request.method)
+                assertEquals("""alert_words=["A & B"]""", java.net.URLDecoder.decode(request.body!!.utf8(), "UTF-8"))
+            }
+            server.reply(fixture("messages"))
+            assertEquals(113L, client.messages(Feed.Recent).messages.single { it.alerted }.id)
+        }
+    }
+
     @Test fun `reporting tracks the moderation channel and sends the selected reason and optional context`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

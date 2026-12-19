@@ -125,6 +125,10 @@ private class ZulipClient(
         mapOf("allow_empty_topic_name" to "true")).topics.map { Topic(it.name, it.maxId) }
 
     override fun changes() = api.eventChanges(me)
+    override suspend fun alertWords() = api.get<AlertList>("users/me/alert_words").words
+    override suspend fun changeAlertWord(word: String, add: Boolean) = api.form<AlertList>(
+        if (add) "POST" else "DELETE", "users/me/alert_words", mapOf("alert_words" to json.encodeToString(listOf(word))),
+    ).words
     override suspend fun muteUser(id: Long, mute: Boolean) {
         api.form<JsonObject>(if (mute) "POST" else "DELETE", "users/me/muted_users/$id", emptyMap())
     }

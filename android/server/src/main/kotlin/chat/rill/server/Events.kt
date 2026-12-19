@@ -17,6 +17,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import java.util.concurrent.TimeUnit
 
 internal class ExpiredQueue : Exception()
@@ -41,6 +42,7 @@ private data class Registration(
     @SerialName("presence_last_update_id") val presenceCursor: Long? = null,
     val presences: JsonObject? = null,
     @SerialName("muted_users") val muted: List<JsonObject>? = null,
+    @SerialName("alert_words") val alerts: List<String>? = null,
     @SerialName("realm_moderation_request_channel_id") val moderation: Long? = null,
     @SerialName("server_report_message_types") val reportTypes: List<ReportType>? = null,
 )
@@ -98,8 +100,8 @@ private val interests = mapOf(
 )
 
 private suspend fun Api.register() = form<Registration>("POST", "register", mapOf(
-    "event_types" to json.encodeToString(interests.keys.toList() + listOf("realm", "user_topic", "user_settings", "typing", "typing_edit_message", "presence", "user_status", "muted_users")),
-    "fetch_event_types" to json.encodeToString(listOf("realm", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users")),
+    "event_types" to json.encodeToString(interests.keys.toList() + listOf("realm", "user_topic", "user_settings", "typing", "typing_edit_message", "presence", "user_status", "muted_users", "alert_words")),
+    "fetch_event_types" to json.encodeToString(listOf("realm", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words")),
     "include_subscribers" to "false",
     "slim_presence" to "true",
     "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true,"stream_typing_notifications":true,"user_settings_object":true,"simplified_presence_events":true}""",
@@ -122,6 +124,7 @@ internal fun Api.eventChanges(me: Person) = flow {
             emit(buildSet {
                 add(Change.Registered)
                 queue.moderation?.let { add(queue.reporting(it)) }
+                queue.alerts?.let { add(Change.Alerts(it)) }
                 queue.muted?.let { add(Change.MutedUsers(it.mapNotNull { user -> user.number("id") }.toSet())) }
                 queue.statuses?.let { add(Change.Statuses(it.mapValues { (_, status) -> status.userStatus() })) }
                 if (!queue.disabled && queue.presences != null && queue.timestamp != null && queue.presenceCursor != null) {
@@ -139,6 +142,8 @@ internal fun Api.eventChanges(me: Person) = flow {
                 ), poller).events.filter { (it.number("id") ?: throw ChatFailure(Problem.Server)) > cursor }
                 backoff = 1_000L
                 val changes = batch.mapNotNull { interests[it.string("type")] }.toMutableSet<Change>()
+                val words = batch.lastOrNull { it.string("type") == "alert_words" }?.get("alert_words") as? JsonArray
+                if (words != null) changes.add(Change.Alerts(words.mapNotNull { (it as? JsonPrimitive)?.content }))
                 batch.asReversed().firstNotNullOfOrNull { it.moderationChannel() }?.let { changes.add(queue.reporting(it)) }
                 val muted = batch.lastOrNull { it.string("type") == "muted_users" }?.get("muted_users") as? JsonArray
                 if (muted != null) changes.add(Change.MutedUsers(muted.mapNotNull { (it as? JsonObject)?.number("id") }.toSet()))

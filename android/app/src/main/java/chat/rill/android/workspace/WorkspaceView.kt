@@ -162,6 +162,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     }
     LibraryDialog(store.library, (screen as? Screen.Thread)?.chat, state.draft)
     ScheduleDialog(store.schedule)
+    AlertWordsDialog(store.alerts)
     ChannelDialog(store.channels, client.me)
     val mutePanel by store.mutes.panel.collectAsStateWithLifecycle()
     mutePanel?.let { MuteDialog(it, state.mutedUsers, store.mutes) } ?: ProfileDialog(store, state, availability)
@@ -178,6 +179,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             TextButton({ account = false; store.profiles.open(client.me.id) }) { Text(stringResource(R.string.my_profile)) }
             TextButton(store.availability::open) { Text(stringResource(R.string.set_status)) }
             TextButton({ privacy = true }) { Text(stringResource(R.string.privacy)) }
+            TextButton({ account = false; store.alerts.open() }) { Text(stringResource(R.string.alert_words)) }
             TextButton({ account = false; store.mutes.list() }, enabled = state.mutesLoaded) { Text(stringResource(R.string.muted_users)) }
             CollectionKind.entries.forEach { kind ->
                 TextButton({ account = false; store.library.open(kind) }) { Text(stringResource(kind.label)) }

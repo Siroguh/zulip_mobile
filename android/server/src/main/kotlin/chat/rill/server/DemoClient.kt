@@ -46,6 +46,12 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var nextDeliveryId = 1L
     private var privacy = Privacy.entries.associateWith { true }
     private val mutedUsers = mutableSetOf<Long>()
+    private var alerts = json.decodeFromString<AlertList>(load("alert-words.json")).words
+    override suspend fun alertWords() = alerts
+    override suspend fun changeAlertWord(word: String, add: Boolean): List<String> {
+        alerts = if (add) (alerts + word).distinctBy { it.lowercase() } else alerts.filterNot { it.equals(word, true) }
+        return alerts
+    }
     private val reasons = json.decodeFromString<DemoModeration>(load("report-queue.json")).types.associate { it.key to it.name }
     override suspend fun report(id: Long, reason: String, description: String) {
         if (history.none { it.id == id } || reason !in reasons || reason == "other" && description.isBlank())
@@ -68,7 +74,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun setPrivacy(setting: Privacy, value: Boolean) { privacy = privacy + (setting to value) }
     override suspend fun typing(target: TypingTarget, start: Boolean) = Unit
     override fun changes() = flow {
-        emit(setOf<Change>(Change.Registered, Change.MutedUsers(mutedUsers.toSet()), Change.PrivacySettings(privacy, TypingTiming(supportsEdits = true)),
+        emit(setOf<Change>(Change.Registered, Change.Alerts(alerts), Change.MutedUsers(mutedUsers.toSet()), Change.PrivacySettings(privacy, TypingTiming(supportsEdits = true)),
             Change.Subscriptions(subscriptions()), Change.Visibility(policies.toMap()), Change.Statuses(statuses), Change.Moderation(reasons),
             Change.PresenceStart(PresenceConfig(presence(-1, false), 60, 140))))
         val inbox = topicKey(20, "Inbox layout")

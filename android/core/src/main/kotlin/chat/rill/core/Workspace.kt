@@ -102,6 +102,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     val availability = Availability(client, scope)
     val profiles = Profiles(client, scope)
     val reports = Reports(client, scope)
+    val alerts = AlertWords(client, scope)
     val mutes = UserMutes(client, scope) { ids ->
         val chat = (current.screen as? Screen.Thread)?.chat
         if (chat?.mutedDirect(ids) == true) typing.stop()
@@ -244,6 +245,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
         }.collect { changes ->
             typing.apply(changes)
             availability.apply(changes)
+            changes.filterIsInstance<Change.Alerts>().singleOrNull()?.let { alerts.apply(it.words) }
             val moderation = changes.filterIsInstance<Change.Moderation>().singleOrNull()
             if (moderation != null || Change.Registered in changes) reports.configure(moderation?.types.orEmpty())
             val muted = changes.filterIsInstance<Change.MutedUsers>().singleOrNull()

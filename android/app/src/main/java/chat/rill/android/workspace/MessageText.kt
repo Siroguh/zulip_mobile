@@ -11,6 +11,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import chat.rill.android.ui.*
+import chat.rill.core.alertRanges
 import java.net.URI
 import java.time.*
 import java.time.format.DateTimeFormatter
@@ -34,16 +35,20 @@ internal fun timeLabel(timestamp: Long, full: Boolean = false): String {
 }
 
 @Composable
-internal fun MessageText(html: String, organization: String) {
+internal fun MessageText(html: String, organization: String, alerts: List<String> = emptyList()) {
     val link = palette.secondary
-    val text = remember(html, organization, link) { annotated(html, organization, link) }
+    val text = remember(html, organization, link, alerts) { annotated(html, organization, link, alerts) }
     Text(text, style = type.bodyLarge)
 }
 
-private fun annotated(html: String, organization: String, link: Color): AnnotatedString {
+private fun annotated(html: String, organization: String, link: Color, alerts: List<String>): AnnotatedString {
     val parsed = parse(html)
     return buildAnnotatedString {
-        append(parsed.toString().trimEnd('\n'))
+        val visible = parsed.toString().trimEnd('\n')
+        append(visible)
+        for (range in alertRanges(visible, alerts)) {
+            addStyle(SpanStyle(background = link.copy(alpha = .21f)), range.first, range.last + 1)
+        }
         for (span in parsed.getSpans(0, parsed.length, CharacterStyle::class.java)) {
             val start = parsed.getSpanStart(span)
             val end = parsed.getSpanEnd(span).coerceAtMost(length)

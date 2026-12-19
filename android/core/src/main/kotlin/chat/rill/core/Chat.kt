@@ -42,6 +42,7 @@ data class Message(
     val reactions: List<Reaction> = emptyList(),
     val edited: Boolean = false,
     val mentioned: Boolean = false,
+    val alerted: Boolean = false,
 )
 
 sealed interface Feed {
@@ -80,6 +81,7 @@ sealed interface Change {
     data class Online(val items: Map<Long, LastSeen>) : Change
     data class MutedUsers(val ids: Set<Long>) : Change
     data class Moderation(val types: Map<String, String>) : Change
+    data class Alerts(val words: List<String>) : Change
 }
 
 interface ChatClient : MessageClient, ComposerClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient {
@@ -92,6 +94,8 @@ interface ChatClient : MessageClient, ComposerClient, LibraryClient, ScheduleCli
     suspend fun typing(target: TypingTarget, start: Boolean)
     suspend fun setPrivacy(setting: Privacy, value: Boolean)
     suspend fun muteUser(id: Long, mute: Boolean)
+    suspend fun alertWords(): List<String>
+    suspend fun changeAlertWord(word: String, add: Boolean): List<String>
     suspend fun send(to: Conversation, text: String): Long
     suspend fun markRead(ids: List<Long>)
     suspend fun markRange(feed: Feed, read: Boolean, start: Long? = null)

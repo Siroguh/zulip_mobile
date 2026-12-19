@@ -247,6 +247,13 @@
     <string name="followed">Followed</string>
     <string name="muted">Muted</string>
     <string name="muted_users">Muted users</string>
+    <string name="alert_words">Alert words</string>
+    <string name="alert_explanation">Zulip can notify you when someone uses these words or phrases. Matches ignore capitalization.</string>
+    <string name="alert_prompt">Word or phrase</string>
+    <string name="add_alert">Add</string>
+    <string name="remove_alert">Remove alert for %1$s</string>
+    <string name="alert_exists">You already have an alert for this phrase.</string>
+    <string name="no_alerts">No alert words yet.</string>
     <string name="mute_user">Mute user</string>
     <string name="unmute_user">Unmute user</string>
     <string name="muted_user">Muted user</string>
