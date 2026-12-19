@@ -44,7 +44,9 @@ data class Message(
     val mentioned: Boolean = false,
     val alerted: Boolean = false,
     val collapsed: Boolean = false,
-)
+) {
+    val body by lazy { MessageBody(html) }
+}
 
 sealed interface Feed {
     data object Recent : Feed

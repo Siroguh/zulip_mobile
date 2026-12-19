@@ -107,7 +107,7 @@ internal fun MessageMenu(message: Message, own: Boolean, busy: Boolean, dispatch
     }
     if (popup == Popup.Delete) AlertDialog(onDismissRequest = { popup = null }, containerColor = palette.surface,
         title = { Text(stringResource(R.string.confirm_delete), style = type.titleLarge) },
-        text = { Text(preview(message.html), style = type.bodyMedium, maxLines = 5) },
+        text = { Text(message.body.preview, style = type.bodyMedium, maxLines = 5) },
         confirmButton = { TextButton({ apply(MessageChange.Delete) }) { Text(stringResource(R.string.delete_message), color = palette.error) } },
         dismissButton = { TextButton({ popup = null }) { Text(stringResource(R.string.cancel)) } })
 }

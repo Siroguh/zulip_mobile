@@ -30,7 +30,9 @@
       "view-channel-information", "view-channel-subscribers", "channel-notifications", "change-the-color-of-a-channel", "mute-a-channel", "pin-a-channel",
       "archive-a-channel", "change-the-channel-description", "change-the-privacy-of-a-channel", "general-chat-channels",
       "message-a-channel-by-email", "rename-a-channel", "require-topics", "typing-notifications", "status-and-availability",
-      "user-cards", "user-list", "view-someones-profile", "edit-your-profile", "mute-a-user", "dm-mention-alert-notifications"
+      "user-cards", "user-list", "view-someones-profile", "edit-your-profile", "mute-a-user", "dm-mention-alert-notifications",
+      "bulleted-lists", "code-blocks", "emoji-and-emoticons", "format-a-quote", "format-your-message-using-markdown",
+      "global-times", "insert-a-link", "mention-a-user-or-group", "numbered-lists", "paragraph-and-section-formatting", "spoilers", "tables"
     ]
   }
 }

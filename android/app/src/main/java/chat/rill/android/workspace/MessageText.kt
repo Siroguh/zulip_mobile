@@ -1,32 +1,30 @@
 package chat.rill.android.workspace
 
-import android.text.Html
-import android.text.style.*
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.Color
+import android.content.ClipData
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import chat.rill.android.R
 import chat.rill.android.ui.*
-import chat.rill.core.alertRanges
-import chat.rill.core.Downloads
-import chat.rill.core.uploadLink
+import chat.rill.core.*
+import kotlinx.coroutines.launch
 import java.net.URI
 import java.time.*
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-private val codeTag = Regex("<(\\/?)code(?:\\s[^>]*)?>", RegexOption.IGNORE_CASE)
-private val emoji = Regex("""<img\b[^>]*\balt="([^"]*)"[^>]*>""", RegexOption.IGNORE_CASE)
-
-private fun parse(html: String) = Html.fromHtml(
-    html.replace(codeTag, "<$1tt>").replace(emoji) { it.groupValues[1] }, Html.FROM_HTML_MODE_COMPACT,
-)
-
-internal fun preview(html: String) = parse(html).toString().trim().replace('\n', ' ')
+internal val LocalProfiles = staticCompositionLocalOf<Profiles> { error("No workspace") }
 
 internal fun timeLabel(timestamp: Long, full: Boolean = false): String {
     val date = Instant.ofEpochSecond(timestamp).atZone(ZoneId.systemDefault())
@@ -37,43 +35,128 @@ internal fun timeLabel(timestamp: Long, full: Boolean = false): String {
 }
 
 @Composable
-internal fun MessageText(html: String, organization: String, alerts: List<String> = emptyList()) {
-    val link = palette.secondary
-    val downloads = LocalDownloads.current
-    val text = remember(html, organization, link, alerts, downloads) { annotated(html, organization, link, alerts, downloads) }
-    Text(text, style = type.bodyLarge)
+internal fun MessageText(body: MessageBody, organization: String, alerts: List<String> = emptyList()) {
+    key(body.blocks) { BodyBlocks(body.blocks, organization, alerts) }
 }
 
-private fun annotated(html: String, organization: String, link: Color, alerts: List<String>, downloads: Downloads): AnnotatedString {
-    val parsed = parse(html)
-    return buildAnnotatedString {
-        val visible = parsed.toString().trimEnd('\n')
-        append(visible)
-        for (range in alertRanges(visible, alerts)) {
-            addStyle(SpanStyle(background = link.copy(alpha = .21f)), range.first, range.last + 1)
-        }
-        for (span in parsed.getSpans(0, parsed.length, CharacterStyle::class.java)) {
-            val start = parsed.getSpanStart(span)
-            val end = parsed.getSpanEnd(span).coerceAtMost(length)
-            if (start >= end) continue
-            when (span) {
-                is StyleSpan -> addStyle(SpanStyle(
-                    fontWeight = if (span.style and 1 != 0) FontWeight.Bold else null,
-                    fontStyle = if (span.style and 2 != 0) FontStyle.Italic else null,
-                ), start, end)
-                is TypefaceSpan -> addStyle(SpanStyle(fontFamily = mono), start, end)
-                is StrikethroughSpan -> addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough), start, end)
-                is URLSpan -> {
-                    val upload = uploadLink(span.url, organization)
-                    val style = TextLinkStyles(SpanStyle(color = link))
-                    if (upload != null) {
-                        addLink(LinkAnnotation.Clickable(upload.url, style) { downloads.open(upload) }, start, end)
-                        continue
-                    }
-                    val url = runCatching { URI("https://$organization/").resolve(span.url) }.getOrNull() ?: continue
-                    if (url.scheme !in setOf("http", "https") || url.host == null) continue
-                    addLink(LinkAnnotation.Url(url.toString(), style), start, end)
+@Composable
+private fun BodyBlocks(blocks: List<Block>, organization: String, alerts: List<String>) {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        for (block in blocks) when (block) {
+            is Block.Paragraph -> Text(styled(block.spans, organization, alerts), style = when (block.heading) {
+                0 -> type.bodyLarge
+                1 -> type.headlineMedium
+                2 -> type.titleLarge
+                else -> type.titleMedium
+            })
+            is Block.Item -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(block.marker, style = type.bodyLarge, color = palette.onSurfaceVariant)
+                BodyBlocks(block.body, organization, alerts)
+            }
+            is Block.Quote -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.width(3.dp).fillMaxHeight().background(palette.outline, control))
+                CompositionLocalProvider(LocalContentColor provides palette.onSurfaceVariant) {
+                    BodyBlocks(block.body, organization, alerts)
                 }
+            }
+            is Block.Code -> CodeBlock(block)
+            is Block.Table -> MessageTable(block, organization, alerts)
+            is Block.Spoiler -> {
+                var open by remember { mutableStateOf(false) }
+                Column(Modifier.fillMaxWidth().border(1.dp, palette.outlineVariant, control)) {
+                    val action = stringResource(if (open) R.string.hide_spoiler else R.string.show_spoiler)
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = action) { open = !open }
+                        .padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(block.header.ifBlank { stringResource(R.string.spoiler) }, Modifier.weight(1f), style = type.titleSmall)
+                        Symbol(if (open) R.drawable.ms_arrow_upward else R.drawable.ms_chevron_right, color = palette.onSurfaceVariant)
+                    }
+                    if (open) {
+                        HorizontalDivider(color = palette.outlineVariant)
+                        Box(Modifier.padding(12.dp)) { BodyBlocks(block.body, organization, alerts) }
+                    }
+                }
+            }
+            Block.Rule -> HorizontalDivider(color = palette.outline)
+        }
+    }
+}
+
+@Composable
+private fun CodeBlock(block: Block.Code) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxWidth().background(palette.surfaceContainer, control).border(1.dp, palette.outlineVariant, control)) {
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(block.language.ifBlank { stringResource(R.string.code) }, Modifier.weight(1f), style = type.labelMedium, color = palette.onSurfaceVariant)
+            TextButton({ scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, block.text))) } }) {
+                Text(stringResource(R.string.copy_code), style = type.labelMedium)
+            }
+        }
+        HorizontalDivider(color = palette.outlineVariant)
+        Text(block.text, Modifier.horizontalScroll(rememberScrollState()).padding(12.dp), fontFamily = mono, style = type.bodyMedium)
+    }
+}
+
+@Composable
+private fun MessageTable(table: Block.Table, organization: String, alerts: List<String>) {
+    val widths = remember(table) {
+        val columns = IntArray(table.rows.maxOf { it.size })
+        for (row in table.rows) row.forEachIndexed { index, cell ->
+            columns[index] = maxOf(columns[index], cell.spans.sumOf { it.text.length })
+        }
+        columns.map { (it * 8 + 28).coerceIn(80, 224).dp }
+    }
+    Column(Modifier.horizontalScroll(rememberScrollState()).border(1.dp, palette.outlineVariant, control)) {
+        table.rows.forEachIndexed { index, row ->
+            if (index > 0) HorizontalDivider(color = palette.outlineVariant, modifier = Modifier.width(widths.fold(0.dp) { a, b -> a + b }))
+            Row {
+                row.forEachIndexed { col, cell ->
+                    Text(styled(cell.spans, organization, alerts), Modifier.width(widths[col]).padding(10.dp),
+                        style = if (cell.header) type.titleSmall else type.bodyMedium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun styled(spans: List<Run>, organization: String, alerts: List<String>): AnnotatedString {
+    val colors = palette
+    val profiles = LocalProfiles.current
+    val downloads = LocalDownloads.current
+    val zone = ZoneId.systemDefault()
+    return remember(spans, organization, alerts, colors, profiles, downloads, zone) {
+        val links = TextLinkStyles(SpanStyle(color = colors.secondary))
+        buildAnnotatedString {
+            for (run in spans) {
+                val start = length
+                val label = run.time?.atZone(zone)?.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT))
+                append(label ?: run.text)
+                if (start == length) continue
+                addStyle(SpanStyle(fontWeight = if (run.bold) FontWeight.Bold else null,
+                    fontStyle = if (run.italic) FontStyle.Italic else null,
+                    textDecoration = if (run.strike) TextDecoration.LineThrough else null,
+                    fontFamily = if (run.code) mono else null,
+                    background = when {
+                        run.code || label != null -> colors.surfaceContainerHighest
+                        run.highlight -> colors.secondary.copy(alpha = .12f)
+                        else -> androidx.compose.ui.graphics.Color.Unspecified
+                    }), start, length)
+                val id = run.mention
+                val href = run.href
+                if (id != null && id > 0) addLink(LinkAnnotation.Clickable("user:$id", links) { profiles.open(id) }, start, length)
+                else if (href != null) {
+                    val upload = uploadLink(href, organization)
+                    if (upload != null) addLink(LinkAnnotation.Clickable(upload.url, links) { downloads.open(upload) }, start, length)
+                    else {
+                        val url = runCatching { URI("https://$organization/").resolve(href) }.getOrNull() ?: continue
+                        if (url.scheme in setOf("http", "https") && url.host != null && url.userInfo == null)
+                            addLink(LinkAnnotation.Url(url.toString(), links), start, length)
+                    }
+                }
+            }
+            if (alerts.isNotEmpty()) for (range in alertRanges(toAnnotatedString().text, alerts)) {
+                addStyle(SpanStyle(background = colors.secondary.copy(alpha = .21f)), range.first, range.last + 1)
             }
         }
     }

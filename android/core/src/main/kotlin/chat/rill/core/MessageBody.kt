@@ -1,0 +1,141 @@
+package chat.rill.core
+
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
+import org.jsoup.nodes.Node
+import org.jsoup.nodes.TextNode
+import java.time.Instant
+
+/** A read-only presentation of Zulip's rendered Markdown. No scripts or external resources are loaded. */
+sealed interface Block {
+    data class Paragraph(val spans: List<Run>, val heading: Int = 0) : Block
+    data class Quote(val body: List<Block>) : Block
+    data class Item(val marker: String, val body: List<Block>) : Block
+    data class Code(val language: String, val text: String) : Block
+    data class Spoiler(val header: String, val body: List<Block>) : Block
+    data class Table(val rows: List<List<Cell>>) : Block
+    data object Rule : Block
+}
+
+data class Cell(val header: Boolean, val spans: List<Run>)
+data class Run(
+    val text: String = "", val bold: Boolean = false, val italic: Boolean = false,
+    val strike: Boolean = false, val code: Boolean = false, val highlight: Boolean = false,
+    val href: String? = null, val mention: Long? = null, val time: Instant? = null,
+)
+
+class MessageBody(html: String) {
+    val blocks = blocks(Jsoup.parseBodyFragment(html).body(), 0)
+    val preview by lazy { summary(blocks).replace(whitespace, " ").trim() }
+}
+
+private val whitespace = Regex("\\s+")
+private fun summary(blocks: List<Block>): String = blocks.joinToString(" ") { block ->
+    when (block) {
+        is Block.Paragraph -> block.spans.joinToString("") { it.text }
+        is Block.Quote -> summary(block.body)
+        is Block.Item -> summary(block.body)
+        is Block.Code -> block.text
+        is Block.Spoiler -> block.header.ifBlank { "…" }
+        is Block.Table -> block.rows.flatten().joinToString(" ") { cell -> cell.spans.joinToString("") { it.text } }
+        Block.Rule -> ""
+    }
+}
+
+private fun blocks(parent: Element, depth: Int): List<Block> = buildList {
+    if (depth > 16) return@buildList
+    val pending = mutableListOf<Run>()
+    val namedLinks by lazy {
+        parent.select("a[href]").filter { it.text().isNotBlank() }.mapTo(mutableSetOf()) { it.attr("href") }
+    }
+    fun flush() {
+        if (pending.any { it.text.isNotBlank() }) add(Block.Paragraph(pending.toList()))
+        pending.clear()
+    }
+    for (node in parent.childNodes()) {
+        if (node !is Element || !node.isBlock) {
+            if (node !is TextNode || pending.isNotEmpty() || !node.isBlank) inline(node, Run(), pending, 0)
+            continue
+        }
+        flush()
+        val tag = node.normalName()
+        when {
+            node.hasClass("spoiler-block") -> {
+                val header = node.children().firstOrNull { it.hasClass("spoiler-header") }
+                val content = node.children().firstOrNull { it.hasClass("spoiler-content") }
+                add(Block.Spoiler(header?.let { summary(blocks(it, depth + 1)) }.orEmpty(),
+                    content?.let { blocks(it, depth + 1) }.orEmpty()))
+            }
+            node.hasClass("spoiler-content") || node.attr("aria-hidden") == "true" -> Unit
+            node.hasClass("codehilite") || tag == "pre" -> {
+                val pre = node.selectFirst("pre") ?: node
+                add(Block.Code(node.attr("data-code-language"), pre.wholeText().removeSuffix("\n")))
+            }
+            tag == "p" || tag in setOf("h1", "h2", "h3", "h4", "h5", "h6") -> {
+                val spans = spans(node)
+                if (spans.isNotEmpty()) add(Block.Paragraph(spans, tag.drop(1).toIntOrNull() ?: 0))
+            }
+            tag == "hr" -> add(Block.Rule)
+            tag == "blockquote" -> add(Block.Quote(blocks(node, depth + 1)))
+            tag == "ol" || tag == "ul" -> {
+                var index = node.attr("start").toIntOrNull() ?: 1
+                for (item in node.children().filter { it.normalName() == "li" }) {
+                    val marker = if (tag == "ol") "${index++}." else "•"
+                    add(Block.Item(marker, blocks(item, depth + 1)))
+                }
+            }
+            tag == "table" -> {
+                val rows = node.select("tr").map { row -> row.children().map { Cell(it.normalName() == "th", spans(it)) } }
+                if (rows.isNotEmpty()) add(Block.Table(rows))
+            }
+            node.hasClass("message_inline_image") || node.hasClass("message_inline_ref") -> {
+                // Zulip removes the paragraph when a bare media URL is the entire message.
+                val href = node.selectFirst("a[href]")?.attr("href") ?: continue
+                if (href !in namedLinks) {
+                    val label = node.selectFirst("img[alt]")?.attr("alt").orEmpty().ifBlank { href.substringAfterLast('/').ifBlank { href } }
+                    add(Block.Paragraph(listOf(Run(label, href = href))))
+                }
+            }
+            else -> addAll(blocks(node, depth + 1))
+        }
+    }
+    flush()
+}
+
+private fun spans(element: Element): List<Run> = buildList {
+    for (child in element.childNodes()) inline(child, Run(), this, 0)
+}
+
+private fun inline(node: Node, style: Run, output: MutableList<Run>, depth: Int) {
+    if (depth > 32) return
+    if (node is TextNode) {
+        val text = if (style.code) node.wholeText else node.wholeText.replace(whitespace, " ")
+        output.add(style.copy(text = if (output.lastOrNull()?.text == "\n") text.trimStart() else text))
+        return
+    }
+    if (node !is Element || node.hasClass("spoiler-content") || node.attr("aria-hidden") == "true") return
+    val tag = node.normalName()
+    val next = when {
+        tag == "br" -> return output.addRun(style, "\n")
+        tag == "img" -> return output.addRun(style, node.attr("alt"))
+        node.hasClass("emoji") -> {
+            val code = node.classNames().firstOrNull { it.startsWith("emoji-") }?.removePrefix("emoji-")
+            return output.addRun(style, code?.let { Emoji(node.attr("title"), it).label } ?: node.text())
+        }
+        node.hasClass("katex") -> return output.addRun(style.copy(code = true), node.selectFirst("annotation")?.text() ?: node.text())
+        tag == "a" -> style.copy(href = node.attr("href"))
+        tag == "strong" || tag == "b" -> style.copy(bold = true)
+        tag == "em" || tag == "i" -> style.copy(italic = true)
+        tag == "del" || tag == "s" -> style.copy(strike = true)
+        tag == "code" -> style.copy(code = true)
+        tag == "time" -> style.copy(time = runCatching { Instant.parse(node.attr("datetime")) }.getOrNull())
+        node.hasClass("user-mention") -> style.copy(mention = node.attr("data-user-id").toLongOrNull(), highlight = true)
+        node.hasClass("user-group-mention") || node.hasClass("highlight") -> style.copy(highlight = true)
+        else -> style
+    }
+    for (child in node.childNodes()) inline(child, next, output, depth + 1)
+}
+
+private fun MutableList<Run>.addRun(style: Run, text: String) {
+    if (text.isNotEmpty()) add(style.copy(text = text))
+}

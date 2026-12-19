@@ -53,6 +53,8 @@ From a channel’s topic list, choose **View actions → Channel information** t
 
 ## Message actions
 
+Messages and composer previews render headings, nested lists, quotes, inline formatting, Unicode emoji, tables and code blocks. Scroll wide tables and code sideways, or use **Copy code**. Tap a mention to open that person’s profile. Global times use the device time zone. Tap a spoiler heading to reveal or hide its content; conversation previews and local filters only see the heading.
+
 **Collapse message** hides the body, reactions and conversation preview for your account. Choose **Show more** under the sender’s name to restore it. Both changes sync with Zulip.
 
 Where the organization enables moderation requests (Zulip 11.0 feature level 382 or newer), choose **Report message** from a message’s menu. Review the selected message, choose a reason and add up to 1,000 characters of context. **Other** requires a description. Moderators receive the selected message and report; reporting grants no additional access to the conversation. The demo simulates submission locally.

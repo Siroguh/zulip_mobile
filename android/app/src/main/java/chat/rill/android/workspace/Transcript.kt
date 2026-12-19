@@ -148,7 +148,7 @@ private fun MessageRow(message: Message, client: ChatClient, busy: Boolean, disp
             }
         } else {
             Box(Modifier.padding(end = if (own) 12.dp else 0.dp)) {
-                SelectionContainer { MessageText(message.html, client.organization, alerts) }
+                SelectionContainer { MessageText(message.body, client.organization, alerts) }
             }
             if (message.reactions.isNotEmpty()) Reactions(message, client.me, busy, dispatch)
         }

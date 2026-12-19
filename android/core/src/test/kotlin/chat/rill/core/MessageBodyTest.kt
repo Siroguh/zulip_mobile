@@ -1,0 +1,49 @@
+package chat.rill.core
+
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.Instant
+
+class MessageBodyTest {
+    @Test fun `media-only messages keep a usable link without duplicating named attachments`() {
+        val url = "/user_uploads/1/a/photo.png"
+        val image = """<div class="message_inline_image"><a href="$url"><img src="/thumbnail"></a></div>"""
+        val body = MessageBody(image)
+        assertEquals("photo.png", body.preview)
+        assertEquals(url, (body.blocks.single() as Block.Paragraph).spans.single().href)
+        assertEquals("Photo", MessageBody("""<p><a href="$url">Photo</a></p>$image""").preview)
+    }
+
+    @Test fun `previews exclude spoiler bodies and code retains exact whitespace`() {
+        val body = MessageBody("""<p>First line</p><div class="spoiler-block"><div class="spoiler-header"><p>Answer</p></div>
+            <div class="spoiler-content" aria-hidden="true"><blockquote><p>Secret</p></blockquote></div></div>
+            <div class="codehilite" data-code-language="Kotlin"><pre><span></span><code>if (a &lt; b)
+    <span class="k">return</span> 1
+</code></pre></div>""")
+        assertEquals("First line Answer if (a < b) return 1", body.preview)
+        val spoiler = body.blocks[1] as Block.Spoiler
+        val quote = spoiler.body.single() as Block.Quote
+        assertEquals("Secret", (quote.body.single() as Block.Paragraph).spans.single().text)
+        assertEquals(Block.Code("Kotlin", "if (a < b)\n    return 1"), body.blocks.last())
+    }
+
+    @Test fun `inline styles preserve user IDs, link text, emoji, breaks and timestamps`() {
+        val body = MessageBody("""<p><span class="user-mention" data-user-id="2">@Maya</span> <strong><a href="/relative">A &amp; B</a></strong><br>
+<span class="emoji emoji-1f389">:tada:</span> <time datetime="2026-03-10T12:15:00Z">noon</time></p>""")
+        val spans = (body.blocks.single() as Block.Paragraph).spans
+        assertEquals(2L, spans.first().mention)
+        assertTrue(spans.single { it.href == "/relative" }.bold)
+        assertEquals(Instant.parse("2026-03-10T12:15:00Z"), spans.last().time)
+        assertEquals("@Maya A & B\n🎉 noon", spans.joinToString("") { it.text })
+    }
+
+    @Test fun `ordered list offsets, nesting and table headers survive parsing`() {
+        val body = MessageBody("""<ol start="4"><li>First<ul><li>Nested</li></ul></li><li>Second</li></ol>
+            <table><thead><tr><th>Title</th></tr></thead><tbody><tr><td><code>abc</code></td></tr></tbody></table>""")
+        assertEquals(listOf("4.", "5."), body.blocks.filterIsInstance<Block.Item>().map { it.marker })
+        assertEquals("•", ((body.blocks.first() as Block.Item).body.last() as Block.Item).marker)
+        val rows = (body.blocks.last() as Block.Table).rows
+        assertTrue(rows.first().single().header)
+        assertTrue(rows.last().single().spans.single().code)
+    }
+}

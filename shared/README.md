@@ -62,6 +62,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 - Report Lee’s message in Inbox layout. Choose Other, check that a blank description disables submission, then add context and submit. Dismiss the confirmation to return to the same conversation.
 - Check the highlight on “dark mode” in Inbox layout. Under Account → Alert words, add a phrase, check duplicate detection, and remove “dark mode”. Its highlight should disappear.
 - Collapse the newest message in Inbox layout, check that Recent hides its body, then reopen the topic and tap Show more to restore the message and reaction.
+- Open Faster local builds. Tap the mention in the quote for Maya’s profile. Copy the Bash command, reveal Benchmark results, then hide the table again. The duration should be absent from conversation previews and local filters.
 - In the first 15 seconds of the demo, `Inbox layout` shows Maya typing and Lee editing. Disable incoming indicators under Account → Privacy, background and resume, and check that both stay hidden.
 - Set a status with an emoji under Account. Verify it in the direct message directory, switch off online visibility, then clear the status. Maya should be online and Theo idle.
 - In that thread, tap the party reaction twice. Its count should go from one to two and back. Edit your message and verify the original and new text in Edit history. Mark the message unread; the topic should again have an unread indicator.

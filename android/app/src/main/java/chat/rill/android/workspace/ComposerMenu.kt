@@ -79,7 +79,9 @@ internal fun ComposerMenu(tools: ComposerTools, library: Library, organization: 
             when (active) {
                 ComposerPanel.Working -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 is ComposerPanel.Failed -> ProblemText(active.problem)
-                is ComposerPanel.Preview -> Box(Modifier.verticalScroll(rememberScrollState())) { MessageText(active.html, organization) }
+                is ComposerPanel.Preview -> Box(Modifier.verticalScroll(rememberScrollState())) {
+                    MessageText(remember(active.html) { MessageBody(active.html) }, organization)
+                }
                 is ComposerPanel.Files -> Unit
             }
         }, confirmButton = { TextButton(tools::close) {

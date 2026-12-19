@@ -30,7 +30,8 @@ import chat.rill.core.*
 @Composable
 fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) {
     val state by store.state.collectAsStateWithLifecycle()
-    CompositionLocalProvider(LocalMutedUsers provides state.mutedUsers, LocalDownloads provides store.downloads) {
+    CompositionLocalProvider(LocalMutedUsers provides state.mutedUsers, LocalDownloads provides store.downloads,
+        LocalProfiles provides store.profiles) {
         WorkspaceContent(store, session, state, signOut)
     }
 }
