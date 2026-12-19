@@ -17,6 +17,8 @@ import chat.rill.core.*
 
 internal val LocalEmptyTopic = compositionLocalOf { "" }
 
+private enum class DeleteCheck { Pending, Allowed, Denied, Failed }
+
 @Composable
 internal fun TopicIssue.label(rules: TopicRules) = when (this) {
     TopicIssue.Required -> stringResource(R.string.channel_requires_topic)
@@ -26,11 +28,12 @@ internal fun TopicIssue.label(rules: TopicRules) = when (this) {
 
 @Composable
 internal fun ConversationMenu(state: Workspace, channels: Channels, views: NavigationViews, viewState: ViewState,
-                              featureLevel: Int, inbox: Inbox?, dispatch: (Action) -> Unit) {
+                              featureLevel: Int, inbox: Inbox?, canDelete: suspend (TopicDeletion) -> Boolean, dispatch: (Action) -> Unit) {
     val screen = state.screen
     val thread = (screen as? Screen.Thread)?.chat as? Conversation.Thread
     var menu by remember(screen) { mutableStateOf(false) }
-    var deleting by remember(screen) { mutableStateOf(false) }
+    val review = state.topicDeletion()
+    var deleting by remember(screen, review) { mutableStateOf(false) }
     var jumping by remember(screen) { mutableStateOf(false) }
     var read by remember(screen) { mutableStateOf<Boolean?>(null) }
     val anchor = state.messages.lastOrNull()?.id
@@ -106,8 +109,22 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                 onClick = { menu = false; dispatch(Action.ToggleResolved) })
             DropdownMenuItem(text = { Text(stringResource(R.string.move_topic)) }, enabled = ready,
                 onClick = { menu = false; anchor?.let { dispatch(Action.StartMove(it, MoveRange.EntireTopic)) } })
-            DropdownMenuItem(text = { Text(stringResource(R.string.delete_topic), color = palette.error) }, enabled = ready,
-                onClick = { menu = false; deleting = true })
+            if (menu && review != null) key(review) {
+                val access by produceState(DeleteCheck.Pending) {
+                    value = try {
+                        if (canDelete(review)) DeleteCheck.Allowed else DeleteCheck.Denied
+                    } catch (e: ChatFailure) {
+                        if (e.problem == Problem.Forbidden) DeleteCheck.Denied else DeleteCheck.Failed
+                    }
+                }
+                when (access) {
+                    DeleteCheck.Allowed -> DropdownMenuItem(text = { Text(stringResource(R.string.delete_topic), color = palette.error) }, enabled = ready,
+                        onClick = { menu = false; deleting = true })
+                    DeleteCheck.Denied -> Unit
+                    DeleteCheck.Pending -> LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+                    DeleteCheck.Failed -> Text(stringResource(R.string.delete_check_failed), Modifier.padding(12.dp), style = type.bodySmall)
+                }
+            }
         }
     }
     if (jumping) JumpDialog(screen !is Screen.Results, featureLevel >= 445, { jumping = false }, dispatch)
@@ -126,10 +143,10 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                 Text(stringResource(R.string.continue_label))
             } }, dismissButton = { TextButton({ read = null }) { Text(stringResource(R.string.cancel)) } })
     }
-    if (deleting && thread != null) AlertDialog(onDismissRequest = { deleting = false }, containerColor = palette.surface,
+    if (deleting && review != null) AlertDialog(onDismissRequest = { deleting = false }, containerColor = palette.surface,
         title = { Text(stringResource(R.string.delete_topic), style = type.titleLarge) },
-        text = { Text(stringResource(R.string.confirm_delete_topic, destinationLabel(thread))) },
-        confirmButton = { TextButton({ deleting = false; dispatch(Action.DeleteTopic) }, enabled = ready) {
+        text = { Text(stringResource(R.string.confirm_delete_topic, destinationLabel(review.thread))) },
+        confirmButton = { TextButton({ deleting = false; dispatch(Action.DeleteTopic(review)) }, enabled = ready) {
             Text(stringResource(R.string.delete_topic), color = palette.error)
         } }, dismissButton = { TextButton({ deleting = false }) { Text(stringResource(R.string.cancel)) } })
 }

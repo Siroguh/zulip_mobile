@@ -296,6 +296,82 @@ class WorkspaceTest {
         assertEquals(DeleteAccess.Unavailable, client.deleteAccess(message, policy.copy(delete = DeleteGroups(any = permit))))
     }
 
+    @Test fun `topic deletion requires current admin access and the exact reviewed topic`() = runTest {
+        val base = Client().apply { linked = first }
+        var channelName = channel.name
+        val deleted = mutableListOf<Conversation.Thread>()
+        val client = object : ChatClient by base {
+            override suspend fun channelInfo(id: Long) = ChannelInfo(channel.copy(name = channelName))
+            override suspend fun deleteTopic(thread: Conversation.Thread) { deleted += thread }
+        }
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing()
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        val review = store.state.value.topicDeletion()!!
+        assertFalse(store.canDeleteTopic(review))
+        base.admin = true
+        assertTrue(store.canDeleteTopic(review))
+        base.admin = false
+        store.dispatch(Action.DeleteTopic(review))
+        advanceUntilIdle()
+        base.admin = true
+        channelName = "renamed"
+        store.dispatch(Action.DeleteTopic(review))
+        advanceUntilIdle()
+        channelName = channel.name
+        base.linked = second
+        store.dispatch(Action.DeleteTopic(review))
+        advanceUntilIdle()
+        base.linked = first
+        store.dispatch(Action.DeleteTopic(review))
+        runCurrent()
+        base.updates.emit(setOf(Change.AccountChanged))
+        advanceUntilIdle()
+        store.dispatch(Action.DeleteTopic(review))
+        advanceUntilIdle()
+        assertTrue(deleted.isEmpty())
+        store.dispatch(Action.Edit("keep me"))
+        store.dispatch(Action.DeleteTopic(store.state.value.topicDeletion()!!))
+        store.dispatch(Action.Send)
+        advanceUntilIdle()
+        assertEquals(listOf(first), deleted)
+        assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+        store.dispatch(Action.Open(first))
+        assertEquals("keep me", store.state.value.draft)
+        job.cancel()
+    }
+
+    @Test fun `interrupted topic deletion refreshes partial results without replay or navigation`() = runTest {
+        val base = Client().apply { linked = first; admin = true }
+        var writes = 0
+        val client = object : ChatClient by base {
+            override suspend fun deleteTopic(thread: Conversation.Thread) {
+                writes++
+                base.newest = 2L
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        val review = store.state.value.topicDeletion()!!
+        store.dispatch(Action.DeleteTopic(review))
+        advanceUntilIdle()
+        assertEquals(Problem.TopicDeletion, store.state.value.problem)
+        assertEquals(listOf(1L, 2L), store.state.value.messages.map { it.id })
+        store.dispatch(Action.DeleteTopic(review))
+        advanceUntilIdle()
+        assertEquals(1, writes)
+        store.dispatch(Action.DeleteTopic(store.state.value.topicDeletion()!!))
+        runCurrent()
+        store.dispatch(Action.Open(second))
+        advanceUntilIdle()
+        assertEquals(1, writes)
+        assertEquals(Screen.Thread(second), store.state.value.screen)
+        assertNull(store.state.value.problem)
+    }
+
     @Test fun `policy revocation closes confidential details and invalidates pending writes`() = runTest {
         val base = Client().apply { linked = first }
         val writes = mutableListOf<MessageChange>()

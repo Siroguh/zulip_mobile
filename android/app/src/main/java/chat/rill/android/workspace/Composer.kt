@@ -138,7 +138,7 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, dispatch: (Action
     }
     val issue = state.topicIssue(chat)
     val moved = state.topicMoves[chat.key]
-    val allowed = issue == null && moved == null
+    val allowed = issue == null && moved == null && state.deletingTopic != chat.key
     if (moved != null && chat is Conversation.Thread) {
         MoveNotice(chat, moved, state.moveReview, store)
     }

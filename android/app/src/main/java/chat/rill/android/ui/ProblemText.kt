@@ -26,6 +26,7 @@ fun ProblemText(problem: Problem, modifier: Modifier = Modifier) {
         Problem.MissingChannel -> R.string.send_missing_channel
         Problem.SendPending -> R.string.send_pending
         Problem.QuoteUnavailable -> R.string.quote_unavailable
+        Problem.TopicDeletion -> R.string.topic_deletion_uncertain
         Problem.Unsubscribed -> R.string.unsubscribed_error
         Problem.LastOwner -> R.string.last_owner_error
         Problem.LastUser -> R.string.last_user_error

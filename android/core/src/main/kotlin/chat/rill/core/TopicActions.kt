@@ -2,6 +2,16 @@ package chat.rill.core
 
 enum class MoveRange { One, FromHere, EntireTopic }
 
+/** Delete-topic is an organization administrator endpoint, independent of message deletion groups. */
+data class TopicDeletion(val thread: Conversation.Thread, val anchor: Long, val version: Long)
+
+fun Workspace.topicDeletion(): TopicDeletion? {
+    val thread = (screen as? Screen.Thread)?.chat as? Conversation.Thread ?: return null
+    val anchor = messages.lastOrNull()?.takeIf { it.conversation.key == thread.key } ?: return null
+    if (thread.key in topicMoves || thread.topic == topicRules.emptyLabel && thread.topic.isNotEmpty()) return null
+    return TopicDeletion(thread, anchor.id, permissionVersion)
+}
+
 /** Queue events identify channels by ID. Verify a moved message before opening the destination. */
 data class TopicMove(val from: String, val channel: Long, val topic: String, val anchor: Long, val range: MoveRange) {
     val to get() = topicKey(channel, topic)

@@ -114,7 +114,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             } else Tool(R.drawable.ms_chevron_left, stringResource(R.string.back), back)
             Header(state, client.organization, availability, Modifier.weight(1f))
             if (screen is Screen.Thread || screen is Screen.Topics || screen is Screen.Timeline || screen is Screen.Results || screen == Screen.Home(Tab.Recent)) {
-                ConversationMenu(state, store.channels, store.views, views, preferences.featureLevel, inbox, dispatch)
+                ConversationMenu(state, store.channels, store.views, views, preferences.featureLevel, inbox, store::canDeleteTopic, dispatch)
             }
             if (screen is Screen.Topics) {
                 val generalOnly = state.topicPolicy(screen.channel) == TopicPolicy.GeneralOnly
@@ -225,7 +225,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 }
             } else RecipientBar(state, dispatch)
         }
-        if (state.loading || state.markingRange || !state.mutesLoaded) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+        if (state.loading || state.markingRange || state.deletingTopic != null || !state.mutesLoaded) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
         else HorizontalDivider(color = palette.outlineVariant)
         if (disconnected) Text(stringResource(if (state.mutesLoaded) R.string.disconnected else R.string.waiting_for_settings), color = palette.onSurfaceVariant,
             style = type.bodySmall, modifier = Modifier.fillMaxWidth().background(palette.surfaceContainerHigh)

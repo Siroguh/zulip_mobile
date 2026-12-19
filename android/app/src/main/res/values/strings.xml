@@ -1076,7 +1076,8 @@
     <string name="stay_here">Keep replying here</string>
     <string name="moved_schedule">Messages moved. Review the move in the original conversation before scheduling.</string>
     <string name="delete_topic">Delete topic</string>
-    <string name="confirm_delete_topic">Permanently delete every message in %1$s, including older messages?</string>
+    <string name="confirm_delete_topic">Permanently delete all messages you can access in %1$s, including older messages? This cannot be undone. Your unsent drafts will stay on this device.</string>
+    <string name="topic_deletion_uncertain">Couldn’t confirm deletion. Some messages may already be gone. Refresh and check what remains before trying again.</string>
     <string name="move_messages">Move messages</string>
     <string name="move">Move</string>
     <string name="this_message">Only this message</string>

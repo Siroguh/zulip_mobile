@@ -44,6 +44,7 @@ data class Workspace(
     val jump: Long = 0,
     val inspection: Inspection? = null,
     val moving: MoveEditor? = null,
+    val deletingTopic: String? = null,
     val topicMoves: Map<String, TopicMove> = emptyMap(),
     val moveReview: MoveReview? = null,
     val policies: Map<String, TopicVisibility> = emptyMap(),
@@ -129,7 +130,7 @@ sealed interface Action {
     data object CloseMoveReview : Action
     data object ToggleResolved : Action
     data class SetVisibility(val value: TopicVisibility) : Action
-    data object DeleteTopic : Action
+    data class DeleteTopic(val review: TopicDeletion) : Action
     data object SendLater : Action
     data object DismissError : Action
 }
@@ -229,7 +230,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
     }
     val organization = OrganizationSettings(client, scope) { channels.apply(setOf(Change.Retention(it))) }
-    private fun canReply(chat: Conversation) = current.topicIssue(chat) == null && chat.key !in current.topicMoves
+    private fun canReply(chat: Conversation) = current.topicIssue(chat) == null && chat.key !in current.topicMoves && current.deletingTopic != chat.key
 
     private fun savedFeatures() = preferences.state.value.savedFeatures
     private val scheduledDrafts = ScheduledDrafts(client, drafts, allowed = { chat ->
@@ -439,7 +440,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 val id = current.messages.lastOrNull()?.id ?: return
                 if (thread.topic.isNotEmpty()) changeTopic(Move(id, thread, thread.toggleResolved(), MoveRange.EntireTopic))
             }
-            Action.DeleteTopic -> changeTopic(null)
+            is Action.DeleteTopic -> deleteTopic(action.review)
             is Action.SetVisibility -> setVisibility(action.value)
             is Action.Seen -> if (reading.state.value.policy?.automatic(current.screen) == true) markRead(action.ids)
             is Action.Read -> markRead(listOf(action.id), manual = true)
@@ -488,7 +489,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             profiles.subscriptions.apply(changes)
             channels.apply(changes)
             val policy = changes.filterIsInstance<Change.MessageRules>().singleOrNull()?.policy
-            if (policy != null || Change.Registered in changes || Change.Groups in changes || Change.People in changes || Change.Channels in changes) {
+            if (policy != null || Change.Registered in changes || Change.Groups in changes || Change.People in changes ||
+                Change.AccountChanged in changes || Change.Channels in changes) {
                 val next = policy ?: if (Change.Registered in changes) MessagePolicy() else current.messageRules
                 val detail = current.inspection?.detail
                 if (detail == Detail.History && next.history != current.messageRules.history || detail == Detail.Readers && !next.receipts)
@@ -617,6 +619,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         current = next.copy(draft = draft?.text.orEmpty(), sending = drafts.sending(key), sendProblem = draft?.problem, sentId = null, problem = null,
             returnReminder = null,
             inspection = null, moving = null, moveReview = null, topicMoves = current.topicMoves, changing = current.changing, policies = current.policies,
+            deletingTopic = current.deletingTopic,
             markingRange = current.markingRange, subscriptions = current.subscriptions, topicRules = current.topicRules,
             canHideLinkPreviews = current.canHideLinkPreviews,
             messageRules = current.messageRules, permissionVersion = current.permissionVersion,
@@ -657,7 +660,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val screen = current.screen
         val feed = current.feed
         val target = (screen as? Screen.Thread)?.target
-        current = current.copy(loading = !silent, problem = current.problem?.takeIf { silent && it == Problem.Unsubscribed })
+        current = current.copy(loading = !silent, problem = current.problem?.takeIf { silent && (it == Problem.Unsubscribed || it == Problem.TopicDeletion) })
         request = scope.launch {
             try {
                 when {
@@ -703,7 +706,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 throw e
             } catch (e: Exception) {
                 ensureActive()
-                current = current.copy(loading = false, problem = (e as? ChatFailure)?.problem ?: Problem.Server)
+                val problem = current.problem?.takeIf { it == Problem.TopicDeletion } ?: (e as? ChatFailure)?.problem ?: Problem.Server
+                current = current.copy(loading = false, problem = problem)
             }
         }
     }
@@ -853,24 +857,60 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
     }
 
-    private fun changeTopic(requested: Move?) {
-        val move = requested?.let { it.copy(to = current.destination(it) ?: return) }
+    suspend fun canDeleteTopic(review: TopicDeletion): Boolean {
+        if (review != current.topicDeletion()) return false
+        if (client.currentRole() !in setOf(UserRole.Owner, UserRole.Administrator)) return false
+        val channel = review.thread.channel
+        val fresh = client.channelInfo(channel.id).channel
+        return fresh.id == channel.id && fresh.name == channel.name && review == current.topicDeletion()
+    }
+
+    private fun deleteTopic(review: TopicDeletion) {
+        val screen = current.screen
+        if (current.changing != null || current.markingRange || current.sending || current.topicDeletion() != review) return
+        typing.stop()
+        current = current.copy(changing = review.anchor, deletingTopic = review.thread.key, problem = null)
+        scope.launch {
+            var submitted = false
+            try {
+                if (!canDeleteTopic(review) || client.messageConversation(review.anchor).key != review.thread.key ||
+                    current.topicDeletion() != review) throw ChatFailure(Problem.Forbidden)
+                ensureActive()
+                if (current.screen !== screen) return@launch
+                submitted = true
+                client.deleteTopic(review.thread)
+                ensureActive()
+                if (current.screen === screen) dispatch(Action.Back)
+                else load(silent = true, reconcile = true)
+            } catch (e: Exception) {
+                ensureActive()
+                if (current.screen === screen) current = current.copy(problem = if (submitted) Problem.TopicDeletion
+                    else (e as? ChatFailure)?.problem ?: Problem.Server)
+                // Earlier batches may have committed even if the last response was lost.
+                if (submitted) load(silent = true, reconcile = true)
+            } finally {
+                current = current.copy(changing = null, deletingTopic = null)
+            }
+        }
+    }
+
+    private fun changeTopic(requested: Move) {
+        val move = requested.copy(to = current.destination(requested) ?: return)
         val screen = current.screen as? Screen.Thread ?: return
         val thread = screen.chat as? Conversation.Thread ?: return
-        val id = move?.messageId ?: current.messages.lastOrNull()?.id ?: return
+        val id = move.messageId
         val draft = drafts[thread.key]
-        if (current.changing != null || drafts.sending(thread.key) || drafts.sending(move?.to?.key) || move != null && move.from != thread) return
+        if (current.changing != null || drafts.sending(thread.key) || drafts.sending(move.to.key) || move.from != thread) return
         inspection?.cancel()
         current = current.copy(changing = id, problem = null)
         scope.launch {
             try {
-                if (move == null) client.deleteTopic(thread) else client.move(move)
+                client.move(move)
                 ensureActive()
-                if (move != null && move.range != MoveRange.One && thread.key != move.to.key && current.topicMoves[thread.key] == null)
+                if (move.range != MoveRange.One && thread.key != move.to.key && current.topicMoves[thread.key] == null)
                     applyMoves(listOf(TopicMove(thread.key, move.to.channel.id, move.to.topic, id, move.range)))
                 if (current.screen == screen) {
                     when {
-                        move == null -> dispatch(Action.Back)
                         move.range == MoveRange.EntireTopic && (current.topicMoves[thread.key]?.to ?: thread.key) == move.to.key -> {
                             if (draft != null) drafts.move(draft, move.to)
                             if (localDrafts.value.none { it.chat.key == thread.key }) forgetMove(thread.key)
