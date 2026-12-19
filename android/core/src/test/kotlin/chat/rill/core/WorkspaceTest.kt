@@ -30,6 +30,19 @@ class WorkspaceTest {
         override suspend fun removeView(fragment: String) { savedViews = savedViews.filterNot { it.fragment == fragment } }
         var folderItems = listOf(ChannelFolder(1, "A"), ChannelFolder(2, "B", archived = true))
         var admin = false
+        var emoji = emptyMap<String, CustomEmoji>()
+        var removedEmoji = 0
+        override suspend fun customEmoji(): Map<String, CustomEmoji> {
+            val snapshot = emoji
+            delay(50)
+            return snapshot
+        }
+        override suspend fun currentRole() = if (admin) UserRole.Administrator else UserRole.Member
+        override suspend fun uploadEmoji(name: String, file: Upload) {
+            if (fail) throw ChatFailure(Problem.Forbidden)
+            emoji = emoji + ("7" to CustomEmoji("7", name, "/user_avatars/1/emoji/images/7.png", null, false, me.id))
+        }
+        override suspend fun deactivateEmoji(name: String) { removedEmoji++ }
         override suspend fun folders() = folderItems
         override suspend fun folderAdmin() = admin
         override suspend fun createFolder(name: String, description: String): Long {
@@ -708,6 +721,78 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(mapOf(inbox to on, channels to off), preferences.state.value.values)
         assertNull(preferences.state.value.problem)
+    }
+
+    @Test fun `custom emoji permissions follow group membership and preserve failed uploads through policy changes`() = runTest {
+        val client = Client()
+        val manager = EmojiManager(client, this)
+        val file = Upload("image.png", "image/png", 1) { byteArrayOf(1).inputStream() }
+        client.groups = listOf(UserGroup(2, "Test", "", emptySet(), setOf(3)), UserGroup(3, "Team", "", setOf(1), emptySet()))
+        manager.open()
+        advanceUntilIdle()
+        manager.add()
+        assertFalse(manager.panel.value!!.adding)
+        manager.apply(setOf(Change.EmojiPolicy(GroupPermission(emptySet(), setOf(2)))))
+        advanceUntilIdle()
+        manager.add()
+        assertTrue(manager.panel.value!!.adding)
+        manager.upload("bad/emoji", file)
+        manager.upload("bad-", file)
+        assertFalse(manager.panel.value!!.saving)
+        client.fail = true
+        manager.upload(" Team Badge ", file)
+        client.groups = emptyList()
+        manager.apply(setOf(Change.Groups))
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, manager.panel.value!!.problem)
+        assertTrue(manager.panel.value!!.adding)
+        assertFalse(manager.panel.value!!.canUpload)
+        client.fail = false
+        manager.upload("Team Badge", file)
+        advanceUntilIdle()
+        assertTrue(client.emoji.isEmpty())
+        manager.apply(setOf(Change.EmojiPolicy(GroupPermission(setOf(1L), emptySet()))))
+        advanceUntilIdle()
+        manager.upload(" Team Badge ", file)
+        advanceUntilIdle()
+        assertEquals("team_badge", manager.catalog.value.active.single().name)
+        manager.add()
+        manager.upload("TEAM BADGE", file)
+        assertFalse(manager.panel.value!!.saving)
+    }
+
+    @Test fun `emoji removal revalidates the name and never deletes a replacement image`() = runTest {
+        val client = Client()
+        val item = CustomEmoji("5", "badge", "/user_avatars/1/emoji/images/5.png", null, false, 2)
+        val replacement = item.copy(id = "6", source = "/user_avatars/1/emoji/images/6.png", author = 1)
+        client.emoji = mapOf("5" to item)
+        val manager = EmojiManager(client, this)
+        manager.open()
+        advanceUntilIdle()
+        manager.remove(item)
+        assertNull(manager.panel.value!!.removing)
+        client.admin = true
+        manager.apply(setOf(Change.People))
+        advanceUntilIdle()
+        manager.remove(item)
+        assertEquals(item, manager.panel.value!!.removing)
+        client.emoji = mapOf("5" to item.copy(inactive = true), "6" to replacement)
+        manager.confirmRemoval()
+        advanceUntilIdle()
+        assertEquals(0, client.removedEmoji)
+        assertEquals(replacement, manager.catalog.value.active.single())
+        client.admin = false
+        manager.refresh()
+        advanceUntilIdle()
+        manager.remove(replacement)
+        assertNotNull(manager.panel.value!!.removing)
+        manager.refresh()
+        runCurrent()
+        manager.apply(setOf(Change.EmojiList(mapOf("6" to replacement.copy(inactive = true)))))
+        advanceUntilIdle()
+        assertNull(manager.panel.value!!.removing)
+        assertTrue(manager.catalog.value.active.isEmpty())
+        assertEquals(0, client.removedEmoji)
     }
 
     @Test fun `folder writes require admin, count code points, retain failed edits and reorder archived entries`() = runTest {

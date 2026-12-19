@@ -7,6 +7,7 @@
       "get-subscribers", "archive-stream", "get-stream-email-address", "set-typing-status", "set-typing-status-for-message-edit",
       "update-profile-data", "remove-profile-data", "mute-user", "unmute-user", "report-message",
       "get-alert-words", "add-alert-words", "remove-alert-words", "get-file-temporary-url",
+      "get-custom-emoji", "upload-custom-emoji", "deactivate-custom-emoji",
       "deactivate-user-group", "update-user-group-members", "update-user-group-subgroups",
       "get-navigation-views", "edit-navigation-view", "remove-navigation-view",
       "get-channel-folders", "create-channel-folder", "update-channel-folder", "patch-channel-folders",

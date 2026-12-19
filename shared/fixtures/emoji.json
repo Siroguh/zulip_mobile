@@ -1,0 +1,6 @@
+{
+  "result":"success", "msg":"", "emoji":{
+    "14":{"id":"14","name":"northstar","source_url":"/user_avatars/1/emoji/images/old.png","still_url":null,"deactivated":true,"author_id":null},
+    "15":{"id":"15","name":"northstar","source_url":"/user_avatars/1/emoji/images/star.png","still_url":null,"deactivated":false,"author_id":2}
+  }
+}

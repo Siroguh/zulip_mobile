@@ -32,7 +32,7 @@ import chat.rill.core.*
 @Composable
 fun WorkspaceView(store: WorkspaceStore, session: Session, switchAccount: () -> Unit, signOut: () -> Unit) {
     val state by store.state.collectAsStateWithLifecycle()
-    val emoji by store.customEmoji.collectAsStateWithLifecycle()
+    val emoji by store.emoji.catalog.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalMutedUsers provides state.mutedUsers, LocalDownloads provides store.downloads,
         LocalEmoji provides emoji,
         LocalThumbnails provides remember(store) { ThumbnailCache() },
@@ -188,6 +188,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     ScheduleDialog(store.schedule)
     DownloadDialog(store.downloads, state, client.organization, session.demo)
     AlertWordsDialog(store.alerts)
+    EmojiManagement(store.emoji, client.me.id)
     if (views.open) ViewsDialog(views, store)
     ChannelDialog(store.channels, client.me, folders.active, preferences) { dispatch(Action.OpenFeed(it)) }
     if (folders.open) FolderDialog(store.folders, folders, client.organization, state.subscriptions.values, store.preferences)
@@ -213,6 +214,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             TextButton({ privacy = true }) { Text(stringResource(R.string.privacy)) }
             TextButton({ notifications = true }) { Text(stringResource(R.string.notifications)) }
             TextButton({ account = false; store.alerts.open() }) { Text(stringResource(R.string.alert_words)) }
+            TextButton({ account = false; store.emoji.open() }) { Text(stringResource(R.string.custom_emoji)) }
             TextButton({ account = false; store.mutes.list() }, enabled = state.mutesLoaded) { Text(stringResource(R.string.muted_users)) }
             TextButton({ account = false; store.groups.open() }, enabled = state.mutesLoaded) { Text(stringResource(R.string.user_groups)) }
             CollectionKind.entries.forEach { kind ->

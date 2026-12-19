@@ -1,4 +1,5 @@
 {"events":[
   {"id":11,"type":"realm_emoji","op":"update_one","emoji_id":"16","data":{"deactivated":true}},
-  {"id":12,"type":"realm_emoji","op":"add","emoji":{"id":"21","name":"northstar","source_url":"/user_avatars/1/emoji/images/latest.png","still_url":null,"deactivated":false,"author_id":1}}
+  {"id":12,"type":"realm_emoji","op":"add","emoji":{"id":"21","name":"northstar","source_url":"/user_avatars/1/emoji/images/latest.png","still_url":null,"deactivated":false,"author_id":1}},
+  {"id":13,"type":"realm","op":"update_dict","data":{"can_add_custom_emoji_group":{"direct_members":[2],"direct_subgroups":[12]}}}
 ]}

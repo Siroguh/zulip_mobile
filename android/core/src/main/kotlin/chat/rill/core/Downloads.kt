@@ -108,7 +108,7 @@ class Downloads(private val client: DownloadClient, private val scope: Coroutine
     private val thumbnails = Semaphore(2)
 
     suspend fun <T> emoji(item: CustomEmoji, decode: suspend (ByteArray) -> T): T = thumbnails.withPermit {
-        val output = PreviewBuffer(512 * 1024)
+        val output = PreviewBuffer(emojiByteLimit)
         client.downloadAvatar(requireNotNull(item.image), output)
         currentCoroutineContext().ensureActive()
         decode(output.toByteArray())

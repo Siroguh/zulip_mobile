@@ -41,7 +41,20 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         return updated.id
     }
     private val personalFields = mutableMapOf<Long, ProfileField>()
-    private val custom = json.parseToJsonElement(load("emoji-queue.json")).jsonObject.getValue("realm_emoji").jsonObject.customEmoji()
+    private var custom = json.parseToJsonElement(load("emoji-queue.json")).jsonObject.getValue("realm_emoji").jsonObject.customEmoji()
+    override suspend fun customEmoji() = custom
+    override suspend fun currentRole() = UserRole.Owner
+    override suspend fun uploadEmoji(name: String, file: Upload) {
+        if (!validEmojiName(name) || name in EmojiCatalog(custom).names) throw ChatFailure(Problem.Server)
+        val id = (custom.keys.maxOfOrNull { it.toLong() }?.plus(1) ?: 1L).toString()
+        val url = "/user_avatars/1/emoji/images/$id.png"
+        documents[url] = file
+        custom = custom + (id to CustomEmoji(id, name, url, null, false, me.id))
+    }
+    override suspend fun deactivateEmoji(name: String) {
+        val item = EmojiCatalog(custom).names[name] ?: throw ChatFailure(Problem.Server)
+        custom = custom + (item.id to item.copy(inactive = true))
+    }
     private var avatar: ByteArray? = null
     override suspend fun setAvatar(png: ByteArray?): String? {
         avatar = png?.copyOf()
@@ -49,6 +62,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
     override suspend fun downloadAvatar(url: String, output: OutputStream) {
         if (custom.values.any { it.image == url }) {
+            if (documents.containsKey(url)) return download(url, output) { _, _ -> }
             val name = url.substringAfterLast('/')
             withContext(Dispatchers.IO) { requireNotNull(javaClass.getResourceAsStream("/demo/$name")).use { it.copyTo(output) } }
             return
@@ -127,6 +141,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.Subscriptions(subscriptions()), Change.Visibility(policies.toMap()), Change.Statuses(statuses), Change.Moderation(reasons),
             Change.Views(views()),
             Change.EmojiList(custom),
+            Change.EmojiPolicy(GroupPermission(emptySet(), setOf(10L))),
             Change.AvatarSettings(5, false),
             Change.CanHideLinkPreviews,
             Change.Calls(CallOptions(CallProvider.Jitsi, voice = true, jitsi = "https://meet.example.org")),

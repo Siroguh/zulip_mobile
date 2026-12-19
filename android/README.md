@@ -93,6 +93,8 @@ Open the three-dot menu beside a message to star it, mark it unread, quote it in
 
 Open **Custom emoji** from the composer’s **+** menu, **Add reaction**, or **Set status** to search the organization’s active emoji. Inserting `:name:` uses the current text selection. Messages and reactions keep the original image when a name is reused. Images use a still frame where available, with `:name:` as a text fallback. Deactivated emoji stay visible in history.
 
+In **Account → Custom emoji**, filter the active or deactivated list. If the organization allows uploads, choose **Add emoji**, enter a name and preview an image. Rill submits the original PNG, GIF, JPEG or WebP up to 5 MiB. The server may apply a smaller limit. Authors and administrators can deactivate an emoji with the × button after confirming the image and name.
+
 Your own messages also offer Edit and Delete. Edits start from raw Markdown and include the previous content hash so servers supporting conflict detection can reject stale edits. Deletion requires confirmation. Organization permissions and time limits apply. Demo changes are local and reset on exit.
 
 The topic header menu offers resolve/reopen, rename, move and permanent deletion. Moving a whole topic follows the destination with your unsent text. **Move messages** on an individual channel message can also move just that message or the conversation from there onward. Select a subscribed channel, topic name and which topics should receive a notice. Zulip enforces the organization's permissions. The demo records moves in edit history without generating bot notices.

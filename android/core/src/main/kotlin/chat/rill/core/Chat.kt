@@ -92,6 +92,7 @@ sealed interface Change {
     data class Moderation(val types: Map<String, String>) : Change
     data class Alerts(val words: List<String>) : Change
     data class EmojiList(val items: Map<String, CustomEmoji>) : Change
+    data class EmojiPolicy(val group: GroupPermission? = null, val legacy: LegacyEmojiPolicy? = null) : Change
     data class Views(val snapshot: List<NavigationView>? = null) : Change
     data class Folders(val snapshot: List<ChannelFolder>? = null, val limits: FolderLimits? = null) : Change
     data class Preferences(val values: Map<Preference, Setting>, val notifications: NotificationOptions? = null) : Change
@@ -100,7 +101,7 @@ sealed interface Change {
     data object CanHideLinkPreviews : Change
 }
 
-interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient, GroupClient, ViewClient, FolderClient {
+interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient, GroupClient, ViewClient, FolderClient, EmojiClient {
     val me: Person
     val organization: String
     val webOrigin: String get() = "https://$organization"

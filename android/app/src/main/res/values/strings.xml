@@ -281,6 +281,16 @@
     <string name="react">Add reaction</string>
     <string name="emoji_name">Emoji name, e.g. octopus</string>
     <string name="custom_emoji">Custom emoji</string>
+    <string name="add_emoji">Add emoji</string>
+    <string name="upload_emoji">Upload emoji</string>
+    <string name="inactive_emoji">Show deactivated instead</string>
+    <string name="deactivate_emoji">Deactivate emoji</string>
+    <string name="deactivate_named_emoji">Deactivate :%1$s:</string>
+    <string name="confirm_emoji_removal">Deactivate %1$s for everyone? It will still appear in existing messages, reactions and statuses.</string>
+    <string name="duplicate_emoji">This emoji name is already in use.</string>
+    <string name="emoji_name_hint">Use letters, numbers, spaces, underscores or dashes. End with a letter or number.</string>
+    <string name="emoji_too_large">Choose an image up to 5 MiB.</string>
+    <string name="emoji_file_hint">PNG, JPEG, GIF or WebP up to 5 MiB. The original file will be shared with your organization.</string>
     <string name="add_reaction">Add reaction: %1$s</string>
     <string name="remove_reaction">Remove reaction: %1$s</string>
     <string name="star">Star message</string>

@@ -62,6 +62,9 @@ private data class Registration(
     @SerialName("muted_users") val muted: List<JsonObject>? = null,
     @SerialName("alert_words") val alerts: List<String>? = null,
     @SerialName("realm_emoji") val emoji: JsonObject? = null,
+    @SerialName("realm_can_add_custom_emoji_group") val addEmoji: JsonElement? = null,
+    @SerialName("realm_add_custom_emoji_policy") val emojiPolicy: Int? = null,
+    @SerialName("realm_add_emoji_by_admins_only") val adminsOnly: Boolean? = null,
     @SerialName("navigation_views") val views: List<ViewWire>? = null,
     @SerialName("channel_folders") val folders: List<FolderWire>? = null,
     @SerialName("max_channel_folder_name_length") val folderName: Int = 60,
@@ -167,6 +170,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 queue.moderation?.let { add(queue.reporting(it)) }
                 queue.alerts?.let { add(Change.Alerts(it)) }
                 if (queue.emoji != null) add(Change.EmojiList(emoji))
+                emojiPolicy(queue.addEmoji, queue.emojiPolicy, queue.adminsOnly)?.let { add(it) }
                 queue.views?.let { add(Change.Views(it.map(ViewWire::view))) }
                 queue.folders?.let { add(Change.Folders(it.ordered(), FolderLimits(queue.folderName, queue.folderDescription, queue.level >= 414))) }
                 queue.muted?.let { add(Change.MutedUsers(it.mapNotNull { user -> user.number("id") }.toSet())) }
@@ -191,6 +195,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 val previousOptions = notifications
                 val previousAvatar = avatar
                 val previousCalls = calls.options()
+                var newPolicy: Change.EmojiPolicy? = null
                 for (event in batch) {
                     calls.token(event)
                     if (event.string("type") != "realm") continue
@@ -204,11 +209,14 @@ internal fun Api.eventChanges(me: Person) = flow {
                     groupSettings = Change.GroupSettings(setting("can_create_groups")?.permission() ?: groupSettings.create,
                         setting("can_manage_all_groups")?.permission() ?: groupSettings.manage, rules)
                     fun flag(name: String) = (setting(name) as? JsonPrimitive)?.booleanOrNull
+                    emojiPolicy(setting("can_add_custom_emoji_group"), (setting("add_custom_emoji_policy") as? JsonPrimitive)?.intOrNull,
+                        flag("add_emoji_by_admins_only"))?.let { newPolicy = it }
                     flag("avatar_changes_disabled")?.let { avatar = avatar?.copy(restricted = it) }
                     notifications = notifications.copy(push = flag("push_notifications_enabled") ?: notifications.push,
                         digest = flag("digest_emails_enabled") ?: notifications.digest)
                 }
                 if (groupSettings != before) changes.add(groupSettings)
+                newPolicy?.let { changes.add(it) }
                 val updates = batch.filter { it.string("type") == "realm_emoji" }
                 if (updates.isNotEmpty()) {
                     emoji = emoji.updatedEmoji(updates)

@@ -25,7 +25,7 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 import java.io.FileNotFoundException
 
-private fun ContentResolver.document(uri: Uri): Upload {
+internal fun ContentResolver.document(uri: Uri): Upload {
     require(uri.scheme == ContentResolver.SCHEME_CONTENT)
     val projection = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
     val metadata = query(uri, projection, null, null, null)?.use { cursor ->

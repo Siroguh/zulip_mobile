@@ -31,7 +31,10 @@ class ZulipTest {
             server.reply(fixture("emoji-events"))
             server.reply(fixture("emoji-individual"))
             server.reply("""{"result":"success"}""")
-            val (initial, latest, incremental) = withTimeout(5_000) { client.changes().take(3).toList() }.map { changes ->
+            val batches = withTimeout(5_000) { client.changes().take(3).toList() }
+            assertTrue(Change.EmojiPolicy(GroupPermission(emptySet(), setOf(10L))) in batches.first())
+            assertTrue(Change.EmojiPolicy(GroupPermission(setOf(2L), setOf(12L))) in batches.last())
+            val (initial, latest, incremental) = batches.map { changes ->
                 EmojiCatalog(changes.filterIsInstance<Change.EmojiList>().single().items)
             }
             val registration = server.takeRequest().body!!.utf8()
@@ -61,6 +64,38 @@ class ZulipTest {
         }
     }
 
+    @Test fun `custom emoji management lists all IDs and sends a single multipart file and a named deletion`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("emoji"))
+            val catalog = EmojiCatalog(client.customEmoji())
+            assertEquals("/api/v1/realm/emoji", server.takeRequest().url.encodedPath)
+            assertEquals("15", catalog.active.single().id)
+            assertTrue(catalog.items.getValue("14").inactive)
+            server.reply(fixture("profile"))
+            assertEquals(UserRole.Owner, client.currentRole())
+            assertEquals("/api/v1/users/me", server.takeRequest().url.encodedPath)
+            val file = Upload("badge.gif", "image/gif", 6) { "GIF89a".byteInputStream() }
+            assertTrue(runCatching { client.uploadEmoji("../bad", file) }.exceptionOrNull() is IllegalArgumentException)
+            assertTrue(runCatching { client.deactivateEmoji("bad?name") }.exceptionOrNull() is IllegalArgumentException)
+            server.reply("""{"result":"success"}""")
+            client.uploadEmoji("team_badge", file)
+            val upload = server.takeRequest()
+            assertEquals("POST", upload.method)
+            assertEquals("/api/v1/realm/emoji/team_badge", upload.url.encodedPath)
+            assertTrue(upload.headers["Content-Type"]!!.startsWith("multipart/form-data;"))
+            val body = upload.body!!.utf8()
+            assertTrue(body.contains("name=\"filename\"; filename=\"badge.gif\""))
+            assertTrue(body.contains("Content-Type: image/gif"))
+            assertTrue(body.contains("GIF89a"))
+            server.reply("""{"result":"success"}""")
+            client.deactivateEmoji("northstar")
+            val delete = server.takeRequest()
+            assertEquals("DELETE", delete.method)
+            assertEquals("/api/v1/realm/emoji/northstar", delete.url.encodedPath)
+        }
+    }
+
     @Test fun `demo inline emoji retain accessible text and never resolve unknown image paths by name`() = runBlocking {
         val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
         val html = client.render("Hello :northstar: `:shipped:` :missing:")
@@ -74,6 +109,17 @@ class ZulipTest {
         val buffer = java.io.ByteArrayOutputStream()
         client.downloadAvatar(catalog.names.getValue("shipped").image!!, buffer)
         assertTrue(buffer.size() > 0)
+        client.deactivateEmoji("northstar")
+        assertEquals("<p>:northstar:</p>", client.render(":northstar:"))
+        client.uploadEmoji("northstar", Upload("a.png", "image/png", null) { buffer.toByteArray().inputStream() })
+        val replacement = EmojiCatalog(client.customEmoji())
+        assertTrue(replacement.items.getValue("15").inactive)
+        val newImage = replacement.names.getValue("northstar").image!!
+        assertNotEquals(catalog.names.getValue("northstar").image, newImage)
+        assertTrue(client.render(":northstar:").contains(newImage))
+        val copy = java.io.ByteArrayOutputStream()
+        client.downloadAvatar(newImage, copy)
+        assertArrayEquals(buffer.toByteArray(), copy.toByteArray())
     }
 
     @Test fun `widgets replay ordered unique events and preserve web keys across duplicate options`() = runBlocking {
