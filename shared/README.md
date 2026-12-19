@@ -25,6 +25,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `subscribers.json`, `channel-created.json` | `streams/70/members`, `POST channels/create` | Resolve subscriber IDs and use the newly created channel ID. |
 | `channel-email.json` | `streams/70/email_address` | The email gateway address is requested on demand. |
 | `messages.json` | `messages` | Channel, empty-topic, group and one-to-one messages, HTML, and mixed read flags. |
+| `linked-message.json` | `messages/{id}` | Resolve `/near/` message links and `/with/` topic links by ID to follow moves. Only handle the current origin; include all participants in DM permalinks. |
 | `queue.json` | `POST register` | Start long polling with the server cursor and timeout. |
 | `subscribed-queue.json` | `POST register` | Seed mute, pin and color before opening the channel list. |
 | `typing-queue.json`, `typing-events.json` | `POST register`, `events` | Read notification permissions and timers, then match typing and editing to the conversation and sender. |
@@ -72,6 +73,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 - Check the highlight on “dark mode” in Inbox layout. Under Account → Alert words, add a phrase, check duplicate detection, and remove “dark mode”. Its highlight should disappear.
 - Collapse the newest message in Inbox layout, check that Recent hides its body, then reopen the topic and tap Show more to restore the message and reaction.
 - Open Faster local builds. Tap the mention in the quote for Maya’s profile. Copy the Bash command, reveal Benchmark results, then hide the table again. The duration should be absent from conversation previews and local filters.
+- In Welcome to the team, follow #design, Type scale discussion and Maya’s design question. Check that the question is highlighted. Copy a message link, paste into message search and use Open conversation. Follow the backlink in a quote preview and use Back to recover the draft.
 - In the first 15 seconds of the demo, `Inbox layout` shows Maya typing and Lee editing. Disable incoming indicators under Account → Privacy, background and resume, and check that both stay hidden.
 - Set a status with an emoji under Account. Verify it in the direct message directory, switch off online visibility, then clear the status. Maya should be online and Theo idle.
 - In that thread, tap the party reaction twice. Its count should go from one to two and back. Edit your message and verify the original and new text in Edit history. Mark the message unread; the topic should again have an unread indicator.

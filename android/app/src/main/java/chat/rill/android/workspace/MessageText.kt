@@ -125,8 +125,9 @@ private fun styled(spans: List<Run>, organization: String, alerts: List<String>)
     val profiles = LocalProfiles.current
     val groups = LocalUserGroups.current
     val downloads = LocalDownloads.current
+    val conversations = LocalConversationLinks.current
     val zone = ZoneId.systemDefault()
-    return remember(spans, organization, alerts, colors, profiles, groups, downloads, zone) {
+    return remember(spans, organization, alerts, colors, profiles, groups, downloads, conversations, zone) {
         val links = TextLinkStyles(SpanStyle(color = colors.secondary))
         buildAnnotatedString {
             for (run in spans) {
@@ -152,8 +153,10 @@ private fun styled(spans: List<Run>, organization: String, alerts: List<String>)
                     val upload = uploadLink(href, organization)
                     if (upload != null) addLink(LinkAnnotation.Clickable(upload.url, links) { downloads.open(upload) }, start, length)
                     else {
-                        val url = runCatching { URI("https://$organization/").resolve(href) }.getOrNull() ?: continue
-                        if (url.scheme in setOf("http", "https") && url.host != null && url.userInfo == null)
+                        val url = runCatching { URI("${conversations.origin}/").resolve(href) }.getOrNull() ?: continue
+                        val conversation = conversationLink(href, conversations.origin)
+                        if (conversation != null) addLink(LinkAnnotation.Clickable(href, links) { conversations.open(conversation) }, start, length)
+                        else if (url.scheme in setOf("http", "https") && url.host != null && url.userInfo == null)
                             addLink(LinkAnnotation.Url(url.toString(), links), start, length)
                     }
                 }

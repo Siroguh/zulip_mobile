@@ -23,6 +23,8 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
     var deleting by remember(screen) { mutableStateOf(false) }
     var read by remember(screen) { mutableStateOf<Boolean?>(null) }
     val anchor = state.messages.lastOrNull()?.id
+    val links = LocalConversationLinks.current
+    val copy = rememberCopyLink()
     val available = state.changing == null && !state.markingRange
     val ready = anchor != null && available && !state.sending
     val policy = state.policies[thread?.key] ?: TopicVisibility.Default
@@ -50,6 +52,14 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                 onClick = { menu = false; channels.options(screen.channel) })
             if (screen is Screen.Thread && screen.chat is Conversation.Direct) DropdownMenuItem(
                 text = { Text(stringResource(R.string.new_group_with)) }, onClick = { menu = false; dispatch(Action.NewGroup) })
+            links.url(screen, anchor)?.let { url ->
+                val label = when {
+                    screen is Screen.Topics -> R.string.copy_channel_link
+                    thread != null -> R.string.copy_topic_link
+                    else -> R.string.copy_dm_link
+                }
+                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { menu = false; copy(url) })
+            }
             DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_read)) }, enabled = available,
                 onClick = { menu = false; read = true })
             if (screen !is Screen.Home) DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_unread)) }, enabled = available,

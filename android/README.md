@@ -73,6 +73,8 @@ From a channel’s topic list, choose **View actions → Channel information** t
 
 ## Message actions
 
+Use **Copy link to message** beside a message, or the top-right menu to copy a channel, topic or DM conversation link. Quotes include a link back to the original. Tap a conversation link from the current organization in a message or preview to open it here, or paste it into message search and choose **Open conversation**. Rill looks up the current destination of linked messages, including moved topics, and highlights the target of a message link. Back returns to the previous conversation and its draft. Copying a link does not grant access.
+
 Messages and composer previews render headings, nested lists, quotes, inline formatting, Unicode emoji, tables and code blocks. Scroll wide tables and code sideways, or use **Copy code**. Tap a mention to open that person’s profile. Global times use the device time zone. Tap a spoiler heading to reveal or hide its content; conversation previews and local filters only see the heading.
 
 **Collapse message** hides the body, reactions and conversation preview for your account. Choose **Show more** under the sender’s name to restore it. Both changes sync with Zulip.

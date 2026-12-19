@@ -14,6 +14,9 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     ChatClient, LibraryClient by DemoLibrary(), ChannelClient by directory, ViewClient by DemoViews(load), FolderClient by directory {
     constructor(load: (String) -> String, now: () -> Long = { System.currentTimeMillis() / 1000 }) : this(load, now, DemoChannels(load))
     override val organization = "Northstar · Demo"
+    override val webOrigin = "https://demo.example.org"
+    override suspend fun messageConversation(id: Long) = history.singleOrNull { it.id == id }?.conversation
+        ?: throw ChatFailure(Problem.Server)
     override val me = json.decodeFromString<User>(load("profile.json")).person()
     private val people = json.decodeFromString<Members>(load("members.json")).members.map(User::person)
     private val fields = json.decodeFromString<ProfileFields>(load("profile-fields.json")).fields

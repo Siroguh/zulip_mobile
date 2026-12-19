@@ -97,6 +97,8 @@ sealed interface Change {
 interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient, GroupClient, ViewClient, FolderClient {
     val me: Person
     val organization: String
+    val webOrigin: String get() = "https://$organization"
+    suspend fun messageConversation(id: Long): Conversation
     suspend fun topics(channel: Channel): List<Topic>
     suspend fun people(): List<Person>
     suspend fun messages(feed: Feed, position: Position = Position.Latest, limit: Int = 75): Page

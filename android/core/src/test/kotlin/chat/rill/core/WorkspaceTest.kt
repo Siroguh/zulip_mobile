@@ -57,6 +57,12 @@ class WorkspaceTest {
         }
         var directory = listOf(me)
         override suspend fun people() = directory
+        var linked: Conversation = second
+        override suspend fun messageConversation(id: Long): Conversation {
+            withContext(NonCancellable) { delay(100) }
+            if (fail) throw ChatFailure(Problem.Network)
+            return linked
+        }
         var groups = emptyList<UserGroup>()
         override suspend fun groups() = groups
         var groupWrites = 0
@@ -858,6 +864,51 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `a link follows the current destination and a late lookup cannot take over navigation`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("unfinished"))
+        val link = ConversationLink.Anchored(3, true, null)
+        store.links.open(link)
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(second, 3), store.state.value.screen)
+        assertEquals("", store.state.value.draft)
+        store.dispatch(Action.Back)
+        assertEquals("unfinished", store.state.value.draft)
+        client.fail = true
+        store.links.open(link)
+        advanceUntilIdle()
+        assertEquals(Problem.Network, store.links.state.value?.problem)
+        assertEquals(Screen.Thread(first), store.state.value.screen)
+        client.fail = false
+        store.links.open(link.copy(highlight = false))
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(second), store.state.value.screen)
+        store.links.open(link)
+        runCurrent()
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(first), store.state.value.screen)
+        assertNull(store.links.state.value)
+    }
+
+    @Test fun `a forged link cannot switch audiences or omit an unavailable DM participant`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        client.linked = Conversation.Direct.of(listOf(Person(2, "Sam")), client.me)
+        val dm = ConversationLink.Direct(setOf(1, 2, 3))
+        for (link in listOf(dm, ConversationLink.Anchored(2, true, null), ConversationLink.Anchored(2, true, dm))) {
+            store.links.open(link)
+            advanceUntilIdle()
+            assertEquals(Problem.Forbidden, store.links.state.value?.problem)
+            assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+        }
+        store.links.open(ConversationLink.Anchored(2, true, ConversationLink.Direct(setOf(2))))
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(client.linked, 2), store.state.value.screen)
+    }
+
     @Test fun `explicit unread wins over a pending read and quote preserves the current draft`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)
@@ -866,7 +917,7 @@ class WorkspaceTest {
         store.dispatch(Action.Edit("draft"))
         store.dispatch(Action.Inspect(3, Detail.Quote))
         advanceUntilIdle()
-        assertEquals("draft\n\nAlex wrote:\n> original\n\n", store.state.value.draft)
+        assertEquals("draft\n\nAlex [wrote](#narrow/channel/10-design/topic/Inbox/near/3):\n> original\n\n", store.state.value.draft)
         store.dispatch(Action.Seen(listOf(3)))
         store.dispatch(Action.ChangeMessage(3, MessageChange.Unread))
         advanceUntilIdle()

@@ -4,6 +4,7 @@ import chat.rill.core.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -139,6 +140,8 @@ internal suspend fun Call.awaitText(): String = suspendCancellableCoroutine { co
     })
 }
 
+@Serializable private data class LinkedMessage(val message: WireMessage)
+
 private class ZulipClient(
     private val api: Api,
     override val me: Person,
@@ -148,6 +151,11 @@ private class ZulipClient(
     ChannelClient by ChannelApi(api, me), AvailabilityClient by AvailabilityApi(api), ProfileClient by ProfileApi(api),
     GroupClient by GroupApi(api), ViewClient by ViewApi(api), FolderClient by FolderApi(api) {
     override suspend fun people() = api.get<Members>("users").members.filter { it.active }.map(User::person)
+    override suspend fun messageConversation(id: Long): Conversation {
+        val result = api.get<LinkedMessage>("messages/$id", mapOf("allow_empty_topic_name" to "true", "apply_markdown" to "true"))
+        if (result.message.id != id) throw ChatFailure(Problem.Server)
+        return result.message.message(me).conversation
+    }
     override suspend fun topics(channel: Channel) = api.get<Topics>("users/me/${channel.id}/topics",
         mapOf("allow_empty_topic_name" to "true")).topics.map { Topic(it.name, it.maxId) }
 

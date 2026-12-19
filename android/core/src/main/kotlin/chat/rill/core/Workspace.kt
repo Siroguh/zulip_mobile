@@ -110,6 +110,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     val reports = Reports(client, scope)
     val alerts = AlertWords(client, scope)
     val downloads = Downloads(client, scope)
+    val links = ConversationLinks(client, scope) { screen ->
+        if (folders.state.value.open) folders.back()
+        composer.close()
+        if (screen is Screen.Topics && screen.channel.id !in current.subscriptions) {
+            channels.details(screen.channel, joined = false)
+        } else if (screen != current.screen) push(screen)
+        else show(Workspace(screen = screen))
+    }
     val mutes = UserMutes(client, scope) { ids ->
         val chat = (current.screen as? Screen.Thread)?.chat
         if (chat?.mutedDirect(ids) == true) typing.stop()
@@ -346,6 +354,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     }
 
     private fun show(next: Workspace) {
+        links.cancel()
         typing.stop()
         reports.close()
         downloads.close()
@@ -542,7 +551,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
                 if (detail == Detail.Quote && info is MessageInfo.Source) {
                     val quote = info.text.lines().joinToString("\n") { "> $it" }
                     val prefix = current.draft.let { if (it.isEmpty()) "" else "$it\n\n" }
-                    dispatch(Action.Edit("$prefix${message.sender.name} wrote:\n$quote\n\n"))
+                    dispatch(Action.Edit("$prefix${message.sender.name} [wrote](${message.fragment(client.me)}):\n$quote\n\n"))
                     current = current.copy(inspection = null)
                 } else current = current.copy(inspection = Inspection(id, detail, info))
             } catch (e: Exception) {

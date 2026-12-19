@@ -24,6 +24,19 @@ class ZulipTest {
         return client
     }
 
+    @Test fun `permalinks look up the current message destination including empty topics`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("linked-message"))
+            assertEquals(Conversation.Thread(Channel(60, "support"), ""), client.messageConversation(102))
+            val url = server.takeRequest().url
+            assertEquals("/api/v1/messages/102", url.encodedPath)
+            assertEquals("true", url.queryParameter("allow_empty_topic_name"))
+            server.reply(fixture("linked-message"))
+            assertTrue(runCatching { client.messageConversation(103) }.exceptionOrNull() is ChatFailure)
+        }
+    }
+
     @Test fun `profile pictures use the avatar endpoint and fetch public previews without credentials`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

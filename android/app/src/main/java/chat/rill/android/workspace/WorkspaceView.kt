@@ -31,8 +31,9 @@ import chat.rill.core.*
 fun WorkspaceView(store: WorkspaceStore, session: Session, switchAccount: () -> Unit, signOut: () -> Unit) {
     val state by store.state.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalMutedUsers provides state.mutedUsers, LocalDownloads provides store.downloads,
-        LocalProfiles provides store.profiles, LocalUserGroups provides store.groups) {
+        LocalProfiles provides store.profiles, LocalUserGroups provides store.groups, LocalConversationLinks provides store.links) {
         WorkspaceContent(store, session, state, switchAccount, signOut)
+        ConversationLinkDialog(store.links)
     }
 }
 
@@ -124,8 +125,13 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 else if (value.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { filter = "" }
             }
             if (state.feed != null) {
+                val link = remember(value, client) {
+                    if ('#' in value) conversationLink(value.trim(), client.webOrigin) else null
+                }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (link != null) AssistChip(onClick = { filter = null; store.links.open(link) },
+                        label = { Text(stringResource(R.string.open_link), style = type.labelMedium) })
                     if (value.isNotBlank()) AssistChip(onClick = { submit(value) },
                         label = { Text(stringResource(R.string.search_all), style = type.labelMedium) })
                     for ((label, operator) in listOf(R.string.starred to "is:starred", R.string.mentions to "is:mentioned",

@@ -17,7 +17,7 @@ data class NavigationView(val fragment: String, val pinned: Boolean, val name: S
 }
 
 // Zulip hashes use a dot in place of each percent escape, including for literal dots.
-private fun String.hashComponent() = buildString {
+internal fun String.hashComponent() = buildString {
     val hex = "0123456789ABCDEF"
     for (byte in this@hashComponent.encodeToByteArray()) {
         val n = byte.toInt() and 255
@@ -27,13 +27,13 @@ private fun String.hashComponent() = buildString {
     }
 }
 
-private fun String.unescape(): String? {
+internal fun String.unescape(): String? {
     val bytes = ByteArray(length)
     var count = 0
     var index = 0
     while (index < length) {
         val c = this[index++]
-        if (c == '.') {
+        if (c == '.' || c == '%') {
             val hi = getOrNull(index++)?.digitToIntOrNull(16) ?: return null
             val lo = getOrNull(index++)?.digitToIntOrNull(16) ?: return null
             bytes[count++] = (hi * 16 + lo).toByte()

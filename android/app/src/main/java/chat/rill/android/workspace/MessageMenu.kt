@@ -41,6 +41,8 @@ private enum class Popup { Menu, Reaction, Delete }
 @Composable
 internal fun MessageMenu(message: Message, own: Boolean, busy: Boolean, dispatch: (Action) -> Unit, report: (() -> Unit)?) {
     var popup by remember(message.id) { mutableStateOf<Popup?>(null) }
+    val links = LocalConversationLinks.current
+    val copy = rememberCopyLink()
     fun apply(change: MessageChange) {
         popup = null
         dispatch(Action.ChangeMessage(message.id, change))
@@ -61,6 +63,7 @@ internal fun MessageMenu(message: Message, own: Boolean, busy: Boolean, dispatch
             item(R.string.react) { popup = Popup.Reaction }
             item(if (message.starred) R.string.unstar else R.string.star) { apply(MessageChange.Star(!message.starred)) }
             item(R.string.quote) { inspect(Detail.Quote) }
+            item(R.string.copy_message_link) { popup = null; copy(links.url(message)) }
             item(R.string.view_profile) { popup = null; dispatch(Action.ViewProfile(message.sender)) }
             item(R.string.remind_me) { popup = null; dispatch(Action.Remind(message.id)) }
             item(if (message.collapsed) R.string.expand_message else R.string.collapse_message) {

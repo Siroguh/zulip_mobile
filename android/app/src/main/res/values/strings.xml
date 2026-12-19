@@ -320,6 +320,14 @@
     <string name="save_file">Save file</string>
     <string name="file_saved">File saved</string>
     <string name="copy_link">Copy link</string>
+    <string name="copy_message_link">Copy link to message</string>
+    <string name="copy_channel_link">Copy link to channel</string>
+    <string name="copy_topic_link">Copy link to topic</string>
+    <string name="copy_dm_link">Copy link to conversation</string>
+    <string name="opening_link">Opening conversation…</string>
+    <string name="open_link">Open conversation</string>
+    <string name="link_failed">Couldn’t open this link</string>
+    <string name="link_unavailable">The conversation may no longer be available, or you may not have access.</string>
     <string name="zoom_in">Zoom in</string>
     <string name="reset_zoom">Reset zoom</string>
     <string name="previous_image">Previous image</string>

@@ -41,7 +41,8 @@
       "view-images-and-videos", "user-groups", "view-group-members", "create-user-groups", "deactivate-a-user-group",
       "manage-user-groups", "manage-user-group-membership", "inbox", "combined-feed", "left-sidebar",
       "channel-folders", "manage-channel-folders", "desktop-notifications", "email-notifications",
-      "mobile-notifications", "digest-emails", "hide-message-content-in-emails", "change-your-profile-picture"
+      "mobile-notifications", "digest-emails", "hide-message-content-in-emails", "change-your-profile-picture",
+      "link-to-a-message-or-conversation", "linking-to-zulip"
     ]
   }
 }
