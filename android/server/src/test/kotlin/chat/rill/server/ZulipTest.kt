@@ -1117,7 +1117,7 @@ class ZulipTest {
             assertEquals(114L, client.send(group, "a & b"))
             val post = server.takeRequest()
             assertEquals("POST", post.method)
-            assertEquals("type=direct&to=%5B4%2C5%5D&content=a+%26+b", post.body!!.utf8())
+            assertEquals("type=direct&to=%5B4%2C5%5D&content=a+%26+b&read_by_sender=true", post.body!!.utf8())
         }
     }
 
@@ -1159,7 +1159,7 @@ class ZulipTest {
             assertEquals("/api/v1/users/me/60/topics", server.takeRequest().url.encodedPath)
             server.reply("""{"id":115}""")
             client.send(thread, "hi")
-            assertEquals("type=channel&to=60&topic=&content=hi", server.takeRequest().body!!.utf8())
+            assertEquals("type=channel&to=60&topic=&content=hi&read_by_sender=true", server.takeRequest().body!!.utf8())
         }
     }
 
@@ -2246,6 +2246,15 @@ class ZulipTest {
         }
     }
 
+    @Test fun `successful flag response can skip a single unread request by channel ID`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("flag-skipped"))
+            val error = runCatching { client.change(113, MessageChange.Unread) }.exceptionOrNull()
+            assertEquals(Problem.Unsubscribed, (error as ChatFailure).problem)
+        }
+    }
+
     @Test fun `search preserves phrases, negation, numeric sender and URL text`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
@@ -2507,13 +2516,36 @@ class ZulipTest {
             assertEquals(9L, id)
             val create = server.takeRequest()
             assertEquals("POST", create.method)
-            assertTrue(create.body!!.utf8().contains("type=direct&to=%5B4%2C5%5D"))
+            val body = create.body!!.utf8()
+            assertTrue(body.contains("type=direct&to=%5B4%2C5%5D"))
+            assertTrue(body.endsWith("&read_by_sender=true"))
             server.reply("""{"result":"success"}""")
             client.unschedule(ScheduleKind.Messages, id)
             val delete = server.takeRequest()
             assertEquals("DELETE", delete.method)
             assertEquals("/api/v1/scheduled_messages/9", delete.url.encodedPath)
         }
+    }
+
+    @Test fun `only scheduled self DMs and reminders arrive unread to the author`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val self = Conversation.Direct.of(listOf(client.me), client.me)
+            server.reply("""{"id":114}""")
+            client.send(self, "now")
+            assertTrue(server.takeRequest().body!!.utf8().endsWith("&read_by_sender=true"))
+            server.reply(fixture("scheduled-created"))
+            client.schedule(Delivery(DeliveryTarget.Message(self), "later", 3165826990L))
+            assertTrue(server.takeRequest().body!!.utf8().endsWith("&read_by_sender=false"))
+        }
+        var clock = 100L
+        val demo = DemoClient({ fixture(it.removeSuffix(".json")) }) { clock }
+        val self = Conversation.Direct.of(listOf(demo.me), demo.me)
+        val id = demo.send(self, "now")
+        demo.schedule(Delivery(DeliveryTarget.Message(self), "later", 101))
+        demo.schedule(Delivery(DeliveryTarget.Reminder(id), "review", 102))
+        clock = 103
+        assertEquals(listOf(false, true, true), demo.messages(Feed.Chat(self)).messages.filter { it.id >= id }.map { it.unread })
     }
 
     @Test fun `a reminder references the original message but cancellation uses the reminder ID`() = runBlocking {

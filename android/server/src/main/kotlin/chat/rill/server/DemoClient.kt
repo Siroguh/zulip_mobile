@@ -476,9 +476,9 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         for (delivery in outbox.values.filter { !it.failed && it.at <= now() }.sortedBy { it.at }) {
             try {
                 when (val target = delivery.target) {
-                    is DeliveryTarget.Message -> send(target.chat, delivery.content)
-                    is DeliveryTarget.Reminder -> send(Conversation.Direct.of(listOf(me), me),
-                        "#${target.messageId} ${delivery.content}\n${versions[target.messageId]?.last()?.source.orEmpty()}")
+                    is DeliveryTarget.Message -> deliver(target.chat, delivery.content, unread = target.chat.isSelfDm(me))
+                    is DeliveryTarget.Reminder -> deliver(Conversation.Direct.of(listOf(me), me),
+                        "#${target.messageId} ${delivery.content}\n${versions[target.messageId]?.last()?.source.orEmpty()}", unread = true)
                 }
                 outbox.remove(delivery.id)
             } catch (_: ChatFailure) {
@@ -593,10 +593,16 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
 
     override suspend fun markRange(feed: Feed, read: Boolean, start: Long?) {
+        var skipped = false
         history = history.map { message ->
-            if ((start == null || message.id >= start) && matches(message, feed)) message.copy(unread = !read) else message
+            if (start != null && message.id < start || !matches(message, feed)) message
+            else if (!read && !message.canMarkUnread()) message.also { skipped = true }
+            else message.copy(unread = !read)
         }
+        if (skipped) throw ChatFailure(Problem.Unsubscribed)
     }
+
+    private fun Message.canMarkUnread() = (conversation as? Conversation.Thread)?.let { directory.subscribed(it.channel.id) } ?: true
 
     override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
         deliverDue()
@@ -656,11 +662,13 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         }
     }
 
-    override suspend fun send(to: Conversation, text: String): Long {
+    override suspend fun send(to: Conversation, text: String) = deliver(to, text, unread = false)
+
+    private suspend fun deliver(to: Conversation, text: String, unread: Boolean): Long {
         if (to is Conversation.Thread) checkTarget(to)
         if (to is Conversation.Direct && to.people.none { accounts[it.id]?.active == true }) throw ChatFailure(Problem.Forbidden)
         val id = nextId++
-        val message = Message(id, me, to, now(), render(text), false, widget = widgetCommand(text))
+        val message = Message(id, me, to, now(), render(text), unread, widget = widgetCommand(text))
         history = history + message
         versions[id] = mutableListOf(Revision(me.id, message.timestamp, message.topic, text))
         return id
@@ -686,7 +694,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             (message.conversation as? Conversation.Thread)?.let { directory.checkActive(it.channel.id) }
         }
         val updated = when (change) {
-            MessageChange.Unread -> message.copy(unread = true)
+            MessageChange.Unread -> if (message.canMarkUnread()) message.copy(unread = true) else throw ChatFailure(Problem.Unsubscribed)
             is MessageChange.Star -> message.copy(starred = change.enabled)
             is MessageChange.Collapse -> message.copy(collapsed = change.enabled)
             is MessageChange.HidePreviews -> message.copy(previewsHidden = change.enabled)

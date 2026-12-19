@@ -54,6 +54,7 @@ internal class ScheduleApi(private val api: Api, private val me: Person) : Sched
                 is DeliveryTarget.Message -> {
                     putAll(target.chat.destination())
                     put("content", delivery.content)
+                    if (delivery.id == null) put("read_by_sender", (!target.chat.isSelfDm(me)).toString())
                 }
                 is DeliveryTarget.Reminder -> {
                     require(delivery.id == null)
@@ -74,3 +75,5 @@ internal class ScheduleApi(private val api: Api, private val me: Person) : Sched
         api.form<JsonObject>("DELETE", "${kind.path}/$id", emptyMap())
     }
 }
+
+internal fun Conversation.isSelfDm(me: Person) = this is Conversation.Direct && people.singleOrNull()?.id == me.id

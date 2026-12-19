@@ -897,7 +897,7 @@
     <string name="unread_from">Mark as unread from here</string>
     <string name="range_scope">This affects all messages in %1$s, including older history.</string>
     <string name="whole_organization">the entire organization</string>
-    <string name="unsubscribed_error">Zulip skipped messages in channels you aren’t subscribed to.</string>
+    <string name="unsubscribed_error">Join the channel to mark its messages as unread.</string>
     <string name="follow_topic">Follow topic</string>
     <string name="mute_topic">Mute topic</string>
     <string name="unmute_topic">Unmute topic</string>

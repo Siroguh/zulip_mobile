@@ -87,11 +87,11 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `file-access.json` | `user_uploads/{realm_id}/{filename}` | Exchange only an organization upload path. Consume the temporary URL immediately without authentication or persistence. |
 | `drafts.json`, `draft-created.json` | `drafts` (GET, POST) | Channel, group and unaddressed drafts; batched create IDs. |
 | `snippets.json`, `snippet-created.json` | `saved_snippets` (GET, POST) | Reusable Markdown and newly assigned snippet IDs. |
-| `scheduled.json`, `scheduled-created.json` | `scheduled_messages` (GET, POST) | Failed channel sends, group recipients and scheduled IDs. |
+| `scheduled.json`, `scheduled-created.json` | `scheduled_messages` (GET, POST) | Failed channel sends, group recipients and scheduled IDs. Set `read_by_sender=true` on immediate sends and newly scheduled messages except scheduled self-DMs (`false`). Omit on edits and reminders. |
 | `reminders.json`, `reminder-created.json` | `reminders` (GET, POST) | Reminder IDs are separate from their target message IDs. |
 | `topic-deletion.json` | `POST streams/20/delete_topic` | Repeat only on explicit incomplete success. |
 | `topic-events.json` | `events` | Last change wins for a case-insensitive topic; policy 0 clears an override. |
-| `flag-batch.json` | `POST messages/flags/narrow` | Resume after the last processed ID, not the last changed flag. |
+| `flag-skipped.json`, `flag-batch.json` | `POST messages/flags`, `POST messages/flags/narrow` | A nonempty `ignored_because_not_subscribed_channels` means skipped unread changes even on success. Resume after the last processed ID, not the last changed flag. |
 
 ## Behavior to preserve across platforms
 

@@ -16,11 +16,16 @@ import java.security.MessageDigest
     val content: String,
 )
 @Serializable private data class Receipts(@SerialName("user_ids") val ids: List<Long>)
+@Serializable private data class FlagResult(
+    @SerialName("ignored_because_not_subscribed_channels") val skipped: List<Long> = emptyList(),
+)
 
 internal suspend fun Api.flags(ids: List<Long>, flag: String, add: Boolean) {
-    if (ids.isNotEmpty()) post("messages/flags", mapOf(
+    if (ids.isEmpty()) return
+    val result = form<FlagResult>("POST", "messages/flags", mapOf(
         "op" to if (add) "add" else "remove", "flag" to flag, "messages" to json.encodeToString(ids),
     ))
+    if (result.skipped.isNotEmpty()) throw ChatFailure(Problem.Unsubscribed)
 }
 
 internal class MessageApi(private val api: Api) : MessageClient {

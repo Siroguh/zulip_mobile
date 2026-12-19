@@ -175,7 +175,9 @@ The topic header menu offers resolve/reopen, rename, move and permanent deletion
 
 Use the same menu to follow, mute, explicitly unmute a topic or return to its channel default. Recent hides explicitly muted topics unless filtering. The channel list of topics keeps them at the bottom. Find followed or muted messages with `is:followed` or `is:muted`. Topic preferences are loaded when connecting and kept current by foreground events.
 
-**Mark as unread from here** applies to the selected message and newer messages in the thread. The header menu marks a whole topic, DM, channel or search result read or unread, including unloaded history. The Recent menu can mark the organization read. Whole-view actions show their scope before applying. Zulip may skip unread changes for channels you haven't joined.
+**Mark as unread from here** applies to the selected message and newer messages in the thread. The header menu marks a whole topic, DM, channel or search result read or unread, including unloaded history. The Recent menu can mark the organization read. Whole-view actions show their scope before applying. If Zulip skips a message in a channel you haven't joined, Rill keeps the conversation open and explains how to mark it unread.
+
+Your own sends start read even with automatic reading disabled. Scheduled messages to yourself and personal reminders arrive unread so they appear in Inbox.
 
 ## Message tools
 

@@ -40,6 +40,7 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
         folders = ids.map(byId::getValue)
     }
     fun options(id: Long) = preferences[id] ?: ChannelOptions()
+    fun subscribed(id: Long) = me in members.getValue(id)
     override suspend fun subscriptions() = catalog.values.filter { it.channel.id !in archived && me in members.getValue(it.channel.id) }
         .map { Subscription(it.channel, options(it.channel.id), it.topics, it.folder) }
     override suspend fun updateOptions(original: Subscription, options: ChannelOptions) {
