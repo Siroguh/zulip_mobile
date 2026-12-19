@@ -96,13 +96,15 @@ internal fun ComposerMenu(tools: ComposerTools, library: Library, organization: 
 @Composable
 private fun FilesDialog(files: List<OwnedFile>, tools: ComposerTools) {
     val downloads = LocalDownloads.current
-    var deleting by remember { mutableStateOf<OwnedFile?>(null) }
+    var deleting by remember(files) { mutableStateOf<OwnedFile?>(null) }
     val selected = deleting
     if (selected != null) {
         AlertDialog(onDismissRequest = { deleting = null }, containerColor = palette.surface,
             title = { Text(stringResource(R.string.delete_file), style = type.titleLarge) },
             text = { Text(stringResource(R.string.file_warning, selected.attachment.name, selected.uses.size)) },
-            confirmButton = { TextButton({ tools.remove(selected) }) { Text(stringResource(R.string.delete_file), color = palette.error) } },
+            confirmButton = { TextButton({ deleting = null; tools.remove(selected) }) {
+                Text(stringResource(R.string.delete_file), color = palette.error)
+            } },
             dismissButton = { TextButton({ deleting = null }) { Text(stringResource(R.string.cancel)) } })
         return
     }
