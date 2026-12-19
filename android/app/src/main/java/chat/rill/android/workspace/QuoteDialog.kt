@@ -89,7 +89,7 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                 QuoteStep.Topic -> if (channel != null) {
                     Text("#${channel.name}", style = type.titleSmall)
                     if (policy != TopicPolicy.GeneralOnly) {
-                        Field(topic, { topic = it }, stringResource(R.string.topic_name), icon = R.drawable.ms_search)
+                        TopicField(topic, { topic = it }, enabled = enabled, search = true)
                         if (issue != null && topic.isNotEmpty()) Text(issue.label(state.topicRules), color = palette.error, style = type.bodySmall)
                         val rows = panel.topics.filter { it.name.ifEmpty { state.topicRules.emptyLabel.orEmpty() }.contains(topic.trim(), true) }
                         if (rows.isEmpty() && !panel.busy && panel.problem == null) Text(stringResource(R.string.forward_no_topics), style = type.bodySmall)

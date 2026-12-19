@@ -265,7 +265,7 @@ internal fun NewTopic(channel: Channel, rules: TopicRules, policy: TopicPolicy, 
         title = { Text(stringResource(R.string.new_in, channel.name), style = type.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Field(title, { title = it }, stringResource(R.string.topic_name), Modifier.focusRequester(focus))
+                TopicField(title, { title = it }, focus = focus)
                 if (issue != null && title.isNotEmpty()) Text(issue.label(rules), color = palette.error, style = type.bodySmall)
             }
             LaunchedEffect(Unit) { focus.requestFocus() }

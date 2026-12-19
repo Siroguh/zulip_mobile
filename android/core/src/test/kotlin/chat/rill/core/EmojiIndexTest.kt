@@ -42,4 +42,15 @@ class EmojiIndexTest {
         assertEquals(":octopus:", index.search("", EmojiCategory.Custom).single().text)
         assertEquals("🐙", index.search("octopus", EmojiCategory.Animals).single().text)
     }
+
+    @Test fun `topic completion preserves adjacent text and counts multi-code-point emoji against the topic limit`() = runBlocking {
+        val index = EmojiIndex.topics()
+        assertTrue(index.search("", EmojiCategory.Custom).isEmpty())
+        val title = "🚀 :woman_tech: launch"
+        val query = Selection(title, title.indexOf("tech") + 4).emojiQuery()!!
+        val next = query.range.insert(index.search(query.query).first().text)
+        assertEquals(Selection("🚀 👩‍💻 launch", "🚀 👩‍💻".length), next)
+        assertNull(TopicRules(limit = 12).issue(next.text, TopicPolicy.RequireName))
+        assertEquals(TopicIssue.TooLong, TopicRules(limit = 11).issue(next.text, TopicPolicy.RequireName))
+    }
 }

@@ -221,7 +221,7 @@ internal fun MoveDialog(editor: MoveEditor, state: Workspace, check: suspend (Mo
                     }
                 }
             }
-            Field(target.topic, { edit(move.copy(to = target.copy(topic = it))) }, stringResource(R.string.topic_name), enabled = enabled)
+            TopicField(target.topic, { edit(move.copy(to = target.copy(topic = it))) }, enabled = enabled)
             if (options == null || editor.finding) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (options?.isFailure == true) {
                 ProblemText((options.exceptionOrNull() as ChatFailure).problem)

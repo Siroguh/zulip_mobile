@@ -41,6 +41,9 @@ class EmojiIndex private constructor(val choices: List<EmojiChoice>) {
 
         fun glyph(name: String): String? = byName[name]
 
+        /** Topics are plain Unicode. A custom shortcode there would become part of the topic's name. */
+        suspend fun topics(): EmojiIndex = withContext(Dispatchers.Default) { EmojiIndex(unicode) }
+
         suspend fun load(catalog: EmojiCatalog): EmojiIndex = withContext(Dispatchers.Default) {
             val custom = catalog.active.map { EmojiChoice(it.emoji, EmojiCategory.Custom, it.emoji.label, emptyList()) }
             EmojiIndex(custom + unicode)

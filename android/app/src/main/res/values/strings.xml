@@ -784,6 +784,7 @@
     <string name="new_topic">New topic</string>
     <string name="new_in">New topic in #%1$s</string>
     <string name="topic_name">Topic name</string>
+    <string name="topic_emoji">Insert topic emoji</string>
     <string name="continue_label">Continue</string>
     <string name="cancel">Cancel</string>
     <string name="actions_for">Message actions for %1$s</string>

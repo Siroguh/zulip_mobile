@@ -112,7 +112,7 @@ private fun IntegrationFields(form: IntegrationForm, limit: Int, enabled: Boolea
         }) }) { edit(form.copy(mode = it, topic = "")) }
     }
     if (form.mode == IntegrationTopic.Single && !form.generalOnly) {
-        Field(form.topic, { edit(form.copy(topic = it)) }, stringResource(R.string.topic_name), enabled = enabled)
+        TopicField(form.topic, { edit(form.copy(topic = it)) }, enabled = enabled)
         if (form.requiresTopic && form.topic.isBlank()) Text(stringResource(R.string.topic_needed), style = type.bodySmall, color = palette.error)
         if (form.topic.codePointCount(0, form.topic.length) > limit) Text(stringResource(R.string.topic_too_long, limit), style = type.bodySmall, color = palette.error)
     }

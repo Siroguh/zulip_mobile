@@ -35,9 +35,11 @@ private val EmojiCategory.label get() = when (this) {
 }
 
 @Composable
-private fun emojiIndex(): EmojiIndex? {
-    val catalog = LocalEmoji.current
-    return key(catalog) { produceState<EmojiIndex?>(null) { value = EmojiIndex.load(catalog) }.value }
+internal fun emojiIndex(topic: Boolean = false): EmojiIndex? {
+    val catalog = if (topic) null else LocalEmoji.current
+    return key(catalog) { produceState<EmojiIndex?>(null) {
+        value = if (catalog == null) EmojiIndex.topics() else EmojiIndex.load(catalog)
+    }.value }
 }
 
 @Composable
@@ -61,13 +63,13 @@ internal fun EmojiSuggestions(query: EmojiQuery, dismiss: () -> Unit, change: (S
 
 @Composable
 internal fun EmojiPicker(close: () -> Unit, selected: Set<Pair<String, String>> = emptySet(),
-                         reactByName: ((String) -> Unit)? = null, choose: (EmojiChoice) -> Unit) {
+                         reactByName: ((String) -> Unit)? = null, topic: Boolean = false, choose: (EmojiChoice) -> Unit) {
     val catalog = LocalEmoji.current
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf<EmojiCategory?>(null) }
-    val categories = EmojiCategory.entries.filter { it != EmojiCategory.Custom || catalog.active.isNotEmpty() }
+    val categories = EmojiCategory.entries.filter { it != EmojiCategory.Custom || !topic && catalog.active.isNotEmpty() }
     val filter = category?.takeIf { it in categories }
-    val index = emojiIndex()
+    val index = emojiIndex(topic)
     val matches = remember(index, query, filter) { index?.search(query, filter).orEmpty() }
     val quick = remember(index) {
         listOf("+1", "heart", "tada", "joy", "eyes", "check").mapNotNull { name ->
@@ -78,7 +80,7 @@ internal fun EmojiPicker(close: () -> Unit, selected: Set<Pair<String, String>> 
         Surface(shape = MaterialTheme.shapes.large, color = palette.surface) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(if (reactByName == null) R.string.choose_emoji else R.string.react),
+                    Text(stringResource(if (topic) R.string.topic_emoji else if (reactByName == null) R.string.choose_emoji else R.string.react),
                         Modifier.weight(1f), style = type.titleLarge)
                     Tool(R.drawable.ms_close, stringResource(R.string.close), close)
                 }
@@ -130,13 +132,13 @@ internal fun EmojiPicker(close: () -> Unit, selected: Set<Pair<String, String>> 
 }
 
 @Composable
-private fun EmojiCell(row: EmojiChoice, named: Boolean, selected: Boolean, reacting: Boolean, click: () -> Unit) {
+internal fun EmojiCell(row: EmojiChoice, named: Boolean, selected: Boolean, reacting: Boolean, click: () -> Unit) {
     val emoji = row.emoji
     val label = if (reacting) stringResource(if (selected) R.string.remove_reaction else R.string.add_reaction, emoji.name) else emoji.name
     Surface(selected, click, Modifier.semantics { contentDescription = label }, shape = control,
         border = if (selected) BorderStroke(1.dp, palette.primary) else null,
         color = if (selected) palette.surfaceContainerHigh else palette.surface) {
-        Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        Row(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             if (row.category == EmojiCategory.Custom) {
                 LocalEmoji.current.find(emoji)?.let { emojiImage(it) }?.let { Image(it, null, Modifier.size(28.dp)) }
             } else Text(row.text, style = type.headlineLarge, maxLines = 1)

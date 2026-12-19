@@ -75,9 +75,9 @@ fun Field(
 @Composable
 fun Field(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, hint: String, modifier: Modifier,
            keyboard: KeyboardOptions, maxLines: Int, @DrawableRes icon: Int? = null,
-           actions: KeyboardActions = KeyboardActions.Default, trailing: @Composable () -> Unit) {
+           actions: KeyboardActions = KeyboardActions.Default, enabled: Boolean = true, trailing: @Composable () -> Unit) {
     val source = remember { MutableInteractionSource() }
-    BasicTextField(value, onChange, modifier.semantics { contentDescription = hint },
+    BasicTextField(value, onChange, modifier.semantics { contentDescription = hint }, enabled = enabled,
         singleLine = maxLines == 1, maxLines = maxLines, keyboardOptions = keyboard, keyboardActions = actions, interactionSource = source,
         textStyle = type.bodyLarge.copy(color = palette.onSurface), cursorBrush = SolidColor(palette.primary),
     ) { inner -> FieldFrame(source, value.text, hint, icon, trailing, inner) }
