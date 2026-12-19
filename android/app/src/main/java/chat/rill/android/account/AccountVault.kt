@@ -6,13 +6,14 @@ import android.security.keystore.KeyProperties
 import androidx.datastore.preferences.core.byteArrayPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
-import chat.rill.core.WorkspaceId
+import chat.rill.core.*
 import chat.rill.server.Account
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.security.KeyStore
+import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -22,7 +23,7 @@ private val Context.session by preferencesDataStore("session")
 private const val ALIAS = "chat.rill.session.v1"
 private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
-internal class StoredAccount(val account: Account, val userId: Long?) {
+internal class StoredAccount(val account: Account, val userId: Long?, val slot: UUID? = null) {
     val id = userId?.let { WorkspaceId(account.origin, it) }
 }
 
@@ -34,7 +35,7 @@ internal class AccountVault(private val context: Context) {
     /** A single encrypted write also commits which account to open on launch (first). */
     suspend fun save(accounts: List<StoredAccount>) = withContext(Dispatchers.IO) {
         if (accounts.isEmpty()) {
-            context.session.edit { it.remove(encrypted) }
+            context.session.edit { it.clear() }
             keyStore().deleteEntry(ALIAS)
             return@withContext
         }
@@ -44,29 +45,65 @@ internal class AccountVault(private val context: Context) {
                 .setKeySize(256).build()
             KeyGenerator.getInstance("AES", "AndroidKeyStore").apply { init(spec) }.generateKey()
         }
-        val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key) }
         val rows = JSONArray()
         for (entry in accounts) {
             val account = entry.account
-            rows.put(JSONArray().put(account.origin).put(account.email).put(account.key).put(requireNotNull(entry.userId)))
+            val row = JSONArray().put(account.origin).put(account.email).put(account.key).put(requireNotNull(entry.userId))
+            entry.slot?.let { row.put(it.toString()) }
+            rows.put(row)
         }
-        val bytes = rows.toString().toByteArray()
-        val sealed = cipher.iv + cipher.doFinal(bytes)
-        context.session.edit { it[encrypted] = sealed }
+        val sealed = seal(key, rows.toString().toByteArray())
+        val active = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("drafts:$it") }
+        context.session.edit { data ->
+            data[encrypted] = sealed
+            // Removing an account and its local drafts is one transaction. Each new login
+            // gets a fresh slot, so a finishing write cannot resurrect a signed-out draft.
+            data.asMap().keys.filter { it.name.startsWith("drafts:") && it !in active }.forEach { data.remove(it) }
+            active.forEach { if (!data.contains(it)) data[it] = byteArrayOf() }
+        }
         Unit
+    }
+
+    private fun seal(key: SecretKey, bytes: ByteArray, binding: ByteArray? = null): ByteArray {
+        val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key) }
+        if (binding != null) cipher.updateAAD(binding)
+        return cipher.iv + cipher.doFinal(bytes)
+    }
+
+    private fun unseal(bytes: ByteArray, binding: ByteArray? = null): ByteArray {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, keyStore().getKey(ALIAS, null), GCMParameterSpec(128, bytes, 0, 12))
+        if (binding != null) cipher.updateAAD(binding)
+        return cipher.doFinal(bytes, 12, bytes.size - 12)
+    }
+
+    suspend fun drafts(entry: StoredAccount, me: Person): DraftStorage = withContext(Dispatchers.IO) {
+        require(entry.userId == me.id)
+        val slot = byteArrayPreferencesKey("drafts:${requireNotNull(entry.slot)}")
+        val binding = "${slot.name}\n${entry.account.origin}\n${me.id}".toByteArray()
+        val bytes = requireNotNull(context.session.data.first()[slot])
+        val restored = if (bytes.isEmpty()) emptyList() else DraftRecords.decode(unseal(bytes, binding), me)
+        DraftStorage(restored) { snapshot ->
+            withContext(Dispatchers.IO) {
+                val value = if (snapshot.isEmpty()) byteArrayOf() else {
+                    val key = keyStore().getKey(ALIAS, null) as SecretKey
+                    seal(key, DraftRecords.encode(snapshot), binding)
+                }
+                context.session.edit { if (it.contains(slot)) it[slot] = value }
+                Unit
+            }
+        }
     }
 
     suspend fun load(): List<StoredAccount> = withContext(Dispatchers.IO) {
         val bytes = context.session.data.first()[encrypted] ?: return@withContext emptyList()
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, keyStore().getKey(ALIAS, null), GCMParameterSpec(128, bytes, 0, 12))
-        val values = JSONArray(String(cipher.doFinal(bytes, 12, bytes.size - 12), Charsets.UTF_8))
+        val values = JSONArray(String(unseal(bytes), Charsets.UTF_8))
         fun account(row: JSONArray) = Account.create(row.getString(0), row.getString(1), row.getString(2))
         // The original vault stored just [origin, email, key]. Bind it to the verified user on restore.
         if (values.get(0) is String) return@withContext listOf(StoredAccount(account(values), null))
         List(values.length()) { index ->
             val row = values.getJSONArray(index)
-            StoredAccount(account(row), row.getLong(3))
+            StoredAccount(account(row), row.getLong(3), if (row.length() > 4) UUID.fromString(row.getString(4)) else null)
         }
     }
 }

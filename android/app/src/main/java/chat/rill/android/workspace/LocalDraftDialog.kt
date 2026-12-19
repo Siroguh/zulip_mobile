@@ -1,0 +1,62 @@
+package chat.rill.android.workspace
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import chat.rill.android.R
+import chat.rill.android.ui.*
+import chat.rill.core.*
+
+@Composable
+internal fun LocalDraftDialog(store: WorkspaceStore, state: Workspace, demo: Boolean, close: () -> Unit) {
+    val drafts by store.localDrafts.collectAsStateWithLifecycle()
+    val visible = drafts.filterNot { it.chat.mutedDirect(state.mutedUsers) }
+    var deleting by remember(visible) { mutableStateOf<LocalDraft?>(null) }
+    val selected = deleting
+    if (selected != null) {
+        AlertDialog(onDismissRequest = { deleting = null }, containerColor = palette.surface,
+            title = { Text(stringResource(R.string.discard_draft), style = type.titleLarge) },
+            text = { Text(selected.text, maxLines = 5, overflow = TextOverflow.Ellipsis) },
+            confirmButton = { TextButton({ deleting = null; store.discardDraft(selected) }) {
+                Text(stringResource(R.string.delete), color = palette.error)
+            } }, dismissButton = { TextButton({ deleting = null }) { Text(stringResource(R.string.cancel)) } })
+        return
+    }
+    AlertDialog(onDismissRequest = close, containerColor = palette.surface,
+        title = { Text(stringResource(R.string.local_drafts), style = type.titleLarge) },
+        text = {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
+                item { Text(stringResource(if (demo) R.string.demo_drafts_hint else R.string.local_drafts_hint),
+                    style = type.bodySmall, color = palette.onSurfaceVariant) }
+                if (visible.isEmpty()) item { Text(stringResource(R.string.empty), Modifier.padding(top = 16.dp)) }
+                items(visible, key = { it.chat.key }) { draft ->
+                    val chat = draft.chat
+                    val destination = if (chat is Conversation.Thread) state.subscriptions[chat.channel.id]?.let {
+                        chat.copy(channel = it.channel)
+                    } ?: chat else chat
+                    Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                        Text(destinationLabel(destination), style = type.titleSmall)
+                        Text(draft.text, style = type.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                        draft.problem?.let { ProblemText(it) }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            TextButton({ close(); store.dispatch(Action.Open(destination)) }) {
+                                Text(stringResource(R.string.open_draft))
+                            }
+                            Spacer(Modifier.weight(1f))
+                            if (draft.sending) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            else Tool(R.drawable.ms_close, stringResource(R.string.delete)) { deleting = draft }
+                        }
+                    }
+                    HorizontalDivider(color = palette.outlineVariant)
+                }
+            }
+        }, confirmButton = { TextButton(close) { Text(stringResource(R.string.close)) } })
+}

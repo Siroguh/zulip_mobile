@@ -19,7 +19,7 @@ Choose **Try Demo Workspace** for a local session using [the shared fixtures](..
 
 Rill exchanges passwords for an API key only at the entered origin, without following redirects. It verifies the profile before encrypting the account email, server and key in DataStore with an Android Keystore key. Passwords are never saved. The session is excluded from backup and device transfer. Sign out from the account button at the top left.
 
-**Account → Switch account → Add account** connects another organization or user. Tap an account to switch. Back cancels adding an account and returns to your workspace. Only the visible account runs a live event queue. During this app session each account keeps separate local drafts, navigation and messages. On restart Rill opens the most recently selected account; if it cannot reconnect, **Switch account** is available on the retry screen. Sign out of the current account from Account, or use the × beside another account in the switcher. Signing out discards that account’s local drafts. The demo is separate and never saved.
+**Account → Switch account → Add account** connects another organization or user. Tap an account to switch. Back cancels adding an account and returns to your workspace. Only the visible account runs a live event queue. Each account keeps separate local drafts, navigation and messages. On restart Rill opens the most recently selected account; if it cannot reconnect, **Switch account** is available on the retry screen. Sign out of the current account from Account, or use the × beside another account in the switcher. Signing out discards that account’s local drafts. The demo is separate and never saved.
 
 Recent and Direct group the newest 75 messages by conversation. Load older pages at the end of the list. Use the compose icon on a channel’s topic list or on Direct to start a conversation. Only visible unread messages in a foreground transcript are marked read.
 
@@ -199,6 +199,8 @@ Rill displays matching Zulip thumbnails inline, capped at 2 MiB each and held in
 
 Tap an uploaded audio or video link and choose **Play audio** or **Play video**. Rill downloads a private, temporary copy (up to 128 MiB), then uses Android’s player. Drag the playback position to seek. Playback pauses when the app loses focus or goes into the background. Videos also appear alongside images in the gallery. Use **Save file** for larger files or formats your device can’t play.
 
+**Account → Local drafts** lists unsent compositions on this device, newest first, including new topics. Reopen a draft in its own conversation or confirm its deletion. Rill automatically saves edits to encrypted, backup-excluded storage bound to the verified account, and restores them on restart. If a save fails, keep the app open and tap **Retry**. The demo keeps drafts in memory only. Sending or scheduling clears the matching draft; an interrupted send restores with a delivery warning and never resends automatically.
+
 Open **Server drafts** or **Saved snippets** from **+** or Account. New entries start with the current composition, if any. Saving creates an independent server copy. Edit or delete it from the list. Opening an addressed draft appends the text in its original conversation; inserting a snippet or an unaddressed draft uses the current conversation. Snippets require Zulip 10.0, with editing from feature level 368.
 
 Open lists of drafts, snippets, scheduled messages and reminders refresh on reconnect and when Zulip reports changes from another device. While editing, refresh waits for you to finish or cancel.
@@ -213,7 +215,7 @@ From `android/`, run `./gradlew --configure-on-demand :core:test :server:test` f
 
 POST bodies are single-use, including when a server asks for an immediate retry. Pending sends and failures belong to the conversation. You can send elsewhere while waiting. If delivery is uncertain, use **Check latest** before sending again. A rejection leaves the draft editable and distinguishes permission, channel, broadcast and rate-limit errors.
 
-Rill sends a unique `Idempotency-Key` and reuses it on an unchanged manual retry after an interrupted request, server failure, pending result, authentication failure or rate limit. Zulip feature level 529+ caches results for at least 24 hours; older servers ignore this protection. Changing text or destination starts a new request. Local compositions are held in memory per conversation until sent or signed out. Only explicit saves create server drafts.
+Rill sends a unique `Idempotency-Key` and reuses it on an unchanged manual retry after an interrupted request, server failure, pending result, authentication failure or rate limit. Zulip feature level 529+ caches results for at least 24 hours; older servers ignore this protection. Changing text or destination starts a new request. Only explicit saves create server drafts.
 
 ## Design sources
 

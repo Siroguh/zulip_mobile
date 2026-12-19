@@ -3403,6 +3403,84 @@ class WorkspaceTest {
         assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
     }
 
+    @Test fun `restart restores local drafts by exact audience without replaying an uncertain send`() = runTest {
+        var saved = emptyList<LocalDraft>()
+        val requests = mutableListOf<java.util.UUID>()
+        val client = object : ChatClient by Client() {
+            override suspend fun send(to: Conversation, text: String, requestId: java.util.UUID): Long {
+                assertEquals(requestId, saved.single { it.chat.key == to.key }.retry?.id)
+                requests.add(requestId)
+                if (requests.size == 1) throw ChatFailure(Problem.Network)
+                return 42L
+            }
+        }
+        fun restart() = WorkspaceStore(client, this, storage = DraftStorage(saved) { delay(10); saved = it })
+        val a = Person(3, "Sam")
+        val b = Person(4, "Lee")
+        val group = Conversation.Direct.of(listOf(a, b), client.me)
+        val empty = first.copy(topic = "")
+        val store = restart()
+        store.dispatch(Action.Open(empty))
+        store.dispatch(Action.Edit("new topic draft"))
+        store.dispatch(Action.Open(group))
+        store.dispatch(Action.Edit("group only"))
+        store.dispatch(Action.Send)
+        advanceUntilIdle()
+        assertEquals(listOf(group.key, empty.key), saved.map { it.chat.key })
+        val restored = restart()
+        restored.dispatch(Action.Open(Conversation.Direct.of(listOf(a), client.me)))
+        assertEquals("", restored.state.value.draft)
+        restored.dispatch(Action.Open(Conversation.Direct.of(listOf(b, a), client.me)))
+        advanceUntilIdle()
+        assertEquals("group only", restored.state.value.draft)
+        assertEquals(Problem.Send, restored.state.value.sendProblem)
+        assertEquals(1, requests.size)
+        restored.dispatch(Action.Send)
+        advanceUntilIdle()
+        assertEquals(2, requests.size)
+        assertEquals(requests.first(), requests.last())
+        assertEquals(empty, saved.single().chat)
+        val last = restart()
+        last.dispatch(Action.Open(empty))
+        assertEquals("new topic draft", last.state.value.draft)
+        last.discardDraft(saved.single())
+        advanceUntilIdle()
+        assertEquals("", last.state.value.draft)
+        assertTrue(saved.isEmpty())
+    }
+
+    @Test fun `a slow draft write cannot overwrite newer edits and failed saves can be retried`() = runTest {
+        var writes = 0
+        var saved = emptyList<LocalDraft>()
+        val store = WorkspaceStore(Client(), this, storage = DraftStorage(saved) {
+            writes++
+            delay(100)
+            if (writes == 2) throw ChatFailure(Problem.Storage)
+            saved = it
+        })
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("a"))
+        runCurrent()
+        val stale = store.localDrafts.value.single()
+        store.dispatch(Action.Edit("ab"))
+        store.dispatch(Action.Edit("abc"))
+        store.discardDraft(stale)
+        advanceUntilIdle()
+        assertEquals("a", saved.single().text)
+        assertTrue(store.draftSaveFailed.value)
+        assertEquals("abc", store.state.value.draft)
+        store.retryDraftSave()
+        advanceUntilIdle()
+        assertFalse(store.draftSaveFailed.value)
+        assertEquals("abc", saved.single().text)
+        store.dispatch(Action.Send)
+        runCurrent()
+        store.dispatch(Action.Edit("next reply"))
+        advanceUntilIdle()
+        assertEquals("next reply", saved.single().text)
+        assertNull(saved.single().retry)
+    }
+
     @Test fun `matching topic and user IDs across accounts never share drafts and removal forgets one store`() = runTest {
         val accounts = Workspaces(backgroundScope)
         val alex = Client()

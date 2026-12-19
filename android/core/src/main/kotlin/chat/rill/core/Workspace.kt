@@ -116,14 +116,26 @@ sealed interface Action {
 }
 
 /** Serialized on the UI dispatcher. Each workspace owns its requests and unsent drafts. */
-class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, val reading: DeviceReading = DeviceReading(scope)) {
+class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, val reading: DeviceReading = DeviceReading(scope),
+                     storage: DraftStorage? = null) {
     private val mutable = MutableStateFlow(Workspace())
     val state = mutable.asStateFlow()
     private val offline = MutableStateFlow(false)
     val disconnected = offline.asStateFlow()
     private var current by mutable::value
     private val history = ArrayDeque<Workspace>()
-    private val drafts = LocalDrafts()
+    private val drafts = LocalDrafts(scope, storage)
+    val localDrafts = drafts.state
+    val draftSaveFailed = drafts.writer.failure
+    fun retryDraftSave() = drafts.writer.retry()
+    suspend fun flushDrafts() = drafts.writer.flush()
+
+    fun discardDraft(draft: LocalDraft) {
+        val key = draft.chat.key
+        if (drafts[key] != draft || draft.sending) return
+        drafts.edit(draft.chat, "")
+        if ((current.screen as? Screen.Thread)?.chat?.key == key) current = current.copy(draft = "", sendProblem = null)
+    }
     private var request: Job? = null
     private var inspection: Job? = null
     private val reads = mutableMapOf<Long, Job>()
@@ -186,8 +198,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
     val organization = OrganizationSettings(client, scope) { channels.apply(setOf(Change.Retention(it))) }
     val schedule = Schedule(client, scope, canSend = { current.topicIssue(it) == null }) { chat, text ->
-        if (drafts[chat.key].text == text) {
-            drafts.edit(chat.key, "")
+        if (drafts[chat.key]?.text == text) {
+            drafts.edit(chat, "")
             if ((current.screen as? Screen.Thread)?.chat?.key == chat.key) current = current.copy(draft = "", sendProblem = null)
         }
     }
@@ -318,9 +330,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             is Action.JumpToDate -> if (preferences.state.value.featureLevel >= 445 && (current.screen is Screen.Thread ||
                 current.screen is Screen.Timeline || (current.screen as? Screen.Results)?.inbox == false)) load(Position.Date(action.at))
             is Action.Edit -> {
-                val key = (current.screen as? Screen.Thread)?.chat?.key ?: return
-                drafts.edit(key, action.text)
-                current = current.copy(draft = action.text, sendProblem = drafts[key].problem)
+                val chat = (current.screen as? Screen.Thread)?.chat ?: return
+                drafts.edit(chat, action.text)
+                current = current.copy(draft = action.text, sendProblem = drafts[chat.key]?.problem)
                 if (action.text.isEmpty()) typing.stop()
             }
             is Action.Typing -> {
@@ -492,7 +504,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         schedule.close()
         val key = (next.screen as? Screen.Thread)?.chat?.key
         val draft = drafts[key]
-        current = next.copy(draft = draft.text, sending = drafts.sending(key), sendProblem = draft.problem, sentId = null, problem = null,
+        current = next.copy(draft = draft?.text.orEmpty(), sending = drafts.sending(key), sendProblem = draft?.problem, sentId = null, problem = null,
             inspection = null, moving = null, changing = current.changing, policies = current.policies,
             markingRange = current.markingRange, subscriptions = current.subscriptions, topicRules = current.topicRules,
             canHideLinkPreviews = current.canHideLinkPreviews,
@@ -584,6 +596,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         current = current.copy(sending = true, sendProblem = null, problem = null)
         scope.launch {
             val sent = try {
+                flushDrafts()
                 client.send(chat, text, attempt.id).also {
                     ensureActive()
                     drafts.finish(chat.key, attempt, null)
@@ -596,7 +609,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             val visible = current.screen as? Screen.Thread
             if (visible?.chat?.key == chat.key) {
                 val draft = drafts[chat.key]
-                current = current.copy(sending = false, draft = draft.text, sendProblem = draft.problem, sentId = sent)
+                current = current.copy(sending = false, draft = draft?.text.orEmpty(), sendProblem = draft?.problem, sentId = sent)
                 if (sent != null) {
                     if (current.newer) dispatch(Action.Latest) else load(silent = true)
                 }
@@ -655,8 +668,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             try {
                 if (move == null) client.deleteTopic(thread) else client.move(move)
                 ensureActive()
-                if (move?.range == MoveRange.EntireTopic && thread.key != move.to.key) {
-                    drafts.move(thread.key, move.to.key)
+                if (move?.range == MoveRange.EntireTopic) {
+                    drafts.move(thread.key, move.to)
                 }
                 if (current.screen == screen) {
                     when {

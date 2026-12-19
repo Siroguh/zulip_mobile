@@ -53,15 +53,20 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
         val existing = entry.id?.let(workspaces::get)
         val client = existing?.client ?: zulip.connect(entry.account)
         if (entry.userId != null && entry.userId != client.me.id) throw ChatFailure(Problem.Credentials)
-        if (entry.userId == null || entry !== saved.firstOrNull()) {
-            val verified = StoredAccount(entry.account, client.me.id)
-            val previous = saved.firstOrNull { it.id == verified.id }
-            persist(listOf(verified) + saved.filterNot { it.id == null || it.id == verified.id })
-            if (previous != null && (previous.account.key != entry.account.key || previous.account.email != entry.account.email)) {
-                workspaces.remove(requireNotNull(verified.id))
+        val id = WorkspaceId(entry.account.origin, client.me.id)
+        if (entry.slot == null || entry !== saved.firstOrNull()) {
+            val previous = saved.firstOrNull { it.id == id }
+            val verified = StoredAccount(entry.account, client.me.id, previous?.slot ?: java.util.UUID.randomUUID())
+            val replace = previous != null && (previous.account.key != entry.account.key || previous.account.email != entry.account.email)
+            if (replace) workspaces[id]?.let {
+                it.flushDrafts()
+                if (it.draftSaveFailed.value) throw ChatFailure(Problem.Storage)
             }
+            persist(listOf(verified) + saved.filterNot { it.id == null || it.id == verified.id })
+            if (replace) workspaces.remove(id)
         }
-        return Session(workspace = workspaces.open(entry.account.origin, client))
+        val store = workspaces[id] ?: workspaces.open(id.origin, client, vault.drafts(saved.first(), client.me))
+        return Session(workspace = store)
     }
 
     fun chooseAccounts(show: Boolean) {

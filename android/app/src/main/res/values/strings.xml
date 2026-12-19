@@ -849,6 +849,11 @@
     <string name="file_save_error">Couldn’t write this file. Check the location and available space.</string>
     <string name="file_warning">Permanently delete %1$s? Messages linking to this file will lose access. Linked messages: %2$d.</string>
     <string name="server_drafts">Server drafts</string>
+    <string name="local_drafts">Local drafts</string>
+    <string name="local_drafts_hint">Only on this device. Signing out removes these drafts.</string>
+    <string name="demo_drafts_hint">These drafts last until you leave the demo.</string>
+    <string name="discard_draft">Delete this local draft?</string>
+    <string name="draft_save_failed">Couldn’t save draft changes on this device. Keep Rill open and retry.</string>
     <string name="saved_snippets">Saved snippets</string>
     <string name="new_draft">New draft</string>
     <string name="new_snippet">New snippet</string>

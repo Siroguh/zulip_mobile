@@ -61,6 +61,8 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         else activity
     }
     var account by remember { mutableStateOf(false) }
+    var localDrafts by remember { mutableStateOf(false) }
+    val draftSaveFailed by store.draftSaveFailed.collectAsStateWithLifecycle()
     var privacy by remember { mutableStateOf(false) }
     var notifications by remember { mutableStateOf(false) }
     var time by remember { mutableStateOf(false) }
@@ -183,6 +185,10 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         if (disconnected) Text(stringResource(if (state.mutesLoaded) R.string.disconnected else R.string.waiting_for_settings), color = palette.onSurfaceVariant,
             style = type.bodySmall, modifier = Modifier.fillMaxWidth().background(palette.surfaceContainerHigh)
                 .padding(horizontal = 16.dp, vertical = 8.dp))
+        if (draftSaveFailed) Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.draft_save_failed), Modifier.weight(1f).padding(vertical = 8.dp), style = type.bodyMedium, color = palette.error)
+            TextButton(store::retryDraftSave) { Text(stringResource(R.string.retry)) }
+        }
         state.problem?.let { error ->
             Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 ProblemText(error, Modifier.weight(1f).padding(vertical = 10.dp))
@@ -201,6 +207,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         dispatch(Action.Open(thread))
     }
     LibraryDialog(store.library, (screen as? Screen.Thread)?.chat, state.draft)
+    if (localDrafts) LocalDraftDialog(store, state, session.demo) { localDrafts = false }
     ScheduleDialog(store.schedule, state)
     DownloadDialog(store.downloads, state, client.organization, session.demo)
     AlertWordsDialog(store.alerts)
@@ -241,6 +248,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 Text(stringResource(R.string.switch_account))
             }
             TextButton({ account = false; store.profiles.open(client.me.id) }) { Text(stringResource(R.string.my_profile)) }
+            TextButton({ account = false; localDrafts = true }, enabled = state.mutesLoaded) { Text(stringResource(R.string.local_drafts)) }
             TextButton(store.account::open) { Text(stringResource(R.string.account_details)) }
             TextButton(store.availability::open) { Text(stringResource(R.string.set_status)) }
             TextButton({ account = false; store.users.open() }, enabled = state.mutesLoaded) { Text(stringResource(R.string.organization_users)) }
