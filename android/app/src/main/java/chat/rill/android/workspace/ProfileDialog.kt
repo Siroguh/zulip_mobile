@@ -36,7 +36,7 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     panel.editor?.let {
-        EditProfileDialog(it, panel.busy, panel.problem, profiles)
+        EditProfileDialog(it, panel.busy, panel.problem, profiles::change, profiles::save, profiles::back)
         return
     }
     AlertDialog(onDismissRequest = profiles::back, containerColor = palette.surface,

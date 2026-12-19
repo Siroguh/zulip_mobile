@@ -37,6 +37,11 @@ interface ProfileClient {
 
 data class ProfileEditor(val original: List<ProfileField>, val fields: List<ProfileField> = original,
                          val directory: List<Person> = emptyList(), val saving: Boolean = false) {
+    fun change(input: ProfileField) = copy(fields = fields.map { field ->
+        if (field.id != input.id) field
+        else if (field.kind == FieldKind.People) field.copy(people = input.people.distinctBy { it.id })
+        else field.copy(value = input.value)
+    })
     val changes get() = fields.filterIndexed { index, field ->
         val before = original[index]
         if (field.kind == FieldKind.People) field.people.map { it.id } != before.people.map { it.id }
@@ -138,12 +143,7 @@ class Profiles(private val client: ChatClient, private val scope: CoroutineScope
     fun change(input: ProfileField) {
         val panel = mutable.value?.takeUnless { it.busy } ?: return
         val editor = panel.editor ?: return
-        val fields = editor.fields.map { field ->
-            if (field.id != input.id) field
-            else if (field.kind == FieldKind.People) field.copy(people = input.people.distinctBy { it.id })
-            else field.copy(value = input.value)
-        }
-        mutable.value = panel.copy(editor = editor.copy(fields = fields), problem = null)
+        mutable.value = panel.copy(editor = editor.change(input), problem = null)
     }
 
     fun save() {

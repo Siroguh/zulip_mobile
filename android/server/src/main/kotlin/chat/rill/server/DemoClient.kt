@@ -47,7 +47,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         } + updated
         return updated.id
     }
-    private val personalFields = mutableMapOf<Long, ProfileField>()
+    private val profileValues = mutableMapOf<Long, Map<Long, ProfileField>>()
     private var custom = json.parseToJsonElement(load("emoji-queue.json")).jsonObject.getValue("realm_emoji").jsonObject.customEmoji()
     override suspend fun customEmoji() = custom
     override suspend fun currentRole() = accounts.getValue(me.id).entry().role
@@ -89,6 +89,10 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             UserMutation.Reactivate -> {
                 if (UserAction.Reactivate !in panel.actions(me.id, user.entry())) throw ChatFailure(Problem.Forbidden)
                 accounts[id] = user.copy(active = true)
+            }
+            is UserMutation.ProfileData -> {
+                if (UserAction.Profile !in panel.actions(me.id, user.entry())) throw ChatFailure(Problem.Forbidden)
+                updateFields(id, change.fields)
             }
             is UserMutation.Deactivate -> {
                 if (UserAction.Deactivate !in panel.actions(me.id, user.entry()) || !change.valid(panel)) throw ChatFailure(Problem.Forbidden)
@@ -155,7 +159,10 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         output.write(avatar ?: throw ChatFailure(Problem.Server))
     }
     override suspend fun updateProfile(changes: List<ProfileField>) {
-        changes.forEach { personalFields[it.id] = it }
+        updateFields(me.id, changes)
+    }
+    private fun updateFields(id: Long, changes: List<ProfileField>) {
+        profileValues[id] = profileValues[id].orEmpty() + changes.associateBy { it.id }
     }
     override suspend fun profile(id: Long): Profile {
         val account = accounts[id] ?: throw ChatFailure(Problem.Server)
@@ -163,8 +170,12 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             timezone = "Europe/London", joined = "2025-01-19T13:00:00+00:00")
         val profile = user.copy(name = account.name, role = account.role, active = account.active, bot = account.bot)
             .profile(if (account.bot) emptyList() else fields, users)
-        if (id != me.id) return if (id in deletedPictures) profile.copy(avatar = null) else profile
-        return profile.copy(email = "alex@example.org", fields = profile.fields.map { personalFields[it.id] ?: it }, avatar = avatar?.let { "/user_avatars/demo.png" },
+        val updated = profile.copy(fields = profile.fields.map { field ->
+            val saved = profileValues[id]?.get(field.id) ?: return@map field
+            saved.copy(people = saved.people.map { users[it.id] ?: it })
+        })
+        if (id != me.id) return if (id in deletedPictures) updated.copy(avatar = null) else updated
+        return updated.copy(email = "alex@example.org", avatar = avatar?.let { "/user_avatars/demo.png" },
             timezone = (preferences[Preference.ProfileZone] as? Setting.TimeZone)?.id ?: profile.timezone)
     }
     override suspend fun profileByEmail(email: String) = people.map { profile(it.id) }.firstOrNull { it.email.equals(email, true) }

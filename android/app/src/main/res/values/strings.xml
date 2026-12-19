@@ -210,6 +210,8 @@
     <string name="user_identity">%1$s · #%2$d</string>
     <string name="user_changed">The account or your permissions have changed. Reopen this user to review the latest details.</string>
     <string name="change_role">Change role</string>
+    <string name="profile_conflict">A field you edited changed elsewhere. Reopen this profile to review the latest values.</string>
+    <string name="no_profile_fields">This organization has no supported profile fields.</string>
     <string name="deactivate_user">Deactivate user</string>
     <string name="reactivate_user">Reactivate user</string>
     <string name="reactivate_note">Restore access with the role “%1$s”, previous subscriptions, group memberships and API key? Bots stay deactivated. Deleted data won’t be restored.</string>

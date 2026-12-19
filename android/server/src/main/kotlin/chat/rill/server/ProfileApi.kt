@@ -34,13 +34,13 @@ import okhttp3.Request
     @SerialName("delivery_email") val email: String? = null,
     @SerialName("is_bot") val bot: Boolean = false,
     @SerialName("date_joined") val joined: String = "",
-    @SerialName("profile_data") val values: Map<Long, JsonObject> = emptyMap(),
+    @SerialName("profile_data") val values: Map<Long, JsonObject>? = null,
     val timezone: String = "", val role: Int = 0,
     @SerialName("avatar_url") val avatar: String? = null,
 ) {
     fun profile(definitions: List<FieldDefinition>, people: Map<Long, Person>): Profile {
         val fields = definitions.sortedBy { it.order }.map { field ->
-            val value = values[field.id]?.string("value").orEmpty()
+            val value = values?.get(field.id)?.string("value").orEmpty()
             val users = if (field.kind == FieldKind.People && value.isNotBlank()) {
                 val ids = runCatching { json.decodeFromString<List<Long>>(value) }.getOrDefault(emptyList())
                 ids.map { people[it] ?: Person(it, "#$it") }
@@ -48,6 +48,19 @@ import okhttp3.Request
             ProfileField(field.id, field.name, field.kind, value, field.hint, field.options(), users, field.editable, field.required)
         }
         return Profile(Person(id, name), userRole(role, bot), active, email, timezone, joined, fields, avatar)
+    }
+}
+
+internal fun profileData(changes: List<ProfileField>, idsOnly: Boolean = false) = buildJsonArray {
+    for (field in changes) {
+        if (idsOnly) add(field.id) else addJsonObject {
+            put("id", field.id)
+            when {
+                field.empty -> put("value", JsonNull)
+                field.kind == FieldKind.People -> putJsonArray("value") { field.people.forEach { add(it.id) } }
+                else -> put("value", field.value)
+            }
+        }
     }
 }
 
@@ -64,18 +77,7 @@ internal class ProfileApi(private val api: Api) : ProfileClient {
     override suspend fun updateProfile(changes: List<ProfileField>) {
         require(changes.isNotEmpty() && changes.all { it.canEdit && !(it.required && it.empty) })
         val remove = changes.all { it.empty }
-        val data = buildJsonArray {
-            for (field in changes) {
-                if (remove) add(field.id) else addJsonObject {
-                    put("id", field.id)
-                    when {
-                        field.empty -> put("value", JsonNull)
-                        field.kind == FieldKind.People -> putJsonArray("value") { field.people.forEach { add(it.id) } }
-                        else -> put("value", field.value)
-                    }
-                }
-            }
-        }
+        val data = profileData(changes, idsOnly = remove)
         api.form<JsonObject>(if (remove) "DELETE" else "PATCH", "users/me/profile_data", mapOf("data" to data.toString()))
     }
 
@@ -93,7 +95,7 @@ internal class ProfileApi(private val api: Api) : ProfileClient {
         val user = api.get<UserCard>("users/$segment", mapOf("include_custom_profile_fields" to "true")).user
         if (user.bot) return user.profile(emptyList(), emptyMap())
         val fields = api.get<ProfileFields>("realm/profile_fields").fields
-        val users = if (fields.any { it.kind == FieldKind.People && it.id in user.values })
+        val users = if (fields.any { it.kind == FieldKind.People && it.id in user.values.orEmpty() })
             api.get<Members>("users").members.associate { it.id to it.person() } else emptyMap()
         return user.profile(fields, users)
     }

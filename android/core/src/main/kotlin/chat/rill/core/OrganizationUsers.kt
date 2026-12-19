@@ -10,13 +10,14 @@ data class OrganizationUser(
 
 enum class UserFilter { People, Owners, Administrators, Moderators, Members, Guests, Bots, MyBots }
 
-enum class UserAction { Rename, ChangeRole, Deactivate, Reactivate }
+enum class UserAction { Rename, ChangeRole, Profile, Deactivate, Reactivate }
 
 enum class UserDeletion { Profile, PublicMessages, PrivateMessages, DirectMessages }
 
 sealed interface UserMutation {
     data class Rename(val name: String) : UserMutation
     data class ChangeRole(val role: UserRole) : UserMutation
+    data class ProfileData(val fields: List<ProfileField>) : UserMutation
     data class Deactivate(val comment: String? = null, val delete: Set<UserDeletion> = emptySet()) : UserMutation {
         val length get() = comment?.codePointCount(0, comment.length) ?: 0
         fun valid(panel: UsersPanel) = length <= 2000 && (comment == null || panel.canNotify) && panel.deletions.containsAll(delete)
@@ -24,21 +25,30 @@ sealed interface UserMutation {
     data object Reactivate : UserMutation
 }
 
-data class UserEdit(val target: OrganizationUser, val action: UserAction, val saving: Boolean = false, val problem: Problem? = null)
+data class UserEdit(val target: OrganizationUser, val action: UserAction, val saving: Boolean = false, val problem: Problem? = null,
+                    val profile: ProfileEditor? = null, val conflict: Boolean = false)
+
+class UserIndex(val rows: List<OrganizationUser>) {
+    val byId = rows.associateBy { it.person.id }
+    val ownerCount = rows.count { it.active && it.role == UserRole.Owner }
+}
 
 data class UsersPanel(
-    val users: List<OrganizationUser> = emptyList(), val loading: Boolean = false, val problem: Problem? = null,
+    private val index: UserIndex = UserIndex(emptyList()), val loading: Boolean = false, val problem: Problem? = null,
     val edit: UserEdit? = null,
     val level: Int = 0, val deleteMessages: Boolean = false,
 ) {
+    constructor(users: List<OrganizationUser>, level: Int = 0, deleteMessages: Boolean = false) :
+        this(UserIndex(users), level = level, deleteMessages = deleteMessages)
+    val users get() = index.rows
     val canNotify get() = level >= 135
     val deletions get() = when {
         level < 459 -> emptyList()
         deleteMessages -> UserDeletion.entries
         else -> listOf(UserDeletion.Profile)
     }
-    private val byId = users.associateBy { it.person.id }
-    private val ownerCount = users.count { it.active && it.role == UserRole.Owner }
+    private val byId get() = index.byId
+    private val ownerCount get() = index.ownerCount
 
     private fun manager(me: Long, target: OrganizationUser): UserRole? {
         if (byId[target.person.id] != target || target.role == UserRole.Bot || target.role == UserRole.Unknown) return null
@@ -56,6 +66,7 @@ data class UsersPanel(
         return buildList {
             if (target.person.id != me) add(UserAction.Rename)
             if (roles(me, target).isNotEmpty()) add(UserAction.ChangeRole)
+            add(UserAction.Profile)
             if (target.person.id != me && !target.imported) {
                 if (!target.active) add(UserAction.Reactivate)
                 else if (target.role != UserRole.Owner || actor == UserRole.Owner && ownerCount > 1) add(UserAction.Deactivate)
@@ -105,6 +116,22 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
         return GroupDirectory(groups, emptyList()).allows(permission, client.me.id)
     }
 
+    private suspend fun loadProfile(panel: UsersPanel, edit: UserEdit): UserEdit {
+        if (UserAction.Profile !in panel.actions(client.me.id, edit.target)) return edit.copy(profile = null)
+        val profile = client.profile(edit.target.person.id)
+        if (profile.person != edit.target.person || profile.role != edit.target.role || profile.active != edit.target.active)
+            return edit.copy(conflict = true)
+        val fields = profile.fields.filter { it.kind != FieldKind.Unknown }
+        val directory = panel.users.filter { it.active }.map { it.person }
+        val original = edit.profile
+        if (original == null) return edit.copy(profile = ProfileEditor(fields, directory = directory))
+        val changed = original.changes.mapTo(mutableSetOf()) { it.id }
+        val latest = fields.associateBy { it.id }
+        if (original.original.any { it.id in changed && it != latest[it.id] }) return edit.copy(conflict = true)
+        val inputs = original.fields.associateBy { it.id }
+        return edit.copy(profile = ProfileEditor(fields, fields.map { if (it.id in changed) inputs.getValue(it.id) else it }, directory))
+    }
+
     fun open() {
         if (mutable.value?.loading == true || mutable.value?.edit?.saving == true) return
         mutable.value = (mutable.value ?: UsersPanel()).copy(loading = true, problem = null)
@@ -114,12 +141,14 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
                 val panel = try {
                     val rows = client.organizationUsers().sortedWith(compareBy({ it.person.name.lowercase() }, { it.person.id }))
                     val deleting = mutable.value?.edit?.action == UserAction.Deactivate && policy.level >= 459
-                    UsersPanel(rows, level = policy.level, deleteMessages = deleting && canDeleteMessages())
+                    val fresh = UsersPanel(rows, level = policy.level, deleteMessages = deleting && canDeleteMessages())
+                    val edit = mutable.value?.edit
+                    if (edit?.action == UserAction.Profile) fresh.copy(edit = loadProfile(fresh, edit)) else fresh
                 } catch (error: ChatFailure) {
                     UsersPanel(problem = error.problem)
                 }
                 ensureActive()
-                if (!stale) mutable.value = panel.copy(edit = mutable.value?.edit)
+                if (!stale) mutable.value = panel.copy(edit = mutable.value?.edit?.let { panel.edit ?: it })
             } while (stale)
         }
     }
@@ -133,7 +162,15 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
         val panel = mutable.value ?: return
         if (panel.loading || panel.edit != null || action !in panel.actions(client.me.id, target)) return
         mutable.value = panel.copy(edit = UserEdit(target, action))
-        if (action == UserAction.Deactivate) open()
+        if (action == UserAction.Deactivate || action == UserAction.Profile) open()
+    }
+
+    fun changeField(input: ProfileField) {
+        val panel = mutable.value ?: return
+        val edit = panel.edit ?: return
+        val profile = edit.profile ?: return
+        if (panel.loading || edit.saving || edit.conflict || edit.action !in panel.actions(client.me.id, edit.target)) return
+        mutable.value = panel.copy(edit = edit.copy(profile = profile.change(input), problem = null))
     }
 
     fun cancel() {
@@ -151,6 +188,8 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
                 change.name == change.name.trim() && change.name != target.person.name
             is UserMutation.ChangeRole -> editor.action == UserAction.ChangeRole && change.role != target.role &&
                 change.role in panel.roles(client.me.id, target)
+            is UserMutation.ProfileData -> editor.action == UserAction.Profile && !editor.conflict &&
+                editor.profile?.valid == true && change.fields == editor.profile.changes
             is UserMutation.Deactivate -> editor.action == UserAction.Deactivate && change.valid(panel)
             UserMutation.Reactivate -> editor.action == UserAction.Reactivate
         }

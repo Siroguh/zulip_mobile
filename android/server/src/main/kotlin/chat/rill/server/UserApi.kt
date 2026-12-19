@@ -17,6 +17,7 @@ internal suspend fun Api.updateUser(id: Long, change: UserMutation) {
     val response: JsonObject = when (change) {
         is UserMutation.Rename -> form("PATCH", path, mapOf("full_name" to if (featureLevel in 1..105) json.encodeToString(change.name) else change.name))
         is UserMutation.ChangeRole -> form("PATCH", path, mapOf("role" to change.role.code.toString()))
+        is UserMutation.ProfileData -> form("PATCH", path, mapOf("profile_data" to profileData(change.fields).toString()))
         UserMutation.Reactivate -> post("$path/reactivate", emptyMap())
         is UserMutation.Deactivate -> {
             if (change.length > 2000 || change.comment != null && featureLevel < 135 || change.delete.isNotEmpty() && featureLevel < 459)

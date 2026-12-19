@@ -712,6 +712,31 @@ class ZulipTest {
         }
     }
 
+    @Test fun `admin profile patch supports restricted fields, user IDs and null even for removal alone`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("user-empty-profile"))
+            server.reply(fixture("profile-fields"))
+            val profile = client.profile(4)
+            repeat(2) { server.takeRequest() }
+            assertTrue(profile.fields.all { it.empty })
+            val title = profile.fields.single { it.id == 5L }
+            assertFalse(title.canEdit)
+            val collaborator = profile.fields.single { it.id == 3L }.copy(people = listOf(Person(2, "Maya")))
+            server.reply("""{"result":"success"}""")
+            client.updateUser(4, UserMutation.ProfileData(listOf(title.copy(value = "Lead"), collaborator)))
+            val request = server.takeRequest()
+            assertEquals("/api/v1/users/4", request.url.encodedPath)
+            assertEquals("PATCH", request.method)
+            assertEquals("""profile_data=[{"id":5,"value":"Lead"},{"id":3,"value":[2]}]""", java.net.URLDecoder.decode(request.body!!.utf8(), "UTF-8"))
+            server.reply("""{"result":"success"}""")
+            client.updateUser(4, UserMutation.ProfileData(listOf(title)))
+            val remove = server.takeRequest()
+            assertEquals("PATCH", remove.method)
+            assertEquals("""profile_data=[{"id":5,"value":null}]""", java.net.URLDecoder.decode(remove.body!!.utf8(), "UTF-8"))
+        }
+    }
+
     @Test fun `profile fields are ordered and resolve references without exposing a substitute API address`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
@@ -727,7 +752,7 @@ class ZulipTest {
             assertEquals(UserRole.Moderator, profile.role)
             assertEquals("/user_avatars/1/maya.png?v=1", profile.avatar)
             assertEquals("maya@example.org", profile.email)
-            assertEquals(listOf("she/her", "Design", "Lee Patel", "Design systems and accessibility."), profile.fields.map { it.display })
+            assertEquals(listOf("she/her", "Design", "Lee Patel", "Design systems and accessibility.", ""), profile.fields.map { it.display })
             server.reply(fixture("user-card").replace("\"maya@example.org\"", "null"))
             server.reply(fixture("profile-fields"))
             server.reply(fixture("members"))

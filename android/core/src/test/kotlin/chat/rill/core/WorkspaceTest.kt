@@ -672,6 +672,49 @@ class WorkspaceTest {
         sync.cancel()
     }
 
+    @Test fun `administrator profile edits merge untouched fields, keep failed changes and stop on conflicting updates`() = runTest {
+        val owner = OrganizationUser(Person(1, "Alex"), UserRole.Owner, true)
+        val member = OrganizationUser(Person(2, "Sam"), UserRole.Member, true)
+        val team = ProfileField(1, "Team", FieldKind.ShortText, "Design", editable = false)
+        val title = ProfileField(2, "Title", FieldKind.ShortText, "Lead")
+        var fields = listOf(team, title, ProfileField(3, "Future", FieldKind.Unknown, ""))
+        val writes = mutableListOf<UserMutation>()
+        val client = object : ChatClient by Client() {
+            override suspend fun organizationUsers() = listOf(owner, member)
+            override suspend fun profile(id: Long) = Profile(member.person, member.role, fields = fields)
+            override suspend fun updateUser(id: Long, change: UserMutation) {
+                assertEquals(2L, id)
+                writes.add(change)
+                throw ChatFailure(Problem.Forbidden)
+            }
+        }
+        val users = OrganizationUsers(client, this)
+        users.open()
+        advanceUntilIdle()
+        users.begin(member, UserAction.Profile)
+        advanceUntilIdle()
+        fun edit() = users.state.value!!.edit!!
+        assertEquals(listOf(team, title), edit().profile!!.fields)
+        val newTeam = team.copy(value = "Product")
+        users.changeField(newTeam)
+        fields = listOf(team, title.copy(value = "Manager"))
+        users.apply(setOf(Change.People))
+        advanceUntilIdle()
+        assertEquals(listOf(newTeam, fields[1]), edit().profile!!.fields)
+        val change = UserMutation.ProfileData(listOf(newTeam))
+        users.save(change)
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, edit().problem)
+        assertEquals(change.fields, edit().profile!!.changes)
+        fields = listOf(team.copy(value = "Engineering"), title)
+        users.apply(setOf(Change.People))
+        advanceUntilIdle()
+        assertTrue(edit().conflict)
+        users.save(change)
+        advanceUntilIdle()
+        assertEquals(listOf(change), writes)
+    }
+
     @Test fun `deactivation gates notification and irreversible actions by version and current nested permissions`() = runTest {
         val admin = OrganizationUser(Person(1, "Alex"), UserRole.Administrator, true)
         val member = OrganizationUser(Person(2, "Sam"), UserRole.Member, true)
