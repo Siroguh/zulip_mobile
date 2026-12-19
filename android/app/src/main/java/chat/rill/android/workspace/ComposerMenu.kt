@@ -89,6 +89,7 @@ internal fun ComposerMenu(tools: ComposerTools, library: Library, organization: 
 
 @Composable
 private fun FilesDialog(files: List<OwnedFile>, tools: ComposerTools) {
+    val downloads = LocalDownloads.current
     var deleting by remember { mutableStateOf<OwnedFile?>(null) }
     val selected = deleting
     if (selected != null) {
@@ -113,6 +114,7 @@ private fun FilesDialog(files: List<OwnedFile>, tools: ComposerTools) {
                             Text("${Formatter.formatShortFileSize(LocalContext.current, file.size)} · ${timeLabel(file.created)}",
                                 style = type.bodySmall, color = palette.onSurfaceVariant)
                         }
+                        TextButton({ downloads.open(file.attachment) }) { Text(stringResource(R.string.save_file)) }
                         Tool(R.drawable.ms_close, stringResource(R.string.delete_file)) { deleting = file }
                     }
                     HorizontalDivider(color = palette.outlineVariant)

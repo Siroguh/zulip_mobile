@@ -103,6 +103,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     val profiles = Profiles(client, scope)
     val reports = Reports(client, scope)
     val alerts = AlertWords(client, scope)
+    val downloads = Downloads(client, scope)
     val mutes = UserMutes(client, scope) { ids ->
         val chat = (current.screen as? Screen.Thread)?.chat
         if (chat?.mutedDirect(ids) == true) typing.stop()
@@ -300,6 +301,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope) 
     private fun show(next: Workspace) {
         typing.stop()
         reports.close()
+        downloads.close()
         profiles.close()
         inspection?.cancel()
         channels.close()

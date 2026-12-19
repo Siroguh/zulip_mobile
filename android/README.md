@@ -67,7 +67,9 @@ Use the same menu to follow, mute, explicitly unmute a topic or return to its ch
 
 ## Message tools
 
-Tap **+** beside the composer to preview a draft with the organization's Markdown renderer or upload a file with Android's document picker. An upload immediately transfers the file to Zulip, then inserts a Markdown link. Send the message to share it. **My uploads** lets you reuse a link or permanently delete a file after confirmation. The demo only records file metadata and simulates basic formatting.
+Tap **+** beside the composer to preview a draft with the organization's Markdown renderer or upload a file with Android's document picker. An upload immediately transfers the file to Zulip, then inserts a Markdown link. Send the message to share it. **My uploads** lets you reuse a link, save a copy or permanently delete a file after confirmation. The demo keeps a reference to the selected document during the session and simulates basic formatting.
+
+Tap an uploaded file link in a message or preview, then **Choose location** to save it with Android’s document picker. Rill requests short-lived access from Zulip and streams the file to the selected destination without sending account credentials to file storage. Cancelling a transfer can leave a partial document.
 
 Open **Server drafts** or **Saved snippets** from **+** or Account. New entries start with the current composition, if any. Saving creates an independent server copy. Edit or delete it from the list. Opening an addressed draft appends the text in its original conversation; inserting a snippet or an unaddressed draft uses the current conversation. Snippets require Zulip 10.0, with editing from feature level 368.
 

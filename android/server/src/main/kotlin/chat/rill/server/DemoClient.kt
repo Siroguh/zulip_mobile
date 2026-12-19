@@ -3,6 +3,10 @@ package chat.rill.server
 import chat.rill.core.*
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
+import java.io.OutputStream
 
 /** A fresh, memory-only workspace each time the demo is opened. */
 class DemoClient private constructor(load: (String) -> String, private val now: () -> Long, private val directory: DemoChannels) :
@@ -41,6 +45,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }.toMutableMap()
     private val Message.topic get() = (conversation as? Conversation.Thread)?.topic.orEmpty()
     private val uploads = mutableListOf<OwnedFile>()
+    private val documents = java.util.concurrent.ConcurrentHashMap<String, Upload>()
     private var nextFileId = 1L
     private val outbox = mutableMapOf<Long, Delivery>()
     private var nextDeliveryId = 1L
@@ -119,17 +124,43 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun render(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         .replace(Regex("""\*\*([^*\n]+)\*\*"""), "<strong>$1</strong>")
         .replace(Regex("`([^`\n]+)`"), "<code>$1</code>").replace("\n", "<br>")
+        .replace(Regex("""\[([^\]]+)]\((/user_uploads/1/demo/\d+/[a-zA-Z0-9._%~-]+)\)"""), "<a href=\"$2\">$1</a>")
 
     override suspend fun upload(file: Upload): Attachment {
         val id = nextFileId++
-        val attachment = Attachment(file.name, "/user_uploads/1/demo/$id/file")
+        val name = java.net.URLEncoder.encode(file.name, "UTF-8").replace("+", "%20").replace("*", "%2A")
+        val attachment = Attachment(file.name, "/user_uploads/1/demo/$id/$name")
         uploads.add(OwnedFile(id, attachment, file.size ?: 0, now(), emptyList()))
+        documents[attachment.url] = file
         return attachment
     }
     override suspend fun files() = uploads.map { file ->
         file.copy(uses = history.filter { it.html.contains(file.attachment.url) }.map { it.id })
     }
-    override suspend fun removeFile(id: Long) { uploads.removeAll { it.id == id } }
+    override suspend fun removeFile(id: Long) {
+        uploads.find { it.id == id }?.let { documents.remove(it.attachment.url) }
+        uploads.removeAll { it.id == id }
+    }
+
+    override suspend fun download(path: String, output: OutputStream, progress: (Long, Long?) -> Unit) {
+        val file = documents[path] ?: if (path == "/user_uploads/1/demo/design/type-scale.txt") {
+            Upload("type-scale.txt", "text/plain", null) { "Inter\nTitle: 18 sp\nBody: 15 sp\n".byteInputStream() }
+        } else throw ChatFailure(Problem.Server)
+        withContext(Dispatchers.IO) {
+            file.open().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                var bytes = 0L
+                while (true) {
+                    ensureActive()
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    output.write(buffer, 0, count)
+                    bytes += count
+                    progress(bytes, file.size)
+                }
+            }
+        }
+    }
 
     private val policies = mutableMapOf<String, TopicVisibility>()
     override suspend fun visibility(thread: Conversation.Thread, value: TopicVisibility) { policies[thread.key] = value }

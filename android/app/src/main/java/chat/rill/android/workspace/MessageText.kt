@@ -12,6 +12,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import chat.rill.android.ui.*
 import chat.rill.core.alertRanges
+import chat.rill.core.Downloads
+import chat.rill.core.uploadLink
 import java.net.URI
 import java.time.*
 import java.time.format.DateTimeFormatter
@@ -37,11 +39,12 @@ internal fun timeLabel(timestamp: Long, full: Boolean = false): String {
 @Composable
 internal fun MessageText(html: String, organization: String, alerts: List<String> = emptyList()) {
     val link = palette.secondary
-    val text = remember(html, organization, link, alerts) { annotated(html, organization, link, alerts) }
+    val downloads = LocalDownloads.current
+    val text = remember(html, organization, link, alerts, downloads) { annotated(html, organization, link, alerts, downloads) }
     Text(text, style = type.bodyLarge)
 }
 
-private fun annotated(html: String, organization: String, link: Color, alerts: List<String>): AnnotatedString {
+private fun annotated(html: String, organization: String, link: Color, alerts: List<String>, downloads: Downloads): AnnotatedString {
     val parsed = parse(html)
     return buildAnnotatedString {
         val visible = parsed.toString().trimEnd('\n')
@@ -61,9 +64,15 @@ private fun annotated(html: String, organization: String, link: Color, alerts: L
                 is TypefaceSpan -> addStyle(SpanStyle(fontFamily = mono), start, end)
                 is StrikethroughSpan -> addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough), start, end)
                 is URLSpan -> {
+                    val upload = uploadLink(span.url, organization)
+                    val style = TextLinkStyles(SpanStyle(color = link))
+                    if (upload != null) {
+                        addLink(LinkAnnotation.Clickable(upload.url, style) { downloads.open(upload) }, start, end)
+                        continue
+                    }
                     val url = runCatching { URI("https://$organization/").resolve(span.url) }.getOrNull() ?: continue
                     if (url.scheme !in setOf("http", "https") || url.host == null) continue
-                    addLink(LinkAnnotation.Url(url.toString(), TextLinkStyles(SpanStyle(color = link))), start, end)
+                    addLink(LinkAnnotation.Url(url.toString(), style), start, end)
                 }
             }
         }

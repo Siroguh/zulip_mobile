@@ -117,7 +117,7 @@ private class ZulipClient(
     private val api: Api,
     override val me: Person,
     override val organization: String,
-) : ChatClient, MessageClient by MessageApi(api), ComposerClient by ComposerApi(api),
+) : ChatClient, MessageClient by MessageApi(api), ComposerClient by ComposerApi(api), DownloadClient by DownloadApi(api),
     LibraryClient by LibraryApi(api, me), ScheduleClient by ScheduleApi(api, me), TopicClient by TopicApi(api),
     ChannelClient by ChannelApi(api, me), AvailabilityClient by AvailabilityApi(api), ProfileClient by ProfileApi(api) {
     override suspend fun people() = api.get<Members>("users").members.filter { it.active }.map(User::person)

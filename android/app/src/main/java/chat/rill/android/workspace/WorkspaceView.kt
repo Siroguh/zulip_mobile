@@ -30,7 +30,7 @@ import chat.rill.core.*
 @Composable
 fun WorkspaceView(store: WorkspaceStore, session: Session, signOut: () -> Unit) {
     val state by store.state.collectAsStateWithLifecycle()
-    CompositionLocalProvider(LocalMutedUsers provides state.mutedUsers) {
+    CompositionLocalProvider(LocalMutedUsers provides state.mutedUsers, LocalDownloads provides store.downloads) {
         WorkspaceContent(store, session, state, signOut)
     }
 }
@@ -162,6 +162,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     }
     LibraryDialog(store.library, (screen as? Screen.Thread)?.chat, state.draft)
     ScheduleDialog(store.schedule)
+    DownloadDialog(store.downloads)
     AlertWordsDialog(store.alerts)
     ChannelDialog(store.channels, client.me)
     val mutePanel by store.mutes.panel.collectAsStateWithLifecycle()

@@ -205,6 +205,10 @@
     <string name="attach">Attach to draft</string>
     <string name="preview_message">Preview message</string>
     <string name="delete_file">Delete file</string>
+    <string name="save_file">Save file</string>
+    <string name="file_saved">File saved</string>
+    <string name="choose_location">Choose location</string>
+    <string name="file_save_error">Couldn’t write this file. Check the location and available space.</string>
     <string name="file_warning">Permanently delete %1$s? Messages linking to this file will lose access. Linked messages: %2$d.</string>
     <string name="server_drafts">Server drafts</string>
     <string name="saved_snippets">Saved snippets</string>

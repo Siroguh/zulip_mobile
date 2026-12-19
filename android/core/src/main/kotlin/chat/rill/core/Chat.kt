@@ -84,7 +84,7 @@ sealed interface Change {
     data class Alerts(val words: List<String>) : Change
 }
 
-interface ChatClient : MessageClient, ComposerClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient {
+interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient {
     val me: Person
     val organization: String
     suspend fun topics(channel: Channel): List<Topic>

@@ -51,6 +51,10 @@ class WorkspaceTest {
         override suspend fun upload(file: Upload) = Attachment(file.name, "/user_uploads/1/a/b/file")
         override suspend fun files() = emptyList<OwnedFile>()
         override suspend fun removeFile(id: Long) = Unit
+        override suspend fun download(path: String, output: java.io.OutputStream, progress: (Long, Long?) -> Unit) {
+            output.write("demo".toByteArray())
+            progress(4, 4)
+        }
         var savedItems = emptyList<SavedText>()
         override suspend fun saved(kind: CollectionKind) = savedItems.filter { it.kind == kind }
         override suspend fun save(entry: SavedText) = entry.id ?: 1L
@@ -298,6 +302,17 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(emptyList<Delivery>(), store.schedule.state.value?.items)
         sync.cancelAndJoin()
+    }
+
+    @Test fun `only canonical upload paths at this organization are handled as private files`() {
+        val path = "/user_uploads/3/ab/hash/a%20b+notes.txt"
+        val file = Attachment("a b+notes.txt", path)
+        assertEquals(file, uploadLink("https://chat.example.org$path#section", "chat.example.org"))
+        assertEquals(file, uploadLink(path, "chat.example.org"))
+        for (invalid in listOf("https://other.example.org$path", "//other.example.org$path", "http://chat.example.org$path",
+                "/user_uploads/3/%2e%2e/settings", "/user_uploads/3/x%2Fy", "/user_uploads/temporary/token", "/settings")) {
+            assertNull(uploadLink(invalid, "chat.example.org"))
+        }
     }
 
     @Test fun `alert phrases handle duplicates, stale reads, failed writes and removal while typing`() = runTest {

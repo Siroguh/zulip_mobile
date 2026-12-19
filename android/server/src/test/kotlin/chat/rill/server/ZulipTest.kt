@@ -582,6 +582,41 @@ class ZulipTest {
         assertEquals(108L, client.messages(query, Position.Before(109)).messages.single().id)
     }
 
+    @Test fun `temporary access is authenticated once but file requests and redirects never carry account credentials`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("file-access"))
+            server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "/blob").build())
+            server.reply("hello")
+            val progress = mutableListOf<Pair<Long, Long?>>()
+            val bytes = java.io.ByteArrayOutputStream()
+            client.download("/user_uploads/1/ab/cd/type%20scale.txt", bytes) { done, total -> progress.add(done to total) }
+            assertEquals("hello", bytes.toString("UTF-8"))
+            assertEquals(5L to 5L, progress.last())
+            val access = server.takeRequest()
+            assertNotNull(access.headers["Authorization"])
+            assertEquals("/api/v1/user_uploads/1/ab/cd/type%20scale.txt", access.url.encodedPath)
+            for (path in listOf("/user_uploads/temporary/demo-file-access", "/blob")) {
+                val file = server.takeRequest()
+                assertEquals(path, file.url.encodedPath)
+                assertNull(file.headers["Authorization"])
+            }
+        }
+    }
+
+    @Test fun `demo links preserve filename and bytes until the upload is deleted`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val file = client.upload(Upload("Notes + text.txt", "text/plain", null) { "Sample".byteInputStream() })
+        assertTrue(client.render(file.markdown()).contains("href=\"${file.url}\""))
+        assertEquals(file, uploadLink(file.url, client.organization))
+        val bytes = java.io.ByteArrayOutputStream()
+        client.download(file.url, bytes) { _, _ -> }
+        assertEquals("Sample", bytes.toString("UTF-8"))
+        client.removeFile(client.files().single().id)
+        val failure = runCatching { client.download(file.url, bytes) { _, _ -> } }.exceptionOrNull()
+        assertTrue(failure is ChatFailure)
+    }
+
     @Test fun `file upload streams one part and safely inserts the server filename`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

@@ -34,6 +34,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 | `rendered.json` | `POST messages/render` | Preview without sending. |
 | `upload.json` | `POST user_uploads` | Markdown-safe labels from a multipart upload. |
 | `attachments.json` | `attachments` | References and second/millisecond upload dates. |
+| `file-access.json` | `user_uploads/{realm_id}/{filename}` | Exchange only an organization upload path. Consume the temporary URL immediately without authentication or persistence. |
 | `drafts.json`, `draft-created.json` | `drafts` (GET, POST) | Channel, group and unaddressed drafts; batched create IDs. |
 | `snippets.json`, `snippet-created.json` | `saved_snippets` (GET, POST) | Reusable Markdown and newly assigned snippet IDs. |
 | `scheduled.json`, `scheduled-created.json` | `scheduled_messages` (GET, POST) | Failed channel sends, group recipients and scheduled IDs. |
@@ -65,6 +66,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 - In that thread, tap the party reaction twice. Its count should go from one to two and back. Edit your message and verify the original and new text in Edit history. Mark the message unread; the topic should again have an unread indicator.
 - Search for `mockups` and submit. Open the match in `Inbox layout` and return to the search results. The Starred shortcut in a fresh demo should show `Weekly planning`.
 - Preview an unsent message, pick a test document, and confirm its link appears after the original text. Reuse it from My uploads, then remove the file and verify that the list is empty.
+- Open Type scale and save `type-scale.txt` with the system document picker. Confirm the downloaded text includes `Body: 15 sp`.
 - Create a saved snippet, insert it into a thread, and save a server draft. Open that draft from Account and check that it returns to the original destination without sending or overwriting local text.
 - Schedule a message for later, edit it and unschedule it. Set a reminder on an existing message, check it under Account and cancel it. Neither should immediately post in the thread.
 - Resolve and reopen a topic with an unsent draft. Rename the topic, move one message to another channel and check the remaining history. Delete a demo topic and verify it disappears.

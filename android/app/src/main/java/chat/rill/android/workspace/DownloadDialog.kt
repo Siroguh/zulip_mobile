@@ -1,0 +1,61 @@
+package chat.rill.android.workspace
+
+import android.content.ContentResolver
+import android.text.format.Formatter
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import chat.rill.android.R
+import chat.rill.android.ui.*
+import chat.rill.core.*
+import java.io.FileNotFoundException
+
+internal val LocalDownloads = staticCompositionLocalOf<Downloads> { error("No workspace") }
+
+@Composable
+internal fun DownloadDialog(downloads: Downloads) {
+    val state by downloads.panel.collectAsStateWithLifecycle()
+    val panel = state ?: return
+    val context = LocalContext.current
+    val resolver = context.applicationContext.contentResolver
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) downloads.save {
+            require(uri.scheme == ContentResolver.SCHEME_CONTENT)
+            resolver.openOutputStream(uri, "wt") ?: throw FileNotFoundException()
+        }
+    }
+    AlertDialog(onDismissRequest = downloads::close, containerColor = palette.surface,
+        title = { Text(stringResource(if (panel.saved) R.string.file_saved else R.string.save_file), style = type.titleLarge) },
+        text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(panel.attachment.name, style = type.bodyLarge)
+            if (panel.saving) {
+                val total = panel.total
+                val bytes = Formatter.formatShortFileSize(context, panel.bytes)
+                if (total == null || total <= 0L) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(bytes, style = type.bodyMedium)
+                } else {
+                    LinearProgressIndicator({ panel.bytes.toFloat() / total }, Modifier.fillMaxWidth())
+                    Text("$bytes / ${Formatter.formatShortFileSize(context, total)}", style = type.bodyMedium)
+                }
+            }
+            panel.problem?.let {
+                if (it == Problem.Storage) Text(stringResource(R.string.file_save_error), color = palette.error)
+                else ProblemText(it)
+            }
+        } }, confirmButton = {
+            if (panel.saved) TextButton(downloads::close) { Text(stringResource(R.string.done)) }
+            else if (!panel.saving) TextButton({ picker.launch(panel.attachment.name) }) { Text(stringResource(R.string.choose_location)) }
+        }, dismissButton = {
+            if (!panel.saved) TextButton(downloads::close) { Text(stringResource(R.string.cancel)) }
+        })
+}
