@@ -1,0 +1,11 @@
+{
+  "result": "success", "msg": "", "zulip_version": "12.0", "zulip_feature_level": 525,
+  "realm_name": "Northstar", "realm_url": "https://team.example.org",
+  "authentication_methods": {"password": false, "saml": true, "github": true},
+  "external_authentication_methods": [
+    {"name":"saml:team", "display_name":"Team login", "display_icon":null,
+     "login_url":"/accounts/login/social/saml/team", "signup_url":"/accounts/register/social/saml/team"},
+    {"name":"github", "display_name":"GitHub", "display_icon":"/static/images/github.png",
+     "login_url":"https://team.example.org/accounts/login/social/github", "signup_url":"/accounts/register/social/github"}
+  ]
+}

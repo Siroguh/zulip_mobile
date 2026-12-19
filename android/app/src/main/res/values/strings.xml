@@ -1,6 +1,12 @@
 <resources>
     <string name="app_name">Rill</string>
     <string name="sign_in">Sign In</string>
+    <string name="sign_in_with">Sign in with %1$s</string>
+    <string name="browser_wait">Finish signing in with %1$s in your browser. If Android asks which app to open, choose Rill.</string>
+    <string name="browser_login_error">Couldn’t verify this sign-in. Start again and finish in the same organization within 10 minutes.</string>
+    <string name="no_browser">Couldn’t open a browser. Install or enable a web browser and try again.</string>
+    <string name="cancel_browser">Cancel browser sign-in</string>
+    <string name="use_sso">Use single sign-on</string>
     <string name="signing_in">Connecting…</string>
     <string name="sign_out">Sign Out</string>
     <string name="switch_account">Switch account</string>

@@ -4,12 +4,14 @@ import chat.rill.core.ChatFailure
 import chat.rill.core.Problem
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import okhttp3.HttpUrl.Companion.toHttpUrl
 
 class LoginServer internal constructor(
     val origin: String,
     val name: String?,
     val password: Boolean,
     val requiresEmail: Boolean,
+    val providers: List<LoginProvider> = emptyList(),
 ) {
     companion object {
         fun manual(address: String) = LoginServer(Account.origin(address), null, password = false, requiresEmail = true)
@@ -26,6 +28,13 @@ private class ServerSettings(
     @SerialName("email_auth_enabled") val email: Boolean = false,
     @SerialName("require_email_format_usernames") val requiresEmail: Boolean? = null,
     @SerialName("authentication_methods") val methods: Map<String, Boolean> = emptyMap(),
+    @SerialName("external_authentication_methods") val providers: List<ExternalMethod> = emptyList(),
+)
+
+@Serializable private class ExternalMethod(
+    val name: String = "",
+    @SerialName("display_name") val label: String = "",
+    @SerialName("login_url") val login: String? = null,
 )
 
 @Serializable
@@ -40,7 +49,16 @@ internal suspend fun Api.loginServer(origin: String): LoginServer {
     val ldap = settings.methods["ldap"] == true
     val password = settings.methods["password"] ?: (settings.email || settings.methods["email"] == true || ldap)
     // The advertised canonical URL is metadata, never a new destination for credentials.
-    return LoginServer(origin, settings.name, password, settings.requiresEmail ?: !ldap)
+    val base = origin.toHttpUrl()
+    val providers = settings.providers.mapNotNull { method ->
+        val path = method.login?.takeIf { it.isNotBlank() && '\\' !in it && it.none(Char::isISOControl) } ?: return@mapNotNull null
+        val url = base.resolve(path) ?: return@mapNotNull null
+        if (!url.isHttps || url.host != base.host || url.port != base.port || url.username.isNotEmpty() || url.password.isNotEmpty() ||
+            url.fragment != null || "mobile_flow_otp" in url.queryParameterNames || url.encodedPath == "/" ||
+            method.name.isBlank() || method.label.isBlank() || method.label.any(Char::isISOControl)) return@mapNotNull null
+        LoginProvider(method.name, method.label, url)
+    }.distinctBy { it.name }
+    return LoginServer(origin, settings.name, password, settings.requiresEmail ?: !ldap, providers)
 }
 
 internal suspend fun Api.fetchKey(origin: String, username: String, password: String): Account {

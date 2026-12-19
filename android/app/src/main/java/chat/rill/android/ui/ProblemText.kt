@@ -15,6 +15,8 @@ fun ProblemText(problem: Problem, modifier: Modifier = Modifier) {
     val message = when (problem) {
         Problem.Address -> R.string.address_error
         Problem.Credentials -> R.string.credentials_error
+        Problem.BrowserLogin -> R.string.browser_login_error
+        Problem.NoBrowser -> R.string.no_browser
         Problem.Forbidden -> R.string.forbidden_error
         Problem.RateLimit -> R.string.rate_error
         Problem.Network -> R.string.network_error

@@ -1,5 +1,9 @@
 package chat.rill.android.account
 
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -11,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -25,12 +30,14 @@ import chat.rill.core.Problem
 fun SignIn(session: Session, model: SessionModel) {
     var address by rememberSaveable { mutableStateOf("") }
     val server = session.server
-    val password = session.usePassword
-    val emailOnly = !password || server?.requiresEmail == true
+    val password = server?.password == true && !session.useKey
+    val browser = session.browserProvider
+    val context = LocalContext.current
+    val emailOnly = !password || server.requiresEmail
     var username by remember(server) { mutableStateOf("") }
     // Drop secrets on method and organization changes. Keep them out of saved instance state.
-    var secret by remember(server, password) { mutableStateOf("") }
-    var reveal by remember(server, password) { mutableStateOf(false) }
+    var secret by remember(server, password, browser) { mutableStateOf("") }
+    var reveal by remember(server, password, browser) { mutableStateOf(false) }
     var help by remember { mutableStateOf(false) }
     var leaving by remember(session.savedOrigin) { mutableStateOf(false) }
     val focus = LocalFocusManager.current
@@ -57,7 +64,7 @@ fun SignIn(session: Session, model: SessionModel) {
             }
             val scroll = key(server) { rememberScrollState() }
             Column(Modifier.weight(1f, fill = !roomy).fillMaxWidth().verticalScroll(scroll)
-                .padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                .padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) content@{
                 Icon(painterResource(R.drawable.rill_wordmark), stringResource(R.string.app_name), Modifier.size(126.dp, 36.dp))
                 val incoming by model.incoming.collectAsStateWithLifecycle()
                 incoming?.takeIf { it.text != null }?.let { share ->
@@ -87,6 +94,19 @@ fun SignIn(session: Session, model: SessionModel) {
                         server.name?.let { Text(it, style = type.titleMedium, maxLines = 2) }
                         Text(server.origin, color = palette.onSurfaceVariant, style = type.bodyMedium)
                     }
+                    if (browser != null) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text(stringResource(R.string.browser_wait, browser), style = type.bodyMedium)
+                    } else if (!session.useKey && server.providers.isNotEmpty()) {
+                        for (provider in server.providers) {
+                            ActionButton(stringResource(R.string.sign_in_with, provider.label), !session.busy, secondary = password) {
+                                focus.clearFocus()
+                                model.beginBrowser(provider, context::openBrowser)
+                            }
+                        }
+                        if (password) HorizontalDivider(color = palette.outlineVariant)
+                    }
+                    if (browser != null || !password && !session.useKey) return@content
                     Field(username, { username = it }, stringResource(if (emailOnly) R.string.email_hint else R.string.username_hint),
                         label = stringResource(if (emailOnly) R.string.email else R.string.username),
                         icon = R.drawable.ms_alternate_email, enabled = !session.busy,
@@ -113,7 +133,7 @@ fun SignIn(session: Session, model: SessionModel) {
                 }
             }
             Column(Modifier.padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                verticalArrangement = Arrangement.spacedBy(10.dp)) actions@{
                 session.problem?.let {
                     if (password && it == Problem.Credentials) Text(stringResource(R.string.password_error),
                         style = type.bodyMedium, color = palette.error)
@@ -125,15 +145,24 @@ fun SignIn(session: Session, model: SessionModel) {
                     server == null -> R.string.continue_label
                     else -> R.string.sign_in
                 }
-                ActionButton(stringResource(label), enabled = !session.busy, onClick = ::submit)
+                if (browser != null) {
+                    ActionButton(stringResource(R.string.cancel_browser), secondary = true) { model.cancelBrowser() }
+                    return@actions
+                }
+                if (server == null || password || session.useKey || session.busy)
+                    ActionButton(stringResource(label), enabled = !session.busy, onClick = ::submit)
                 if (session.savedOrigin != null) {
                     ActionButton(stringResource(R.string.sign_out), !session.busy, secondary = true, onClick = {
                         if (session.accounts.isEmpty()) model.signOut() else leaving = true
                     })
                 } else if (server == null && !session.adding) {
                     ActionButton(stringResource(R.string.demo), !session.busy, secondary = true, onClick = model::demo)
-                } else if (server?.password == true) {
-                    ActionButton(stringResource(if (password) R.string.use_key else R.string.use_password), !session.busy,
+                } else if (server != null && (server.password || server.providers.isNotEmpty())) {
+                    ActionButton(stringResource(when {
+                        !session.useKey -> R.string.use_key
+                        server.password -> R.string.use_password
+                        else -> R.string.use_sso
+                    }), !session.busy,
                         secondary = true, onClick = { focus.clearFocus(); model.switchMethod() })
                 }
             }
@@ -146,4 +175,22 @@ fun SignIn(session: Session, model: SessionModel) {
         title = { Text(stringResource(R.string.find_key), style = type.titleLarge) },
         text = { Text(stringResource(R.string.key_help), style = type.bodyLarge) },
         confirmButton = { TextButton({ help = false }) { Text(stringResource(R.string.close)) } })
+}
+
+/** Resolve a generic HTTPS browser first. An app handling this organization's links
+ * specifically should never be given the browser flow's one-time pad. */
+private fun Context.openBrowser(url: String) {
+    val generic = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.invalid/"))
+        .addCategory(Intent.CATEGORY_BROWSABLE)
+    val flags = PackageManager.ResolveInfoFlags.of((PackageManager.MATCH_DEFAULT_ONLY or PackageManager.GET_RESOLVED_FILTER).toLong())
+    val preferred = packageManager.resolveActivity(generic, flags)?.activityInfo?.packageName
+    val browsers = packageManager.queryIntentActivities(generic, flags)
+        .filter { it.filter?.countDataAuthorities() == 0 }.map { it.activityInfo.packageName }.distinct()
+    val targets = browsers.map { Intent(generic).setPackage(it).setData(Uri.parse(url)) }
+    val direct = targets.firstOrNull { it.`package` == preferred } ?: targets.singleOrNull()
+    if (direct != null) startActivity(direct) else {
+        check(targets.isNotEmpty())
+        startActivity(Intent.createChooser(targets.first(), null)
+            .putExtra(Intent.EXTRA_INITIAL_INTENTS, targets.drop(1).toTypedArray()))
+    }
 }

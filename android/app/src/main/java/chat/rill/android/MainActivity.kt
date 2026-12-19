@@ -50,9 +50,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun receive(incoming: Intent) {
-        if (incoming.action != Intent.ACTION_SEND && incoming.action != Intent.ACTION_SEND_MULTIPLE) return
+        val callback = incoming.action == Intent.ACTION_VIEW && incoming.data?.scheme == "zulip" && incoming.data?.host == "login"
+        if (!callback && incoming.action != Intent.ACTION_SEND && incoming.action != Intent.ACTION_SEND_MULTIPLE) return
         // A task restored from Recents is not a new share.
-        if (incoming.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) model.receive(incoming)
+        if (incoming.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+            if (callback) model.browserCallback(incoming.dataString.orEmpty()) else model.receive(incoming)
+        }
         setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
     }
 

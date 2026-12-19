@@ -6,6 +6,7 @@ import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.Credentials
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import org.junit.Assert.*
 import org.junit.Test
@@ -18,6 +19,76 @@ class LoginTest {
         check(request.url.isHttps && request.url.host == "team.example.org")
         chain.proceed(request.newBuilder().url(url(request.url.encodedPath)).build())
     }.build())
+
+    @Test fun `SSO methods stay ordered on the entered origin and a callback produces a single verified login`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            server.reply(fixture("server-settings-sso"))
+            server.reply(fixture("profile"))
+            val zulip = server.client()
+            val org = zulip.discover("team.example.org")
+            assertFalse(org.password)
+            assertEquals(listOf("Team login", "GitHub"), org.providers.map { it.label })
+            val login = BrowserLogin(org, org.providers.first(), 100)
+            val url = login.launchUrl().toHttpUrl()
+            assertEquals("https://team.example.org/accounts/login/social/saml/team", url.newBuilder().query(null).build().toString())
+            val otp = url.queryParameter("mobile_flow_otp")!!
+            assertTrue(Regex("[0-9a-f]{64}").matches(otp))
+            assertFalse(login.toString().contains(otp))
+            BrowserLogin(org, org.providers.first(), 100).use { other -> assertFalse(other.launchUrl() == url.toString()) }
+            val key = "SyntheticBrowserCredential000001"
+            val bytes = otp.hexToByteArray()
+            val encrypted = ByteArray(32) { (key[it].code xor bytes[it].toInt()).toByte() }.toHexString()
+            val callback = "zulip://login?realm=https%3A%2F%2Fteam.example.org&email=alex%2Btest%40example.org&user_id=1&otp_encrypted_api_key=$encrypted"
+            val result = login.consume(callback, 101)
+            assertFalse(result.toString().contains(key))
+            assertEquals(result.userId, zulip.connect(result.account).me.id)
+            assertNull(server.takeRequest().headers["Authorization"])
+            val profile = server.takeRequest()
+            assertEquals("/api/v1/users/me", profile.url.encodedPath)
+            assertTrue(Credentials.basic("alex+test@example.org", key) == profile.headers["Authorization"])
+            assertThrows(ChatFailure::class.java) { login.consume(callback, 102) }
+            assertThrows(IllegalStateException::class.java) { login.launchUrl() }
+            assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test fun `browser login filters unsafe launch URLs and consumes invalid expired and cancelled callbacks`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val zulip = server.client()
+            for (url in listOf("//elsewhere.example.org/login", "http://team.example.org/login", "https://team.example.org:444/login",
+                    "https://me@team.example.org/login", "/login#fragment", "/login?mobile_flow_otp=old", "file:///login")) {
+                server.reply(fixture("server-settings-sso").replace("/accounts/login/social/saml/team", url))
+                val org = zulip.discover("team.example.org")
+                assertEquals("github", org.providers.single().name)
+            }
+            server.reply(fixture("server-settings-sso"))
+            val org = zulip.discover("team.example.org")
+            val base = "zulip://login?realm=https://team.example.org&user_id=1&email=alex%40example.org&otp_encrypted_api_key="
+            fun attempt() = BrowserLogin(org, org.providers.last(), 0)
+            fun callback(login: BrowserLogin): String {
+                val otp = login.launchUrl().toHttpUrl().queryParameter("mobile_flow_otp")!!.hexToByteArray()
+                return base + ByteArray(32) { (otp[it].toInt() xor 'x'.code).toByte() }.toHexString()
+            }
+            for (alter in listOf<(String) -> String>({ it.replace("team.example", "other.example") },
+                    { it.replace("zulip://login", "zulip://login/path") }, { "$it&user_id=2" }, { "$it#extra" },
+                    { it.replace("user_id=1", "user_id=0") }, { it.dropLast(1) }, { it.dropLast(1) + "g" })) {
+                val login = attempt()
+                val original = callback(login)
+                val error = assertThrows(ChatFailure::class.java) { login.consume(alter(original), 1) }
+                assertEquals(Problem.BrowserLogin, error.problem)
+                assertThrows(ChatFailure::class.java) { login.consume(original, 2) }
+            }
+            val expired = attempt()
+            assertThrows(ChatFailure::class.java) { expired.consume(callback(expired), BrowserLogin.lifetimeMillis) }
+            val cancelled = attempt()
+            val original = callback(cancelled)
+            cancelled.close()
+            assertThrows(ChatFailure::class.java) { cancelled.consume(original, 1) }
+            assertEquals(8, server.requestCount)
+        }
+    }
 
     @Test fun `LDAP exchanges a password once and verifies the returned account on the entered origin`() = runBlocking {
         MockWebServer().use { server ->

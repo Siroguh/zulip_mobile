@@ -15,7 +15,9 @@ Requires Android 13 (API 33) or newer.
 
 ## First run
 
-Choose **Try Demo Workspace** for a local session using [the shared fixtures](../shared/README.md). For a real account, enter the HTTPS address of your organization and tap **Continue**. Sign in with email and password, or a username if your organization supports LDAP. **Use an API key** accepts your account email and personal API key, including for organizations that use single sign-on. Use Back to change the address. Rill uses the `channel` send type introduced in Zulip 9.0.
+Choose **Try Demo Workspace** for a local session using [the shared fixtures](../shared/README.md). For a real account, enter the HTTPS address of your organization and tap **Continue**. Choose one of the sign-in methods offered by your organization. Password sign-in accepts an email address, or a username with LDAP. **Use an API key** accepts your account email and personal API key. Use Back to change the address. Rill uses the `channel` send type introduced in Zulip 9.0.
+
+**Sign in with …** opens the selected single sign-on provider in your browser. Finish there and choose Rill if Android asks which app to open. Back in Rill, **Cancel browser sign-in** lets you start over or switch methods. Rill holds the one-time pad for Zulip’s mobile flow in memory for up to 10 minutes. It starts the browser on the entered HTTPS origin, accepts one `zulip://login` callback for that organization, and checks the returned user ID with `users/me` before adding or replacing an account. Restart the flow if the app process was closed.
 
 Rill exchanges passwords for an API key only at the entered origin, without following redirects. It verifies the profile before encrypting the account email, server and key in DataStore with an Android Keystore key. Passwords are never saved. The session is excluded from backup and device transfer. Sign out from the account button at the top left.
 

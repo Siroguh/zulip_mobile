@@ -2,6 +2,7 @@ package chat.rill.android.account
 
 import android.app.Application
 import android.content.Intent
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import chat.rill.core.*
@@ -16,7 +17,8 @@ data class Session(
     val problem: Problem? = null,
     val savedOrigin: String? = null,
     val server: LoginServer? = null,
-    val usePassword: Boolean = false,
+    val useKey: Boolean = false,
+    val browserProvider: String? = null,
     val workspace: WorkspaceStore? = null,
     val demo: Boolean = false,
     val accounts: List<AccountLabel> = emptyList(),
@@ -33,6 +35,8 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
     private var saved = emptyList<StoredAccount>()
     private val pending = MutableStateFlow<IncomingShare?>(null)
     private var readingShare: Job? = null
+    private var browser: BrowserLogin? = null
+    private var expiry: Job? = null
     internal val incoming = pending.asStateFlow()
 
     init { restore() }
@@ -83,10 +87,10 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
         saved = next
     }
 
-    private suspend fun activate(entry: StoredAccount): Session {
+    private suspend fun activate(entry: StoredAccount, expectedId: Long? = entry.userId): Session {
         val existing = entry.id?.let(workspaces::get)
         val client = existing?.client ?: zulip.connect(entry.account)
-        if (entry.userId != null && entry.userId != client.me.id) throw ChatFailure(Problem.Credentials)
+        if (expectedId != null && expectedId != client.me.id) throw ChatFailure(Problem.Credentials)
         val id = WorkspaceId(entry.account.origin, client.me.id)
         if (entry.slot == null || entry !== saved.firstOrNull()) {
             val previous = saved.firstOrNull { it.id == id }
@@ -130,27 +134,72 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
 
     fun discover(address: String, manual: Boolean = false) = attempt {
         val server = if (manual) LoginServer.manual(address) else zulip.discover(address)
-        mutable.value.copy(busy = false, server = server, usePassword = server.password)
+        mutable.value.copy(busy = false, server = server, useKey = !server.password && server.providers.isEmpty())
     }
 
     fun changeServer() {
         val state = mutable.value
         if (state.busy) return
-        mutable.value = if (state.server != null) state.copy(server = null, usePassword = false, problem = null)
+        if (browser != null) return cancelBrowser()
+        mutable.value = if (state.server != null) state.copy(server = null, useKey = false, problem = null)
             else state.copy(adding = false, problem = null)
     }
 
     fun switchMethod() {
         val current = mutable.value
-        if (!current.busy && current.server?.password == true) {
-            mutable.value = current.copy(usePassword = !current.usePassword, problem = null)
+        val server = current.server ?: return
+        if (!current.busy && browser == null && (server.password || server.providers.isNotEmpty())) {
+            mutable.value = current.copy(useKey = !current.useKey, problem = null)
         }
+    }
+
+    internal fun beginBrowser(provider: LoginProvider, open: (String) -> Unit) {
+        val current = mutable.value
+        val server = current.server ?: return
+        if (current.busy || current.useKey || browser != null || provider !in server.providers) return
+        val login = BrowserLogin(server, provider, SystemClock.elapsedRealtime())
+        browser = login
+        mutable.value = current.copy(browserProvider = provider.label, problem = null)
+        expiry = viewModelScope.launch {
+            delay(BrowserLogin.lifetimeMillis)
+            if (browser === login) cancelBrowser(Problem.BrowserLogin)
+        }
+        try { open(login.launchUrl()) } catch (_: RuntimeException) { cancelBrowser(Problem.NoBrowser) }
+    }
+
+    internal fun cancelBrowser(problem: Problem? = null) {
+        expiry?.cancel()
+        browser?.close()
+        browser = null
+        mutable.value = mutable.value.copy(browserProvider = null, problem = problem)
+    }
+
+    internal fun browserCallback(url: String) {
+        val login = browser ?: return
+        expiry?.cancel()
+        browser = null
+        mutable.value = mutable.value.copy(browserProvider = null)
+        attempt {
+            val result = login.consume(url, SystemClock.elapsedRealtime())
+            try {
+                // A fresh credential always goes through users/me, even for an open account.
+                activate(StoredAccount(result.account, null), expectedId = result.userId)
+            } catch (e: ChatFailure) {
+                if (e.problem == Problem.Credentials) throw ChatFailure(Problem.BrowserLogin)
+                throw e
+            }
+        }
+    }
+
+    override fun onCleared() {
+        browser?.close()
+        super.onCleared()
     }
 
     fun signIn(username: String, secret: String) = attempt {
         val current = mutable.value
         val server = current.server ?: return@attempt Session()
-        val account = if (current.usePassword) zulip.password(server, username, secret)
+        val account = if (!current.useKey) zulip.password(server, username, secret)
             else Account.create(server.origin, username, secret)
         activate(StoredAccount(account, null))
     }
@@ -174,7 +223,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun attempt(block: suspend () -> Session) {
-        if (mutable.value.busy) return
+        if (mutable.value.busy || browser != null) return
         mutable.value = mutable.value.copy(busy = true, problem = null)
         viewModelScope.launch {
             val result = try {
