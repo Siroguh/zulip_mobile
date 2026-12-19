@@ -44,6 +44,13 @@ internal fun userRole(role: Int, bot: Boolean) = if (bot) UserRole.Bot else when
 
 @Serializable internal data class Members(val members: List<User>)
 @Serializable internal data class Subscriptions(val subscriptions: List<Stream>)
+internal fun retention(days: Int?): MessageRetention? = when {
+    days == null -> MessageRetention.Inherit
+    days == -1 -> MessageRetention.Forever
+    days > 0 -> MessageRetention.Days(days)
+    else -> null
+}
+
 @Serializable internal data class Stream(
     @SerialName("stream_id") val id: Long,
     val name: String,
@@ -52,6 +59,8 @@ internal fun userRole(role: Int, bot: Boolean) = if (bot) UserRole.Bot else when
     @SerialName("is_web_public") val webPublic: Boolean = false,
     @SerialName("is_default") val isDefault: Boolean? = null,
     @SerialName("default_push_notifications") val defaultPush: Boolean? = null,
+    // Explicit null means inherit; zero is invalid on the wire and marks an omitted field.
+    @SerialName("message_retention_days") val retentionDays: Int? = 0,
     @SerialName("history_public_to_subscribers") val sharedHistory: Boolean = !private,
     @SerialName("is_archived") val archived: Boolean = false,
     @SerialName("topics_policy") val policy: String = "inherit",
@@ -77,7 +86,7 @@ internal fun userRole(role: Int, bot: Boolean) = if (bot) UserRole.Bot else when
         else -> TopicPolicy.Inherit
     }
     fun info() = ChannelInfo(channel(), description, webPublic, sharedHistory, topics, folder, defaultPush,
-        SubscriberPermissions(add?.permission(), remove?.permission(), administer?.permission(), subscribe?.permission()))
+        SubscriberPermissions(add?.permission(), remove?.permission(), administer?.permission(), subscribe?.permission()), retention(retentionDays))
     fun subscription() = Subscription(channel(), ChannelOptions(pinned, muted, color, buildMap {
         desktop?.let { put(ChannelAlert.Desktop, it) }
         sound?.let { put(ChannelAlert.Sound, it) }

@@ -1370,6 +1370,41 @@ class ZulipTest {
         assertEquals(setOf(1L, 2L, 7L), demo.subscribers(joined.id).map { it.id }.toSet())
     }
 
+    @Test fun `retention snapshots and events distinguish missing, inherited, forever and fixed day periods`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("retention-queue"))
+            server.reply(fixture("retention-events"))
+            server.reply("""{"result":"success"}""")
+            val updates = withTimeout(5_000) { client.changes().take(2).toList() }
+            assertTrue(Change.Retention(RetentionPolicy(MessageRetention.Forever, true)) in updates.first())
+            assertTrue(Change.Retention(RetentionPolicy(MessageRetention.Days(30), false)) in updates.last())
+            assertTrue(Change.Channels in updates.last())
+            repeat(3) { server.takeRequest() }
+            server.reply(fixture("stream-info"))
+            assertNull(client.channelInfo(70).retention)
+            server.takeRequest()
+            server.reply(fixture("channel-retention"))
+            val rows = client.discover()
+            assertEquals(listOf(MessageRetention.Inherit, MessageRetention.Forever, MessageRetention.Days(7)), rows.map { it.retention })
+            server.takeRequest()
+            val expected = listOf("%22realm_default%22", "%22unlimited%22", "7")
+            for ((i, row) in rows.withIndex()) {
+                server.reply("""{"result":"success"}""")
+                client.editChannel(row.copy(retention = MessageRetention.Days(60)), row)
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method)
+                assertEquals("/api/v1/streams/${row.channel.id}", request.url.encodedPath)
+                assertEquals("message_retention_days=${expected[i]}", request.body!!.utf8())
+                server.reply(fixture("channel-created"))
+                client.createChannel(NewChannel("Reports", retention = row.retention!!))
+                val body = server.takeRequest().body!!.utf8()
+                if (i == 0) assertFalse("message_retention_days" in body)
+                else assertTrue(body.endsWith("&message_retention_days=${expected[i]}"))
+            }
+        }
+    }
+
     @Test fun `default push is separate from personal preferences and applied to first time subscribers only`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

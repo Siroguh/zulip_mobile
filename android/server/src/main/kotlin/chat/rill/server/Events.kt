@@ -4,6 +4,7 @@ import chat.rill.core.Change
 import chat.rill.core.AccountRules
 import chat.rill.core.BotPolicy
 import chat.rill.core.ChannelCreationPolicy
+import chat.rill.core.RetentionPolicy
 import chat.rill.core.FolderLimits
 import chat.rill.core.NotificationOptions
 import chat.rill.core.CollectionKind
@@ -52,7 +53,8 @@ private data class Registration(
     @SerialName("user_settings") val settings: JsonObject? = null,
     @SerialName("realm_push_notifications_enabled") val push: Boolean = false,
     @SerialName("realm_digest_emails_enabled") val digest: Boolean = false,
-    @SerialName("realm_plan_type") val plan: Int = 1,
+    @SerialName("realm_plan_type") val plan: Int = 0,
+    @SerialName("realm_message_retention_days") val retentionDays: Int? = 0,
     @SerialName("max_avatar_file_size_mib") val avatarLimit: Int? = null,
     @SerialName("realm_avatar_changes_disabled") val avatarRestricted: Boolean = false,
     @SerialName("server_avatar_changes_disabled") val avatarsLocked: Boolean = false,
@@ -212,6 +214,11 @@ internal fun Api.eventChanges(me: Person) = flow {
             val rules = if (queue.level >= 326) (queue.options as? JsonObject)?.groupRules().orEmpty() else emptyMap()
             var groupSettings = Change.GroupSettings(queue.create?.permission(), queue.manage?.permission(), rules)
             var topicRules = queue.topicRules()
+            var plan = queue.plan
+            var days = queue.retentionDays ?: -1
+            fun retentionPolicy() = retention(days)?.let {
+                RetentionPolicy(it, queue.level >= 91 && plan in setOf(1, 3, 4, 10))
+            }
             var creation = if (queue.level >= 417 && queue.channelName != null && queue.channelDescription != null)
                 ChannelCreationPolicy(queue.publicChannels?.permission(), queue.privateChannels?.permission(),
                     queue.webChannels?.permission(), queue.channelTopics?.permission(), queue.webEnabled, queue.spectators,
@@ -230,6 +237,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 if (queue.topicLength != null || queue.emptyTopic != null || queue.topicPolicy != null || queue.mandatory != null)
                     add(Change.Topics(topicRules))
                 creation?.let { add(Change.ChannelCreation(it)) }
+                retentionPolicy()?.let { add(Change.Retention(it)) }
                 if (queue.level > 0) add(userPolicy)
                 if (account.nameRestricted != null || account.emailRestricted != null || account.password || account.version != null)
                     add(Change.AccountPolicy(account))
@@ -283,6 +291,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 val before = groupSettings
                 val previousUserPolicy = userPolicy
                 val previousCreation = creation
+                val previousRetention = retentionPolicy()
                 val previousTopics = topicRules
                 val previousOptions = notifications
                 val previousAvatar = avatar
@@ -298,6 +307,8 @@ internal fun Api.eventChanges(me: Person) = flow {
                         else -> null
                     }
                     (setting("video_chat_provider") as? JsonPrimitive)?.let { calls.provider = it.intOrNull }
+                    setting("message_retention_days")?.let { days = (it as? JsonPrimitive)?.intOrNull ?: 0 }
+                    setting("plan_type")?.let { plan = (it as? JsonPrimitive)?.intOrNull ?: 0 }
                     if (queue.level >= 392) {
                         (setting("topics_policy") as? JsonPrimitive)?.let {
                             topicRules = topicRules.copy(allowEmpty = it.content == "allow_empty_topic")
@@ -342,6 +353,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 if (groupSettings != before) changes.add(groupSettings)
                 if (topicRules != previousTopics) changes.add(Change.Topics(topicRules))
                 if (creation != previousCreation) creation?.let { changes.add(Change.ChannelCreation(it)) }
+                if (retentionPolicy() != previousRetention) changes.add(Change.Retention(retentionPolicy()))
                 if (userPolicy != previousUserPolicy) changes.add(userPolicy)
                 newPolicy?.let { changes.add(it) }
                 val updates = batch.filter { it.string("type") == "realm_emoji" }

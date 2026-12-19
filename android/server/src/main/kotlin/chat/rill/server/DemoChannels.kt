@@ -7,7 +7,10 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
     private var me = json.decodeFromString<User>(load("profile.json")).person()
     private val joined = json.decodeFromString<Subscriptions>(load("subscriptions.json")).subscriptions
     private val streams = joined + json.decodeFromString<Streams>(load("streams.json")).streams
-    private val catalog = streams.associate { it.id to it.info().copy(defaultPush = it.defaultPush ?: false) }.toMutableMap()
+    private val catalog = streams.associate { stream ->
+        val info = stream.info()
+        stream.id to info.copy(defaultPush = info.defaultPush ?: false, retention = info.retention ?: MessageRetention.Inherit)
+    }.toMutableMap()
     private val defaults = mutableSetOf(10L)
     private val archived = streams.filter { it.archived }.mapTo(mutableSetOf()) { it.id }
     private val members = catalog.keys.associateWith { id ->
@@ -88,7 +91,7 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
         if (catalog.values.any { it.channel.name.equals(input.name, true) }) throw ChatFailure(Problem.Server)
         val channel = Channel(catalog.keys.max() + 1, input.name, input.private)
         catalog[channel.id] = ChannelInfo(channel, input.description, input.access == ChannelAccess.Web,
-            !input.private || input.sharedHistory, input.topics, input.folder, input.defaultPush)
+            !input.private || input.sharedHistory, input.topics, input.folder, input.defaultPush, retention = input.retention)
         if (input.defaultChannel && !input.private) defaults.add(channel.id)
         members[channel.id] = input.subscribers.others.mapTo(mutableSetOf()) { it.person }
         if (input.subscribers.includeMe) {

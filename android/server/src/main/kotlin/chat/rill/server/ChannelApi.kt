@@ -10,6 +10,12 @@ import kotlinx.serialization.json.*
 @Serializable private data class CreatedChannel(val id: Long)
 @Serializable private data class ChannelEmail(val email: String)
 
+private val MessageRetention.wire get() = when (this) {
+    MessageRetention.Inherit -> json.encodeToString("realm_default")
+    MessageRetention.Forever -> json.encodeToString("unlimited")
+    is MessageRetention.Days -> count.toString()
+}
+
 private val TopicPolicy.wire get() = when (this) {
     TopicPolicy.Inherit -> "inherit"
     TopicPolicy.AllowEmpty -> "allow_empty_topic"
@@ -84,6 +90,7 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
             if (original.webPublic != updated.webPublic) put("is_web_public", updated.webPublic.toString())
             if (original.sharedHistory != updated.sharedHistory) put("history_public_to_subscribers", updated.sharedHistory.toString())
             if (updated.topics != original.topics) put("topics_policy", updated.topics.wire)
+            if (updated.retention != original.retention) put("message_retention_days", requireNotNull(updated.retention).wire)
             if (updated.defaultPush != original.defaultPush && updated.defaultPush != null)
                 put("default_push_notifications", updated.defaultPush.toString())
         }
@@ -139,6 +146,7 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
             }
             if (input.topics != TopicPolicy.Inherit) put("topics_policy", input.topics.wire)
             if (input.defaultPush) put("default_push_notifications", "true")
+            if (input.retention != MessageRetention.Inherit) put("message_retention_days", input.retention.wire)
         }
         val result = api.form<CreatedChannel>("POST", "channels/create", fields)
         return Channel(result.id, input.name, input.private)

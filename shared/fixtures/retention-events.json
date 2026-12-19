@@ -1,0 +1,5 @@
+{"events":[
+  {"id":1,"type":"realm","op":"update","property":"message_retention_days","value":30},
+  {"id":2,"type":"realm","op":"update_dict","property":"default","data":{"plan_type":2,"upload_quota_mib":1024,"max_file_upload_size_mib":10}},
+  {"id":3,"type":"stream","op":"update","stream_id":70,"name":"research","property":"message_retention_days","value":7}
+]}

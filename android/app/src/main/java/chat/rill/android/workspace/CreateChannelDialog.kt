@@ -25,7 +25,14 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
     val valid = selection.valid(panel.directory, muted)
     val ready = enabled && valid && choices?.valid(input) == true && (input.folder == null || folders.any { it.id == input.folder })
     var review by remember(panel, valid) { mutableStateOf(false) }
+    var retention by remember(panel) { mutableStateOf(false) }
     val scroll = rememberScrollState()
+    if (retention && choices?.retention != null) {
+        RetentionEditor(input.retention, requireNotNull(choices.retention), enabled, null, null, { retention = false }) {
+            channels.edit(input.copy(retention = it))
+        }
+        return
+    }
     if (panel.picking) {
         InitialSubscribersDialog(panel, state, channels)
         return
@@ -43,6 +50,10 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
                 if (input.defaultChannel) item { Text(stringResource(R.string.default_channels_note)) }
                 if (input.defaultPush) item { Text(stringResource(R.string.enable_default_push_note)) }
                 if (input.announce) item { Text(stringResource(R.string.announce_channel)) }
+                if (input.retention != MessageRetention.Inherit) item {
+                    Text(stringResource(R.string.retention_after, retentionLabel(input.retention, choices?.retention)))
+                    if (input.retention is MessageRetention.Days) Text(stringResource(R.string.retention_note), style = type.bodySmall)
+                }
                 item { Text(stringResource(R.string.initial_subscribers, selection.count), style = type.titleSmall) }
                 if (selection.count >= 50) item { Text(stringResource(R.string.large_audience, selection.count), color = palette.error) }
                 item { Text(stringResource(when {
@@ -91,6 +102,14 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
                     if (choices.defaultPush || input.defaultPush) {
                         Option(input.defaultPush, R.string.default_push, enabled) { channels.edit(input.copy(defaultPush = it)) }
                         if (!choices.defaultPush) Text(stringResource(R.string.clear_default_push), color = palette.error)
+                    }
+                    if (choices.retention != null) RetentionRow(input.retention, choices.retention, true, enabled) {
+                        retention = true
+                    } else if (input.retention != MessageRetention.Inherit) {
+                        Text(stringResource(R.string.retention_changed), color = palette.error)
+                        TextButton({ channels.edit(input.copy(retention = MessageRetention.Inherit)) }, enabled = enabled) {
+                            Text(stringResource(R.string.reset_retention))
+                        }
                     }
                 }
             }

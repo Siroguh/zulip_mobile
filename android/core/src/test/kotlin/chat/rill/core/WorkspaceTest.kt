@@ -2301,6 +2301,94 @@ class WorkspaceTest {
         sync.cancel()
     }
 
+    @Test fun `retention checks effective periods, ownership, changes during review and uncertain writes`() = runTest {
+        val inherit = MessageRetention.Inherit
+        val forever = MessageRetention.Forever
+        val week = MessageRetention.Days(7)
+        val policy = RetentionPolicy(MessageRetention.Days(30), true)
+        assertTrue(policy.shortens(forever, inherit))
+        assertTrue(policy.shortens(inherit, week))
+        assertFalse(policy.shortens(week, inherit))
+        assertFalse(policy.shortens(inherit, forever))
+        assertFalse(policy.shortens(MessageRetention.Days(30), inherit))
+        var target = ChannelInfo(channel, retention = inherit)
+        var role = UserRole.Owner
+        var writes = 0
+        var apply = false
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = role
+            override suspend fun channelInfo(id: Long) = target
+            override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) {
+                assertEquals(target, original)
+                assertEquals(target.copy(retention = week), updated)
+                writes++
+                if (apply) target = updated
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val channels = WorkspaceStore(client, this).channels
+        fun details() = channels.state.value!!.panel as ChannelPanel.Details
+        channels.apply(setOf(Change.Retention(policy.copy(customizable = false))))
+        channels.details(channel, joined = true)
+        advanceUntilIdle()
+        assertFalse(details().canSetRetention)
+        channels.apply(setOf(Change.Retention(policy)))
+        advanceUntilIdle()
+        assertTrue(details().canSetRetention)
+        role = UserRole.Administrator
+        channels.changeRetention(details(), week)
+        advanceUntilIdle()
+        assertFalse(details().canSetRetention)
+        role = UserRole.Owner
+        channels.apply(setOf(Change.AccountChanged))
+        advanceUntilIdle()
+        target = target.copy(retention = forever)
+        channels.changeRetention(details(), week)
+        advanceUntilIdle()
+        assertTrue(details().retentionChanged)
+        assertEquals(0, writes)
+        val review = details()
+        channels.changeRetention(review, week)
+        channels.changeRetention(review, week)
+        advanceUntilIdle()
+        assertEquals(1, writes)
+        assertEquals(Problem.Network, channels.state.value!!.problem)
+        apply = true
+        channels.changeRetention(review, week)
+        advanceUntilIdle()
+        assertEquals(2, writes)
+        assertNull(channels.state.value!!.problem)
+        assertEquals(week, details().info.retention)
+    }
+
+    @Test fun `channel creation refuses a reviewed retention override after authority changes`() = runTest {
+        val base = Client()
+        var role = UserRole.Owner
+        val channels = WorkspaceStore(object : ChatClient by base { override suspend fun currentRole() = role }, this).channels
+        val own = GroupPermission(setOf(1L), emptySet())
+        val policy = RetentionPolicy(MessageRetention.Forever, true)
+        channels.apply(setOf(Change.ChannelCreation(ChannelCreationPolicy(own, own, null, null, false, false, 60, 1024)), Change.Retention(policy)))
+        channels.browse()
+        advanceUntilIdle()
+        channels.startCreation()
+        advanceUntilIdle()
+        val input = NewChannel("Ephemeral", retention = MessageRetention.Days(1))
+        channels.edit(input)
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Create
+        assertTrue(input.review && panel().choices!!.valid(input))
+        role = UserRole.Administrator
+        channels.create()
+        advanceUntilIdle()
+        assertEquals(0, base.creations)
+        assertEquals(Problem.Forbidden, channels.state.value!!.problem)
+        role = UserRole.Owner
+        channels.apply(setOf(Change.Retention(policy.copy(customizable = false))))
+        advanceUntilIdle()
+        assertEquals(input, panel().input)
+        assertFalse(panel().choices!!.valid(input))
+        assertTrue(panel().choices!!.valid(input.copy(retention = MessageRetention.Inherit)))
+    }
+
     @Test fun `mobile channel defaults require current admin authority and reconcile lost responses without toggling twice`() = runTest {
         val base = Client()
         var target = ChannelInfo(channel, defaultPush = false)

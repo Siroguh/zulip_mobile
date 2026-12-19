@@ -69,6 +69,25 @@
     <string name="disabled">Off</string>
     <string name="create_channel">Create channel</string>
     <string name="review_channel">Review channel</string>
+    <string name="message_retention">Message retention</string>
+    <string name="review_retention">Review retention</string>
+    <string name="keep_messages">Keep messages</string>
+    <string name="retention_inherit">Organization default (%1$s)</string>
+    <string name="retention_forever">Forever</string>
+    <string name="retention_custom">Custom period</string>
+    <string name="retention_count">Number of days</string>
+    <string name="retention_invalid">Enter a positive whole number of days.</string>
+    <plurals name="retention_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="retention_note">Zulip automatically deletes messages older than the retention period during daily cleanup. This applies to everyone in the channel.</string>
+    <string name="retention_before">Current retention: %1$s</string>
+    <string name="retention_after">New retention: %1$s</string>
+    <string name="retention_warning">The next daily cleanup can delete existing messages older than the new limit for everyone. Increasing the limit later won’t restore them.</string>
+    <string name="retention_recovery">This change applies to everyone. It won’t restore messages already deleted.</string>
+    <string name="retention_changed">The channel, retention policy or your permissions changed. Review the current settings.</string>
+    <string name="reset_retention">Use organization retention</string>
     <string name="initial_subscribers">Initial subscribers · %1$d</string>
     <string name="subscribe_me">Subscribe me</string>
     <string name="selected_only">Show selected only</string>

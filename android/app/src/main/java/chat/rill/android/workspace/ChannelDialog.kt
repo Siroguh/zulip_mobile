@@ -43,6 +43,12 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
         return
     }
     var leaving by remember(panel) { mutableStateOf(false) }
+    var retention by remember(panel) { mutableStateOf(false) }
+    if (retention && panel is ChannelPanel.Details && panel.canSetRetention) {
+        RetentionEditor(requireNotNull(panel.info.retention), requireNotNull(panel.policy), enabled, state.problem,
+            panel.info.channel, { retention = false }) { channels.changeRetention(panel, it) }
+        return
+    }
     var pushReview by remember(panel) { mutableStateOf(false) }
     if (pushReview && panel is ChannelPanel.Details) {
         val disabling = panel.info.defaultPush == true
@@ -110,6 +116,10 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
                     if (info.description.isNotBlank()) Text(info.description, style = type.bodyMedium)
                     folders.find { it.id == info.folder }?.let { Text(stringResource(R.string.folder_label, it.name), style = type.bodySmall) }
                     Text(stringResource(if (info.sharedHistory) R.string.shared_history else R.string.no_history), style = type.bodySmall)
+                    if (panel.retentionChanged) Text(stringResource(R.string.retention_changed), color = palette.error)
+                    info.retention?.let { value ->
+                        RetentionRow(value, panel.policy, panel.canSetRetention, enabled) { retention = true }
+                    }
                     if (panel.canSetPush) Option(info.defaultPush == true, R.string.default_push, enabled) { pushReview = true }
                     if (panel.joined || !info.channel.private) ActionButton(stringResource(R.string.channel_feed), enabled, secondary = true) {
                         openFeed(info.channel)

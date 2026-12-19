@@ -31,11 +31,13 @@ data class NewChannel(
     val defaultChannel: Boolean = false,
     val defaultPush: Boolean = false,
     val subscribers: InitialSubscribers = InitialSubscribers(),
+    val retention: MessageRetention = MessageRetention.Inherit,
 ) {
     val private get() = access == ChannelAccess.Private
     val nameLength get() = name.trim().let { it.codePointCount(0, it.length) }
     val descriptionLength get() = description.codePointCount(0, description.length)
-    val review get() = access == ChannelAccess.Web || defaultChannel || defaultPush || subscribers.others.isNotEmpty()
+    val review get() = access == ChannelAccess.Web || defaultChannel || defaultPush || subscribers.others.isNotEmpty() ||
+        retention != MessageRetention.Inherit
 
     fun withAccess(next: ChannelAccess) = copy(access = next, sharedHistory = sharedHistory && next == ChannelAccess.Private,
         announce = announce && next != ChannelAccess.Private, defaultChannel = defaultChannel && next != ChannelAccess.Private)
@@ -45,7 +47,7 @@ data class ChannelCreationPolicy(
     val public: GroupPermission?, val privateGroup: GroupPermission?, val web: GroupPermission?, val topics: GroupPermission?,
     val webEnabled: Boolean, val spectators: Boolean, val nameLimit: Int, val descriptionLimit: Int,
 ) {
-    internal suspend fun resolve(client: ChatClient, pushSupported: Boolean): ChannelChoices {
+    internal suspend fun resolve(client: ChatClient, pushSupported: Boolean, retention: RetentionPolicy?): ChannelChoices {
         val role = client.currentRole()
         val admin = role == UserRole.Administrator || role == UserRole.Owner
         val me = client.me.id
@@ -62,13 +64,15 @@ data class ChannelCreationPolicy(
             if (allowed(privateGroup)) add(ChannelAccess.Private)
             if (ChannelAccess.Organization in this && webEnabled && spectators && allowed(web)) add(ChannelAccess.Web)
         }
-        return ChannelChoices(access, admin, admin || allowed(topics), nameLimit, descriptionLimit, admin && pushSupported)
+        return ChannelChoices(access, admin, admin || allowed(topics), nameLimit, descriptionLimit, admin && pushSupported,
+            retention?.takeIf { it.customizable && role == UserRole.Owner })
     }
 }
 
 data class ChannelChoices(val access: List<ChannelAccess>, val defaults: Boolean, val topics: Boolean,
-                          val nameLimit: Int, val descriptionLimit: Int, val defaultPush: Boolean) {
+                          val nameLimit: Int, val descriptionLimit: Int, val defaultPush: Boolean, val retention: RetentionPolicy?) {
     fun valid(input: NewChannel) = input.access in access && input.nameLength in 1..nameLimit &&
         input.descriptionLength <= descriptionLimit && (!input.defaultChannel || defaults && !input.private) &&
-        (topics || input.topics == TopicPolicy.Inherit) && (!input.defaultPush || defaultPush)
+        (topics || input.topics == TopicPolicy.Inherit) && (!input.defaultPush || defaultPush) &&
+        (retention != null || input.retention == MessageRetention.Inherit)
 }
