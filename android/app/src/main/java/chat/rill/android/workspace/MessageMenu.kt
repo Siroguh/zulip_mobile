@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
@@ -23,7 +24,9 @@ private val quickEmoji = listOf(
 )
 
 @Composable
-internal fun Reactions(message: Message, me: Person, busy: Boolean, dispatch: (Action) -> Unit) {
+internal fun Reactions(message: Message, me: Person, busy: Boolean, names: Map<Long, Person>, dispatch: (Action) -> Unit) {
+    val muted = LocalMutedUsers.current
+    val you = stringResource(R.string.you)
     FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         message.reactions.groupBy { it.emoji.key }.values.forEach { votes ->
             val mine = votes.firstOrNull { it.userId == me.id }
@@ -36,7 +39,10 @@ internal fun Reactions(message: Message, me: Person, busy: Boolean, dispatch: (A
                 Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     EmojiLabel(emoji)
-                    Text(votes.size.toString(), style = type.bodyMedium)
+                    val showNames = message.inlineReactions() && votes.all { it.userId !in muted && it.userId in names }
+                    val text = if (showNames) votes.joinToString { if (it.userId == me.id) you else names.getValue(it.userId).name }
+                        else votes.size.toString()
+                    Text(text, style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -95,6 +101,7 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
                 style = type.labelMedium, color = palette.onSurfaceVariant)
             HorizontalDivider(color = palette.outlineVariant)
             item(R.string.react) { popup = Popup.Reaction }
+            if (rules.canInspect(message, me.id, Detail.Reactions)) item(R.string.see_reactions) { inspect(Detail.Reactions) }
             item(if (message.starred) R.string.unstar else R.string.star) { apply(MessageChange.Star(!message.starred)) }
             if (inFeed) item(R.string.open_link) { popup = null; dispatch(Action.Open(message.conversation, message.id)) }
             else item(R.string.quote) { inspect(Detail.Quote) }
@@ -193,7 +200,7 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
         Detail.Readers -> R.string.readers
         Detail.Quote -> R.string.quote
         Detail.Voters -> R.string.voters
-        Detail.AddItem, Detail.RenameWidget -> return
+        Detail.AddItem, Detail.RenameWidget, Detail.Reactions -> return
     }
     val original = (view.info as? MessageInfo.Source)?.text
     val message = state.messages.find { it.id == view.id }

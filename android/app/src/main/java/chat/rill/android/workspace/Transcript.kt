@@ -55,6 +55,23 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     val reasons by store.reports.options.collectAsStateWithLifecycle()
     val report by store.reports.state.collectAsStateWithLifecycle()
     val alerts by store.alerts.words.collectAsStateWithLifecycle()
+    val preferences by store.preferences.state.collectAsStateWithLifecycle()
+    val inlineNames = preferences.reactionNames == true
+    val inspected = state.inspection?.takeIf { it.detail == Detail.Reactions }
+    val selected = inspected?.let { view -> messages.find { it.id == view.id && !it.collapsed } }
+    val names by store.reactionPeople.state.collectAsStateWithLifecycle()
+    LaunchedEffect(list, messages, state.mutedUsers, inlineNames, inspected) {
+        val rows = if (inlineNames) messages.filter { it.inlineReactions() && it.sender.id !in state.mutedUsers }.associateBy { it.id } else emptyMap()
+        snapshotFlow {
+            buildSet {
+                selected?.reactions?.mapTo(this) { it.userId }
+                if (rows.isNotEmpty()) for (item in list.layoutInfo.visibleItemsInfo) {
+                    rows[item.key as? Long]?.reactions?.mapTo(this) { it.userId }
+                }
+                removeAll(state.mutedUsers)
+            }
+        }.collect(store.reactionPeople::show)
+    }
     val typists = remember(screen?.chat?.key, active, messages, state.mutedUsers) {
         if (screen == null) return@remember emptyMap()
         val here = active.filter { it.key == screen.chat.key && it.sender !in state.mutedUsers }
@@ -136,7 +153,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
                         }
                     }
                     if (!muted || revealed) MessageRow(message, client, screen == null, state.changing != null || state.markingRange, dispatch, state.canHideLinkPreviews,
-                        state.messageRules, state.permissionVersion, store::deleteAccess,
+                        state.messageRules, state.permissionVersion, store::deleteAccess, if (inlineNames) names.people else emptyMap(),
                         if (message.alerted) alerts else emptyList(), if (reasons.isEmpty()) null else { { store.reports.open(message) } })
                     typists[message.id]?.let { TypingLabel(it, editing = true) }
                 }
@@ -159,7 +176,8 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
             }
         }
     }
-    state.inspection?.let { InspectionDialog(it, state, dispatch, store.calls, client.me) }
+    if (inspected != null) ReactionDialog(selected, names, client.me, store.reactionPeople::resolve, dispatch)
+    else state.inspection?.let { InspectionDialog(it, state, dispatch, store.calls, client.me) }
     report?.let { ReportDialog(it, reasons, store.reports) }
     if (screen == null || searching) return
     if (screen.chat.mutedDirect(state.mutedUsers)) {
@@ -209,7 +227,7 @@ private fun TypingLabel(names: List<String>, editing: Boolean) {
 @Composable
 private fun MessageRow(message: Message, client: ChatClient, inFeed: Boolean, busy: Boolean, dispatch: (Action) -> Unit,
                        canHideLinkPreviews: Boolean, rules: MessagePolicy, permissionVersion: Long, checkDelete: suspend (Message) -> DeleteAccess,
-                       alerts: List<String>, report: (() -> Unit)?) {
+                       names: Map<Long, Person>, alerts: List<String>, report: (() -> Unit)?) {
     val own = message.sender.id == client.me.id
     val fill = if (own) Modifier.background(palette.surfaceContainerHigh, MaterialTheme.shapes.large).padding(start = 12.dp, bottom = 12.dp) else Modifier
     Column(Modifier.fillMaxWidth().then(fill)) {
@@ -239,7 +257,7 @@ private fun MessageRow(message: Message, client: ChatClient, inFeed: Boolean, bu
                 if (widget != null) WidgetCard(widget, message, client.me, busy, dispatch)
                 else SelectionContainer { MessageText(message.body, client.organization, alerts) }
             }
-            if (message.reactions.isNotEmpty()) Reactions(message, client.me, busy, dispatch)
+            if (message.reactions.isNotEmpty()) Reactions(message, client.me, busy, names, dispatch)
         }
     }
 }

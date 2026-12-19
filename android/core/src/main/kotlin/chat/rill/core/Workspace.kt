@@ -176,6 +176,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val defaults = DefaultChannels(client, scope)
     val invitations = Invitations(client, scope)
     val preferences = Preferences(client, scope)
+    val reactionPeople = ReactionPeople(client, scope)
     val reports = Reports(client, scope)
     val alerts = AlertWords(client, scope)
     val emoji = EmojiManager(client, scope)
@@ -490,6 +491,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if (Change.Registered in changes || unreads != null) current = current.copy(unreads = unreads)
             if (Change.Registered in changes || Change.People in changes) {
                 names?.cancel()
+                reactionPeople.invalidate()
                 current = current.copy(inboxPeople = emptyMap())
             }
             if (muted != null) mutes.apply(muted.ids)
@@ -559,6 +561,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         awaitingHome = false
         moveCheck?.cancel()
         names?.cancel()
+        reactionPeople.show(emptySet())
         links.cancel()
         typing.stop()
         reports.close()
@@ -605,7 +608,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (missing.isEmpty()) return
         names = scope.launch {
             try {
-                val resolved = client.inboxPeople(missing).associateBy { it.id }
+                val resolved = client.peopleById(missing).associateBy { it.id }
                 ensureActive()
                 current = current.copy(inboxPeople = current.inboxPeople + resolved)
             } catch (_: ChatFailure) {
@@ -861,6 +864,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (detail in listOf(Detail.AddItem, Detail.RenameWidget, Detail.Voters) && (message.widget == null || message.collapsed)) return
         inspection?.cancel()
         current = current.copy(inspection = Inspection(id, detail), problem = null)
+        if (detail == Detail.Reactions) return // Names follow live reactions while the dialog is open.
         inspection = scope.launch {
             try {
                 if (detail == Detail.Edit) (message.conversation as? Conversation.Thread)?.let { client.channelInfo(it.channel.id) }

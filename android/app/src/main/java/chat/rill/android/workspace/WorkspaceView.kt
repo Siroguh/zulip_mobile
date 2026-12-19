@@ -72,6 +72,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     var notifications by remember { mutableStateOf(false) }
     var time by remember { mutableStateOf(false) }
     var navigation by remember { mutableStateOf(false) }
+    var emojiSettings by remember { mutableStateOf(false) }
     val screen = state.screen
     val searchScope = when (screen) {
         is Screen.Thread -> screen.chat
@@ -273,6 +274,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     else if (privacy) PrivacyDialog(store.typing, preferences, store.preferences::set) { privacy = false }
     else if (notifications) NotificationDialog(preferences, store.preferences::set) { notifications = false }
     else if (time) TimeSettings(preferences, store.preferences::set) { time = false }
+    else if (emojiSettings && preferences.reactionNames != null) EmojiSettings(preferences, store.preferences::set) { emojiSettings = false }
     else if (navigation) NavigationSettings(preferences, store.preferences::set, store.reading, home = {
         navigation = false
         account = false
@@ -302,6 +304,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             TextButton({ notifications = true }) { Text(stringResource(R.string.notifications)) }
             TextButton({ time = true }) { Text(stringResource(R.string.time_settings)) }
             TextButton({ navigation = true }) { Text(stringResource(R.string.navigation_settings)) }
+            if (preferences.reactionNames != null) TextButton({ emojiSettings = true }) { Text(stringResource(R.string.emoji_settings)) }
             TextButton({ account = false; store.alerts.open() }) { Text(stringResource(R.string.alert_words)) }
             TextButton({ account = false; store.emoji.open() }) { Text(stringResource(R.string.custom_emoji)) }
             TextButton({ account = false; store.mutes.list() }, enabled = state.mutesLoaded) { Text(stringResource(R.string.muted_users)) }

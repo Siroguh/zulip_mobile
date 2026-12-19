@@ -23,6 +23,7 @@ data class MessagePolicy(
     fun canInspect(message: Message, me: Long, detail: Detail) = when (detail) {
         Detail.Edit -> editable(message, me)
         Detail.Readers -> receipts
+        Detail.Reactions -> !message.collapsed && message.reactions.isNotEmpty()
         Detail.History -> history == HistoryAccess.All || history == HistoryAccess.Moves && message.conversation is Conversation.Thread
         else -> true
     }

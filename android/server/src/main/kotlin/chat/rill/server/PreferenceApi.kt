@@ -5,6 +5,7 @@ import kotlinx.serialization.json.*
 
 private val Preference.property get() = when (this) {
     Preference.Clock24 -> "twenty_four_hour_time"
+    Preference.ReactionNames -> "display_emoji_reaction_users"
     Preference.ProfileZone -> "timezone"
     Preference.SuggestZone -> "web_suggest_update_timezone"
     Preference.EmailVisibility -> "email_address_visibility"

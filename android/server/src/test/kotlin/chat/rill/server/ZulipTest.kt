@@ -81,7 +81,7 @@ class ZulipTest {
             server.takeRequest()
             server.takeRequest()
             server.reply(fixture("members"))
-            assertEquals(setOf(2L, 4L), client.inboxPeople(setOf(2L, 4L)).map { it.id }.toSet())
+            assertEquals(setOf(2L, 4L), client.peopleById(setOf(2L, 4L)).map { it.id }.toSet())
             assertEquals("[2,4]", server.takeRequest().url.queryParameter("user_ids"))
         }
     }
@@ -360,7 +360,7 @@ class ZulipTest {
         }
     }
 
-    @Test fun `profile zones and clock preferences sync independently and use plain IANA names`() = runBlocking {
+    @Test fun `profile zones, clock and reaction preferences sync independently and use plain IANA names`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
             server.reply(fixture("preferences-queue"))
@@ -375,7 +375,10 @@ class ZulipTest {
             assertEquals(Setting.TimeZone("Asia/Kolkata"), updates[Preference.ProfileZone])
             assertEquals(Setting.Toggle(true), updates[Preference.Clock24])
             assertEquals(Setting.Toggle(false), updates[Preference.SuggestZone])
+            assertEquals(Setting.Toggle(false), initial[Preference.ReactionNames])
+            assertEquals(Setting.Toggle(true), updates[Preference.ReactionNames])
             for ((key, expected) in mapOf(Preference.ProfileZone to "timezone=Asia%2FKolkata",
+                Preference.ReactionNames to "display_emoji_reaction_users=true",
                 Preference.Clock24 to "twenty_four_hour_time=true", Preference.SuggestZone to "web_suggest_update_timezone=false")) {
                 server.reply("""{"result":"success"}""")
                 client.setPreference(key, updates.getValue(key))

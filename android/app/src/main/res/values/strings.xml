@@ -765,6 +765,12 @@
     <string name="cancel">Cancel</string>
     <string name="actions_for">Message actions for %1$s</string>
     <string name="react">Add reaction</string>
+    <string name="see_reactions">See who reacted</string>
+    <string name="filter_reactions">Find a person or emoji</string>
+    <string name="no_reactions">No visible reactions</string>
+    <string name="emoji_settings">Emoji preferences</string>
+    <string name="reaction_names">Show names on reactions</string>
+    <string name="reaction_names_hint">Show who reacted instead of a count on messages with up to three reactions. This preference also applies on the web.</string>
     <string name="emoji_name">Emoji name, e.g. octopus</string>
     <string name="custom_emoji">Custom emoji</string>
     <string name="add_emoji">Add emoji</string>

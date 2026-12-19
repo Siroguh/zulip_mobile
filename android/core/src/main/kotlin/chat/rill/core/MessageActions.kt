@@ -24,7 +24,7 @@ sealed interface MessageChange {
     data object Delete : MessageChange
 }
 
-enum class Detail { Source, Edit, History, Readers, Quote, Voters, RenameWidget, AddItem }
+enum class Detail { Source, Edit, History, Readers, Reactions, Quote, Voters, RenameWidget, AddItem }
 
 sealed interface MessageInfo {
     data class Source(val text: String) : MessageInfo

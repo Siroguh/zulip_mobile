@@ -1753,6 +1753,59 @@ class WorkspaceTest {
         assertFalse(profiles.canChangePicture(Profile(Person(2, "Sam"), UserRole.Owner), profiles.avatarSettings.value))
     }
 
+    @Test fun `reaction identities group aliases but separate reused names and hide muted people`() {
+        val old = Emoji("ship", "5", "realm_emoji")
+        val new = old.copy(code = "7")
+        val message = Message(10, Person(1, "Alex"), first, 0, "hello", true, reactions = listOf(
+            Reaction(old, 1), Reaction(old.copy(name = "boat"), 2), Reaction(new, 3)))
+        assertTrue(message.inlineReactions())
+        assertEquals(mapOf(old to listOf(1L, 2L), new to listOf(3L)), message.reactors(emptySet()))
+        assertEquals(mapOf(old to listOf(1L)), message.reactors(setOf(2, 3)))
+        assertFalse(message.copy(reactions = message.reactions + Reaction(new, 4)).inlineReactions())
+        assertTrue(message.copy(collapsed = true).reactors(emptySet()).isEmpty())
+        assertTrue(MessagePolicy(receipts = false).canInspect(message, 1, Detail.Reactions))
+        assertFalse(MessagePolicy().canInspect(message.copy(collapsed = true), 1, Detail.Reactions))
+        val values = mapOf(Preference.ReactionNames to Setting.Toggle(true))
+        assertNull(PreferenceState(values, featureLevel = 124).reactionNames)
+        assertEquals(true, PreferenceState(values, featureLevel = 125).reactionNames)
+    }
+
+    @Test fun `reaction names batch visible IDs, cancel stale loads and recover without losing identities`() = runTest {
+        val calls = mutableListOf<Set<Long>>()
+        var fail = false
+        val client = object : ChatClient by Client() {
+            override suspend fun peopleById(ids: Set<Long>): List<Person> {
+                calls += ids
+                delay(500)
+                if (fail) throw ChatFailure(Problem.Network)
+                return ids.filterNot { it == 9L }.map { Person(it, "User $it") }
+            }
+        }
+        val names = ReactionPeople(client, this)
+        names.show(setOf(1, 2, 3))
+        advanceTimeBy(300)
+        names.show(setOf(1, 4, 9))
+        advanceUntilIdle()
+        assertEquals(listOf(setOf(2L, 3L), setOf(4L, 9L)), calls)
+        assertEquals(setOf(1L, 4L), names.state.value.people.keys)
+        fail = true
+        names.show(setOf(4, 5, 9))
+        advanceUntilIdle()
+        assertEquals(setOf(5L), calls.last())
+        assertEquals(Problem.Network, names.state.value.problem)
+        assertEquals(setOf(4L), names.state.value.people.keys)
+        fail = false
+        names.resolve()
+        advanceUntilIdle()
+        assertNull(names.state.value.problem)
+        assertEquals(setOf(4L, 5L), names.state.value.people.keys)
+        names.invalidate()
+        advanceUntilIdle()
+        assertEquals(setOf(4L, 5L, 9L), calls.last())
+        names.show(emptySet())
+        assertTrue(names.state.value.people.isEmpty())
+    }
+
     @Test fun `notification preferences reject unavailable choices and out of range batching times`() = runTest {
         val preferences = Preferences(Client(), this)
         val options = NotificationOptions(listOf("ding", "upstairs"), push = false, digest = true, cloud = false)
@@ -2202,7 +2255,7 @@ class WorkspaceTest {
         val client = Client()
         val dm = Conversation.Direct.of(listOf(Person(8, "#8")), client.me)
         val base = object : ChatClient by client {
-            override suspend fun inboxPeople(ids: Set<Long>): List<Person> {
+            override suspend fun peopleById(ids: Set<Long>): List<Person> {
                 assertEquals(setOf(8L), ids)
                 return listOf(Person(8, "Alba"))
             }

@@ -175,6 +175,8 @@ Where the organization enables moderation requests (Zulip 11.0 feature level 382
 
 Open the three-dot menu beside a message to star it, mark it unread, quote it into the current draft, inspect its Markdown, check available read receipts or see its edit history. Marking a message unread exits the transcript to preserve the unread flag. Use Add reaction for quick emoji or enter an emoji name. Tap an existing reaction to add or remove your vote.
 
+**See who reacted** groups people by emoji. Search for a person or emoji and tap a name to open the profile. Muted people are omitted. **Account → Emoji preferences → Show names on reactions** syncs with Zulip (feature level 125+). On messages with up to three reactions, names replace counts when everyone on that reaction is visible and identified.
+
 Open **Custom emoji** from the composer’s **+** menu, **Add reaction**, or **Set status** to search the organization’s active emoji. Inserting `:name:` uses the current text selection. Messages and reactions keep the original image when a name is reused. Images use a still frame where available, with `:name:` as a text fallback. Deactivated emoji stay visible in history.
 
 In **Account → Custom emoji**, filter the active or deactivated list. If the organization allows uploads, choose **Add emoji**, enter a name and preview an image. Rill submits the original PNG, GIF, JPEG or WebP up to 5 MiB. The server may apply a smaller limit. Authors and administrators can deactivate an emoji with the × button after confirming the image and name.
