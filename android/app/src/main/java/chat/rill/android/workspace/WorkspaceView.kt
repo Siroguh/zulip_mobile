@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.*
 import chat.rill.android.R
 import chat.rill.android.account.Session
+import chat.rill.android.account.ConfirmSignOut
 import chat.rill.android.ui.*
 import chat.rill.core.*
 
@@ -64,6 +65,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         else activity
     }
     var account by remember { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
     var localDrafts by remember { mutableStateOf(false) }
     val draftSaveFailed by store.draftSaveFailed.collectAsStateWithLifecycle()
     var privacy by remember { mutableStateOf(false) }
@@ -241,6 +243,10 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         account = false
         store.goHome()
     }) { navigation = false }
+    else if (leaving) ConfirmSignOut(session.accounts.firstOrNull().takeUnless { session.demo }, { leaving = false }) {
+        leaving = false
+        signOut()
+    }
     else if (account) AlertDialog(onDismissRequest = { account = false }, containerColor = palette.surface,
         title = { Text(name, style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -273,7 +279,9 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             }
             session.problem?.let { ProblemText(it) }
         } },
-        confirmButton = { TextButton(signOut, enabled = !session.busy) {
+        confirmButton = { TextButton({
+            if (store.localDrafts.value.isEmpty()) signOut() else leaving = true
+        }, enabled = !session.busy) {
             Text(stringResource(if (session.demo) R.string.leave_demo else R.string.sign_out), color = palette.error)
         } },
         dismissButton = { TextButton({ account = false }) { Text(stringResource(R.string.close)) } })

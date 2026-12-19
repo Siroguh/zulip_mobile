@@ -15,16 +15,22 @@ import chat.rill.android.ui.*
 import chat.rill.core.WorkspaceId
 
 @Composable
+internal fun ConfirmSignOut(target: AccountLabel?, cancel: () -> Unit, confirm: () -> Unit) {
+    val label = stringResource(if (target == null) R.string.leave_demo else R.string.sign_out)
+    AlertDialog(onDismissRequest = cancel, containerColor = palette.surface,
+        title = { Text(label, style = type.titleLarge) },
+        text = { Text(if (target == null) stringResource(R.string.confirm_leave_demo)
+            else stringResource(R.string.confirm_sign_out, target.email, target.id.origin)) },
+        confirmButton = { TextButton(confirm) { Text(label, color = palette.error) } },
+        dismissButton = { TextButton(cancel) { Text(stringResource(R.string.cancel)) } })
+}
+
+@Composable
 internal fun AccountPicker(session: Session, select: (WorkspaceId) -> Unit, remove: (WorkspaceId) -> Unit,
                            add: () -> Unit, close: () -> Unit) {
     var pending by remember { mutableStateOf<AccountLabel?>(null) }
     pending?.let { target ->
-        AlertDialog(onDismissRequest = { pending = null }, containerColor = palette.surface,
-            title = { Text(stringResource(R.string.sign_out), style = type.titleLarge) },
-            text = { Text(stringResource(R.string.confirm_sign_out, target.email, target.id.origin)) },
-            confirmButton = { TextButton({ pending = null; remove(target.id) }) {
-                Text(stringResource(R.string.sign_out), color = palette.error)
-            } }, dismissButton = { TextButton({ pending = null }) { Text(stringResource(R.string.cancel)) } })
+        ConfirmSignOut(target, { pending = null }) { pending = null; remove(target.id) }
         return
     }
     AlertDialog(onDismissRequest = close, containerColor = palette.surface,

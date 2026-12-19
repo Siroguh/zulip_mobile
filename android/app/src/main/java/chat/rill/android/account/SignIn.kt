@@ -31,6 +31,7 @@ fun SignIn(session: Session, model: SessionModel) {
     var secret by remember(server, password) { mutableStateOf("") }
     var reveal by remember(server, password) { mutableStateOf(false) }
     var help by remember { mutableStateOf(false) }
+    var leaving by remember(session.savedOrigin) { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     fun submit() {
         focus.clearFocus()
@@ -118,7 +119,9 @@ fun SignIn(session: Session, model: SessionModel) {
                 }
                 ActionButton(stringResource(label), enabled = !session.busy, onClick = ::submit)
                 if (session.savedOrigin != null) {
-                    ActionButton(stringResource(R.string.sign_out), !session.busy, secondary = true, onClick = model::signOut)
+                    ActionButton(stringResource(R.string.sign_out), !session.busy, secondary = true, onClick = {
+                        if (session.accounts.isEmpty()) model.signOut() else leaving = true
+                    })
                 } else if (server == null && !session.adding) {
                     ActionButton(stringResource(R.string.demo), !session.busy, secondary = true, onClick = model::demo)
                 } else if (server?.password == true) {
@@ -127,6 +130,9 @@ fun SignIn(session: Session, model: SessionModel) {
                 }
             }
         }
+    }
+    if (leaving) session.accounts.firstOrNull()?.let { target ->
+        ConfirmSignOut(target, { leaving = false }) { leaving = false; model.signOut() }
     }
     if (help) AlertDialog(onDismissRequest = { help = false }, containerColor = palette.surface,
         title = { Text(stringResource(R.string.find_key), style = type.titleLarge) },
