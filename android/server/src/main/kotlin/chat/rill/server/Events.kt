@@ -148,6 +148,7 @@ private data class Registration(
     @SerialName("navigation_views") val views: List<ViewWire>? = null,
     @SerialName("realm_linkifiers") val linkifiers: JsonElement? = null,
     @SerialName("realm_playgrounds") val playgrounds: JsonElement? = null,
+    @SerialName("realm_default_code_block_language") val codeDefault: String? = null,
     @SerialName("channel_folders") val folders: List<FolderWire>? = null,
     @SerialName("max_channel_folder_name_length") val folderName: Int = 60,
     @SerialName("max_channel_folder_description_length") val folderDescription: Int = 1024,
@@ -386,6 +387,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 queue.views?.let { add(Change.Views(it.map(ViewWire::view))) }
                 if (queue.level >= 176) queue.linkifiers?.let { add(it.linkifierChange()) }
                 if (queue.level >= 196) queue.playgrounds?.let { add(Change.Playgrounds(it.playgroundList().orEmpty())) }
+                if (queue.level >= 530) queue.codeDefault?.let { add(Change.CodeDefault(it)) }
                 queue.folders?.let { add(Change.Folders(it.ordered(), FolderLimits(queue.folderName, queue.folderDescription, queue.level >= 414))) }
                 queue.muted?.let { add(Change.MutedUsers(it.mapNotNull { user -> user.number("id") }.toSet())) }
                 if (queue.statuses != null) add(Change.Statuses(statuses.toMap()))
@@ -454,6 +456,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 val previousAccount = account
                 val previousCalls = calls.options()
                 var newPolicy: Change.EmojiPolicy? = null
+                var codeDefault: String? = null
                 for (event in batch) {
                     calls.token(event)
                     if (event.string("type") != "realm") continue
@@ -467,6 +470,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                     setting("message_retention_days")?.let { days = (it as? JsonPrimitive)?.intOrNull ?: 0 }
                     if (setting("send_welcome_emails") != null || setting("welcome_message_custom_text") != null) changes.add(Change.Onboarding)
                     if (setting("default_language") != null || setting("default_code_block_language") != null) changes.add(Change.UserDefaults)
+                    if (queue.level >= 530) (setting("default_code_block_language") as? JsonPrimitive)?.takeIf { it.isString }?.let { codeDefault = it.content }
                     setting("plan_type")?.let { plan = (it as? JsonPrimitive)?.intOrNull ?: 0 }
                     if (queue.level >= 392) {
                         (setting("topics_policy") as? JsonPrimitive)?.let {
@@ -512,6 +516,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                         digest = flag("digest_emails_enabled") ?: notifications.digest)
                 }
                 if (groupSettings != before) changes.add(groupSettings)
+                codeDefault?.let { changes.add(Change.CodeDefault(it)) }
                 if (topicRules != previousTopics) changes.add(Change.Topics(topicRules))
                 if (messagePolicy != previousMessages) changes.add(Change.MessageRules(messagePolicy))
                 if (creation != previousCreation) creation?.let { changes.add(Change.ChannelCreation(it)) }

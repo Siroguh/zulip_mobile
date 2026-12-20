@@ -32,12 +32,13 @@ data class NewChannel(
     val defaultPush: Boolean = false,
     val subscribers: InitialSubscribers = InitialSubscribers(),
     val retention: MessageRetention = MessageRetention.Inherit,
+    val codeTag: String = "",
 ) {
     val private get() = access == ChannelAccess.Private
     val nameLength get() = name.trim().let { it.codePointCount(0, it.length) }
     val descriptionLength get() = description.codePointCount(0, description.length)
     val review get() = access == ChannelAccess.Web || defaultChannel || defaultPush || subscribers.others.isNotEmpty() ||
-        retention != MessageRetention.Inherit
+        retention != MessageRetention.Inherit || codeTag.isNotEmpty()
 
     fun withAccess(next: ChannelAccess) = copy(access = next, sharedHistory = sharedHistory && next == ChannelAccess.Private,
         announce = announce && next != ChannelAccess.Private, defaultChannel = defaultChannel && next != ChannelAccess.Private)
@@ -70,9 +71,10 @@ data class ChannelCreationPolicy(
 }
 
 data class ChannelChoices(val access: List<ChannelAccess>, val defaults: Boolean, val topics: Boolean,
-                          val nameLimit: Int, val descriptionLimit: Int, val defaultPush: Boolean, val retention: RetentionPolicy?) {
+                          val nameLimit: Int, val descriptionLimit: Int, val defaultPush: Boolean, val retention: RetentionPolicy?,
+                          val code: CodeSettings? = null) {
     fun valid(input: NewChannel) = input.access in access && input.nameLength in 1..nameLimit &&
         input.descriptionLength <= descriptionLimit && (!input.defaultChannel || defaults && !input.private) &&
         (topics || input.topics == TopicPolicy.Inherit) && (!input.defaultPush || defaultPush) &&
-        (retention != null || input.retention == MessageRetention.Inherit)
+        (retention != null || input.retention == MessageRetention.Inherit) && (input.codeTag.isEmpty() || code?.supports(input.codeTag) == true)
 }

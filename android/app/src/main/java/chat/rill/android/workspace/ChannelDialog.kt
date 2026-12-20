@@ -43,6 +43,11 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
         return
     }
     var leaving by remember(panel) { mutableStateOf(false) }
+    var code by remember(panel) { mutableStateOf(false) }
+    if (code && panel is ChannelPanel.Details && panel.canSetCode) {
+        ChannelCodeDialog(panel, { code = false }) { tag -> code = false; channels.changeCode(panel, tag) }
+        return
+    }
     var retention by remember(panel) { mutableStateOf(false) }
     if (retention && panel is ChannelPanel.Details && panel.canSetRetention) {
         RetentionEditor(requireNotNull(panel.info.retention), requireNotNull(panel.policy), enabled, state.problem,
@@ -124,6 +129,10 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
                         RetentionRow(value, panel.policy, panel.canSetRetention, enabled) { retention = true }
                     }
                     if (panel.canSetPush) Option(info.defaultPush == true, R.string.default_push, enabled) { pushReview = true }
+                    panel.code?.let { settings ->
+                        if (panel.codeChanged) Text(stringResource(R.string.channel_code_changed), color = palette.error)
+                        ChannelCodeRow(settings, info.codeTag.orEmpty(), panel.canSetCode, enabled) { code = true }
+                    }
                     if (panel.joined || !info.channel.private) ActionButton(stringResource(R.string.channel_feed), enabled, secondary = true) {
                         openFeed(info.channel)
                     }

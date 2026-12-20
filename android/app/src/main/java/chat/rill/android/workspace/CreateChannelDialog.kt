@@ -27,6 +27,14 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
     var review by remember(panel, valid) { mutableStateOf(false) }
     var retention by remember(panel) { mutableStateOf(false) }
     val scroll = rememberScrollState()
+    var code by remember(panel) { mutableStateOf(false) }
+    val languages = choices?.code
+    if (code && languages != null) {
+        var query by remember { mutableStateOf("") }
+        CodeLanguageDialog(languages.sites, input.codeTag, channelCodeDefault(languages), enabled, query,
+            { query = it }, { code = false }) { channels.edit(input.copy(codeTag = it)) }
+        return
+    }
     if (retention && choices?.retention != null) {
         RetentionEditor(input.retention, requireNotNull(choices.retention), enabled, null, null, { retention = false }) {
             channels.edit(input.copy(retention = it))
@@ -50,6 +58,7 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
                 if (input.defaultChannel) item { Text(stringResource(R.string.default_channels_note)) }
                 if (input.defaultPush) item { Text(stringResource(R.string.enable_default_push_note)) }
                 if (input.announce) item { Text(stringResource(R.string.announce_channel)) }
+                if (input.codeTag.isNotEmpty()) item { Text(stringResource(R.string.channel_code_summary, input.codeTag)) }
                 if (input.retention != MessageRetention.Inherit) item {
                     Text(stringResource(R.string.retention_after, retentionLabel(input.retention, choices?.retention)))
                     if (input.retention is MessageRetention.Days) Text(stringResource(R.string.retention_note), style = type.bodySmall)
@@ -102,6 +111,11 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
                     if (choices.defaultPush || input.defaultPush) {
                         Option(input.defaultPush, R.string.default_push, enabled) { channels.edit(input.copy(defaultPush = it)) }
                         if (!choices.defaultPush) Text(stringResource(R.string.clear_default_push), color = palette.error)
+                    }
+                    if (languages != null) ChannelCodeRow(languages, input.codeTag, true, enabled) { code = true }
+                    if (input.codeTag.isNotEmpty() && languages?.supports(input.codeTag) != true) {
+                        Text(stringResource(R.string.channel_code_changed), color = palette.error)
+                        TextButton({ channels.edit(input.copy(codeTag = "")) }, enabled = enabled) { Text(stringResource(R.string.organization_default)) }
                     }
                     if (choices.retention != null) RetentionRow(input.retention, choices.retention, true, enabled) {
                         retention = true

@@ -18,6 +18,7 @@ data class ChannelInfo(
     val post: GroupPermission? = null,
     val createTopic: GroupPermission? = null,
     val legacyPost: Int? = null,
+    val codeTag: String? = null,
 ) {
     val posting get() = PostingRules(post, createTopic, legacyPost)
 }
@@ -48,7 +49,8 @@ sealed interface ChannelPanel {
     data class Created(val channel: Channel) : ChannelPanel
     data class Details(val info: ChannelInfo, val joined: Boolean, val canSetPush: Boolean = false,
                        val policy: RetentionPolicy? = null, val canSetRetention: Boolean = false,
-                       val retentionChanged: Boolean = false) : ChannelPanel
+                       val retentionChanged: Boolean = false, val code: CodeSettings? = null,
+                       val canSetCode: Boolean = false, val codeChanged: Boolean = false) : ChannelPanel
     data class Edit(val original: ChannelInfo, val input: ChannelInfo = original) : ChannelPanel {
         val trimmed get() = input.copy(channel = input.channel.copy(name = input.channel.name.trim()))
         val valid get() = input.channel.name.isNotBlank() && original != trimmed
@@ -99,11 +101,19 @@ class Channels(
     private var choicesChanged = false
     private var featureLevel = 0
     private val pushSupported get() = featureLevel >= 507
+    private var codeDefault: String? = null
+    private var sites = emptyList<Playground>()
+    private val code get() = codeDefault?.takeIf { featureLevel >= 530 }?.let { CodeSettings(it, sites) }
     private var detailsChanged = false
 
     internal fun apply(changes: Set<Change>) {
         val level = changes.filterIsInstance<Change.UserPolicy>().singleOrNull()?.level
         val before = pushSupported
+        val previousCode = code
+        val tag = changes.filterIsInstance<Change.CodeDefault>().singleOrNull()
+        val playgrounds = changes.filterIsInstance<Change.Playgrounds>().singleOrNull()
+        if (tag != null || Change.Registered in changes) codeDefault = tag?.tag
+        if (playgrounds != null || Change.Registered in changes) sites = playgrounds?.items.orEmpty()
         if (level != null || Change.Registered in changes) {
             featureLevel = level ?: 0
             val state = mutable.value
@@ -112,7 +122,8 @@ class Channels(
         }
         val next = changes.filterIsInstance<Change.Retention>().singleOrNull()
         if (next != null || Change.Registered in changes) retention = next?.policy
-        val refresh = next != null || before != pushSupported || Change.Registered in changes || Change.People in changes || Change.AccountChanged in changes
+        val refresh = next != null || before != pushSupported || Change.Registered in changes || Change.People in changes || Change.AccountChanged in changes ||
+            previousCode != code || code != null && Change.Groups in changes
         if (refresh || Change.Channels in changes) {
             val panel = mutable.value?.panel
             if (panel is ChannelPanel.Details && mutable.value?.busy == false) details(panel.info.channel, panel.joined)
@@ -177,11 +188,41 @@ class Channels(
             val info = client.channelInfo(id)
             val push = pushSupported && info.defaultPush != null
             val editable = info.retention != null && retention?.customizable == true
-            val role = if (push || editable) client.currentRole() else null
+            val languages = code.takeIf { info.codeTag != null }
+            val role = if (push || editable || languages != null) client.currentRole() else null
             val admin = role == UserRole.Owner || role == UserRole.Administrator
+            val canSetCode = languages != null && (admin || (role == UserRole.Member || role == UserRole.Moderator) &&
+                canAdminister(info.permissions.administer))
             currentCoroutineContext().ensureActive()
-            if (!detailsChanged) return ChannelPanel.Details(info, joined, push && admin, retention, editable && role == UserRole.Owner)
+            if (!detailsChanged) return ChannelPanel.Details(info, joined, push && admin, retention, editable && role == UserRole.Owner,
+                code = languages, canSetCode = canSetCode)
         } while (true)
+    }
+
+    private suspend fun canAdminister(grant: GroupPermission?): Boolean {
+        if (grant == null) return false
+        if (client.me.id in grant.users) return true
+        if (grant.groups.isEmpty()) return false
+        val groups = try { client.groups() } catch (_: ChatFailure) { return false }
+        return GroupDirectory(groups.associateBy { it.id }, emptyList()).allows(grant, client.me.id)
+    }
+
+    fun changeCode(reviewed: ChannelPanel.Details, tag: String) {
+        if (reviewed !== mutable.value?.panel || !reviewed.canSetCode || reviewed.code?.supports(tag) != true || reviewed.info.codeTag == tag) return
+        run(write = true) {
+            val id = reviewed.info.channel.id
+            val fresh = loadDetails(id, reviewed.joined)
+            if (!fresh.canSetCode || fresh.code != reviewed.code || fresh.info.channel != reviewed.info.channel ||
+                fresh.info.codeTag != reviewed.info.codeTag) return@run fresh.copy(codeChanged = true)
+            val failure = try {
+                client.editChannel(fresh.info, fresh.info.copy(codeTag = tag))
+                null
+            } catch (e: ChatFailure) { e }
+            val latest = loadDetails(id, reviewed.joined)
+            if (latest.info.codeTag == fresh.info.codeTag && latest.canSetCode && latest.code == fresh.code)
+                throw failure ?: ChatFailure(Problem.Server)
+            latest.copy(codeChanged = latest.info.codeTag != tag)
+        }
     }
 
     fun changeRetention(reviewed: ChannelPanel.Details, value: MessageRetention) {
@@ -236,7 +277,7 @@ class Channels(
         mutable.value = ChannelState(panel.copy(choices = null))
         val rules = policy ?: return
         run {
-            val choices = rules.resolve(client, pushSupported, retention)
+            val choices = rules.resolve(client, pushSupported, retention).copy(code = code)
             val initial = panel.input == NewChannel() && panel.choices == null
             val input = if (initial && choices.access == listOf(ChannelAccess.Private)) panel.input.withAccess(ChannelAccess.Private) else panel.input
             val directory = if (panel.picking || input.subscribers.others.isNotEmpty()) client.channelCandidates() else emptyMap()
@@ -268,7 +309,7 @@ class Channels(
             is ChannelPanel.Edit -> panel.original
             else -> null
         } ?: return
-        if (input.channel.id == original.channel.id && input.defaultPush == original.defaultPush && input.retention == original.retention)
+        if (input.channel.id == original.channel.id && input.defaultPush == original.defaultPush && input.retention == original.retention && input.codeTag == original.codeTag)
             mutable.value = ChannelState(ChannelPanel.Edit(original, input))
     }
 
@@ -367,6 +408,10 @@ class Channels(
         val input = panel.input
         if (panel.picking || panel.choices?.valid(input) != true || !input.subscribers.valid(panel.directory, muted())) return
         run(write = true) {
+            if (input.codeTag.isNotEmpty()) {
+                val latest = policy?.resolve(client, pushSupported, retention)?.copy(code = code)
+                if (choicesChanged || latest != panel.choices) throw ChatFailure(Problem.Forbidden)
+            }
             if (input.subscribers.others.isNotEmpty()) {
                 val directory = client.channelCandidates()
                 currentCoroutineContext().ensureActive()
@@ -441,7 +486,7 @@ class Channels(
                     writing = false
                     val panel = state.panel.copy(choices = null)
                     mutable.value = ChannelState(panel, busy = true)
-                    val choices = try { policy?.resolve(client, pushSupported, retention) } catch (_: ChatFailure) { null }
+                    val choices = try { policy?.resolve(client, pushSupported, retention)?.copy(code = code) } catch (_: ChatFailure) { null }
                     ensureActive()
                     mutable.value = ChannelState(panel.copy(choices = choices), problem = failure)
                 } else mutable.value = state.copy(problem = failure)

@@ -212,7 +212,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             } else Tool(R.drawable.ms_chevron_left, stringResource(if (writing) R.string.collapse_composer else R.string.back), back)
             Header(state, client.organization, availability, headerCount, Modifier.weight(1f))
             if (writing) {
-                TextButton({ store.composer.preview(state.draft) }, enabled = state.draft.isNotBlank() && !state.sending) {
+                TextButton({ store.composer.preview(state.draft, destination = (screen as? Screen.Thread)?.chat) }, enabled = state.draft.isNotBlank() && !state.sending) {
                     Text(stringResource(R.string.preview_message))
                 }
                 return@Row

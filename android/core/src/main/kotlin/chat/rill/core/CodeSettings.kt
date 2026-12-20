@@ -1,9 +1,11 @@
 package chat.rill.core
 
 data class CodeSettings(val defaultTag: String, val sites: List<Playground>) {
+    fun supports(tag: String) = tag.isEmpty() || CodeLanguages.knownTag(tag) ||
+        sites.any { it.language == tag && CodeLanguages.custom(tag) }
+
     fun allows(change: CodeChange): Boolean = when (change) {
-        is CodeChange.Default -> change.tag != defaultTag && (change.tag.isEmpty() || CodeLanguages.knownTag(change.tag) ||
-            sites.any { it.language == change.tag && CodeLanguages.custom(change.tag) })
+        is CodeChange.Default -> change.tag != defaultTag && supports(change.tag)
         is CodeChange.Add -> change.site.let { site ->
             site.id == 0L && site.name.isNotBlank() && site.name == site.name.trim() && site.name.none(Char::isISOControl) &&
                 site.origin != null && CodeLanguages.playable(site.language) && !duplicate(site)

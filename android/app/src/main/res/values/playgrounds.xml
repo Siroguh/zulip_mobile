@@ -1,5 +1,9 @@
 <resources>
     <string name="code_blocks">Code blocks</string>
+    <string name="channel_code_summary">Default code language: %1$s</string>
+    <string name="channel_code_inherit">Organization default (%1$s)</string>
+    <string name="channel_code_scope">Applies to new untagged code blocks in this channel only. Explicit language tags take priority.</string>
+    <string name="channel_code_changed">The code language options or your permissions changed. Review the current settings.</string>
     <string name="default_code_language">Default code language</string>
     <string name="no_code_language">No language set</string>
     <string name="search_code_languages">Search code languages</string>

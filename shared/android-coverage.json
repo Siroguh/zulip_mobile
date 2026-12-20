@@ -39,7 +39,7 @@
       "edit-a-message", "delete-a-message", "marking-messages-as-unread", "insert-a-link", "add-a-custom-linkifier",
       "replying-to-messages", "share-and-upload-files", "emoji-and-emoticons",
       "link-to-a-message-or-conversation", "mention-a-user-or-group", "marking-messages-as-read",
-      "dark-theme", "line-spacing", "enable-full-width-display", "configure-organization-language"],
+      "dark-theme", "line-spacing", "enable-full-width-display", "configure-organization-language", "code-blocks"],
     "partial": [
       "change-your-language", "font-size", "manage-inactive-channels", "direct-messages", "emoji-reactions", "finding-a-conversation-to-read", "list-of-topics",
       "logging-in", "logging-out", "switching-between-organizations", "reading-conversations", "recent-conversations",
@@ -54,7 +54,7 @@
       "archive-a-channel", "change-the-channel-description", "change-the-privacy-of-a-channel", "general-chat-channels", "customize-organization-settings",
       "message-a-channel-by-email", "rename-a-channel", "require-topics", "typing-notifications", "status-and-availability",
       "user-cards", "user-list", "view-someones-profile", "edit-your-profile", "mute-a-user", "dm-mention-alert-notifications",
-      "code-blocks", "format-a-quote", "format-your-message-using-markdown",
+      "format-a-quote", "format-your-message-using-markdown",
       "global-times", "paragraph-and-section-formatting", "spoilers", "tables",
       "view-images-and-videos", "user-groups", "view-group-members", "create-user-groups", "deactivate-a-user-group",
       "manage-user-groups", "manage-user-group-membership", "combined-feed", "channel-feed", "left-sidebar",

@@ -98,6 +98,7 @@ sealed interface Change {
     data object UserDefaults : Change
     data class Linkifiers(val items: List<Linkifier>) : Change
     data class Playgrounds(val items: List<Playground>) : Change
+    data class CodeDefault(val tag: String) : Change
     data class Topics(val rules: TopicRules) : Change
     data object DefaultChannels : Change
     data object Invitations : Change

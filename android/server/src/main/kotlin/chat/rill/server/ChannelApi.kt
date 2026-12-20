@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
 @Serializable internal data class Streams(val streams: List<Stream>)
-@Serializable private data class StreamDetails(val stream: Stream)
+@Serializable internal data class StreamDetails(val stream: Stream)
 @Serializable private data class Subscribers(val subscribers: List<Long>)
 @Serializable private data class CreatedChannel(val id: Long)
 @Serializable private data class ChannelEmail(val email: String)
@@ -97,6 +97,10 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
             if (original.webPublic != updated.webPublic) put("is_web_public", updated.webPublic.toString())
             if (original.sharedHistory != updated.sharedHistory) put("history_public_to_subscribers", updated.sharedHistory.toString())
             if (updated.topics != original.topics) put("topics_policy", updated.topics.wire)
+            if (updated.codeTag != original.codeTag) {
+                if (api.featureLevel < 530 || original.codeTag == null) throw ChatFailure(Problem.Server)
+                put("default_code_block_language", requireNotNull(updated.codeTag))
+            }
             if (updated.retention != original.retention) put("message_retention_days", requireNotNull(updated.retention).wire)
             if (updated.defaultPush != original.defaultPush && updated.defaultPush != null)
                 put("default_push_notifications", updated.defaultPush.toString())
@@ -156,6 +160,10 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
             }
             if (input.topics != TopicPolicy.Inherit) put("topics_policy", input.topics.wire)
             if (input.defaultPush) put("default_push_notifications", "true")
+            if (input.codeTag.isNotEmpty()) {
+                if (api.featureLevel < 530) throw ChatFailure(Problem.Server)
+                put("default_code_block_language", input.codeTag)
+            }
             if (input.retention != MessageRetention.Inherit) put("message_retention_days", input.retention.wire)
         }
         val result = api.form<CreatedChannel>("POST", "channels/create", fields)

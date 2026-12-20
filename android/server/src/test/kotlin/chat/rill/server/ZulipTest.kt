@@ -463,7 +463,7 @@ class ZulipTest {
     @Test fun `topic notifications honor independent feature levels even with newer registration fields`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
-            server.reply(fixture("preferences-queue").replace("526", "214"))
+            server.reply(fixture("preferences-queue").replace("530", "214"))
             server.reply("""{"result":"success"}""")
             val initial = client.changes().first().filterIsInstance<Change.Preferences>().single()
             val state = PreferenceState(initial.values, initial.notifications, initial.featureLevel)
@@ -1032,7 +1032,7 @@ class ZulipTest {
             val home = if (level < 219) "default_view" else "web_home_view"
             val escape = if (level < 219) "escape_navigates_to_default_view" else "web_escape_navigates_to_home_view"
             val recent = if (level < 454) "recent_topics" else "recent"
-            fun settings(name: String) = fixture(name).replace("526", level.toString()).replace("web_home_view", home)
+            fun settings(name: String) = fixture(name).replace("530", level.toString()).replace("web_home_view", home)
                 .replace("web_escape_navigates_to_home_view", escape).replace("\"recent\"", "\"$recent\"")
             server.reply(settings("preferences-queue"))
             server.reply(settings("preferences-events"))
@@ -1119,7 +1119,7 @@ class ZulipTest {
             val (initial, updates) = withTimeout(5_000) { client.changes().take(2).toList() }
                 .map { it.filterIsInstance<Change.Preferences>().single() }
             repeat(3) { server.takeRequest() }
-            assertEquals(526, initial.featureLevel)
+            assertEquals(530, initial.featureLevel)
             assertEquals(Setting.ChannelView.Topics, initial.values[Preference.ChannelView])
             assertEquals(Setting.ChannelView.TopUnread, updates.values[Preference.ChannelView])
             server.reply("""{"result":"success"}""")
@@ -1920,7 +1920,7 @@ class ZulipTest {
                 assertEquals("DELETE", server.takeRequest().method)
                 return value
             }
-            assertNull(settings(queue.replace("526", "195")))
+            assertNull(settings(queue.replace("530", "195")))
             assertNull(settings(queue.replace("realm_default_code_block_language", "unknown")))
             assertNull(settings(queue.replace("url_template", "url_prefix")))
             val code = requireNotNull(settings(queue))
@@ -1973,6 +1973,8 @@ class ZulipTest {
             server.reply("{}")
             val events = withTimeout(5_000) { client.changes().take(2).toList() }
             assertTrue(Change.UserDefaults in events.last())
+            assertTrue(Change.CodeDefault("northquery") in events.first())
+            assertTrue(Change.CodeDefault("") in events.last())
             val snapshots = events.map { it.filterIsInstance<Change.Playgrounds>().single().items }
             val choices = snapshots.first().filter { it.language == "Bash" }
             assertEquals(listOf("Shell lab", "Shell notebook"), choices.map { it.name })
@@ -2284,6 +2286,67 @@ class ZulipTest {
                 if (i == 0) assertFalse("message_retention_days" in body)
                 else assertTrue(body.endsWith("&message_retention_days=${expected[i]}"))
             }
+        }
+    }
+
+    @Test fun `demo previews match sends and edits after a channel returns to inheritance`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        demo.changeCodeSettings(CodeChange.Default("kotlin"))
+        val channel = demo.createChannel(NewChannel("Queries", codeTag = "py3"))
+        val thread = Conversation.Thread(channel, "Review")
+        val body = "```\npass\n```"
+        val preview = demo.renderAt(body, thread)
+        assertTrue(preview.contains("data-code-language=\"Python\""))
+        assertTrue(demo.renderAt(body, Conversation.Direct.of(listOf(demo.me), demo.me)).contains("Kotlin"))
+        assertTrue(demo.renderAt("```rust\nlet x = 1;\n```", thread).contains("Rust"))
+        val id = demo.send(thread, body)
+        assertEquals(preview, demo.messages(Feed.Chat(thread)).messages.single().html)
+        val info = demo.channelInfo(channel.id)
+        demo.editChannel(info, info.copy(codeTag = ""))
+        assertEquals(preview, demo.messages(Feed.Chat(thread)).messages.single().html)
+        val edit = "```\nval a = 0\n```"
+        demo.change(id, MessageChange.Edit(body, edit))
+        val edited = demo.messages(Feed.Chat(thread)).messages.single().html
+        assertTrue(edited.contains("Kotlin"))
+        assertEquals(demo.renderAt(edit, thread), edited)
+    }
+
+    @Test fun `channel creation and reset use plain code tags and only an override changes the preview request`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val thread = Conversation.Thread(Channel(70, "research"), "Query")
+            val text = "```\npass\n```"
+            server.registerLevel(client, 529)
+            server.reply(fixture("rendered"))
+            client.renderAt(text, thread)
+            assertFalse(server.takeRequest().body!!.utf8().contains("default_code_block_language"))
+            server.registerLevel(client, 530)
+            val details = fixture("channel-code")
+            server.reply(details)
+            val info = client.channelInfo(70)
+            server.takeRequest()
+            assertEquals("py3", info.codeTag)
+            server.reply("""{"result":"success"}""")
+            client.editChannel(info, info.copy(codeTag = ""))
+            val reset = server.takeRequest()
+            assertEquals("PATCH", reset.method)
+            assertEquals("/api/v1/streams/70", reset.url.encodedPath)
+            assertEquals("default_code_block_language=", reset.body!!.utf8())
+            for ((tag, source) in listOf("py3" to text, "" to text, "py3" to "    pass")) {
+                server.reply(details.replace("py3", tag))
+                server.reply(fixture("rendered"))
+                client.renderAt(source, thread)
+                assertEquals("/api/v1/streams/70", server.takeRequest().url.encodedPath)
+                val preview = server.takeRequest()
+                assertEquals("/api/v1/messages/render", preview.url.encodedPath)
+                assertEquals("content=$source" + if (tag.isEmpty()) "" else "&default_code_block_language=py3",
+                    java.net.URLDecoder.decode(preview.body!!.utf8(), "UTF-8"))
+            }
+            server.reply(fixture("channel-created"))
+            client.createChannel(NewChannel("Queries", codeTag = "northquery"))
+            val create = server.takeRequest()
+            assertEquals("/api/v1/channels/create", create.url.encodedPath)
+            assertTrue(create.body!!.utf8().contains("&default_code_block_language=northquery"))
         }
     }
 
@@ -3058,7 +3121,7 @@ class ZulipTest {
     @Test fun `legacy search aliases are shared by reads and flag changes without broadening unsupported filters`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
-            server.reply(fixture("preferences-queue").replace("526", "176"))
+            server.reply(fixture("preferences-queue").replace("530", "176"))
             server.reply("""{"result":"success"}""")
             withTimeout(5_000) { client.changes().take(1).toList() }
             repeat(2) { server.takeRequest() }
@@ -3607,7 +3670,7 @@ class ZulipTest {
     }
 
     private suspend fun MockWebServer.registerLevel(client: ChatClient, level: Int): Change.Preferences {
-        reply(fixture("preferences-queue").replace("\"zulip_feature_level\":526", "\"zulip_feature_level\":$level"))
+        reply(fixture("preferences-queue").replace("\"zulip_feature_level\":530", "\"zulip_feature_level\":$level"))
         reply("{}")
         val changes = withTimeout(5_000) { client.changes().take(1).toList().single() }
         assertEquals("/api/v1/register", takeRequest().url.encodedPath)

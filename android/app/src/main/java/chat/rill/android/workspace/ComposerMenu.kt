@@ -98,7 +98,7 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
             }
             if (!editing) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.preview_message)) }, enabled = draft.isNotBlank(),
-                    onClick = { menu = false; tools.preview(draft) })
+                    onClick = { menu = false; tools.preview(draft, editing, chat) })
                 DropdownMenuItem(text = { Text(stringResource(R.string.send_later)) }, enabled = draft.isNotBlank() && sendLater != null,
                     onClick = { menu = false; sendLater?.invoke() })
             }

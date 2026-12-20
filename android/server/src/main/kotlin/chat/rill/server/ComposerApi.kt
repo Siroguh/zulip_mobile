@@ -63,6 +63,17 @@ internal class StreamBody(private val file: Upload, private val limit: Long? = n
 internal class ComposerApi(private val api: Api) : ComposerClient {
     override suspend fun render(text: String) = api.form<Rendered>("POST", "messages/render", mapOf("content" to text)).rendered
 
+    override suspend fun renderAt(text: String, destination: Conversation?): String {
+        if (api.featureLevel < 530 || destination !is Conversation.Thread ||
+            ("```" !in text && "~~~" !in text && "    " !in text && '\t' !in text)) return render(text)
+        val id = destination.channel.id
+        val stream = api.get<StreamDetails>("streams/$id").stream
+        if (stream.id != id || stream.archived) throw ChatFailure(Problem.MissingChannel)
+        // An empty channel setting inherits; sending an empty render parameter would suppress the realm default.
+        val tag = stream.codeTag?.takeIf { it.isNotEmpty() } ?: return render(text)
+        return api.form<Rendered>("POST", "messages/render", mapOf("content" to text, "default_code_block_language" to tag)).rendered
+    }
+
     override fun resumable(file: Upload): UploadTransfer? =
         if (api.featureLevel >= 296 && (file.size ?: 0) >= 25L * 1024 * 1024) TusUpload(api, file) else null
 

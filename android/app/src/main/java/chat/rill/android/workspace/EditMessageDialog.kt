@@ -44,7 +44,7 @@ internal fun EditMessageDialog(view: Inspection, state: Workspace, store: Worksp
                 MessageInput(state, store, preferences, target.conversation, canSave, view, ::save)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 else if (count == 0) Text(stringResource(R.string.clear_content_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
-                else TextButton({ store.editTools.preview(text, editing = true) }) {
+                else TextButton({ store.editTools.preview(text, editing = true, destination = target.conversation) }) {
                     Text(stringResource(R.string.preview_message))
                 }
             } else {

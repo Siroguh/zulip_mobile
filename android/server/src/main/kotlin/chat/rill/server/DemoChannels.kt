@@ -11,7 +11,7 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
     private val catalog = streams.associate { stream ->
         val info = stream.info()
         stream.id to info.copy(defaultPush = info.defaultPush ?: false, retention = info.retention ?: MessageRetention.Inherit,
-            post = info.post ?: everyone, createTopic = info.createTopic ?: everyone)
+            post = info.post ?: everyone, createTopic = info.createTopic ?: everyone, codeTag = info.codeTag.orEmpty())
     }.toMutableMap()
     private val defaults = mutableSetOf(10L)
     private val archived = streams.filter { it.archived }.mapTo(mutableSetOf()) { it.id }
@@ -117,7 +117,7 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
         val channel = Channel(catalog.keys.max() + 1, input.name, input.private)
         catalog[channel.id] = ChannelInfo(channel, input.description, input.access == ChannelAccess.Web,
             !input.private || input.sharedHistory, input.topics, input.folder, input.defaultPush, retention = input.retention,
-            post = everyone, createTopic = everyone)
+            post = everyone, createTopic = everyone, codeTag = input.codeTag)
         if (input.defaultChannel && !input.private) defaults.add(channel.id)
         members[channel.id] = input.subscribers.others.mapTo(mutableSetOf()) { it.person }
         if (input.subscribers.includeMe) {

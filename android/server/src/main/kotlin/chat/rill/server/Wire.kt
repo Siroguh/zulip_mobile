@@ -59,6 +59,7 @@ internal fun retention(days: Int?): MessageRetention? = when {
     @SerialName("is_web_public") val webPublic: Boolean = false,
     @SerialName("is_default") val isDefault: Boolean? = null,
     @SerialName("default_push_notifications") val defaultPush: Boolean? = null,
+    @SerialName("default_code_block_language") val codeTag: String? = null,
     // Explicit null means inherit; zero is invalid on the wire and marks an omitted field.
     @SerialName("message_retention_days") val retentionDays: Int? = 0,
     @SerialName("history_public_to_subscribers") val sharedHistory: Boolean = !private,
@@ -98,7 +99,7 @@ internal fun retention(days: Int?): MessageRetention? = when {
         SubscriberPermissions(add?.permission(), remove?.permission(), administer?.permission(), subscribe?.permission()), retention(retentionDays),
         DeleteGroups(deleteAny?.permission(), deleteOwn?.permission()),
         MoveGroups(moveWithin?.permission(), moveAcross?.permission(), resolve?.permission()), post?.permission(), createTopic?.permission(),
-        legacyPost.takeIf { post == null })
+        legacyPost.takeIf { post == null }, codeTag)
     fun subscription() = Subscription(channel(), ChannelOptions(pinned, muted, color, buildMap {
         desktop?.let { put(ChannelAlert.Desktop, it) }
         sound?.let { put(ChannelAlert.Sound, it) }

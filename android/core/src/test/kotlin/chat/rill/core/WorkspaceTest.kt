@@ -4352,6 +4352,82 @@ class WorkspaceTest {
         assertTrue(panel().choices!!.valid(input.copy(retention = MessageRetention.Inherit)))
     }
 
+    @Test fun `channel code defaults follow nested grants and reject changed inheritance before a single reconciled write`() = runTest {
+        val base = Client()
+        val grants = listOf(UserGroup(11, "Team", "", emptySet(), setOf(12)), UserGroup(12, "Leads", "", setOf(1), emptySet()))
+        base.groups = grants
+        var target = ChannelInfo(channel, codeTag = "", permissions = SubscriberPermissions(administer = GroupPermission(emptySet(), setOf(11))))
+        var writes = 0
+        val client = object : ChatClient by base {
+            override suspend fun channelInfo(id: Long) = target
+            override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) {
+                assertEquals(target.copy(codeTag = "py3"), updated)
+                target = updated
+                writes++
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val channels = WorkspaceStore(client, this).channels
+        fun details() = channels.state.value!!.panel as ChannelPanel.Details
+        channels.apply(setOf(Change.UserPolicy(529), Change.CodeDefault("ruby")))
+        channels.details(channel, true)
+        advanceUntilIdle()
+        assertNull(details().code)
+        channels.apply(setOf(Change.UserPolicy(530)))
+        advanceUntilIdle()
+        val review = details()
+        assertTrue(review.canSetCode)
+        channels.apply(setOf(Change.CodeDefault("js")))
+        advanceUntilIdle()
+        channels.changeCode(review, "py3")
+        assertFalse(channels.state.value!!.busy)
+        base.groups = emptyList()
+        channels.changeCode(details(), "py3")
+        advanceUntilIdle()
+        assertFalse(details().canSetCode)
+        base.groups = grants
+        channels.apply(setOf(Change.Groups))
+        advanceUntilIdle()
+        target = target.copy(codeTag = "kotlin")
+        channels.changeCode(details(), "py3")
+        advanceUntilIdle()
+        assertTrue(details().codeChanged)
+        assertEquals(0, writes)
+        channels.changeCode(details(), "py3")
+        channels.changeCode(details(), "py3")
+        advanceUntilIdle()
+        assertEquals(1, writes)
+        assertNull(channels.state.value!!.problem)
+        assertEquals("py3", details().info.codeTag)
+    }
+
+    @Test fun `channel creation retains its name but requires replacement of a removed custom language`() = runTest {
+        val base = Client()
+        val channels = WorkspaceStore(base, this).channels
+        val own = GroupPermission(setOf(1L), emptySet())
+        val site = Playground(1, "Lab", "northquery", "https://lab.example.org/{?code}")
+        channels.apply(setOf(Change.UserPolicy(530), Change.CodeDefault(""), Change.Playgrounds(listOf(site)),
+            Change.ChannelCreation(ChannelCreationPolicy(own, own, null, null, false, false, 60, 1024))))
+        channels.browse()
+        advanceUntilIdle()
+        channels.startCreation()
+        advanceUntilIdle()
+        val input = NewChannel("Research", codeTag = site.language)
+        channels.edit(input)
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Create
+        assertTrue(input.review && panel().choices!!.valid(input))
+        channels.apply(setOf(Change.Playgrounds(emptyList())))
+        advanceUntilIdle()
+        assertEquals(input, panel().input)
+        channels.create()
+        advanceUntilIdle()
+        assertEquals(0, base.creations)
+        channels.edit(input.copy(codeTag = "kotlin"))
+        channels.create()
+        advanceUntilIdle()
+        assertEquals(1, base.creations)
+    }
+
     @Test fun `mobile channel defaults require current admin authority and reconcile lost responses without toggling twice`() = runTest {
         val base = Client()
         var target = ChannelInfo(channel, defaultPush = false)

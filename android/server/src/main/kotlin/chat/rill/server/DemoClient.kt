@@ -112,7 +112,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             is CodeChange.Remove -> CodeSettings(code.defaultTag.takeUnless { it == change.site.language }.orEmpty(), code.sites - change.site)
             is CodeChange.Default -> code.copy(defaultTag = change.tag)
         }
-        userUpdates.emit(setOf(Change.Playgrounds(code.sites), Change.UserDefaults))
+        userUpdates.emit(setOf(Change.Playgrounds(code.sites), Change.CodeDefault(code.defaultTag), Change.UserDefaults))
         return id
     }
     private var rules = json.decodeFromString<LinkifierResponse>(load("linkifiers.json")).items()
@@ -511,7 +511,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.Views(views()), history.unreads(), Change.StarCount(history.count { it.starred }),
             Change.Reminders(outbox.values.mapNotNull(Delivery::reminderMark).associateBy(ReminderMark::id)),
             Change.Linkifiers(rules),
-            Change.Playgrounds(code.sites),
+            Change.Playgrounds(code.sites), Change.CodeDefault(code.defaultTag),
             Change.UploadLimit(uploadLimitMiB),
             Change.EmojiList(custom),
             Change.EmojiPolicy(GroupPermission(emptySet(), setOf(10L))),
@@ -578,10 +578,17 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
 
     // Delivery also renders here. Keep it synchronous so a second refresh can't deliver the same due item twice.
-    override suspend fun render(text: String) = demoMarkdown(text, groups, EmojiCatalog(custom).names, shortcuts,
-        emoticons = preferences[Preference.Emoticons] == Setting.Toggle(true), defaultCode = code.defaultTag) { name, topic ->
-        val channel = directory.linked(name) ?: return@demoMarkdown null
-        if (topic == null) channel.fragment() else {
+    override suspend fun render(text: String) = renderAt(text, null)
+    override suspend fun renderAt(text: String, destination: Conversation?): String {
+        val channel = (destination as? Conversation.Thread)?.channel
+        val tag = channel?.let { directory.channelInfo(it.id).codeTag }.orEmpty().ifEmpty { code.defaultTag }
+        return demoMarkdown(text, groups, EmojiCatalog(custom).names, shortcuts,
+            emoticons = preferences[Preference.Emoticons] == Setting.Toggle(true), defaultCode = tag, channelLink = ::demoLink)
+    }
+
+    private fun demoLink(name: String, topic: String?): String? {
+        val channel = directory.linked(name) ?: return null
+        return if (topic == null) channel.fragment() else {
             val thread = Conversation.Thread(channel, topic)
             thread.fragment(me, history.lastOrNull { it.conversation.key == thread.key }?.id)
         }
@@ -873,7 +880,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         if (to is Conversation.Thread) checkPost(to)
         if (to is Conversation.Direct && to.people.none { accounts[it.id]?.active == true }) throw ChatFailure(Problem.Forbidden)
         val id = nextId++
-        val message = Message(id, me, to, now(), render(text), unread, widget = widgetCommand(text), action = text.isActionMessage(),
+        val message = Message(id, me, to, now(), renderAt(text, to), unread, widget = widgetCommand(text), action = text.isActionMessage(),
             avatar = avatar?.let { "/user_avatars/demo.png" })
         history = history + message
         versions[id] = mutableListOf(Revision(me.id, message.timestamp, message.topic, text))
@@ -925,7 +932,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
                 if (content.messageLength() !in 1..savedFeatures.messageLimit) throw ChatFailure(Problem.Rejected)
                 if (message.widget != null || message.sender != me || source(id) != change.original) throw ChatFailure(Problem.Forbidden)
                 versions.getValue(id).add(Revision(me.id, now(), message.topic, content))
-                message.copy(html = render(content), edited = true, action = content.isActionMessage())
+                message.copy(html = renderAt(content, message.conversation), edited = true, action = content.isActionMessage())
             }
             MessageChange.Delete -> {
                 if (message.sender != me && currentRole() != UserRole.Owner && accounts[message.sender.id]?.owner != me.id)

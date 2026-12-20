@@ -18,6 +18,7 @@ data class OwnedFile(val id: Long, val attachment: Attachment, val size: Long, v
 
 interface ComposerClient {
     suspend fun render(text: String): String
+    suspend fun renderAt(text: String, destination: Conversation?): String = render(text)
     suspend fun upload(file: Upload): Attachment
     fun resumable(file: Upload): UploadTransfer? = null
     suspend fun files(): UploadSnapshot
@@ -91,10 +92,10 @@ class ComposerTools(
         if (count == 0 || !scope.isActive) close() else run { selection(count, reviewSingle, document) }
     }
 
-    fun preview(text: String, editing: Boolean = false) = run {
+    fun preview(text: String, editing: Boolean = false, destination: Conversation? = null) = run {
         // A PATCH changes the Markdown, it cannot turn an ordinary message into a widget.
         val widget = if (editing) null else widgetCommand(text)
-        ComposerPanel.Preview(if (widget == null) client.render(text) else "", widget, text.isActionMessage())
+        ComposerPanel.Preview(if (widget == null) client.renderAt(text, destination) else "", widget, text.isActionMessage())
     }
 
     fun insert(attachment: Attachment) {
