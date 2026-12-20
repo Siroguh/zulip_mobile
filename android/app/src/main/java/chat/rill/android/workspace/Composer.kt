@@ -344,12 +344,15 @@ internal fun PostingNotice(issue: PostingIssue, retry: (() -> Unit)? = null, top
         PostingIssue.Join -> R.string.post_join_required
         PostingIssue.ReadOnly -> R.string.post_read_only
         PostingIssue.RepliesOnly -> R.string.post_replies_only
+        PostingIssue.DirectDenied -> R.string.post_direct_denied
+        PostingIssue.DirectStart -> R.string.post_direct_start
+        PostingIssue.DirectHistory -> R.string.post_direct_history
         PostingIssue.Retry -> R.string.post_check_failed
     }
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(message), Modifier.weight(1f).padding(vertical = 8.dp), style = type.bodySmall,
             color = if (issue == PostingIssue.Retry) palette.error else palette.onSurfaceVariant)
-        if (issue == PostingIssue.Retry && retry != null) TextButton(retry) { Text(stringResource(R.string.retry)) }
+        if ((issue == PostingIssue.Retry || issue == PostingIssue.DirectHistory) && retry != null) TextButton(retry) { Text(stringResource(R.string.retry)) }
         if (issue == PostingIssue.RepliesOnly && topics != null) TextButton(topics) { Text(stringResource(R.string.channel_topics)) }
     }
 }
@@ -391,8 +394,8 @@ internal fun ColumnScope.Composer(state: Workspace, store: WorkspaceStore, prefe
     if (moved != null && chat is Conversation.Thread) {
         MoveNotice(chat, moved, state.moveReview, store)
     }
-    if (posting != null && chat is Conversation.Thread && moved == null) {
-        PostingNotice(posting, { dispatch(Action.Refresh) }, { dispatch(Action.OpenChannel(chat.channel)) })
+    if (posting != null && moved == null) {
+        PostingNotice(posting, { dispatch(Action.Refresh) }, (chat as? Conversation.Thread)?.let { { dispatch(Action.OpenChannel(it.channel)) } })
     } else if (issue != null && chat is Conversation.Thread) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(issue.label(state.topicRules), Modifier.weight(1f), style = type.bodySmall, color = palette.error)

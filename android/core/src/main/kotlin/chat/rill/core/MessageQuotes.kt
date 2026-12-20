@@ -49,6 +49,7 @@ class MessageQuotes internal constructor(
     private val drafts: LocalDrafts,
     private val openMoved: (Conversation) -> Unit,
     private val canAppend: (Conversation) -> Boolean,
+    private val postingIssue: suspend (Conversation) -> PostingIssue?,
     private val append: (Conversation, Long?, Long?, String) -> Unit,
 ) {
     private val mutable = MutableStateFlow<QuotePanel?>(null)
@@ -125,7 +126,8 @@ class MessageQuotes internal constructor(
             QuoteStep.People, QuoteStep.Topic -> QuoteStep.Channels
             QuoteStep.Review -> if (panel.destination is Conversation.Direct) QuoteStep.People else QuoteStep.Topic
         }
-        mutable.value = panel.copy(step = step, destination = null, displaced = null, busy = false, problem = null)
+        mutable.value = panel.copy(step = step, destination = null, displaced = null, busy = false, problem = null,
+            posting = panel.posting.takeIf { step == QuoteStep.Topic })
     }
 
     private fun at(step: QuoteStep) = mutable.value?.takeIf { it.step == step && !it.busy && !it.awaitingFiles }
@@ -190,13 +192,19 @@ class MessageQuotes internal constructor(
             !panel.canChoose(person, client.me) -> return
             else -> selected + person
         }
-        mutable.value = panel.copy(recipients = next)
+        mutable.value = panel.copy(recipients = next, posting = null)
     }
 
     fun reviewPeople() {
         val panel = at(QuoteStep.People) ?: return
         if (panel.recipients.isEmpty() || panel.recipients.any { it !in panel.people || it.id in workspace().mutedUsers }) return
-        review(panel, Conversation.Direct.of(panel.recipients, client.me))
+        val chat = Conversation.Direct.of(panel.recipients, client.me)
+        if (workspace().messageRules.direct == null) return review(panel, chat)
+        run(panel) {
+            val issue = postingIssue(chat)
+            currentCoroutineContext().ensureActive()
+            if (issue == null) review(panel.copy(posting = null), chat) else mutable.value = panel.copy(posting = issue)
+        }
     }
 
     fun reviewTopic(input: String) {
@@ -265,7 +273,7 @@ class MessageQuotes internal constructor(
                     append(row.copy(conversation = from).quoted(source, client.me))
                 }
             }
-            validate(panel.destination)
+            validate(panel.destination ?: (to as? Conversation.Direct))
             val draft = if (panel.files.isEmpty()) text else upload(panel, to, text)
             currentCoroutineContext().ensureActive()
             requireCurrent(panel.matches(workspace().quotable()))
@@ -296,8 +304,10 @@ class MessageQuotes internal constructor(
         val valid = when (destination) {
             is Conversation.Direct -> {
                 // Historical identity lookups can include deactivated accounts.
+                val version = workspace().permissionVersion
                 val active = client.people().toSet()
-                destination.people.all { it in active && it.id !in workspace().mutedUsers }
+                postingIssue(destination) == null && workspace().permissionVersion == version &&
+                    destination.people.all { it in active && it.id !in workspace().mutedUsers }
             }
             is Conversation.Thread -> {
                 val version = workspace().permissionVersion

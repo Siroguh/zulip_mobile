@@ -11,6 +11,7 @@ import chat.rill.core.FolderLimits
 import chat.rill.core.HistoryAccess
 import chat.rill.core.LEGACY_MESSAGE_LIMIT
 import chat.rill.core.MessagePolicy
+import chat.rill.core.DirectRules
 import chat.rill.core.DeleteGroups
 import chat.rill.core.NotificationOptions
 import chat.rill.core.Preference
@@ -126,6 +127,9 @@ private data class Registration(
     @SerialName("realm_can_set_delete_message_policy_group") val setDeletePolicy: JsonElement? = null,
     @SerialName("realm_can_delete_own_message_group") val deleteOwn: JsonElement? = null,
     @SerialName("realm_can_mention_many_users_group") val broadcast: JsonElement? = null,
+    @SerialName("realm_direct_message_permission_group") val direct: JsonElement? = null,
+    @SerialName("realm_direct_message_initiator_group") val startDirect: JsonElement? = null,
+    @SerialName("realm_private_message_policy") val legacyDirect: Int? = null,
     @SerialName("realm_wildcard_mention_policy") val legacyBroadcast: Int? = null,
     @SerialName("realm_delete_own_message_policy") val ownPolicy: Int? = null,
     @SerialName("realm_allow_message_deleting") val deleting: Boolean? = null,
@@ -254,7 +258,12 @@ private fun Registration.messagePolicy() = MessagePolicy(level, editing == true,
     ownPolicy ?: deleting?.let { if (it) 5 else 2 }, timestamp?.let { it.toLong() - System.currentTimeMillis() / 1000 } ?: 0,
     MovePolicy(MoveGroups(moveWithin?.permission(), moveAcross?.permission(), resolve?.permission()),
         legacyWithin, legacyAcross, withinLimit, acrossLimit),
-    broadcast = broadcast?.permission().takeIf { level >= 352 }, legacyBroadcast = legacyBroadcast.takeIf { level < 352 })
+    broadcast = broadcast?.permission().takeIf { level >= 352 }, legacyBroadcast = legacyBroadcast.takeIf { level < 352 },
+    direct = when {
+        level < 270 -> legacyDirect?.let { DirectRules(legacy = it) }
+        direct != null || startDirect != null -> DirectRules(direct.grant(), startDirect.grant())
+        else -> null
+    })
 
 private fun MessagePolicy.updated(setting: (String) -> JsonElement?): MessagePolicy {
     fun flag(name: String) = (setting(name) as? JsonPrimitive)?.booleanOrNull
@@ -264,7 +273,17 @@ private fun MessagePolicy.updated(setting: (String) -> JsonElement?): MessagePol
     }
     val mode = (setting("message_edit_history_visibility_policy") as? JsonPrimitive)?.contentOrNull
     val legacy = flag("allow_edit_history").takeIf { level < 358 }
+    val authorize = setting("direct_message_permission_group")
+    val initiate = setting("direct_message_initiator_group")
+    val privatePolicy = setting("private_message_policy")
     return copy(editing = flag("allow_message_editing") ?: editing,
+        direct = when {
+            level < 270 && privatePolicy != null -> DirectRules(legacy = (privatePolicy as? JsonPrimitive)?.intOrNull)
+            level >= 270 && (authorize != null || initiate != null) -> DirectRules(
+                if (authorize == null) direct?.authorize else authorize.grant(),
+                if (initiate == null) direct?.start else initiate.grant())
+            else -> direct
+        },
         broadcast = if (level >= 352) setting("can_mention_many_users_group")?.permission() ?: broadcast else null,
         legacyBroadcast = if (level < 352) (setting("wildcard_mention_policy") as? JsonPrimitive)?.intOrNull ?: legacyBroadcast else null,
         editLimit = limit("message_content_edit_limit_seconds", editLimit),
@@ -381,7 +400,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 if (stars != null) add(Change.StarCount(stars.size))
                 if (queue.editing != null || queue.history != null || queue.legacyHistory != null || queue.receipts != null ||
                     queue.deleteAny != null || queue.deleteOwn != null || messagePolicy.legacyOwn != null ||
-                    messagePolicy.broadcast != null || messagePolicy.legacyBroadcast != null ||
+                    messagePolicy.direct != null || messagePolicy.broadcast != null || messagePolicy.legacyBroadcast != null ||
                     messagePolicy.move != MovePolicy()) add(Change.MessageRules(messagePolicy))
                 if (queue.topicLength != null || queue.emptyTopic != null || queue.topicPolicy != null || queue.mandatory != null)
                     add(Change.Topics(topicRules))

@@ -34,6 +34,7 @@ data class Workspace(
     val messageRules: MessagePolicy = MessagePolicy(),
     val posting: PostingIssue? = null,
     val verifiedExistingTopic: Boolean = false,
+    val verifiedEmptyDirect: Boolean = false,
     val permissionVersion: Long = 0,
     val recipients: List<Person>? = null,
     val more: Boolean = false,
@@ -270,7 +271,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val audience = ComposeAudience(client, scope, profiles.subscriptions) { current }
     val transcriptPeople = TranscriptPeople(client, scope)
     val searchSuggestions = SearchSuggestions(client, scope)
-    val quotes = MessageQuotes(client, scope, { current }, drafts, { push(Screen.Thread(it)) }, ::canAppendQuote, ::appendQuote)
+    val quotes = MessageQuotes(client, scope, { current }, drafts, { push(Screen.Thread(it)) }, ::canAppendQuote, ::postingIssue, ::appendQuote)
     fun share(text: String, files: List<Upload> = emptyList()) {
         interaction()
         quotes.share(text, files)
@@ -413,6 +414,21 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         postingUsesTopicList = false
         val channel = current.screen.channelContext
         val check = postingCheck
+        val direct = (current.screen as? Screen.Thread)?.chat as? Conversation.Direct
+        if (direct != null && check != null && current.messageRules.direct != null) {
+            current = current.copy(posting = PostingIssue.Checking, verifiedExistingTopic = false)
+            postingRequest = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                val issue = try { check.direct(direct, current.messageRules.direct) }
+                    catch (_: Exception) { ensureActive(); PostingIssue.Retry }
+                ensureActive()
+                current = current.copy(posting = issue)
+                if (current.postingIssue(direct) != null && current.inspection?.detail != Detail.Edit) {
+                    typing.stop()
+                    calls.close()
+                }
+            }
+            return
+        }
         if (check == null || channel == null && (!subscriptionsStale || current.screen == Screen.Home(Tab.Channels))) {
             current = current.copy(posting = null, verifiedExistingTopic = false)
             return
@@ -454,11 +470,12 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
 
     private suspend fun postingIssue(chat: Conversation): PostingIssue? {
-        if (chat !is Conversation.Thread) return null
         val check = postingCheck ?: return null
         if ((current.screen as? Screen.Thread)?.chat?.key == chat.key) return current.postingIssue(chat)
-        if (subscriptionsStale) return PostingIssue.Retry
-        val issue = check.issue(chat, current.subscriptions[chat.channel.id])
+        val issue = when (chat) {
+            is Conversation.Direct -> check.directDestination(chat, current.messageRules.direct)
+            is Conversation.Thread -> if (subscriptionsStale) PostingIssue.Retry else check.issue(chat, current.subscriptions[chat.channel.id])
+        }
         currentCoroutineContext().ensureActive()
         return if (postingCheck !== check) PostingIssue.Retry else issue
     }
@@ -893,15 +910,15 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             profiles.subscriptions.apply(changes)
             val policy = changes.filterIsInstance<Change.MessageRules>().singleOrNull()?.policy
             val subscriptions = changes.filterIsInstance<Change.Subscriptions>().singleOrNull()
-            val postingChanged = subscriptions != null || Change.Registered in changes || Change.Groups in changes ||
+            val directChanged = policy != null && policy.direct != current.messageRules.direct
+            val postingChanged = directChanged || subscriptions != null || Change.Registered in changes || Change.Groups in changes ||
                 Change.AccountChanged in changes || Change.People in changes || Change.Channels in changes
             if (postingChanged) {
                 if (subscriptions != null) {
                     subscriptionsStale = false
                     current = current.copy(subscriptions = subscriptions.items.associateBy { it.channel.id })
                 } else if (Change.Channels in changes || Change.Registered in changes) subscriptionsStale = true
-                if (subscriptions != null || postingCheck != null || subscriptionsStale) postingCheck = PostingCheck(client)
-                checkPosting()
+                if (directChanged || subscriptions != null || postingCheck != null || subscriptionsStale) postingCheck = PostingCheck(client)
             }
             if (policy != null || postingChanged || changes.any { it is Change.UserPolicy }) {
                 val next = policy ?: if (Change.Registered in changes) MessagePolicy() else current.messageRules
@@ -911,6 +928,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (detail == Detail.Edit && next != current.messageRules) typing.stop()
                 current = current.copy(messageRules = next, permissionVersion = current.permissionVersion + 1)
             }
+            if (postingChanged) checkPosting()
             val rules = changes.filterIsInstance<Change.Topics>().singleOrNull()?.rules
             if (rules != null || Change.Registered in changes) current = current.copy(topicRules = rules ?: TopicRules())
             if (Change.Registered in changes) current = current.copy(canHideLinkPreviews = Change.CanHideLinkPreviews in changes,
@@ -1072,7 +1090,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             messageRules = current.messageRules, permissionVersion = current.permissionVersion,
             recentFilter = current.recentFilter,
             unreads = current.unreads, starCount = current.starCount, inboxPeople = current.inboxPeople,
-            mutedUsers = current.mutedUsers, mutesLoaded = current.mutesLoaded)
+            mutedUsers = current.mutedUsers, mutesLoaded = current.mutesLoaded, verifiedEmptyDirect = false)
         val landing = reading.state.value.options?.landing
         val restored = cache.restore(current, landing)
         if (restored != null) {
@@ -1152,6 +1170,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                             pagePosition == Position.Latest || pagePosition == Position.Oldest
                         val updated = current.merge(page, position, reconcile || jump)
                         current = if (jump) updated.atAnchor(position, page.anchor) else updated
+                        if (screen is Screen.Thread && screen.chat is Conversation.Direct) {
+                            current = current.copy(verifiedEmptyDirect = page.provesEmpty())
+                        }
                         if (screen is Screen.Thread && screen.chat is Conversation.Thread) {
                             // An empty anchored window (or a plan boundary) isn't proof that a topic is new.
                             emptyThreadWindow = current.messages.isEmpty()
@@ -1272,7 +1293,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 flushDrafts()
                 if (!outbox.pending(attempt)) return@launch
                 if (!canReply(chat) || reviewed && version != current.permissionVersion ||
-                    chat is Conversation.Thread && grants !== postingCheck && postingIssue(chat) != null ||
+                    grants !== postingCheck && postingIssue(chat) != null ||
                     text.messageLength() > savedFeatures().messageLimit)
                     throw ChatFailure(if (attempt.uncertain) Problem.Send else Problem.Rejected)
                 echo?.send(chat, text, attempt) ?: client.send(chat, text, attempt.id)
@@ -1641,6 +1662,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private suspend fun quote(message: Message, source: MessageInfo.Source) {
         val chat = client.messageConversation(message.id)
         currentCoroutineContext().ensureActive()
+        if (chat is Conversation.Direct && postingIssue(chat) != null) throw ChatFailure(Problem.QuoteUnavailable)
         val thread = current.screen as? Screen.Thread
         val live = current.transcriptMessages().firstOrNull { it.id == message.id }
         if (chat.key != source.destination || live?.conversation?.key != chat.key || live.sender.id != message.sender.id ||

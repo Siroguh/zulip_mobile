@@ -31,6 +31,8 @@ data class GroupEdit(val action: GroupAction, val original: UserGroup?, val inpu
 
 interface GroupClient {
     suspend fun groups(): List<UserGroup>
+    /** Membership used for posting decisions must also be available to guests. */
+    suspend fun permissionGroups(): List<UserGroup> = groups()
     suspend fun saveGroup(edit: GroupEdit): Long
 }
 

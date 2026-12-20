@@ -8253,6 +8253,141 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `DM authorization includes the sender and nested recipient grants with bot and self exceptions`() = runTest {
+        val base = Client()
+        val maya = Person(2, "Maya")
+        val bot = Person(7, "Bot")
+        val other = Person(4, "Robin")
+        var fetches = 0
+        val client = object : ChatClient by base {
+            override suspend fun groups(): List<UserGroup> = error("Guests cannot list managed groups")
+            override suspend fun permissionGroups(): List<UserGroup> {
+                fetches++
+                return listOf(UserGroup(11, "Team", "", emptySet(), setOf(12)), UserGroup(12, "Design", "", setOf(2), emptySet()))
+            }
+            override suspend fun organizationUsersById(ids: Set<Long>) = listOf(me, maya, other, bot).filter { it.id in ids }.map {
+                OrganizationUser(it, if (it == bot) UserRole.Bot else UserRole.Guest, true)
+            }
+        }
+        val check = PostingCheck(client)
+        val nested = GroupPermission(emptySet(), setOf(11))
+        val mine = GroupPermission(setOf(1), emptySet())
+        val none = GroupPermission(emptySet(), emptySet())
+        val rules = DirectRules(nested, mine)
+        fun chat(vararg people: Person) = Conversation.Direct.of(people.toList(), base.me)
+        assertNull(check.direct(chat(base.me), rules))
+        assertNull(check.direct(chat(other), DirectRules(mine, mine)))
+        assertEquals(0, fetches)
+        assertNull(check.direct(chat(maya, other), rules))
+        assertEquals(PostingIssue.DirectStart, check.direct(chat(maya), DirectRules(nested, nested)))
+        assertEquals(PostingIssue.DirectDenied, check.direct(chat(other, bot), rules))
+        assertNull(check.direct(chat(bot), DirectRules(none, none)))
+        assertEquals(1, fetches)
+        assertEquals(PostingIssue.Retry, check.direct(chat(other), DirectRules(GroupPermission(emptySet(), setOf(50)), mine)))
+        assertEquals(PostingIssue.DirectDenied, check.direct(chat(other), DirectRules(legacy = 2)))
+        assertNull(check.direct(chat(other), DirectRules(legacy = 1)))
+        val robot = PostingCheck(object : ChatClient by client { override val me = bot })
+        assertNull(robot.direct(Conversation.Direct.of(listOf(maya), bot), DirectRules(none, none)))
+    }
+
+    @Test fun `DM restrictions preserve the draft and recheck exact history and membership on live changes`() = runTest {
+        val client = Client()
+        val maya = Person(2, "Maya")
+        val theo = Person(3, "Theo")
+        client.directory = listOf(client.me, maya, theo)
+        val direct = Conversation.Direct.of(listOf(maya), client.me)
+        val group = Conversation.Direct.of(listOf(theo, maya), client.me)
+        val member = UserGroup(11, "Team", "", setOf(2), emptySet())
+        client.groups = listOf(member)
+        val rules = DirectRules(GroupPermission(emptySet(), setOf(11)), GroupPermission(emptySet(), emptySet()))
+        val previous = Message(8, maya, direct, 1, "hello", false)
+        var page = Page(emptyList(), true, historyLimited = true)
+        client.pageFor = { feed, _ -> if ((feed as? Feed.Chat)?.conversation?.key == group.key) page else Page(listOf(previous), true) }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(emptyList()), Change.MessageRules(MessagePolicy(530, direct = rules)),
+            Change.Calls(CallOptions(CallProvider.Jitsi))))
+        store.dispatch(Action.Open(group)); advanceUntilIdle()
+        fun issue() = store.state.value.postingIssue(group)
+        store.dispatch(Action.Edit("keep this"))
+        assertEquals(PostingIssue.DirectHistory, issue())
+        for (incomplete in listOf(Page(emptyList(), false), Page(emptyList(), true, newest = false), Page(listOf(previous), true))) {
+            page = incomplete
+            store.dispatch(Action.Refresh); advanceUntilIdle()
+            assertEquals(PostingIssue.DirectHistory, issue())
+        }
+        page = Page(emptyList(), true)
+        store.dispatch(Action.Refresh); advanceUntilIdle()
+        assertEquals(PostingIssue.DirectStart, issue())
+        store.dispatch(Action.Send)
+        assertTrue(store.state.value.outgoing.isEmpty())
+        val incoming = previous.copy(id = 9, conversation = group)
+        client.updates.emit(setOf(Change.History, Change.MessageUpdates(listOf(MessageUpdate.New(incoming)))))
+        advanceUntilIdle()
+        assertNull(issue())
+        assertTrue(store.canAttachUpload())
+        store.calls.open()
+        assertNotNull(store.calls.editor.value)
+        store.dispatch(Action.SendLater)
+        assertNotNull(store.schedule.state.value?.editing)
+        client.groups = listOf(member.copy(members = emptySet()))
+        client.updates.emit(setOf(Change.Groups)); advanceUntilIdle()
+        assertEquals(PostingIssue.DirectDenied, issue())
+        assertFalse(store.canAttachUpload())
+        assertNull(store.calls.editor.value)
+        store.schedule.save(); store.schedule.back()
+        store.dispatch(Action.Send); advanceUntilIdle()
+        assertEquals(0, client.scheduled)
+        assertEquals(0, client.sends)
+        assertEquals("keep this", store.state.value.draft)
+        client.updates.emit(setOf(Change.MessageRules(MessagePolicy(530, direct = rules.copy(authorize = GroupPermission(setOf(1), emptySet()))))))
+        advanceUntilIdle()
+        assertNull(issue())
+        store.dispatch(Action.Send); advanceUntilIdle()
+        assertEquals(1, client.sends)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `forwarding and incoming shares check the exact DM before uploading or displacing a reply`() = runTest {
+        val client = Client()
+        val maya = Person(2, "Maya")
+        client.directory = listOf(client.me, maya)
+        val direct = Conversation.Direct.of(listOf(maya), client.me)
+        val permitted = GroupPermission(setOf(1), emptySet())
+        val nobody = GroupPermission(emptySet(), emptySet())
+        fun policy(grant: GroupPermission) = Change.MessageRules(MessagePolicy(530, direct = DirectRules(grant, nobody)))
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(emptyList()), policy(permitted)))
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        store.dispatch(Action.Edit("stay here"))
+        var page = Page(emptyList(), true)
+        client.pageFor = { feed, position ->
+            assertEquals(direct.key, (feed as Feed.Chat).conversation.key)
+            assertEquals(Position.Latest, position)
+            page
+        }
+        val picker = store.quotes
+        picker.open(3, true)
+        picker.direct(); advanceUntilIdle()
+        picker.toggleRecipient(maya); picker.reviewPeople(); advanceUntilIdle()
+        assertEquals(PostingIssue.DirectStart, picker.state.value?.posting)
+        picker.close()
+        page = Page(listOf(Message(7, maya, direct, 10, "hello", false)), true)
+        store.share("caption", listOf(document("file")))
+        picker.direct(); advanceUntilIdle()
+        picker.toggleRecipient(maya); picker.reviewPeople(); advanceUntilIdle()
+        assertEquals(QuoteStep.Review, picker.state.value?.step)
+        client.updates.emit(setOf(policy(nobody))); advanceUntilIdle()
+        picker.compose(); advanceUntilIdle()
+        assertEquals(Problem.QuoteUnavailable, picker.state.value?.problem)
+        assertNull(picker.state.value?.files?.single()?.result)
+        assertEquals("stay here", store.state.value.draft)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `posting and topic creation are independent and live membership changes preserve drafts`() = runTest {
         val client = Client()
         val parent = UserGroup(11, "Team", "", emptySet(), setOf(12))

@@ -5,7 +5,25 @@ import kotlinx.coroutines.ensureActive
 
 data class PostingRules(val post: GroupPermission? = null, val create: GroupPermission? = null, val legacy: Int? = null)
 
-enum class PostingIssue { Checking, Unavailable, Join, ReadOnly, RepliesOnly, Retry }
+enum class PostingIssue { Checking, Unavailable, Join, ReadOnly, RepliesOnly, DirectDenied, DirectStart, DirectHistory, Retry }
+
+/** An authorizer can be any participant, including the sender. Only the sender's
+ * initiation grant matters for the first message to this exact set of people. */
+data class DirectRules(val authorize: GroupPermission? = null, val start: GroupPermission? = null, val legacy: Int? = null) {
+    fun issue(me: Long, chat: Conversation.Direct, groups: GroupDirectory): PostingIssue? {
+        if (chat.people.all { it.id == me }) return null
+        if (legacy == 1) return null
+        if (legacy == 2) return PostingIssue.DirectDenied
+        if (authorize == null || start == null) return PostingIssue.Retry
+        fun incomplete(group: GroupPermission) = group.groups.any { id -> groups.closure(id).any { it !in groups.groups } }
+        if (!groups.allows(authorize, me) && chat.people.none { groups.allows(authorize, it.id) })
+            return if (incomplete(authorize)) PostingIssue.Retry else PostingIssue.DirectDenied
+        if (groups.allows(start, me)) return null
+        return if (incomplete(start)) PostingIssue.Retry else PostingIssue.DirectStart
+    }
+}
+
+internal fun Page.provesEmpty() = messages.isEmpty() && oldest && newest && !historyLimited
 
 val Screen.channelContext: Channel? get() = when (this) {
     is Screen.Thread -> (chat as? Conversation.Thread)?.channel
@@ -24,7 +42,13 @@ fun Workspace.newTopicIssue(channel: Channel): PostingIssue? {
 /** A restricted topic creator can still reply, including in general chat. Never use a
  * filtered list of visible messages to decide whether the conversation already exists. */
 fun Workspace.postingIssue(chat: Conversation?): PostingIssue? {
-    if (chat !is Conversation.Thread || (screen as? Screen.Thread)?.chat?.key != chat.key) return null
+    if (chat == null || (screen as? Screen.Thread)?.chat?.key != chat.key) return null
+    if (chat is Conversation.Direct) {
+        if (posting != PostingIssue.DirectStart) return posting
+        if (messages.any { it.conversation.key == chat.key }) return null
+        if (loading) return PostingIssue.Checking
+        return if (verifiedEmptyDirect) PostingIssue.DirectStart else PostingIssue.DirectHistory
+    }
     if (posting != PostingIssue.RepliesOnly) return posting
     if (verifiedExistingTopic || messages.any { it.conversation.key == chat.key }) return null
     return if (loading) PostingIssue.Checking else posting
@@ -34,6 +58,46 @@ fun Workspace.postingIssue(chat: Conversation?): PostingIssue? {
  * already include the grants, so opening another topic needs no extra directory request. */
 internal class PostingCheck(private val client: ChatClient) {
     private val actor = MessageCheck(client, MessagePolicy())
+    private var directGroups: GroupDirectory? = null
+    private val bots = mutableMapOf<Long, Boolean>()
+
+    suspend fun direct(chat: Conversation.Direct, rules: DirectRules?): PostingIssue? {
+        val me = client.me.id
+        if (rules == null || chat.people.all { it.id == me }) return null
+        val needsGroups = rules.authorize?.let { grant -> grant.groups.isNotEmpty() && me !in grant.users &&
+            chat.people.none { it.id in grant.users } } == true || rules.start?.let { me !in it.users && it.groups.isNotEmpty() } == true
+        val directory = if (!needsGroups) GroupDirectory(emptyMap(), emptyList()) else directGroups ?: run {
+            val groups = client.permissionGroups()
+            currentCoroutineContext().ensureActive()
+            GroupDirectory(groups.associateBy { it.id }, emptyList()).also { directGroups = it }
+        }
+        val issue = rules.issue(me, chat, directory) ?: return null
+        // Only fetch account types when an exception could change the decision.
+        val ids = chat.people.mapTo(mutableSetOf()) { it.id } + me
+        val missing = ids - bots.keys
+        if (missing.isNotEmpty()) {
+            val users = client.organizationUsersById(missing)
+            currentCoroutineContext().ensureActive()
+            for (user in users) if (user.person.id in missing && user.role != UserRole.Unknown)
+                bots[user.person.id] = user.role == UserRole.Bot
+        }
+        return when {
+            bots[me] == true || chat.people.all { bots[it.id] == true } -> null
+            bots[me] == null || chat.people.none { bots[it.id] == false } -> PostingIssue.Retry
+            else -> issue
+        }
+    }
+
+    suspend fun directDestination(chat: Conversation.Direct, rules: DirectRules?): PostingIssue? {
+        val issue = direct(chat, rules)
+        if (issue != PostingIssue.DirectStart) return issue
+        val page = client.messages(Feed.Chat(chat), Position.Latest, 1)
+        return when {
+            page.messages.any { it.conversation.key == chat.key } -> null
+            page.provesEmpty() -> PostingIssue.DirectStart
+            else -> PostingIssue.DirectHistory
+        }
+    }
 
     private suspend fun legacy(policy: Int): Boolean {
         if (policy == 1) return true

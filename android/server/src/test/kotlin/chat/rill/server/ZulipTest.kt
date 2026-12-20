@@ -3623,6 +3623,57 @@ class ZulipTest {
         }
     }
 
+    @Test fun `DM grants arrive at registration and change independently of guest membership snapshots`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("direct-policy-queue"))
+            server.reply(fixture("direct-policy-events"))
+            server.reply("{}")
+            val (initial, updated) = withTimeout(5_000) { client.changes().take(2).toList() }
+                .map { it.filterIsInstance<Change.MessageRules>().single().policy.direct }
+            fun group(id: Long) = GroupPermission(emptySet(), setOf(id))
+            assertEquals(DirectRules(GroupPermission(setOf(2), setOf(12)), group(8)), initial)
+            assertEquals(DirectRules(group(9), GroupPermission(setOf(1), emptySet())), updated)
+            repeat(3) { server.takeRequest() }
+            server.reply(fixture("direct-groups"))
+            server.reply("{}")
+            val directory = GroupDirectory(client.permissionGroups().associateBy { it.id }, emptyList())
+            assertTrue(directory.allows(group(12), 6))
+            val post = server.takeRequest()
+            assertEquals("/api/v1/register", post.url.encodedPath)
+            assertTrue(post.body!!.utf8().contains("%22realm_user_groups%22"))
+            val release = server.takeRequest()
+            assertEquals("DELETE", release.method)
+            assertTrue(release.body!!.utf8().contains("queue_id=membership-check"))
+            server.reply(fixture("direct-groups").replace("realm_user_groups", "missing"))
+            server.reply("{}")
+            assertTrue(runCatching { client.permissionGroups() }.exceptionOrNull() is ChatFailure)
+            server.takeRequest()
+            assertEquals("DELETE", server.takeRequest().method)
+            server.reply("""{"messages":[],"found_oldest":true}""")
+            val chat = Conversation.Direct.of(listOf(Person(3, "Theo")), client.me)
+            assertFalse(client.messages(Feed.Chat(chat)).newest)
+        }
+    }
+
+    @Test fun `demo checks exact previous DM audiences separately from permission to authorize`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val people = client.people().associateBy(Person::id)
+        fun chat(vararg ids: Long) = Conversation.Direct.of(ids.map(people::getValue), client.me)
+        suspend fun send(to: Conversation.Direct) = client.send(to, "Test", java.util.UUID.randomUUID())
+        val everyone = GroupPermission(emptySet(), setOf(9))
+        val nobody = GroupPermission(emptySet(), setOf(8))
+        client.setOrganizationPermission(OrganizationRule.StartDirect, everyone, nobody)
+        send(chat(3))
+        send(chat(5, 4))
+        assertTrue(runCatching { send(chat(4)) }.exceptionOrNull() is ChatFailure)
+        assertTrue(runCatching { send(chat(3, 4)) }.exceptionOrNull() is ChatFailure)
+        client.setOrganizationPermission(OrganizationRule.Direct, everyone, nobody)
+        assertTrue(runCatching { send(chat(3)) }.exceptionOrNull() is ChatFailure)
+        assertTrue(send(chat(1)) > 0)
+        assertTrue(send(chat(7)) > 0)
+    }
+
     @Test fun `message permissions update independently and move history can omit all content`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

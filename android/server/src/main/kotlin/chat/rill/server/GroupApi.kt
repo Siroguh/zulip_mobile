@@ -92,6 +92,20 @@ internal class GroupApi(private val api: Api) : GroupClient {
     override suspend fun groups() = api.get<GroupList>("user_groups", mapOf("include_deactivated_groups" to "true"))
         .groups.map(GroupWire::group)
 
+    // GET user_groups excludes guests. Request only membership data and never poll this queue.
+    override suspend fun permissionGroups(): List<UserGroup> {
+        val data = api.post("register", mapOf("event_types" to "[]", "include_subscribers" to "false",
+            "fetch_event_types" to """["realm_user_groups"]"""))
+        val queue = data.string("queue_id")?.takeIf { it.isNotBlank() } ?: throw ChatFailure(Problem.Server)
+        try {
+            val groups = json.decodeFromJsonElement<List<GroupWire>>(data["realm_user_groups"] ?: throw ChatFailure(Problem.Server))
+            if (groups.any { it.id <= 0 } || groups.distinctBy { it.id }.size != groups.size) throw ChatFailure(Problem.Server)
+            return groups.filterNot { it.deactivated }.map(GroupWire::group)
+        } finally {
+            api.releaseQueue(queue)
+        }
+    }
+
     override suspend fun saveGroup(edit: GroupEdit): Long {
         val group = edit.input
         val path = "user_groups/${group.id}"

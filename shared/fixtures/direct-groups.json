@@ -1,0 +1,8 @@
+{
+  "result":"success", "msg":"", "queue_id":"membership-check", "last_event_id":-1,
+  "realm_user_groups":[
+    {"id":8,"name":"role:nobody","description":"Nobody","members":[],"direct_subgroup_ids":[],"is_system_group":true},
+    {"id":11,"name":"Design team","description":"Product design","members":[2,6],"direct_subgroup_ids":[]},
+    {"id":12,"name":"Mobile","description":"Android release coordination","members":[3],"direct_subgroup_ids":[11]}
+  ]
+}

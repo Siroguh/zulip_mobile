@@ -610,7 +610,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
                 else -> Unit
             }
             if (rule in setOf(OrganizationRule.MoveWithin, OrganizationRule.MoveAcross, OrganizationRule.Resolve,
-                    OrganizationRule.DeleteAny, OrganizationRule.DeleteOwn, OrganizationRule.MentionMany)) add(messageRules())
+                    OrganizationRule.Direct, OrganizationRule.StartDirect, OrganizationRule.DeleteAny, OrganizationRule.DeleteOwn,
+                    OrganizationRule.MentionMany)) add(messageRules())
             if (rule in setOf(OrganizationRule.Invite, OrganizationRule.InviteLink, OrganizationRule.AddSubscribers,
                     OrganizationRule.ManageGroups)) add(Change.InvitePermissions)
         })
@@ -636,7 +637,9 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         preferences = preferences + (key to value)
     }
     override suspend fun typing(target: TypingTarget, start: Boolean) = Unit
+    private fun directRules() = DirectRules(grant(OrganizationRule.Direct), grant(OrganizationRule.StartDirect))
     private fun messageRules() = Change.MessageRules(MessagePolicy(level, editing = true, history = HistoryAccess.All,
+        direct = directRules(),
         receipts = organizationPrivacy.getValue(OrganizationPrivacy.ReceiptAccess),
         broadcast = grant(OrganizationRule.MentionMany),
         move = MovePolicy(MoveGroups(grant(OrganizationRule.MoveWithin), grant(OrganizationRule.MoveAcross), grant(OrganizationRule.Resolve))),
@@ -679,7 +682,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun schedule(delivery: Delivery): ScheduleReceipt {
         deliverDue()
         if (!savedFeatures.canSchedule(delivery) || delivery.at <= now() || delivery.id != null && delivery.id !in outbox) throw ChatFailure(Problem.Server)
-        ((delivery.target as? DeliveryTarget.Message)?.chat as? Conversation.Thread)?.let { checkPost(it) }
+        (delivery.target as? DeliveryTarget.Message)?.chat?.let { checkPost(it) }
         val id = delivery.id ?: nextDeliveryId++
         outbox[id] = delivery.copy(id = id, failed = false)
         if (delivery.kind == ScheduleKind.Reminders) reminderChanged(id)
@@ -823,7 +826,15 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         if (topicRules.issue(thread.topic, channelInfo(thread.channel.id).topics) != null) throw ChatFailure(Problem.Forbidden)
     }
 
-    private suspend fun checkPost(thread: Conversation.Thread) {
+    private suspend fun checkPost(thread: Conversation) {
+        if (thread is Conversation.Direct) {
+            if (thread.people.none { accounts[it.id]?.active == true }) throw ChatFailure(Problem.Forbidden)
+            if (thread.people.all { it.id == me.id || accounts[it.id]?.bot == true }) return
+            val issue = directRules().issue(me.id, thread, GroupDirectory(groups.associateBy { it.id }, emptyList()))
+            if (issue == null || issue == PostingIssue.DirectStart && history.any { it.conversation.key == thread.key }) return
+            throw ChatFailure(Problem.Forbidden)
+        }
+        require(thread is Conversation.Thread)
         checkTarget(thread)
         val info = channelInfo(thread.channel.id)
         val directory = GroupDirectory(groups.associateBy { it.id }, emptyList())
@@ -1013,8 +1024,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
 
     private suspend fun deliver(to: Conversation, text: String, unread: Boolean): Long {
         if (text.messageLength() !in 1..savedFeatures.messageLimit) throw ChatFailure(Problem.Rejected)
-        if (to is Conversation.Thread) checkPost(to)
-        if (to is Conversation.Direct && to.people.none { accounts[it.id]?.active == true }) throw ChatFailure(Problem.Forbidden)
+        checkPost(to)
         val id = nextId++
         val message = Message(id, me, to, now(), renderAt(text, to), unread, widget = widgetCommand(text), action = text.isActionMessage(),
             avatar = avatar?.let { "/user_avatars/demo.png" })

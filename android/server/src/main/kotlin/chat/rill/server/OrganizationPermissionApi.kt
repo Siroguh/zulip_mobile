@@ -31,7 +31,7 @@ internal val OrganizationRule.field get() = when (this) {
 }
 
 // Never turn an incomplete previous value into a smaller audience for a conditional write.
-private fun JsonElement?.grant(): GroupPermission? {
+internal fun JsonElement?.grant(): GroupPermission? {
     fun JsonElement.id() = (this as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it > 0 }
     if (this is JsonPrimitive) return GroupPermission(emptySet(), setOf(id() ?: return null))
     if (this !is JsonObject) return null

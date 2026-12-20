@@ -136,6 +136,7 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                 }
                 QuoteStep.People -> {
                     Text(stringResource(R.string.forward_recipient_hint), style = type.bodySmall)
+                    panel.posting?.let { PostingNotice(it) }
                     Field(peopleFilter, { peopleFilter = it }, stringResource(R.string.filter_people), icon = R.drawable.ms_search)
                     if (panel.recipients.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(panel.recipients, key = Person::id) { person ->

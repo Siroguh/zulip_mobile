@@ -127,7 +127,8 @@ internal class WorkspaceCache {
                 if (screen is Screen.Thread && (screen.target != null || screen.firstUnread) || state.newer || state.jump != 0L) return null
                 if ((screen is Screen.Thread || screen is Screen.Timeline) && landing?.position(screen) != Position.Latest) return null
                 val page = pages[key(feed)] ?: return null
-                state.copy(messages = page.messages, more = !page.oldest, historyLimited = page.historyLimited, newer = false)
+                state.copy(messages = page.messages, more = !page.oldest, historyLimited = page.historyLimited, newer = false,
+                    verifiedEmptyDirect = screen is Screen.Thread && screen.chat is Conversation.Direct && page.provesEmpty())
             }
         }
         return restored.copy(loading = false, problem = null)
@@ -144,6 +145,7 @@ internal class WorkspaceCache {
             Screen.Home(Tab.Channels) -> channels = true
             else -> {
                 val feed = state.feed ?: return
+                if (screen is Screen.Thread && screen.chat is Conversation.Direct && state.messages.isEmpty() && !state.verifiedEmptyDirect) return
                 if (feed is Feed.Results || state.newer || state.jump != 0L || state.messages.size > 150 && state.feedAnchor != null) return
                 val rows = state.messages.takeLast(150)
                 pages[key(feed)] = Page(rows, !state.more && rows.size == state.messages.size,

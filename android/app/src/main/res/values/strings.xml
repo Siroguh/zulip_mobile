@@ -65,6 +65,9 @@
     <string name="post_join_required">You need to join this channel to post.</string>
     <string name="post_read_only">You don’t have permission to post in this channel.</string>
     <string name="post_replies_only">You can reply to existing topics, but can’t start a new one.</string>
+    <string name="post_direct_denied">Your organization doesn’t allow direct messages between these participants.</string>
+    <string name="post_direct_start">You can reply here once someone else starts this conversation.</string>
+    <string name="post_direct_history">You can only reply to existing conversations. Rill couldn’t verify earlier messages with these recipients.</string>
     <string name="post_check_failed">Couldn’t check posting permissions.</string>
     <string name="send_broadcast_denied">Message not sent. Remove the channel or topic mention and try again.</string>
     <string name="send_missing_channel">Message not sent. This channel no longer exists or is inaccessible.</string>
