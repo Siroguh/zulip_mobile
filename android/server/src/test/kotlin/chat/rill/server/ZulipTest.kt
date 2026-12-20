@@ -27,6 +27,37 @@ class ZulipTest {
         return client
     }
 
+    @Test fun `admin export consent reads a complete snapshot and reacts to consent events`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue"))
+            server.reply(fixture("export-consent-events"))
+            server.reply("{}")
+            val changes = withTimeout(5_000) { client.changes().take(2).toList().last() }
+            assertTrue(Change.ExportConsents in changes)
+            assertTrue(server.takeRequest().body!!.utf8().contains("realm_export_consent"))
+            repeat(2) { server.takeRequest() }
+            server.reply(fixture("export-consents"))
+            val consent = client.exportConsents()
+            assertEquals(6, consent.size)
+            assertEquals(ExportConsent(2, true, Setting.EmailAudience.Members), consent.single { it.userId == 2L })
+            val request = server.takeRequest()
+            assertEquals("GET", request.method)
+            assertEquals("/api/v1/export/realm/consents", request.url.encodedPath)
+            assertNull(request.url.query)
+            server.registerLevel(client, 295)
+            val row = """{"user_id":2,"consented":false}"""
+            server.reply("""{"export_consents":[$row]}""")
+            assertEquals(ExportConsent(2, false, null), client.exportConsents().single())
+            server.takeRequest()
+            server.reply("""{"export_consents":[$row,$row]}""")
+            assertTrue(runCatching { client.exportConsents() }.exceptionOrNull() is ChatFailure)
+            server.takeRequest()
+            server.registerLevel(client, 294)
+            assertTrue(runCatching { client.exportConsents() }.exceptionOrNull() is ChatFailure)
+        }
+    }
+
     @Test fun `topic moves preserve queue order empty topics and omitted fields without redirecting single edits`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

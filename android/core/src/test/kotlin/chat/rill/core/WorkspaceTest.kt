@@ -85,6 +85,7 @@ class WorkspaceTest {
         var directory = listOf(me)
         override suspend fun organizationUsers() = directory.map { OrganizationUser(it, UserRole.Member, true) }
         override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, true))
+        override suspend fun exportConsents() = emptyList<ExportConsent>()
         override suspend fun linkifiers() = emptyList<Linkifier>()
         override suspend fun changeLinkifiers(change: LinkifierChange, level: Int): Long? = throw ChatFailure(Problem.Forbidden)
         override suspend fun setWelcome(changes: WelcomeSettings) = Unit
@@ -4224,6 +4225,48 @@ class WorkspaceTest {
         assertEquals(listOf(german), writes)
         assertEquals(german, panel().language)
         assertNull(panel().failed)
+    }
+
+    @Test fun `export consent review drops stale rows on live changes and closes on loss of access`() = runTest {
+        val actor = Client().apply { admin = true }
+        var version = 294
+        var fetches = 0
+        val api = object : ChatClient by actor {
+            override suspend fun organizationDefaults() = actor.organizationDefaults().copy(level = version)
+            override suspend fun exportConsents(): List<ExportConsent> {
+                val revision = ++fetches
+                if (revision == 2) withContext(NonCancellable) { delay(300) }
+                return listOf(ExportConsent(1, revision < 3, null))
+            }
+        }
+        val settings = OrganizationSettings(api, this) {}
+        val panel = settings.consents.state
+        settings.open()
+        advanceUntilIdle()
+        settings.openConsents()
+        assertNull(panel.value)
+        version = 430
+        settings.apply(setOf(Change.Registered))
+        advanceUntilIdle()
+        settings.openConsents()
+        advanceUntilIdle()
+        assertTrue(panel.value!!.rows.single().consented)
+        settings.apply(setOf(Change.People))
+        runCurrent()
+        assertTrue(panel.value!!.rows.isEmpty())
+        settings.apply(setOf(Change.ExportConsents))
+        advanceUntilIdle()
+        assertFalse(panel.value!!.rows.single().consented)
+        actor.admin = false
+        settings.consents.refresh()
+        advanceUntilIdle()
+        assertEquals(ConsentPanel(problem = Problem.Forbidden), panel.value)
+        settings.apply(setOf(Change.AccountChanged))
+        assertNull(panel.value)
+        advanceUntilIdle()
+        settings.openConsents()
+        assertNull(panel.value)
+        assertEquals(3, fetches)
     }
 
     @Test fun `playground removal binds reviewed default and role while uncertain creation reconciles once`() = runTest {

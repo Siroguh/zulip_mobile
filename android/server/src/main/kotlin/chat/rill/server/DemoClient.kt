@@ -87,6 +87,15 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var organizationPrivacy = OrganizationPrivacy.entries.associateWith { true }
     private var language = Setting.Language("en")
     override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers, language, code)
+    private val consentRows = json.decodeFromString<ExportConsentResponse>(load("export-consents.json")).snapshot().associateBy { it.userId }
+    override suspend fun exportConsents(): List<ExportConsent> {
+        if (level < 295 || currentRole() !in setOf(UserRole.Owner, UserRole.Administrator)) throw ChatFailure(Problem.Forbidden)
+        return accounts.values.filter { it.active && !it.bot }.map { user ->
+            if (user.id == me.id) ExportConsent(user.id, preferences[Preference.PrivateExport] == Setting.Toggle(true),
+                preferences[Preference.EmailVisibility] as? Setting.EmailAudience)
+            else consentRows[user.id] ?: ExportConsent(user.id, false, null)
+        }
+    }
     override suspend fun setOrganizationLanguage(value: Setting.Language) {
         if (currentRole() !in setOf(UserRole.Owner, UserRole.Administrator) || value !in zulipLanguages) throw ChatFailure(Problem.Forbidden)
         language = value

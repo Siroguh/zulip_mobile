@@ -1,0 +1,3 @@
+{"result":"success","msg":"","events":[
+  {"id":1,"type":"realm_export_consent","user_id":2,"consented":false}
+]}

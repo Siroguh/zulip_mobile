@@ -79,12 +79,14 @@ An explicit language on a block takes precedence over the channel default. Chann
 | People | Browse the directory, view profiles and group memberships, edit profile details, change your picture, set a status or mute someone. |
 | Channels | Browse, create, join, leave, archive and restore channels. Organize folders, pin or mute channels, choose colors and set notification overrides. |
 | Membership | Invite people, manage subscriptions and groups, change roles, and deactivate or reactivate users and bots. |
-| Organization | Set welcome messages, default subscriptions, retention, read receipt access and preferences for new members. Manage custom emoji, linkifiers, bots and webhooks. |
+| Organization | Set welcome messages, default subscriptions, retention, read receipt access and preferences for new members. Manage custom emoji, linkifiers, bots and webhooks. Search and filter member consent under **Organization settings → Export consent**. |
 | Personal preferences | Choose a home view, reading behavior, keyboard shortcuts for sending, clock, time zone and emoji style. Rill’s light or dark theme is independent of Zulip’s web and desktop theme. |
 
 Turning off server draft synchronization deletes the account’s drafts on Zulip, including those saved on other devices. Local drafts and snippets remain available. Personal language preferences and the organization’s language for invitations and notices are separate.
 
 ![Server draft deletion confirmation, personal language selection and organization language settings](android/docs/settings.png)
+
+![Private data export setting, consent review and the administrator’s searchable list](android/docs/consent.png)
 
 ## Partial support
 
@@ -115,5 +117,5 @@ The copy contains text and stays readable for 24 hours. Long messages can reduce
 - **Account setup:** join from an invitation, create an account or organization and get first-run guidance.
 - **Animated GIFs:** search for and insert GIFs from the composer.
 - **Account security:** replace a personal API key and manage organization sign-in methods, domains and access restrictions.
-- **Organization management:** edit branding and organization details, manage organization exports and review member consent, view analytics and deactivate an organization.
+- **Organization management:** edit branding and organization details, manage organization exports, view analytics and deactivate an organization.
 - **iOS:** a native app for iPhone and iPad.

@@ -1,0 +1,9 @@
+<resources>
+    <string name="export_consent">Export consent</string>
+    <string name="export_consent_detail">For consent-based exports, each person who agrees allows administrators to export the private messages they can access.</string>
+    <string name="consent_filter">Show</string>
+    <string name="consented">Consented</string>
+    <string name="no_consent">No consent</string>
+    <string name="consent_total">%1$d of %2$d people in this organization have consented</string>
+    <string name="consent_email">Email visible to: %1$s</string>
+</resources>

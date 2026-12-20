@@ -15,6 +15,11 @@ import chat.rill.core.*
 
 @Composable
 internal fun OrganizationDialog(panel: OrganizationPanel, settings: OrganizationSettings, organization: String) {
+    val consents by settings.consents.state.collectAsStateWithLifecycle()
+    consents?.let {
+        ExportConsentDialog(it, settings.consents, organization)
+        return
+    }
     val linkifiers by settings.linkifiers.state.collectAsStateWithLifecycle()
     linkifiers?.let {
         LinkifiersDialog(it, settings.linkifiers, organization)
@@ -74,6 +79,9 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
             if (panel.privacy.isNotEmpty()) {
                 HorizontalDivider(color = palette.outlineVariant)
                 ActionButton(stringResource(R.string.organization_privacy), ready, secondary = true) { privacy = true }
+            }
+            if (panel.canReviewExports) {
+                ActionButton(stringResource(R.string.export_consent), ready, secondary = true, onClick = settings::openConsents)
             }
             if (panel.newUsers.values.isNotEmpty()) {
                 HorizontalDivider(color = palette.outlineVariant)

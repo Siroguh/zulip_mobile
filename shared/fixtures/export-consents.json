@@ -1,0 +1,11 @@
+{
+  "result":"success","msg":"",
+  "export_consents":[
+    {"user_id":1,"consented":false,"email_address_visibility":3},
+    {"user_id":2,"consented":true,"email_address_visibility":2},
+    {"user_id":3,"consented":false,"email_address_visibility":5},
+    {"user_id":4,"consented":true,"email_address_visibility":1},
+    {"user_id":5,"consented":false,"email_address_visibility":3},
+    {"user_id":6,"consented":false,"email_address_visibility":4}
+  ]
+}

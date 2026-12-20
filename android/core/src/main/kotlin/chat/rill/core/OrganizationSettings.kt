@@ -22,6 +22,7 @@ data class OrganizationPanel(
     val newUsers: PreferenceState = PreferenceState(),
     val language: Setting.Language? = null,
     val code: CodeSettings? = null,
+    val canReviewExports: Boolean = false,
 ) {
     val canChangeRetention get() = owner && policy?.customizable == true && problem == null
 }
@@ -34,6 +35,12 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
     private var stale = false
     val onboarding = Onboarding(client, scope) { open() }
     val linkifiers = Linkifiers(client, scope)
+    val consents = ExportConsents(client, scope)
+
+    fun openConsents() {
+        val panel = mutable.value ?: return
+        if (panel.canReviewExports && !panel.loading && !panel.saving) consents.open()
+    }
 
     fun openLinkifiers() {
         val panel = mutable.value ?: return
@@ -48,6 +55,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
     internal fun apply(changes: Set<Change>) {
         val panel = mutable.value ?: return
         linkifiers.apply(changes)
+        consents.apply(changes)
         if (Change.Registered !in changes && Change.AccountChanged !in changes && Change.Onboarding !in changes &&
             Change.UserDefaults !in changes && changes.none { it is Change.Retention || it is Change.MessageRules || it is Change.Playgrounds }) return
         if (onboarding.state.value != null) {
@@ -73,7 +81,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         val newUsers = if (admin) defaults.newUsers.copy(featureLevel = defaults.level).newUserSettings() else PreferenceState()
         return OrganizationPanel(defaults.retention, role == UserRole.Owner, welcome = welcome, level = defaults.level,
             privacy = privacy, newUsers = newUsers, language = defaults.language.takeIf { admin },
-            code = defaults.code.takeIf { admin && defaults.level >= 196 })
+            code = defaults.code.takeIf { admin && defaults.level >= 196 }, canReviewExports = admin && defaults.level >= 295)
     }
 
     private suspend fun refresh(before: OrganizationPanel, applied: ((OrganizationPanel) -> Boolean)? = null, failure: Problem? = null) {
@@ -88,6 +96,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
             } catch (e: ChatFailure) { OrganizationPanel(problem = e.problem) }
             currentCoroutineContext().ensureActive()
             if (!stale) {
+                if (!result.canReviewExports) consents.close()
                 mutable.value = result
                 result.policy?.let(updated)
             }
@@ -150,6 +159,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         if (mutable.value?.saving == true) return
         onboarding.close()
         linkifiers.close()
+        consents.close()
         request?.cancel()
         mutable.value = null
     }

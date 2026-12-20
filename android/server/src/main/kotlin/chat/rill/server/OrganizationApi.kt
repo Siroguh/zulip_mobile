@@ -1,7 +1,22 @@
 package chat.rill.server
 
 import chat.rill.core.*
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
+
+@Serializable internal class ExportConsentResponse(@SerialName("export_consents") private val users: List<Row>) {
+    @Serializable class Row(@SerialName("user_id") val id: Long, val consented: Boolean,
+                            @SerialName("email_address_visibility") val audience: Int? = null)
+
+    fun snapshot(): List<ExportConsent> {
+        val seen = mutableSetOf<Long>()
+        return users.map { user ->
+            if (user.id <= 0 || !seen.add(user.id)) throw ChatFailure(Problem.Server)
+            ExportConsent(user.id, user.consented, Setting.EmailAudience.entries.find { it.code == user.audience })
+        }
+    }
+}
 
 internal fun retentionPolicy(days: Int, plan: Int, level: Int) = retention(days)?.let {
     RetentionPolicy(it, level >= 91 && plan in setOf(1, 3, 4, 10))

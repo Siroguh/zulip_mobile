@@ -223,6 +223,10 @@ private class ZulipClient(
     }
     override suspend fun organizationUsers() = api.get<Members>("users").members.map(User::entry)
     override suspend fun organizationDefaults() = api.organizationDefaults()
+    override suspend fun exportConsents(): List<ExportConsent> {
+        if (api.featureLevel < 295) throw ChatFailure(Problem.Forbidden)
+        return api.get<ExportConsentResponse>("export/realm/consents").snapshot()
+    }
     override suspend fun setOrganizationRetention(value: MessageRetention) = api.setOrganizationRetention(value)
     override suspend fun setOrganizationLanguage(value: Setting.Language) = api.setOrganizationLanguage(value)
     override suspend fun changeCodeSettings(change: CodeChange) = api.changeCodeSettings(change)
