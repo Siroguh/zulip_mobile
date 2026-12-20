@@ -32,7 +32,8 @@
       "enable-mobile-notifications-by-default", "general-chat-topic", "message-retention-policy",
       "configure-a-custom-welcome-message", "disable-welcome-emails", "manage-your-uploaded-files", "configure-send-message-keys",
       "resize-the-compose-box", "view-a-messages-edit-history", "me-action-messages",
-      "bulleted-lists", "numbered-lists", "indent-a-list-item", "read-receipts", "star-a-message", "mute-a-topic"],
+      "bulleted-lists", "numbered-lists", "indent-a-list-item", "read-receipts", "star-a-message", "mute-a-topic",
+      "configure-emoticon-translations", "view-your-mentions", "configure-unread-message-counters"],
     "partial": [
       "dark-theme", "delete-a-message", "direct-messages", "edit-a-message", "emoji-reactions", "finding-a-conversation-to-read", "list-of-topics",
       "logging-in", "logging-out", "switching-between-organizations", "marking-messages-as-read", "reading-conversations", "recent-conversations",
