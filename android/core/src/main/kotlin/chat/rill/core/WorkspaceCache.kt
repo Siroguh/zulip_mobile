@@ -1,0 +1,172 @@
+package chat.rill.core
+
+/** Only operations with an explicit end state can safely be applied twice (HTTP + event). */
+sealed interface MessageUpdate {
+    data class New(val message: Message, val localId: String? = null) : MessageUpdate {
+        override fun toString() = "New(id=${message.id})"
+    }
+    data class Flags(val ids: Set<Long>, val flag: Flag, val enabled: Boolean, val all: Boolean = false) : MessageUpdate
+    data class React(val id: Long, val reaction: Reaction, val add: Boolean) : MessageUpdate
+    enum class Flag { Read, Starred, Collapsed, HidePreviews }
+}
+
+internal fun Message.apply(update: MessageUpdate): Message = when (update) {
+    is MessageUpdate.New -> this
+    is MessageUpdate.Flags -> if (!update.all && id !in update.ids) this else when (update.flag) {
+        MessageUpdate.Flag.Read -> copy(unread = !update.enabled)
+        MessageUpdate.Flag.Starred -> copy(starred = update.enabled)
+        MessageUpdate.Flag.Collapsed -> copy(collapsed = update.enabled)
+        MessageUpdate.Flag.HidePreviews -> copy(previewsHidden = update.enabled)
+    }
+    is MessageUpdate.React -> if (id != update.id) this else {
+        val reaction = update.reaction
+        val before = reactions.find { it.userId == reaction.userId && it.emoji.key == reaction.emoji.key }
+        when {
+            before == null && update.add -> copy(reactions = reactions + reaction)
+            before != null && !update.add -> copy(reactions = reactions - before)
+            else -> this
+        }
+    }
+}
+
+private fun Feed.includes(message: Message) = when (this) {
+    Feed.Recent -> true
+    Feed.Directs -> message.conversation is Conversation.Direct
+    is Feed.ChannelHistory -> (message.conversation as? Conversation.Thread)?.channel?.id == channel.id
+    is Feed.Chat -> message.conversation.key == conversation.key
+    is Feed.Results -> false // membership and highlighting belong to the server
+}
+
+internal fun List<Message>.updated(feed: Feed, updates: List<MessageUpdate>, tail: Boolean): List<Message> {
+    var rows = this
+    for (update in updates) {
+        if (update is MessageUpdate.New) {
+            val row = update.message
+            if (!tail || !feed.includes(row) || rows.any { it.id == row.id }) continue
+            if (rows.isEmpty() || row.id > rows.last().id) rows = rows + row
+            else if (row.id > rows.first().id) rows = (rows + row).sortedBy { it.id }
+        } else rows = rows.map { it.apply(update) }
+    }
+    return rows
+}
+
+/** One store per account. Keep only the newest windows, never search highlights, drafts,
+ * anchored navigation, credentials or authorization decisions. Valid for one live queue. */
+internal class WorkspaceCache {
+    private val pages = LinkedHashMap<String, Page>(16, .75f, true)
+    private val topics = LinkedHashMap<Channel, List<Topic>>(16, .75f, true)
+    private var people: List<Person>? = null
+    private var connected = false
+    private var channels = false
+    var revision = 0L
+        private set
+
+    private fun key(feed: Feed): String = when (feed) {
+        Feed.Recent -> "recent"
+        Feed.Directs -> "directs"
+        is Feed.Chat -> feed.conversation.key
+        is Feed.ChannelHistory -> "channel:${feed.channel.id}"
+        is Feed.Results -> error("Search membership belongs to the server")
+    }
+
+    fun clear(registered: Boolean = false) {
+        connected = registered
+        channels = false
+        people = null
+        invalidateMessages()
+    }
+
+    fun invalidateMessages() {
+        revision++
+        pages.clear()
+        topics.clear()
+    }
+
+    fun invalidate(changes: Set<Change>) {
+        if (Change.Disconnected in changes || Change.AccessDenied in changes) return clear()
+        if (Change.Registered in changes) clear(registered = true)
+        else if (Change.Channels in changes || Change.AccountChanged in changes || Change.People in changes ||
+            changes.any { it is Change.Retention || it is Change.Linkifiers || it is Change.MutedUsers || it is Change.Subscriptions }) {
+            invalidateMessages()
+            people = null
+            channels = false
+        }
+        if (changes.any { it is Change.Subscriptions }) channels = connected
+        if ((Change.History in changes || Change.NewMessage in changes) && changes.none { it is Change.MessageUpdates }) invalidateMessages()
+    }
+
+    /** Recent can paint the first frame while the exact conversation's older rows load. */
+    fun preview(state: Workspace, landing: Landing?): List<Message> {
+        val screen = state.screen as? Screen.Thread ?: return emptyList()
+        if (!connected || landing != Landing.Newest || screen.target != null || screen.firstUnread || state.jump != 0L) return emptyList()
+        return pages[key(Feed.Recent)]?.messages.orEmpty().filter { it.conversation.key == screen.chat.key }
+    }
+
+    fun restore(state: Workspace, landing: Landing?): Workspace? {
+        if (!connected) return null
+        val screen = state.screen
+        val restored = when (screen) {
+            Screen.Directory -> {
+                val list = people ?: return null
+                state.copy(people = list, recipients = state.recipients?.map { person -> list.find { it.id == person.id } ?: person })
+            }
+            is Screen.Topics -> state.copy(topics = topics[screen.channel] ?: return null)
+            Screen.Home(Tab.Channels) -> if (channels) state else return null
+            else -> {
+                val feed = state.feed?.takeUnless { it is Feed.Results } ?: return null
+                if (screen is Screen.Thread && (screen.target != null || screen.firstUnread) || state.newer || state.jump != 0L) return null
+                if ((screen is Screen.Thread || screen is Screen.Timeline) && landing?.position(screen) != Position.Latest) return null
+                val page = pages[key(feed)] ?: return null
+                state.copy(messages = page.messages, more = !page.oldest, historyLimited = page.historyLimited, newer = false)
+            }
+        }
+        return restored.copy(loading = false, problem = null)
+    }
+
+    fun remember(state: Workspace, started: Long) {
+        if (!connected || revision != started) return
+        when (val screen = state.screen) {
+            Screen.Directory -> people = state.people
+            is Screen.Topics -> {
+                topics[screen.channel] = state.topics
+                while (topics.size > 12 || topics.values.sumOf { it.size } > 10000) topics.remove(topics.keys.first())
+            }
+            Screen.Home(Tab.Channels) -> channels = true
+            else -> {
+                val feed = state.feed ?: return
+                if (feed is Feed.Results || state.newer || state.jump != 0L || state.messages.size > 150 && state.feedAnchor != null) return
+                val rows = state.messages.takeLast(150)
+                pages[key(feed)] = Page(rows, !state.more && rows.size == state.messages.size,
+                    historyLimited = state.historyLimited && rows.size == state.messages.size)
+                trim()
+            }
+        }
+    }
+
+    private fun trim() {
+        while (pages.size > 20 || pages.values.sumOf { it.messages.size } > 1200 ||
+            pages.values.sumOf { page -> page.messages.sumOf { it.html.length.toLong() } } > 2_000_000L) pages.remove(pages.keys.first())
+    }
+
+    fun update(updates: List<MessageUpdate>) {
+        if (!connected) return
+        revision++
+        for (update in updates) {
+            if (update is MessageUpdate.New) {
+                val row = update.message
+                val chat = row.conversation
+                val other = if (chat is Conversation.Thread) {
+                    topics.keys.removeAll { it.id == chat.channel.id }
+                    Feed.ChannelHistory(chat.channel)
+                } else Feed.Directs
+                for (id in listOf(key(Feed.Recent), key(other), chat.key)) {
+                    val page = pages[id] ?: continue
+                    val rows = page.messages.updated(Feed.Recent, listOf(update), true)
+                    pages[id] = page.copy(messages = rows.takeLast(150), oldest = page.oldest && rows.size <= 150,
+                        historyLimited = page.historyLimited && rows.size <= 150)
+                }
+            } else pages.replaceAll { _, page -> page.copy(messages = page.messages.map { it.apply(update) }) }
+        }
+        trim()
+    }
+}

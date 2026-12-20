@@ -78,12 +78,13 @@ sealed interface Position {
 data class Page(val messages: List<Message>, val oldest: Boolean, val newest: Boolean = true, val anchor: Long? = null,
                 val historyLimited: Boolean = false)
 
-/** A queue batch invalidates snapshots. REST remains authoritative for each narrow. */
+/** A queue batch can include ordered changes for simple feeds. Other narrows reconcile via REST. */
 sealed interface Change {
     data object Registered : Change
     data object Disconnected : Change
     data object AccessDenied : Change
     data object NewMessage : Change
+    data class MessageUpdates(val items: List<MessageUpdate>) : Change
     data class StarCount(val count: Int) : Change
     data class Unreads(val rows: List<UnreadRow>, val incomplete: Boolean = false) : Change {
         internal val byConversation by lazy { rows.associateBy { it.chat.key } }

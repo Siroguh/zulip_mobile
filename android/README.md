@@ -109,7 +109,9 @@ In **Recent**, **Combined feed** or the unfiltered **Inbox**, open **View action
 
 If Zulip truncates its unread snapshot, Inbox warns that counts may be incomplete and offers **Search all unread messages** for paged results. If the server omits the snapshot entirely, Inbox groups paged unread search results instead. These page-only counts have no mark-as-read action.
 
-While Rill is open, messages, topics, channels and people update automatically. A banner appears if the connection drops. Rill reconnects automatically, or you can choose **Refresh**. Edits, deletions, flags and reactions refresh for the latest 1,000 loaded messages. Reload older pages to see earlier changes. For reading without a connection, use **Account → Offline messages**.
+While Rill is open, the active account keeps recent conversations, channel feeds, topic lists and the people directory in memory. Back and repeated visits can reuse those rows immediately. New messages, reactions and message flags update matching conversations as events arrive. Search results, specific message links and first-unread jumps use the server to find the right position. Edits, deletions and incomplete events refresh the current window (up to 1,000 messages). Reload older pages to see earlier changes.
+
+A banner appears if the connection drops. Rill clears the navigation cache and reconciles the open view on reconnect. Use **Refresh** for a fresh server response at any time. For reading without a connection, use **Account → Offline messages**.
 
 ## Organization permissions
 

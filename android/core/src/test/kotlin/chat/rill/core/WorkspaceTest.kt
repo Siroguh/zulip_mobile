@@ -1172,6 +1172,79 @@ class WorkspaceTest {
         assertNull(availability.editor.value)
     }
 
+    @Test fun `a live queue serves repeated visits and updates cached and visible rows without new requests`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel, ChannelOptions())))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        val before = client.fetches
+        store.dispatch(Action.Edit("keep"))
+        repeat(5) {
+            store.dispatch(Action.Back)
+            assertFalse(store.state.value.loading)
+            store.dispatch(Action.Open(first))
+            assertFalse(store.state.value.loading)
+            advanceUntilIdle()
+        }
+        val reaction = Reaction(Emoji("smile", "1f604"), 2)
+        val incoming = Message(4, Person(2, "Sam"), first, 101, "new", true)
+        val batch = Change.MessageUpdates(listOf(MessageUpdate.New(incoming), MessageUpdate.React(4, reaction, true),
+            MessageUpdate.Flags(setOf(4), MessageUpdate.Flag.Read, true)))
+        repeat(2) { client.updates.emit(setOf(Change.NewMessage, Change.History, batch)); advanceUntilIdle() }
+        assertEquals("keep", store.state.value.draft)
+        for (i in 1..2) {
+            val row = store.state.value.messages.single { it.id == 4L }
+            assertFalse(row.unread)
+            assertEquals(listOf(reaction), row.reactions)
+            store.dispatch(Action.Back)
+            advanceUntilIdle()
+        }
+        assertEquals(before, client.fetches)
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Refresh)
+        advanceUntilIdle()
+        assertEquals(before + 1, client.fetches)
+        client.updates.emit(setOf(Change.Disconnected))
+        advanceUntilIdle()
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        assertEquals(before + 2, client.fetches)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `directory topics and subscriptions reuse registered data and respect invalidations`() = runTest {
+        val base = Client()
+        var users = 0
+        var topics = 0
+        var channels = 0
+        val client = object : ChatClient by base {
+            override suspend fun people() = base.people().also { users++ }
+            override suspend fun topics(channel: Channel) = base.topics(channel).also { topics++ }
+            override suspend fun subscriptions() = base.subscriptions().also { channels++ }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.Subscriptions(base.subscriptions())))
+        advanceUntilIdle()
+        repeat(3) {
+            store.dispatch(Action.Select(Tab.Channels)); advanceUntilIdle()
+            store.dispatch(Action.OpenChannel(channel)); advanceUntilIdle()
+            store.dispatch(Action.NewDirect); advanceUntilIdle()
+        }
+        assertEquals(listOf(0, 1, 1), listOf(channels, topics, users))
+        base.updates.emit(setOf(Change.People)); advanceUntilIdle()
+        assertEquals(2, users)
+        store.dispatch(Action.OpenChannel(channel)); advanceUntilIdle()
+        base.updates.emit(setOf(Change.History)); advanceUntilIdle()
+        assertEquals(3, topics)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `registration closes the initial snapshot gap and foreground events preserve drafts`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

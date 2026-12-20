@@ -419,6 +419,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 ), poller).events.filter { (it.number("id") ?: throw ChatFailure(Problem.Server)) > cursor }
                 backoff = 1_000L
                 val changes = batch.mapNotNull { interests[it.string("type")] }.toMutableSet<Change>()
+                if (Change.History in changes || Change.NewMessage in changes) batch.messageUpdates(me)?.let(changes::add)
                 if (batch.any { it.string("type") == "custom_profile_fields" }) changes.add(Change.ProfileFields)
                 if (queue.level >= 399 && Change.Pending(ScheduleKind.Reminders) in changes) batch.reminderChanges()?.let(changes::add)
                 val moves = batch.mapNotNull { it.topicMove() }

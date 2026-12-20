@@ -3080,6 +3080,27 @@ class ZulipTest {
         }
     }
 
+    @Test fun `rendered messages flags and reactions arrive in order or require a full snapshot`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("queue"))
+            server.reply(fixture("message-updates"))
+            server.reply("""{"events":[{"id":5,"type":"reaction","op":"add"},{"id":6,"type":"delete_message","message_id":114}]}""")
+            server.reply("{}")
+            val changes = withTimeout(5_000) { client.changes().take(3).toList() }
+            val updates = changes[1].filterIsInstance<Change.MessageUpdates>().single().items
+            val incoming = updates.first() as MessageUpdate.New
+            assertEquals("local-1", incoming.localId)
+            assertFalse(incoming.message.unread)
+            assertEquals(114L, incoming.message.id)
+            assertEquals("smile", (updates[1] as MessageUpdate.React).reaction.emoji.name)
+            assertEquals(MessageUpdate.Flags(setOf(114), MessageUpdate.Flag.Starred, true), updates[2])
+            assertEquals(MessageUpdate.Flags(setOf(114), MessageUpdate.Flag.Read, false), updates[3])
+            assertTrue(Change.History in changes[2])
+            assertTrue(changes[2].none { it is Change.MessageUpdates })
+        }
+    }
+
     @Test fun `event queue acknowledges heartbeats, ignores replays and closes on cancellation`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
@@ -3089,7 +3110,9 @@ class ZulipTest {
             server.reply("""{"events":[{"id":6,"type":"stream"}]}""")
             server.reply("""{"result":"success"}""")
             val changes = withTimeout(5_000) { client.changes().take(3).toList() }
-            assertEquals(listOf(setOf(Change.Registered), setOf(Change.History), setOf(Change.Channels)), changes)
+            val updates = Change.MessageUpdates(listOf(MessageUpdate.React(113, Reaction(Emoji("tada", "1f389"), 2), true),
+                MessageUpdate.Flags(setOf(111, 113), MessageUpdate.Flag.Read, true)))
+            assertEquals(listOf(setOf(Change.Registered), setOf(Change.History, updates), setOf(Change.Channels)), changes)
             val registration = server.takeRequest()
             assertEquals("/api/v1/register", registration.url.encodedPath)
             assertEquals("POST", registration.method)

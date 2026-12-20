@@ -174,6 +174,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val offlineHistory = OfflineHistory(client, scope, offlineStorage)
     private var current by mutable::value
     private val history = ArrayDeque<Workspace>()
+    private val cache = WorkspaceCache()
     val localDrafts = drafts.state
     val draftSaveFailed = drafts.writer.failure
     fun retryDraftSave() = drafts.writer.retry()
@@ -333,6 +334,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (before?.options?.muted != subscription.options.muted) offlineHistory.apply(setOf(Change.Channels), current)
         if (before?.posting != subscription.posting) checkPosting()
     }, permissionsChanged = {
+        cache.invalidateMessages()
         offlineHistory.apply(setOf(Change.Channels), current)
         current = current.copy(permissionVersion = current.permissionVersion + 1)
         subscriptionsStale = true
@@ -340,6 +342,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         checkPosting()
         if (current.screen == Screen.Home(Tab.Channels)) load(silent = true)
     }, removed = { id ->
+        cache.invalidateMessages()
         offlineHistory.apply(setOf(Change.Channels), current)
         subscriptionsStale = true
         current = current.copy(subscriptions = current.subscriptions - id, permissionVersion = current.permissionVersion + 1)
@@ -347,6 +350,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (current.screen.channelContext?.id == id) show(history.removeLastOrNull() ?: Workspace(screen = Screen.Home(Tab.Channels)))
         else dispatch(Action.Refresh)
     }, channelChanged = { info, joined ->
+        cache.invalidateMessages()
         offlineHistory.apply(setOf(Change.Channels), current)
         val id = info.channel.id
         val updated = Subscription(info.channel, current.subscriptions[id]?.options ?: ChannelOptions(), info.topics, info.folder, info.posting)
@@ -367,6 +371,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             load(silent = screen !is Screen.Topics, reconcile = true)
         }
     }) { joined ->
+        cache.invalidateMessages()
         offlineHistory.apply(setOf(Change.Channels), current)
         if (current.subscriptions[joined.id]?.topics == TopicPolicy.GeneralOnly) dispatch(Action.Open(Conversation.Thread(joined, "")))
         else dispatch(Action.OpenChannel(joined))
@@ -660,6 +665,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             Action.Back -> history.removeLastOrNull()?.let(::show)
             Action.Refresh -> {
+                cache.invalidateMessages()
                 emptyThreadWindow = false
                 if (postingCheck != null) {
                     postingCheck = PostingCheck(client)
@@ -832,6 +838,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         availability.reset()
         client.changes().onCompletion {
             if (refreshGeneration == generation) {
+                cache.clear()
                 playgrounds.apply(setOf(Change.Disconnected))
                 pushDevices.close()
                 offlineHistory.disconnect()
@@ -839,6 +846,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 availability.reset()
             }
         }.collect { changes ->
+            cache.invalidate(changes)
             if (Change.Registered in changes) links.topics.clear()
             changes.filterIsInstance<Change.MessageLinks>().forEach { links.topics.apply(it.updates) }
             changes.filterIsInstance<Change.TopicMoves>().forEach { applyMoves(it.moves) }
@@ -930,6 +938,17 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             // Let an in-flight page finish. A snapshot started before registration can
             // miss messages, so always reconcile again after acquiring a new queue.
             while (request?.isActive == true) request?.join()
+            val updates = changes.filterIsInstance<Change.MessageUpdates>().singleOrNull()?.items
+            val feed = current.feed
+            val incremental = updates != null && feed != null && feed !is Feed.Results && current.problem == null
+            if (updates != null) {
+                cache.update(updates)
+                if (incremental) {
+                    current = current.copy(messages = current.messages.updated(requireNotNull(feed), updates, !current.newer))
+                    val arrivals = updates.filterIsInstance<MessageUpdate.New>().map { it.message }
+                    if (arrivals.isNotEmpty()) links.topics.load { Page(arrivals, false) }
+                }
+            }
             // Only the first registration can choose the initial view. A delayed response must
             // never replace navigation or a search the user has already started.
             if (awaitingHome && Change.Registered in changes) {
@@ -946,10 +965,12 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 it.operator == "in" && it.operand == "home" || it.operator == "is" && it.operand in setOf("muted", "followed")
             } == true
             val topicUrlsChanged = current.feed != null && changes.any { it is Change.Linkifiers }
-            val changed = Change.History in changes || Change.NewMessage in changes || visibilityChanged || topicUrlsChanged ||
+            val changed = !incremental && (Change.History in changes || Change.NewMessage in changes) || visibilityChanged || topicUrlsChanged ||
                 (current.screen as? Screen.Results)?.inbox == true && (Change.People in changes || unreads != null)
             val relevant = when (current.screen) {
-                is Screen.Topics -> changed || Change.Channels in changes
+                is Screen.Topics -> Change.Channels in changes || if (updates == null) changed else updates.any {
+                    it is MessageUpdate.New && (it.message.conversation as? Conversation.Thread)?.channel?.id == current.screen.channelContext?.id
+                }
                 Screen.Directory -> Change.People in changes
                 else -> if (current.feed == null) Change.Channels in changes else changed || Change.Channels in changes
             }
@@ -967,6 +988,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
 
     private fun show(next: Workspace) {
+        request?.cancel()
         awaitingHome = false
         emptyThreadWindow = false
         broadcasts.close()
@@ -1008,8 +1030,16 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             recentFilter = current.recentFilter,
             unreads = current.unreads, starCount = current.starCount, inboxPeople = current.inboxPeople,
             mutedUsers = current.mutedUsers, mutesLoaded = current.mutesLoaded)
+        val landing = reading.state.value.options?.landing
+        val restored = cache.restore(current, landing)
+        if (restored != null) {
+            current = restored
+            emptyThreadWindow = restored.screen is Screen.Thread && restored.messages.isEmpty()
+        } else if (current.messages.isEmpty()) current = current.copy(messages = cache.preview(current, landing))
         checkPosting()
-        load()
+        if (restored == null || subscriptionsStale && current.screen == Screen.Home(Tab.Channels)) {
+            load(reconcile = next.messages.isEmpty() && current.messages.isNotEmpty())
+        }
         next.returnReminder?.let { schedule.open(ScheduleKind.Reminders, it) }
         next.returnUploads?.let(uploads::open)
     }
@@ -1041,6 +1071,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     private fun load(pagePosition: Position? = null, silent: Boolean = false, reconcile: Boolean = false) {
         request?.cancel()
+        val started = cache.revision
         val screen = current.screen
         val feed = current.feed
         val target = (screen as? Screen.Thread)?.target
@@ -1101,11 +1132,13 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     }
                 }
                 current = current.copy(loading = false)
+                cache.remember(current, started)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 ensureActive()
                 val problem = current.problem?.takeIf { it == Problem.TopicDeletion || it == Problem.Unstar } ?: (e as? ChatFailure)?.problem ?: Problem.Server
+                if (problem == Problem.Credentials || problem == Problem.Forbidden || problem == Problem.MissingChannel) cache.clear()
                 if (e is ChatFailure && (e.problem == Problem.Credentials || feed == Feed.Recent && e.problem == Problem.Forbidden))
                     offlineHistory.disconnect(denied = true)
                 current = current.copy(loading = false, problem = problem)
@@ -1165,6 +1198,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 client.send(chat, text, attempt.id).also {
                     ensureActive()
                     drafts.finish(chat.key, attempt, null)
+                    cache.invalidateMessages()
                     offlineHistory.apply(setOf(Change.NewMessage), current)
                 }
             } catch (e: Exception) {
@@ -1375,6 +1409,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 submitted = true
                 client.deleteTopic(review.thread)
                 ensureActive()
+                cache.invalidateMessages()
                 offlineHistory.apply(setOf(Change.History), current)
                 links.topics.delete(review.thread)
                 if (current.screen === screen) dispatch(Action.Back)
@@ -1385,6 +1420,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     else (e as? ChatFailure)?.problem ?: Problem.Server)
                 // Earlier batches may have committed even if the last response was lost.
                 if (submitted) {
+                    cache.invalidateMessages()
                     offlineHistory.apply(setOf(Change.History), current)
                     load(silent = true, reconcile = true)
                 }
@@ -1421,6 +1457,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     throw ChatFailure(Problem.Forbidden)
                 client.move(move)
                 ensureActive()
+                cache.invalidateMessages()
                 offlineHistory.apply(setOf(Change.History), current)
                 links.topics.move(move)
                 if (move.range != MoveRange.One && thread.key != move.to.key && current.topicMoves[thread.key] == null)
@@ -1608,6 +1645,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (change == MessageChange.Unread) reads[id]?.join()
                 client.change(id, change)
                 ensureActive()
+                cache.invalidateMessages()
                 offlineHistory.apply(setOf(Change.History), current)
                 if (change == MessageChange.Delete || change is MessageChange.Edit || change is MessageChange.Collapse)
                     links.topics.apply(listOf(LinkUpdate(listOf(id), edited = id, deleted = change == MessageChange.Delete)))
@@ -1638,6 +1676,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             var failure: Problem? = null
             try {
                 client.unstar(review.scope)
+                cache.invalidateMessages()
             } catch (e: ChatFailure) {
                 failure = Problem.Unstar
             } finally {
@@ -1668,6 +1707,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (!read) reads.values.toSet().joinAll()
                 if (current.visit != visit || !valid()) return@launch
                 client.markRange(feed, read, start)
+                cache.invalidateMessages()
                 ensureActive()
                 if (current.visit == visit && !read && (screen is Screen.Thread || screen is Screen.Timeline)) leaveUnread()
                 else load(silent = true, reconcile = true)
@@ -1698,6 +1738,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 client.markRead(ids)
+                cache.update(listOf(MessageUpdate.Flags(ids.toSet(), MessageUpdate.Flag.Read, true)))
                 current = current.copy(messages = current.messages.map { if (it.id in ids) it.copy(unread = false) else it })
                 if (screen is Screen.Results && current.screen == screen && screen.query.terms.any { it.operator == "is" && it.operand == "unread" })
                     load(silent = true, reconcile = true)
