@@ -27,7 +27,7 @@ private fun NavigationView.title(stars: Int? = null): String {
         BuiltInView.Mentions -> R.string.mentions
         BuiltInView.Reactions -> R.string.received_reactions
         BuiltInView.Starred -> R.string.starred
-        BuiltInView.Drafts -> R.string.server_drafts
+        BuiltInView.Drafts -> R.string.local_drafts
         BuiltInView.Scheduled -> R.string.scheduled_messages
         BuiltInView.Reminders -> R.string.reminders
         null -> return name ?: fragment

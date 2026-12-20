@@ -1,13 +1,18 @@
 package chat.rill.android.workspace
 
+import android.view.KeyEvent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -18,8 +23,14 @@ import chat.rill.core.*
 @Composable
 internal fun LocalDraftDialog(store: WorkspaceStore, state: Workspace, demo: Boolean, close: () -> Unit) {
     val drafts by store.localDrafts.collectAsStateWithLifecycle()
-    val visible = drafts.filterNot { it.chat.mutedDirect(state.mutedUsers) }
-    var deleting by remember(visible) { mutableStateOf<LocalDraft?>(null) }
+    val here = (state.screen as? Screen.Thread)?.chat?.key
+    val visible = remember(drafts, state.mutedUsers, here) {
+        drafts.filterNot { it.chat.mutedDirect(state.mutedUsers) }.sortedBy { it.chat.key != here }
+    }
+    val available = visible.filterNot { it.sending }
+    val sending = visible.filter { it.sending }.mapTo(mutableSetOf()) { it.chat.key }
+    var selection by remember(visible) { mutableStateOf<Set<String>?>(null) }
+    var deleting by remember(visible) { mutableStateOf<List<LocalDraft>?>(null) }
     var reviewing by remember(visible) { mutableStateOf<LocalDraft?>(null) }
     val review = reviewing
     if (review != null) {
@@ -30,48 +41,93 @@ internal fun LocalDraftDialog(store: WorkspaceStore, state: Workspace, demo: Boo
             dismissButton = { TextButton({ reviewing = null }) { Text(stringResource(R.string.cancel)) } })
         return
     }
-    val selected = deleting
-    if (selected != null) {
+    val pending = deleting
+    if (pending != null) {
         AlertDialog(onDismissRequest = { deleting = null }, containerColor = palette.surface,
-            title = { Text(stringResource(R.string.discard_draft), style = type.titleLarge) },
-            text = { Text(selected.text, maxLines = 5, overflow = TextOverflow.Ellipsis) },
-            confirmButton = { TextButton({ deleting = null; store.discardDraft(selected) }) {
+            title = { Text(if (pending.size == 1) stringResource(R.string.discard_draft)
+                else stringResource(R.string.discard_drafts, pending.size), style = type.titleLarge) },
+            text = { LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                items(pending, key = { it.key }) { DraftSummary(it, state) }
+            } },
+            confirmButton = { TextButton({ deleting = null; store.discardDrafts(pending) }) {
                 Text(stringResource(R.string.delete), color = palette.error)
             } }, dismissButton = { TextButton({ deleting = null }) { Text(stringResource(R.string.cancel)) } })
         return
     }
-    AlertDialog(onDismissRequest = close, containerColor = palette.surface,
+    val selected = selection
+    fun cancel() { if (selected != null) selection = null else close() }
+    AlertDialog(onDismissRequest = ::cancel, containerColor = palette.surface,
         title = { Text(stringResource(R.string.local_drafts), style = type.titleLarge) },
         text = {
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
-                item { Text(stringResource(if (demo) R.string.demo_drafts_hint else R.string.local_drafts_hint),
-                    style = type.bodySmall, color = palette.onSurfaceVariant) }
-                if (visible.isEmpty()) item { Text(stringResource(R.string.empty), Modifier.padding(top = 16.dp)) }
-                items(visible, key = { it.key }) { draft ->
-                    val chat = draft.chat
-                    val destination = if (chat is Conversation.Thread) state.subscriptions[chat.channel.id]?.let {
-                        chat.copy(channel = it.channel)
-                    } ?: chat else chat
-                    Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-                        Text(destinationLabel(destination), style = type.titleSmall)
-                        if (draft.parked != null) Text(stringResource(R.string.parked_draft), style = type.bodySmall, color = palette.onSurfaceVariant)
-                        if (draft.unconfirmedSchedule != null) Text(stringResource(R.string.check_schedule), style = type.bodySmall, color = palette.error)
-                        Text(draft.text, style = type.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                        draft.problem?.let { ProblemText(it) }
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            TextButton({
+            Column(Modifier.fillMaxWidth()) {
+                if (selected == null) Text(stringResource(if (demo) R.string.demo_drafts_hint else R.string.local_drafts_hint),
+                    style = type.bodySmall, color = palette.onSurfaceVariant)
+                else Option(selected.size == available.size, R.string.select_all_drafts, true) { all ->
+                    selection = if (all) available.mapTo(mutableSetOf()) { it.key } else emptySet()
+                }
+                LazyColumn(Modifier.heightIn(max = 440.dp)) {
+                    if (visible.isEmpty()) item { Text(stringResource(R.string.empty), Modifier.padding(top = 16.dp)) }
+                    items(visible, key = { it.key }) { draft ->
+                        DraftRow(draft, state, selected?.contains(draft.key), draft.chat.key !in sending,
+                            toggle = { if (selected != null) selection = if (it) selected + draft.key else selected - draft.key },
+                            open = {
                                 if (draft.unconfirmedSchedule != null) reviewing = draft
                                 else { close(); store.openDraft(draft) }
-                            }, enabled = drafts.none { it.sending && it.chat.key == chat.key }) {
-                                Text(stringResource(R.string.open_draft))
-                            }
-                            Spacer(Modifier.weight(1f))
-                            if (draft.sending) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            else Tool(R.drawable.ms_close, stringResource(R.string.delete)) { deleting = draft }
-                        }
+                            }, delete = { deleting = listOf(draft) })
+                        HorizontalDivider(color = palette.outlineVariant)
                     }
-                    HorizontalDivider(color = palette.outlineVariant)
                 }
             }
-        }, confirmButton = { TextButton(close) { Text(stringResource(R.string.close)) } })
+        }, confirmButton = {
+            if (selected == null) TextButton(close) { Text(stringResource(R.string.close)) }
+            else TextButton({ deleting = available.filter { it.key in selected } }, enabled = selected.isNotEmpty(),
+                colors = ButtonDefaults.textButtonColors(contentColor = palette.error)) {
+                Text(stringResource(R.string.delete_selected_drafts, selected.size))
+            }
+        }, dismissButton = {
+            if (selected != null) TextButton(::cancel) { Text(stringResource(R.string.cancel)) }
+            else if (available.isNotEmpty()) TextButton({ selection = emptySet() }) { Text(stringResource(R.string.select_drafts)) }
+        })
+}
+
+@Composable
+private fun DraftRow(draft: LocalDraft, state: Workspace, selected: Boolean?, canOpen: Boolean,
+                     toggle: (Boolean) -> Unit, open: () -> Unit, delete: () -> Unit) {
+    val action = if (selected != null) Modifier.toggleable(selected, !draft.sending, Role.Checkbox, onValueChange = toggle)
+    else Modifier.onPreviewKeyEvent { event ->
+        val key = event.nativeKeyEvent
+        if (draft.sending || key.deviceId < 0 || !key.hasNoModifiers() || key.keyCode != KeyEvent.KEYCODE_DEL) false
+        else {
+            if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) delete()
+            true
+        }
+    }.clickable(enabled = canOpen, onClickLabel = stringResource(R.string.open_draft), onClick = open)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).then(action).heightIn(min = 48.dp).padding(vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { DraftSummary(draft, state, opening = selected == null) }
+                if (selected != null) Checkbox(selected, null, enabled = !draft.sending)
+            }
+            if (selected == null && canOpen) Text(stringResource(R.string.open_draft), Modifier.padding(top = 8.dp),
+                style = type.labelLarge, color = palette.primary)
+        }
+        if (draft.sending) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        else if (selected == null) Tool(R.drawable.ms_close, stringResource(R.string.delete), delete)
+    }
+}
+
+@Composable
+private fun DraftSummary(draft: LocalDraft, state: Workspace, opening: Boolean = false) {
+    val chat = draft.chat
+    val destination = if (chat is Conversation.Thread) state.subscriptions[chat.channel.id]?.let {
+        chat.copy(channel = it.channel)
+    } ?: chat else chat
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(destinationLabel(destination), style = type.titleSmall)
+        Text(draft.text, style = type.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+        if (draft.parked != null) Text(stringResource(if (opening) R.string.parked_draft else R.string.separate_draft),
+            style = type.bodySmall, color = palette.onSurfaceVariant)
+        if (draft.unconfirmedSchedule != null) Text(stringResource(R.string.check_schedule), style = type.bodySmall, color = palette.error)
+        draft.problem?.let { ProblemText(it) }
+    }
 }

@@ -89,7 +89,6 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     }
     var account by remember(screen) { mutableStateOf(state.topicBrowser != null) }
     var leaving by remember(screen) { mutableStateOf(false) }
-    var localDrafts by remember(screen) { mutableStateOf(false) }
     val draftSaveFailed by store.draftSaveFailed.collectAsStateWithLifecycle()
     var privacy by remember(screen) { mutableStateOf(false) }
     var notifications by remember(screen) { mutableStateOf(false) }
@@ -318,7 +317,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         if (screen is Screen.Thread && state.mutesLoaded) {
             val drafts by store.localDrafts.collectAsStateWithLifecycle()
             if (drafts.any { it.parked != null && !it.sending && it.chat.key == screen.chat.key && !it.chat.mutedDirect(state.mutedUsers) }) {
-                TextButton({ localDrafts = true }, Modifier.padding(start = 8.dp)) { Text(stringResource(R.string.review_other_drafts)) }
+                TextButton({ store.browseDrafts(true) }, Modifier.padding(start = 8.dp)) { Text(stringResource(R.string.review_other_drafts)) }
             }
         }
         state.problem?.let { error ->
@@ -342,7 +341,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             close = { composing = null }, open = ::composeIn)
     }
     LibraryDialog(store.library, (screen as? Screen.Thread)?.chat, state.draft)
-    if (localDrafts) LocalDraftDialog(store, state, session.demo) { localDrafts = false }
+    if (state.browsingDrafts) LocalDraftDialog(store, state, session.demo) { store.browseDrafts(false) }
     ScheduleDialog(store, state)
     UploadsDialog(store, state)
     DownloadDialog(store.downloads, store.uploads, state, client.organization, session.demo)
@@ -392,7 +391,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 Text(stringResource(R.string.switch_account))
             }
             TextButton({ account = false; store.profiles.open(client.me.id) }) { Text(stringResource(R.string.my_profile)) }
-            TextButton({ account = false; localDrafts = true }, enabled = state.mutesLoaded) { Text(stringResource(R.string.local_drafts)) }
+            TextButton({ account = false; store.browseDrafts(true) }, enabled = state.mutesLoaded) { Text(stringResource(R.string.local_drafts)) }
             TextButton({ account = false; store.uploads.open() }) { Text(stringResource(R.string.uploads)) }
             TextButton(store.account::open) { Text(stringResource(R.string.account_details)) }
             TextButton(store.availability::open) { Text(stringResource(R.string.set_status)) }

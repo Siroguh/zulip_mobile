@@ -89,15 +89,27 @@ internal class LocalDrafts(scope: CoroutineScope, storage: DraftStorage?) {
         return true
     }
 
-    fun discard(draft: LocalDraft): Boolean {
-        if (items[draft.key] != draft || draft.sending) return false
+    fun putAside(draft: LocalDraft): Boolean {
+        if (draft.parked != null || items[draft.key] !== draft || !draft.movable || sending(draft.key)) return false
         items.remove(draft.key)
+        park(draft, UUID.randomUUID())
+        publish()
+        return true
+    }
+
+    fun discard(draft: LocalDraft) = discard(listOf(draft))
+
+    /** A stale selection must never delete the remaining subset or a replacement draft. */
+    fun discard(selection: List<LocalDraft>): Boolean {
+        if (selection.isEmpty() || selection.any { items[it.key] !== it || it.sending }) return false
+        selection.forEach { items.remove(it.key) }
         publish()
         return true
     }
 
     fun dismiss(key: String) {
-        items[key]?.let { items[key] = it.copy(problem = null) }
+        val draft = items[key]?.takeIf { it.problem != null } ?: return
+        items[key] = draft.copy(problem = null)
         publish()
     }
 

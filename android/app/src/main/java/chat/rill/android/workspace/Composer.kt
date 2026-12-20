@@ -190,6 +190,12 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     }
     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (view == null || !busy) ComposerMenu(store, view != null, text,
+            chat = chat, startAnother = if (view != null || busy || text.isBlank()) null else { draft ->
+                if (store.putAside(draft, state.visit)) {
+                    focus.requestFocus()
+                    keyboard?.show()
+                }
+            },
             uploadLimitMiB = state.uploadLimitMiB, canAttach = canAttach, emoji = { emojiPicker = true },
             call = if (calls == null || !canAttach) null else { { store.calls.open(view?.id) } },
             widget = { if (text.isBlank() && !busy) change(TextFieldValue(it, TextRange(it.length))) },

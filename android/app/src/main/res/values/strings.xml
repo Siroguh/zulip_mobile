@@ -1152,7 +1152,15 @@
     <string name="file_warning">Permanently delete %1$s? Messages linking to this file will lose access. Linked messages: %2$d.</string>
     <string name="server_drafts">Server drafts</string>
     <string name="local_drafts">Local drafts</string>
+    <string name="local_drafts_count">Local drafts · %1$d</string>
+    <string name="shortcut_draft_keys">Open or delete a focused draft</string>
+    <string name="start_another_draft">Save draft and start a new message</string>
+    <string name="select_drafts">Select drafts</string>
+    <string name="select_all_drafts">Select all drafts</string>
+    <string name="delete_selected_drafts">Delete selected · %1$d</string>
+    <string name="discard_drafts">Delete %1$d local drafts?</string>
     <string name="parked_draft">Saved separately. Opening this keeps your current draft here.</string>
+    <string name="separate_draft">Saved separately</string>
     <string name="review_other_drafts">Review other drafts in this conversation</string>
     <string name="local_drafts_hint">Only on this device. Signing out removes these drafts.</string>
     <string name="demo_drafts_hint">These drafts last until you leave the demo.</string>

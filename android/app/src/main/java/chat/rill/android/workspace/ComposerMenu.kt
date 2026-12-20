@@ -38,6 +38,7 @@ internal fun ContentResolver.document(uri: Uri): Upload {
 
 @Composable
 internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String, call: (() -> Unit)?,
+                          chat: Conversation, startAnother: ((LocalDraft) -> Unit)?,
                           widget: (String) -> Unit, emoji: () -> Unit, uploadLimitMiB: Int?, canAttach: Boolean,
                           format: () -> Unit, action: () -> Unit, globalTime: () -> Unit, mention: () -> Unit, channelLink: () -> Unit,
                           sendLater: (() -> Unit)?, sendKeys: (() -> Unit)?, expand: (() -> Unit)?, snippets: (() -> Unit)?) {
@@ -60,6 +61,15 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
                 onClick = { menu = false; expand() })
             if (!editing && draft.isNotBlank()) DropdownMenuItem(text = { Text(stringResource(R.string.change_destination)) },
                 enabled = store.quotes.canMoveDraft, onClick = { menu = false; store.quotes.moveDraft() })
+            if (!editing) {
+                val drafts by store.localDrafts.collectAsStateWithLifecycle()
+                val current = drafts.find { it.key == chat.key && it.text == draft }
+                if (startAnother != null && current?.movable == true) DropdownMenuItem(
+                    text = { Text(stringResource(R.string.start_another_draft)) }, onClick = { menu = false; startAnother(current) })
+                val count = drafts.count { it.chat.key == chat.key }
+                DropdownMenuItem(text = { Text(if (count > 0) stringResource(R.string.local_drafts_count, count)
+                    else stringResource(R.string.local_drafts)) }, onClick = { menu = false; store.browseDrafts(true) })
+            }
             DropdownMenuItem(text = { Column {
                 Text(stringResource(R.string.upload_files))
                 if (uploadLimitMiB != null) Text(stringResource(R.string.upload_limit, uploadLimitMiB), style = type.bodySmall)

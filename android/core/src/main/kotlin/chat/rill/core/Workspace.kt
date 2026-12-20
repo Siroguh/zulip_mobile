@@ -41,6 +41,7 @@ data class Workspace(
     val newer: Boolean = false,
     val loading: Boolean = true,
     val draft: String = "",
+    val browsingDrafts: Boolean = false,
     val sending: Boolean = false,
     val sendProblem: Problem? = null,
     val sentId: Long? = null,
@@ -169,16 +170,37 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     fun retryDraftSave() = drafts.writer.retry()
     suspend fun flushDrafts() = drafts.writer.flush()
 
-    fun discardDraft(draft: LocalDraft) {
-        if (!drafts.discard(draft)) return
-        if ((current.screen as? Screen.Thread)?.chat?.key == draft.key) current = current.copy(draft = "", sendProblem = null)
+    fun browseDrafts(open: Boolean) {
+        if (open && (!current.mutesLoaded || current.inspection != null)) return
+        current = current.copy(browsingDrafts = open)
+    }
+
+    fun putAside(draft: LocalDraft, visit: Long): Boolean {
+        val chat = (current.screen as? Screen.Thread)?.chat ?: return false
+        if (current.visit != visit || current.inspection != null || !current.mutesLoaded || chat.mutedDirect(current.mutedUsers) ||
+            draft.key != chat.key || draft.text.isBlank() || draft.text != current.draft || !drafts.putAside(draft)) return false
+        typing.stop()
+        current = current.copy(draft = "", sendProblem = null)
+        return true
+    }
+
+    fun discardDraft(draft: LocalDraft) = discardDrafts(listOf(draft))
+
+    fun discardDrafts(selection: List<LocalDraft>): Boolean {
+        if (selection.any { it.chat.mutedDirect(current.mutedUsers) } || !drafts.discard(selection)) return false
+        val key = (current.screen as? Screen.Thread)?.chat?.key
+        if (selection.any { it.key == key }) {
+            typing.stop()
+            current = current.copy(draft = "", sendProblem = null)
+        }
+        return true
     }
 
     fun openDraft(draft: LocalDraft, reviewed: Boolean = false) {
         val chat = draft.chat
         if (chat.mutedDirect(current.mutedUsers) || !drafts.activate(draft, reviewed)) return
         val target = if (chat is Conversation.Thread) current.subscriptions[chat.channel.id]?.let { chat.copy(channel = it.channel) } ?: chat else chat
-        if ((current.screen as? Screen.Thread)?.chat == target) {
+        if ((current.screen as? Screen.Thread)?.chat?.key == target.key) {
             typing.stop()
             current = current.copy(draft = draft.text, sendProblem = draft.problem)
         } else dispatch(Action.Open(target))
@@ -455,7 +477,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         views.back()
         when (view.builtIn) {
             BuiltInView.Recent -> dispatch(Action.Select(Tab.Recent))
-            BuiltInView.Drafts -> library.open(CollectionKind.Drafts)
+            BuiltInView.Drafts -> browseDrafts(true)
             BuiltInView.Scheduled -> schedule.open(ScheduleKind.Messages)
             BuiltInView.Reminders -> schedule.open(ScheduleKind.Reminders)
             BuiltInView.Inbox -> {
@@ -873,7 +895,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val key = (next.screen as? Screen.Thread)?.chat?.key
         val draft = drafts[key]
         current = next.copy(draft = draft?.text.orEmpty(), sending = drafts.sending(key), sendProblem = draft?.problem, sentId = null, problem = null,
-            returnReminder = null, returnUploads = null, visit = current.visit + 1,
+            returnReminder = null, returnUploads = null, visit = current.visit + 1, browsingDrafts = false,
             inspection = null, moving = null, moveReview = null, topicMoves = current.topicMoves, changing = current.changing, topicSettings = current.topicSettings,
             deletingTopic = current.deletingTopic,
             markingRange = current.markingRange, subscriptions = current.subscriptions, topicRules = current.topicRules,

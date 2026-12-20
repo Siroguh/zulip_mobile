@@ -6730,6 +6730,106 @@ class WorkspaceTest {
         assertTrue(saved.isEmpty())
     }
 
+    @Test fun `save and start another keeps exact text through restart and swaps drafts without a duplicate DM route`() = runTest {
+        val client = Client()
+        val writes = mutableListOf<List<LocalDraft>>()
+        val sam = Person(2, "Sam")
+        fun dm() = Conversation.Direct.of(listOf(sam), client.me)
+        fun start() = WorkspaceStore(client, this, storage = DraftStorage(writes.lastOrNull().orEmpty()) { writes.add(it) })
+        val store = start()
+        val sync = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered))
+        store.dispatch(Action.Open(dm()))
+        val firstVisit = store.state.value.visit
+        store.dispatch(Action.Edit("  Aa\n"))
+        advanceUntilIdle()
+        val draft = store.localDrafts.value.single()
+        store.dispatch(Action.Back)
+        store.dispatch(Action.Open(dm()))
+        assertFalse(store.putAside(draft, firstVisit))
+        assertTrue(store.putAside(draft, store.state.value.visit))
+        assertFalse(store.putAside(draft, store.state.value.visit))
+        assertEquals("", store.state.value.draft)
+        advanceUntilIdle()
+        assertNotNull(writes.last().single().parked)
+        store.dispatch(Action.Edit("Bb"))
+        advanceUntilIdle()
+        sync.cancelAndJoin()
+        val restored = start()
+        restored.dispatch(Action.Open(dm()))
+        assertEquals("Bb", restored.state.value.draft)
+        val visit = restored.state.value.visit
+        restored.openDraft(restored.localDrafts.value.last())
+        assertEquals(visit, restored.state.value.visit)
+        assertEquals("  Aa\n", restored.state.value.draft)
+        val other = restored.localDrafts.value.single { it.parked != null }
+        assertEquals("Bb", other.text)
+        assertTrue(restored.discardDraft(other))
+        assertEquals("  Aa\n", restored.state.value.draft)
+        restored.dispatch(Action.Back)
+        assertEquals(Screen.Home(Tab.Recent), restored.state.value.screen)
+        assertEquals(0, client.sends)
+    }
+
+    @Test fun `bulk local discard checks every reviewed draft and commits one exact snapshot`() = runTest {
+        val client = Client()
+        val sam = Person(2, "Sam")
+        val direct = Conversation.Direct.of(listOf(sam), client.me)
+        val writes = mutableListOf<List<LocalDraft>>()
+        val store = WorkspaceStore(client, this, storage = DraftStorage(emptyList()) { writes.add(it) })
+        val sync = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered))
+        for (chat in listOf(direct, second, first)) {
+            store.dispatch(Action.Open(chat))
+            store.dispatch(Action.Edit(chat.title))
+        }
+        val stale = store.localDrafts.value
+        store.dispatch(Action.Edit("new"))
+        assertFalse(store.discardDrafts(stale))
+        val all = store.localDrafts.value
+        client.updates.emit(setOf(Change.MutedUsers(setOf(sam.id))))
+        advanceUntilIdle()
+        assertFalse(store.discardDrafts(all))
+        assertEquals(3, store.localDrafts.value.size)
+        writes.clear()
+        val selected = all.take(2)
+        assertTrue(store.discardDrafts(selected))
+        assertFalse(store.discardDrafts(selected))
+        assertEquals("", store.state.value.draft)
+        advanceUntilIdle()
+        assertEquals(direct.key, writes.single().single().key)
+        store.dispatch(Action.Back)
+        assertEquals("", store.state.value.draft)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `saving another composition cannot displace an in-flight or uncertain delivery`() = runTest {
+        val client = Client().apply { fail = true }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered))
+        store.dispatch(Action.Open(second))
+        store.dispatch(Action.Edit("untouched"))
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("check"))
+        val visit = store.state.value.visit
+        val original = store.localDrafts.value.first()
+        store.dispatch(Action.Send)
+        val pending = store.localDrafts.value
+        assertFalse(store.putAside(original, visit))
+        assertFalse(store.putAside(pending.first(), visit))
+        assertFalse(store.discardDrafts(pending))
+        advanceUntilIdle()
+        val uncertain = store.localDrafts.value.first()
+        assertTrue(uncertain.retry!!.uncertain)
+        assertFalse(store.putAside(uncertain, visit))
+        assertEquals(listOf("check", "untouched"), store.localDrafts.value.map { it.text })
+        sync.cancelAndJoin()
+    }
+
     @Test fun `a slow draft write cannot overwrite newer edits and failed saves can be retried`() = runTest {
         var writes = 0
         var saved = emptyList<LocalDraft>()
