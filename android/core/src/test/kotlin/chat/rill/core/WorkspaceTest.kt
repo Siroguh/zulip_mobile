@@ -5116,7 +5116,9 @@ class WorkspaceTest {
     @Test fun `a late posting lookup cannot disable another chat and failed checks can be retried`() = runTest {
         val base = Client()
         var fail = false
+        val restricted = Subscription(channel, posting = PostingRules(post = GroupPermission(emptySet(), setOf(8))))
         val client = object : ChatClient by base {
+            override suspend fun subscriptions() = listOf(restricted)
             override suspend fun groups(): List<UserGroup> {
                 withContext(NonCancellable) { delay(100) }
                 if (fail) throw ChatFailure(Problem.Network)
@@ -5126,7 +5128,6 @@ class WorkspaceTest {
         val store = WorkspaceStore(client, this)
         val sync = store.startRefreshing()
         runCurrent()
-        val restricted = Subscription(channel, posting = PostingRules(post = GroupPermission(emptySet(), setOf(8))))
         base.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(restricted))))
         advanceUntilIdle()
         store.dispatch(Action.Open(first))
@@ -5142,6 +5143,97 @@ class WorkspaceTest {
         store.dispatch(Action.Refresh)
         advanceUntilIdle()
         assertEquals(PostingIssue.ReadOnly, store.state.value.posting)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `missing registration subscriptions and manual refresh discard stale posting grants`() = runTest {
+        val base = Client()
+        val allowed = Subscription(channel)
+        val denied = Subscription(channel, posting = PostingRules(post = GroupPermission(emptySet(), emptySet())))
+        var latest = denied
+        val client = object : ChatClient by base {
+            override suspend fun subscriptions(): List<Subscription> {
+                val snapshot = latest
+                withContext(NonCancellable) { delay(100) }
+                return listOf(snapshot)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        store.dispatch(Action.Open(first))
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(allowed))))
+        advanceUntilIdle()
+        store.dispatch(Action.Edit("unsent"))
+        base.updates.emit(setOf(Change.Registered))
+        runCurrent()
+        assertEquals(PostingIssue.Checking, store.state.value.posting)
+        store.dispatch(Action.Send)
+        advanceUntilIdle()
+        assertEquals(PostingIssue.ReadOnly, store.state.value.posting)
+        latest = allowed
+        store.dispatch(Action.Refresh)
+        advanceUntilIdle()
+        assertNull(store.state.value.posting)
+        store.dispatch(Action.Refresh)
+        base.updates.emit(setOf(Change.Subscriptions(listOf(denied))))
+        advanceUntilIdle()
+        assertEquals(PostingIssue.ReadOnly, store.state.value.posting)
+        assertEquals(denied, store.state.value.subscriptions[channel.id])
+        assertEquals(0, base.sends)
+        assertEquals("unsent", store.state.value.draft)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `empty anchored windows check topic existence for replies and forget a deleted or moved topic`() = runTest {
+        val base = Client()
+        val restricted = Subscription(channel, posting = PostingRules(create = GroupPermission(emptySet(), emptySet())))
+        val general = Conversation.Thread(channel, "")
+        base.pageFor = { _, _ -> Page(emptyList(), oldest = true, historyLimited = true) }
+        var topics = listOf(Topic("INBOX", 2), Topic("", 3))
+        var refreshes = 0
+        val client = object : ChatClient by base {
+            override suspend fun subscriptions(): List<Subscription> {
+                refreshes++
+                delay(50)
+                return listOf(restricted)
+            }
+            override suspend fun topics(channel: Channel): List<Topic> {
+                val snapshot = topics
+                withContext(NonCancellable) { delay(100) }
+                return snapshot
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(restricted))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first, 22))
+        runCurrent()
+        assertEquals(PostingIssue.Checking, store.state.value.postingIssue(first))
+        advanceUntilIdle()
+        assertNull(store.state.value.postingIssue(first))
+        store.dispatch(Action.Edit("retained"))
+        store.dispatch(Action.Refresh)
+        advanceUntilIdle()
+        assertEquals(1, refreshes)
+        assertNull(store.state.value.postingIssue(first))
+        topics = listOf(Topic("", 3))
+        base.updates.emit(setOf(Change.History))
+        advanceUntilIdle()
+        assertEquals(PostingIssue.RepliesOnly, store.state.value.postingIssue(first))
+        store.dispatch(Action.Send)
+        assertEquals("retained", store.state.value.draft)
+        store.dispatch(Action.Open(general))
+        advanceUntilIdle()
+        assertNull(store.state.value.postingIssue(general))
+        store.dispatch(Action.Open(first))
+        runCurrent()
+        store.dispatch(Action.Open(Conversation.Direct.of(listOf(client.me), client.me)))
+        advanceUntilIdle()
+        assertNull(store.state.value.posting)
+        assertEquals(0, base.sends)
         sync.cancelAndJoin()
     }
 

@@ -177,6 +177,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private var postingRequest: Job? = null
     private var postingCheck: PostingCheck? = null
     private var subscriptionsStale = false
+    private var emptyThreadWindow = false
+    private var postingUsesTopicList = false
     private val reads = mutableMapOf<Long, Job>()
     val typing = Typing(client, scope)
     val availability = Availability(client, scope)
@@ -285,6 +287,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     private fun checkPosting() {
         postingRequest?.cancel()
+        postingUsesTopicList = false
         val channel = when (val screen = current.screen) {
             is Screen.Topics -> screen.channel
             is Screen.Thread -> (screen.chat as? Conversation.Thread)?.channel
@@ -305,7 +308,13 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     current = current.copy(subscriptions = rows)
                 }
                 if (channel == null) return@launch
-                check.issue(channel, current.subscriptions[channel.id])
+                val grant = check.issue(channel, current.subscriptions[channel.id])
+                ensureActive()
+                val thread = (current.screen as? Screen.Thread)?.chat as? Conversation.Thread
+                if (grant == PostingIssue.RepliesOnly && thread != null && emptyThreadWindow) {
+                    postingUsesTopicList = true
+                    check.replyIssue(thread)
+                } else grant
             } catch (e: Exception) {
                 ensureActive()
                 val problem = (e as? ChatFailure)?.problem ?: Problem.Server
@@ -494,7 +503,12 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             Action.Back -> history.removeLastOrNull()?.let(::show)
             Action.Refresh -> {
-                if (postingCheck != null) postingCheck = PostingCheck(client)
+                emptyThreadWindow = false
+                if (postingCheck != null) {
+                    postingCheck = PostingCheck(client)
+                    if (current.screen is Screen.Topics || (current.screen as? Screen.Thread)?.chat is Conversation.Thread)
+                        subscriptionsStale = true
+                }
                 checkPosting()
                 load()
             }
@@ -625,8 +639,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (subscriptions != null) {
                     subscriptionsStale = false
                     current = current.copy(subscriptions = subscriptions.items.associateBy { it.channel.id })
-                } else if (Change.Channels in changes) subscriptionsStale = true
-                if (subscriptions != null || postingCheck != null || Change.Channels in changes) postingCheck = PostingCheck(client)
+                } else if (Change.Channels in changes || Change.Registered in changes) subscriptionsStale = true
+                if (subscriptions != null || postingCheck != null || subscriptionsStale) postingCheck = PostingCheck(client)
                 checkPosting()
             }
             if (policy != null || postingChanged || changes.any { it is Change.UserPolicy }) {
@@ -721,6 +735,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     private fun show(next: Workspace) {
         awaitingHome = false
+        emptyThreadWindow = false
         broadcasts.close()
         audience.show(null)
         moveCheck?.cancel()
@@ -818,6 +833,11 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                         val jump = searchPosition != null || position is Position.Date || position == Position.FirstUnread || pagePosition == Position.Latest
                         val updated = current.merge(page, position, reconcile || jump)
                         current = if (jump) updated.atAnchor(page, position) else updated
+                        if (screen is Screen.Thread && screen.chat is Conversation.Thread) {
+                            // An empty anchored window (or a plan boundary) isn't proof that a topic is new.
+                            emptyThreadWindow = current.messages.isEmpty()
+                            if (postingUsesTopicList || emptyThreadWindow && current.posting == PostingIssue.RepliesOnly) checkPosting()
+                        }
                         if (current.postingIssue((screen as? Screen.Thread)?.chat) != null && current.inspection?.detail != Detail.Edit) typing.stop()
                         stopInvalidEdit()
                         if (screen is Screen.Results && screen.inbox) resolveInboxNames()

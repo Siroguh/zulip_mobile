@@ -171,6 +171,8 @@ From a channel’s topic list, choose **View actions → Channel information** t
 
 Channels can restrict posting and starting topics separately. The topic list explains restrictions and hides **New topic** when you can only reply or read. Existing drafts stay editable. If posting is blocked, Rill stops sending typing indicators and disables **Send** and **Send later**. **Retry** checks permissions again after a lookup fails. In the demo, try replying to **#random → Coffee spots**, then compare **#releases → Android beta**, where posting requires Design team membership. Sharing and forwarding check the destination before uploading files or adding a draft.
 
+**Refresh** in a channel or topic also reloads posting permissions. If a link opens an empty page of history and you can only reply to existing topics, Rill checks the channel’s accessible topic list before deciding whether you can reply. This also applies to general chat.
+
 ## Message actions
 
 When composing, editing or scheduling a channel message, **Review** shows people who aren’t subscribed, groups without a subscribed member and links to private channels some readers may not be able to open. You can dismiss the notice and keep writing. If you have permission, choose **Subscribe** next to a person and confirm the channel and notification choice. This changes their access immediately and leaves your message unsent. In the demo, mention **Maya Chen** and **Design team** in **#support**, then link to **#releases**.

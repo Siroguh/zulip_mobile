@@ -55,7 +55,10 @@ internal class PostingCheck(private val client: ChatClient) {
     /** Scheduled edits and forwarded drafts may target a conversation outside the loaded page. */
     suspend fun issue(chat: Conversation.Thread, subscription: Subscription?): PostingIssue? {
         val issue = issue(chat.channel, subscription)
-        if (issue != PostingIssue.RepliesOnly) return issue
-        return issue.takeUnless { client.topics(chat.channel).any { topicKey(chat.channel.id, it.name) == chat.key } }
+        return if (issue == PostingIssue.RepliesOnly) replyIssue(chat) else issue
+    }
+
+    suspend fun replyIssue(chat: Conversation.Thread): PostingIssue? = PostingIssue.RepliesOnly.takeUnless {
+        client.topics(chat.channel).any { topicKey(chat.channel.id, it.name) == chat.key }
     }
 }
