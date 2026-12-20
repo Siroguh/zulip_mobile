@@ -1,0 +1,103 @@
+package chat.rill.android.workspace
+
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
+import chat.rill.core.MathNode
+
+/** Local coordinates are relative to the baseline, in ems at the surrounding font size. */
+internal class MathLayout(val width: Float, val above: Float, val below: Float,
+                          val draw: Canvas.(Paint, Float, Float) -> Unit) {
+    val height get() = above + below
+
+    fun paint(canvas: Canvas, color: Int, em: Float) {
+        val saved = canvas.save()
+        canvas.scale(em / 100, em / 100)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).also { it.color = color }
+        draw(canvas, paint, 0f, above * 100)
+        canvas.restoreToCount(saved)
+    }
+}
+
+private val roman = Typeface.SERIF
+private val slanted = Typeface.create(roman, Typeface.ITALIC)
+
+internal fun MathNode.layout(size: Float = 1f): MathLayout {
+    val small = (size * .72f).coerceAtLeast(.52f)
+    val rule = .052f * size
+    val axis = -.26f * size
+    return when (this) {
+        is MathNode.Space -> MathLayout(size * em, 0f, 0f) { _, _, _ -> }
+        is MathNode.Glyph -> {
+            val font = if (italic) slanted else roman
+            val gap = if (operator && text !in listOf("(", ")", "[", "]", "{", "}", "|")) .15f * size else .025f * size
+            val scale = if (operator && text in listOf("∫", "∑", "∏", "∮", "∬")) 1.24f else 1f
+            val px = 100 * size * scale
+            val metric = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = px; typeface = font }
+            val width = metric.measureText(text) / 100 + 2 * gap + if (italic) .07f * size else 0f
+            MathLayout(width, -metric.ascent() / 100, metric.descent() / 100) { paint, x, y ->
+                paint.textSize = px
+                paint.typeface = font
+                drawText(text, x + gap * 100, y, paint)
+            }
+        }
+        is MathNode.Row -> {
+            val boxes = items.map { it.layout(size) }
+            MathLayout(boxes.sumOf { it.width.toDouble() }.toFloat(), boxes.maxOfOrNull { it.above } ?: 0f,
+                boxes.maxOfOrNull { it.below } ?: 0f) { paint, x, y ->
+                var left = x
+                for (box in boxes) {
+                    box.draw(this, paint, left, y)
+                    left += box.width * 100
+                }
+            }
+        }
+        is MathNode.Fraction -> {
+            val a = top.layout((size * .9f).coerceAtLeast(.52f))
+            val b = bottom.layout((size * .9f).coerceAtLeast(.52f))
+            val width = maxOf(a.width, b.width) + .32f * size
+            val gap = .09f * size
+            MathLayout(width, a.height + gap - axis, b.height + gap + axis) { paint, x, y ->
+                val line = y + axis * 100
+                paint.strokeWidth = rule * 100
+                drawLine(x + 5 * size, line, x + width * 100 - 5 * size, line, paint)
+                a.draw(this, paint, x + (width - a.width) * 50, line - (gap + a.below) * 100)
+                b.draw(this, paint, x + (width - b.width) * 50, line + (gap + b.above) * 100)
+            }
+        }
+        is MathNode.Radical -> {
+            val root = index?.layout(small)
+            val box = body.layout(size)
+            val offset = maxOf(0f, (root?.width ?: 0f) - .28f * size)
+            val width = offset + size * .82f + box.width
+            val top = box.above + .08f * size
+            MathLayout(width, maxOf(top + rule, (root?.height ?: 0f) + .36f * size), box.below) { paint, x, y ->
+                val left = x + offset * 100
+                val high = y - top * 100
+                val low = y + box.below * 60
+                root?.draw(this, paint, x, y - (.36f * size + root.below) * 100)
+                paint.strokeWidth = rule * 100
+                drawLine(left, y - 28 * size, left + 14 * size, y - 35 * size, paint)
+                drawLine(left + 14 * size, y - 36 * size, left + 34 * size, low, paint)
+                drawLine(left + 34 * size, low, left + 62 * size, high, paint)
+                drawLine(left + 61 * size, high, x + width * 100, high, paint)
+                box.draw(this, paint, left + 72 * size, y)
+            }
+        }
+        is MathNode.Scripts -> {
+            val box = base.layout(size)
+            val up = sup?.layout(small)
+            val down = sub?.layout(small)
+            val extra = maxOf(up?.width ?: 0f, down?.width ?: 0f)
+            val width = if (stacked) maxOf(box.width, extra) else box.width + extra
+            val raise = if (stacked) box.above else maxOf(.36f * size, box.above - .52f * size)
+            val lower = if (stacked) box.below else maxOf(if (up == null) -.22f * size else -.13f * size, box.below - .5f * size)
+            MathLayout(width, maxOf(box.above, raise + (up?.height ?: 0f)), maxOf(box.below, lower + (down?.height ?: 0f))) { paint, x, y ->
+                fun left(part: MathLayout) = x + if (stacked) (width - part.width) * 50 else box.width * 100
+                box.draw(this, paint, if (stacked) left(box) else x, y)
+                up?.draw(this, paint, left(up), y - (raise + up.below) * 100)
+                down?.draw(this, paint, left(down), y + (lower + down.above) * 100)
+            }
+        }
+    }
+}

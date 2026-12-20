@@ -25,6 +25,7 @@ data class Run(
     val strike: Boolean = false, val code: Boolean = false, val highlight: Boolean = false,
     val href: String? = null, val mention: Long? = null, val time: Instant? = null, val group: Long? = null,
     val image: InlineImage? = null, val emojiSource: String? = null, val unicode: Emoji? = null,
+    val math: MathExpression? = null,
 )
 
 data class InlineImage(val original: String, val src: String, val ratio: Float?, val pending: Boolean = false)
@@ -62,6 +63,7 @@ class MessageBody(html: String, hidePreviews: Boolean = false, actionAuthor: Per
         // keeping all originals accessible through their links and the gallery.
         root.select(".message_inline_image img, img.inline-image[data-original-src]").drop(6).forEach { it.removeAttr("src") }
         root.select("img.emoji").drop(32).forEach { it.removeClass("emoji") }
+        root.select(".katex").drop(32).forEach { it.attr("data-rill-plain", "") }
         val parsed = blocks(root, 0)
         val first = parsed.firstOrNull() as? Block.Paragraph
         val replacement = if (first != null && actionAuthor != null) first.action(actionAuthor) else null
@@ -235,7 +237,11 @@ private fun inline(node: Node, style: Run, output: MutableList<Run>, depth: Int)
             val emoji = code?.let { Emoji(name, it) }
             return output.addRun(style.copy(unicode = emoji), emoji?.label ?: node.text())
         }
-        node.hasClass("katex") -> return output.addRun(style.copy(code = true), node.selectFirst("annotation")?.text() ?: node.text())
+        node.hasClass("katex") -> {
+            val math = if (node.hasAttr("data-rill-plain")) null else node.mathExpression()
+            val source = math?.source ?: node.selectFirst("annotation")?.wholeText() ?: node.selectFirst("math")?.text() ?: node.text()
+            return output.addRun(style.copy(code = true, math = math), source)
+        }
         tag == "a" -> style.copy(href = node.attr("href"))
         tag == "strong" || tag == "b" -> style.copy(bold = true)
         tag == "em" || tag == "i" -> style.copy(italic = true)

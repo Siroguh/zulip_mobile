@@ -10,8 +10,8 @@ import chat.rill.core.uploadLink
 import java.time.OffsetDateTime
 
 // Small, offline subset for the demo. Real previews and sent messages always use Zulip's renderer.
-private fun String.escaped() = replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
-private val token = Regex("""`([^`]+)`|<time:([^>]+)>|\[([^\]]+)]\(((?:https?://|/user_uploads/|/?#narrow/)[^\s)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*|~~([^~]+)~~|(?<![^\s'"({\[<])@(_?)(?:\*\*([^*|]+)(?:\|(\d+))?\*\*|\*([^*]+)\*)|(?<![^\s'"({/<])#\*\*([^*>]+)(?:>([^*]*?)(?:@([0-9]+))?)?\*\*""")
+internal fun String.escaped() = replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+private val token = Regex("""`([^`]+)`|<time:([^>]+)>|\[([^\]]+)]\(((?:https?://|/user_uploads/|/?#narrow/)[^\s)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*|~~([^~]+)~~|(?<![^\s'"({\[<])@(_?)(?:\*\*([^*|]+)(?:\|(\d+))?\*\*|\*([^*]+)\*)|(?<![^\s'"({/<])#\*\*([^*>]+)(?:>([^*]*?)(?:@([0-9]+))?)?\*\*|\$\$(.+?)\$\$""")
 
 private val emojiToken = Regex(""":([\p{L}0-9_+-]+):""")
 // Match Zulip's token boundaries. Translate to Unicode before escaping HTML, never into custom shortcodes.
@@ -62,6 +62,7 @@ private fun inlineDemo(line: String, directory: List<UserGroup>, custom: Map<Str
             groups[5].isNotEmpty() -> append("<strong>${withEmoji(groups[5])}</strong>")
             groups[6].isNotEmpty() -> append("<em>${withEmoji(groups[6])}</em>")
             groups[7].isNotEmpty() -> append("<del>${withEmoji(groups[7])}</del>")
+            groups[15].isNotEmpty() -> append(demoMath(groups[15], display = false))
             groups[12].isNotEmpty() -> {
                 val name = groups[12]
                 val topic = match.groups[13]?.value
@@ -135,6 +136,7 @@ internal fun demoMarkdown(text: String, groups: List<UserGroup> = emptyList(), c
                 val content = lines.subList(start, i)
                 i++
                 when (kind.substringBefore(' ')) {
+                    "math", "latex" -> append("<p>${demoMath(content.joinToString("\n"), display = true)}</p>")
                     "spoiler" -> {
                         append("<div class=\"spoiler-block\"><div class=\"spoiler-header\"><p>")
                         append(inlineDemo(kind.substringAfter(' ', "")))

@@ -449,6 +449,7 @@ private val Format.label get() = when (this) {
     Format.Italic -> R.string.md_italic
     Format.Strike -> R.string.md_strike
     Format.InlineCode -> R.string.code
+    Format.Math -> R.string.md_math
     Format.CodeBlock -> R.string.md_block
     Format.Link -> R.string.md_link
     Format.Bullets -> R.string.md_bullets

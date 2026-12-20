@@ -3523,6 +3523,21 @@ class ZulipTest {
         }
     }
 
+    @Test fun `demo previews match the supplied inline and displayed equations and escape unknown TeX`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        fun MessageBody.equations() = blocks.filterIsInstance<Block.Paragraph>().flatMap { p -> p.spans.mapNotNull { it.math } }
+        val stored = demo.messages(Feed.Recent, Position.Latest, 75).messages.single { it.id == 103L }.body.equations()
+        val preview = MessageBody(demo.render(demo.source(103))).equations()
+        assertEquals(listOf(false, true), stored.map { it.display })
+        assertEquals(stored.map { it.markdown }, preview.map { it.markdown })
+        assertTrue((stored + preview).all { it.layout != null })
+        val unknown = "\\unknown{<a href='https://example.org'>}"
+        val fallback = MessageBody(demo.render("```math\n$unknown\n```")).equations().single()
+        assertEquals(unknown, fallback.source)
+        assertNull(fallback.layout)
+        assertTrue(MessageBody(demo.render("`\$\$x\$\$`")).equations().isEmpty())
+    }
+
     @Test fun `demo sources preserve Markdown without generated embeds or HTML in edits and quotes`() = runBlocking {
         val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
         assertTrue(demo.render(demo.source(101)).contains("href=\"/#narrow/channel/20-design/topic/Type.20scale/with/103\""))

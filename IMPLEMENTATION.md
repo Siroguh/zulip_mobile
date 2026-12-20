@@ -30,6 +30,12 @@ Rill is a Zulip client for Android 13 and later. You can use several accounts, f
 
 ![Mention suggestions, a photo and video ready for upload, and two local drafts for the same topic](android/docs/composing.png)
 
+### Equations
+
+**Format text → Math (LaTeX)** wraps one selected line in `$$`. With multiple lines or no selection, it creates a `math` block. Tap an inline expression or **LaTeX** beside a block to copy the source alone or include the markers for pasting into Zulip.
+
+![An inline square root and displayed fraction, the LaTeX source with two copy options, and the same fraction in a reply preview](android/docs/math.png)
+
 ### Reading and sharing code
 
 **Format text → Code** formats a single selected line inline. With multiple lines or no selection, it creates a code block. **Code language** offers language names and aliases. **Wrap** fits long lines to the screen; **Copy code** preserves indentation and line breaks.
@@ -64,6 +70,7 @@ Turning off server draft synchronization deletes the account’s drafts on Zulip
 | --- | --- | --- |
 | Notifications | Live updates while Rill is open. Account and channel settings control Zulip’s notification delivery. | Android push notifications while Rill is closed, including opening the right account and conversation from a notification. |
 | Offline reading | Search and read an encrypted, read-only copy of Recent for each account. | Older history, offline attachments and writing replies from a saved conversation. |
+| LaTeX | Fractions, roots, subscripts, superscripts and limits appear in messages and previews. | More complex layouts such as matrices show the original TeX instead. |
 | Search and links | Open conversation, message and supported search links. Save and reuse filters. | Some web filter combinations and direct links to saved views. |
 | Sign-in | Browser sign-in through providers offered by the organization. | Native passkey sign-in. |
 | Language | Set the language of Zulip web, desktop, personal notifications and organization notices. | Translations of Rill’s own menus, which are in English. |
@@ -82,7 +89,7 @@ Turning off server draft synchronization deletes the account’s drafts on Zulip
 ## Planned
 
 - **Account setup:** join from an invitation, create an account or organization and get first-run guidance.
-- **Rich messages:** display mathematical notation and search for animated GIFs from the composer.
+- **Animated GIFs:** search for and insert GIFs from the composer.
 - **Account security:** replace a personal API key and manage organization sign-in methods, domains and access restrictions.
 - **Organization management:** edit branding and organization details, manage data exports and consent, view analytics and deactivate an organization.
 - **iOS:** a native app for iPhone and iPad.

@@ -22,7 +22,7 @@ private const val actionPrefix = "/me "
 fun String.hasActionPrefix() = startsWith(actionPrefix, indexOfFirst { it != '\n' }.coerceAtLeast(0))
 fun String.isActionMessage() = hasActionPrefix() && messageLength() > actionPrefix.length
 
-enum class Format { Bold, Italic, Strike, InlineCode, Link, Bullets, Numbers, Quote, CodeBlock, Spoiler, Rule }
+enum class Format { Bold, Italic, Strike, InlineCode, Math, Link, Bullets, Numbers, Quote, CodeBlock, Spoiler, Rule }
 
 /** UTF-16 offsets match the editor. Only the resulting text belongs in the conversation draft. */
 data class Selection(val text: String, val start: Int, val end: Int = start) {
@@ -63,6 +63,7 @@ data class Selection(val text: String, val start: Int, val end: Int = start) {
         Format.Italic -> wrap("*")
         Format.Strike -> wrap("~~")
         Format.InlineCode -> unformatCode() ?: if (start == end || '\n' in selected || '`' in selected) fence("") else wrap("`")
+        Format.Math -> unformatCode(math = true) ?: if (start == end || '\n' in selected) fence("math") else wrap("\$\$")
         Format.Link -> {
             val label = selected.replace("[", "\\[").replace("]", "\\]")
             val url = start + label.length + 3
@@ -80,14 +81,17 @@ data class Selection(val text: String, val start: Int, val end: Int = start) {
         }
     }
 
-    private fun unformatCode(): Selection? {
+    private fun unformatCode(math: Boolean = false): Selection? {
         if (start == 0 || text[start - 1] != '\n' || text.getOrNull(end) != '\n') return null
-        val header = Selection(text, start - 1).codeQuery() ?: return null
-        val closing = "\n${header.fence}"
+        val first = text.lastIndexOf('\n', start - 2) + 1
+        val marker = if (math) {
+            if (text.inCode(first)) return null
+            Regex("(`{3,}|~{3,}) *(?:math|latex)").matchEntire(text.substring(first, start - 1))?.groupValues?.get(1)
+        } else Selection(text, start - 1).codeQuery()?.fence
+        val closing = "\n${marker ?: return null}"
         if (!text.startsWith(closing, end)) return null
         val after = end + closing.length
         if (after < text.length && text[after] != '\n') return null
-        val first = text.lastIndexOf('\n', start - 2) + 1
         return Selection(text.substring(0, first) + selected + text.substring(after), first, first + selected.length)
     }
 

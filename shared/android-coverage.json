@@ -54,7 +54,7 @@
       "archive-a-channel", "change-the-channel-description", "change-the-privacy-of-a-channel", "general-chat-channels", "customize-organization-settings",
       "message-a-channel-by-email", "rename-a-channel", "require-topics", "typing-notifications", "status-and-availability",
       "user-cards", "user-list", "view-someones-profile", "edit-your-profile", "mute-a-user", "dm-mention-alert-notifications",
-      "format-a-quote", "format-your-message-using-markdown",
+      "format-a-quote", "format-your-message-using-markdown", "latex",
       "global-times", "paragraph-and-section-formatting", "spoilers", "tables",
       "view-images-and-videos", "user-groups", "view-group-members", "create-user-groups", "deactivate-a-user-group",
       "manage-user-groups", "manage-user-group-membership", "combined-feed", "channel-feed", "left-sidebar",
