@@ -98,7 +98,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
 
     override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers, language,
-        code, joining = joinPolicy, signIn = signIn)
+        code, joining = joinPolicy, signIn = signIn, externalProviders = providers)
     override suspend fun domains() = allowedDomains.toList()
     override suspend fun changeJoining(change: JoinChange) {
         val next = JoiningRules(joinPolicy, domains(), currentRole(), level).after(change) ?: throw ChatFailure(Problem.Forbidden)
@@ -215,7 +215,35 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         retention = retention.copy(organization = value)
         userUpdates.emit(setOf(Change.Retention(retention)))
     }
-    private val fields = json.decodeFromString<ProfileFields>(load("profile-fields.json")).fields
+    private var fields = json.decodeFromString<ProfileFields>(load("profile-fields.json")).fields.sortedBy { it.order }
+    private var nextField = (fields.maxOfOrNull { it.id } ?: 0L) + 1
+    override suspend fun customFields() = fields.map { it.customField() }
+
+    override suspend fun changeCustomFields(change: FieldChange, level: Int): Long? {
+        val schema = ProfileSchema(customFields(), providers, this.level, currentRole())
+        if (level != this.level || !schema.allows(change)) throw ChatFailure(Problem.Forbidden)
+        var created: Long? = null
+        fields = when (change) {
+            is FieldChange.Write -> {
+                val id = change.original?.id ?: nextField.also { created = it; nextField++ }
+                val spec = change.spec
+                val removed = change.removed.mapTo(mutableSetOf()) { it.key }
+                if (removed.isNotEmpty()) profileValues.replaceAll { _, values ->
+                    if (values[id]?.value in removed) values - id else values
+                }
+                val field = FieldDefinition(id, spec.name, spec.kind.ordinal + 1, 0, spec.hint, spec.required,
+                    spec.editable, spec.configuration(), spec.matching, spec.summary)
+                if (created != null) fields + field else fields.map { if (it.id == id) field else it }
+            }
+            is FieldChange.Delete -> {
+                profileValues.replaceAll { _, values -> values - change.field.id }
+                fields.filterNot { it.id == change.field.id }
+            }
+            is FieldChange.Reorder -> change.ids.map { id -> fields.single { it.id == id } }
+        }.mapIndexed { index, field -> field.copy(order = index) }
+        userUpdates.emit(setOf(Change.People, Change.ProfileFields))
+        return created
+    }
     private val maya = json.decodeFromString<UserCard>(load("user-card.json")).user
     private val users get() = accounts.mapValues { it.value.person() }
     private val groupRules = json.decodeFromString<kotlinx.serialization.json.JsonObject>(load("group-rules.json")).groupRules()
@@ -269,7 +297,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         userUpdates.emit(setOf(Change.Groups))
         return updated.id
     }
-    private val profileValues = mutableMapOf<Long, Map<Long, ProfileField>>()
+    private val profileValues = mutableMapOf(maya.id to maya.profile(fields, users).fields.associateBy { it.id })
     private var custom = json.parseToJsonElement(load("emoji-queue.json")).jsonObject.getValue("realm_emoji").jsonObject.customEmoji()
     override suspend fun customEmoji() = custom
     override suspend fun currentRole() = accounts.getValue(me.id).entry().role
@@ -458,12 +486,13 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         val account = accounts[id] ?: throw ChatFailure(Problem.Server)
         val user = if (id == maya.id) maya else ProfileUser(id, account.name, email = if (account.bot) account.email else addresses[id],
             timezone = "Europe/London", joined = "2025-01-19T13:00:00+00:00")
-        val profile = user.copy(name = account.name, role = account.role, active = account.active, bot = account.bot,
+        val profile = user.copy(name = account.name, role = account.role, active = account.active, bot = account.bot, values = null,
             avatar = if (account.bot) account.avatar else user.avatar)
             .profile(if (account.bot) emptyList() else fields, users)
         val updated = profile.copy(fields = profile.fields.map { field ->
-            val saved = profileValues[id]?.get(field.id) ?: return@map field
-            saved.copy(people = saved.people.map { users[it.id] ?: it })
+            val saved = profileValues[id]?.get(field.id) ?: field
+            val value = saved.value.takeUnless { field.kind == FieldKind.Choice && it !in field.options }.orEmpty()
+            field.copy(value = value, people = saved.people.map { users[it.id] ?: it })
         })
         if (id != me.id) return if (id in deletedPictures) updated.copy(avatar = null) else updated
         return updated.copy(email = "alex@example.org", avatar = avatar?.let { "/user_avatars/demo.png" },
@@ -549,7 +578,9 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun setPrivacy(setting: Privacy, value: Boolean) { privacy = privacy + (setting to value) }
     private val settingsQueue = json.parseToJsonElement(load("preferences-queue.json")).jsonObject
     private val level = requireNotNull(settingsQueue.number("zulip_feature_level")).toInt()
-    private var signIn = requireNotNull(json.parseToJsonElement(load("organization-privacy-queue.json")).jsonObject.signInMethods(level))
+    private val organizationQueue = json.parseToJsonElement(load("organization-privacy-queue.json")).jsonObject
+    private var signIn = requireNotNull(organizationQueue.signInMethods(level))
+    private val providers = organizationQueue.externalProviders()
     private val initialSettings = settingsQueue.getValue("user_settings").jsonObject
     private val savedFeatures = SavedFeatures(level, settingsQueue.number("max_reminder_note_length")?.toInt(),
         settingsQueue.number("max_message_length")?.toInt() ?: LEGACY_MESSAGE_LIMIT)

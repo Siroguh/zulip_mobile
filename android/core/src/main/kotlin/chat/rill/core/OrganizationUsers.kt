@@ -190,11 +190,8 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
         val directory = panel.users.filter { it.active }.map { it.person }
         val original = edit.profile
         if (original == null) return edit.copy(profile = ProfileEditor(fields, directory = directory))
-        val changed = original.changes.mapTo(mutableSetOf()) { it.id }
-        val latest = fields.associateBy { it.id }
-        if (original.original.any { it.id in changed && it != latest[it.id] }) return edit.copy(conflict = true)
-        val inputs = original.fields.associateBy { it.id }
-        return edit.copy(profile = ProfileEditor(fields, fields.map { if (it.id in changed) inputs.getValue(it.id) else it }, directory))
+        val refreshed = original.rebase(fields, directory) ?: return edit.copy(conflict = true)
+        return edit.copy(profile = refreshed)
     }
 
     fun open() {

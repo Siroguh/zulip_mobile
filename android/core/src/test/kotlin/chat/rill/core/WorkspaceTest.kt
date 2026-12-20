@@ -100,6 +100,8 @@ class WorkspaceTest {
         override suspend fun setOrganizationRetention(value: MessageRetention) = Unit
         override suspend fun setOrganizationLanguage(value: Setting.Language) = error("Unexpected language change")
         override suspend fun setSignInMethods(enabled: Map<String, Boolean>) = error("Unexpected sign-in change")
+        override suspend fun customFields(): List<CustomField> = error("Unexpected profile field request")
+        override suspend fun changeCustomFields(change: FieldChange, level: Int): Long? = error("Unexpected profile field change")
         override suspend fun changeCodeSettings(change: CodeChange) = error("Unexpected code settings change")
         override suspend fun setOrganizationPrivacy(setting: OrganizationPrivacy, value: Boolean) = Unit
         override suspend fun setUserDefault(key: Preference, value: Setting) = error("Unexpected new user default")
@@ -3002,6 +3004,35 @@ class WorkspaceTest {
         assertTrue(store.state.value.messages.isEmpty())
     }
 
+    @Test fun `newly required profile values and administrator locks are checked before a personal save`() = runTest {
+        val client = Client()
+        val role = ProfileField(2, "Job title", FieldKind.ShortText, "Designer", summary = true)
+        val team = ProfileField(3, "Team", FieldKind.ShortText, "", required = true, summary = true)
+        client.directory = listOf(client.me)
+        client.fields = listOf(role)
+        val profiles = Profiles(client, this)
+        profiles.open(client.me.id)
+        advanceUntilIdle()
+        profiles.edit()
+        profiles.change(role.copy(value = "Engineer"))
+        client.fields = listOf(team, role)
+        profiles.save()
+        advanceUntilIdle()
+        val updated = requireNotNull(profiles.state.value)
+        assertEquals(listOf(team), updated.profile?.missing)
+        assertEquals(listOf(role), updated.profile?.summary)
+        assertEquals("Engineer", updated.editor?.fields?.last()?.value)
+        profiles.change(team.copy(value = "Android"))
+        client.fields = listOf(team, role.copy(editable = false))
+        profiles.save()
+        advanceUntilIdle()
+        assertTrue(profiles.state.value!!.conflict)
+        assertTrue(client.updatesToProfile.isEmpty())
+        profiles.back()
+        profiles.edit()
+        assertEquals(listOf(team), profiles.state.value?.editor?.fields)
+    }
+
     @Test fun `only editable changes to my own profile are submitted and errors keep input`() = runTest {
         val client = Client()
         val team = ProfileField(2, "Team", FieldKind.Choice, "ux", options = mapOf("ux" to "Design"), required = true)
@@ -4339,6 +4370,58 @@ class WorkspaceTest {
         assertEquals(listOf(german), writes)
         assertEquals(german, panel().language)
         assertNull(panel().failed)
+    }
+
+    @Test fun `profile field settings reject stale changes and reconcile a dropped creation response once`() = runTest {
+        var role = UserRole.Administrator
+        val existing = CustomField(8, FieldSpec(FieldKind.ShortText, "Team"))
+        var fields = listOf(existing)
+        val writes = mutableListOf<FieldChange>()
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = role
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false), level = 530)
+            override suspend fun customFields() = fields
+            override suspend fun changeCustomFields(change: FieldChange, level: Int): Long? {
+                writes.add(change)
+                fields = fields + CustomField(29, (change as FieldChange.Write).spec)
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val parent = OrganizationSettings(client, this) {}
+        val settings = parent.fields
+        fun panel() = requireNotNull(settings.state.value)
+        fun schema() = requireNotNull(panel().schema)
+        parent.open()
+        advanceUntilIdle()
+        parent.openFields()
+        advanceUntilIdle()
+        val original = schema()
+        fields = listOf(existing.copy(spec = existing.spec.copy(required = true)))
+        settings.save(original, FieldChange.Delete(existing))
+        advanceUntilIdle()
+        assertEquals(FieldNotice.Changed, panel().notice)
+        val current = schema()
+        parent.apply(setOf(Change.ProfileFields))
+        advanceUntilIdle()
+        val create = FieldChange.Write(null, FieldSpec(FieldKind.Date, "Start date"))
+        settings.save(current, create)
+        advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        val review = schema()
+        settings.save(review, create)
+        settings.save(review, create)
+        advanceUntilIdle()
+        assertEquals(listOf(create), writes)
+        assertEquals(FieldNotice.Saved, panel().notice)
+        assertNull(panel().problem)
+        role = UserRole.Member
+        settings.save(schema(), FieldChange.Delete(fields.last()))
+        advanceUntilIdle()
+        assertNull(panel().schema)
+        assertEquals(Problem.Forbidden, panel().problem)
+        assertEquals(1, writes.size)
+        parent.apply(setOf(Change.AccessDenied))
+        assertNull(settings.state.value)
     }
 
     @Test fun `sign in changes require a current owner review with a usable remaining provider`() = runTest {

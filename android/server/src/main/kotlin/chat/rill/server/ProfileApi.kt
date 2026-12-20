@@ -21,6 +21,7 @@ import okhttp3.Request
     @SerialName("editable_by_user") val editable: Boolean = true,
     @SerialName("field_data") val data: String = "",
     @SerialName("use_for_user_matching") private val matching: Boolean = false,
+    @SerialName("display_in_profile_summary") val summary: Boolean = false,
 ) {
     val kind get() = FieldKind.entries.getOrNull(type - 1) ?: FieldKind.Unknown
     val searchable get() = matching && (kind == FieldKind.ShortText || kind == FieldKind.External)
@@ -51,7 +52,7 @@ import okhttp3.Request
                 val ids = runCatching { json.decodeFromString<List<Long>>(value) }.getOrDefault(emptyList())
                 ids.map { people[it] ?: Person(it, "#$it") }
             } else emptyList()
-            ProfileField(field.id, field.name, field.kind, value, field.hint, field.options(), users, field.editable, field.required)
+            ProfileField(field.id, field.name, field.kind, value, field.hint, field.options(), users, field.editable, field.required, field.summary)
         }
         return Profile(Person(id, name), userRole(role, bot), active, email, timezone, joined, fields, avatar)
     }

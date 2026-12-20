@@ -1,0 +1,52 @@
+<resources>
+    <string name="profile_fields">Custom profile fields</string>
+    <string name="profile_missing">Complete these required fields: %1$s.</string>
+    <string name="profile_missing_managed">Ask an administrator to complete: %1$s.</string>
+    <string name="fields_scope">These fields appear on member profiles across %1$s.</string>
+    <string name="field_add">Add field</string>
+    <string name="field_edit">Edit field</string>
+    <string name="field_delete">Delete field</string>
+    <string name="fields_order">Reorder fields</string>
+    <string name="fields_filter">Find a field</string>
+    <string name="fields_saved">Profile fields saved.</string>
+    <string name="fields_changed">Profile fields or your permissions changed. Review the current list before saving.</string>
+    <string name="fields_unconfirmed">Couldn’t confirm the change. Refresh the list before trying again.</string>
+    <string name="field_pick">Choose a field type. You can’t change it after creating the field.</string>
+    <string name="field_short">Short text</string>
+    <string name="field_paragraph">Paragraph</string>
+    <string name="field_dropdown">Dropdown</string>
+    <string name="field_date">Date</string>
+    <string name="field_link">Link</string>
+    <string name="field_users">Users</string>
+    <string name="field_external">External account</string>
+    <string name="field_providers">Built-in accounts</string>
+    <string name="field_pronouns">Pronouns</string>
+    <string name="field_unavailable">This field can’t be edited here.</string>
+    <string name="field_label">Field name</string>
+    <string name="field_label_hint">Up to 40 characters</string>
+    <string name="field_help">Help text</string>
+    <string name="field_help_hint">Optional · up to 80 characters</string>
+    <string name="field_pattern">Profile URL pattern</string>
+    <string name="field_pattern_hint" formatted="false">https://example.org/%(username)s</string>
+    <string name="field_pattern_error" formatted="false">Leave this blank or include %(username)s exactly once.</string>
+    <string name="field_option">Option %1$d</string>
+    <string name="field_options_error">Add at least one option. Each option needs a different, nonempty label.</string>
+    <string name="field_duplicate">A field with this name already exists.</string>
+    <string name="field_name_error">Enter a name of 1–40 characters.</string>
+    <string name="field_hint_error">Keep help text to 80 characters or fewer.</string>
+    <string name="field_summary_error">Only two fields can appear in profile summaries. Remove another field from the summary first.</string>
+    <string name="field_required">Required</string>
+    <string name="field_editable">Members can edit this field</string>
+    <string name="field_summary">Show in profile summaries</string>
+    <string name="field_summary_short">Profile summary</string>
+    <string name="field_clear_help">Remove help text</string>
+    <string name="field_clear_pattern">Remove the profile URL pattern</string>
+    <string name="field_matching">Match people by this field in suggestions</string>
+    <string name="field_admin_only">Only administrators can edit values.</string>
+    <string name="field_optional">Optional</string>
+    <string name="field_no_summary">Hidden from profile summaries</string>
+    <string name="field_no_matching">Not used for suggestions</string>
+    <string name="field_was">Previously: %1$s</string>
+    <string name="field_delete_warning">This permanently deletes “%1$s” and its saved values from everyone’s profile. You can’t undo this.</string>
+    <string name="field_remove_warning">Members who selected these options will lose their saved values: %1$s.</string>
+</resources>

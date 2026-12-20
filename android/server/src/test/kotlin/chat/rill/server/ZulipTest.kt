@@ -77,6 +77,76 @@ class ZulipTest {
         }
     }
 
+    @Test fun `profile field writes keep stable choice keys and use sparse or legacy forms by server level`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("profile-fields"))
+            val fields = client.customFields()
+            assertEquals("/api/v1/realm/profile_fields", server.takeRequest().url.encodedPath)
+            assertEquals(listOf(1L, 2L, 3L, 4L, 5L, 6L), fields.map { it.id })
+            val team = fields[1]
+            assertEquals(listOf("ux", "dev"), team.spec.choices.map { it.key })
+            suspend fun change(action: FieldChange, method: String, suffix: String, level: Int = 530): String {
+                val create = method == "POST"
+                server.reply(if (create) fixture("profile-field-created") else """{"result":"success"}""")
+                assertEquals(if (create) 29L else null, client.changeCustomFields(action, level))
+                val request = server.takeRequest()
+                assertEquals(method, request.method)
+                assertEquals("/api/v1/realm/profile_fields$suffix", request.url.encodedPath)
+                return java.net.URLDecoder.decode(request.body!!.utf8(), "UTF-8")
+            }
+            val account = fields.last()
+            assertEquals("github", account.spec.provider)
+            assertEquals("use_for_user_matching=false", change(FieldChange.Write(account, account.spec.copy(matching = false)), "PATCH", "/6"))
+            assertEquals("""field_type=7&field_data={"subtype":"gitlab"}""",
+                change(FieldChange.Write(null, FieldSpec(FieldKind.External, "GitLab", provider = "gitlab")), "POST", ""))
+            val update = team.spec.copy(choices = listOf(FieldChoice("dev", "Engineering"), FieldChoice("ux", "Research")))
+            assertEquals("""field_data={"dev":{"text":"Engineering","order":"0"},"ux":{"text":"Research","order":"1"}}""",
+                change(FieldChange.Write(team, update), "PATCH", "/2"))
+            val about = fields[3]
+            val blank = FieldChange.Write(about, about.spec.copy(hint = ""))
+            assertEquals("hint=", change(blank, "PATCH", "/4", 252))
+            assertEquals("name=About&hint=&field_data={}&display_in_profile_summary=false&required=false", change(blank, "PATCH", "/4", 251))
+            assertEquals("name=About&hint=&field_data={}", change(blank, "PATCH", "/4", 145))
+            assertEquals("order=[6,5,4,3,2,1]", change(FieldChange.Reorder(fields.map { it.id }.reversed()), "PATCH", ""))
+            assertEquals("", change(FieldChange.Delete(team), "DELETE", "/2"))
+            server.reply(fixture("account-queue"))
+            server.reply(fixture("profile-field-events"))
+            server.reply("{}")
+            val edits = withTimeout(5_000) { client.changes().take(2).toList().last() }
+            assertTrue(Change.People in edits && Change.ProfileFields in edits)
+        }
+    }
+
+    @Test fun `unrecognized field data cannot silently lose options or URL patterns on edit`() {
+        for (invalid in listOf("""{"a":{"order":"0","text":"Valid"},"b":{"order":"1"}}""",
+                """{"a":{"order":"0","text":4}}""", """{"a":{"order":"0","text":"Valid","future":true}}""")) {
+            assertEquals(FieldKind.Unknown, FieldDefinition(1, "Team", 3, 0, data = invalid).customField().spec.kind)
+        }
+        val invalid = FieldDefinition(2, "Site", 7, 0, data = """{"subtype":"custom","url_pattern":[]}""")
+        assertEquals(FieldKind.Unknown, invalid.customField().spec.kind)
+    }
+
+    @Test fun `demo schema changes preserve selections by key and immediately update profiles and mention matching`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val defaults = client.organizationDefaults()
+        assertEquals(ExternalProvider("GitLab", "GitLab username"), defaults.externalProviders["gitlab"])
+        suspend fun team() = client.profile(2).fields.single { it.id == 2L }
+        val before = client.customFields().single { it.id == 2L }
+        val renamed = before.spec.copy(choices = listOf(FieldChoice("ux", "Design team"), FieldChoice("dev", "Engineering")))
+        client.changeCustomFields(FieldChange.Write(before, renamed), defaults.level)
+        assertEquals("Design team", team().display)
+        client.changeCustomFields(FieldChange.Write(before.copy(spec = renamed), renamed.copy(choices = renamed.choices.drop(1))), defaults.level)
+        assertTrue(team().empty)
+        client.changeCustomFields(FieldChange.Write(client.customFields().single { it.id == 2L }, renamed), defaults.level)
+        assertTrue(team().empty)
+        val github = client.customFields().single { it.id == 6L }
+        assertTrue("pixelmaya" in client.mentionPeople().aliases[2L].orEmpty())
+        client.changeCustomFields(FieldChange.Delete(github), defaults.level)
+        assertFalse("pixelmaya" in client.mentionPeople().aliases[2L].orEmpty())
+        assertFalse(client.profile(2).fields.any { it.id == github.id })
+    }
+
     @Test fun `organization sign in uses complete versioned maps and refreshes on external provider changes`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

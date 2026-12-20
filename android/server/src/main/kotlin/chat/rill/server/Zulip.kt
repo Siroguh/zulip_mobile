@@ -239,6 +239,8 @@ private class ZulipClient(
     override suspend fun setOrganizationRetention(value: MessageRetention) = api.setOrganizationRetention(value)
     override suspend fun setOrganizationLanguage(value: Setting.Language) = api.setOrganizationLanguage(value)
     override suspend fun setSignInMethods(enabled: Map<String, Boolean>) = api.setSignInMethods(enabled)
+    override suspend fun customFields() = api.customFields()
+    override suspend fun changeCustomFields(change: FieldChange, level: Int) = api.changeCustomFields(change, level)
     override suspend fun changeCodeSettings(change: CodeChange) = api.changeCodeSettings(change)
     override suspend fun setOrganizationPrivacy(setting: OrganizationPrivacy, value: Boolean) = api.setOrganizationPrivacy(setting, value)
     override suspend fun setUserDefault(key: Preference, value: Setting) = api.setUserDefault(key, value)

@@ -9,7 +9,7 @@ enum class FieldKind { ShortText, Paragraph, Choice, Date, Link, People, Externa
 data class ProfileField(
     val id: Long, val name: String, val kind: FieldKind, val value: String,
     val hint: String = "", val options: Map<String, String> = emptyMap(), val people: List<Person> = emptyList(),
-    val editable: Boolean = true, val required: Boolean = false,
+    val editable: Boolean = true, val required: Boolean = false, val summary: Boolean = false,
 ) {
     val canEdit get() = editable && kind != FieldKind.Unknown
     val empty get() = if (kind == FieldKind.People) people.isEmpty() else value.isBlank()
@@ -25,7 +25,10 @@ data class Profile(
     val email: String? = null, val timezone: String = "", val joined: String = "",
     val fields: List<ProfileField> = emptyList(),
     val avatar: String? = null,
-)
+) {
+    val summary get() = fields.filter { it.summary && it.kind != FieldKind.People && !it.empty }.take(2)
+    val missing get() = fields.filter { it.required && it.empty }
+}
 
 interface ProfileClient {
     suspend fun profile(id: Long): Profile
@@ -50,6 +53,15 @@ data class ProfileEditor(val original: List<ProfileField>, val fields: List<Prof
     }.map { it.copy(value = it.value.trim()) }
     val valid get() = changes.isNotEmpty() && fields.none { it.required && it.empty } &&
         changes.all { it.empty || it.kind != FieldKind.Choice || it.value in it.options }
+
+    /** Retain edits by field ID only while the original value and definition still match. */
+    internal fun rebase(current: List<ProfileField>, people: List<Person> = directory): ProfileEditor? {
+        val changed = changes.mapTo(mutableSetOf()) { it.id }
+        val latest = current.associateBy { it.id }
+        if (original.any { it.id in changed && it != latest[it.id] }) return null
+        val inputs = fields.associateBy { it.id }
+        return ProfileEditor(current, current.map { if (it.id in changed) inputs.getValue(it.id) else it }, people)
+    }
 }
 
 data class ProfileState(
@@ -57,6 +69,7 @@ data class ProfileState(
     val busy: Boolean = false, val problem: Problem? = null,
     val editor: ProfileEditor? = null,
     val picture: Boolean = false,
+    val conflict: Boolean = false,
 )
 
 class Profiles(private val client: ChatClient, private val scope: CoroutineScope) {
@@ -143,22 +156,37 @@ class Profiles(private val client: ChatClient, private val scope: CoroutineScope
     }
 
     fun change(input: ProfileField) {
-        val panel = mutable.value?.takeUnless { it.busy } ?: return
+        val panel = mutable.value?.takeUnless { it.busy || it.conflict } ?: return
         val editor = panel.editor ?: return
         mutable.value = panel.copy(editor = editor.change(input), problem = null)
     }
 
     fun save() {
-        val panel = mutable.value?.takeUnless { it.busy } ?: return
+        val panel = mutable.value?.takeUnless { it.busy || it.conflict } ?: return
         val profile = panel.profile?.takeIf { it.person.id == client.me.id } ?: return
         val editor = panel.editor?.takeIf { it.valid } ?: return
-        val updates = editor.changes.associateBy { it.id }
         mutable.value = panel.copy(editor = editor.copy(saving = true), busy = true, problem = null)
         request = scope.launch {
             try {
-                client.updateProfile(updates.values.toList())
+                val latest = client.profile(profile.person.id)
                 ensureActive()
-                mutable.value = ProfileState(profile.copy(fields = profile.fields.map { updates[it.id] ?: it })).withEmails(pendingEmails)
+                if (latest.person.id != profile.person.id || !latest.active) throw ChatFailure(Problem.Forbidden)
+                val current = editor.rebase(latest.fields.filter { it.canEdit })
+                val result = when {
+                    current == null -> ProfileState(latest, editor = editor, conflict = true)
+                    !current.valid -> {
+                        val needsPeople = current.fields.any { it.kind == FieldKind.People } && current.directory.isEmpty()
+                        val directory = if (needsPeople) client.people().sortedBy { it.name.lowercase() } else current.directory
+                        ProfileState(latest, editor = current.copy(directory = directory))
+                    }
+                    else -> {
+                        val updates = current.changes.associateBy { it.id }
+                        client.updateProfile(updates.values.toList())
+                        ProfileState(latest.copy(fields = latest.fields.map { updates[it.id] ?: it }))
+                    }
+                }
+                ensureActive()
+                mutable.value = result.withEmails(pendingEmails)
             } catch (failure: ChatFailure) {
                 ensureActive()
                 mutable.value = panel.copy(problem = failure.problem).withEmails(pendingEmails)

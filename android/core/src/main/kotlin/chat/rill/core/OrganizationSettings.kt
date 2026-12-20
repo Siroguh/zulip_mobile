@@ -29,7 +29,7 @@ data class OrganizationDefaults(val retention: RetentionPolicy, val welcome: Wel
                                 val privacy: Map<OrganizationPrivacy, Boolean> = emptyMap(),
                                 val newUsers: PreferenceState = PreferenceState(), val language: Setting.Language? = null,
                                 val code: CodeSettings? = null, val fullContentAccess: Boolean = false, val joining: JoinPolicy? = null,
-                                val signIn: SignInMethods? = null)
+                                val signIn: SignInMethods? = null, val externalProviders: Map<String, ExternalProvider> = emptyMap())
 
 data class OrganizationPanel(
     val policy: RetentionPolicy? = null, val owner: Boolean = false, val loading: Boolean = false,
@@ -42,6 +42,7 @@ data class OrganizationPanel(
     val canReviewExports: Boolean = false,
     val canManageExports: Boolean = false,
     val canViewJoining: Boolean = false,
+    val canManageFields: Boolean = false,
     val signIn: SignInMethods? = null,
     val signInSaved: Boolean = false,
     // Distinguish identical refreshes so a conflated UI collector gets the new review target.
@@ -62,6 +63,12 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
     val consents = ExportConsents(client, scope)
     val exports = OrganizationExports(client, scope)
     val joining = Joining(client, scope)
+    val fields = ProfileFieldSettings(client, scope)
+
+    fun openFields() {
+        val panel = mutable.value ?: return
+        if (panel.canManageFields && !panel.loading && !panel.saving) fields.open()
+    }
 
     fun openJoining() {
         val panel = mutable.value ?: return
@@ -94,6 +101,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         consents.apply(changes)
         exports.apply(changes)
         joining.apply(changes)
+        fields.apply(changes)
         if (Change.Registered !in changes && Change.AccountChanged !in changes && Change.Onboarding !in changes &&
             Change.UserDefaults !in changes && Change.SignInMethods !in changes &&
             changes.none { it is Change.Retention || it is Change.MessageRules || it is Change.Playgrounds }) return
@@ -121,7 +129,8 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         return OrganizationPanel(defaults.retention, role == UserRole.Owner, welcome = welcome, level = defaults.level,
             privacy = privacy, newUsers = newUsers, language = defaults.language.takeIf { admin },
             code = defaults.code.takeIf { admin && defaults.level >= 196 }, canReviewExports = admin && defaults.level >= 295,
-            canManageExports = admin, canViewJoining = admin && defaults.joining != null, signIn = defaults.signIn.takeIf { admin })
+            canManageExports = admin, canViewJoining = admin && defaults.joining != null, canManageFields = admin,
+            signIn = defaults.signIn.takeIf { admin })
     }
 
     private suspend fun refresh(before: OrganizationPanel, applied: ((OrganizationPanel) -> Boolean)? = null,
@@ -144,6 +153,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
                 if (!result.canReviewExports) consents.close()
                 if (!result.canManageExports) exports.close()
                 if (!result.canViewJoining) joining.close()
+                if (!result.canManageFields) fields.close()
                 mutable.value = result
                 result.policy?.let(updated)
             }
@@ -223,6 +233,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         consents.close()
         exports.close()
         joining.close()
+        fields.close()
         request?.cancel()
         mutable.value = null
     }

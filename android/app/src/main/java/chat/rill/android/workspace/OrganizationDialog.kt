@@ -15,6 +15,11 @@ import chat.rill.core.*
 
 @Composable
 internal fun OrganizationDialog(panel: OrganizationPanel, settings: OrganizationSettings, organization: String, demo: Boolean) {
+    val fields by settings.fields.state.collectAsStateWithLifecycle()
+    fields?.let {
+        ProfileFieldsDialog(it, settings.fields, organization)
+        return
+    }
     val joining by settings.joining.state.collectAsStateWithLifecycle()
     joining?.let {
         JoiningDialog(it, settings.joining, organization)
@@ -100,6 +105,9 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
             }
             if (panel.signIn != null) {
                 ActionButton(stringResource(R.string.sign_in_methods), ready, secondary = true) { signIn = true }
+            }
+            if (panel.canManageFields) {
+                ActionButton(stringResource(R.string.profile_fields), ready, secondary = true, onClick = settings::openFields)
             }
             if (panel.canManageExports) {
                 ActionButton(stringResource(R.string.data_exports), ready, secondary = true, onClick = settings::openExports)

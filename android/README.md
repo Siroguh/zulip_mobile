@@ -107,6 +107,12 @@ While Rill is open, messages, topics, channels and people update automatically. 
 
 ## Profiles
 
+**Account → Organization settings → Custom profile fields** lets owners and administrators add, edit, reorder and delete fields. Choose a type when adding a field; it can’t be changed later. For built-in external accounts, Zulip supplies the name and help text. For a custom account, leave the profile URL blank or include `%(username)s` once.
+
+Depending on the server and field type, you can require a value, restrict who can edit it, include it in profile summaries or use it for matching people in suggestions. At most two fields can appear in summaries. Changing a dropdown label or moving it preserves existing selections. Removing an option clears members’ selections of that option. Deleting a field removes its values from everyone’s profile. Review the affected field or the full new order before saving.
+
+**Account → My profile** shows missing required fields and tells you which ones need an administrator. Summary values appear at the top of the profile. If someone changes a field while you’re editing it, Rill asks you to review the latest profile before saving over their change.
+
 **Account → Organization users** lists people visible to you. Search by name or user ID, filter by role, or choose **All bots** or **My bots**. **Administrators and owners** includes everyone with administrator access. **Show deactivated instead** switches to inactive accounts. Muted users are hidden. Open a row to see its profile; Back restores your filters.
 
 **Organization settings → Joining the organization** shows the invitation requirement, email restrictions and allowed domains. Owners can require invitations independently of email restrictions. Choose all domains, block disposable addresses or allow only listed domains. The email rule covers both sign-ups and email changes. Add domains before activating the list. **Allow subdomains** includes addresses such as `alex@team.example.org` under `example.org`. To remove the last active domain, add another or switch restrictions first. Administrators can inspect these settings and can edit domain entries on servers before feature level 143.

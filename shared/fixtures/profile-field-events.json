@@ -1,0 +1,6 @@
+{"result":"success","msg":"","events":[
+  {"id":1,"type":"custom_profile_fields","fields":[
+    {"id":29,"name":"Location","type":1,"order":0,"hint":"Office or time zone","required":false,
+     "editable_by_user":true,"field_data":"","display_in_profile_summary":true,"use_for_user_matching":true}
+  ]}
+]}

@@ -101,6 +101,14 @@ In **Organization settings → Sign-in methods**, administrators and owners can 
 
 ![Available sign-in methods, a warning about disabling the last method and a review of the switch to GitHub](android/docs/sign-in-methods.png)
 
+### Custom profile fields
+
+Owners and administrators can add, edit, reorder and delete fields under **Organization settings → Custom profile fields**. Choose up to two fields to show at the top of profiles. Short text and external accounts can also help people find someone when typing an @-mention.
+
+Renaming or moving a dropdown option preserves everyone’s selections. Removing one clears the saved values of members who chose it. Rill lists those options before you save.
+
+![Custom profile fields, editing Team options and reviewing the removal of Design](android/docs/profile-fields.png)
+
 ### Organization exports
 
 In **Organization settings → Data exports**, administrators and owners can request an archive for importing into Zulip. Choose public data only or include private messages accessible to consenting members. Owners can include all private messages when the organization allows full content access.
@@ -120,7 +128,7 @@ The list shows who requested each export and whether it is ready, in progress, f
 | Sign-in | Browser sign-in through providers offered by the organization. | Native passkey sign-in. |
 | Language | Set the language of Zulip web, desktop, personal notifications and organization notices. | Translations of Rill’s own menus, which are in English. |
 | Permissions | Rill checks who can post, start topics, invite people, move, edit and delete messages. | Editors for all of those channel and organization rules. |
-| Profiles and defaults | Edit profile values and set preferences for new members. | Create, reorder or remove custom profile fields and reset existing members’ settings to organization defaults. |
+| Organization defaults | Set preferences for new members. | Reset existing members’ settings to organization defaults. |
 | Integrations | Create call links and manage bots and webhooks. | Configure call providers and manage bot storage. |
 
 ### What the offline copy includes

@@ -3,6 +3,10 @@
   "realm_plan_type":3, "realm_message_retention_days":-1,
   "realm_enable_read_receipts":true,
   "realm_owner_full_content_access":false,
+  "realm_default_external_accounts":{
+    "github":{"name":"GitHub","text":"GitHub","hint":"GitHub username","url_pattern":"https://github.com/%(username)s"},
+    "gitlab":{"name":"GitLab","text":"GitLab","hint":"GitLab username","url_pattern":"https://gitlab.com/%(username)s"}
+  },
   "realm_authentication_methods":{
     "Email":{"enabled":true,"available":true},
     "GitHub":{"enabled":false,"available":true},

@@ -54,7 +54,7 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     panel.editor?.let {
-        EditProfileDialog(it, panel.busy, panel.problem, profiles::change, profiles::save, profiles::back)
+        EditProfileDialog(it, panel.busy, panel.problem, profiles::change, profiles::save, profiles::back, conflict = panel.conflict)
         return
     }
     AlertDialog(onDismissRequest = profiles::back, containerColor = palette.surface,
@@ -67,12 +67,21 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                     val person = profile.person
                     val muted = person.id in workspace.mutedUsers
                     profile.role.label?.let { Text(stringResource(it), style = type.titleSmall) }
+                    val summary = profile.summary.takeUnless { muted }.orEmpty()
+                    summary.forEach { SelectionContainer { DetailRow(it.name, it.display) } }
                     if (!muted && (profile.avatar != null || profiles.canChangePicture(profile, pictureSettings))) {
                         TextButton(profiles::picture) { Text(stringResource(R.string.profile_picture)) }
                     }
                     if (!profile.active) Text(stringResource(R.string.profile_inactive), color = palette.error)
                     else if (!muted) {
                         if (profile.role != UserRole.Bot) StatusText(availability.description(person), style = type.bodyMedium)
+                        if (person.id == store.client.me.id) {
+                            val (editable, managed) = profile.missing.partition { it.canEdit }
+                            if (editable.isNotEmpty()) Text(stringResource(R.string.profile_missing, editable.joinToString { it.name }),
+                                color = palette.error, style = type.bodyMedium)
+                            if (managed.isNotEmpty()) Text(stringResource(R.string.profile_missing_managed, managed.joinToString { it.name }),
+                                color = palette.onSurfaceVariant, style = type.bodyMedium)
+                        }
                         if (person.id == store.client.me.id && profile.fields.any { it.canEdit }) {
                             ActionButton(stringResource(R.string.edit_profile), onClick = profiles::edit)
                         }
@@ -106,7 +115,7 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                         val date = remember(profile.joined) { runCatching { OffsetDateTime.parse(profile.joined)
                             .format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) }.getOrNull() }
                         date?.let { DetailRow(stringResource(R.string.profile_joined), it) }
-                        profile.fields.filter { it.display.isNotBlank() }.forEach { DetailRow(it.name, it.display) }
+                        profile.fields.filter { it !in summary && it.display.isNotBlank() }.forEach { DetailRow(it.name, it.display) }
                     } }
                 }
             }
