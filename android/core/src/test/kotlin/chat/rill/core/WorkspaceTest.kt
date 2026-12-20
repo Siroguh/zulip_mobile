@@ -2854,7 +2854,7 @@ class WorkspaceTest {
         store.dispatch(Action.OpenUnread(second.key))
         advanceUntilIdle()
         assertEquals(8L, store.state.value.feedAnchor)
-        store.dispatch(Action.NextUnread)
+        store.dispatch(Action.NextUnread(UnreadKind.Any))
         advanceUntilIdle()
         assertEquals(listOf(second.key, dm.key), visits)
         client.updates.emit(setOf(Change.Visibility(listOf(first.setting(TopicVisibility.Muted))), Change.MutedUsers(setOf(8))))
@@ -2931,7 +2931,7 @@ class WorkspaceTest {
         store.dispatch(Action.OpenUnread(first.key))
         advanceUntilIdle()
         assertEquals(Feed.Chat(first) to Position.Around(9), requests.last())
-        store.dispatch(Action.NextFollowed)
+        store.dispatch(Action.NextUnread(UnreadKind.Followed))
         advanceUntilIdle()
         assertEquals(Feed.Chat(second) to Position.FirstUnread, requests.last())
         store.dispatch(Action.Back)
@@ -2939,6 +2939,45 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(filter, store.state.value.inboxFilter)
         assertEquals(1, store.state.value.inbox(client.me)!!.total)
+        job.cancelAndJoin()
+    }
+
+    @Test fun `typed unread jumps skip muted and current chats and return to the original filtered Inbox`() = runTest {
+        val client = Client()
+        val dm = Conversation.Direct.of(listOf(Person(11, "Alba")), client.me)
+        val hidden = Conversation.Direct.of(listOf(Person(9, "Hidden")), client.me)
+        val quiet = first.copy(topic = "Quiet")
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing()
+        advanceUntilIdle()
+        client.updates.emit(setOf(Change.Registered, Change.MutedUsers(setOf(9)), Change.Subscriptions(listOf(Subscription(channel))),
+            Change.Unreads(listOf(second, first, dm, hidden, quiet).mapIndexed { index, chat -> UnreadRow(chat, 10L - index, 10L - index, 1, 0) }),
+            Change.Visibility(listOf(quiet.setting(TopicVisibility.Muted), second.setting(TopicVisibility.Followed)))))
+        advanceUntilIdle()
+        val inbox = NavigationView("inbox", true)
+        store.openView(inbox)
+        val filter = InboxFilter(RecentTopics.Followed, "design")
+        store.dispatch(Action.FilterInbox(filter))
+        store.openView(inbox)
+        fun jump(kind: UnreadKind, expected: Conversation) {
+            store.dispatch(Action.NextUnread(kind))
+            val screen = store.state.value.screen as Screen.Thread
+            assertEquals(expected.key, screen.chat.key)
+            assertTrue(screen.firstUnread)
+        }
+        jump(UnreadKind.Topic, first)
+        store.dispatch(Action.Edit("Keep this reply"))
+        jump(UnreadKind.Topic, second)
+        jump(UnreadKind.Direct, dm)
+        val visit = store.state.value.visit
+        store.dispatch(Action.NextUnread(UnreadKind.Direct))
+        assertEquals(visit, store.state.value.visit)
+        store.openView(inbox)
+        assertEquals(filter, store.state.value.inboxFilter)
+        store.dispatch(Action.Back)
+        assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+        jump(UnreadKind.Topic, first)
+        assertEquals("Keep this reply", store.state.value.draft)
         job.cancelAndJoin()
     }
 

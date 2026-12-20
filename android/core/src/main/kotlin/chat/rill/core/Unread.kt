@@ -3,6 +3,8 @@ package chat.rill.core
 /** Registration contains destinations and IDs, not message bodies or display names. */
 data class UnreadRow(val chat: Conversation, val first: Long, val last: Long, val count: Int, val mentions: Int)
 
+enum class UnreadKind { Any, Topic, Followed, Direct }
+
 class Inbox(val rows: List<UnreadRow>, val incomplete: Boolean) {
     val conversations = rows.associateBy { it.chat.key }
     val channels = buildMap<Long, Int> {
@@ -14,10 +16,15 @@ class Inbox(val rows: List<UnreadRow>, val incomplete: Boolean) {
     val total = rows.sumOf { it.count }
     val mentions = rows.sumOf { it.mentions }
 
-    fun next(current: String?) = rows.asSequence().filterNot { it.chat.key == current }.minByOrNull { it.first }
-
-    fun nextFollowed(current: String?, policies: Map<String, TopicVisibility>) = rows.asSequence()
-        .filter { it.chat.key != current && policies[it.chat.key] == TopicVisibility.Followed }.minByOrNull { it.first }
+    fun next(state: Workspace, kind: UnreadKind): UnreadRow? {
+        val current = (state.screen as? Screen.Thread)?.chat?.key
+        return rows.asSequence().filter { it.chat.key != current && when (kind) {
+            UnreadKind.Any -> true
+            UnreadKind.Topic -> it.chat is Conversation.Thread
+            UnreadKind.Followed -> state.policies[it.chat.key] == TopicVisibility.Followed
+            UnreadKind.Direct -> it.chat is Conversation.Direct
+        } }.minByOrNull { it.first }
+    }
 }
 
 /** Apply current mutes and subscriptions without throwing away unread state for hidden topics. */

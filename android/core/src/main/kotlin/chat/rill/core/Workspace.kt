@@ -102,8 +102,7 @@ sealed interface Action {
     data class OpenFeed(val channel: Channel) : Action
     data class Open(val chat: Conversation, val target: Long? = null) : Action
     data class OpenUnread(val key: String) : Action
-    data object NextUnread : Action
-    data object NextFollowed : Action
+    data class NextUnread(val kind: UnreadKind) : Action
     data class Find(val text: String, val scope: Conversation? = null) : Action
     data class ViewProfile(val person: Person) : Action
     data class ReplyMention(val person: Person) : Action
@@ -422,8 +421,16 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             BuiltInView.Drafts -> library.open(CollectionKind.Drafts)
             BuiltInView.Scheduled -> schedule.open(ScheduleKind.Messages)
             BuiltInView.Reminders -> schedule.open(ScheduleKind.Reminders)
-            BuiltInView.Inbox -> push(Screen.Results(requireNotNull(view.query), inbox = true))
-            BuiltInView.Feed -> push(Screen.Timeline())
+            BuiltInView.Inbox -> {
+                if (current.screen.navigationView == BuiltInView.Inbox) return
+                // Return through consecutive next-unread jumps to the same filtered Inbox.
+                val parent = history.indexOfLast { it.screen !is Screen.Thread }
+                if (current.screen is Screen.Thread && history.getOrNull(parent)?.screen?.navigationView == BuiltInView.Inbox) {
+                    while (history.lastIndex > parent) history.removeLast()
+                    dispatch(Action.Back)
+                } else push(Screen.Results(requireNotNull(view.query), inbox = true))
+            }
+            BuiltInView.Feed -> if (current.screen != Screen.Timeline()) push(Screen.Timeline())
             else -> view.query?.let { dispatch(Action.Find(it.text)) }
         }
     }
@@ -500,15 +507,15 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if ((history.lastOrNull()?.screen as? Screen.Thread)?.chat?.key == chat.key) dispatch(Action.Back)
                 else dispatch(Action.Open(chat))
             }
-            is Action.OpenUnread, Action.NextUnread, Action.NextFollowed -> {
+            is Action.OpenUnread, is Action.NextUnread -> {
+                if (!current.mutesLoaded) return
                 val includeMuted = action is Action.OpenUnread && (current.screen as? Screen.Results)?.inbox == true &&
                     current.inboxFilter.topics == RecentTopics.All
                 val inbox = current.inbox(client.me, includeMuted)
-                val key = (current.screen as? Screen.Thread)?.chat?.key
                 val row = when (action) {
                     is Action.OpenUnread -> inbox?.conversations?.get(action.key) ?: current.inboxPage().find { it.chat.key == action.key }
-                    Action.NextFollowed -> inbox?.nextFollowed(key, current.policies)
-                    else -> inbox?.next(key)
+                    is Action.NextUnread -> inbox?.next(current, action.kind)
+                    else -> return
                 }
                 if (row != null) {
                     val chat = row.chat

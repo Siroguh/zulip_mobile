@@ -47,13 +47,15 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
         Tool(R.drawable.ms_more_vert, stringResource(if (thread == null) R.string.view_actions else R.string.topic_actions)) { menu = true }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = palette.surface,
             shape = MaterialTheme.shapes.large) {
-            if (menu && inbox?.rows?.any { it.chat.key != (screen as? Screen.Thread)?.chat?.key } == true &&
+            if (menu && state.mutesLoaded && inbox != null &&
                 (screen is Screen.Thread || screen is Screen.Home || screen is Screen.Results && screen.inbox)) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.next_unread)) },
-                    onClick = { menu = false; dispatch(Action.NextUnread) })
-                if (inbox.nextFollowed((screen as? Screen.Thread)?.chat?.key, state.policies) != null) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.next_followed)) },
-                        onClick = { menu = false; dispatch(Action.NextFollowed) })
+                val choices = UnreadKind.entries.filter { inbox.next(state, it) != null }
+                for (kind in choices) {
+                    // When only one type remains, the general action already opens it.
+                    if (kind == UnreadKind.Direct && UnreadKind.Topic !in choices ||
+                        kind == UnreadKind.Topic && UnreadKind.Direct !in choices) continue
+                    DropdownMenuItem(text = { Text(stringResource(kind.label)) },
+                        onClick = { menu = false; dispatch(Action.NextUnread(kind)) })
                 }
             }
             if (screen is Screen.Home || screen is Screen.Results || screen is Screen.Timeline) {

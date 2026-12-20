@@ -749,6 +749,17 @@
     <string name="unread_incomplete">Some older unread messages are missing from this list and its counts.</string>
     <string name="search_unreads">Search all unread messages</string>
     <string name="next_unread">Next unread conversation</string>
+    <string name="next_topic">Next unread topic</string>
+    <string name="next_direct">Next unread direct message</string>
+    <string name="no_next_topic">No other unread topics</string>
+    <string name="no_next_followed">No other unread followed topics</string>
+    <string name="no_next_direct">No other unread direct messages</string>
+    <string name="unread_unavailable">Unread list unavailable. Check your Inbox.</string>
+    <string name="keyboard_shortcuts">Keyboard shortcuts</string>
+    <string name="shortcut_hint">Use these shortcuts with a physical keyboard outside text fields.</string>
+    <string name="shortcut_search">Search or filter this view</string>
+    <string name="shortcut_send">Send or save</string>
+    <string name="shortcut_newline">New line</string>
     <string name="next_followed">Next unread followed topic</string>
     <string name="filter_inbox">Filter conversations</string>
     <string name="expand_inbox">Expand all channels and folders</string>

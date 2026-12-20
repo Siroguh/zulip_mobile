@@ -93,6 +93,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     var notifications by remember(screen) { mutableStateOf(false) }
     var time by remember(screen) { mutableStateOf(false) }
     var navigation by remember(screen) { mutableStateOf(false) }
+    var shortcuts by remember(screen) { mutableStateOf(false) }
     var emojiSettings by remember(screen) { mutableStateOf(false) }
     var sendKeys by remember(screen) { mutableStateOf(false) }
     val searchScope = when (screen) {
@@ -117,6 +118,19 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         if (recent) dispatch(Action.FilterRecent(state.recentFilter.copy(query = value?.text.orEmpty())))
     }
     val filtering = filter != null && screen != Screen.Directory
+    val searchFocus = remember(screen, state.visit) { FocusRequester() }
+    fun openSearch() {
+        if (filter != null) {
+            searchFocus.requestFocus()
+            return
+        }
+        val initial = when (screen) {
+            is Screen.Results -> if (screen.inbox) (state.feed as Feed.Results).query.text else screen.query.text
+            is Screen.Timeline -> screen.channel?.let { "channel:${it.id} " } ?: "in:home "
+            else -> ""
+        }
+        updateFilter(TextFieldValue(initial, TextRange(initial.length)))
+    }
     var expanded by remember(state.visit, state.jump) { mutableStateOf(false) }
     LaunchedEffect(state.sentId) { if (state.sentId != null) expanded = false }
     val writing = expanded && screen is Screen.Thread && !screen.chat.mutedDirect(state.mutedUsers) && state.mutesLoaded
@@ -126,6 +140,9 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         else dispatch(Action.Back)
     }
     BackHandler(screen !is Screen.Home || filtering, back)
+    if (!session.busy && !session.choosing && !writing && state.inspection == null && state.moving == null) {
+        WorkspaceKeys(store, inbox, { openSearch() }) { shortcuts = true }
+    }
     var reconnect by remember(store) { mutableIntStateOf(0) }
     LifecycleResumeEffect(store, reconnect) {
         val job = store.startRefreshing()
@@ -170,12 +187,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                     state.feed == null -> R.string.search
                     else -> R.string.search_messages
                 })) {
-                    val initial = when (screen) {
-                        is Screen.Results -> if (screen.inbox) (state.feed as Feed.Results).query.text else screen.query.text
-                        is Screen.Timeline -> screen.channel?.let { "channel:${it.id} " } ?: "in:home "
-                        else -> ""
-                    }
-                    updateFilter(if (filter != null) null else TextFieldValue(initial, TextRange(initial.length)))
+                    if (filter != null) updateFilter(null) else openSearch()
                 }
             }
             Tool(R.drawable.ms_refresh, stringResource(R.string.refresh)) {
@@ -187,8 +199,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         if (recent && !filtering) ViewShortcuts(views, store, counts, stars) { filters() }
         filter?.let { input ->
             val value = input.text
-            val focus = remember { FocusRequester() }
-            LaunchedEffect(focus) { if (!recent && screen !is Screen.Topics || value.isEmpty()) focus.requestFocus() }
+            LaunchedEffect(searchFocus) { if (!recent && screen !is Screen.Topics || value.isEmpty()) searchFocus.requestFocus() }
             val hint = when {
                 searchScope != null -> R.string.search_conversation
                 screen is Screen.Results || screen is Screen.Timeline -> R.string.search_messages
@@ -206,7 +217,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 }
             }
             Field(input, ::updateFilter, stringResource(hint),
-                Modifier.padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(focus), icon = R.drawable.ms_search, maxLines = 1,
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(searchFocus), icon = R.drawable.ms_search, maxLines = 1,
                 keyboard = KeyboardOptions(imeAction = if (state.feed != null) ImeAction.Search else ImeAction.Done),
                 actions = KeyboardActions(onSearch = { submit(value) })) {
                 if (screen != Screen.Directory) Tool(R.drawable.ms_close, stringResource(R.string.close)) { back() }
@@ -230,7 +241,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                     SearchFilters(preferences.featureLevel, searchScope != null) { prefix ->
                         val text = if (value.isBlank()) prefix else "${value.trimEnd()} $prefix"
                         updateFilter(TextFieldValue(text, TextRange(text.length)))
-                        focus.requestFocus()
+                        searchFocus.requestFocus()
                     }
                     for ((label, operator) in buildList {
                         for (choice in listOf(SearchFilter.Starred, SearchFilter.Mentioned, SearchFilter.Unread, SearchFilter.Followed, SearchFilter.Muted)) {
@@ -245,7 +256,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 }
                 SearchChoices(Selection(value, input.selection.min, input.selection.max), store, state, preferences.featureLevel) { next ->
                     updateFilter(TextFieldValue(next.text, TextRange(next.start)))
-                    focus.requestFocus()
+                    searchFocus.requestFocus()
                 }
             }
         }
@@ -330,6 +341,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     else if (time) TimeSettings(preferences, store.preferences::set) { time = false }
     else if (emojiSettings && preferences.emojiSettings) EmojiSettings(preferences, store.preferences::set) { emojiSettings = false }
     else if (sendKeys && preferences.enterSends != null) SendKeys(preferences, store.preferences::set) { sendKeys = false }
+    else if (shortcuts) ShortcutDialog(preferences) { shortcuts = false }
     else if (navigation) NavigationSettings(preferences, store.preferences::set, store.reading, home = {
         navigation = false
         account = false
@@ -363,6 +375,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             }
             TextButton({ time = true }) { Text(stringResource(R.string.time_settings)) }
             TextButton({ navigation = true }) { Text(stringResource(R.string.navigation_settings)) }
+            TextButton({ shortcuts = true }) { Text(stringResource(R.string.keyboard_shortcuts)) }
             if (preferences.emojiSettings) TextButton({ emojiSettings = true }) { Text(stringResource(R.string.emoji_settings)) }
             if (preferences.enterSends != null) TextButton({ sendKeys = true }) { Text(stringResource(R.string.send_keys)) }
             TextButton({ account = false; store.alerts.open() }) { Text(stringResource(R.string.alert_words)) }
