@@ -31,20 +31,39 @@ sealed interface MessageInfo {
         override fun toString() = "Source(redacted)"
     }
     data class History(val revisions: List<Revision>) : MessageInfo
-    data class Readers(val people: List<Person>) : MessageInfo
+    data class Readers(val ids: Set<Long> = emptySet(), val problem: Problem? = null) : MessageInfo
     data class Widget(val original: MessageWidget) : MessageInfo
 }
 
 interface MessageClient {
     suspend fun source(id: Long): String
     suspend fun revisions(id: Long): List<Revision>
-    suspend fun readers(id: Long): List<Person>
+    suspend fun readers(id: Long): Set<Long>
     suspend fun report(id: Long, reason: String, description: String)
     suspend fun change(id: Long, change: MessageChange)
 }
 
 data class Inspection(val id: Long, val detail: Detail, val info: MessageInfo? = null, val item: String? = null,
                       val edit: Selection? = if (detail == Detail.Edit && info is MessageInfo.Source) Selection(info.text, info.text.length) else null)
+
+/** Receipts are an explicit snapshot. Poll votes instead follow the current
+ * option, even while the dialog is open. Filter before looking up names. */
+data class MessageParticipants(val ids: Set<Long>, val option: String? = null)
+
+fun Inspection.participants(message: Message?, muted: Set<Long>): MessageParticipants? {
+    if (message == null || message.id != id) return null
+    return when (detail) {
+        Detail.Readers -> {
+            val readers = info as? MessageInfo.Readers ?: return null
+            MessageParticipants(readers.ids - message.sender.id - muted)
+        }
+        Detail.Voters -> {
+            val choice = message.widget?.takeIf { it.poll && !message.collapsed }?.items?.find { it.key == item } ?: return null
+            MessageParticipants(choice.voters - muted, choice.label)
+        }
+        else -> null
+    }
+}
 
 /** An edit belongs to the reviewed message, even when the screen contains many conversations. */
 fun Workspace.editTarget(me: Long, now: Long = messageRules.now()): Message? {

@@ -1196,15 +1196,18 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (detail in listOf(Detail.AddItem, Detail.RenameWidget, Detail.Voters) && (message.widget == null || message.collapsed)) return
         inspection?.cancel()
         editTools.close()
-        current = current.copy(inspection = Inspection(id, detail), problem = null)
-        if (detail == Detail.Reactions) return // Names follow live reactions while the dialog is open.
+        current = current.copy(inspection = Inspection(id, detail, item = item), problem = null)
+        if (detail == Detail.Reactions || detail == Detail.Voters) return // Follow live updates in the transcript.
         inspection = scope.launch {
             try {
                 val info = when (detail) {
                     Detail.Edit -> checkedSource(message)
-                    Detail.Voters -> MessageInfo.Readers(client.people())
                     Detail.RenameWidget, Detail.AddItem -> MessageInfo.Widget(requireNotNull(message.widget))
-                    Detail.Readers -> MessageInfo.Readers(client.readers(id))
+                    Detail.Readers -> try {
+                        MessageInfo.Readers(client.readers(id))
+                    } catch (e: ChatFailure) {
+                        MessageInfo.Readers(problem = e.problem)
+                    }
                     Detail.History -> {
                         val revisions = client.revisions(id)
                         MessageInfo.History(revisions.visibleHistory(current.messageRules.history))

@@ -786,11 +786,15 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
 
     override suspend fun source(id: Long) = requireNotNull(versions.getValue(id).last().source)
     override suspend fun revisions(id: Long) = versions.getValue(id).toList()
-    override suspend fun readers(id: Long): List<Person> {
-        val message = history.single { it.id == id }
-        val recipients = (message.conversation as? Conversation.Direct)?.people ?: people
-        return (recipients + me).distinctBy { it.id }.filterNot {
-            it == message.sender || it == me && message.unread
+    override suspend fun readers(id: Long): Set<Long> {
+        val message = history.singleOrNull { it.id == id } ?: throw ChatFailure(Problem.Server)
+        val recipients = when (val chat = message.conversation) {
+            is Conversation.Direct -> chat.people + me
+            is Conversation.Thread -> subscribers(chat.channel.id)
+        }
+        return recipients.mapTo(mutableSetOf()) { it.id }.apply {
+            remove(message.sender.id)
+            if (message.unread || privacy[Privacy.ReadReceipts] != true) remove(me.id)
         }
     }
 

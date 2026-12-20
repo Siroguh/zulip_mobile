@@ -231,6 +231,8 @@ Tap **Edited** or **Moved** on a message, or choose **Edit history** from its me
 
 Organizations can disable read receipts and history, or limit history to moves. **Move history** shows topic and channel changes without past message bodies or entries for text-only edits. Changing these policies closes any affected history or receipt dialog.
 
+**Read receipts** shows how many visible readers shared a receipt, including people who marked a range as read. Use **Refresh** for a new snapshot. Search by name or account ID and tap a row to open the profile. The sender and muted users are excluded. The same searchable list opens from a poll’s vote count and follows live changes to that option.
+
 **Delete message** checks current organization and channel permissions, including nested groups, when the menu opens and again after confirmation. A grant to delete any message overrides the sender’s time limit; otherwise you need permission to delete your own messages and must still be within the deadline. The latter also covers messages sent by bots you own. Review the sender and text before confirming. The demo owner can moderate other senders’ messages; changes are local and reset on exit.
 
 The topic header menu offers resolve/reopen, rename and move according to your permissions. Moving a whole topic follows the destination with your unsent text. If you already have a draft there, **Review other drafts in this conversation** lets you switch between them. **Move messages** on an individual channel message can also move just that message or the conversation from there onward. Select a subscribed channel, topic name and which topics should receive a notice. The demo records moves in edit history without generating bot notices.

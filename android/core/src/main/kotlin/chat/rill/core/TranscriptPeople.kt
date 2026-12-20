@@ -14,7 +14,7 @@ fun Message.reactors(muted: Set<Long>): Map<Emoji, List<Long>> = if (collapsed) 
 
 data class TranscriptNames(val people: Map<Long, Person> = emptyMap(), val loading: Boolean = false, val problem: Problem? = null)
 
-/** Batch visible inline reactions with the open reaction or edit history inspection. */
+/** Batch visible reactions with the people in the open message dialog. */
 class TranscriptPeople(private val client: ChatClient, private val scope: CoroutineScope) {
     private val mutable = MutableStateFlow(TranscriptNames())
     val state = mutable.asStateFlow()

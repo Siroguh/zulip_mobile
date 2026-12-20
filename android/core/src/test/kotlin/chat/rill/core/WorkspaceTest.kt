@@ -168,7 +168,7 @@ class WorkspaceTest {
         override suspend fun deleteTopic(thread: Conversation.Thread) = Unit
         override suspend fun source(id: Long) = "original"
         override suspend fun revisions(id: Long) = emptyList<Revision>()
-        override suspend fun readers(id: Long) = emptyList<Person>()
+        override suspend fun readers(id: Long) = emptySet<Long>()
         var reports = 0
         override suspend fun report(id: Long, reason: String, description: String) {
             reports++
@@ -2170,6 +2170,54 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertNull(profiles.state.value!!.profile!!.avatar)
         assertFalse(profiles.canChangePicture(Profile(Person(2, "Sam"), UserRole.Owner), profiles.avatarSettings.value))
+    }
+
+    @Test fun `reader retry filters muted people and late receipts cannot reopen after access is revoked`() = runTest {
+        val base = Client()
+        var calls = 0
+        val client = object : ChatClient by base {
+            override suspend fun readers(id: Long): Set<Long> {
+                calls++
+                if (calls == 1) throw ChatFailure(Problem.Network)
+                withContext(NonCancellable) { delay(100) }
+                return setOf(1, 2, 3)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing()
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        base.updates.emit(setOf(Change.Registered, Change.MessageRules(MessagePolicy(525, receipts = true))))
+        advanceUntilIdle()
+        val inspect = Action.Inspect(3, Detail.Readers)
+        store.dispatch(inspect)
+        advanceUntilIdle()
+        assertEquals(Problem.Network, (store.state.value.inspection!!.info as MessageInfo.Readers).problem)
+        store.dispatch(inspect)
+        advanceUntilIdle()
+        val message = store.state.value.messages.single { it.id == 3L }
+        val view = store.state.value.inspection!!
+        assertEquals(setOf(3L), view.participants(message, setOf(2))!!.ids)
+        assertNull(view.participants(message.copy(id = 9), emptySet()))
+        store.dispatch(inspect)
+        runCurrent()
+        base.updates.emit(setOf(Change.MessageRules(MessagePolicy(525))))
+        advanceUntilIdle()
+        assertNull(store.state.value.inspection)
+        assertEquals(3, calls)
+        job.cancel()
+    }
+
+    @Test fun `voter inspection follows the chosen option across vote changes and hides collapsed polls`() {
+        val view = Inspection(3, Detail.Voters, item = "canned,2")
+        val option = WidgetItem("canned,2", "Blue", voters = setOf(2, 3))
+        val poll = MessageWidget(WidgetKind.Poll, "Color", listOf(WidgetItem("canned,1", "Green", voters = setOf(4)), option))
+        val message = Message(3, Person(1, "Alex"), first, 0, "", false, widget = poll)
+        assertEquals(MessageParticipants(setOf(3), "Blue"), view.participants(message, setOf(2)))
+        val updated = message.copy(widget = poll.apply(WidgetAction.Vote(option.key, true), 1, 1))
+        assertEquals(setOf(1L, 3L), view.participants(updated, setOf(2))!!.ids)
+        assertNull(view.participants(updated.copy(collapsed = true), emptySet()))
+        assertNull(view.participants(updated.copy(widget = null), emptySet()))
     }
 
     @Test fun `reaction identities group aliases but separate reused names and hide muted people`() {

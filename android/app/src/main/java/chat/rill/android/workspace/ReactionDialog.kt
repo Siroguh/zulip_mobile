@@ -1,6 +1,5 @@
 package chat.rill.android.workspace
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.rememberScrollState
@@ -52,13 +51,7 @@ internal fun ReactionDialog(message: Message?, names: TranscriptNames, me: Perso
                     }
                     items(ids) { id ->
                         val person = names.people[id] ?: Person(id, "#$id")
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = stringResource(R.string.view_profile)) {
-                            close()
-                            dispatch(Action.ViewProfile(person))
-                        }, verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (id == me.id) you else person.name, Modifier.weight(1f), style = type.bodyLarge)
-                            Symbol(R.drawable.ms_chevron_right, color = palette.onSurfaceVariant)
-                        }
+                        ParticipantRow(person, me, dispatch)
                     }
                 }
             }

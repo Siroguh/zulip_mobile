@@ -911,6 +911,9 @@
     <string name="show_revision_changes">Compare changes</string>
     <string name="hide_revision_changes">Hide comparison</string>
     <string name="readers">Read receipts</string>
+    <string name="participant_count">%1$s · %2$d</string>
+    <string name="receipt_hint">People who marked this message as read, including in bulk. The sender and people who don’t share receipts aren’t listed.</string>
+    <string name="participants_unavailable">This message or poll option is no longer available.</string>
     <string name="no_receipts">No read receipts available</string>
     <string name="edit_message">Edit message</string>
     <string name="discard_edits">Discard your message edits?</string>

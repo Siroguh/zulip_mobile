@@ -48,12 +48,7 @@ internal class MessageApi(private val api: Api) : MessageClient {
         Revision(it.author, it.timestamp, it.topic, it.content, it.previousChannel, it.stream)
     }
 
-    override suspend fun readers(id: Long): List<Person> {
-        val ids = api.get<Receipts>("messages/$id/read_receipts").ids
-        if (ids.isEmpty()) return emptyList()
-        val names = api.get<Members>("users").members.associateBy { it.id }
-        return ids.map { names[it]?.person() ?: Person(it, "#$it") }
-    }
+    override suspend fun readers(id: Long) = api.get<Receipts>("messages/$id/read_receipts").ids.toSet()
 
     override suspend fun change(id: Long, change: MessageChange) {
         val path = "messages/$id"

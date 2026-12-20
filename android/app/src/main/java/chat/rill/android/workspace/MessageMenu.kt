@@ -172,10 +172,8 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
         Detail.Edit -> R.string.edit_message
         Detail.Source -> R.string.source
         Detail.History -> if (state.messageRules.history == HistoryAccess.Moves) R.string.move_history else R.string.history
-        Detail.Readers -> R.string.readers
         Detail.Quote -> R.string.quote
-        Detail.Voters -> R.string.voters
-        Detail.AddItem, Detail.RenameWidget, Detail.Reactions -> return
+        Detail.AddItem, Detail.RenameWidget, Detail.Reactions, Detail.Readers, Detail.Voters -> return
     }
     val original = (view.info as? MessageInfo.Source)?.text
     val message = state.messages.find { it.id == view.id }
@@ -190,19 +188,8 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (val info = view.info) {
                 null -> CircularProgressIndicator(Modifier.size(24.dp).align(Alignment.CenterHorizontally))
-                is MessageInfo.Widget, is MessageInfo.History -> Unit
+                is MessageInfo.Widget, is MessageInfo.History, is MessageInfo.Readers -> Unit
                 is MessageInfo.Source -> SelectionContainer { Text(info.text, style = type.bodyMedium, fontFamily = mono) }
-                is MessageInfo.Readers -> {
-                    val people = if (view.detail == Detail.Voters) {
-                        val option = widget?.items?.find { it.key == view.item }
-                        if (option != null) Text(option.label, style = type.titleMedium)
-                        val directory = info.people.associateBy { it.id }
-                        option?.voters.orEmpty().map { directory[it] ?: Person(it, "#$it") }
-                    } else info.people
-                    val visible = people.filterNot { it.id in state.mutedUsers }
-                    if (visible.isEmpty()) Text(stringResource(if (view.detail == Detail.Voters) R.string.no_voters else R.string.no_receipts))
-                    visible.forEach { Text(it.name, style = type.bodyLarge) }
-                }
             }
             state.problem?.let { ProblemText(it) }
         } },

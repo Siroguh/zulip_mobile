@@ -63,8 +63,13 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     val inspected = state.inspection?.takeIf { it.detail == Detail.Reactions }
     val selected = inspected?.let { view -> messages.find { it.id == view.id && !it.collapsed } }
     val history = state.inspection?.info as? MessageInfo.History
+    val participants = remember(state.inspection, messages, state.mutedUsers) {
+        state.inspection?.takeIf { it.detail == Detail.Readers || it.detail == Detail.Voters }?.let { view ->
+            view.participants(messages.find { it.id == view.id }, state.mutedUsers)
+        }
+    }
     val names by store.transcriptPeople.state.collectAsStateWithLifecycle()
-    LaunchedEffect(list, messages, state.mutedUsers, inlineNames, inspected, expanded, history) {
+    LaunchedEffect(list, messages, state.mutedUsers, inlineNames, inspected, expanded, history, participants) {
         if (expanded) {
             store.transcriptPeople.show(emptySet())
             return@LaunchedEffect
@@ -74,6 +79,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
             buildSet {
                 selected?.reactions?.mapTo(this) { it.userId }
                 history?.revisions?.mapNotNullTo(this) { it.author }
+                participants?.let { addAll(it.ids) }
                 if (rows.isNotEmpty()) for (item in list.layoutInfo.visibleItemsInfo) {
                     rows[item.key as? Long]?.reactions?.mapTo(this) { it.userId }
                 }
@@ -203,6 +209,9 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     }
     else state.inspection?.let { view ->
         if (view.edit != null) EditMessageDialog(view, state, store, preferences)
+        else if (view.detail == Detail.Readers || view.detail == Detail.Voters) {
+            ParticipantDialog(view, participants, names, client.me, store.transcriptPeople::resolve, dispatch)
+        }
         else InspectionDialog(view, state, dispatch, client.me)
     }
     report?.let { ReportDialog(it, reasons, store.reports) }

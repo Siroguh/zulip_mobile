@@ -2459,10 +2459,29 @@ class ZulipTest {
             assertEquals("content=new+%26+improved&prev_content_sha256=185f8db32271fe25f561a6fc938b2e264306ec304eda518007d1764826381969", patch.body!!.utf8())
             server.reply(fixture("edit-history"))
             assertEquals(listOf("Hi", "Hello"), client.revisions(109).map { it.source })
-            server.reply(fixture("readers"))
-            server.reply(fixture("members"))
-            assertEquals(listOf("Maya Chen", "Lee Patel"), client.readers(109).map { it.name })
         }
+    }
+
+    @Test fun `receipt snapshots only request IDs without fetching an organization directory`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("readers"))
+            assertEquals(setOf(2L, 6L), client.readers(109))
+            assertEquals("/api/v1/messages/109/read_receipts", server.takeRequest().url.encodedPath)
+            assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test fun `demo receipts respect private channels direct participants read state and sharing privacy`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        assertEquals(setOf(2L, 3L), demo.readers(106))
+        assertEquals(setOf(1L, 4L), demo.readers(105))
+        assertTrue(demo.readers(112).isEmpty())
+        demo.markRead(listOf(112))
+        assertEquals(setOf(1L), demo.readers(112))
+        demo.setPrivacy(Privacy.ReadReceipts, false)
+        assertTrue(demo.readers(112).isEmpty())
+        assertEquals(setOf(4L), demo.readers(105))
     }
 
     @Test fun `reactions keep namespace and flags target a single message`() = runBlocking {
