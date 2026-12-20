@@ -92,6 +92,7 @@ class WorkspaceTest {
         override suspend fun welcomeTestBody(id: Long): MessageBody = throw ChatFailure(Problem.Forbidden)
         override suspend fun setOrganizationRetention(value: MessageRetention) = Unit
         override suspend fun setOrganizationPrivacy(setting: OrganizationPrivacy, value: Boolean) = Unit
+        override suspend fun setUserDefault(key: Preference, value: Setting) = error("Unexpected new user default")
         override suspend fun updateUser(id: Long, change: UserMutation) = Unit
         override suspend fun botKey(id: Long, regenerate: Boolean) = BotKey("demo-only")
         override suspend fun createBot(input: NewBot) = 10L
@@ -3991,6 +3992,58 @@ class WorkspaceTest {
         assertEquals(1, tests)
         assertNull(store.state.value)
         assertNull(settings.state.value!!.welcome)
+    }
+
+    @Test fun `new user preferences recheck role choices and reviewed value then reconcile an uncertain save once`() = runTest {
+        var role = UserRole.Administrator
+        val home = Preference.HomeView
+        val emoji = Preference.EmojiSet
+        var initial = PreferenceState(mapOf(home to Setting.Home.Recent, emoji to Setting.EmojiSet.Google,
+            Preference.ProfileZone to Setting.TimeZone("UTC")), featureLevel = 525, emojiChoices = Setting.EmojiSet.entries)
+        val writes = mutableListOf<Pair<Preference, Setting>>()
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = role
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false),
+                level = 525, newUsers = initial)
+            override suspend fun setUserDefault(key: Preference, value: Setting) {
+                writes.add(key to value)
+                initial = initial.copy(values = initial.values + (key to value))
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        fun panel() = requireNotNull(settings.state.value)
+        settings.open()
+        advanceUntilIdle()
+        val review = panel()
+        assertNull(review.newUsers.profileZone)
+        settings.changeDefault(review, home, Setting.Toggle(true))
+        assertFalse(panel().saving)
+        initial = initial.copy(emojiChoices = listOf(Setting.EmojiSet.Google, Setting.EmojiSet.Text))
+        settings.changeDefault(review, emoji, Setting.EmojiSet.Twitter)
+        advanceUntilIdle()
+        assertTrue(panel().changed)
+        initial = initial.copy(values = initial.values + (home to Setting.Home.Combined))
+        settings.changeDefault(panel(), home, Setting.Home.Inbox)
+        advanceUntilIdle()
+        assertEquals(Setting.Home.Combined, panel().newUsers.home)
+        settings.changeDefault(review, home, Setting.Home.Inbox)
+        assertFalse(panel().saving)
+        role = UserRole.Member
+        settings.changeDefault(panel(), home, Setting.Home.Inbox)
+        advanceUntilIdle()
+        assertTrue(panel().newUsers.values.isEmpty())
+        assertTrue(writes.isEmpty())
+        role = UserRole.Owner
+        settings.apply(setOf(Change.UserDefaults))
+        advanceUntilIdle()
+        initial = initial.copy(values = initial.values + (emoji to Setting.EmojiSet.Text))
+        settings.changeDefault(panel(), home, Setting.Home.Inbox)
+        advanceUntilIdle()
+        assertEquals(listOf(home to Setting.Home.Inbox), writes)
+        assertEquals(Setting.EmojiSet.Text, panel().newUsers.emojiSet)
+        assertEquals(Setting.Home.Inbox, panel().newUsers.home)
+        assertNull(panel().failed)
     }
 
     @Test fun `organization privacy rejects stale approvals and reconciles lost responses without updating personal settings`() = runTest {

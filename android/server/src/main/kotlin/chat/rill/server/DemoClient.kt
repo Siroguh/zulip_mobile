@@ -84,7 +84,12 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var retention = RetentionPolicy(MessageRetention.Forever, true)
     private var welcome = WelcomeSettings(true, "")
     private var organizationPrivacy = OrganizationPrivacy.entries.associateWith { true }
-    override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy)
+    override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers)
+    override suspend fun setUserDefault(key: Preference, value: Setting) {
+        if (currentRole() !in setOf(UserRole.Owner, UserRole.Administrator) || !newUsers.accepts(key, value)) throw ChatFailure(Problem.Forbidden)
+        newUsers = newUsers.copy(values = newUsers.values + (key to value))
+        userUpdates.emit(setOf(Change.UserDefaults))
+    }
     override suspend fun setOrganizationPrivacy(setting: OrganizationPrivacy, value: Boolean) {
         if (currentRole() !in setOf(UserRole.Owner, UserRole.Administrator)) throw ChatFailure(Problem.Forbidden)
         organizationPrivacy = organizationPrivacy + (setting to value)
@@ -467,6 +472,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private val savedFeatures = SavedFeatures(level, settingsQueue.number("max_reminder_note_length")?.toInt(),
         settingsQueue.number("max_message_length")?.toInt() ?: LEGACY_MESSAGE_LIMIT)
     private var preferences = initialSettings.preferences()
+    private var newUsers = PreferenceState(preferences, NotificationOptions(initialSettings.sounds(), push = true, digest = true, cloud = false),
+        level, initialSettings.emojiChoices()).newUserSettings()
     override suspend fun setPreference(key: Preference, value: Setting) { preferences = preferences + (key to value) }
     override suspend fun typing(target: TypingTarget, start: Boolean) = Unit
     private fun messageRules() = Change.MessageRules(MessagePolicy(level, editing = true, history = HistoryAccess.All,

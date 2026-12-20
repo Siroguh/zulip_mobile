@@ -14,7 +14,7 @@ import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
 
-private val Setting.ChannelView.label get() = when (this) {
+internal val Setting.ChannelView.label get() = when (this) {
     Setting.ChannelView.TopTopic -> R.string.top_topic
     Setting.ChannelView.TopUnread -> R.string.top_unread_topic
     Setting.ChannelView.Topics -> R.string.channel_topics
@@ -26,13 +26,13 @@ internal val Setting.TopicOrder.label get() = when (this) {
     Setting.TopicOrder.ResolvedLast -> R.string.topic_order_resolved_last
 }
 
-private val Setting.ChannelCounts.label get() = when (this) {
+internal val Setting.ChannelCounts.label get() = when (this) {
     Setting.ChannelCounts.All -> R.string.count_all_channels
     Setting.ChannelCounts.Unmuted -> R.string.count_unmuted_channels
     Setting.ChannelCounts.None -> R.string.count_no_channels
 }
 
-private val Setting.Read.label get() = when (this) {
+internal val Setting.Read.label get() = when (this) {
     Setting.Read.Always -> R.string.policy_always
     Setting.Read.Conversations -> R.string.conversations_only
     Setting.Read.Never -> R.string.policy_never
@@ -44,7 +44,7 @@ private val Landing.label get() = when (this) {
     Landing.Newest -> R.string.newest_message
 }
 
-private val Setting.Home.label get() = when (this) {
+internal val Setting.Home.label get() = when (this) {
     Setting.Home.Recent -> R.string.recent
     Setting.Home.Inbox -> R.string.inbox
     Setting.Home.Combined -> R.string.combined_feed

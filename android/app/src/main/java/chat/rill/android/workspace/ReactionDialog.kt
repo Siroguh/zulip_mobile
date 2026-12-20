@@ -58,6 +58,12 @@ internal fun ReactionDialog(message: Message?, names: TranscriptNames, me: Perso
         } }, confirmButton = { TextButton(::close) { Text(stringResource(R.string.close)) } })
 }
 
+internal val Setting.EmojiSet.label get() = when (this) {
+    Setting.EmojiSet.Google -> R.string.emoji_google
+    Setting.EmojiSet.Twitter -> R.string.emoji_twitter
+    Setting.EmojiSet.Text -> R.string.emoji_text
+}
+
 @Composable
 internal fun EmojiSettings(state: PreferenceState, set: (Preference, Setting) -> Unit, close: () -> Unit) {
     val enabled = state.saving == null
@@ -66,13 +72,9 @@ internal fun EmojiSettings(state: PreferenceState, set: (Preference, Setting) ->
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (state.canChooseEmoji) state.emojiSet?.let { current ->
-                SelectSetting(R.string.emoji_theme, current, state.emojiChoices, enabled, { choice ->
-                    stringResource(when (choice) {
-                        Setting.EmojiSet.Google -> R.string.emoji_google
-                        Setting.EmojiSet.Twitter -> R.string.emoji_twitter
-                        Setting.EmojiSet.Text -> R.string.emoji_text
-                    })
-                }) { set(Preference.EmojiSet, it) }
+                SelectSetting(R.string.emoji_theme, current, state.emojiChoices, enabled, { stringResource(it.label) }) {
+                    set(Preference.EmojiSet, it)
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     EmojiLabel(Emoji("tada", "1f389"), large = true)
                     EmojiLabel(Emoji("heart", "2764"), large = true)

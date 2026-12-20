@@ -96,6 +96,25 @@ data class PreferenceState(
     val emojiSettings get() = reactionNames != null || emoticons != null || canChooseEmoji
     val savedFeatures get() = SavedFeatures(featureLevel, noteLimit, messageLimit)
     fun available(key: Preference) = key in values && featureLevel >= key.since && notifications?.supports(key) != false
+
+    fun accepts(key: Preference, value: Setting): Boolean {
+        val before = values[key] ?: return false
+        if (saving != null || !available(key) || before == value || before::class != value::class) return false
+        return when (value) {
+            is Setting.Toggle -> true
+            is Setting.EmojiSet -> key == Preference.EmojiSet && canChooseEmoji && value in emojiChoices
+            is Setting.EmailAudience -> key == Preference.EmailVisibility && emailAudience != null
+            is Setting.Home -> key == Preference.HomeView
+            is Setting.ChannelView -> key == Preference.ChannelView && value in channelChoices
+            is Setting.TopicOrder -> key == Preference.TopicOrder && topicOrder != null
+            is Setting.ChannelCounts -> key == Preference.ChannelCounts
+            is Setting.Read -> key == Preference.WebRead
+            is Setting.TimeZone -> key == Preference.ProfileZone && value.id in java.time.ZoneId.getAvailableZoneIds()
+            is Setting.Policy -> value in key.policies
+            is Setting.Delay -> value.seconds in 1..604800
+            is Setting.Sound -> value.name in notifications?.sounds.orEmpty()
+        }
+    }
 }
 
 /** Use only settings actually returned by the organization. Live events supersede pending writes. */
@@ -116,22 +135,7 @@ class Preferences(private val client: ChatClient, private val scope: CoroutineSc
     }
 
     fun set(key: Preference, value: Setting) {
-        val before = current.values[key] ?: return
-        if (current.saving != null || !current.available(key) || before == value || before::class != value::class) return
-        when (value) {
-            is Setting.Toggle -> Unit
-            is Setting.EmojiSet -> if (key != Preference.EmojiSet || !current.canChooseEmoji || value !in current.emojiChoices) return
-            is Setting.EmailAudience -> if (key != Preference.EmailVisibility || current.emailAudience == null) return
-            is Setting.Home -> if (key != Preference.HomeView) return
-            is Setting.ChannelView -> if (value !in current.channelChoices) return
-            is Setting.TopicOrder -> if (key != Preference.TopicOrder || current.topicOrder == null) return
-            is Setting.ChannelCounts -> if (key != Preference.ChannelCounts) return
-            is Setting.Read -> if (key != Preference.WebRead) return
-            is Setting.TimeZone -> if (key != Preference.ProfileZone || value.id !in java.time.ZoneId.getAvailableZoneIds()) return
-            is Setting.Policy -> if (value !in key.policies) return
-            is Setting.Delay -> if (value.seconds !in 1..604800) return
-            is Setting.Sound -> if (value.name !in current.notifications?.sounds.orEmpty()) return
-        }
+        if (!current.accepts(key, value)) return
         received = false
         current = current.copy(saving = key, failed = null, problem = null)
         scope.launch {

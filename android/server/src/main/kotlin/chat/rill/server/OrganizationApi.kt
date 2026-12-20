@@ -19,7 +19,8 @@ internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
             ?: throw ChatFailure(Problem.Server)
         val emails = (data["realm_send_welcome_emails"] as? JsonPrimitive)?.booleanOrNull
         val message = (data["realm_welcome_message_custom_text"] as? JsonPrimitive)?.takeIf { level >= 416 && it.isString }?.content
-        val defaults = (data["realm_user_settings_defaults"] as? JsonObject)?.privacy().orEmpty()
+        val fields = data["realm_user_settings_defaults"] as? JsonObject
+        val defaults = fields?.privacy().orEmpty()
         val privacy = buildMap {
             for (key in OrganizationPrivacy.entries) {
                 if (level < key.level) continue
@@ -30,7 +31,12 @@ internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
                 if (value != null) put(key, value)
             }
         }
-        return OrganizationDefaults(retention, WelcomeSettings(emails, message), level, privacy)
+        val newUsers = fields?.let {
+            fun enabled(name: String) = (data[name] as? JsonPrimitive)?.booleanOrNull == true
+            PreferenceState(it.preferences(), NotificationOptions(it.sounds(), enabled("realm_push_notifications_enabled"),
+                enabled("realm_digest_emails_enabled"), cloud = false), level, it.emojiChoices()).newUserSettings()
+        } ?: PreferenceState()
+        return OrganizationDefaults(retention, WelcomeSettings(emails, message), level, privacy, newUsers)
     } finally {
         releaseQueue(queue)
     }

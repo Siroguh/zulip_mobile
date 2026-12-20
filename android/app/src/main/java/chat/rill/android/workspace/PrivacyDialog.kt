@@ -13,7 +13,7 @@ import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
 
-private val Setting.EmailAudience.label get() = when (this) {
+internal val Setting.EmailAudience.label get() = when (this) {
     Setting.EmailAudience.Nobody -> R.string.audience_nobody
     Setting.EmailAudience.Admins -> R.string.audience_admins
     Setting.EmailAudience.Moderators -> R.string.audience_moderators

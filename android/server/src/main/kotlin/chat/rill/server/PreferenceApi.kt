@@ -101,6 +101,15 @@ internal fun List<JsonObject>.preferenceUpdates() = mapNotNull { event ->
 
 internal suspend fun Api.setPreference(key: Preference, value: Setting) {
     if (featureLevel < key.since) throw ChatFailure(Problem.Forbidden)
+    patchSettings(preferenceField(key, value))
+}
+
+internal suspend fun Api.setUserDefault(key: Preference, value: Setting) {
+    if (!key.supportsDefault(featureLevel)) throw ChatFailure(Problem.Forbidden)
+    form<JsonObject>("PATCH", "realm/user_settings_defaults", preferenceField(key, value)).requireApplied()
+}
+
+private fun Api.preferenceField(key: Preference, value: Setting): Map<String, String> {
     val encoded = when (value) {
         is Setting.TimeZone -> value.id
         is Setting.EmojiSet -> value.key
@@ -119,7 +128,7 @@ internal suspend fun Api.setPreference(key: Preference, value: Setting) {
             else (key.policies.indexOf(value) + 1).toString()
     }
     val property = if (featureLevel in 1..218) legacyNames[key] ?: key.property else key.property
-    patchSettings(mapOf(property to encoded))
+    return mapOf(property to encoded)
 }
 
 internal suspend fun Api.patchSettings(fields: Map<String, String>) {

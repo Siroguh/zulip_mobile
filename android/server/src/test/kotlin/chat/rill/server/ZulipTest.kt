@@ -1982,6 +1982,59 @@ class ZulipTest {
         }
     }
 
+    @Test fun `new user defaults use their own choices and sparse versioned fields distinct from personal preferences`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val personal = server.registerLevel(client, 525)
+            server.reply(fixture("organization-privacy-queue"))
+            server.reply("{}")
+            val initial = client.organizationDefaults().newUsers
+            repeat(2) { server.takeRequest() }
+            assertEquals(Setting.Home.Recent, personal.values[Preference.HomeView])
+            assertEquals(Setting.Home.Combined, initial.home)
+            assertEquals(Setting.TopicOrder.ResolvedLast, initial.topicOrder)
+            assertEquals(Setting.EmailAudience.Admins, initial.emailAudience)
+            assertEquals(listOf(Setting.EmojiSet.Twitter, Setting.EmojiSet.Text), initial.emojiChoices)
+            assertFalse(initial.accepts(Preference.EmojiSet, Setting.EmojiSet.Google))
+            assertFalse(initial.available(Preference.Digest))
+            assertTrue(initial.available(Preference.DirectPush))
+            assertFalse(initial.accepts(Preference.DesktopSound, Setting.Sound("upstairs")))
+            suspend fun change(key: Preference, value: Setting, body: String) {
+                server.reply("""{"result":"success"}""")
+                client.setUserDefault(key, value)
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method)
+                assertEquals("/api/v1/realm/user_settings_defaults", request.url.encodedPath)
+                assertEquals(body, request.body!!.utf8())
+            }
+            change(Preference.EmojiSet, Setting.EmojiSet.Text, "emojiset=text")
+            change(Preference.HomeView, Setting.Home.Recent, "web_home_view=recent")
+            change(Preference.DirectPush, Setting.Toggle(false), "enable_offline_push_notifications=false")
+            change(Preference.ResolutionNotices, Setting.Policy.Never, "resolved_topic_notice_auto_read_policy=never")
+            change(Preference.EmailDelay, Setting.Delay(480), "email_notifications_batching_period_seconds=480")
+            server.reply("""{"result":"success","ignored_parameters_unsupported":["notification_sound"]}""")
+            assertTrue(runCatching { client.setUserDefault(Preference.DesktopSound, Setting.Sound("zulip")) }.exceptionOrNull() is ChatFailure)
+            server.takeRequest()
+            server.registerLevel(client, 218)
+            change(Preference.HomeView, Setting.Home.Recent, "default_view=recent_topics")
+            val before = server.requestCount
+            for (key in listOf(Preference.ProfileZone, Preference.LoginEmails, Preference.Marketing, Preference.TopicOrder, Preference.SuggestZone)) {
+                assertTrue(runCatching { client.setUserDefault(key, personal.values.getValue(key)) }.exceptionOrNull() is ChatFailure)
+            }
+            assertEquals(before, server.requestCount)
+        }
+    }
+
+    @Test fun `demo personal and new account defaults diverge without overwriting each other`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val home = Preference.HomeView
+        demo.setUserDefault(home, Setting.Home.Inbox)
+        assertEquals(Setting.Home.Recent, demo.changes().first().filterIsInstance<Change.Preferences>().single().values[home])
+        demo.setPreference(home, Setting.Home.Combined)
+        assertEquals(Setting.Home.Inbox, demo.organizationDefaults().newUsers.home)
+        assertFalse(demo.organizationDefaults().newUsers.available(Preference.LoginEmails))
+    }
+
     @Test fun `demo new user sharing defaults do not override existing accounts or global access`() = runBlocking {
         val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
         demo.setOrganizationPrivacy(OrganizationPrivacy.ShareReceipts, false)

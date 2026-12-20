@@ -10,13 +10,15 @@ enum class OrganizationPrivacy(val level: Int, val default: Privacy? = null) {
 }
 
 data class OrganizationDefaults(val retention: RetentionPolicy, val welcome: WelcomeSettings = WelcomeSettings(), val level: Int = 0,
-                                val privacy: Map<OrganizationPrivacy, Boolean> = emptyMap())
+                                val privacy: Map<OrganizationPrivacy, Boolean> = emptyMap(),
+                                val newUsers: PreferenceState = PreferenceState())
 
 data class OrganizationPanel(
     val policy: RetentionPolicy? = null, val owner: Boolean = false, val loading: Boolean = false,
     val saving: Boolean = false, val problem: Problem? = null, val failed: Problem? = null,
     val changed: Boolean = false, val welcome: WelcomeSettings? = null, val level: Int = 0,
     val privacy: Map<OrganizationPrivacy, Boolean> = emptyMap(),
+    val newUsers: PreferenceState = PreferenceState(),
 ) {
     val canChangeRetention get() = owner && policy?.customizable == true && problem == null
 }
@@ -65,7 +67,9 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         val admin = role == UserRole.Owner || role == UserRole.Administrator
         val welcome = defaults.welcome.takeIf { !it.empty && admin }
         val privacy = defaults.privacy.filterKeys { admin && defaults.level >= it.level }
-        return OrganizationPanel(defaults.retention, role == UserRole.Owner, welcome = welcome, level = defaults.level, privacy = privacy)
+        val newUsers = if (admin) defaults.newUsers.copy(featureLevel = defaults.level).newUserSettings() else PreferenceState()
+        return OrganizationPanel(defaults.retention, role == UserRole.Owner, welcome = welcome, level = defaults.level,
+            privacy = privacy, newUsers = newUsers)
     }
 
     private suspend fun refresh(before: OrganizationPanel, applied: ((OrganizationPanel) -> Boolean)? = null, failure: Problem? = null) {
@@ -73,7 +77,8 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
             stale = false
             val result = try {
                 val latest = snapshot()
-                val changed = before.policy != null && (before.policy != latest.policy || before.owner != latest.owner || before.privacy != latest.privacy)
+                val changed = before.policy != null && (before.policy != latest.policy || before.owner != latest.owner ||
+                    before.privacy != latest.privacy || before.newUsers != latest.newUsers)
                 val confirmed = applied?.invoke(latest) == true
                 latest.copy(changed = changed && !confirmed, failed = if (applied == null || confirmed || changed) null else failure ?: Problem.Server)
             } catch (e: ChatFailure) { OrganizationPanel(problem = e.problem) }
@@ -96,6 +101,13 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         save(reviewed, allowed = { it.privacy == reviewed.privacy }, applied = { it.privacy[setting] == next }) {
             client.setOrganizationPrivacy(setting, next)
         }
+    }
+
+    fun changeDefault(reviewed: OrganizationPanel, key: Preference, value: Setting) {
+        if (!reviewed.newUsers.accepts(key, value)) return
+        save(reviewed, allowed = {
+            it.newUsers.values[key] == reviewed.newUsers.values[key] && it.newUsers.accepts(key, value)
+        }, applied = { it.newUsers.values[key] == value }) { client.setUserDefault(key, value) }
     }
 
     private fun save(reviewed: OrganizationPanel, allowed: (OrganizationPanel) -> Boolean,

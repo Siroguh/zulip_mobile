@@ -20,7 +20,7 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 import chat.rill.core.Preference.*
 
-private enum class Section(val title: Int, val rows: Map<Preference, Int>, val hint: Int? = null) {
+internal enum class NotificationSection(val title: Int, val rows: Map<Preference, Int>, val hint: Int? = null) {
     Direct(R.string.dm_mentions, mapOf(
         DirectDesktop to R.string.desktop_notifications, DirectSound to R.string.desktop_audio,
         DirectPush to R.string.push_notifications, DirectEmail to R.string.email_notifications,
@@ -53,7 +53,7 @@ private enum class Section(val title: Int, val rows: Map<Preference, Int>, val h
 @Composable
 internal fun NotificationDialog(state: PreferenceState, set: (Preference, Setting) -> Unit,
                                 subscriptions: Map<Long, Subscription>, edit: (Channel) -> Unit, close: () -> Unit) {
-    var section by remember { mutableStateOf<Section?>(null) }
+    var section by remember { mutableStateOf<NotificationSection?>(null) }
     var customizing by remember { mutableStateOf(false) }
     if (customizing) {
         ChannelNotifications(subscriptions, state.channelDefaults, edit) { customizing = false }
@@ -77,7 +77,7 @@ internal fun NotificationDialog(state: PreferenceState, set: (Preference, Settin
                         else {
                             Text(stringResource(if (state.notifications?.push == true) R.string.notification_sync else R.string.push_unavailable),
                                 style = type.bodySmall, modifier = Modifier.padding(bottom = 10.dp))
-                            for (item in Section.entries) if (item.rows.keys.any(state::available)) {
+                            for (item in NotificationSection.entries) if (item.rows.keys.any(state::available)) {
                                 HorizontalDivider(color = palette.outlineVariant)
                                 Row(Modifier.fillMaxWidth().clickable(enabled) { section = item }.heightIn(min = 52.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
@@ -95,7 +95,7 @@ internal fun NotificationDialog(state: PreferenceState, set: (Preference, Settin
                         }
                     } else {
                         selected.hint?.let { Text(stringResource(it), style = type.bodySmall, modifier = Modifier.padding(bottom = 10.dp)) }
-                        if (selected == Section.Channels) {
+                        if (selected == NotificationSection.Channels) {
                             TextButton({ customizing = true }, enabled = enabled) { Text(stringResource(R.string.customize_channels)) }
                             HorizontalDivider(color = palette.outlineVariant)
                         }
@@ -103,16 +103,7 @@ internal fun NotificationDialog(state: PreferenceState, set: (Preference, Settin
                             if (!state.available(preference)) continue
                             val value = state.values.getValue(preference)
                             key(preference) {
-                                when (value) {
-                                    is Setting.Toggle -> Option(value.enabled, label, enabled) { set(preference, Setting.Toggle(it)) }
-                                    is Setting.Policy -> SelectSetting(label, value, preference.policies, enabled,
-                                        { stringResource(it.label) }) { set(preference, it) }
-                                    is Setting.Sound -> SelectSetting(label, value.name, state.notifications?.sounds.orEmpty(), enabled,
-                                        { it }) { set(preference, Setting.Sound(it)) }
-                                    is Setting.Delay -> EmailBatching(value, enabled) { set(preference, it) }
-                                    is Setting.TimeZone, is Setting.ChannelView, is Setting.TopicOrder, is Setting.ChannelCounts,
-                                    is Setting.Read, is Setting.Home, is Setting.EmailAudience, is Setting.EmojiSet -> Unit
-                                }
+                                PreferenceControl(state, preference, value, label, enabled) { set(preference, it) }
                                 if (state.failed == preference) state.problem?.let { ProblemText(it) }
                                 if (preference == FollowMentions && state.enabled(preference) == true) {
                                     Text(stringResource(R.string.follow_mentions_note), style = type.bodySmall,
@@ -189,19 +180,11 @@ internal fun <T> SelectSetting(label: Int, selected: T, choices: List<T>, enable
 }
 
 @Composable
-private fun EmailBatching(delay: Setting.Delay, enabled: Boolean, change: (Setting.Delay) -> Unit) {
+internal fun EmailBatching(delay: Setting.Delay, enabled: Boolean, change: (Setting.Delay) -> Unit) {
     var custom by remember(delay) { mutableStateOf(false) }
     var seconds by remember(delay) { mutableStateOf("") }
     val choices = listOf(120, 300, 600, 1800, 3600, 21600, 86400, 604800, 0)
-    SelectSetting(R.string.email_delay, delay.seconds, choices, enabled, { value ->
-        when {
-            value == 0 -> stringResource(R.string.custom_delay)
-            value % 86400 == 0 -> stringResource(R.string.delay_days, value / 86400)
-            value % 3600 == 0 -> stringResource(R.string.delay_hours, value / 3600)
-            value % 60 == 0 -> stringResource(R.string.delay_minutes, value / 60)
-            else -> stringResource(R.string.delay_seconds, value)
-        }
-    }) {
+    SelectSetting(R.string.email_delay, delay.seconds, choices, enabled, { delayLabel(it) }) {
         custom = it == 0
         if (!custom) change(Setting.Delay(it))
     }
@@ -221,7 +204,16 @@ private fun EmailBatching(delay: Setting.Delay, enabled: Boolean, change: (Setti
     }
 }
 
-private val Setting.Policy.label get() = when (this) {
+@Composable
+internal fun delayLabel(value: Int) = when {
+    value == 0 -> stringResource(R.string.custom_delay)
+    value % 86400 == 0 -> stringResource(R.string.delay_days, value / 86400)
+    value % 3600 == 0 -> stringResource(R.string.delay_hours, value / 3600)
+    value % 60 == 0 -> stringResource(R.string.delay_minutes, value / 60)
+    else -> stringResource(R.string.delay_seconds, value)
+}
+
+internal val Setting.Policy.label get() = when (this) {
     Setting.Policy.Participate -> R.string.topic_participate
     Setting.Policy.Send -> R.string.topic_send
     Setting.Policy.Start -> R.string.topic_start

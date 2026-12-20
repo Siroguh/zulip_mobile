@@ -306,6 +306,11 @@
     <string name="receipt_access_on">Anyone who can see a message can see who marked it as read, except people who opted out of sharing receipts.</string>
     <string name="receipt_access_off">Nobody can view read receipts in this organization. Individual sharing preferences are kept.</string>
     <string name="new_user_defaults">New user defaults</string>
+    <string name="new_user_scope">These settings apply only to people who join later. Existing accounts keep their preferences.</string>
+    <string name="default_transition">%1$s → %2$s</string>
+    <string name="default_messages">Messages and profile</string>
+    <string name="default_read_web">Mark as read on scroll · web and desktop</string>
+    <string name="default_email_audience">Who can see a new user’s email address</string>
     <string name="new_user_defaults_hint">Only people who join later start with these settings. They can change them in Account → Privacy.</string>
     <string name="default_presence">Show online status</string>
     <string name="default_channel_typing">Share typing in channels</string>

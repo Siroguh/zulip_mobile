@@ -27,6 +27,11 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
     }
     val policy = panel.policy
     val ready = !panel.saving && !panel.loading
+    var defaults by remember { mutableStateOf(false) }
+    if (defaults && panel.newUsers.values.isNotEmpty()) {
+        NewUserDialog(panel, settings, organization) { defaults = false }
+        return
+    }
     var privacy by remember { mutableStateOf(false) }
     if (privacy && panel.privacy.isNotEmpty()) {
         OrganizationPrivacyDialog(panel, settings, organization) { privacy = false }
@@ -58,6 +63,10 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
             if (panel.privacy.isNotEmpty()) {
                 HorizontalDivider(color = palette.outlineVariant)
                 ActionButton(stringResource(R.string.organization_privacy), ready, secondary = true) { privacy = true }
+            }
+            if (panel.newUsers.values.isNotEmpty()) {
+                HorizontalDivider(color = palette.outlineVariant)
+                ActionButton(stringResource(R.string.new_user_defaults), ready, secondary = true) { defaults = true }
             }
             panel.welcome?.let { welcome ->
                 HorizontalDivider(color = palette.outlineVariant)
