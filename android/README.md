@@ -337,6 +337,8 @@ A character counter appears near your organization’s message limit. Overlong r
 
 Tap **+ → Upload files** to open Android’s document picker. Selecting one file starts its upload immediately. To attach several files, long-press one and select up to 20. Review names and sizes, exclude unwanted files, then choose **Upload to draft** or **Upload to edit**. Rill checks the whole selection against the organization’s size limit before starting and enforces it while streaming each file, including those with unknown sizes. The demo has a 25 MiB limit per file.
 
+To attach files or images copied from another app, tap **+ → Paste files** or press **Ctrl + V** in the message field. Rill checks Android’s read grants and opens a review even for a single file. Copy up to 20 files together, without a text caption. Use Android’s Share action for files with captions. If clipboard access expires, copy the files again.
+
 After pasting at least 2,000 characters in a reply or edit, tap **Convert pasted text to a file**. Review the size of `pasted-text.txt` and choose **Upload to draft** or **Upload to edit**. The UTF-8 file contains exactly the pasted text, including original URLs. Its Markdown link replaces only that insertion after upload succeeds. Cancel to keep the text, or dismiss the suggestion with **Keep pasted text**. Nothing is sent or saved as a message automatically.
 
 **Stop** or Back during a transfer returns to the file review. Rill keeps completed links, warns when retrying might create a duplicate and inserts the remaining selection together in picker order. Canceling the review leaves the text intact. Already uploaded files stay in **My uploads**. You can edit link labels before sending or saving the message.

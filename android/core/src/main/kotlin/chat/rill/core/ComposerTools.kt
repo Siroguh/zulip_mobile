@@ -69,7 +69,7 @@ class ComposerTools(
         append(attachment.markdown())
     }
 
-    fun selectFiles(count: Int, document: suspend (Int) -> Upload) = run {
+    fun selectFiles(count: Int, reviewSingle: Boolean = false, document: suspend (Int) -> Upload) = run {
         if (count !in 1..MAX_UPLOAD_FILES) return@run ComposerPanel.TooManyFiles
         if (!canUpload()) throw ChatFailure(Problem.Forbidden)
         if (limit() == 0) throw ChatFailure(Problem.UploadSize)
@@ -81,7 +81,7 @@ class ComposerTools(
             }
         }
         if (!canUpload()) throw ChatFailure(Problem.Forbidden)
-        if (count == 1) transfer(files) else ComposerPanel.Files(files)
+        if (count == 1 && !reviewSingle) transfer(files) else ComposerPanel.Files(files)
     }
 
     internal fun reviewPaste(conversion: PasteConversion) {

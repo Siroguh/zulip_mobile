@@ -2,9 +2,7 @@ package chat.rill.android.account
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Process
 import androidx.core.content.IntentCompat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -20,6 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.android.workspace.document
+import chat.rill.android.workspace.requireFileGrants
 import chat.rill.core.ExternalConversation
 import chat.rill.core.MAX_UPLOAD_FILES
 import chat.rill.core.Upload
@@ -63,12 +62,9 @@ internal suspend fun Intent.readShare(context: Context): IncomingShare = try {
         require(!multiple && !hasExtra(Intent.EXTRA_STREAM) && type in setOf("text/plain", "text/markdown") && text.isNotBlank())
         IncomingShare(text, conversation = ExternalConversation.parse(text.trim()))
     } else {
-        require(uris.size <= MAX_UPLOAD_FILES && uris.distinct().size == uris.size && clipped == uris && items.size == uris.size)
-        require(uris.all { it.scheme == "content" && !it.authority.isNullOrBlank() })
-        val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
-        if (flags and read == 0 || uris.any {
-                context.checkUriPermission(it, Process.myPid(), Process.myUid(), read) != PackageManager.PERMISSION_GRANTED
-            }) throw SecurityException()
+        require(clipped == uris && items.size == uris.size)
+        if (flags and Intent.FLAG_GRANT_READ_URI_PERMISSION == 0) throw SecurityException()
+        context.requireFileGrants(uris)
         val files = uris.map { uri ->
             currentCoroutineContext().ensureActive()
             context.contentResolver.document(uri)

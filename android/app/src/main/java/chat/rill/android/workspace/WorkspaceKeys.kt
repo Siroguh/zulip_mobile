@@ -187,6 +187,7 @@ internal fun ShortcutDialog(settings: PreferenceState, close: () -> Unit) {
             Shortcut(R.string.md_bold, "Ctrl + B")
             Shortcut(R.string.md_italic, "Ctrl + I")
             Shortcut(R.string.md_link, "Ctrl + Shift + L")
+            Shortcut(R.string.paste_files, "Ctrl + V")
             Shortcut(R.string.paste_plain_text, "Ctrl + Shift + V")
             Shortcut(R.string.code, "Ctrl + Shift + C")
             Shortcut(R.string.indent, "Ctrl + ]")

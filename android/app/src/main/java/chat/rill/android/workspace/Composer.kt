@@ -160,6 +160,10 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     val field = Modifier.focusRequester(focus).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
         if (!event.isCtrlPressed || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
         when (event.key) {
+            Key.V if !event.isShiftPressed && !event.isAltPressed && !event.isMetaPressed -> {
+                if (!active || event.nativeKeyEvent.repeatCount != 0) return@onPreviewKeyEvent true
+                return@onPreviewKeyEvent context.pasteFiles(if (view == null) store.composer else store.editTools, keyboard = true)
+            }
             Key.V if event.isShiftPressed && !event.isAltPressed -> {
                 if (active && event.nativeKeyEvent.repeatCount == 0) {
                     val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip

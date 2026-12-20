@@ -1066,6 +1066,8 @@
     <string name="md_block">Code block</string>
     <string name="md_rule">Divider</string>
     <string name="upload_files">Upload files</string>
+    <string name="paste_files">Paste files</string>
+    <string name="clipboard_no_files">Copy files or images first, then choose Paste files.</string>
     <string name="upload_review">Review files</string>
     <string name="convert_paste">Convert pasted text to a file</string>
     <string name="dismiss_conversion">Keep pasted text</string>

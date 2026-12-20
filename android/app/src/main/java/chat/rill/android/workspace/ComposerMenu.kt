@@ -44,7 +44,8 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
                           sendLater: (() -> Unit)?, sendKeys: (() -> Unit)?, expand: (() -> Unit)?, snippets: (() -> Unit)?) {
     val tools = if (editing) store.editTools else store.composer
     val panel by tools.panel.collectAsStateWithLifecycle()
-    val resolver = LocalContext.current.applicationContext.contentResolver
+    val context = LocalContext.current
+    val resolver = context.applicationContext.contentResolver
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) tools.selectFiles(uris.size) { resolver.document(uris[it]) }
     }
@@ -80,6 +81,8 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
                 menu = false
                 picker.launch(arrayOf("*/*"))
             })
+            DropdownMenuItem(text = { Text(stringResource(R.string.paste_files)) }, enabled = canAttach && uploadLimitMiB != 0,
+                onClick = { menu = false; context.pasteFiles(tools) })
             DropdownMenuItem(text = { Text(stringResource(R.string.uploads)) }, onClick = { menu = false; store.uploads.open() })
             DropdownMenuItem(text = { Text(stringResource(R.string.format_text)) }, onClick = { menu = false; format() })
             if (snippets != null) DropdownMenuItem(text = { Text(stringResource(R.string.saved_snippets)) },

@@ -97,6 +97,22 @@ class ComposerFilesTest {
         assertEquals(1, insertions.size)
     }
 
+    @Test fun `even a single clipboard file needs an explicit current review before upload`() = runTest {
+        val tools = tools()
+        tools.selectFiles(1, reviewSingle = true) { file("cancelled") }
+        val first = tools.review()
+        tools.close()
+        tools.selectFiles(1, reviewSingle = true) { file("chosen") }
+        val second = tools.review()
+        tools.upload(first)
+        advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        tools.upload(second)
+        advanceUntilIdle()
+        assertEquals(listOf("chosen"), writes)
+        assertEquals(listOf("[chosen](/user_uploads/1/1)"), insertions)
+    }
+
     @Test fun `single selection starts immediately but a lost response never silently creates another upload`() = runTest {
         val tools = tools()
         onUpload = { throw ChatFailure(Problem.Network) }
