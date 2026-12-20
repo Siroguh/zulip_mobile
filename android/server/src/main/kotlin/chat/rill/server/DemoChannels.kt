@@ -16,7 +16,12 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
     private val defaults = mutableSetOf(10L)
     private val archived = streams.filter { it.archived }.mapTo(mutableSetOf()) { it.id }
     private val members = catalog.keys.associateWith { id ->
-        if (joined.any { it.id == id }) people.toMutableSet() else (people - me).toMutableSet()
+        val initial = when (id) {
+            40L -> people.filter { it.id in setOf(1L, 2L, 3L) }
+            60L -> people.filterNot { it.id == 2L || it.id == 6L }
+            else -> people
+        }
+        if (joined.any { it.id == id }) initial.toMutableSet() else (initial - me).toMutableSet()
     }.toMutableMap()
 
     private val preferences = joined.associate { it.id to it.subscription().options }.toMutableMap()

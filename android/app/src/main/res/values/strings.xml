@@ -937,6 +937,16 @@
     <string name="broadcast_audience">%1$s may notify everyone in this channel, which has %2$d subscribers.</string>
     <string name="broadcast_audience_changed">The subscriber list changed. Check the audience again.</string>
     <string name="broadcast_later">The audience may change before delivery.</string>
+    <string name="audience_title">Who can see this?</string>
+    <string name="audience_review">Review</string>
+    <string name="dismiss_audience">Dismiss audience notice</string>
+    <string name="audience_multiple">Check who can see this message (%1$d)</string>
+    <string name="audience_person">%1$s isn’t subscribed to #%2$s.</string>
+    <string name="audience_group">No one in @%1$s subscribes to #%2$s.</string>
+    <string name="audience_unsubscribed">People who aren’t subscribed won’t receive a mention notification.</string>
+    <string name="audience_private">Some readers may not have access to #%1$s.</string>
+    <string name="audience_private_detail">#%1$s is private. The link may reveal the channel name. It doesn’t grant readers access.</string>
+    <string name="audience_failed">Couldn’t check who can see this message.</string>
     <string name="copy_mention">Copy mention syntax</string>
     <string name="reply_mention">Reply with mention</string>
     <string name="close_formatting">Close formatting</string>

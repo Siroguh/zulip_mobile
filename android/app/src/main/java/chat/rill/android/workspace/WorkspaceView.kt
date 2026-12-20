@@ -272,7 +272,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     }
     LibraryDialog(store.library, (screen as? Screen.Thread)?.chat, state.draft)
     if (localDrafts) LocalDraftDialog(store, state, session.demo) { localDrafts = false }
-    ScheduleDialog(store.schedule, state)
+    ScheduleDialog(store, state)
     UploadsDialog(store, state)
     DownloadDialog(store.downloads, store.uploads, state, client.organization, session.demo)
     AlertWordsDialog(store.alerts)

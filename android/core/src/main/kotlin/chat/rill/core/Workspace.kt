@@ -190,6 +190,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val invitations = Invitations(client, scope)
     val preferences = Preferences(client, scope)
     val broadcasts = BroadcastChecks(client, scope) { current }
+    val audience = ComposeAudience(client, scope, profiles.subscriptions) { current }
     val reactionPeople = ReactionPeople(client, scope)
     val searchSuggestions = SearchSuggestions(client, scope)
     val quotes = MessageQuotes(client, scope, { current }, ::canAppendQuote, ::appendQuote)
@@ -628,7 +629,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (subscriptions != null || postingCheck != null || Change.Channels in changes) postingCheck = PostingCheck(client)
                 checkPosting()
             }
-            if (policy != null || postingChanged) {
+            if (policy != null || postingChanged || changes.any { it is Change.UserPolicy }) {
                 val next = policy ?: if (Change.Registered in changes) MessagePolicy() else current.messageRules
                 val detail = current.inspection?.detail
                 if (detail == Detail.History && next.history != current.messageRules.history || detail == Detail.Readers && !next.receipts)
@@ -721,6 +722,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private fun show(next: Workspace) {
         awaitingHome = false
         broadcasts.close()
+        audience.show(null)
         moveCheck?.cancel()
         names?.cancel()
         reactionPeople.show(emptySet())

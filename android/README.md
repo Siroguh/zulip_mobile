@@ -173,6 +173,8 @@ Channels can restrict posting and starting topics separately. The topic list exp
 
 ## Message actions
 
+When composing, editing or scheduling a channel message, **Review** shows people who aren’t subscribed, groups without a subscribed member and links to private channels some readers may not be able to open. You can dismiss the notice and keep writing. If you have permission, choose **Subscribe** next to a person and confirm the channel and notification choice. This changes their access immediately and leaves your message unsent. In the demo, mention **Maya Chen** and **Design team** in **#support**, then link to **#releases**.
+
 Type `#` or choose **Message tools → Link to a channel or topic**. Tap a subscribed channel to insert its link, or **Topics** to pick a conversation. Type `#design>lay` to find “Inbox layout” in design, or `#>` to search topics in the current channel. Topic words can be in any order. **Channel only** skips topic selection. Rill inserts Zulip Markdown at the cursor and uses a permalink for ambiguous names such as `Build@123`. General chat links require feature level 346.
 
 Use **Copy link to message** beside a message, or the top-right menu to copy a channel, topic or DM conversation link. Quotes include a link back to the original. Tap a conversation link from the current organization in a message or preview to open it here, or paste it into message search and choose **Open conversation**. Rill looks up the current destination of linked messages, including moved topics, and highlights the target of a message link. Back returns to the previous conversation and its draft. Copying a link does not grant access.

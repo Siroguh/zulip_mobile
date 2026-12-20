@@ -98,6 +98,9 @@ internal fun MessageInput(state: Workspace, store: WorkspaceStore, preferences: 
         transform { it.time(instant) }
     }
     BackHandler(formatting) { formatting = false }
+    val schedule by store.schedule.state.collectAsStateWithLifecycle()
+    if (active && schedule == null) AudienceNotice(store, state, chat, text,
+        visible = mention == null && link == null && emoji == null && !formatting)
     if (emoji != null && (link == null || emoji.range.start > link.range.start)) {
         EmojiSuggestions(emoji, dismiss = { dismissal = selection }, change = { next -> transform { next } })
     } else if (link != null && (mention == null || link.range.start > mention.range.start)) {

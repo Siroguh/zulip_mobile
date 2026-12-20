@@ -37,7 +37,7 @@ private fun Delivery.label() = when (val to = target) {
 }
 
 @Composable
-private fun DeliveryEditor(item: Delivery, busy: Boolean, edit: (Delivery) -> Unit) {
+private fun DeliveryEditor(item: Delivery, busy: Boolean, store: WorkspaceStore, workspace: Workspace, edit: (Delivery) -> Unit) {
     val context = LocalContext.current
     val instant = Instant.ofEpochSecond(item.at).atZone(ZoneId.systemDefault())
     val clock = LocalClock.current
@@ -52,6 +52,7 @@ private fun DeliveryEditor(item: Delivery, busy: Boolean, edit: (Delivery) -> Un
             return@Column
         }
         if (!reminder || features.notes) {
+            if (!busy) (item.target as? DeliveryTarget.Message)?.let { AudienceNotice(store, workspace, it.chat, item.content) }
             Field(item.content, { edit(item.copy(content = it)) }, stringResource(if (reminder) R.string.reminder_note else R.string.message),
                 maxLines = 6, enabled = !busy)
             if (!reminder) MessageCounter(item.content.messageLength(), features.messageLimit)
@@ -84,7 +85,8 @@ private fun DeliveryEditor(item: Delivery, busy: Boolean, edit: (Delivery) -> Un
 }
 
 @Composable
-internal fun ScheduleDialog(schedule: Schedule, workspace: Workspace) {
+internal fun ScheduleDialog(store: WorkspaceStore, workspace: Workspace) {
+    val schedule = store.schedule
     val current by schedule.state.collectAsStateWithLifecycle()
     val state = current ?: return
     val features = LocalSavedFeatures.current
@@ -144,7 +146,7 @@ internal fun ScheduleDialog(schedule: Schedule, workspace: Workspace) {
             if (moved) Text(stringResource(R.string.moved_schedule), color = palette.error, style = type.bodySmall)
             when {
                 confirmed != null -> Text("${confirmed.label()}\n${timeLabel(confirmed.at, true)}")
-                editing != null -> DeliveryEditor(editing, state.busy, schedule::edit)
+                editing != null -> DeliveryEditor(editing, state.busy, store, workspace, schedule::edit)
                 !state.busy && state.items.isEmpty() && state.problem == null -> Text(stringResource(R.string.empty))
                 else -> Deliveries(state, schedule::edit, schedule::original, { reclaiming = it }) { deleting = it }
             }

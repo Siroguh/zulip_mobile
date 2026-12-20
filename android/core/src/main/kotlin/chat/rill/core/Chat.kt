@@ -144,6 +144,7 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun people(): List<Person>
     suspend fun peopleById(ids: Set<Long>) = people().filter { it.id in ids }
     suspend fun organizationUsers(): List<OrganizationUser>
+    suspend fun organizationUsersById(ids: Set<Long>) = organizationUsers().filter { it.person.id in ids }
     suspend fun organizationDefaults(): OrganizationDefaults
     suspend fun setOrganizationRetention(value: MessageRetention)
     suspend fun setWelcome(changes: WelcomeSettings)

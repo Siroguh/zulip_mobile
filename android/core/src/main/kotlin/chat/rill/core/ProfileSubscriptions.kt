@@ -82,8 +82,9 @@ class ProfileSubscriptions(private val client: ChatClient, private val scope: Co
         } while (stale)
     }
 
-    private suspend fun choices(panel: ProfileChannelPanel, channels: List<ChannelMembership>): List<ChannelMembership>? {
-        val users = client.subscriptionUsers(panel.person.id)
+    internal suspend fun choices(panel: ProfileChannelPanel, channels: List<ChannelMembership>,
+                                 knownUsers: List<OrganizationUser>? = null): List<ChannelMembership>? {
+        val users = knownUsers ?: client.subscriptionUsers(panel.person.id)
         val target = users.singleOrNull { it.person == panel.person && it.active && !it.deleted && !it.system && !it.imported &&
             (it.role == UserRole.Bot) == panel.bot } ?: return null
         val me = client.me.id
@@ -121,22 +122,28 @@ class ProfileSubscriptions(private val client: ChatClient, private val scope: Co
             mutable.value = panel.copy(review = row, failed = null, reviewExpired = false)
     }
 
+    /** A composer suggestion and a profile review must authorize the same operation. */
+    internal suspend fun change(panel: ProfileChannelPanel, row: ChannelMembership, notify: Boolean?, valid: () -> Boolean): Boolean {
+        val channel = row.info.channel
+        val current = client.channelInfo(channel.id)
+        val subscribed = client.isSubscribed(panel.person.id, channel.id)
+        val fresh = choices(panel, listOf(ChannelMembership(current, subscribed)))?.singleOrNull()
+        currentCoroutineContext().ensureActive()
+        if (!valid() || fresh?.editable != true || fresh.subscribed != row.subscribed || current.channel != channel ||
+            current.access != row.info.access || current.sharedHistory != row.info.sharedHistory) return false
+        client.subscribe(channel, !subscribed, panel.person, notify)
+        return true
+    }
+
     fun confirm(notify: Boolean?) {
         val panel = mutable.value ?: return
         val row = panel.review ?: return
         if (!panel.ready || panel.canNotify != (notify != null)) return
         mutable.value = panel.copy(saving = true, failed = null)
         request = scope.launch {
-            val channel = row.info.channel
             var expired = false
             val failure = try {
-                val current = client.channelInfo(channel.id)
-                val subscribed = client.isSubscribed(panel.person.id, channel.id)
-                val fresh = choices(panel, listOf(ChannelMembership(current, subscribed)))?.singleOrNull()
-                ensureActive()
-                expired = stale || fresh?.editable != true || fresh.subscribed != row.subscribed || current.channel != channel ||
-                    current.access != row.info.access || current.sharedHistory != row.info.sharedHistory
-                if (!expired) client.subscribe(channel, !subscribed, panel.person, notify)
+                expired = !change(panel, row, notify) { !stale }
                 null
             } catch (failure: ChatFailure) { failure.problem }
             ensureActive()

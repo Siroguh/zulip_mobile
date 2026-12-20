@@ -62,16 +62,21 @@ fun Selection.channelQuery(channels: List<Channel>, current: Channel?): ChannelQ
     return ChannelQuery(range, channel, query)
 }
 
-internal fun String.inCode(until: Int): Boolean {
-    var delimiter = 0
-    var i = 0
-    while (i < until) {
-        if (this[i] == '\\') { i += 2; continue }
-        if (this[i] != '`') { i++; continue }
-        val start = i
-        while (i < until && this[i] == '`') i++
-        val length = i - start
-        if (delimiter == 0) delimiter = length else if (delimiter == length) delimiter = 0
+internal fun String.inCode(until: Int) = CodeCursor(this).inside(until)
+
+/** Visit candidate positions from left to right without rescanning the entire draft. */
+internal class CodeCursor(private val text: String) {
+    private var delimiter = 0
+    private var i = 0
+    fun inside(until: Int): Boolean {
+        while (i < until) {
+            if (text[i] == '\\') { i += 2; continue }
+            if (text[i] != '`') { i++; continue }
+            val start = i
+            while (i < until && text[i] == '`') i++
+            val length = i - start
+            if (delimiter == 0) delimiter = length else if (delimiter == length) delimiter = 0
+        }
+        return delimiter != 0
     }
-    return delimiter != 0
 }

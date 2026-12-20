@@ -83,6 +83,12 @@ class ZulipTest {
             server.reply(fixture("members"))
             assertEquals(setOf(2L, 4L), client.peopleById(setOf(2L, 4L)).map { it.id }.toSet())
             assertEquals("[2,4]", server.takeRequest().url.queryParameter("user_ids"))
+            server.reply(fixture("members"))
+            val users = client.organizationUsersById(setOf(7L, 8L))
+            assertEquals("[7,8]", server.takeRequest().url.queryParameter("user_ids"))
+            assertEquals(listOf(7L, 8L), users.map { it.person.id })
+            assertEquals(UserRole.Bot, users.first().role)
+            assertFalse(users.last().active)
         }
     }
 

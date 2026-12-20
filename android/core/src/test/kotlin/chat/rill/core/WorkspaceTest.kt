@@ -4676,6 +4676,146 @@ class WorkspaceTest {
         assertEquals(0, client.sends)
     }
 
+    @Test fun `composer audience checks ignore quotes code silent mentions and foreign links and key by complete references`() {
+        val private = Channel(40, "releases", true)
+        val state = Workspace(mutesLoaded = true, subscriptions = listOf(channel, private).associate { it.id to Subscription(it) })
+        fun query(text: String, chat: Conversation = first) = state.audienceQuery(chat, text, "https://demo.example.org", 525)
+        assertNull(query("@_**Lee|6** @_ *Team* @**topic** @**everyone** @Ma #**design**"))
+        assertNull(query("`@**Lee|6**` \\@*Team*\n> @**Maya|2**\n````quote\n#**releases**\n````"))
+        assertNull(query("https://other.example.org/#narrow/channel/40-releases http://demo.example.org/#narrow/channel/40"))
+        assertNull(query("#**releases**", Conversation.Thread(private, "Status")))
+        assertNull(query("@**Lee|6**", Conversation.Direct.of(listOf(Client().me), Client().me)))
+        val input = "@**Lee|6** @*Team* #**releases>Android beta**"
+        val refs = query(input)!!
+        assertEquals(setOf("Lee|6"), refs.users)
+        assertEquals(setOf("Team"), refs.groups)
+        assertEquals(setOf(private), refs.links)
+        assertEquals(refs, query("$input plus @**Lee|6** and other text"))
+        assertEquals(refs.links, query("[link](#narrow/channel/40-releases/topic/A/near/22)")?.links)
+        assertEquals(refs.links, query("https://demo.example.org/app/#narrow/channel/40-releases")?.links)
+        assertFalse(refs.toString().contains("Lee"))
+    }
+
+    @Test fun `composer notices compare subscriber sets and recursive groups without revealing muted inactive or bot identities`() = runTest {
+        val base = Client()
+        val private = Channel(40, "releases", true)
+        val state = Workspace(mutesLoaded = true, mutedUsers = setOf(6L), subscriptions = mapOf(40L to Subscription(private)))
+        val pat = Person(2, "Pat")
+        var members = setOf(1L, 3L)
+        var linked = setOf(1L, 2L)
+        var loads = 0
+        var broken = false
+        val client = object : ChatClient by base {
+            override suspend fun subscriberIds(id: Long): Set<Long> {
+                loads++
+                if (id == 40L && broken) throw ChatFailure(Problem.Network)
+                return if (id == 40L) linked else members
+            }
+            override suspend fun groups() = listOf(UserGroup(10, "Team", "", emptySet(), setOf(11)),
+                UserGroup(11, "Sub", "", setOf(2L), setOf(10)))
+            override suspend fun organizationUsersById(ids: Set<Long>): List<OrganizationUser> {
+                assertFalse(6L in ids)
+                return listOf(OrganizationUser(me, UserRole.Member, true), OrganizationUser(pat, UserRole.Member, true),
+                    OrganizationUser(Person(6, "Hidden"), UserRole.Member, true), OrganizationUser(Person(4, "Bot"), UserRole.Bot, true),
+                    OrganizationUser(Person(5, "Former"), UserRole.Member, false))
+            }
+        }
+        val hints = ComposeAudience(client, this, ProfileSubscriptions(client, this)) { state }
+        val text = "@**Pat|2** @**Hidden|6** @**Bot|4** @**Former|5** @*Team* #**releases**"
+        fun show(content: String) = hints.show(state.audienceQuery(first, content, client.webOrigin, 525))
+        show(text)
+        advanceTimeBy(130)
+        show("$text hello")
+        advanceUntilIdle()
+        assertEquals(2, loads)
+        assertEquals(AudienceHints(listOf(pat), listOf("Team"), listOf(private)), hints.state.value)
+        members = members + 2L
+        linked = members + 7L
+        hints.refresh()
+        advanceUntilIdle()
+        assertEquals(AudienceHints(), hints.state.value)
+        broken = true
+        hints.refresh()
+        advanceUntilIdle()
+        assertEquals(listOf(private), hints.state.value.privateLinks)
+        assertEquals(Problem.Network, hints.state.value.problem)
+        show("")
+        assertEquals(AudienceHints(), hints.state.value)
+    }
+
+    @Test fun `subscribing a mentioned person checks current access and reconciles lost responses without sending or replaying`() = runTest {
+        val base = Client()
+        val pat = Person(2, "Pat")
+        val rows = listOf(OrganizationUser(base.me, UserRole.Owner, true), OrganizationUser(pat, UserRole.Member, true))
+        var info = ChannelInfo(channel)
+        var joined = false
+        var writes = 0
+        val client = object : ChatClient by base {
+            override suspend fun channelInfo(id: Long) = info
+            override suspend fun organizationUsersById(ids: Set<Long>) = rows
+            override suspend fun subscriptionUsers(id: Long) = rows
+            override suspend fun subscriberIds(id: Long) = if (joined) setOf(1L, 2L) else setOf(1L)
+            override suspend fun isSubscribed(user: Long, channel: Long): Boolean {
+                withContext(NonCancellable) { delay(100) }
+                return joined
+            }
+            override suspend fun subscribe(channel: Channel, join: Boolean, user: Person?, notify: Boolean?) {
+                assertTrue(join)
+                assertEquals(pat, user)
+                assertEquals(false, notify)
+                writes++
+                joined = true
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        store.dispatch(Action.Open(first))
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.UserPolicy(525)))
+        advanceUntilIdle()
+        val text = "Check @**Pat|2**"
+        store.dispatch(Action.Edit(text))
+        val audience = store.audience
+        fun review() {
+            audience.show(store.state.value.audienceQuery(first, text, client.webOrigin, 525)!!)
+            advanceUntilIdle()
+            audience.review(pat)
+            assertEquals(pat, audience.state.value.review)
+        }
+        review()
+        audience.confirm(null)
+        assertFalse(audience.state.value.saving)
+        audience.confirm(false)
+        runCurrent()
+        audience.show(null)
+        advanceUntilIdle()
+        assertEquals(0, writes)
+        review()
+        audience.confirm(false)
+        runCurrent()
+        base.updates.emit(setOf(Change.UserPolicy(525, addSubscribers = GroupPermission(emptySet(), emptySet()))))
+        advanceUntilIdle()
+        assertEquals(0, writes)
+        review()
+        info = info.copy(channel = channel.copy(private = true))
+        audience.confirm(false)
+        advanceUntilIdle()
+        assertEquals(0, writes)
+        assertTrue(audience.state.value.expired)
+        info = ChannelInfo(channel)
+        audience.refresh()
+        review()
+        audience.confirm(false)
+        audience.confirm(false)
+        advanceUntilIdle()
+        assertEquals(1, writes)
+        assertEquals(AudienceHints(), audience.state.value)
+        assertEquals(text, store.state.value.draft)
+        assertEquals(0, base.sends)
+        sync.cancelAndJoin()
+    }
+
     private val wildcard = """<span class="user-mention channel-wildcard-mention" data-user-id="*">@all</span>"""
 
     @Test fun `wildcards only interrupt active large channel mentions and recheck even same size audience changes`() = runTest {

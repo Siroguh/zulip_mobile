@@ -201,8 +201,12 @@ private class ZulipClient(
     override suspend fun people() = api.get<Members>("users").members.filter { it.active }.map(User::person)
     override suspend fun peopleById(ids: Set<Long>): List<Person> {
         if (api.featureLevel < 384) return super.peopleById(ids)
+        return organizationUsersById(ids).map(OrganizationUser::person)
+    }
+    override suspend fun organizationUsersById(ids: Set<Long>): List<OrganizationUser> {
+        if (api.featureLevel < 384) return super.organizationUsersById(ids)
         return ids.chunked(100).flatMap { batch ->
-            api.get<Members>("users", mapOf("user_ids" to json.encodeToString(batch))).members.filter { it.id in batch }.map(User::person)
+            api.get<Members>("users", mapOf("user_ids" to json.encodeToString(batch))).members.filter { it.id in batch }.map(User::entry)
         }
     }
     override suspend fun organizationUsers() = api.get<Members>("users").members.map(User::entry)
