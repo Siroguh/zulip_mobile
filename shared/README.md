@@ -6,6 +6,8 @@
 
 `emoji-google.zip` and `emoji-twitter.zip` contain one lossless WebP per Unicode catalog code. Rebuild with `uv run --with pillow==12.1.1 shared/emoji_images.py`. [Noto Emoji](https://github.com/googlefonts/noto-emoji/tree/v2.048) graphics © Google LLC (Apache 2.0) and [Twemoji](https://github.com/jdecked/twemoji/tree/v16.0.1) graphics © Twitter, Inc. and other contributors ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), converted from the 64 px PNGs in emoji-datasource 16.0.0. `user_settings.emojiset` controls display only; use the supported keys in `emojiset_choices` for edits. Never rewrite sent text, topics or reaction identities when switching sets.
 
+`code/pygments.tsv` lists 600 Pygments lexer names and 925 usable Markdown tags. Regenerate it and the bundled BSD license with `uv run --with pygments==2.21.0 shared/code_languages.py`. Keep exact aliases such as `py3` when selected. The server chooses the rendered language; the offline demo maps known tags to their display names. Exclude Zulip's reserved non-code tags.
+
 ## Tracking parity
 
 Run `python shared/parity.py --missing` with PyYAML installed to compare [reviewed Android coverage](android-coverage.json) to the pinned Zulip OpenAPI operations and the current help-center index. Omit `--missing` for counts. `--spec` and `--help-index` accept local snapshots for offline review.

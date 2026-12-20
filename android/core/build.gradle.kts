@@ -1,6 +1,6 @@
 plugins { alias(libs.plugins.jvm) }
 kotlin { jvmToolchain(17) }
-sourceSets.main { resources.srcDir("../../shared/emoji") }
+sourceSets.main { resources.srcDirs("../../shared/emoji", "../../shared/code") }
 
 dependencies {
     implementation(libs.coroutines)

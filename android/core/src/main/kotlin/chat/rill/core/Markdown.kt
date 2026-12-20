@@ -62,7 +62,7 @@ data class Selection(val text: String, val start: Int, val end: Int = start) {
         Format.Bold -> wrap("**")
         Format.Italic -> wrap("*")
         Format.Strike -> wrap("~~")
-        Format.InlineCode -> if ('\n' in selected || '`' in selected) fence("") else wrap("`")
+        Format.InlineCode -> unformatCode() ?: if (start == end || '\n' in selected || '`' in selected) fence("") else wrap("`")
         Format.Link -> {
             val label = selected.replace("[", "\\[").replace("]", "\\]")
             val url = start + label.length + 3
@@ -72,12 +72,23 @@ data class Selection(val text: String, val start: Int, val end: Int = start) {
         }
         Format.Bullets, Format.Numbers -> list(style == Format.Numbers)
         Format.Quote -> fence("quote")
-        Format.CodeBlock -> fence("")
+        Format.CodeBlock -> unformatCode() ?: fence("")
         Format.Spoiler -> fence("spoiler")
         Format.Rule -> {
             val prefix = if (start > 0 && text[start - 1] != '\n') "\n" else ""
             Selection(text, end).insert("${if (end == start) prefix else "\n"}---\n")
         }
+    }
+
+    private fun unformatCode(): Selection? {
+        if (start == 0 || text[start - 1] != '\n' || text.getOrNull(end) != '\n') return null
+        val header = Selection(text, start - 1).codeQuery() ?: return null
+        val closing = "\n${header.fence}"
+        if (!text.startsWith(closing, end)) return null
+        val after = end + closing.length
+        if (after < text.length && text[after] != '\n') return null
+        val first = text.lastIndexOf('\n', start - 2) + 1
+        return Selection(text.substring(0, first) + selected + text.substring(after), first, first + selected.length)
     }
 
     private fun wrap(marker: String): Selection {

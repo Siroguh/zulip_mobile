@@ -2,6 +2,7 @@ package chat.rill.server
 
 import chat.rill.core.UserGroup
 import chat.rill.core.CustomEmoji
+import chat.rill.core.CodeLanguages
 import chat.rill.core.EmojiIndex
 import chat.rill.core.LinkShortcuts
 import chat.rill.core.isImage
@@ -125,7 +126,7 @@ internal fun demoMarkdown(text: String, groups: List<UserGroup> = emptyList(), c
     var i = 0
     while (i < lines.size) {
         val line = lines[i++]
-        val ticks = line.takeWhile { it == '`' }
+        val ticks = line.takeWhile { (it == '`' || it == '~') && it == line.first() }
         when {
             ticks.length >= 3 -> {
                 val kind = line.drop(ticks.length).trim()
@@ -142,7 +143,10 @@ internal fun demoMarkdown(text: String, groups: List<UserGroup> = emptyList(), c
                         append("</p></div></div>")
                     }
                     "quote" -> append("<blockquote><p>${content.joinToString("<br>", transform = ::inlineDemo)}</p></blockquote>")
-                    else -> append("<pre><code>${content.joinToString("\n").escaped()}</code></pre>")
+                    else -> {
+                        val language = CodeLanguages.name(kind.substringBefore(' ')).escaped()
+                        append("<pre data-code-language=\"$language\"><code>${content.joinToString("\n").escaped()}\n</code></pre>")
+                    }
                 }
             }
             line == "---" -> append("<hr>")

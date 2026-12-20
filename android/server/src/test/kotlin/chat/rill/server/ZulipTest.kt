@@ -3388,6 +3388,11 @@ class ZulipTest {
         assertEquals(listOf(original, "**Updated** @*Mobile*"), demo.revisions(106).map { it.source })
     }
 
+    @Test fun `demo labels code by lexer and preserves whitespace and custom language tags`() {
+        val body = MessageBody(demoMarkdown("~~~py3\n    a < b\n\n~~~\n```my-lang\n<&>\n```"))
+        assertEquals(listOf(Block.Code("Python", "    a < b\n"), Block.Code("my-lang", "<&>")), body.blocks)
+    }
+
     @Test fun `demo renders nested lists and lets the first item determine numbering`() {
         val body = MessageBody(demoMarkdown("17. One\n  - **A**\n  + B\n  * C\n1. Two\nDone"))
         assertEquals("One A B C Two Done", body.preview)

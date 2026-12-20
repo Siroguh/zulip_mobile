@@ -66,6 +66,40 @@ class MarkdownTest {
         assertEquals("**Hello**", Selection("", 0).format(Format.Bold).insert("Hello").text)
     }
 
+    @Test fun `smart code keeps one line inline and offers a tag for blank or multiline selections`() {
+        val word = Selection("🚀 ship now", 3, 7)
+        val inline = word.format(Format.InlineCode)
+        assertEquals("🚀 `ship` now", inline.text)
+        assertEquals(word, inline.format(Format.InlineCode))
+        val blank = Selection("", 0).format(Format.InlineCode)
+        assertEquals(Selection("```\n\n```\n", 4), blank)
+        assertEquals(blank, blank.untaggedHeader()!!.codeQuery()!!.complete(null))
+        val lines = Selection("x\nprint(1)\npass\ny", 2, 15)
+        val block = lines.format(Format.InlineCode)
+        assertEquals(lines, block.format(Format.InlineCode))
+        val tagged = block.untaggedHeader()!!.codeQuery()!!.complete(CodeLanguage("Python", "py"))
+        assertEquals(Selection("x\n```py\nprint(1)\npass\n```\ny", 8), tagged)
+        assertEquals(lines, tagged.copy(end = tagged.start + 13).format(Format.InlineCode))
+    }
+
+    @Test fun `code completions replace just the tag and respect longer fences and reserved blocks`() = kotlinx.coroutines.runBlocking {
+        fun query(text: String) = Selection(text, text.length).codeQuery()
+        val python = CodeLanguages.search("PY3").first()
+        assertEquals(CodeLanguage("Python", "py3"), python)
+        assertEquals("cpp", CodeLanguages.search("cpp").first().tag)
+        assertEquals("C#", CodeLanguages.search("c#").first().name)
+        assertEquals("JavaScript", CodeLanguages.name("js"))
+        assertEquals("latex", CodeLanguages.name("latex"))
+        assertEquals(Selection("~~~~py3\n\n~~~~\n", 8), query("~~~~py")!!.complete(python))
+        val middle = Selection("```pytho\nprint('🚀')\n```", 5).codeQuery()!!
+        assertEquals("py", middle.query)
+        assertEquals(Selection("```py3\nprint('🚀')\n```", 7), middle.complete(python))
+        for (invalid in listOf("look ```py", "```math", "```quote", "```spoiler", "~~~latex", "```js\nx\n```",
+            "~~~~\n```py", "````\n```py", "```py more")) assertNull(invalid, query(invalid))
+        assertNull(Selection("~~~py\n@may", 10).mentionQuery())
+        assertNotNull(query("~~~py\npass\n~~~\n```js"))
+    }
+
     @Test fun `block formatting protects nested fences and preserves unselected lines`() {
         val code = "```bash\nbuild\n```"
         val hidden = Selection("Q: $code Done", 3, 3 + code.length).format(Format.Spoiler)

@@ -76,6 +76,8 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     val channels = remember(state.subscriptions) { state.channels }
     val mention = remember(cursor) { cursor?.mentionQuery() }
     val emoji = remember(cursor) { cursor?.emojiQuery() }
+    val code = remember(cursor) { cursor?.codeQuery() }
+    val header = remember(cursor) { cursor?.untaggedHeader() }
     val link = remember(cursor, chat, channels) {
         cursor?.channelQuery(channels, (chat as? Conversation.Thread)?.channel)
     }
@@ -208,22 +210,33 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     }
     val schedule by store.schedule.state.collectAsStateWithLifecycle()
     if (active && schedule == null) AudienceNotice(store, state, chat, text,
-        visible = mention == null && link == null && emoji == null && !formatting)
-    if (emoji != null && (link == null || emoji.range.start > link.range.start)) {
+        visible = mention == null && link == null && emoji == null && code == null && header == null && !formatting)
+    if (code != null) {
+        CodeSuggestions(code, dismiss = { dismissal = selection }, change = { next -> transform { next } })
+    } else if (emoji != null && (link == null || emoji.range.start > link.range.start)) {
         EmojiSuggestions(emoji, dismiss = { dismissal = selection }, change = { next -> transform { next } })
     } else if (link != null && (mention == null || link.range.start > mention.range.start)) {
         ChannelSuggestions(link, store, state, dismiss = { dismissal = selection }, change = { next -> transform { next } })
     } else if (mention != null) {
         MentionSuggestions(store.groups, mention, store.client.me.id, chat is Conversation.Thread,
             dismiss = { dismissal = selection }, change = { next -> transform { next } })
+    } else if (header != null && !formatting) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton({ transform { header } }) { Text(stringResource(R.string.code_language), style = type.labelMedium) }
+            Spacer(Modifier.weight(1f))
+            Tool(R.drawable.ms_close, stringResource(R.string.close)) { dismissal = selection }
+        }
     } else if (formatting && active) {
         HorizontalDivider(color = palette.outlineVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
             val indent = remember(selection) { selection.indentList(true) }
             val outdent = remember(selection) { selection.indentList(false) }
             val scroll = rememberScrollState()
-            LaunchedEffect(indent != null) { if (indent != null) scroll.scrollTo(0) }
+            LaunchedEffect(indent != null, header != null) { if (indent != null || header != null) scroll.scrollTo(0) }
             Row(Modifier.weight(1f).horizontalScroll(scroll).padding(start = 6.dp)) {
+                if (header != null) TextButton({ transform { header } }) {
+                    Text(stringResource(R.string.code_language), style = type.labelMedium)
+                }
                 if (indent != null && outdent != null) {
                     TextButton({ transform { indent } }) { Text(stringResource(R.string.indent), style = type.labelMedium) }
                     TextButton({ transform { outdent } }, enabled = outdent != selection) {
@@ -255,7 +268,7 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
             }
             Tool(R.drawable.ms_close, stringResource(R.string.close)) { paste = null }
         }
-    } else if (mention == null && link == null && emoji == null && !formatting && focused && active) key(chat.key) {
+    } else if (mention == null && link == null && emoji == null && code == null && header == null && !formatting && focused && active) key(chat.key) {
         if (rules.isNotEmpty() && applied?.pending == null) key(shortcuts) {
             LinkSuggestion(value, shortcuts) { result -> transform { result }; dismissal = result }
         }

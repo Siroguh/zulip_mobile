@@ -75,9 +75,19 @@ internal fun String.inCode(until: Int) = CodeCursor(this).inside(until)
 /** Visit candidate positions from left to right without rescanning the entire draft. */
 internal class CodeCursor(private val text: String) {
     private var delimiter = 0
+    private var tildeFence = 0
     private var i = 0
     fun inside(until: Int): Boolean {
         while (i < until) {
+            if (text[i] == '~' && delimiter == 0 && (i == 0 || text[i - 1] == '\n')) {
+                val start = i
+                while (i < until && text[i] == '~') i++
+                val length = i - start
+                if (length >= 3 && tildeFence == 0) tildeFence = length
+                else if (length == tildeFence && (i == text.length || text[i] == '\n')) tildeFence = 0
+                continue
+            }
+            if (tildeFence != 0) { i++; continue }
             if (text[i] == '\\') { i += 2; continue }
             if (text[i] != '`') { i++; continue }
             val start = i
@@ -85,6 +95,6 @@ internal class CodeCursor(private val text: String) {
             val length = i - start
             if (delimiter == 0) delimiter = length else if (delimiter == length) delimiter = 0
         }
-        return delimiter != 0
+        return delimiter != 0 || tildeFence != 0
     }
 }

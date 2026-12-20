@@ -1086,6 +1086,8 @@
     <string name="md_numbers">Numbered list</string>
     <string name="md_quote">Quote</string>
     <string name="md_block">Code block</string>
+    <string name="code_language">Code language</string>
+    <string name="code_no_tag">Use default language</string>
     <string name="md_rule">Divider</string>
     <string name="upload_files">Upload files</string>
     <string name="pick_media">Photos and videos</string>
