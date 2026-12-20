@@ -62,7 +62,7 @@ internal fun policyTime(rules: MessagePolicy, timestamp: Long): Long {
 @Composable
 internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Boolean, dispatch: (Action) -> Unit, report: (() -> Unit)?,
                          canHideLinkPreviews: Boolean, rules: MessagePolicy, version: Long, checkAccess: suspend (Message) -> MessageAccess,
-                         reply: ((Reply) -> Unit)?, popup: MessagePopup?, show: (MessagePopup?) -> Unit) {
+                         reply: ((Reply) -> Unit)?, unreadFrom: (() -> Unit)?, popup: MessagePopup?, show: (MessagePopup?) -> Unit) {
     if (popup == MessagePopup.Move) {
         var retry by remember { mutableIntStateOf(0) }
         var problem by remember(version, retry) { mutableStateOf<Problem?>(null) }
@@ -147,7 +147,7 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
             }
             if (message.unread) item(R.string.mark_read) { show(null); dispatch(Action.Read(message.id)) }
             else item(R.string.mark_unread) { apply(MessageChange.Unread) }
-            if (!inFeed) item(R.string.unread_from) { show(null); dispatch(Action.MarkRange(false, message.id)) }
+            if (unreadFrom != null) item(R.string.unread_from) { show(null); unreadFrom() }
             val source = permissions?.move
             if (source != null && source.movable(now)) item(R.string.move_messages) {
                 show(null)

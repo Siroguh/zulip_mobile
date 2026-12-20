@@ -172,7 +172,8 @@ internal fun ShortcutDialog(settings: PreferenceState, close: () -> Unit) {
             Text(stringResource(R.string.shortcut_selected_message), style = type.titleSmall)
             MessageKey.entries.forEach { action ->
                 if (action != MessageKey.Previous && (action != MessageKey.Previews || settings.featureLevel >= 510) &&
-                    (action != MessageKey.Mute || settings.featureLevel >= 134))
+                    (action != MessageKey.Mute || settings.featureLevel >= 134) &&
+                    (action != MessageKey.Unread || settings.featureLevel >= 155))
                     Shortcut(action.label, action.keys)
             }
             HorizontalDivider(color = palette.outlineVariant)

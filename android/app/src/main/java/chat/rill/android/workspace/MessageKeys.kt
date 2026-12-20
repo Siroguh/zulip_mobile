@@ -111,7 +111,7 @@ internal class MessageFocus {
 @Composable
 internal fun messageKeys(focus: MessageFocus, message: Message, client: ChatClient, rules: MessagePolicy, subscribed: Boolean,
                          inFeed: Boolean, busy: Boolean, canHide: Boolean, dispatch: (Action) -> Unit,
-                         reply: (Reply) -> Unit, show: (MessagePopup) -> Unit): Modifier {
+                         reply: (Reply) -> Unit, unreadFrom: (() -> Unit)?, show: (MessagePopup) -> Unit): Modifier {
     val copy = rememberCopyMessageLink()
     val downloads = LocalDownloads.current
     val catalog = LocalEmoji.current
@@ -147,7 +147,7 @@ internal fun messageKeys(focus: MessageFocus, message: Message, client: ChatClie
             MessageKey.Like -> react(Emoji("+1", "1f44d"))
             MessageKey.Collapse -> change(MessageChange.Collapse(!message.collapsed))
             MessageKey.Previews -> if (canHide && (message.previewsHidden || message.body.hasLinkPreviews)) change(MessageChange.HidePreviews(!message.previewsHidden))
-            MessageKey.Unread -> if (!inFeed) dispatch(Action.MarkRange(false, message.id))
+            MessageKey.Unread -> unreadFrom?.invoke()
             MessageKey.Star -> change(MessageChange.Star(!message.starred))
         }
     }

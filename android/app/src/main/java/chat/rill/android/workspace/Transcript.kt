@@ -6,7 +6,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -76,6 +78,30 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     val report by store.reports.state.collectAsStateWithLifecycle()
     val alerts by store.alerts.words.collectAsStateWithLifecycle()
     val preferences by store.preferences.state.collectAsStateWithLifecycle()
+    val level = preferences.featureLevel
+    val canUnread = state.canUnreadFrom(level)
+    var unread by remember(state.visit) { mutableStateOf<UnreadFrom?>(null) }
+    fun markFrom(message: Message): (() -> Unit)? {
+        if (!canUnread || message.sender.id in state.mutedUsers || message.conversation.mutedDirect(state.mutedUsers) ||
+            message.conversation.key in state.topicMoves) return null
+        return { state.unreadFrom(message.id, level)?.let {
+            if (screen != null) dispatch(Action.MarkUnreadFrom(it)) else unread = it
+        } }
+    }
+    unread?.let { review ->
+        if (state.unreadFrom(review.id, level) != review) LaunchedEffect(review) { unread = null }
+        else AlertDialog(onDismissRequest = { unread = null }, containerColor = palette.surface,
+            title = { Text(stringResource(R.string.unread_from), style = type.titleLarge) },
+            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(state.screen.rangeLabel(), style = type.titleSmall)
+                Text(stringResource(R.string.move_start, review.id, LocalClock.current.exact(review.timestamp)),
+                    style = type.bodySmall, color = palette.onSurfaceVariant)
+                Text(stringResource(R.string.unread_from_scope))
+            } },
+            confirmButton = { TextButton({ unread = null; dispatch(Action.MarkUnreadFrom(review)) },
+                enabled = !state.markingRange && state.changing == null) { Text(stringResource(R.string.mark_unread)) } },
+            dismissButton = { TextButton({ unread = null }) { Text(stringResource(R.string.cancel)) } })
+    }
     val reminders by store.schedule.reminders.collectAsStateWithLifecycle()
     val inlineNames = preferences.reactionNames == true
     val inspected = state.inspection?.takeIf { it.detail == Detail.Reactions }
@@ -194,7 +220,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
                             screen == null, state.changing != null || state.markingRange, dispatch, state.canHideLinkPreviews,
                             state.messageRules, state.permissionVersion, store::messageAccess, if (inlineNames) names.people else emptyMap(),
                             if (message.alerted) alerts else emptyList(), if (reasons.isEmpty()) null else { { store.reports.open(message) } },
-                            if (muted || message.conversation.mutedDirect(state.mutedUsers)) null else { kind -> reply(message, kind) })
+                            markFrom(message), if (muted || message.conversation.mutedDirect(state.mutedUsers)) null else { kind -> reply(message, kind) })
                         if (!message.collapsed) reminders[message.id]?.forEach { mark ->
                             TextButton({ store.schedule.open(ScheduleKind.Reminders, mark.id) }) {
                                 Text(stringResource(if (mark.failed) R.string.reminder_failed else R.string.reminder_at, timeLabel(mark.at, true)),
@@ -285,11 +311,11 @@ private fun TypingLabel(names: List<String>, editing: Boolean) {
 @Composable
 private fun MessageRow(message: Message, client: ChatClient, focus: MessageFocus, subscribed: Boolean, inFeed: Boolean, busy: Boolean, dispatch: (Action) -> Unit,
                        canHideLinkPreviews: Boolean, rules: MessagePolicy, permissionVersion: Long, checkAccess: suspend (Message) -> MessageAccess,
-                       names: Map<Long, Person>, alerts: List<String>, report: (() -> Unit)?, reply: ((Reply) -> Unit)?) {
+                       names: Map<Long, Person>, alerts: List<String>, report: (() -> Unit)?, unreadFrom: (() -> Unit)?, reply: ((Reply) -> Unit)?) {
     var popup by remember(message.id, message.conversation.key, message.html) { mutableStateOf<MessagePopup?>(null) }
     var focused by remember { mutableStateOf(false) }
     val keys = if (reply == null) Modifier else messageKeys(focus, message, client, rules, subscribed, inFeed, busy, canHideLinkPreviews,
-        dispatch, reply) { popup = it }.onFocusChanged { focused = it.isFocused }
+        dispatch, reply, unreadFrom) { popup = it }.onFocusChanged { focused = it.isFocused }
     val own = message.sender.id == client.me.id
     val action = message.action && !message.collapsed && message.widget == null && message.body.action
     val fill = if (own) Modifier.background(palette.surfaceContainerHigh, MaterialTheme.shapes.large).padding(start = 12.dp, bottom = 12.dp) else Modifier
@@ -312,7 +338,7 @@ private fun MessageRow(message: Message, client: ChatClient, focus: MessageFocus
                 if (message.starred) Text("★", color = palette.secondary)
             }
             MessageMenu(message, client.me, inFeed, busy, dispatch, report, canHideLinkPreviews, rules, permissionVersion, checkAccess,
-                reply, popup) { popup = it }
+                reply, unreadFrom, popup) { popup = it }
         }
         if (message.edited || message.moved) {
             val label = listOfNotNull(

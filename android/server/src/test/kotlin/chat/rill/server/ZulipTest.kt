@@ -3544,6 +3544,7 @@ class ZulipTest {
     @Test fun `mark unread from here advances over processed IDs even if only some flags changed`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
+            server.registerLevel(client, 525)
             server.reply(fixture("flag-batch"))
             server.reply("""{"last_processed_id":113,"found_newest":true,"ignored_because_not_subscribed_channels":[20]}""")
             val feed = Feed.Chat(Conversation.Thread(Channel(20, "design"), "Inbox layout"))
@@ -3556,6 +3557,27 @@ class ZulipTest {
                 assertTrue(body.startsWith("anchor=$anchor&include_anchor=$include&num_before=0&num_after=1000"))
                 assertTrue(body.endsWith("""narrow=[{"operator":"channel","operand":20},{"operator":"topic","operand":"Inbox layout"}]&op=remove&flag=read"""))
             }
+        }
+    }
+
+    @Test fun `unread ranges preserve structural and keyword filters and reject changing or unsupported scopes`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val thread = Conversation.Thread(Channel(20, "design"), "Inbox layout")
+            val matches = Feed.Results(Search("sender:2 mockups", thread))
+            server.registerLevel(client, 154)
+            assertTrue(runCatching { client.markRange(matches, false, 108) }.exceptionOrNull() is ChatFailure)
+            server.registerLevel(client, 525)
+            val before = server.requestCount
+            for (query in listOf("near:108", "with:108", "date:2025-01-01 sender:2")) {
+                assertTrue(runCatching { client.markRange(Feed.Results(Search(query)), false, 108) }.exceptionOrNull() is ChatFailure)
+            }
+            assertEquals(before, server.requestCount)
+            server.reply("""{"last_processed_id":113,"found_newest":true}""")
+            client.markRange(matches, false, 108)
+            val body = java.net.URLDecoder.decode(server.takeRequest().body!!.utf8(), "UTF-8")
+            assertTrue(body.startsWith("anchor=108&include_anchor=true&num_before=0&num_after=1000"))
+            assertTrue(body.endsWith("""narrow=[{"operator":"channel","operand":20},{"operator":"topic","operand":"Inbox layout"},{"operator":"sender","operand":2},{"operator":"search","operand":"mockups"}]&op=remove&flag=read"""))
         }
     }
 

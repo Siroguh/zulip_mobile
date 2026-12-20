@@ -11,6 +11,7 @@ import kotlinx.serialization.Serializable
 )
 
 internal suspend fun Api.markRange(feed: Feed, me: Person, read: Boolean, start: Long?) {
+    if (featureLevel < 155 || feed is Feed.Results && !feed.query.canMarkRange) throw ChatFailure(Problem.Forbidden)
     val narrow = feed.narrow(me, featureLevel)
     if (narrow.isEmpty() && (feed != Feed.Recent || !read)) throw ChatFailure(Problem.Forbidden)
     updateRange(narrow.toString(), "read", read, start)

@@ -129,7 +129,8 @@ sealed interface Action {
     data class Seen(val ids: List<Long>) : Action
     data class ResumeReading(val visit: Long) : Action
     data class Read(val id: Long) : Action
-    data class MarkRange(val read: Boolean, val start: Long? = null) : Action
+    data class MarkRange(val read: Boolean) : Action
+    data class MarkUnreadFrom(val review: UnreadFrom) : Action
     data class ReadCounter(val review: CounterRead) : Action
     data class ReadTopics(val scope: TopicRead, val visit: Long) : Action
     data class Unstar(val review: StarReview) : Action
@@ -714,6 +715,11 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 reading.state.value.policy?.automatic(current.screen) == true) current = current.copy(pausedForLink = false)
             is Action.Read -> markRead(listOf(action.id), manual = true)
             is Action.MarkRange -> markRange(action)
+            is Action.MarkUnreadFrom -> {
+                val review = action.review
+                fun valid() = lookup.state.value == null && current.unreadFrom(review.id, preferences.state.value.featureLevel) == review
+                if (valid()) updateReadRange(review.feed, read = false, start = review.id, valid = ::valid)
+            }
             is Action.ReadCounter -> {
                 val target = action.review.target
                 if (current.counterRead(target, preferences.state.value.featureLevel) == action.review)
@@ -1556,22 +1562,25 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     private fun markRange(action: Action.MarkRange) {
         val screen = current.screen
+        if (preferences.state.value.featureLevel < 155) return
         // A position-only search can have an empty narrow, covering the whole organization.
         if (screen is Screen.Results && (!screen.query.canMarkRange || screen.inbox && !current.inboxFilter.canMarkAll)) return
         val feed = if (screen is Screen.Topics) Feed.ChannelHistory(screen.channel) else current.feed ?: return
-        updateReadRange(feed, action.read, action.start)
+        updateReadRange(feed, action.read, null)
     }
 
-    private fun updateReadRange(feed: Feed, read: Boolean, start: Long?) {
+    private fun updateReadRange(feed: Feed, read: Boolean, start: Long?, valid: () -> Boolean = { true }) {
         val screen = current.screen
+        val visit = current.visit
         if (current.markingRange || current.changing != null || !read && feed == Feed.Recent) return
         current = current.copy(markingRange = true, problem = null)
         scope.launch {
             try {
                 if (!read) reads.values.toSet().joinAll()
+                if (current.visit != visit || !valid()) return@launch
                 client.markRange(feed, read, start)
                 ensureActive()
-                if (current.screen == screen && !read && (screen is Screen.Thread || screen is Screen.Timeline)) leaveUnread()
+                if (current.visit == visit && !read && (screen is Screen.Thread || screen is Screen.Timeline)) leaveUnread()
                 else load(silent = true, reconcile = true)
             } catch (e: Exception) {
                 ensureActive()

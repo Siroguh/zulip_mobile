@@ -17,6 +17,15 @@ import chat.rill.core.*
 
 internal val LocalEmptyTopic = compositionLocalOf { "" }
 
+@Composable
+internal fun Screen.rangeLabel() = when (this) {
+    is Screen.Topics -> "#${channel.name}"
+    is Screen.Timeline -> channel?.let { stringResource(R.string.whole_channel, it.name) } ?: stringResource(R.string.combined_feed)
+    is Screen.Results -> query.scope?.let { "${destinationLabel(it)} · ${query.text}" } ?: query.text
+    is Screen.Thread -> destinationLabel(chat)
+    else -> stringResource(R.string.whole_organization)
+}
+
 private val TopicRead.label get() = when (this) {
     TopicRead.Muted -> R.string.mark_muted_read
     TopicRead.Unfollowed -> R.string.mark_unfollowed_read
@@ -41,7 +50,7 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
     val review = state.topicDeletion()
     var deleting by remember(screen, review) { mutableStateOf(false) }
     var jumping by remember(screen) { mutableStateOf(false) }
-    var read by remember(screen) { mutableStateOf<Boolean?>(null) }
+    var read by remember(state.visit, featureLevel) { mutableStateOf<Boolean?>(null) }
     val topicReads = state.topicReads(featureLevel)
     var reviewTopics by remember(state.visit, topicReads) { mutableStateOf<TopicRead?>(null) }
     val stars = state.starReview(featureLevel)
@@ -125,11 +134,11 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                     onClick = { menu = false; jumping = true })
             }
             if (screen is Screen.Results && !screen.query.canMarkRange) return@DropdownMenu
-            DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_read)) }, enabled = available,
+            if (featureLevel >= 155) DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_read)) }, enabled = available,
                 onClick = { menu = false; read = true })
             for (scope in topicReads) DropdownMenuItem(text = { Text(stringResource(scope.label)) }, enabled = available,
                 onClick = { menu = false; reviewTopics = scope })
-            if (screen !is Screen.Home) DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_unread)) }, enabled = available,
+            if (featureLevel >= 155 && screen !is Screen.Home) DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_unread)) }, enabled = available,
                 onClick = { menu = false; read = false })
             if (stars != null) DropdownMenuItem(text = { Text(stringResource(
                 if (stars.scope is StarScope.Topic) R.string.unstar_topic else R.string.unstar_all)) }, enabled = available,
@@ -195,16 +204,9 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
             } }, dismissButton = { TextButton({ unstar = false }) { Text(stringResource(R.string.cancel)) } })
     }
     read?.let { value ->
-        val scope = when (screen) {
-            is Screen.Topics -> "#${screen.channel.name}"
-            is Screen.Timeline -> screen.channel?.let { stringResource(R.string.whole_channel, it.name) } ?: stringResource(R.string.combined_feed)
-            is Screen.Results -> screen.query.scope?.let { "${destinationLabel(it)} · ${screen.query.text}" } ?: screen.query.text
-            is Screen.Thread -> destinationLabel(screen.chat)
-            else -> stringResource(R.string.whole_organization)
-        }
         AlertDialog(onDismissRequest = { read = null }, containerColor = palette.surface,
             title = { Text(stringResource(if (value) R.string.mark_all_read else R.string.mark_all_unread), style = type.titleLarge) },
-            text = { Text(stringResource(R.string.range_scope, scope)) },
+            text = { Text(stringResource(R.string.range_scope, screen.rangeLabel())) },
             confirmButton = { TextButton({ read = null; dispatch(Action.MarkRange(value)) }, enabled = available) {
                 Text(stringResource(R.string.continue_label))
             } }, dismissButton = { TextButton({ read = null }) { Text(stringResource(R.string.cancel)) } })

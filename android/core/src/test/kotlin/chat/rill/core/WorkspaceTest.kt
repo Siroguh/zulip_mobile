@@ -7030,14 +7030,97 @@ class WorkspaceTest {
     @Test fun `unread from here waits for visible reads and leaves the thread`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Preferences(emptyMap(), featureLevel = 155)))
         store.dispatch(Action.Open(first))
         advanceUntilIdle()
         store.dispatch(Action.Seen(listOf(3)))
-        store.dispatch(Action.MarkRange(false, 3))
+        store.dispatch(Action.MarkUnreadFrom(store.state.value.unreadFrom(3, 155)!!))
         store.dispatch(Action.Seen(listOf(3)))
         advanceUntilIdle()
         assertTrue(client.read.isEmpty())
         assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `unread from a search hit keeps the original filters and a stale or hidden anchor never writes`() = runTest {
+        val base = Client()
+        val writes = mutableListOf<Pair<Feed, Long?>>()
+        val client = object : ChatClient by base {
+            override suspend fun markRange(feed: Feed, read: Boolean, start: Long?) {
+                assertFalse(read)
+                writes += feed to start
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.Preferences(emptyMap(), featureLevel = 525)))
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("draft"))
+        store.dispatch(Action.Find("sender:me -is:unread", first))
+        advanceUntilIdle()
+        val view = store.state.value
+        val review = Action.MarkUnreadFrom(view.unreadFrom(2, 525)!!)
+        assertNull(view.unreadFrom(2, 154))
+        assertNull(view.unreadFrom(4, 525))
+        assertNull(view.copy(mutedUsers = setOf(base.me.id)).unreadFrom(2, 525))
+        for (query in listOf("with:2", "near:3", "date:2026-03-08 is:starred", ""))
+            assertNull(view.copy(screen = Screen.Results(Search(query))).unreadFrom(2, 525))
+        assertNull(view.copy(screen = Screen.Results(Search("is:unread"), inbox = true)).unreadFrom(2, 525))
+        store.dispatch(review)
+        store.dispatch(review)
+        advanceUntilIdle()
+        assertEquals(view.visit, store.state.value.visit)
+        store.dispatch(Action.Back)
+        assertEquals("draft", store.state.value.draft)
+        store.dispatch(Action.Find("sender:me -is:unread", first))
+        advanceUntilIdle()
+        store.dispatch(review)
+        advanceUntilIdle()
+        assertEquals(listOf(Feed.Results(Search("sender:me -is:unread", first)) to 2L), writes)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `feed unread ranges honor navigation while waiting for reads and keep skipped channels open`() = runTest {
+        val base = Client()
+        val writes = mutableListOf<Feed>()
+        val client = object : ChatClient by base {
+            override suspend fun markRange(feed: Feed, read: Boolean, start: Long?) {
+                assertFalse(read)
+                assertEquals(3L, start)
+                writes += feed
+                if (base.fail) throw ChatFailure(Problem.Unsubscribed)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.Preferences(emptyMap(), featureLevel = 525)))
+        store.dispatch(Action.OpenFeed(channel))
+        advanceUntilIdle()
+        fun mark() = store.dispatch(Action.MarkUnreadFrom(store.state.value.unreadFrom(3, 525)!!))
+        store.dispatch(Action.Seen(listOf(3)))
+        mark()
+        runCurrent()
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        base.fail = true
+        mark()
+        advanceUntilIdle()
+        assertEquals(Screen.Timeline(channel), store.state.value.screen)
+        assertEquals(Problem.Unsubscribed, store.state.value.problem)
+        base.fail = false
+        store.openView(NavigationView("feed", true))
+        advanceUntilIdle()
+        mark()
+        advanceUntilIdle()
+        assertEquals(listOf(Feed.ChannelHistory(channel), Feed.Results(Search("in:home"))), writes)
+        assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+        sync.cancelAndJoin()
     }
 
     @Test fun `restart restores local drafts by exact audience without replaying an uncertain send`() = runTest {

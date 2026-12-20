@@ -9,6 +9,28 @@ data class UnreadRow(val chat: Conversation, val first: Long, val last: Long, va
 
 enum class UnreadKind { Any, Topic, Followed, Direct }
 
+/** The server marks newer matches by ID, independently of display order or loaded pages. */
+data class UnreadFrom(val visit: Long, val feed: Feed, val id: Long, val conversation: String, val sender: Long, val timestamp: Long)
+
+fun Workspace.canUnreadFrom(level: Int): Boolean {
+    if (level < 155 || !mutesLoaded) return false
+    return when (screen) {
+        is Screen.Thread -> (screen.chat as? Conversation.Thread)?.topic != "" || level >= 334
+        is Screen.Timeline -> true
+        is Screen.Results -> !screen.inbox && screen.query.canMarkRange && screen.query.terms.isNotEmpty() && screen.query.issue(level) == null
+        else -> false
+    }
+}
+
+fun Workspace.unreadFrom(id: Long, level: Int): UnreadFrom? {
+    if (!canUnreadFrom(level) || inspection != null || moving != null) return null
+    val message = transcriptMessages().find { it.id == id } ?: return null
+    val chat = message.conversation
+    if (message.sender.id in mutedUsers || chat.mutedDirect(mutedUsers) || chat.key in topicMoves ||
+        screen is Screen.Thread && screen.chat.key != chat.key) return null
+    return UnreadFrom(visit, feed ?: return null, id, chat.key, message.sender.id, message.timestamp)
+}
+
 /** A listed topic keeps its own indicator even if muted and absent from home totals. */
 fun Workspace.topicUnread(chat: Conversation.Thread): UnreadRow? =
     if (subscriptions[chat.channel.id]?.channel == chat.channel) unreads?.byConversation?.get(chat.key) else null

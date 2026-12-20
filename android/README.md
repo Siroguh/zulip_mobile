@@ -295,7 +295,9 @@ When a live update moves a topic or its later replies, **Review move** checks wh
 
 Use the same menu to follow, mute, explicitly unmute a topic or return to its channel default. Recent hides explicitly muted topics unless you choose All topics. The channel list of topics keeps them at the bottom. Find followed or muted messages with `is:followed` or `is:muted`. Topic preferences are loaded when connecting and kept current by foreground events.
 
-**Mark as unread from here** applies to the selected message and newer messages in the thread. The header menu marks a whole topic, DM, channel or search result read or unread, including unloaded history. The Recent menu can mark the organization read. Whole-view actions show their scope before applying. If Zulip skips a message in a channel you haven't joined, Rill keeps the conversation open and explains how to mark it unread.
+**Mark as unread from here** or **Shift + U** on a focused sender marks that message and newer matches, including unloaded pages. In conversations this applies immediately. In Channel feed, Combined feed and search, review the scope and starting message first. A channel includes muted topics; Combined feed uses `in:home`. Search keeps its exact filters and stays open, with newer results above the selection. Positioned (`near:`, `date:`) and dynamic (`with:`) searches omit range actions.
+
+From server feature level 155, the header menu marks a whole topic, DM, channel or search result read or unread, including unloaded history. The Recent menu can mark the organization read. Whole-view actions show their scope before applying. If Zulip skips a message in a channel you haven't joined, Rill keeps the conversation open and explains how to mark it unread.
 
 Your own sends start read even with automatic reading disabled. Scheduled messages to yourself and personal reminders arrive unread so they appear in Inbox.
 
