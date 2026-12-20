@@ -99,6 +99,7 @@ class WorkspaceTest {
         override suspend fun welcomeTestBody(id: Long): MessageBody = throw ChatFailure(Problem.Forbidden)
         override suspend fun setOrganizationRetention(value: MessageRetention) = Unit
         override suspend fun setOrganizationLanguage(value: Setting.Language) = error("Unexpected language change")
+        override suspend fun setSignInMethods(enabled: Map<String, Boolean>) = error("Unexpected sign-in change")
         override suspend fun changeCodeSettings(change: CodeChange) = error("Unexpected code settings change")
         override suspend fun setOrganizationPrivacy(setting: OrganizationPrivacy, value: Boolean) = Unit
         override suspend fun setUserDefault(key: Preference, value: Setting) = error("Unexpected new user default")
@@ -4338,6 +4339,72 @@ class WorkspaceTest {
         assertEquals(listOf(german), writes)
         assertEquals(german, panel().language)
         assertNull(panel().failed)
+    }
+
+    @Test fun `sign in changes require a current owner review with a usable remaining provider`() = runTest {
+        var role = UserRole.Owner
+        val on = SignInMethod(true, true)
+        val off = SignInMethod(false, true)
+        val restricted = SignInMethod(false, false, "Unavailable")
+        var methods = SignInMethods(mapOf("Email" to on, "GitHub" to off, "SAML" to restricted))
+        val writes = mutableListOf<Map<String, Boolean>>()
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = role
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false),
+                level = 530, signIn = methods)
+            override suspend fun setSignInMethods(enabled: Map<String, Boolean>) {
+                writes.add(enabled)
+                methods = SignInMethods(methods.providers.mapValues { (key, method) -> method.copy(enabled = enabled.getValue(key)) })
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        fun panel() = requireNotNull(settings.state.value)
+        settings.open()
+        advanceUntilIdle()
+        val original = panel()
+        val github = setOf("GitHub")
+        for (invalid in listOf(emptySet(), setOf("Email"), setOf("SAML"), setOf("github"))) {
+            settings.changeSignInMethods(original, invalid)
+            assertSame(original, panel())
+        }
+        methods = SignInMethods(methods.providers + ("SAML" to restricted.copy(enabled = true)))
+        settings.changeSignInMethods(original, github)
+        advanceUntilIdle()
+        assertTrue(panel().changed)
+        assertTrue(writes.isEmpty())
+        role = UserRole.Administrator
+        settings.changeSignInMethods(panel(), github)
+        advanceUntilIdle()
+        assertEquals(methods, panel().signIn)
+        assertFalse(panel().owner)
+        settings.changeSignInMethods(panel(), github)
+        assertFalse(panel().saving)
+        role = UserRole.Owner
+        settings.apply(setOf(Change.SignInMethods))
+        advanceUntilIdle()
+        settings.changeSignInMethods(original, github)
+        assertFalse(panel().saving)
+        val reviewed = panel()
+        settings.changeSignInMethods(reviewed, github)
+        settings.changeSignInMethods(reviewed, github)
+        advanceUntilIdle()
+        assertEquals(listOf(mapOf("Email" to false, "GitHub" to true, "SAML" to false)), writes)
+        assertTrue(panel().signInSaved)
+        assertNull(panel().failed)
+        assertEquals(github, panel().signIn?.enabled)
+        val saved = panel()
+        settings.apply(setOf(Change.SignInMethods))
+        advanceUntilIdle()
+        assertTrue(panel().signInSaved)
+        assertNotEquals(saved, panel())
+        settings.changeSignInMethods(saved, setOf("Email"))
+        assertFalse(panel().saving)
+        assertNull(methods.changes(setOf("SAML")))
+        role = UserRole.Member
+        settings.apply(setOf(Change.AccountChanged))
+        advanceUntilIdle()
+        assertNull(panel().signIn)
     }
 
     @Test fun `joining validates domains and guards the active list and owner requirements`() {

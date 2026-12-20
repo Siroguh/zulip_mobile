@@ -1,0 +1,5 @@
+{
+  "queue_id":"legacy-sign-in", "last_event_id":0, "zulip_feature_level":240,
+  "realm_plan_type":1, "realm_message_retention_days":-1,
+  "realm_authentication_methods":{"Email":true,"LDAP":false}
+}

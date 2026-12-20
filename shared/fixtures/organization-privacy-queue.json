@@ -3,6 +3,12 @@
   "realm_plan_type":3, "realm_message_retention_days":-1,
   "realm_enable_read_receipts":true,
   "realm_owner_full_content_access":false,
+  "realm_authentication_methods":{
+    "Email":{"enabled":true,"available":true},
+    "GitHub":{"enabled":false,"available":true},
+    "LDAP":{"enabled":false,"available":true},
+    "SAML":{"enabled":false,"available":false,"unavailable_reason":"SAML isn’t available on this plan."}
+  },
   "realm_invite_required":true, "realm_emails_restricted_to_domains":false, "realm_disallow_disposable_email_addresses":true,
   "realm_default_language":"pt-pt",
   "realm_push_notifications_enabled":true, "realm_digest_emails_enabled":false,

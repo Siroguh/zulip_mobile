@@ -88,7 +88,17 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var language = Setting.Language("en")
     private var joinPolicy = JoinPolicy(true, EmailRule.NoDisposable)
     private val allowedDomains by lazy { json.decodeFromString<DomainResponse>(load("realm-domains.json")).snapshot().toMutableList() }
-    override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers, language, code, joining = joinPolicy)
+    private fun accountPolicy() = Change.AccountPolicy(AccountRules(false, false, "Email" in signIn.enabled, 8, 128,
+        featureLevel = level, passwordLogin = "Email" in signIn.enabled || "LDAP" in signIn.enabled))
+
+    override suspend fun setSignInMethods(enabled: Map<String, Boolean>) {
+        if (currentRole() != UserRole.Owner || signIn.changes(enabled.filterValues { it }.keys) != enabled) throw ChatFailure(Problem.Forbidden)
+        signIn = SignInMethods(signIn.providers.mapValues { (key, method) -> method.copy(enabled = enabled.getValue(key)) })
+        userUpdates.emit(setOf(Change.SignInMethods, accountPolicy()))
+    }
+
+    override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers, language,
+        code, joining = joinPolicy, signIn = signIn)
     override suspend fun domains() = allowedDomains.toList()
     override suspend fun changeJoining(change: JoinChange) {
         val next = JoiningRules(joinPolicy, domains(), currentRole(), level).after(change) ?: throw ChatFailure(Problem.Forbidden)
@@ -539,6 +549,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun setPrivacy(setting: Privacy, value: Boolean) { privacy = privacy + (setting to value) }
     private val settingsQueue = json.parseToJsonElement(load("preferences-queue.json")).jsonObject
     private val level = requireNotNull(settingsQueue.number("zulip_feature_level")).toInt()
+    private var signIn = requireNotNull(json.parseToJsonElement(load("organization-privacy-queue.json")).jsonObject.signInMethods(level))
     private val initialSettings = settingsQueue.getValue("user_settings").jsonObject
     private val savedFeatures = SavedFeatures(level, settingsQueue.number("max_reminder_note_length")?.toInt(),
         settingsQueue.number("max_message_length")?.toInt() ?: LEGACY_MESSAGE_LIMIT)
@@ -573,7 +584,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.ChannelCreation(ChannelCreationPolicy(GroupPermission(emptySet(), setOf(9L)), GroupPermission(emptySet(), setOf(9L)),
                 GroupPermission(emptySet(), setOf(10L)), null, webEnabled = true, spectators = true, nameLimit = 60, descriptionLimit = 1024)),
             Change.AvatarSettings(5, false),
-            Change.AccountPolicy(AccountRules(false, false, true, 8, 128, featureLevel = level)),
+            accountPolicy(),
             Change.CanHideLinkPreviews,
             Change.Calls(CallOptions(CallProvider.Jitsi, voice = true, jitsi = "https://meet.example.org")),
             Change.Preferences(preferences, NotificationOptions(initialSettings.sounds(), push = true, digest = true, cloud = true),

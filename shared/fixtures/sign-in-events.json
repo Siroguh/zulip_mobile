@@ -1,0 +1,6 @@
+{"result":"success","msg":"","events":[
+  {"id":1,"type":"realm","op":"update_dict","property":"default","data":{"authentication_methods":{
+    "Email":{"enabled":true,"available":true},
+    "GitHub":{"enabled":true,"available":true}
+  }}}
+]}

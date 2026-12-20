@@ -513,6 +513,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                         flag("add_emoji_by_admins_only"))?.let { newPolicy = it }
                     flag("avatar_changes_disabled")?.let { avatar = avatar?.copy(restricted = it || queue.avatarsLocked) }
                     val methods = setting("authentication_methods") as? JsonObject
+                    if (setting("authentication_methods") != null || setting("plan_type") != null) changes.add(Change.SignInMethods)
                     fun enabled(name: String): Boolean {
                         val method = methods?.get(name)
                         val value = if (method is JsonObject) method["enabled"] else method

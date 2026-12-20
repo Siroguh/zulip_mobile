@@ -42,6 +42,11 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
     }
     val policy = panel.policy
     val ready = !panel.saving && !panel.loading
+    var signIn by remember(panel.signIn != null) { mutableStateOf(false) }
+    if (signIn && panel.signIn != null) {
+        SignInMethodsDialog(panel, settings, organization) { signIn = false }
+        return
+    }
     var code by remember { mutableStateOf(false) }
     if (code && panel.code != null) {
         CodeSettingsDialog(panel, settings, organization) { code = false }
@@ -92,6 +97,9 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
             }
             if (panel.canViewJoining) {
                 ActionButton(stringResource(R.string.joining_title), ready, secondary = true, onClick = settings::openJoining)
+            }
+            if (panel.signIn != null) {
+                ActionButton(stringResource(R.string.sign_in_methods), ready, secondary = true) { signIn = true }
             }
             if (panel.canManageExports) {
                 ActionButton(stringResource(R.string.data_exports), ready, secondary = true, onClick = settings::openExports)

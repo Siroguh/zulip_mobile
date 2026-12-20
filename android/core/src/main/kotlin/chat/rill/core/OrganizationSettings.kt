@@ -9,10 +9,27 @@ enum class OrganizationPrivacy(val level: Int, val default: Privacy? = null) {
     DirectTyping(105, Privacy.DirectTyping), ChannelTyping(105, Privacy.ChannelTyping), ReceiveTyping(253, Privacy.ReceiveTyping),
 }
 
+data class SignInMethod(val enabled: Boolean, val available: Boolean, val reason: String? = null)
+
+data class SignInMethods(val providers: Map<String, SignInMethod>) {
+    val enabled get() = providers.filterValues { it.enabled }.keys
+
+    // An enabled provider can be turned off even if the plan no longer allows enabling it.
+    fun changes(selected: Set<String>): Map<String, Boolean>? {
+        if (selected.isEmpty() || selected == enabled) return null
+        for (name in selected) {
+            val method = providers[name] ?: return null
+            if (!method.enabled && !method.available) return null
+        }
+        return providers.mapValues { it.key in selected }
+    }
+}
+
 data class OrganizationDefaults(val retention: RetentionPolicy, val welcome: WelcomeSettings = WelcomeSettings(), val level: Int = 0,
                                 val privacy: Map<OrganizationPrivacy, Boolean> = emptyMap(),
                                 val newUsers: PreferenceState = PreferenceState(), val language: Setting.Language? = null,
-                                val code: CodeSettings? = null, val fullContentAccess: Boolean = false, val joining: JoinPolicy? = null)
+                                val code: CodeSettings? = null, val fullContentAccess: Boolean = false, val joining: JoinPolicy? = null,
+                                val signIn: SignInMethods? = null)
 
 data class OrganizationPanel(
     val policy: RetentionPolicy? = null, val owner: Boolean = false, val loading: Boolean = false,
@@ -25,6 +42,10 @@ data class OrganizationPanel(
     val canReviewExports: Boolean = false,
     val canManageExports: Boolean = false,
     val canViewJoining: Boolean = false,
+    val signIn: SignInMethods? = null,
+    val signInSaved: Boolean = false,
+    // Distinguish identical refreshes so a conflated UI collector gets the new review target.
+    val revision: Long = 0,
 ) {
     val canChangeRetention get() = owner && policy?.customizable == true && problem == null
 }
@@ -35,6 +56,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
     val state = mutable.asStateFlow()
     private var request: Job? = null
     private var stale = false
+    private var revision = 0L
     val onboarding = Onboarding(client, scope) { open() }
     val linkifiers = Linkifiers(client, scope)
     val consents = ExportConsents(client, scope)
@@ -73,7 +95,8 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         exports.apply(changes)
         joining.apply(changes)
         if (Change.Registered !in changes && Change.AccountChanged !in changes && Change.Onboarding !in changes &&
-            Change.UserDefaults !in changes && changes.none { it is Change.Retention || it is Change.MessageRules || it is Change.Playgrounds }) return
+            Change.UserDefaults !in changes && Change.SignInMethods !in changes &&
+            changes.none { it is Change.Retention || it is Change.MessageRules || it is Change.Playgrounds }) return
         if (onboarding.state.value != null) {
             onboarding.refresh()
             return
@@ -98,18 +121,23 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         return OrganizationPanel(defaults.retention, role == UserRole.Owner, welcome = welcome, level = defaults.level,
             privacy = privacy, newUsers = newUsers, language = defaults.language.takeIf { admin },
             code = defaults.code.takeIf { admin && defaults.level >= 196 }, canReviewExports = admin && defaults.level >= 295,
-            canManageExports = admin, canViewJoining = admin && defaults.joining != null)
+            canManageExports = admin, canViewJoining = admin && defaults.joining != null, signIn = defaults.signIn.takeIf { admin })
     }
 
-    private suspend fun refresh(before: OrganizationPanel, applied: ((OrganizationPanel) -> Boolean)? = null, failure: Problem? = null) {
+    private suspend fun refresh(before: OrganizationPanel, applied: ((OrganizationPanel) -> Boolean)? = null,
+                                failure: Problem? = null, savingSignIn: Boolean = false) {
         do {
             stale = false
             val result = try {
                 val latest = snapshot()
                 val changed = before.policy != null && (before.policy != latest.policy || before.owner != latest.owner ||
-                    before.privacy != latest.privacy || before.newUsers != latest.newUsers || before.language != latest.language || before.code != latest.code)
+                    before.privacy != latest.privacy || before.newUsers != latest.newUsers || before.language != latest.language ||
+                    before.code != latest.code || before.signIn != latest.signIn)
                 val confirmed = applied?.invoke(latest) == true
-                latest.copy(changed = changed && !confirmed, failed = if (applied == null || confirmed || changed) null else failure ?: Problem.Server)
+                // A realm event echoing the write may arrive after reconciliation.
+                val saved = if (applied == null) before.signInSaved && !changed else savingSignIn && confirmed
+                latest.copy(revision = ++revision, changed = changed && !confirmed, signInSaved = saved,
+                    failed = if (applied == null || confirmed || changed) null else failure ?: Problem.Server)
             } catch (e: ChatFailure) { OrganizationPanel(problem = e.problem) }
             currentCoroutineContext().ensureActive()
             if (!stale) {
@@ -132,6 +160,16 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         if (reviewed.language == null || value == reviewed.language || value !in zulipLanguages) return
         save(reviewed, allowed = { it.language == reviewed.language }, applied = { it.language == value }) {
             client.setOrganizationLanguage(value)
+        }
+    }
+
+    fun changeSignInMethods(reviewed: OrganizationPanel, selected: Set<String>) {
+        if (!reviewed.owner) return
+        val methods = reviewed.signIn ?: return
+        val next = methods.changes(selected) ?: return
+        save(reviewed, allowed = { it.owner && it.level == reviewed.level && it.signIn == methods },
+            applied = { it.signIn?.providers?.mapValues { row -> row.value.enabled } == next }, savingSignIn = true) {
+            client.setSignInMethods(next)
         }
     }
 
@@ -159,18 +197,22 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
     }
 
     private fun save(reviewed: OrganizationPanel, allowed: (OrganizationPanel) -> Boolean,
-                     applied: (OrganizationPanel) -> Boolean, write: suspend () -> Unit) {
+                     applied: (OrganizationPanel) -> Boolean, savingSignIn: Boolean = false, write: suspend () -> Unit) {
         if (reviewed !== mutable.value || reviewed.saving || reviewed.loading || reviewed.problem != null) return
         mutable.value = reviewed.copy(saving = true, failed = null)
         request = scope.launch {
+            var attempted = false
             val failure = try {
                 val current = snapshot()
                 ensureActive()
-                if (!stale && allowed(current)) write()
+                if (!stale && allowed(current)) {
+                    attempted = true
+                    write()
+                }
                 null
             } catch (e: ChatFailure) { e.problem }
             ensureActive()
-            refresh(reviewed, applied, failure)
+            refresh(reviewed, applied, failure, savingSignIn && attempted)
         }
     }
 

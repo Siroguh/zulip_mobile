@@ -77,6 +77,41 @@ class ZulipTest {
         }
     }
 
+    @Test fun `organization sign in uses complete versioned maps and refreshes on external provider changes`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            suspend fun methods(queue: String): SignInMethods? {
+                server.reply(queue)
+                server.reply("{}")
+                val result = client.organizationDefaults().signIn
+                assertEquals("/api/v1/register", server.takeRequest().url.encodedPath)
+                assertEquals("DELETE", server.takeRequest().method)
+                return result
+            }
+            val old = fixture("legacy-sign-in-queue")
+            assertEquals(mapOf("Email" to SignInMethod(true, true), "LDAP" to SignInMethod(false, true)), methods(old)?.providers)
+            assertNull(methods(old.replace("240", "241")))
+            val queue = fixture("organization-privacy-queue")
+            assertNull(methods(queue.replace("\"available\":false", "\"available\":\"false\"")))
+            val methods = requireNotNull(methods(queue))
+            assertEquals(setOf("Email"), methods.enabled)
+            assertEquals(SignInMethod(false, false, "SAML isn’t available on this plan."), methods.providers["SAML"])
+            server.reply("""{"result":"success"}""")
+            client.setSignInMethods(requireNotNull(methods.changes(setOf("GitHub"))))
+            val request = server.takeRequest()
+            assertEquals("PATCH", request.method)
+            assertEquals("/api/v1/realm", request.url.encodedPath)
+            assertEquals("""authentication_methods={"Email":false,"GitHub":true,"LDAP":false,"SAML":false}""",
+                java.net.URLDecoder.decode(request.body!!.utf8(), "UTF-8"))
+            server.reply(fixture("account-queue"))
+            server.reply(fixture("sign-in-events"))
+            server.reply("{}")
+            val edits = withTimeout(5_000) { client.changes().take(2).toList().last() }
+            assertTrue(Change.SignInMethods in edits)
+            assertTrue(edits.none { it is Change.AccountPolicy })
+        }
+    }
+
     @Test fun `joining takes both domain and policy events and sends only reviewed changes`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

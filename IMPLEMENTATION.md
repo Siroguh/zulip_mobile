@@ -95,6 +95,12 @@ In **Organization settings → Joining the organization**, owners can require an
 
 ![Invitation and email requirements, adding a domain and reviewing the allowed list](android/docs/joining.png)
 
+### Sign-in methods
+
+In **Organization settings → Sign-in methods**, administrators and owners can see which methods are enabled and why a method may be unavailable. Owners can change several methods together. The review shows which ones will still work after saving. Keep at least one enabled and test it before turning off another method.
+
+![Available sign-in methods, a warning about disabling the last method and a review of the switch to GitHub](android/docs/sign-in-methods.png)
+
 ### Organization exports
 
 In **Organization settings → Data exports**, administrators and owners can request an archive for importing into Zulip. Choose public data only or include private messages accessible to consenting members. Owners can include all private messages when the organization allows full content access.
@@ -131,6 +137,5 @@ The copy contains text and stays readable for 24 hours. Long messages can reduce
 
 - **Account setup:** join from an invitation, create an account or organization and get first-run guidance.
 - **Animated GIFs:** search for and insert GIFs from the composer.
-- **Account security:** manage organization sign-in methods.
 - **Organization management:** edit branding and organization details, view analytics and deactivate an organization.
 - **iOS:** a native app for iPhone and iPad.
