@@ -1,0 +1,6 @@
+{
+  "result":"success", "msg":"", "events":[
+    {"id":1,"type":"device","op":"update","device_id":42,"pending_push_token_id":"AAAAAAAAAAM="},
+    {"id":2,"type":"device","op":"remove","device_id":42}
+  ]
+}

@@ -1,0 +1,25 @@
+<resources>
+    <string name="push_devices">Mobile devices</string>
+    <string name="push_devices_hint">Zulip identifies devices by number. An active registration lets you request an encrypted test notification. Rill cannot receive push notifications on this phone yet.</string>
+    <string name="push_demo">These are example registrations. Tests in the demo stay on this phone.</string>
+    <string name="push_empty">No mobile devices registered for this account.</string>
+    <string name="push_device">Device #%1$d</string>
+    <string name="push_ready">Push active</string>
+    <string name="push_updating">Push active · Updating registration</string>
+    <string name="push_pending">Registration in progress</string>
+    <string name="push_not_registered">Push inactive</string>
+    <string name="push_updated">Last registration request: %1$s</string>
+    <string name="push_update_app">Update the Zulip app on this device to finish registration.</string>
+    <string name="push_expired">Registration expired. Reopen the app on this device to try again.</string>
+    <string name="push_failed">Registration failed. Check notification settings on this device.</string>
+    <string name="push_test">Test device #%1$d</string>
+    <string name="push_review">Send a test notification?</string>
+    <string name="push_review_hint">Zulip will send one encrypted notification to device #%1$d only. Check that device to confirm delivery.</string>
+    <string name="push_demo_review">Simulate a test for device #%1$d. No notification will be sent.</string>
+    <string name="push_simulate">Simulate test</string>
+    <string name="push_simulated">Simulated a test for device #%1$d. No notification was sent.</string>
+    <string name="push_accepted">Zulip accepted the test request. Check device #%1$d for the notification.</string>
+    <string name="push_unconfirmed">Couldn’t confirm the request. Check device #%1$d before trying again.</string>
+    <string name="push_inactive">Device #%1$d is no longer active. Check its notification settings.</string>
+    <string name="push_changed">Device registrations changed. Review the updated list.</string>
+</resources>

@@ -16,6 +16,8 @@ class WorkspaceTest {
     private inner class Client : ChatClient {
         override val me = Person(1, "Alex")
         override val organization = "Demo"
+        override suspend fun pushDevices(): List<PushDevice> = error("Unexpected device lookup")
+        override suspend fun testPush(deviceId: Long) = error("Unexpected test notification")
         override suspend fun invitations() = InvitationList(emptyList(), emptyMap())
         override suspend fun inviteOptions(): InviteOptions = throw ChatFailure(Problem.Forbidden)
         override suspend fun createInviteLink(input: NewInvite): String = throw ChatFailure(Problem.Forbidden)

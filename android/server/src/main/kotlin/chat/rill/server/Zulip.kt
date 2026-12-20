@@ -172,6 +172,10 @@ private suspend fun Call.awaitReply(): ApiResponse = suspendCancellableCoroutine
                         400 -> when (call.request().url.encodedPath) {
                             "/api/v1/server_settings" -> Problem.Address
                             "/api/v1/fetch_api_key" -> Problem.Credentials
+                            "/api/v1/mobile_push/e2ee/test_notification" -> runCatching {
+                                val code = json.parseToJsonElement(it.body.string()).jsonObject.string("code")
+                                if (code == "NO_ACTIVE_PUSH_DEVICE") Problem.Rejected else Problem.Server
+                            }.getOrDefault(Problem.Server)
                             "/api/v1/users/me" -> if (call.request().method != "DELETE") Problem.Server else runCatching {
                                 val error = json.parseToJsonElement(it.body.string()).jsonObject
                                 if (error.string("code") != "CANNOT_DEACTIVATE_LAST_USER") Problem.Server
@@ -215,7 +219,7 @@ private class ZulipClient(
     LibraryClient by LibraryApi(api, me), ScheduleClient by ScheduleApi(api, me), TopicClient by TopicApi(api),
     ChannelClient by ChannelApi(api, me), AvailabilityClient by AvailabilityApi(api), ProfileClient by ProfileApi(api), AccountClient by AccountApi(api),
     GroupClient by GroupApi(api), ViewClient by ViewApi(api), FolderClient by FolderApi(api), EmojiClient by EmojiApi(api),
-    InvitationClient by InvitationApi(api), LinkifierClient by LinkifierApi(api), ExportClient by ExportApi(api) {
+    InvitationClient by InvitationApi(api), LinkifierClient by LinkifierApi(api), ExportClient by ExportApi(api), PushClient by PushApi(api) {
     override suspend fun people() = api.get<Members>("users").members.filter { it.active }.map(User::person)
     override suspend fun mentionPeople() = api.mentionPeople()
     override suspend fun peopleById(ids: Set<Long>): List<Person> {

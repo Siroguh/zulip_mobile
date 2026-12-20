@@ -27,6 +27,63 @@ class ZulipTest {
         return client
     }
 
+    @Test fun `push device lookup is scoped and only the selected device gets an encrypted test`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            assertTrue(runCatching { client.testPush(42) }.exceptionOrNull() is ChatFailure)
+            server.reply(fixture("preferences-queue"))
+            server.reply(fixture("push-device-events"))
+            server.reply("{}")
+            val edits = withTimeout(5_000) { client.changes().take(2).toList().last() }
+            assertTrue(Change.PushDevices in edits)
+            assertTrue(server.takeRequest().body!!.utf8().contains("%22device%22"))
+            repeat(2) { server.takeRequest() }
+            server.reply(fixture("push-devices"))
+            server.reply("{}")
+            val devices = client.pushDevices()
+            val request = server.takeRequest()
+            assertEquals("/api/v1/register", request.url.encodedPath)
+            assertEquals("""event_types=[]&fetch_event_types=["realm","device"]&include_subscribers=false""",
+                java.net.URLDecoder.decode(request.body!!.utf8(), "UTF-8"))
+            assertEquals("queue_id=devices-demo", server.takeRequest().body!!.utf8())
+            assertEquals(listOf(42L, 57L, 32L, 61L), devices.map { it.id })
+            assertTrue(devices[1].pending)
+            assertEquals(PushIssue.UpdateApp, devices[2].issue)
+            assertEquals(42L, devices.single { it.active }.id)
+            assertFalse(devices.toString().contains("AAAA"))
+            server.reply("""{"result":"success","msg":""}""")
+            client.testPush(42)
+            val test = server.takeRequest()
+            assertEquals("POST", test.method)
+            assertEquals("/api/v1/mobile_push/e2ee/test_notification", test.url.encodedPath)
+            assertEquals("device_id=42", test.body!!.utf8())
+            assertNotNull(test.headers["Authorization"])
+            server.enqueue(MockResponse.Builder().code(400).body("""{"code":"NO_ACTIVE_PUSH_DEVICE"}""").build())
+            assertEquals(Problem.Rejected, (runCatching { client.testPush(42) }.exceptionOrNull() as ChatFailure).problem)
+            server.enqueue(MockResponse.Builder().code(503).addHeader("Retry-After", "0").build())
+            server.reply("""{"result":"success"}""")
+            assertTrue(runCatching { client.testPush(42) }.exceptionOrNull() is ChatFailure)
+            assertEquals(9, server.requestCount)
+        }
+    }
+
+    @Test fun `unsupported and incomplete registrations fail closed and release their queues`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue")); server.reply("{}")
+            client.changes().first()
+            repeat(2) { server.takeRequest() }
+            val data = fixture("push-devices")
+            for (bad in listOf(data.replace("530", "467"), data.replace("true", "false"), data.replace("\"42\"", "\"042\""),
+                data.replace("\"push_key_id\":1234,", ""), data.replace("\"AAAAAAAAAAE=\"", "false"))) {
+                server.reply(bad); server.reply("{}")
+                assertTrue(runCatching { client.pushDevices() }.exceptionOrNull() is ChatFailure)
+                server.takeRequest()
+                assertEquals("DELETE", server.takeRequest().method)
+            }
+        }
+    }
+
     @Test fun `personal key verification uses anonymous same-origin login and rotation switches the active credential once`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

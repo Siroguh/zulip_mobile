@@ -1,0 +1,14 @@
+{
+  "result":"success", "msg":"", "queue_id":"devices-demo", "last_event_id":-1,
+  "zulip_feature_level":530, "realm_push_notifications_enabled":true,
+  "devices":{
+    "42":{"push_key_id":1234,"push_token_id":"AAAAAAAAAAE=","pending_push_token_id":null,
+          "push_token_last_updated_timestamp":1796983200,"push_registration_error_code":null},
+    "57":{"push_key_id":0,"push_token_id":null,"pending_push_token_id":"AAAAAAAAAAI=",
+          "push_token_last_updated_timestamp":1797328800,"push_registration_error_code":null},
+    "32":{"push_key_id":128,"push_token_id":null,"pending_push_token_id":null,
+          "push_token_last_updated_timestamp":1796119200,"push_registration_error_code":"INVALID_BOUNCER_PUBLIC_KEY"},
+    "61":{"push_key_id":null,"push_token_id":null,"pending_push_token_id":null,
+          "push_token_last_updated_timestamp":null,"push_registration_error_code":null}
+  }
+}

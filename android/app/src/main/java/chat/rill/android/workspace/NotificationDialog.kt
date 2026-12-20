@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
@@ -52,9 +53,16 @@ internal enum class NotificationSection(val title: Int, val rows: Map<Preference
 
 @Composable
 internal fun NotificationDialog(state: PreferenceState, set: (Preference, Setting) -> Unit,
-                                subscriptions: Map<Long, Subscription>, edit: (Channel) -> Unit, close: () -> Unit) {
+                                subscriptions: Map<Long, Subscription>, edit: (Channel) -> Unit,
+                                devices: PushDevices, account: String, demo: Boolean, close: () -> Unit) {
     var section by remember { mutableStateOf<NotificationSection?>(null) }
     var customizing by remember { mutableStateOf(false) }
+    val panel by devices.state.collectAsStateWithLifecycle()
+    DisposableEffect(devices) { onDispose { devices.close() } }
+    panel?.let {
+        PushDevicesDialog(it, account, demo, devices::open, devices::close, devices::test)
+        return
+    }
     if (customizing) {
         ChannelNotifications(subscriptions, state.channelDefaults, edit) { customizing = false }
         return
@@ -77,13 +85,9 @@ internal fun NotificationDialog(state: PreferenceState, set: (Preference, Settin
                         else {
                             Text(stringResource(if (state.notifications?.push == true) R.string.notification_sync else R.string.push_unavailable),
                                 style = type.bodySmall, modifier = Modifier.padding(bottom = 10.dp))
+                            if (state.supportsDevices) NotificationRow(R.string.push_devices, enabled, devices::open)
                             for (item in NotificationSection.entries) if (item.rows.keys.any(state::available)) {
-                                HorizontalDivider(color = palette.outlineVariant)
-                                Row(Modifier.fillMaxWidth().clickable(enabled) { section = item }.heightIn(min = 52.dp),
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Text(stringResource(item.title), Modifier.weight(1f), style = type.titleSmall, color = palette.onSurface)
-                                    Symbol(R.drawable.ms_chevron_right)
-                                }
+                                NotificationRow(item.title, enabled) { section = item }
                             }
                             if (state.available(PushWhileOnline)) {
                                 HorizontalDivider(color = palette.outlineVariant)
@@ -115,6 +119,16 @@ internal fun NotificationDialog(state: PreferenceState, set: (Preference, Settin
                 }
             }
         } }, confirmButton = { TextButton(::back, enabled = enabled) { Text(stringResource(R.string.back)) } })
+}
+
+@Composable
+private fun NotificationRow(title: Int, enabled: Boolean, open: () -> Unit) {
+    HorizontalDivider(color = palette.outlineVariant)
+    Row(Modifier.fillMaxWidth().clickable(enabled, onClick = open).heightIn(min = 52.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(title), Modifier.weight(1f), style = type.titleSmall, color = palette.onSurface)
+        Symbol(R.drawable.ms_chevron_right)
+    }
 }
 
 @Composable

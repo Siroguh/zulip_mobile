@@ -103,6 +103,14 @@ Turning off server draft synchronization deletes the account’s drafts on Zulip
 
 ![Private data export setting, consent review and the administrator’s searchable list](android/docs/consent.png)
 
+### Mobile devices
+
+Under **Account → Notifications → Mobile devices**, check which devices have active push registrations, when each last requested registration and how to resolve errors. This list requires an organization with push enabled and Zulip feature level 468 or later.
+
+Select **Test device** and confirm the device number to send a test to that device alone. Check the receiving device for delivery. The demo simulates the request locally.
+
+![Mobile device registrations, confirmation for device 42 and the demo test result](android/docs/push-devices.png)
+
 ### Joining the organization
 
 In **Organization settings → Joining the organization**, owners can require an invitation, block disposable email addresses or limit sign-ups and email changes to specific domains. Invitations and email restrictions are independent. Adding a domain only affects who can join when **Allow only listed domains** is active.

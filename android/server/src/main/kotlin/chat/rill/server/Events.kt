@@ -216,6 +216,7 @@ private val interests = mapOf(
     "realm_export_consent" to Change.ExportConsents,
     "realm_export" to Change.Exports,
     "realm_domains" to Change.Joining,
+    "device" to Change.PushDevices,
     "invites_changed" to Change.Invitations,
     "realm_user" to Change.People,
     "custom_profile_fields" to Change.People,

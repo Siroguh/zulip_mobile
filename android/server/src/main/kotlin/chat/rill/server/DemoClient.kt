@@ -577,6 +577,11 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
     override suspend fun setPrivacy(setting: Privacy, value: Boolean) { privacy = privacy + (setting to value) }
     private val settingsQueue = json.parseToJsonElement(load("preferences-queue.json")).jsonObject
+    private val devices = json.parseToJsonElement(load("push-devices.json")).jsonObject.pushDevices()
+    override suspend fun pushDevices() = devices
+    override suspend fun testPush(deviceId: Long) {
+        if (devices.none { it.id == deviceId && it.active }) throw ChatFailure(Problem.Rejected)
+    }
     private val level = requireNotNull(settingsQueue.number("zulip_feature_level")).toInt()
     private val organizationQueue = json.parseToJsonElement(load("organization-privacy-queue.json")).jsonObject
     private var signIn = requireNotNull(organizationQueue.signInMethods(level))

@@ -403,7 +403,8 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     else if (organization != null) OrganizationDialog(requireNotNull(organization), store.organization, client.organization, session.demo)
     else if (invitations != null) InvitationsDialog(requireNotNull(invitations), store.invitations, client.me.id, state.mutedUsers, session.demo)
     else if (privacy) PrivacyDialog(store.typing, preferences, state.messageRules, "$name · ${client.organization}", store.preferences) { privacy = false }
-    else if (notifications) NotificationDialog(preferences, store.preferences::set, state.subscriptions, store.channels::options) { notifications = false }
+    else if (notifications) NotificationDialog(preferences, store.preferences::set, state.subscriptions, store.channels::options,
+        store.pushDevices, "$name · ${client.organization}", session.demo) { notifications = false }
     else if (time) TimeSettings(preferences, store.preferences::set) { time = false }
     else if (appearance) AppearanceDialog(preferences, store.preferences::set, store.reading) { appearance = false }
     else if (language && preferences.language != null) LanguageDialog(requireNotNull(preferences.language),

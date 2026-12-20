@@ -236,6 +236,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val defaults = DefaultChannels(client, scope)
     val invitations = Invitations(client, scope)
     val preferences: Preferences = Preferences(client, scope) { library.draftsDisabled() }
+    val pushDevices = PushDevices(client, scope) { preferences.state.value.supportsDevices }
     val broadcasts = BroadcastChecks(client, scope) { current }
     val audience = ComposeAudience(client, scope, profiles.subscriptions) { current }
     val transcriptPeople = TranscriptPeople(client, scope)
@@ -816,6 +817,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         client.changes().onCompletion {
             if (refreshGeneration == generation) {
                 playgrounds.apply(setOf(Change.Disconnected))
+                pushDevices.close()
                 offlineHistory.disconnect()
                 typing.reset()
                 availability.reset()
@@ -870,6 +872,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if (settingsChange != null) preferences.apply(settingsChange, Change.Registered in changes)
             else if (Change.Registered in changes) preferences.apply(Change.Preferences(emptyMap(),
                 featureLevel = changes.filterIsInstance<Change.UserPolicy>().singleOrNull()?.level ?: 0), replace = true)
+            pushDevices.apply(changes)
             changes.filterIsInstance<Change.Alerts>().singleOrNull()?.let { alerts.apply(it.words) }
             emoji.apply(changes)
             val moderation = changes.filterIsInstance<Change.Moderation>().singleOrNull()
