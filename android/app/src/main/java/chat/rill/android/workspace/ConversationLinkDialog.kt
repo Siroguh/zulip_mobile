@@ -12,7 +12,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,7 +30,7 @@ internal fun TopicUrlButton(urls: List<TopicUrl>) {
     var open by remember(urls) { mutableStateOf(false) }
     Tool(R.drawable.ms_open_in_new, title) { open = true }
     if (!open) return
-    val browser = LocalUriHandler.current
+    val website = LocalWebsite.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     var failed by remember { mutableStateOf<TopicUrl?>(null) }
@@ -49,7 +48,7 @@ internal fun TopicUrlButton(urls: List<TopicUrl>) {
                             Text(stringResource(R.string.copy_link))
                         }
                         TextButton({
-                            failed = if (runCatching { browser.openUri(item.url) }.isSuccess) null else item
+                            failed = if (website(item.url)) null else item
                         }) { Text(stringResource(R.string.open_topic_url)) }
                     }
                 }

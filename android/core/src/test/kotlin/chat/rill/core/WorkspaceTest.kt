@@ -10623,6 +10623,39 @@ class WorkspaceTest {
         assertNull(store.state.value.feedAnchor)
     }
 
+    @Test fun `website tabs preview immediately, roll back on failure and survive unrelated reading changes`() = runTest {
+        val disk = object : ReadPolicyStorage {
+            var value = ReadingOptions(Setting.Read.Never, Landing.Conversations, Setting.Theme.Dark)
+            var fail = true
+            override suspend fun load() = value
+            override suspend fun save(options: ReadingOptions) {
+                delay(500)
+                if (fail) error("unavailable")
+                value = options
+            }
+        }
+        val reading = DeviceReading(this, disk)
+        advanceUntilIdle()
+        val original = disk.value
+        assertFalse(original.inAppBrowser)
+        reading.inAppBrowser(true)
+        assertEquals(original.copy(inAppBrowser = true), reading.state.value.options)
+        advanceUntilIdle()
+        assertEquals(original, reading.state.value.options)
+        assertEquals(Problem.Storage, reading.state.value.problem)
+        disk.fail = false
+        reading.inAppBrowser(true)
+        advanceUntilIdle()
+        reading.theme(Setting.Theme.Light)
+        advanceUntilIdle()
+        val restored = DeviceReading(this, disk)
+        advanceUntilIdle()
+        assertEquals(original.copy(inAppBrowser = true, theme = Setting.Theme.Light), restored.state.value.options)
+        restored.inAppBrowser(false)
+        advanceUntilIdle()
+        assertEquals(original.copy(theme = Setting.Theme.Light), disk.value)
+    }
+
     @Test fun `device reading waits for restore, ignores web settings and allows explicit reads with retry`() = runTest {
         val disk = object : ReadPolicyStorage {
             var value = ReadingOptions(Setting.Read.Never)

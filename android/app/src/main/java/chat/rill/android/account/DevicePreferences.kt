@@ -17,6 +17,7 @@ internal class DevicePreferences(private val context: Context) : ReadPolicyStora
     private val read = intPreferencesKey("read_on_scroll")
     private val landing = intPreferencesKey("feed_landing")
     private val theme = intPreferencesKey("color_theme")
+    private val inAppBrowser = booleanPreferencesKey("in_app_browser")
 
     private fun guideKey(demo: Boolean) = booleanPreferencesKey(if (demo) "demo_guide_dismissed" else "guide_dismissed")
 
@@ -31,7 +32,8 @@ internal class DevicePreferences(private val context: Context) : ReadPolicyStora
         val code = values[read] ?: Setting.Read.Always.code
         return ReadingOptions(Setting.Read.entries.find { it.code == code } ?: Setting.Read.Never,
             Landing.entries.find { it.code == values[landing] } ?: Landing.Newest,
-            Setting.Theme.entries.find { it.code == values[theme] } ?: Setting.Theme.System)
+            Setting.Theme.entries.find { it.code == values[theme] } ?: Setting.Theme.System,
+            inAppBrowser = values[inAppBrowser] == true)
     }
 
     override suspend fun save(options: ReadingOptions) {
@@ -39,6 +41,7 @@ internal class DevicePreferences(private val context: Context) : ReadPolicyStora
             it[read] = options.policy.code
             it[landing] = options.landing.code
             it[theme] = options.theme.code
+            it[inAppBrowser] = options.inAppBrowser
         }
     }
 }

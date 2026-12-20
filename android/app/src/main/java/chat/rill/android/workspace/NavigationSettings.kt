@@ -111,6 +111,9 @@ internal fun NavigationSettings(state: PreferenceState, set: (Preference, Settin
                 SelectSetting(R.string.open_feeds, options.landing, Landing.entries, enabled, { stringResource(it.label) }, reading::landAt)
                 Text(stringResource(R.string.open_feeds_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
                 HorizontalDivider(color = palette.outlineVariant)
+                Option(options.inAppBrowser, R.string.in_app_browser, enabled, reading::inAppBrowser)
+                Text(stringResource(R.string.in_app_browser_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
+                HorizontalDivider(color = palette.outlineVariant)
             }
             Text(stringResource(R.string.read_on_scroll), style = type.titleMedium)
             Text(stringResource(R.string.read_on_scroll_hint), style = type.bodySmall, color = palette.onSurfaceVariant)

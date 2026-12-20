@@ -55,6 +55,7 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material)
     implementation(libs.activity)
+    implementation(libs.browser)
     implementation(libs.lifecycle.compose)
     implementation(libs.lifecycle.viewmodel)
 }

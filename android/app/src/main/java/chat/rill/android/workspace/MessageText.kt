@@ -1,5 +1,6 @@
 package chat.rill.android.workspace
 
+import android.widget.Toast
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.appendInlineContent
@@ -8,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontStyle
@@ -183,11 +185,13 @@ private fun styled(spans: List<Run>, organization: String, alerts: List<String>,
     val groups = LocalUserGroups.current
     val downloads = LocalDownloads.current
     val conversations = LocalConversationLinks.current
+    val website = LocalWebsite.current
+    val context = LocalContext.current
     val editing = LocalEditPreview.current
     val zone = ZoneId.systemDefault()
     val clock = LocalClock.current
     val theme = LocalEmojiStyle.current
-    return remember(spans, organization, alerts, colors, profiles, groups, downloads, conversations, zone, clock, editing, theme, equations) {
+    return remember(spans, organization, alerts, colors, profiles, groups, downloads, conversations, website, context, zone, clock, editing, theme, equations) {
         val links = TextLinkStyles(SpanStyle(color = colors.secondary))
         buildAnnotatedString {
             for ((index, run) in spans.withIndex()) {
@@ -227,7 +231,9 @@ private fun styled(spans: List<Run>, organization: String, alerts: List<String>,
                         val url = runCatching { URI("${conversations.origin}/").resolve(href) }.getOrNull() ?: continue
                         if (destination != null) addLink(LinkAnnotation.Clickable(href, links) { conversations.open(destination) }, start, length)
                         else if (url.scheme in setOf("http", "https") && url.host != null && url.userInfo == null)
-                            addLink(LinkAnnotation.Url(url.toString(), links), start, length)
+                            addLink(LinkAnnotation.Url(url.toString(), links) {
+                                if (!website(url.toString())) Toast.makeText(context, R.string.link_failed, Toast.LENGTH_SHORT).show()
+                            }, start, length)
                     }
                 }
             }

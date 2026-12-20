@@ -1,9 +1,5 @@
 package chat.rill.android.account
 
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import androidx.core.net.toUri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +22,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
+import chat.rill.android.openBrowser
 import chat.rill.android.ui.*
 import chat.rill.core.Problem
 import chat.rill.server.AccountPage
@@ -159,7 +156,7 @@ fun SignIn(session: Session, model: SessionModel) {
                         for (provider in server.providers) {
                             ActionButton(stringResource(R.string.sign_in_with, provider.label), !session.busy, secondary = password) {
                                 focus.clearFocus()
-                                model.beginBrowser(provider, context::openBrowser)
+                                model.beginBrowser(provider) { context.openBrowser(it) }
                             }
                         }
                         if (password) HorizontalDivider(color = palette.outlineVariant)
@@ -247,22 +244,4 @@ fun SignIn(session: Session, model: SessionModel) {
         title = { Text(stringResource(R.string.find_key), style = type.titleLarge) },
         text = { Text(stringResource(R.string.key_help), style = type.bodyLarge) },
         confirmButton = { TextButton({ help = false }) { Text(stringResource(R.string.close)) } })
-}
-
-/** Resolve a generic HTTPS browser first. An app handling this organization's links
- * specifically should never be given the browser flow's one-time pad. */
-private fun Context.openBrowser(url: String) {
-    val generic = Intent(Intent.ACTION_VIEW, "https://example.invalid/".toUri())
-        .addCategory(Intent.CATEGORY_BROWSABLE)
-    val flags = PackageManager.ResolveInfoFlags.of((PackageManager.MATCH_DEFAULT_ONLY or PackageManager.GET_RESOLVED_FILTER).toLong())
-    val preferred = packageManager.resolveActivity(generic, flags)?.activityInfo?.packageName
-    val browsers = packageManager.queryIntentActivities(generic, flags)
-        .filter { it.filter?.countDataAuthorities() == 0 }.map { it.activityInfo.packageName }.distinct()
-    val targets = browsers.map { Intent(generic).setPackage(it).setData(url.toUri()) }
-    val direct = targets.firstOrNull { it.`package` == preferred } ?: targets.singleOrNull()
-    if (direct != null) startActivity(direct) else {
-        check(targets.isNotEmpty())
-        startActivity(Intent.createChooser(targets.first(), null)
-            .putExtra(Intent.EXTRA_INITIAL_INTENTS, targets.drop(1).toTypedArray()))
-    }
 }

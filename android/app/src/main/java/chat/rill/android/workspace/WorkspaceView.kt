@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.*
 import chat.rill.android.R
+import chat.rill.android.openBrowser
 import chat.rill.android.account.Session
 import chat.rill.android.account.ConfirmSignOut
 import chat.rill.android.account.OfflineSettings
@@ -36,13 +37,19 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 internal val LocalSavedFeatures = compositionLocalOf { SavedFeatures(0) }
+internal val LocalWebsite = staticCompositionLocalOf<(String) -> Boolean> { error("No workspace") }
 
 @Composable
 fun WorkspaceView(store: WorkspaceStore, session: Session, switchAccount: () -> Unit, signOut: () -> Unit, signInAgain: () -> Unit) {
     val state by store.state.collectAsStateWithLifecycle()
     val emoji by store.emoji.catalog.collectAsStateWithLifecycle()
     val preferences by store.preferences.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val website = remember(context, store) {
+        { url: String -> runCatching { context.openBrowser(url, store.reading.state.value.options?.inAppBrowser == true) }.isSuccess }
+    }
     CompositionLocalProvider(LocalMutedUsers provides state.mutedUsers, LocalDownloads provides store.downloads,
+        LocalWebsite provides website,
         LocalEmoji provides emoji,
         LocalPlaygrounds provides store.playgrounds,
         LocalEmojiStyle provides rememberEmojiStyle(preferences.emojiSet),

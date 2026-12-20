@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,7 +26,7 @@ internal fun PlaygroundButton(block: Block.Code) {
     val title = stringResource(R.string.open_playground)
     Tool(R.drawable.ms_open_in_new, title) { open = true }
     if (!open) return
-    val browser = LocalUriHandler.current
+    val website = LocalWebsite.current
     var selected by remember { mutableStateOf(choices.singleOrNull()) }
     var failed by remember { mutableStateOf(false) }
     val target = selected
@@ -54,7 +53,7 @@ internal fun PlaygroundButton(block: Block.Code) {
         } }, confirmButton = {
             if (target != null && supported) TextButton({
                 val url = catalog.url(target, block)
-                if (url == null || runCatching { browser.openUri(url) }.isFailure) failed = true else open = false
+                if (url == null || !website(url)) failed = true else open = false
             }) { Text(stringResource(R.string.playground_browser)) }
         }, dismissButton = { TextButton({ open = false }) { Text(stringResource(R.string.cancel)) } })
 }
