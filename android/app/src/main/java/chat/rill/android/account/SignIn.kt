@@ -30,6 +30,7 @@ import chat.rill.core.Problem
 fun SignIn(session: Session, model: SessionModel) {
     var address by rememberSaveable { mutableStateOf("") }
     val server = session.server
+    val restoring = session.savedOrigin != null && !session.recovering
     val password = server?.password == true && !session.useKey
     val browser = session.browserProvider
     val context = LocalContext.current
@@ -51,7 +52,7 @@ fun SignIn(session: Session, model: SessionModel) {
         focus.clearFocus()
         reveal = false
         when {
-            session.savedOrigin != null -> model.restore()
+            restoring -> model.restore()
             server == null -> model.discover(address)
             else -> model.signIn(username, secret)
         }
@@ -66,7 +67,11 @@ fun SignIn(session: Session, model: SessionModel) {
                 if (server != null || session.adding) Box(Modifier.align(Alignment.CenterStart).padding(start = 4.dp)) {
                     Tool(R.drawable.ms_chevron_left, stringResource(R.string.back), model::changeServer)
                 }
-                Text(stringResource(if (session.adding) R.string.add_account else R.string.sign_in), style = type.titleMedium)
+                Text(stringResource(when {
+                    session.recovering -> R.string.sign_in_again
+                    session.adding -> R.string.add_account
+                    else -> R.string.sign_in
+                }), style = type.titleMedium)
             }
             val scroll = key(server) { rememberScrollState() }
             Column(Modifier.weight(1f, fill = !roomy).fillMaxWidth().verticalScroll(scroll)
@@ -81,7 +86,14 @@ fun SignIn(session: Session, model: SessionModel) {
                         Tool(R.drawable.ms_close, stringResource(if (link == null) R.string.share_cancel else R.string.link_cancel)) { model.dismiss(share) }
                     }
                 }
-                if (session.savedOrigin != null) {
+                if (session.recovering) {
+                    Text(stringResource(R.string.restore_account, session.accounts.first().email), style = type.bodyMedium)
+                    if (server == null) {
+                        Text(requireNotNull(session.savedOrigin), color = palette.onSurfaceVariant)
+                        return@content
+                    }
+                }
+                if (restoring && session.savedOrigin != null) {
                     Text(session.savedOrigin, color = palette.onSurfaceVariant)
                     session.accounts.firstOrNull()?.let { Text(it.email, style = type.bodyMedium) }
                     if (session.offline?.rows?.isNotEmpty() == true && session.problem == Problem.Network) {
@@ -152,7 +164,7 @@ fun SignIn(session: Session, model: SessionModel) {
                 }
                 val label = when {
                     session.busy -> R.string.signing_in
-                    session.savedOrigin != null -> R.string.retry
+                    restoring || session.recovering && server == null -> R.string.retry
                     server == null -> R.string.continue_label
                     else -> R.string.sign_in
                 }
@@ -162,10 +174,14 @@ fun SignIn(session: Session, model: SessionModel) {
                 }
                 if (server == null || password || session.useKey || session.busy)
                     ActionButton(stringResource(label), enabled = !session.busy, onClick = ::submit)
-                if (session.savedOrigin != null) {
+                if (restoring) {
+                    if (session.accounts.isNotEmpty()) ActionButton(stringResource(R.string.sign_in_again), !session.busy,
+                        secondary = true, onClick = model::signInAgain)
                     ActionButton(stringResource(R.string.sign_out), !session.busy, secondary = true, onClick = {
                         if (session.accounts.isEmpty()) model.signOut() else leaving = true
                     })
+                } else if (session.recovering && server == null) {
+                    ActionButton(stringResource(R.string.use_key), !session.busy, secondary = true) { model.discover(address, manual = true) }
                 } else if (server == null && !session.adding) {
                     ActionButton(stringResource(R.string.demo), !session.busy, secondary = true, onClick = model::demo)
                 } else if (server != null && (server.password || server.providers.isNotEmpty())) {

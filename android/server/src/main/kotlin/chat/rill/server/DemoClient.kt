@@ -395,6 +395,16 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun changePassword(current: String, replacement: String) {
         if (current != "demo-only") throw ChatFailure(Problem.Server)
     }
+    private var personalKey = PersonalKey("demo-personal-key")
+    override suspend fun unlockPersonalKey(username: String?, password: String?): PersonalKey {
+        if (username != addresses[me.id] || password != "demo-only") throw ChatFailure(Problem.Credentials)
+        return personalKey
+    }
+    override suspend fun regeneratePersonalKey(reviewed: PersonalKey): PersonalKey {
+        if (reviewed !== personalKey) throw ChatFailure(Problem.Credentials)
+        personalKey = PersonalKey("demo-" + java.util.UUID.randomUUID())
+        return personalKey
+    }
     override suspend fun deactivateSelf() = Unit // Leaving the demo discards the whole workspace.
     override suspend fun uploadEmoji(name: String, file: Upload) {
         if (!validEmojiName(name) || name in EmojiCatalog(custom).names) throw ChatFailure(Problem.Server)

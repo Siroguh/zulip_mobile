@@ -27,6 +27,56 @@ class ZulipTest {
         return client
     }
 
+    @Test fun `personal key verification uses anonymous same-origin login and rotation switches the active credential once`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            for (reply in listOf(fixture("login").replace("alex@", "other@"), fixture("login").replace("test-key", "changed"), fixture("login"))) {
+                server.reply(fixture("server-settings"))
+                server.reply(reply)
+                val result = runCatching { client.unlockPersonalKey("alex", "password + test") }
+                val discovery = server.takeRequest()
+                val login = server.takeRequest()
+                assertNull(discovery.headers["Authorization"])
+                assertNull(login.headers["Authorization"])
+                assertEquals("/api/v1/server_settings", discovery.url.encodedPath)
+                assertEquals("/api/v1/fetch_api_key", login.url.encodedPath)
+                assertEquals("username=alex&password=password+%2B+test", login.body!!.utf8())
+                if (reply == fixture("login")) assertTrue(result.getOrThrow().value == account.key)
+                else assertTrue(result.exceptionOrNull() is ChatFailure)
+            }
+            val reviewed = client.unlockPersonalKey(null, null)
+            server.reply(fixture("personal-key"))
+            val next = client.regeneratePersonalKey(reviewed)
+            val change = server.takeRequest()
+            assertEquals("POST", change.method)
+            assertEquals("/api/v1/users/me/api_key/regenerate", change.url.encodedPath)
+            assertEquals("", change.body!!.utf8())
+            assertTrue(change.headers["Authorization"] == okhttp3.Credentials.basic(account.email, account.key))
+            assertTrue(next.value == "synthetic-replacement-key")
+            assertTrue(runCatching { client.regeneratePersonalKey(reviewed) }.exceptionOrNull() is ChatFailure)
+            server.reply(fixture("profile"))
+            client.myAccount()
+            assertTrue(server.takeRequest().headers["Authorization"] == okhttp3.Credentials.basic(account.email, next.value))
+            assertEquals(9, server.requestCount)
+        }
+    }
+
+    @Test fun `malformed and retryable personal key responses never install a credential or replay regeneration`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val reviewed = client.unlockPersonalKey(null, null)
+            for (bad in listOf("null", "123", "\"test-key\"", "\"two words\"", "\"\"")) {
+                server.reply("""{"result":"success","msg":"","api_key":$bad}""")
+                assertTrue(runCatching { client.regeneratePersonalKey(reviewed) }.exceptionOrNull() is ChatFailure)
+            }
+            server.enqueue(MockResponse.Builder().code(503).addHeader("Retry-After", "0").build())
+            server.reply(fixture("personal-key"))
+            assertTrue(runCatching { client.regeneratePersonalKey(reviewed) }.exceptionOrNull() is ChatFailure)
+            assertEquals(7, server.requestCount)
+            assertTrue(client.unlockPersonalKey(null, null).value == account.key)
+        }
+    }
+
     @Test fun `joining takes both domain and policy events and sends only reviewed changes`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
@@ -1111,14 +1161,27 @@ class ZulipTest {
             server.reply(fixture("account-events"))
             server.reply("""{"result":"success"}""")
             val (initial, edits) = withTimeout(5_000) { client.changes().take(2).toList() }
-            val rules = AccountRules(false, true, true, 10, 128, "12.0", 510)
+            val rules = AccountRules(false, true, true, 10, 128, "12.0", 510, passwordLogin = true)
             assertTrue(Change.AccountPolicy(rules) in initial)
             assertTrue(Change.UserPolicy(510, GroupPermission(emptySet(), setOf(10L))) in initial)
             assertTrue(Change.UserPolicy(510, GroupPermission(setOf(2L), setOf(11L))) in edits)
             assertTrue(Change.AvatarSettings(5, true) in initial)
-            assertTrue(Change.AccountPolicy(rules.copy(nameRestricted = true, emailRestricted = false, password = false)) in edits)
+            assertTrue(Change.AccountPolicy(rules.copy(nameRestricted = true, emailRestricted = false, password = false, passwordLogin = false)) in edits)
             assertEquals(Change.OwnName("Alex & Sam"), edits.filterIsInstance<Change.OwnName>().single())
             assertTrue(Change.AccountChanged in edits)
+        }
+    }
+
+    @Test fun `LDAP still allows password verification when local password changes are disabled`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("account-queue"))
+            server.reply(fixture("account-events").replace("\"Email\":", "\"LDAP\":{\"enabled\":true,\"available\":true},\"Email\":"))
+            server.reply("""{"result":"success"}""")
+            val edits = withTimeout(5_000) { client.changes().take(2).toList().last() }
+            val rules = edits.filterIsInstance<Change.AccountPolicy>().single().rules
+            assertFalse(rules.password)
+            assertEquals(true, rules.passwordLogin)
         }
     }
 

@@ -1,0 +1,21 @@
+<resources>
+    <string name="sign_in_again">Sign in again</string>
+    <string name="restore_account">Sign in to the same account (%1$s) to keep your drafts on this device.</string>
+    <string name="dismiss">Dismiss</string>
+    <string name="personal_key">Personal API key</string>
+    <string name="personal_key_access">Verify your identity before viewing, copying or replacing your key.</string>
+    <string name="personal_key_device">Use device unlock</string>
+    <string name="personal_key_lock">If you sign in without a password, set up a screen lock in Android to verify your identity here.</string>
+    <string name="personal_key_unlock">Verify password</string>
+    <string name="personal_key_failed">Couldn’t verify this account. Check your username and password or sign in again.</string>
+    <string name="personal_key_note">Anyone with this key can act as you. Keep it as private as your password. For integrations, use a bot’s key instead.</string>
+    <string name="personal_key_replace">Replace your API key?</string>
+    <string name="personal_key_effect">Your current key will stop working immediately. Other mobile devices may be signed out. Apps and scripts using the old key will need the new one. Rill will update this sign-in.</string>
+    <string name="personal_key_old_push">On older servers, some devices may still receive encrypted push notifications.</string>
+    <string name="personal_key_done">Key replaced. Rill is using the new key.</string>
+    <string name="personal_key_storage">Rill couldn’t save the new key on this device. You may need to sign in again after closing the app.</string>
+    <string name="personal_key_unconfirmed">The key may have changed. Check your API key in Zulip on the web and sign in again before trying to replace it.</string>
+    <string name="personal_key_demo">Enter demo-only to try managing a sample key. Never enter your real password here.</string>
+    <string name="personal_key_demo_review">Only the sample key in this demo will change. No other devices or accounts are affected.</string>
+    <string name="personal_key_demo_done">Sample key replaced.</string>
+</resources>

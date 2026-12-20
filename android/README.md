@@ -143,6 +143,10 @@ Administrators can use the three-dot menu beside a person to change their name o
 
 **Change password** appears when Zulip email authentication is enabled. Enter your current password and confirm a new one within the server’s length limits. The server checks its strength. Passwords are cleared when the app goes into the background. The demo accepts `demo-only` as its current password, discards the replacement and sends no email.
 
+**Personal API key** requires a fresh password or LDAP check, or Android device unlock with a strong biometric or screen lock. The key starts hidden. Show it or copy it to the sensitive clipboard; leaving the screen or backgrounding Rill ends access. The demo accepts `demo-only` and uses a sample key.
+
+**Replace API key** invalidates the old key immediately and can sign out other devices. Update apps and scripts that use it. Rill saves the replacement in the same encrypted account slot, keeping drafts and offline preferences. If confirmation is lost, check your key on the web. Choose **Sign in again** in Account details or on the connection retry screen. Rill verifies the same organization and user before restoring your drafts. It doesn’t repeat the replacement request.
+
 **Account → Account details → Deactivate account** asks for confirmation with the current organization and identity. Deactivation disables access across devices and disables your bots. Messages and files remain. Ask an administrator to reactivate the account. Rill signs out only that account after Zulip confirms success. If you’re the only owner or last active user, the dialog explains what to do. In the demo this ends the local session.
 
 **Account → Time and time zone** changes the 12/24-hour clock and the local time shown to others on your profile. Search for a city or region, select a zone and choose **Save**. You can turn off suggestions to update the zone when you travel. Message times, global times and scheduled deliveries always use your device’s time zone. Open a message’s three-dot menu for its date, exact time in seconds and UTC offset.

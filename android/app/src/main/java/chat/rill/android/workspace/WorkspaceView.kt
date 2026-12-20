@@ -37,7 +37,7 @@ import chat.rill.core.*
 internal val LocalSavedFeatures = compositionLocalOf { SavedFeatures(0) }
 
 @Composable
-fun WorkspaceView(store: WorkspaceStore, session: Session, switchAccount: () -> Unit, signOut: () -> Unit) {
+fun WorkspaceView(store: WorkspaceStore, session: Session, switchAccount: () -> Unit, signOut: () -> Unit, signInAgain: () -> Unit) {
     val state by store.state.collectAsStateWithLifecycle()
     val emoji by store.emoji.catalog.collectAsStateWithLifecycle()
     val preferences by store.preferences.state.collectAsStateWithLifecycle()
@@ -50,7 +50,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, switchAccount: () -> 
         LocalClock provides rememberClock(preferences),
         LocalThumbnails provides remember(store) { ThumbnailCache() },
         LocalProfiles provides store.profiles, LocalUserGroups provides store.groups, LocalConversationLinks provides store.links) {
-        WorkspaceContent(store, session, state, preferences, switchAccount, signOut)
+        WorkspaceContent(store, session, state, preferences, switchAccount, signOut, signInAgain)
         BroadcastDialog(store.broadcasts)
         ConversationLinkDialog(store.links)
         val quotes by store.quotes.state.collectAsStateWithLifecycle()
@@ -64,7 +64,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, switchAccount: () -> 
 
 @Composable
 private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Workspace, preferences: PreferenceState,
-                             switchAccount: () -> Unit, signOut: () -> Unit) {
+                             switchAccount: () -> Unit, signOut: () -> Unit, signInAgain: () -> Unit) {
     val disconnected by store.disconnected.collectAsStateWithLifecycle()
     val dispatch = store::dispatch
     val client = store.client
@@ -197,7 +197,8 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             if (canReply) ({ replyFocus.requestFocus() }) else null) { shortcuts = true }
     }
     var reconnect by remember(store) { mutableIntStateOf(0) }
-    LifecycleResumeEffect(store, reconnect) {
+    val credentials by store.account.keys.generation.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(store, reconnect, credentials) {
         val job = store.startRefreshing()
         onPauseOrDispose { job.cancel() }
     }
@@ -388,7 +389,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     val browser = state.topicBrowser
     if (browser != null) ConfiguredTopics(browser, state, preferences.featureLevel, dispatch)
     else if (editor != null) StatusDialog(editor, store.availability::change, store.availability::save, store.availability::close)
-    else if (details != null) AccountDetailsDialog(requireNotNull(details), store.account, client.organization, session, signOut)
+    else if (details != null) AccountDetailsDialog(requireNotNull(details), store.account, client.organization, session, signOut, signInAgain)
     else if (organization != null) OrganizationDialog(requireNotNull(organization), store.organization, client.organization, session.demo)
     else if (invitations != null) InvitationsDialog(requireNotNull(invitations), store.invitations, client.me.id, state.mutedUsers, session.demo)
     else if (privacy) PrivacyDialog(store.typing, preferences, state.messageRules, "$name · ${client.organization}", store.preferences) { privacy = false }

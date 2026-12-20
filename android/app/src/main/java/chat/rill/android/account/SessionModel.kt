@@ -26,6 +26,8 @@ data class Session(
     val choosing: Boolean = false,
     val adding: Boolean = false,
 ) {
+    val recovering get() = adding && savedOrigin != null
+
     internal fun matches(link: ExternalConversation, account: AccountLabel?): Boolean {
         val client = workspace?.client ?: return false
         val id = account?.id ?: if (demo) WorkspaceId(client.webOrigin, client.me.id) else return false
@@ -39,7 +41,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
     private val mutable = MutableStateFlow(Session())
     val session = mutable.asStateFlow()
     internal val reading = DeviceReading(viewModelScope, DevicePreferences(application))
-    private val workspaces = Workspaces(viewModelScope, reading)
+    private val workspaces = Workspaces(viewModelScope, reading, KeyStorage(::replaceKey))
     private var saved = emptyList<StoredAccount>()
     private val pending = MutableStateFlow<IncomingShare?>(null)
     private var readingShare: Job? = null
@@ -121,6 +123,29 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
         saved = next
     }
 
+    private suspend fun replaceKey(client: ChatClient, reviewed: PersonalKey): KeyReplacement {
+        val state = mutable.value
+        if (state.busy || state.adding || state.choosing || state.workspace?.client !== client) throw ChatFailure(Problem.Credentials)
+        if (state.demo) return KeyReplacement(client.regeneratePersonalKey(reviewed), true)
+        val first = saved.firstOrNull()?.takeIf {
+            it.id == WorkspaceId(client.webOrigin, client.me.id) && it.account.key == reviewed.value
+        } ?: throw ChatFailure(Problem.Credentials)
+        mutable.value = state.copy(busy = true)
+        try {
+            val key = client.regeneratePersonalKey(reviewed)
+            val account = Account(first.account.origin, first.account.email, key.value)
+            // The old key is already revoked. Keep the live session and its draft/offline slot even if disk is full.
+            saved = listOf(StoredAccount(account, first.userId, first.slot)) + saved.drop(1)
+            val written = try {
+                vault.save(saved)
+                true
+            } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
+            return KeyReplacement(key, written)
+        } finally {
+            mutable.value = mutable.value.copy(busy = false)
+        }
+    }
+
     private suspend fun activate(entry: StoredAccount, expectedId: Long? = entry.userId): Session {
         val existing = entry.id?.let(workspaces::get)
         val client = try {
@@ -135,6 +160,8 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
             throw e
         }
         val id = WorkspaceId(entry.account.origin, client.me.id)
+        // A recovery login must verify the original account before replacing any local data.
+        if (mutable.value.recovering && id != saved.firstOrNull()?.id) throw ChatFailure(Problem.Credentials)
         if (entry.slot == null || entry !== saved.firstOrNull()) {
             val previous = saved.firstOrNull { it.id == id }
             val verified = StoredAccount(entry.account, client.me.id, previous?.slot ?: java.util.UUID.randomUUID())
@@ -177,8 +204,17 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun signInAgain() {
+        val state = mutable.value
+        val id = saved.firstOrNull()?.id ?: return
+        if (state.busy || state.adding || state.demo || state.choosing || state.accounts.firstOrNull()?.id != id) return
+        mutable.value = state.copy(adding = true, savedOrigin = id.origin)
+        discover(id.origin)
+    }
+
     fun discover(address: String, manual: Boolean = false) = attempt {
-        val server = if (manual) LoginServer.manual(address) else zulip.discover(address)
+        val origin = mutable.value.savedOrigin ?: address
+        val server = if (manual) LoginServer.manual(origin) else zulip.discover(origin)
         mutable.value.copy(busy = false, server = server, useKey = !server.password && server.providers.isEmpty())
     }
 
@@ -186,6 +222,11 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
         val state = mutable.value
         if (state.busy) return
         if (browser != null) return cancelBrowser()
+        if (state.recovering) {
+            mutable.value = state.copy(adding = false, server = null, useKey = false, problem = null,
+                savedOrigin = state.savedOrigin.takeIf { state.workspace == null })
+            return
+        }
         mutable.value = if (state.server != null) state.copy(server = null, useKey = false, problem = null)
             else state.copy(adding = false, problem = null)
     }

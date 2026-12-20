@@ -2,7 +2,7 @@
   "result":"success", "msg":"", "queue_id":"account-demo", "last_event_id":-1,
   "zulip_version":"12.0", "zulip_feature_level":510,
   "realm_can_delete_any_message_group":10,
-  "realm_email_auth_enabled":true, "password_min_length":10, "password_max_length":128,
+  "realm_email_auth_enabled":true, "realm_password_auth_enabled":true, "password_min_length":10, "password_max_length":128,
   "server_name_changes_disabled":false, "realm_name_changes_disabled":false, "realm_email_changes_disabled":true,
   "server_avatar_changes_disabled":true, "realm_avatar_changes_disabled":false, "max_avatar_file_size_mib":5
 }

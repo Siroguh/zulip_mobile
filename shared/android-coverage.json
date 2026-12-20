@@ -16,7 +16,7 @@
       "get-realm-exports", "export-realm", "delete-realm-export",
       "get-realm-domains", "add-realm-domain", "patch-realm-domain", "delete-realm-domain",
       "get-channel-folders", "create-channel-folder", "update-channel-folder", "patch-channel-folders", "add-default-stream", "remove-default-stream",
-      "fetch-api-key", "deactivate-own-user", "deactivate-user", "reactivate-user", "upload-avatar", "delete-avatar", "create-big-blue-button-video-call",
+      "fetch-api-key", "regenerate-api-key", "deactivate-own-user", "deactivate-user", "reactivate-user", "upload-avatar", "delete-avatar", "create-big-blue-button-video-call",
       "create-constructor-groups-video-call", "create-nextcloud-talk-video-call", "create-webex-video-call", "create-google-meet-video-call"
     ],
     "partial": [
@@ -44,7 +44,7 @@
       "dark-theme", "line-spacing", "enable-full-width-display", "configure-organization-language", "code-blocks"],
     "partial": [
       "change-your-language", "font-size", "manage-inactive-channels", "direct-messages", "emoji-reactions", "finding-a-conversation-to-read", "list-of-topics",
-      "logging-in", "logging-out", "switching-between-organizations", "reading-conversations", "recent-conversations",
+      "logging-in", "logging-out", "protect-your-account", "switching-between-organizations", "reading-conversations", "recent-conversations",
       "message-actions", "quote-or-forward-a-message",
       "configure-default-new-user-settings", "customize-settings-for-new-users", "export-your-organization",
       "search-for-messages", "starting-a-new-direct-message", "open-the-compose-box",

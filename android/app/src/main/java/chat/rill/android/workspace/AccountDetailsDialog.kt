@@ -24,9 +24,16 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
-internal fun AccountDetailsDialog(panel: AccountPanel, account: AccountDetails, organization: String, session: Session, signOut: () -> Unit) {
+internal fun AccountDetailsDialog(panel: AccountPanel, account: AccountDetails, organization: String, session: Session,
+                                  signOut: () -> Unit, signInAgain: () -> Unit) {
     val demo = session.demo
     val rules by account.rules.collectAsStateWithLifecycle()
+    val keys by account.keys.state.collectAsStateWithLifecycle()
+    val notice by account.keys.notice.collectAsStateWithLifecycle()
+    keys?.let {
+        PersonalKeyDialog(it, account.keys, organization, rules, demo)
+        return
+    }
     val profile = panel.profile
     val field = panel.field
     if (panel.deactivation != null && profile != null) {
@@ -58,6 +65,19 @@ internal fun AccountDetailsDialog(panel: AccountPanel, account: AccountDetails, 
         title = { Text(stringResource(R.string.account_details), style = type.titleLarge) },
         text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             if (panel.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (!demo && (notice == KeyNotice.Unconfirmed || notice == KeyNotice.NotSaved ||
+                    panel.problem == Problem.Credentials)) {
+                ActionButton(stringResource(R.string.sign_in_again), !session.busy, secondary = true, onClick = signInAgain)
+            }
+            notice?.let {
+                val message = when (it) {
+                    KeyNotice.Unconfirmed -> R.string.personal_key_unconfirmed
+                    KeyNotice.NotSaved -> R.string.personal_key_storage
+                    KeyNotice.Replaced -> if (demo) R.string.personal_key_demo_done else R.string.personal_key_done
+                }
+                Text(stringResource(message), color = if (it == KeyNotice.Replaced) palette.onSurface else palette.error)
+                TextButton(account.keys::dismissNotice) { Text(stringResource(R.string.dismiss)) }
+            }
             panel.problem?.let {
                 ProblemText(it)
                 TextButton(account::open) { Text(stringResource(R.string.retry)) }
@@ -87,6 +107,14 @@ internal fun AccountDetailsDialog(panel: AccountPanel, account: AccountDetails, 
                 row(R.string.full_name, profile.person.name, AccountField.Name)
                 profile.email?.let { row(R.string.email, it, AccountField.Email) }
                 if (rules.password) row(R.string.change_password, null, AccountField.Password)
+                if (profile.active && profile.role != UserRole.Bot) {
+                    Row(Modifier.fillMaxWidth().clickable(!panel.busy && !session.busy && panel.problem == null, onClick = account::openKeys)
+                        .heightIn(min = 56.dp).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.personal_key), Modifier.weight(1f), style = type.titleSmall)
+                        Symbol(R.drawable.ms_chevron_right)
+                    }
+                    HorizontalDivider(color = palette.outlineVariant)
+                }
                 if (profile.active) TextButton(account::confirmDeactivation, enabled = !panel.busy && !session.busy,
                     colors = ButtonDefaults.textButtonColors(contentColor = palette.error), contentPadding = PaddingValues(0.dp)) {
                     Text(stringResource(R.string.deactivate_account))

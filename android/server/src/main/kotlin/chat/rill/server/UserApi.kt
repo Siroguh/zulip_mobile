@@ -62,10 +62,14 @@ internal suspend fun Api.createBot(input: NewBot): Long {
 internal suspend fun Api.botKey(id: Long, regenerate: Boolean): BotKey {
     val path = "bots/$id/api_key"
     val response = if (regenerate) post("$path/regenerate", emptyMap()) else get<JsonObject>(path)
-    val value = response["api_key"] as? JsonPrimitive
-    if (response.string("result") != "success" || value?.isString != true || value.content.isBlank() ||
+    return BotKey(response.apiKey())
+}
+
+internal fun JsonObject.apiKey(): String {
+    val value = this["api_key"] as? JsonPrimitive
+    if (string("result") != "success" || value?.isString != true || value.content.isBlank() ||
         value.content.any { it.isWhitespace() || it.isISOControl() }) throw ChatFailure(Problem.Server)
-    return BotKey(value.content)
+    return value.content
 }
 
 internal val UserRole.code get() = when (this) {

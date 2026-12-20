@@ -8,6 +8,8 @@ interface AccountClient {
     suspend fun changeName(name: String): Profile
     suspend fun requestEmail(email: String)
     suspend fun changePassword(current: String, replacement: String)
+    suspend fun unlockPersonalKey(username: String?, password: String?): PersonalKey
+    suspend fun regeneratePersonalKey(reviewed: PersonalKey): PersonalKey
     suspend fun deactivateSelf()
 }
 
@@ -18,6 +20,7 @@ data class AccountRules(
     val nameRestricted: Boolean? = null, val emailRestricted: Boolean? = null,
     val password: Boolean = false, val minimum: Int = 1, val maximum: Int? = null,
     val version: String? = null, val featureLevel: Int = 0,
+    val passwordLogin: Boolean? = null,
 ) {
     fun allows(profile: Profile?, field: AccountField): Boolean {
         if (profile == null || !profile.active || profile.role == UserRole.Bot) return false
@@ -58,7 +61,8 @@ data class AccountPanel(
 )
 
 /** Passwords never enter state. Email requests leave the verified address in place until confirmation. */
-class AccountDetails(private val client: ChatClient, private val scope: CoroutineScope) {
+class AccountDetails(private val client: ChatClient, private val scope: CoroutineScope, storage: KeyStorage? = null) {
+    val keys = PersonalKeys(client, scope, storage)
     private val mutable = MutableStateFlow<AccountPanel?>(null)
     val panel = mutable.asStateFlow()
     private val limits = MutableStateFlow(AccountRules())
@@ -69,6 +73,7 @@ class AccountDetails(private val client: ChatClient, private val scope: Coroutin
     private var stale = false
 
     internal fun apply(changes: Set<Change>) {
+        if (Change.AccountChanged in changes || Change.AccessDenied in changes || Change.Disconnected in changes) keys.clear()
         val policy = changes.filterIsInstance<Change.AccountPolicy>().singleOrNull()
         if (policy != null || Change.Registered in changes) limits.value = policy?.rules ?: AccountRules()
         changes.filterIsInstance<Change.OwnName>().singleOrNull()?.let { display.value = it.name }
@@ -103,6 +108,7 @@ class AccountDetails(private val client: ChatClient, private val scope: Coroutin
     }
 
     internal fun close() {
+        keys.clear()
         if (mutable.value?.deactivation in setOf(Deactivation.Submitting, Deactivation.Done)) return
         request?.cancel()
         mutable.value = null
@@ -114,6 +120,11 @@ class AccountDetails(private val client: ChatClient, private val scope: Coroutin
         if (!current.busy && current.field == null && current.deactivation == null && limits.value.allows(current.profile, field)) {
             mutable.value = AccountPanel(current.profile, field)
         }
+    }
+
+    fun openKeys() {
+        val panel = mutable.value ?: return
+        if (!panel.busy && panel.field == null && panel.deactivation == null && panel.problem == null) panel.profile?.let(keys::open)
     }
 
     fun confirmDeactivation() {

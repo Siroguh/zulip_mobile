@@ -165,7 +165,7 @@ sealed interface Action {
 
 /** Serialized on the UI dispatcher. Each workspace owns its requests and unsent drafts. */
 class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, val reading: DeviceReading = DeviceReading(scope),
-                     storage: DraftStorage? = null, offlineStorage: OfflineStorage? = null) {
+                     storage: DraftStorage? = null, offlineStorage: OfflineStorage? = null, keyStorage: KeyStorage? = null) {
     private val drafts = LocalDrafts(scope, storage)
     private val mutable = MutableStateFlow(Workspace(topicMoves = drafts.routes))
     val state = mutable.asStateFlow()
@@ -228,7 +228,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val typing = Typing(client, scope)
     val availability = Availability(client, scope)
     val profiles = Profiles(client, scope)
-    val account = AccountDetails(client, scope)
+    val account = AccountDetails(client, scope, keyStorage)
     val users = OrganizationUsers(client, scope) { id, status -> availability.apply(setOf(Change.Statuses(mapOf(id to status)))) }
     val groups = UserGroups(client, scope)
     val views = NavigationViews(client, scope)

@@ -63,14 +63,21 @@ class Zulip(http: OkHttpClient = OkHttpClient()) {
     }
 }
 
-internal class Api(val http: OkHttpClient, origin: String, account: Account?) {
+internal class Api(val http: OkHttpClient, val origin: String, account: Account?) {
     val base = "$origin/api/v1/"
     var featureLevel: Int = 0
     var reminderNoteLimit: Int? = null
     var messageLimit: Int = LEGACY_MESSAGE_LIMIT
     var uploadLimitMiB: Int? = null
     val pendingThumbnailFormat = MutableStateFlow<String?>(null)
-    private val auth = account?.let { Credentials.basic(it.email, it.key, Charsets.UTF_8) }
+    @Volatile var account = account
+        private set
+    private val auth get() = account?.let { Credentials.basic(it.email, it.key, Charsets.UTF_8) }
+
+    fun replaceKey(before: Account, key: PersonalKey) {
+        if (account !== before) throw ChatFailure(Problem.Credentials)
+        account = Account(before.origin, before.email, key.value)
+    }
 
     fun thumbnailCall(image: Thumbnail): Call {
         val url = requireNotNull(base.toHttpUrlOrNull()).newBuilder().encodedPath(image.path).build()
@@ -97,7 +104,7 @@ internal class Api(val http: OkHttpClient, origin: String, account: Account?) {
     }
 
     suspend fun exchange(builder: Request.Builder, client: OkHttpClient): ApiResponse {
-        if (auth != null) builder.header("Authorization", auth)
+        auth?.let { builder.header("Authorization", it) }
         val request = builder.header("User-Agent", "Rill-Android/0.1").build()
         return client.newCall(request).awaitReply()
     }

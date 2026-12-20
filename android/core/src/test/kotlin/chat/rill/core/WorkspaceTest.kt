@@ -127,6 +127,8 @@ class WorkspaceTest {
         }
         var fields = emptyList<ProfileField>()
         override suspend fun myAccount() = Profile(me, UserRole.Member, email = "alex@example.org")
+        override suspend fun unlockPersonalKey(username: String?, password: String?) = PersonalKey("synthetic-current")
+        override suspend fun regeneratePersonalKey(reviewed: PersonalKey) = PersonalKey("synthetic-next")
         override suspend fun changeName(name: String) = myAccount().copy(person = me.copy(name = name))
         override suspend fun requestEmail(email: String) = Unit
         override suspend fun changePassword(current: String, replacement: String) = Unit
@@ -2266,6 +2268,111 @@ class WorkspaceTest {
         users.close()
         advanceUntilIdle()
         assertNull(users.state.value)
+    }
+
+    @Test fun `personal keys reject stale unlocks and recheck identity before exposing or replacing anything`() = runTest {
+        val base = Client()
+        val self = base.myAccount()
+        var profile = self
+        var writes = 0
+        val client = object : ChatClient by base {
+            override suspend fun myAccount() = profile
+        }
+        val account = AccountDetails(client, this, KeyStorage { api, reviewed ->
+            assertSame(client, api)
+            writes++
+            KeyReplacement(api.regeneratePersonalKey(reviewed), false)
+        })
+        val keys = account.keys
+        fun panel() = keys.state.value!!
+        account.open()
+        advanceUntilIdle()
+        account.openKeys()
+        val stale = panel()
+        keys.back()
+        account.openKeys()
+        keys.deviceAuthenticated(stale)
+        assertEquals(KeyStep.Locked, panel().step)
+        profile = self.copy(person = Person(42, "Other"))
+        keys.deviceAuthenticated(panel())
+        advanceUntilIdle()
+        assertNull(panel().key)
+        assertEquals(Problem.Credentials, panel().problem)
+        profile = self
+        keys.password(panel(), "alex", "do-not-retain")
+        advanceUntilIdle()
+        assertEquals(KeyStep.Unlocked, panel().step)
+        assertFalse(panel().toString().contains("synthetic-current"))
+        assertFalse(panel().toString().contains("do-not-retain"))
+        keys.review()
+        val canceled = panel()
+        keys.back()
+        keys.review()
+        keys.replace(canceled)
+        assertEquals(KeyStep.Review, panel().step)
+        profile = self.copy(active = false)
+        keys.replace(panel())
+        advanceUntilIdle()
+        assertEquals(0, writes)
+        assertNull(panel().key)
+        profile = self
+        keys.deviceAuthenticated(panel())
+        advanceUntilIdle()
+        keys.review()
+        val reviewed = panel()
+        keys.replace(reviewed)
+        keys.replace(reviewed)
+        advanceUntilIdle()
+        assertEquals(1, writes)
+        assertEquals(KeyStep.Replaced, panel().step)
+        assertEquals(Problem.Storage, panel().problem)
+        assertEquals("synthetic-next", panel().key!!.value)
+        assertEquals(1, keys.generation.value)
+        account.apply(setOf(Change.AccountChanged))
+        advanceUntilIdle()
+        assertNull(keys.state.value)
+    }
+
+    @Test fun `key replacement completes after pause without leaking a late result or replaying an uncertain request`() = runTest {
+        val client = Client()
+        var writes = 0
+        var committed = false
+        val keys = PersonalKeys(client, this, KeyStorage { api, reviewed ->
+            writes++
+            delay(100)
+            if (writes == 1) throw ChatFailure(Problem.Network)
+            committed = true
+            KeyReplacement(api.regeneratePersonalKey(reviewed), true)
+        })
+        fun panel() = keys.state.value!!
+        suspend fun submit() {
+            keys.open(client.myAccount())
+            keys.deviceAuthenticated(panel())
+            advanceUntilIdle()
+            keys.review()
+            keys.replace(panel())
+            runCurrent()
+        }
+        submit()
+        advanceUntilIdle()
+        assertEquals(KeyStep.Unconfirmed, panel().step)
+        assertEquals(KeyNotice.Unconfirmed, keys.notice.value)
+        assertNull(panel().key)
+        keys.review()
+        keys.replace(panel())
+        advanceUntilIdle()
+        assertEquals(1, writes)
+        keys.back()
+        submit()
+        keys.clear()
+        assertNull(panel().key)
+        advanceUntilIdle()
+        assertTrue(committed)
+        assertEquals(2, writes)
+        assertNull(keys.state.value)
+        assertEquals(KeyNotice.Replaced, keys.notice.value)
+        keys.dismissNotice()
+        assertNull(keys.notice.value)
     }
 
     @Test fun `self deactivation needs confirmation and signs out just once after a successful response`() = runTest {

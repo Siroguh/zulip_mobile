@@ -80,6 +80,7 @@ private data class Registration(
     @SerialName("realm_name_changes_disabled") val nameRestricted: Boolean? = null,
     @SerialName("realm_email_changes_disabled") val emailRestricted: Boolean? = null,
     @SerialName("realm_email_auth_enabled") val emailAuth: Boolean = false,
+    @SerialName("realm_password_auth_enabled") val passwordLogin: Boolean? = null,
     @SerialName("password_min_length") val minimum: Int = 1,
     @SerialName("password_max_length") val maximum: Int? = null,
     @SerialName("zulip_version") val version: String? = null,
@@ -359,7 +360,7 @@ internal fun Api.eventChanges(me: Person) = flow {
             var notifications = NotificationOptions(queue.settings?.sounds().orEmpty(), queue.push, queue.digest, queue.plan in 2..4)
             var avatar = queue.avatarLimit?.let { Change.AvatarSettings(it, queue.avatarRestricted || queue.avatarsLocked) }
             var account = AccountRules(if (queue.namesLocked) true else queue.nameRestricted, queue.emailRestricted,
-                queue.emailAuth, queue.minimum, queue.maximum, queue.version, queue.level)
+                queue.emailAuth, queue.minimum, queue.maximum, queue.version, queue.level, queue.passwordLogin)
             val calls = CallSettings(queue.level, queue.callProvider, queue.jitsi, queue.defaultJitsi ?: queue.legacyJitsi,
                 queue.zoom, queue.webex, queue.google)
             emit(buildSet {
@@ -377,7 +378,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 creation?.let { add(Change.ChannelCreation(it)) }
                 retentionPolicy()?.let { add(Change.Retention(it)) }
                 if (queue.level > 0) add(userPolicy)
-                if (account.nameRestricted != null || account.emailRestricted != null || account.password || account.version != null)
+                if (account.nameRestricted != null || account.emailRestricted != null || account.password || account.passwordLogin != null || account.version != null)
                     add(Change.AccountPolicy(account))
                 calls.options()?.let { add(Change.Calls(it)) }
                 if (queue.level >= 510) add(Change.CanHideLinkPreviews)
@@ -511,12 +512,16 @@ internal fun Api.eventChanges(me: Person) = flow {
                     emojiPolicy(setting("can_add_custom_emoji_group"), (setting("add_custom_emoji_policy") as? JsonPrimitive)?.intOrNull,
                         flag("add_emoji_by_admins_only"))?.let { newPolicy = it }
                     flag("avatar_changes_disabled")?.let { avatar = avatar?.copy(restricted = it || queue.avatarsLocked) }
-                    val email = (setting("authentication_methods") as? JsonObject)?.get("Email")
-                    val password = ((email as? JsonObject)?.get("enabled") as? JsonPrimitive)?.booleanOrNull
-                        ?: (email as? JsonPrimitive)?.booleanOrNull
+                    val methods = setting("authentication_methods") as? JsonObject
+                    fun enabled(name: String): Boolean {
+                        val method = methods?.get(name)
+                        val value = if (method is JsonObject) method["enabled"] else method
+                        return value == JsonPrimitive(true)
+                    }
                     account = account.copy(nameRestricted = if (queue.namesLocked) true else flag("name_changes_disabled") ?: account.nameRestricted,
                         emailRestricted = flag("email_changes_disabled") ?: account.emailRestricted,
-                        password = password ?: account.password)
+                        password = if (methods == null) account.password else enabled("Email"),
+                        passwordLogin = if (methods == null) account.passwordLogin else enabled("Email") || enabled("LDAP"))
                     notifications = notifications.copy(push = flag("push_notifications_enabled") ?: notifications.push,
                         digest = flag("digest_emails_enabled") ?: notifications.digest)
                 }
