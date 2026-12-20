@@ -63,6 +63,8 @@ data class Workspace(
     val topicFailure: Problem? = null,
     val markingRange: Boolean = false,
     val changing: Long? = null,
+    val updating: Set<Long> = emptySet(),
+    val starring: Boolean = false,
     val problem: Problem? = null,
 ) {
     val policies get() = topicSettings.policies
@@ -224,6 +226,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         } else dispatch(Action.Open(target))
     }
     private var request: Job? = null
+    // A GET started before a write can return the old flags after the write succeeds.
+    private var pageChanges: MutableList<MessageUpdate>? = null
+
+    private fun confirm(update: MessageUpdate, stars: Int? = current.starCount) {
+        pageChanges?.add(update)
+        cache.update(listOf(update))
+        current = current.copy(messages = current.messages.map { it.apply(update) }, starCount = stars)
+    }
     private var names: Job? = null
     private var inspection: Job? = null
     private var moveCheck: Job? = null
@@ -917,7 +927,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             val unreads = changes.filterIsInstance<Change.Unreads>().singleOrNull()
             if (Change.Registered in changes || unreads != null) current = current.copy(unreads = unreads)
             val stars = changes.filterIsInstance<Change.StarCount>().singleOrNull()
-            if (Change.Registered in changes || stars != null) current = current.copy(starCount = stars?.count)
+            if (Change.Registered in changes || stars != null) {
+                pending.receiveStars(changes.filterIsInstance<Change.MessageUpdates>().singleOrNull()?.items)
+                current = current.copy(starCount = stars?.count)
+            }
             if (Change.Registered in changes || Change.People in changes) {
                 names?.cancel()
                 transcriptPeople.invalidate()
@@ -1114,7 +1127,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                         val limit = if (reconcile || position is Position.Around) current.messages.size.coerceIn(75, 999) else 75
                         val receive = if (feed == Feed.Recent && position == Position.Latest) offlineHistory.receiver() else null
                         val receipts = outbox.snapshot(feed)
-                        val page = links.topics.load { client.messages(feed, position, limit) }
+                        val writes = mutableListOf<MessageUpdate>()
+                        pageChanges = writes
+                        val snapshot = try {
+                            links.topics.load { client.messages(feed, position, limit) }
+                        } finally {
+                            if (pageChanges === writes) pageChanges = null
+                        }
+                        val page = if (writes.isEmpty()) snapshot else snapshot.copy(messages = snapshot.messages.updated(feed, writes, false))
                         if (position == Position.Latest && page.newest) outbox.retire(receipts)
                         receive?.invoke(page)
                         val jump = searchPosition != null || position is Position.Date || position == Position.FirstUnread ||
@@ -1558,7 +1578,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val message = current.messages.firstOrNull { it.id == id } ?: return
         if (!current.messageRules.canInspect(message, client.me.id, detail)) return
         if (detail == Detail.Edit) {
-            if (current.changing != null || message.conversation.mutedDirect(current.mutedUsers) || message !in current.transcriptMessages()) return
+            if (current.changing != null || id in pending || message.conversation.mutedDirect(current.mutedUsers) || message !in current.transcriptMessages()) return
             typing.stop()
         }
         if (detail == Detail.RenameWidget && message.sender.id != client.me.id) return
@@ -1650,7 +1670,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private fun changeMessage(id: Long, change: MessageChange, reviewed: Boolean = false, clearing: Boolean = false) {
         if (change is MessageChange.Star && current.markingRange) return
         if (change is MessageChange.HidePreviews && !current.canHideLinkPreviews) return
-        if (current.changing != null) return
+        if (current.changing != null || id in pending) return
         val message = current.messages.firstOrNull { it.id == id } ?: return
         val view = current.inspection
         if (change is MessageChange.Edit) {
@@ -1672,8 +1692,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         } else null
         val screen = current.screen
         val version = current.permissionVersion
+        val exclusive = change is MessageChange.Edit || change == MessageChange.Delete || change == MessageChange.Unread
         pending.start(message, change, client.me.id, updated)
-        current = current.copy(changing = id, problem = null)
+        current = current.copy(changing = id.takeIf { exclusive }, problem = null)
         scope.launch {
             try {
                 if (change is MessageChange.Edit) {
@@ -1693,24 +1714,22 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (change == MessageChange.Unread) reads[id]?.join()
                 client.change(id, change)
                 ensureActive()
-                val confirmed = pending.finish()
+                val stars = pending.confirmedStars(id, current.starCount)
+                val confirmed = pending.finish(id)
                 val reload = change == MessageChange.Delete || change is MessageChange.Edit || updated != null
                 if (reload) cache.invalidateMessages()
-                if (confirmed != null) {
-                    cache.update(listOf(confirmed))
-                    current = current.copy(messages = current.messages.map { it.apply(confirmed) })
-                }
+                if (confirmed != null) confirm(confirmed, stars)
                 if (reload || change is MessageChange.Collapse || change == MessageChange.Unread)
                     offlineHistory.apply(setOf(Change.History), current)
                 if (change == MessageChange.Delete || change is MessageChange.Edit || change is MessageChange.Collapse)
                     links.topics.apply(listOf(LinkUpdate(listOf(id), edited = id, deleted = change == MessageChange.Delete)))
+                // A strike toggles, so never reapply it to a newer snapshot from the event queue.
+                if (updated != null) current = current.copy(messages = current.messages.map {
+                    if (it.id == id && it.widget == message.widget) it.copy(widget = updated) else it
+                })
                 if (current.screen == screen && (change !is MessageChange.Edit || current.inspection === view)) {
-                    // A strike toggles, so never reapply it to a newer snapshot from the event queue.
-                    if (updated != null) current = current.copy(messages = current.messages.map {
-                        if (it.id == id && it.widget == message.widget) it.copy(widget = updated) else it
-                    })
                     if (change is MessageChange.Edit) editTools.close()
-                    current = current.copy(inspection = null)
+                    if (view?.id == id && current.inspection === view) current = current.copy(inspection = null)
                     if (change == MessageChange.Unread && (screen is Screen.Thread || screen is Screen.Timeline)) leaveUnread()
                     else if (reload || current.feed is Feed.Results) load(silent = true, reconcile = true)
                 }
@@ -1719,14 +1738,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (change !is MessageChange.Edit || current.inspection === view)
                     current = current.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)
             } finally {
-                pending.finish()
-                current = current.copy(changing = null)
+                pending.finish(id)
+                if (exclusive) current = current.copy(changing = null) else publish()
             }
         }
     }
 
     private fun unstar(review: StarReview) {
-        if (current.markingRange || current.changing != null || current.starReview(preferences.state.value.featureLevel) != review) return
+        if (current.markingRange || current.changing != null || pending.starring || current.starReview(preferences.state.value.featureLevel) != review) return
         current = current.copy(markingRange = true, problem = null)
         scope.launch {
             var failure: Problem? = null
@@ -1797,10 +1816,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             try {
                 client.markRead(ids)
                 val confirmed = pending.finishRead(ids)
-                if (confirmed.isNotEmpty()) {
-                    cache.update(listOf(MessageUpdate.Flags(confirmed, MessageUpdate.Flag.Read, true)))
-                    current = current.copy(messages = current.messages.map { if (it.id in confirmed) it.copy(unread = false) else it })
-                }
+                if (confirmed.isNotEmpty()) confirm(MessageUpdate.Flags(confirmed, MessageUpdate.Flag.Read, true))
                 if (screen is Screen.Results && current.screen == screen && screen.query.terms.any { it.operator == "is" && it.operand == "unread" })
                     load(silent = true, reconcile = true)
             } catch (e: CancellationException) {

@@ -207,7 +207,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
         @Composable fun row(message: Message, local: Outgoing? = null, muted: Boolean = false) {
             val channel = (message.conversation as? Conversation.Thread)?.channel
             MessageRow(message, client, focus, channel != null && state.subscriptions[channel.id]?.channel == channel,
-                screen == null, state.changing != null || state.markingRange, dispatch, state.canHideLinkPreviews,
+                screen == null, state.changing != null || message.id in state.updating || state.markingRange, dispatch, state.canHideLinkPreviews,
                 state.messageRules, state.permissionVersion, store::messageAccess, if (inlineNames) names.people else emptyMap(),
                 if (message.alerted) alerts else emptyList(), if (reasons.isEmpty()) null else { { store.reports.open(message) } },
                 if (local == null) markFrom(message) else null, { store.links.context(message, state.visit) },

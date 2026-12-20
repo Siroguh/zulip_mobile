@@ -11,7 +11,7 @@ data class StarReview(val scope: StarScope, val visit: Long, val total: Int?)
 
 /** Only an exact Starred view or a single topic can start a bulk unstar. */
 fun Workspace.starReview(level: Int): StarReview? {
-    if (level < 155 || !mutesLoaded || starCount == 0) return null
+    if (level < 155 || !mutesLoaded || starring || starCount == 0) return null
     val scope = when (val route = screen) {
         is Screen.Thread -> StarScope.Topic(route.chat as? Conversation.Thread ?: return null)
         is Screen.Results -> {

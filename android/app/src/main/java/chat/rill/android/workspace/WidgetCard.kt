@@ -97,7 +97,7 @@ internal fun WidgetEditor(view: Inspection, widget: MessageWidget?, me: Person, 
     val conflict = widget == null || widget.kind != kind || (rename && widget.title != original.title)
     val duplicate = !rename && widget?.items?.any { it.label == name } == true
     val index = widget?.nextIndex(me.id)
-    val busy = state.changing != null
+    val busy = state.changing != null || view.id in state.updating
     val valid = !busy && !duplicate && !conflict && name.isNotEmpty() && if (rename) name != original.title else index != null
     fun close() { if (!busy) dispatch(Action.CloseInspection) }
     AlertDialog(onDismissRequest = ::close, containerColor = palette.surface,

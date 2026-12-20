@@ -1225,6 +1225,95 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `actions on different rows finish independently without dismissing a newer inspection`() = runTest {
+        val source = Client()
+        val requests = mutableListOf<Long>()
+        val client = object : ChatClient by source {
+            override suspend fun change(id: Long, change: MessageChange) {
+                requests += id
+                if (id == 2L) { delay(500); throw ChatFailure(Problem.Forbidden) }
+                delay(200)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.StarCount(7), Change.Subscriptions(listOf(Subscription(channel)))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        val emoji = Emoji("tada", "1f389")
+        store.dispatch(Action.ChangeMessage(2, MessageChange.Star(true)))
+        store.dispatch(Action.ChangeMessage(2, MessageChange.Collapse(true)))
+        store.dispatch(Action.ChangeMessage(3, MessageChange.React(emoji, true)))
+        assertEquals(8, store.state.value.starCount)
+        assertEquals(setOf(2L, 3L), store.state.value.updating)
+        assertTrue(store.state.value.messages.first().starred)
+        assertFalse(store.state.value.messages.first().collapsed)
+        assertEquals(emoji, store.state.value.messages.last().reactions.single().emoji)
+        store.dispatch(Action.Inspect(3, Detail.Source))
+        advanceTimeBy(250)
+        assertEquals(listOf(2L, 3L), requests)
+        assertEquals(setOf(2L), store.state.value.updating)
+        assertEquals(Detail.Source, store.state.value.inspection?.detail)
+        advanceUntilIdle()
+        assertTrue(store.state.value.updating.isEmpty())
+        assertEquals(7, store.state.value.starCount)
+        assertFalse(store.state.value.messages.first().starred)
+        assertEquals(emoji, store.state.value.messages.last().reactions.single().emoji)
+        assertEquals(Detail.Source, store.state.value.inspection?.detail)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `star totals follow concurrent requests and never count the same queue confirmation twice`() = runTest {
+        val source = Client()
+        val client = object : ChatClient by source {
+            override suspend fun change(id: Long, change: MessageChange) { delay(500) }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.StarCount(7), Change.Subscriptions(listOf(Subscription(channel)))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        for (id in 2L..3L) store.dispatch(Action.ChangeMessage(id, MessageChange.Star(true)))
+        assertEquals(9, store.state.value.starCount)
+        suspend fun star(id: Long, total: Int) {
+            val flag = MessageUpdate.Flags(setOf(id), MessageUpdate.Flag.Starred, true)
+            source.updates.emit(setOf(Change.History, Change.StarCount(total), Change.MessageUpdates(listOf(flag))))
+            runCurrent()
+        }
+        star(2, 8)
+        assertEquals(9, store.state.value.starCount)
+        store.dispatch(Action.Back)
+        assertEquals(9, store.state.value.starCount)
+        advanceUntilIdle()
+        assertEquals(9, store.state.value.starCount)
+        star(3, 9)
+        assertEquals(9, store.state.value.starCount)
+        store.dispatch(Action.Open(first))
+        assertTrue(store.state.value.messages.all { it.starred })
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `a page started before confirmed writes cannot undo their flags or reactions`() = runTest {
+        val source = Client()
+        val store = WorkspaceStore(source, this)
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        val previous = store.state.value.messages
+        source.pageFor = { _, _ -> delay(800); Page(previous, true) }
+        store.dispatch(Action.Refresh); runCurrent()
+        store.dispatch(Action.ChangeMessage(2, MessageChange.Star(true)))
+        val emoji = Emoji("tada", "1f389")
+        store.dispatch(Action.ChangeMessage(3, MessageChange.React(emoji, true)))
+        store.dispatch(Action.Read(3))
+        advanceUntilIdle()
+        assertTrue(store.state.value.messages.first().starred)
+        assertEquals(emoji, store.state.value.messages.last().reactions.single().emoji)
+        assertFalse(store.state.value.messages.last().unread)
+        store.dispatch(Action.Refresh); advanceUntilIdle()
+        assertEquals(previous, store.state.value.messages)
+    }
+
     @Test fun `a later unread event takes precedence over delayed read success`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)
