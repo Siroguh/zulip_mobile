@@ -1,0 +1,4 @@
+{
+  "queue_id":"demo-topics", "last_event_id":-1, "zulip_feature_level":525,
+  "user_topics":[{"stream_id":20,"topic_name":"Inbox layout","visibility_policy":3,"last_updated":1767078888}]
+}

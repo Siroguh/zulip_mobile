@@ -41,7 +41,6 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
     val copy = rememberCopyLink()
     val available = state.changing == null && !state.markingRange
     val ready = anchor != null && available && !state.sending
-    val policy = state.policies[thread?.key] ?: TopicVisibility.Default
     Box {
         Tool(R.drawable.ms_more_vert, stringResource(if (thread == null) R.string.view_actions else R.string.topic_actions)) { menu = true }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = palette.surface,
@@ -100,11 +99,9 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                 onClick = { menu = false; unstar = true })
             if (thread == null) return@DropdownMenu
             HorizontalDivider(color = palette.outlineVariant)
-            val policies = listOf(TopicVisibility.Followed to R.string.follow_topic, TopicVisibility.Muted to R.string.mute_topic,
-                TopicVisibility.Unmuted to R.string.unmute_topic, TopicVisibility.Default to R.string.default_topic)
-            policies.filterNot { it.first == policy }.forEach { (value, label) ->
-                DropdownMenuItem(text = { Text(stringResource(label)) }, enabled = available,
-                    onClick = { menu = false; dispatch(Action.SetVisibility(value)) })
+            TopicChoices(thread, state, featureLevel) { value ->
+                menu = false
+                dispatch(Action.SetVisibility(value))
             }
             if (menu && review != null) key(review) {
                 var loading by remember { mutableStateOf(true) }

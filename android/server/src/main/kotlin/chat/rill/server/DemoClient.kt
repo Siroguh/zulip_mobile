@@ -475,7 +475,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
 
     override fun changes() = flow {
         emit(setOf<Change>(Change.Registered, Change.Alerts(alerts), Change.MutedUsers(mutedUsers.toSet()), Change.PrivacySettings(privacy, TypingTiming(supportsEdits = true)),
-            Change.Subscriptions(subscriptions()), Change.Visibility(policies.toMap()), Change.Statuses(statuses), Change.Moderation(reasons),
+            Change.Subscriptions(subscriptions()), Change.Visibility(topicSettings.entries.values.toList()), Change.Statuses(statuses), Change.Moderation(reasons),
             Change.Views(views()), history.unreads(), Change.StarCount(history.count { it.starred }),
             Change.Reminders(outbox.values.mapNotNull(Delivery::reminderMark).associateBy(ReminderMark::id)),
             Change.Linkifiers(rules),
@@ -597,8 +597,13 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         }
     }
 
-    private val policies = mutableMapOf<String, TopicVisibility>()
-    override suspend fun visibility(thread: Conversation.Thread, value: TopicVisibility) { policies[thread.key] = value }
+    private var topicSettings = TopicSettings()
+    private val policies get() = topicSettings.policies
+    override suspend fun visibility(thread: Conversation.Thread, value: TopicVisibility) {
+        val changes = listOf(thread.setting(value, now()))
+        topicSettings = topicSettings.apply(changes)
+        userUpdates.tryEmit(setOf(Change.Visibility(changes)))
+    }
     override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) {
         if (updated.topics == TopicPolicy.GeneralOnly && topics(original.channel).any { it.name.isNotEmpty() })
             throw ChatFailure(Problem.Forbidden)

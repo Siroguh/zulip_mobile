@@ -17,14 +17,19 @@ internal fun moveDeadline(error: JsonObject): MoveDeadline? {
 
 internal class TopicApi(private val api: Api) : TopicClient {
     override suspend fun visibility(thread: Conversation.Thread, value: TopicVisibility) {
+        if (!value.supported(api.featureLevel) || thread.topic.isEmpty() && api.featureLevel < 334) throw ChatFailure(Problem.Forbidden)
         val code = when (value) {
             TopicVisibility.Default -> 0
             TopicVisibility.Muted -> 1
             TopicVisibility.Unmuted -> 2
             TopicVisibility.Followed -> 3
         }
-        api.post("user_topics", mapOf("stream_id" to thread.channel.id.toString(), "topic" to thread.topic,
-            "visibility_policy" to code.toString()))
+        val target = mapOf("stream_id" to thread.channel.id.toString(), "topic" to thread.topic)
+        val result = if (api.featureLevel >= 170) api.post("user_topics", target + ("visibility_policy" to code.toString()))
+            else api.form<JsonObject>("PATCH", "users/me/subscriptions/muted_topics", target +
+                ("op" to if (value == TopicVisibility.Muted) "add" else "remove"))
+        if (result.string("result") != "success" || !result["ignored_parameters_unsupported"]?.jsonArray.isNullOrEmpty())
+            throw ChatFailure(Problem.Server)
     }
 
     override suspend fun move(move: Move) {

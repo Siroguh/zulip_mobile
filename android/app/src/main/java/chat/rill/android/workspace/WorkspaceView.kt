@@ -75,7 +75,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         else activity
     }
     val screen = state.screen
-    var account by remember(screen) { mutableStateOf(false) }
+    var account by remember(screen) { mutableStateOf(state.topicBrowser != null) }
     var leaving by remember(screen) { mutableStateOf(false) }
     var localDrafts by remember(screen) { mutableStateOf(false) }
     val draftSaveFailed by store.draftSaveFailed.collectAsStateWithLifecycle()
@@ -304,7 +304,9 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     val organization by store.organization.state.collectAsStateWithLifecycle()
     val invitations by store.invitations.state.collectAsStateWithLifecycle()
     val name by store.account.name.collectAsStateWithLifecycle()
-    if (editor != null) StatusDialog(editor, store.availability::change, store.availability::save, store.availability::close)
+    val browser = state.topicBrowser
+    if (browser != null) ConfiguredTopics(browser, state, preferences.featureLevel, dispatch)
+    else if (editor != null) StatusDialog(editor, store.availability::change, store.availability::save, store.availability::close)
     else if (details != null) AccountDetailsDialog(requireNotNull(details), store.account, client.organization, session, signOut)
     else if (organization != null) OrganizationDialog(requireNotNull(organization), store.organization, client.organization)
     else if (invitations != null) InvitationsDialog(requireNotNull(invitations), store.invitations, client.me.id, state.mutedUsers, session.demo)
@@ -341,6 +343,9 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             TextButton(store.invitations::open, enabled = state.mutesLoaded) { Text(stringResource(R.string.invitations)) }
             TextButton({ privacy = true }) { Text(stringResource(R.string.privacy)) }
             TextButton({ notifications = true }) { Text(stringResource(R.string.notifications)) }
+            if (preferences.featureLevel >= 134) TextButton({ dispatch(Action.BrowseTopics(TopicBrowser())) }, enabled = state.mutesLoaded) {
+                Text(stringResource(R.string.configured_topics))
+            }
             TextButton({ time = true }) { Text(stringResource(R.string.time_settings)) }
             TextButton({ navigation = true }) { Text(stringResource(R.string.navigation_settings)) }
             if (preferences.emojiSettings) TextButton({ emojiSettings = true }) { Text(stringResource(R.string.emoji_settings)) }

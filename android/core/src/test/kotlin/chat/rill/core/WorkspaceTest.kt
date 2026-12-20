@@ -2857,7 +2857,7 @@ class WorkspaceTest {
         store.dispatch(Action.NextUnread)
         advanceUntilIdle()
         assertEquals(listOf(second.key, dm.key), visits)
-        client.updates.emit(setOf(Change.Visibility(mapOf(first.key to TopicVisibility.Muted)), Change.MutedUsers(setOf(8))))
+        client.updates.emit(setOf(Change.Visibility(listOf(first.setting(TopicVisibility.Muted))), Change.MutedUsers(setOf(8))))
         advanceUntilIdle()
         store.dispatch(Action.Back)
         store.dispatch(Action.Back)
@@ -3805,7 +3805,7 @@ class WorkspaceTest {
         advanceUntilIdle()
         val pinned = Subscription(Channel(40, "zebra"), ChannelOptions(pinned = true))
         val muted = Subscription(channel, ChannelOptions(muted = true))
-        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(muted, pinned))))
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(muted, pinned)), Change.Preferences(emptyMap(), featureLevel = 219)))
         advanceUntilIdle()
         assertEquals(listOf(pinned.channel, channel), store.state.value.channels)
         assertEquals(TopicVisibility.Muted, first.visibility(emptyMap(), store.state.value.subscriptions))
@@ -3907,7 +3907,7 @@ class WorkspaceTest {
             Message(3, muted, first, 0, "private", false), Message(4, sam, dm, 0, "welcome", true),
             Message(5, sam, empty, 0, "goodbye", false)),
             subscriptions = mapOf(10L to Subscription(channel, ChannelOptions(muted = true), folder = 4), 20L to Subscription(support)),
-            mutedUsers = setOf(muted.id), policies = mapOf(first.key to TopicVisibility.Followed),
+            mutedUsers = setOf(muted.id), topicSettings = TopicSettings().apply(listOf(first.setting(TopicVisibility.Followed))),
             unreads = Change.Unreads(listOf(UnreadRow(first, 1, 1, 1, 0), UnreadRow(second, 2, 2, 1, 1))))
         fun ids(filter: RecentFilter) = base.copy(recentFilter = filter).recentRows(me.id, "general chat").map { it.latest.id }
         assertEquals(listOf(5L, 4L, 3L), ids(RecentFilter()))
@@ -4126,7 +4126,7 @@ class WorkspaceTest {
         assertEquals(Screen.Home(Tab.Channels), store.state.value.screen)
         store.dispatch(Action.SelectChannel(channel))
         runCurrent()
-        client.updates.emit(setOf(Change.Visibility(mapOf(first.key to TopicVisibility.Muted))))
+        client.updates.emit(setOf(Change.Visibility(listOf(first.setting(TopicVisibility.Muted)))))
         advanceUntilIdle()
         assertEquals(Screen.Thread(second, 7), store.state.value.screen)
         store.dispatch(Action.Back)
@@ -4150,16 +4150,17 @@ class WorkspaceTest {
         val dm = Conversation.Direct.of(listOf(sender), Client().me)
         val state = Workspace(screen = Screen.Timeline(channel), messages = listOf(row, row.copy(id = 2, conversation = second),
             row.copy(id = 3, conversation = dm)), mutedUsers = setOf(sender.id),
-            policies = mapOf(first.key to TopicVisibility.Muted), subscriptions = mapOf(channel.id to Subscription(channel, ChannelOptions(muted = true))))
+            topicSettings = TopicSettings().apply(listOf(first.setting(TopicVisibility.Muted))), subscriptions = mapOf(channel.id to Subscription(channel, ChannelOptions(muted = true))))
         assertEquals(Feed.ChannelHistory(channel), state.feed)
         assertEquals(listOf(2L), state.transcriptMessages().map { it.id })
         assertEquals(1L, state.messages.first().id)
         val combined = state.copy(screen = Screen.Timeline())
         assertTrue(combined.transcriptMessages().isEmpty())
-        assertEquals(listOf(2L), combined.copy(policies = mapOf(second.key to TopicVisibility.Followed)).transcriptMessages().map { it.id })
+        val follow = TopicSettings().apply(listOf(second.setting(TopicVisibility.Followed)))
+        assertEquals(listOf(2L), combined.copy(topicSettings = follow).transcriptMessages().map { it.id })
         val hidden = state.copy(mutedUsers = emptySet(), messages = listOf(row))
         assertTrue(hidden.gallery("example.org").isEmpty())
-        assertEquals("hidden.png", hidden.copy(policies = emptyMap()).gallery("example.org").single().name)
+        assertEquals("hidden.png", hidden.copy(topicSettings = TopicSettings()).gallery("example.org").single().name)
     }
 
     @Test fun `feed restores the tapped message and drafts but explicit unread exits stacked transcripts`() = runTest {
@@ -4170,14 +4171,14 @@ class WorkspaceTest {
         store.dispatch(Action.Edit("draft"))
         store.dispatch(Action.OpenFeed(channel))
         advanceUntilIdle()
-        client.updates.emit(setOf(Change.Visibility(mapOf(first.key to TopicVisibility.Muted))))
+        client.updates.emit(setOf(Change.Visibility(listOf(first.setting(TopicVisibility.Muted)))))
         runCurrent()
         store.dispatch(Action.Seen(listOf(3)))
         store.dispatch(Action.Older)
         advanceUntilIdle()
         assertTrue(client.read.isEmpty())
         assertTrue(store.state.value.transcriptMessages().isEmpty())
-        client.updates.emit(setOf(Change.Visibility(mapOf(first.key to TopicVisibility.Default))))
+        client.updates.emit(setOf(Change.Visibility(listOf(first.setting(TopicVisibility.Default)))))
         runCurrent()
         assertEquals(1L, store.state.value.transcriptMessages().first().id)
         store.dispatch(Action.Open(first, 3))
@@ -4193,7 +4194,7 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(Feed.Results(Search("in:home")), store.state.value.feed)
         client.newest = 4
-        client.updates.emit(setOf(Change.Visibility(mapOf(first.key to TopicVisibility.Unmuted))))
+        client.updates.emit(setOf(Change.Visibility(listOf(first.setting(TopicVisibility.Unmuted)))))
         advanceUntilIdle()
         assertEquals(4L, store.state.value.messages.last().id)
         job.cancel()
@@ -5898,16 +5899,82 @@ class WorkspaceTest {
         sync.cancel()
     }
 
+    @Test fun `configured topics search across joined channels preserving case empty names and original timestamps`() {
+        val empty = ConfiguredTopic(30, "", TopicVisibility.Muted, 18)
+        val design = first.setting(TopicVisibility.Unmuted, 25)
+        val followed = ConfiguredTopic(30, "InBox: layout", TopicVisibility.Followed, 30)
+        val settings = TopicSettings().apply(listOf(empty, first.setting(TopicVisibility.Followed, 6), design,
+            ConfiguredTopic(40, "Not joined", TopicVisibility.Muted, 60), followed))
+        val subs = listOf(Subscription(channel, ChannelOptions(muted = true)), Subscription(Channel(30, "mobile"))).associateBy { it.channel.id }
+        fun rows(query: String = "", filter: TopicVisibility? = null, byChannel: Boolean = false) =
+            TopicBrowser(query, filter, byChannel).rows(settings, subs, "general chat")
+        assertEquals(listOf(followed, design, empty), rows())
+        assertEquals(listOf(design, empty, followed), rows(byChannel = true))
+        assertEquals(listOf(empty), rows("chat #MOB general", TopicVisibility.Muted))
+        assertEquals(listOf(followed), rows("layout INBOX", TopicVisibility.Followed))
+        assertEquals(listOf(design), rows("inbox", TopicVisibility.Unmuted))
+        assertTrue(rows("design", TopicVisibility.Muted).isEmpty())
+    }
+
+    @Test fun `configured topics retain filters on Back reject stale menus and let live changes supersede delayed writes`() = runTest {
+        val source = Client()
+        val writes = mutableListOf<ConfiguredTopic>()
+        val client = object : ChatClient by source {
+            override suspend fun visibility(thread: Conversation.Thread, value: TopicVisibility) {
+                writes += thread.setting(value)
+                delay(100)
+                if (source.fail) throw ChatFailure(Problem.Network)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        val initial = first.setting(TopicVisibility.Muted, 10)
+        source.updates.emit(setOf(Change.Registered, Change.Preferences(emptyMap(), featureLevel = 525),
+            Change.Subscriptions(listOf(Subscription(channel))), Change.Visibility(listOf(initial))))
+        advanceUntilIdle()
+        val browser = TopicBrowser("inbox", byChannel = true)
+        store.dispatch(Action.BrowseTopics(browser))
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        assertEquals(browser, store.state.value.topicBrowser)
+        val follow = Action.SetVisibility(TopicVisibility.Followed, first, initial)
+        store.dispatch(follow)
+        runCurrent()
+        val remote = first.setting(TopicVisibility.Unmuted, 11)
+        source.updates.emit(setOf(Change.Visibility(listOf(remote))))
+        advanceUntilIdle()
+        store.dispatch(follow)
+        advanceUntilIdle()
+        assertEquals(listOf(first.setting(TopicVisibility.Followed)), writes)
+        assertEquals(remote, store.state.value.topicSettings.entries[first.key])
+        source.fail = true
+        val clear = Action.SetVisibility(TopicVisibility.Default, first, remote)
+        store.dispatch(clear)
+        advanceUntilIdle()
+        assertEquals(Problem.Network, store.state.value.topicFailure)
+        assertEquals(remote, store.state.value.topicSettings.entries[first.key])
+        source.fail = false
+        store.dispatch(clear)
+        advanceUntilIdle()
+        assertNull(store.state.value.topicFailure)
+        assertTrue(store.state.value.policies.isEmpty())
+        sync.cancelAndJoin()
+    }
+
     @Test fun `policy changes survive navigation and reconnect replaces stale visibility`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)
         val sync = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Preferences(emptyMap(), featureLevel = 219)))
         store.dispatch(Action.Open(first))
         store.dispatch(Action.SetVisibility(TopicVisibility.Muted))
         advanceUntilIdle()
         store.dispatch(Action.Back)
         assertEquals(TopicVisibility.Muted, store.state.value.policies[first.key])
-        client.updates.emit(setOf(Change.Visibility(mapOf(second.key to TopicVisibility.Followed))))
+        client.updates.emit(setOf(Change.Visibility(listOf(second.setting(TopicVisibility.Followed)))))
         advanceUntilIdle()
         assertEquals(2, store.state.value.policies.size)
         client.updates.emit(setOf(Change.Registered))

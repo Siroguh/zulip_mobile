@@ -66,7 +66,8 @@ class ZulipTest {
             assertEquals(2, inbox.conversations[topicKey(20, "INBOX LAYOUT")]?.count)
             assertEquals(100L, inbox.conversations["dm:1"]?.first)
             assertEquals(105L, inbox.conversations["dm:4,5"]?.first)
-            val latest = workspace.copy(unreads = changed, policies = mapOf(topicKey(30, "review") to TopicVisibility.Followed)).inbox(client.me)!!
+            val settings = TopicSettings().apply(listOf(ConfiguredTopic(30, "review", TopicVisibility.Followed)))
+            val latest = workspace.copy(unreads = changed, topicSettings = settings).inbox(client.me)!!
             assertEquals(7, latest.total)
             assertEquals(1, latest.mentions)
             assertEquals(2, latest.conversations[topicKey(20, "")]?.count)
@@ -3355,14 +3356,14 @@ class ZulipTest {
     @Test fun `registration loads followed topics and the last policy change wins across casing`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
-            server.reply(fixture("queue").trim().dropLast(1) +
-                ""","user_topics":[{"stream_id":20,"topic_name":"Inbox layout","visibility_policy":3,"last_updated":1767078888}]}""")
+            server.reply(fixture("topic-queue"))
             server.reply(fixture("topic-events"))
             server.reply("""{"result":"success"}""")
             val changes = withTimeout(5_000) { client.changes().take(2).toList() }
-            val key = "channel:20:inbox layout"
-            assertEquals(setOf(Change.Registered, Change.Visibility(mapOf(key to TopicVisibility.Followed))), changes.first())
-            assertEquals(Change.Visibility(mapOf(key to TopicVisibility.Default, "channel:30:" to TopicVisibility.Unmuted)), changes.last().single())
+            val initial = changes.first().filterIsInstance<Change.Visibility>().single().topics
+            assertEquals(listOf(ConfiguredTopic(20, "Inbox layout", TopicVisibility.Followed, 1767078888)), initial)
+            val updated = TopicSettings().apply(initial).apply((changes.last().single() as Change.Visibility).topics)
+            assertEquals(mapOf("channel:30:" to ConfiguredTopic(30, "", TopicVisibility.Unmuted, 1767078920)), updated.entries)
             assertTrue(server.takeRequest().body!!.utf8().contains("user_topic"))
             repeat(2) { server.takeRequest() }
             server.reply("""{"result":"success"}""")
@@ -3370,6 +3371,33 @@ class ZulipTest {
             val mute = server.takeRequest()
             assertEquals("/api/v1/user_topics", mute.url.encodedPath)
             assertEquals("stream_id=20&topic=Inbox+layout&visibility_policy=1", mute.body!!.utf8())
+        }
+    }
+
+    @Test fun `topic writes follow legacy mute explicit unmute follow and empty topic feature levels`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val thread = Conversation.Thread(Channel(20, "design"), "Actual Case")
+            for (level in listOf(169, 170, 219, 334)) {
+                server.reply(fixture("queue").trim().dropLast(1) + ""","zulip_feature_level":$level}""")
+                server.reply("{}")
+                withTimeout(5_000) { client.changes().first() }
+                repeat(2) { server.takeRequest() }
+                val choices = listOf(TopicVisibility.Muted, TopicVisibility.Default, TopicVisibility.Unmuted, TopicVisibility.Followed)
+                for ((i, policy) in choices.withIndex()) {
+                    if (level < listOf(134, 134, 170, 219)[i]) {
+                        assertTrue(runCatching { client.visibility(thread, policy) }.exceptionOrNull() is ChatFailure)
+                        continue
+                    }
+                    server.reply("""{"result":"success"}""")
+                    client.visibility(if (level == 334) thread.copy(topic = "") else thread, policy)
+                    val request = server.takeRequest()
+                    assertEquals(if (level < 170) "PATCH" else "POST", request.method)
+                    assertEquals(if (level < 170) "/api/v1/users/me/subscriptions/muted_topics" else "/api/v1/user_topics", request.url.encodedPath)
+                    val field = if (level < 170) "op=${if (i == 0) "add" else "remove"}" else "visibility_policy=${listOf(1, 0, 2, 3)[i]}"
+                    assertEquals("stream_id=20&topic=${if (level == 334) "" else "Actual+Case"}&$field", request.body!!.utf8())
+                }
+            }
         }
     }
 

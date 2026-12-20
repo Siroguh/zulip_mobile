@@ -53,11 +53,14 @@ data class Workspace(
     val deletingTopic: String? = null,
     val topicMoves: Map<String, TopicMove> = emptyMap(),
     val moveReview: MoveReview? = null,
-    val policies: Map<String, TopicVisibility> = emptyMap(),
+    val topicSettings: TopicSettings = TopicSettings(),
+    val topicBrowser: TopicBrowser? = null,
+    val topicFailure: Problem? = null,
     val markingRange: Boolean = false,
     val changing: Long? = null,
     val problem: Problem? = null,
 ) {
+    val policies get() = topicSettings.policies
     val channels get() = subscriptions.values.sortedWith(compareByDescending<Subscription> { it.options.pinned }
         .thenBy { it.options.muted }.thenBy { it.channel.name.lowercase() }).map { it.channel }
     val groupReady get() = !loading && recipients != null && recipients.size >= 2 && recipients.all { it in people && it.id !in mutedUsers }
@@ -137,7 +140,8 @@ sealed interface Action {
     data class StayHere(val move: TopicMove) : Action
     data object CloseMoveReview : Action
     data object ToggleResolved : Action
-    data class SetVisibility(val value: TopicVisibility) : Action
+    data class BrowseTopics(val browser: TopicBrowser?) : Action
+    data class SetVisibility(val value: TopicVisibility, val target: Conversation.Thread? = null, val before: ConfiguredTopic? = null) : Action
     data class DeleteTopic(val review: TopicDeletion) : Action
     data object SendLater : Action
     data object DismissError : Action
@@ -179,6 +183,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private var postingRequest: Job? = null
     private var postingCheck: PostingCheck? = null
     private var subscriptionsStale = false
+    private var pendingPolicy: String? = null
     private var emptyThreadWindow = false
     private var postingUsesTopicList = false
     private val reads = mutableMapOf<Long, Job>()
@@ -587,7 +592,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     changeTopic(Move(id, thread, target, MoveRange.EntireTopic))
             }
             is Action.DeleteTopic -> deleteTopic(action.review)
-            is Action.SetVisibility -> setVisibility(action.value)
+            is Action.BrowseTopics -> if (current.screen is Screen.Home) current = current.copy(topicBrowser = action.browser, topicFailure = null)
+            is Action.SetVisibility -> setVisibility(action)
             is Action.Seen -> if (reading.state.value.policy?.automatic(current.screen) == true) markRead(action.ids)
             is Action.Read -> markRead(listOf(action.id), manual = true)
             is Action.MarkRange -> markRange(action)
@@ -700,9 +706,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             schedule.apply(changes)
             searchSuggestions.apply(changes)
             if (Change.Registered in changes || changes.any { it is Change.Visibility }) {
-                val base = if (Change.Registered in changes) emptyMap() else current.policies
-                val updates = changes.filterIsInstance<Change.Visibility>().flatMap { it.topics.toList() }
-                current = current.copy(policies = (base + updates).filterValues { it != TopicVisibility.Default })
+                val base = if (Change.Registered in changes) TopicSettings() else current.topicSettings
+                val updates = changes.filterIsInstance<Change.Visibility>().flatMap { it.topics }
+                if (Change.Registered in changes || updates.any { it.key == pendingPolicy }) pendingPolicy = null
+                current = current.copy(topicSettings = base.apply(updates))
             }
             // Let an in-flight page finish. A snapshot started before registration can
             // miss messages, so always reconcile again after acquiring a new queue.
@@ -736,7 +743,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
 
     private fun push(screen: Screen, returnReminder: Long? = null, returnUploads: UploadView? = null) {
-        history.addLast(current.copy(unreads = null, inboxPeople = emptyMap(), topicMoves = emptyMap(), moveReview = null, inspection = null,
+        history.addLast(current.copy(unreads = null, inboxPeople = emptyMap(), topicSettings = TopicSettings(), topicFailure = null,
+            topicMoves = emptyMap(), moveReview = null, inspection = null,
             returnReminder = returnReminder, returnUploads = returnUploads))
         show(Workspace(screen = screen))
     }
@@ -774,7 +782,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val draft = drafts[key]
         current = next.copy(draft = draft?.text.orEmpty(), sending = drafts.sending(key), sendProblem = draft?.problem, sentId = null, problem = null,
             returnReminder = null, returnUploads = null, visit = current.visit + 1,
-            inspection = null, moving = null, moveReview = null, topicMoves = current.topicMoves, changing = current.changing, policies = current.policies,
+            inspection = null, moving = null, moveReview = null, topicMoves = current.topicMoves, changing = current.changing, topicSettings = current.topicSettings,
             deletingTopic = current.deletingTopic,
             markingRange = current.markingRange, subscriptions = current.subscriptions, topicRules = current.topicRules,
             canHideLinkPreviews = current.canHideLinkPreviews, uploadLimitMiB = current.uploadLimitMiB,
@@ -952,21 +960,38 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
     }
 
-    private fun setVisibility(value: TopicVisibility) {
-        val thread = (current.screen as? Screen.Thread)?.chat as? Conversation.Thread ?: return
-        if (current.changing != null) return
-        current = current.copy(changing = current.messages.lastOrNull()?.id ?: 0L, problem = null)
+    private fun setVisibility(action: Action.SetVisibility) {
+        val value = action.value
+        val level = preferences.state.value.featureLevel
+        val thread = action.target ?: ((current.screen as? Screen.Thread)?.chat as? Conversation.Thread ?: return)
+        val before = current.topicSettings.entries[thread.key]
+        if (current.changing != null || !value.supported(level) || value == (before?.visibility ?: TopicVisibility.Default)) return
+        if (thread.topic.isEmpty() && level < 334 || thread.key in current.topicMoves) return
+        if (action.target != null) {
+            val screen = current.screen
+            val listed = screen is Screen.Topics && screen.channel == thread.channel && current.topics.any { it.name == thread.topic }
+            if (!listed && (current.topicBrowser == null || before == null || before.name != thread.topic)) return
+            if (action.before != before || current.subscriptions[thread.channel.id]?.channel != thread.channel) return
+        }
+        pendingPolicy = thread.key
+        current = current.copy(changing = current.messages.lastOrNull()?.id ?: 0L, problem = null, topicFailure = null)
         scope.launch {
             try {
                 client.visibility(thread, value)
                 ensureActive()
-                val policies = if (value == TopicVisibility.Default) current.policies - thread.key
-                    else current.policies + (thread.key to value)
-                current = current.copy(policies = policies)
+                // A queue update or a fresh registration supersedes a delayed response.
+                if (pendingPolicy != null) {
+                    val next = thread.setting(value, System.currentTimeMillis() / 1000)
+                    current = current.copy(topicSettings = current.topicSettings.apply(listOf(next)))
+                }
             } catch (e: Exception) {
                 ensureActive()
-                current = current.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)
+                if (pendingPolicy != null) {
+                    val issue = (e as? ChatFailure)?.problem ?: Problem.Server
+                    current = if (current.topicBrowser == null) current.copy(problem = issue) else current.copy(topicFailure = issue)
+                }
             } finally {
+                pendingPolicy = null
                 current = current.copy(changing = null)
             }
         }

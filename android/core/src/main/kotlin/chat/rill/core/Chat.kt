@@ -115,7 +115,7 @@ sealed interface Change {
     data class Pending(val kind: ScheduleKind) : Change
     /** A registration replaces all marks. In subsequent batches null removes a reminder by ID. */
     data class Reminders(val updates: Map<Long, ReminderMark?>) : Change
-    data class Visibility(val topics: Map<String, TopicVisibility>) : Change
+    data class Visibility(val topics: List<ConfiguredTopic>) : Change
     data class PrivacySettings(val settings: Map<Privacy, Boolean>, val timing: TypingTiming? = null) : Change
     data class Typing(val updates: Map<Typist, Boolean>) : Change
     data class Statuses(val items: Map<Long, UserStatus>) : Change

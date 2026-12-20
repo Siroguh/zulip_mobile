@@ -4,6 +4,7 @@ import chat.rill.core.Change
 import chat.rill.core.AccountRules
 import chat.rill.core.BotPolicy
 import chat.rill.core.ChannelCreationPolicy
+import chat.rill.core.ConfiguredTopic
 import chat.rill.core.FolderLimits
 import chat.rill.core.HistoryAccess
 import chat.rill.core.LEGACY_MESSAGE_LIMIT
@@ -177,14 +178,19 @@ private fun JsonObject.moderationChannel(): Long? {
     @SerialName("stream_id") val channel: Long,
     @SerialName("topic_name") val topic: String,
     @SerialName("visibility_policy") val value: Int,
+    @SerialName("last_updated") val updated: Long? = null,
 )
 
-private fun List<Policy>.visibility() = associate { topicKey(it.channel, it.topic) to when (it.value) {
-    1 -> TopicVisibility.Muted
-    2 -> TopicVisibility.Unmuted
-    3 -> TopicVisibility.Followed
-    else -> TopicVisibility.Default
-} }
+private fun List<Policy>.visibility() = mapNotNull { row ->
+    val policy = when (row.value) {
+        0 -> TopicVisibility.Default
+        1 -> TopicVisibility.Muted
+        2 -> TopicVisibility.Unmuted
+        3 -> TopicVisibility.Followed
+        else -> return@mapNotNull null
+    }
+    ConfiguredTopic(row.channel, row.topic, policy, row.updated?.takeIf { it in 1..253402300799L })
+}
 
 @Serializable private data class Events(val events: List<JsonObject>)
 
@@ -505,7 +511,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 val topics = batch.mapNotNull { event ->
                     if (event.string("type") != "user_topic") return@mapNotNull null
                     Policy(event.number("stream_id") ?: return@mapNotNull null, event.string("topic_name") ?: return@mapNotNull null,
-                        event.number("visibility_policy")?.toInt() ?: return@mapNotNull null)
+                        event.number("visibility_policy")?.toInt() ?: return@mapNotNull null, event.number("last_updated"))
                 }
                 if (topics.isNotEmpty()) changes.add(Change.Visibility(topics.visibility()))
                 if (changes.isNotEmpty()) emit(changes)

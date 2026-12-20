@@ -104,9 +104,11 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
             is Screen.Topics -> items(topics, key = { it.lastMessageId }) { topic ->
                 val policy = policy(screen.channel, topic)
                 val count = inbox?.conversations?.get(topicKey(screen.channel.id, topic.name))
-                SimpleRow(R.drawable.ms_chat_bubble, topic.name.ifEmpty { emptyTopic }, policy, count = count?.count, mentions = count?.mentions ?: 0) {
-                    dispatch(Action.Open(Conversation.Thread(screen.channel, topic.name)))
-                }
+                val chat = Conversation.Thread(screen.channel, topic.name)
+                SimpleRow(R.drawable.ms_chat_bubble, topic.name.ifEmpty { emptyTopic }, policy, count = count?.count,
+                    mentions = count?.mentions ?: 0, trailing = {
+                        TopicOptions(chat, state, preferences.featureLevel, dispatch)
+                    }) { dispatch(Action.Open(chat)) }
             }
             Screen.Directory -> items(people, key = { it.id }) { person ->
                 if (state.recipients != null) RecipientRow(person, state.recipients.orEmpty().any { it.id == person.id },
@@ -198,7 +200,8 @@ internal fun Older(loading: Boolean, dispatch: (Action) -> Unit) {
 @Composable
 private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null, options: ChannelOptions? = null,
                       count: Int? = null, mentions: Int = 0,
-                      detail: StatusLine? = null, profile: (() -> Unit)? = null, onClick: () -> Unit) {
+                      detail: StatusLine? = null, profile: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null,
+                      onClick: () -> Unit) {
     val muted = policy == TopicVisibility.Muted || options?.muted == true
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -211,9 +214,10 @@ private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null,
         if (options != null) ChannelColor(options)
         if (options?.pinned == true) Text(stringResource(R.string.pinned), style = type.labelSmall, color = palette.secondary)
         if (policy == TopicVisibility.Followed) Text(stringResource(R.string.followed), style = type.labelSmall, color = palette.secondary)
+        if (policy == TopicVisibility.Unmuted) Text(stringResource(R.string.unmuted), style = type.labelSmall, color = palette.secondary)
         if (muted) Text(stringResource(R.string.muted), style = type.labelSmall, color = palette.onSurfaceVariant)
         if (count != null) UnreadCount(count, mentions)
-        Symbol(R.drawable.ms_chevron_right, color = palette.onSurfaceVariant)
+        if (trailing != null) trailing() else Symbol(R.drawable.ms_chevron_right, color = palette.onSurfaceVariant)
     }
     HorizontalDivider(Modifier.padding(start = 49.dp), color = palette.outlineVariant)
 }
