@@ -332,39 +332,44 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         current = current.copy(subscriptions = current.subscriptions + (subscription.channel.id to subscription))
         if (before?.options?.muted != subscription.options.muted) offlineHistory.apply(setOf(Change.Channels), current)
         if (before?.posting != subscription.posting) checkPosting()
-    }, channelChanged = { info ->
+    }, permissionsChanged = {
         offlineHistory.apply(setOf(Change.Channels), current)
-        if (info == null) {
-            subscriptionsStale = true
-            if (current.screen is Screen.Topics) dispatch(Action.Back) else dispatch(Action.Refresh)
-        } else {
-            val id = info.channel.id
-            val updated = Subscription(info.channel, current.subscriptions[id]?.options ?: ChannelOptions(), info.topics, info.folder, info.posting)
-            fun Screen.updatedChannel(): Screen = if (channelContext?.id != id) this else when (this) {
-                is Screen.Thread -> copy(chat = (chat as Conversation.Thread).copy(channel = info.channel))
-                is Screen.Timeline -> copy(channel = info.channel)
-                is Screen.Topics -> Screen.Topics(info.channel)
-                else -> this
-            }
-            for (index in history.indices) {
-                val prior = history[index]
-                if (prior.screen.channelContext?.id == id) history[index] = prior.copy(screen = prior.screen.updatedChannel())
-            }
-            val screen = current.screen.updatedChannel()
-            current = current.copy(screen = screen, subscriptions = current.subscriptions + (id to updated))
+        current = current.copy(permissionVersion = current.permissionVersion + 1)
+        subscriptionsStale = true
+        postingCheck = PostingCheck(client)
+        checkPosting()
+        if (current.screen == Screen.Home(Tab.Channels)) load(silent = true)
+    }, removed = { id ->
+        offlineHistory.apply(setOf(Change.Channels), current)
+        subscriptionsStale = true
+        current = current.copy(subscriptions = current.subscriptions - id, permissionVersion = current.permissionVersion + 1)
+        history.removeAll { it.screen.channelContext?.id == id }
+        if (current.screen.channelContext?.id == id) show(history.removeLastOrNull() ?: Workspace(screen = Screen.Home(Tab.Channels)))
+        else dispatch(Action.Refresh)
+    }, channelChanged = { info, joined ->
+        offlineHistory.apply(setOf(Change.Channels), current)
+        val id = info.channel.id
+        val updated = Subscription(info.channel, current.subscriptions[id]?.options ?: ChannelOptions(), info.topics, info.folder, info.posting)
+        fun Screen.updatedChannel(): Screen = if (channelContext?.id != id) this else when (this) {
+            is Screen.Thread -> copy(chat = (chat as Conversation.Thread).copy(channel = info.channel))
+            is Screen.Timeline -> copy(channel = info.channel)
+            is Screen.Topics -> Screen.Topics(info.channel)
+            else -> this
+        }
+        for (index in history.indices) {
+            val prior = history[index]
+            if (prior.screen.channelContext?.id == id) history[index] = prior.copy(screen = prior.screen.updatedChannel())
+        }
+        val screen = current.screen.updatedChannel()
+        if (joined || screen.channelContext?.id == id) {
+            current = current.copy(screen = screen, subscriptions = if (joined) current.subscriptions + (id to updated) else current.subscriptions - id)
             checkPosting()
             load(silent = screen !is Screen.Topics, reconcile = true)
         }
     }) { joined ->
         offlineHistory.apply(setOf(Change.Channels), current)
-        when {
-            joined == null -> {
-                subscriptionsStale = true
-                dispatch(Action.Back)
-            }
-            current.subscriptions[joined.id]?.topics == TopicPolicy.GeneralOnly -> dispatch(Action.Open(Conversation.Thread(joined, "")))
-            else -> dispatch(Action.OpenChannel(joined))
-        }
+        if (current.subscriptions[joined.id]?.topics == TopicPolicy.GeneralOnly) dispatch(Action.Open(Conversation.Thread(joined, "")))
+        else dispatch(Action.OpenChannel(joined))
     }
     val organization = OrganizationSettings(client, scope) { channels.apply(setOf(Change.Retention(it))) }
     private fun canReply(chat: Conversation) = current.topicIssue(chat) == null && current.postingIssue(chat) == null &&
@@ -847,7 +852,6 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             playgrounds.apply(changes)
             composer.apply(changes)
             profiles.subscriptions.apply(changes)
-            channels.apply(changes)
             val policy = changes.filterIsInstance<Change.MessageRules>().singleOrNull()?.policy
             val subscriptions = changes.filterIsInstance<Change.Subscriptions>().singleOrNull()
             val postingChanged = subscriptions != null || Change.Registered in changes || Change.Groups in changes ||
@@ -903,6 +907,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             if (muted != null) mutes.apply(muted.ids)
             else if (Change.Registered in changes && !current.mutesLoaded) mutes.apply(emptySet())
+            channels.apply(changes)
             offline.value = Change.Disconnected in changes
             if (offline.value) {
                 offlineHistory.apply(changes, current)

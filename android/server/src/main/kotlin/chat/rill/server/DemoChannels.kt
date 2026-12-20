@@ -8,10 +8,19 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
     private val joined = json.decodeFromString<Subscriptions>(load("subscriptions.json")).subscriptions
     private val streams = joined + json.decodeFromString<Streams>(load("streams.json")).streams
     private val everyone = GroupPermission(emptySet(), setOf(9L))
+    private val nobody = GroupPermission(emptySet(), setOf(8L))
+    private fun ChannelInfo.defaults() = ChannelRule.entries.fold(this) { info, rule ->
+        if (info.permission(rule) != null) info else info.withPermission(rule, when (rule) {
+            ChannelRule.Post, ChannelRule.CreateTopic -> everyone
+            ChannelRule.Administer -> GroupPermission(setOf(me.id), emptySet())
+            ChannelRule.Remove -> GroupPermission(emptySet(), setOf(7L))
+            else -> nobody
+        })
+    }
     private val catalog = streams.associate { stream ->
         val info = stream.info()
         stream.id to info.copy(defaultPush = info.defaultPush ?: false, retention = info.retention ?: MessageRetention.Inherit,
-            post = info.post ?: everyone, createTopic = info.createTopic ?: everyone, codeTag = info.codeTag.orEmpty())
+            codeTag = info.codeTag.orEmpty()).defaults()
     }.toMutableMap()
     private val defaults = mutableSetOf(10L)
     private val archived = streams.filter { it.archived }.mapTo(mutableSetOf()) { it.id }
@@ -103,7 +112,7 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
     override suspend fun channelInfo(id: Long): ChannelInfo {
         checkActive(id)
         val info = catalog[id] ?: throw ChatFailure(Problem.MissingChannel)
-        return info.copy(subscriberCount = members.getValue(id).size)
+        return info.copy(subscriberCount = members.getValue(id).size, isDefault = id in defaults)
     }
     override suspend fun subscribers(id: Long) = members.getValue(id).toList()
 
@@ -124,7 +133,8 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
         val channel = Channel(catalog.keys.max() + 1, input.name, input.private)
         catalog[channel.id] = ChannelInfo(channel, input.description, input.access == ChannelAccess.Web,
             !input.private || input.sharedHistory, input.topics, input.folder, input.defaultPush, retention = input.retention,
-            post = everyone, createTopic = everyone, codeTag = input.codeTag, renderedDescription = renderDescription(input.description))
+            codeTag = input.codeTag, renderedDescription = renderDescription(input.description)).defaults()
+            .let { defaults -> input.permissions.entries.fold(defaults) { info, (rule, grant) -> info.withPermission(rule, grant) } }
         if (input.defaultChannel && !input.private) defaults.add(channel.id)
         members[channel.id] = input.subscribers.others.mapTo(mutableSetOf()) { it.person }
         if (input.subscribers.includeMe) {

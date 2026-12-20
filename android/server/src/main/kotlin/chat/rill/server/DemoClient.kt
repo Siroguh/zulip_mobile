@@ -246,7 +246,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
     private val maya = json.decodeFromString<UserCard>(load("user-card.json")).user
     private val users get() = accounts.mapValues { it.value.person() }
-    private val groupRules = json.decodeFromString<kotlinx.serialization.json.JsonObject>(load("group-rules.json")).groupRules()
+    private val permissionSettings = json.decodeFromString<kotlinx.serialization.json.JsonObject>(load("group-rules.json"))
+    private val groupRules = permissionSettings.groupRules()
     private var groups = json.decodeFromString<GroupList>(load("user-groups.json")).groups.map(GroupWire::group)
     private val botPolicy = BotPolicy(GroupPermission(emptySet(), setOf(10L)), GroupPermission(emptySet(), setOf(12L)), domain = "demo.example.org")
     private val topicRules = TopicRules("general chat", allowEmpty = true, limit = 60, noTopicAlias = true)
@@ -368,7 +369,12 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
                 if (user.bot || change.role !in panel.roles(me.id, user.entry())) throw ChatFailure(Problem.Forbidden)
                 accounts[id] = user.copy(role = change.role.code)
                 val owners = accounts.values.filter { it.role == UserRole.Owner.code }.mapTo(mutableSetOf()) { it.id }
-                groups = groups.map { if (it.system && it.name == "role:owners") it.copy(members = owners) else it }
+                val admins = accounts.values.filter { it.role == UserRole.Administrator.code }.mapTo(mutableSetOf()) { it.id }
+                groups = groups.map { when (it.name.takeIf { _ -> it.system }) {
+                    "role:owners" -> it.copy(members = owners)
+                    "role:administrators" -> it.copy(members = admins)
+                    else -> it
+                } }
             }
             UserMutation.Reactivate -> {
                 if (UserAction.Reactivate !in panel.actions(me.id, user.entry())) throw ChatFailure(Problem.Forbidden)
@@ -626,7 +632,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.Preferences(preferences, NotificationOptions(initialSettings.sounds(), push = true, digest = true, cloud = true),
                 level, savedFeatures.noteLimit, savedFeatures.messageLimit, initialSettings.emojiChoices()),
             Change.Folders(folders(), FolderLimits(60, 1024, true)),
-            Change.GroupSettings(GroupPermission(setOf(me.id), emptySet()), GroupPermission(setOf(me.id), emptySet()), groupRules),
+            Change.GroupSettings(GroupPermission(setOf(me.id), emptySet()), GroupPermission(setOf(me.id), emptySet()), groupRules,
+                permissionSettings.channelRules(), GroupPermission(emptySet(), setOf(10L))),
             Change.PresenceStart(PresenceConfig(presence(-1, false), 60, 140))))
         val inbox = topicKey(20, "Inbox layout")
         emit(setOf(Change.Typing(mapOf(Typist(inbox, 2) to true, Typist(inbox, 6, 111) to true))))

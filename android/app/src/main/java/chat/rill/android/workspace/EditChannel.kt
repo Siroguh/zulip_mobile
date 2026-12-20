@@ -82,14 +82,23 @@ internal fun EditChannel(panel: ChannelPanel.Edit, state: ChannelState, channels
             FolderPicker(folders, input.folder, enabled) { channels.editChannel(input.copy(folder = it)) }
             if (!panel.joined) return@Column
             Text(stringResource(R.string.channel_access), style = type.titleSmall)
-            Choice(input.access, ChannelAccess.entries.associateWith { it.label }, enabled) {
-                if (input.access != it) channels.editChannel(input.withAccess(it))
+            val access = panel.editing.access
+            Choice(input.access, access.associateWith { it.label }, enabled && access.size > 1) {
+                if (input.access != it) channels.editChannel(input.withAccess(it).copy(
+                    sharedHistory = it != ChannelAccess.Private || !panel.editing.protectedHistory))
             }
-            if (input.channel.private) Option(input.sharedHistory, R.string.shared_history, enabled) {
-                channels.editChannel(input.copy(sharedHistory = it))
+            if (input.channel.private) {
+                Option(input.sharedHistory, R.string.shared_history, enabled && (panel.editing.protectedHistory || !panel.original.sharedHistory)) {
+                    channels.editChannel(input.copy(sharedHistory = it))
+                }
+                if (!panel.editing.protectedHistory && panel.original.sharedHistory)
+                    Text(stringResource(R.string.channel_rule_history_hint), style = type.bodySmall)
             }
             Text(stringResource(R.string.channel_topics), style = type.titleSmall)
-            Choice(input.topics, TopicPolicy.entries.associateWith { it.label }, enabled) { channels.editChannel(input.copy(topics = it)) }
+            val topics = panel.editing.topicChoices(panel.original.topics)
+            Choice(input.topics, topics.associateWith { it.label }, enabled && topics.size > 1) { channels.editChannel(input.copy(topics = it)) }
+            if (panel.namedTopics && input.topics == TopicPolicy.GeneralOnly)
+                Text(stringResource(R.string.channel_named_topics), color = palette.error, style = type.bodySmall)
         } }, confirmButton = { TextButton({
             if (input.broadensAccess(panel.original)) confirm = true else channels.saveChannel()
         }, enabled = enabled && panel.valid) { Text(stringResource(R.string.save)) } },

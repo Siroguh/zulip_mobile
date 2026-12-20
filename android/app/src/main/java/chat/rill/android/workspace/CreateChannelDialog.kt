@@ -23,7 +23,7 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
     val muted = LocalMutedUsers.current
     val selection = input.subscribers
     val valid = selection.valid(panel.directory, muted)
-    val ready = enabled && valid && choices?.valid(input) == true && (input.folder == null || folders.any { it.id == input.folder })
+    val ready = enabled && valid && panel.validRules && choices?.valid(input) == true && (input.folder == null || folders.any { it.id == input.folder })
     var review by remember(panel, valid) { mutableStateOf(false) }
     var retention by remember(panel) { mutableStateOf(false) }
     val scroll = rememberScrollState()
@@ -39,6 +39,10 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
         RetentionEditor(input.retention, requireNotNull(choices.retention), enabled, null, null, { retention = false }) {
             channels.edit(input.copy(retention = it))
         }
+        return
+    }
+    if (panel.editingRules) {
+        InitialPermissionsDialog(panel, channels)
         return
     }
     if (panel.picking) {
@@ -58,6 +62,9 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
                 if (input.defaultChannel) item { Text(stringResource(R.string.default_channels_note)) }
                 if (input.defaultPush) item { Text(stringResource(R.string.enable_default_push_note)) }
                 if (input.announce) item { Text(stringResource(R.string.announce_channel)) }
+                if (input.permissions.isNotEmpty()) item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { InitialPermissionReview(input, requireNotNull(panel.grants)) }
+                }
                 if (input.codeTag.isNotEmpty()) item { Text(stringResource(R.string.channel_code_summary, input.codeTag)) }
                 if (input.retention != MessageRetention.Inherit) item {
                     Text(stringResource(R.string.retention_after, retentionLabel(input.retention, choices?.retention)))
@@ -74,6 +81,9 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
             } else Column(Modifier.fillMaxWidth().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 state.problem?.let { ProblemText(it) }
+                if (input.private && !input.sharedHistory && ChannelRule.CreateTopic in input.permissions)
+                    Text(stringResource(R.string.channel_rule_protected_conflict), color = palette.error)
+                else if (panel.changed || !panel.validRules) Text(stringResource(R.string.channel_rule_changed), color = palette.error)
                 if (choices == null) {
                     if (enabled && state.problem == null) Text(stringResource(R.string.channel_creation_unavailable))
                 } else if (choices.access.isEmpty()) Text(stringResource(R.string.cannot_create_channel))
@@ -94,6 +104,14 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
                         onClick = channels::pickSubscribers)
                     if (!valid) Text(stringResource(R.string.subscribers_changed), color = palette.error)
                     else if (!selection.includeMe) Text(stringResource(R.string.without_me), style = type.bodySmall)
+                    if (choices.permissionRules) ActionButton(stringResource(R.string.channel_permissions), enabled, secondary = true,
+                        onClick = channels::initialPermissions)
+                    if (input.permissions.isNotEmpty()) {
+                        Text(input.permissions.keys.map { stringResource(it.label) }.joinToString(), style = type.bodySmall)
+                        if (!panel.validRules) TextButton({ channels.edit(input.copy(permissions = emptyMap())) }, enabled = enabled) {
+                            Text(stringResource(R.string.reset_channel_rules))
+                        }
+                    }
                     if (choices.topics || input.topics != TopicPolicy.Inherit) {
                         val modes = if (choices.topics) TopicPolicy.entries else listOf(TopicPolicy.Inherit)
                         SelectSetting(R.string.channel_topics, input.topics, modes, enabled, { stringResource(it.label) }) {

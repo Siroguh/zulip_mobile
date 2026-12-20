@@ -5047,6 +5047,242 @@ class WorkspaceTest {
         assertTrue(panel().choices!!.valid(input.copy(retention = MessageRetention.Inherit)))
     }
 
+    private val channelSettings = Change.GroupSettings(null, null, channelRules = ChannelRule.entries.associateWith {
+        PermissionOptions(false, it !in listOf(ChannelRule.Administer, ChannelRule.Add, ChannelRule.Subscribe),
+            false, true, emptySet(), "role:nobody")
+    })
+
+    @Test fun `channel creation reviews grants against current membership and preserves protected history`() = runTest {
+        val base = Client()
+        val group = UserGroup(11, "Team", "", setOf(2), emptySet())
+        base.groups = listOf(group)
+        val mine = GroupPermission(setOf(1), emptySet())
+        val team = GroupPermission(emptySet(), setOf(11))
+        val rules = ChannelCreationPolicy(mine, mine, null, null, false, false, 60, 1024)
+        val store = WorkspaceStore(base, this)
+        val channels = store.channels
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Create
+        channels.apply(setOf(Change.UserPolicy(530), Change.ChannelCreation(rules), channelSettings))
+        channels.browse()
+        advanceUntilIdle()
+        channels.startCreation()
+        advanceUntilIdle()
+        val input = NewChannel("Design", access = ChannelAccess.Private)
+        channels.edit(input)
+        channels.initialPermissions()
+        advanceUntilIdle()
+        val before = panel()
+        assertFalse(ChannelRule.DeleteOwn in before.grants!!.editable)
+        channels.selectPermissions(before, mapOf(ChannelRule.CreateTopic to team))
+        assertTrue(panel().editingRules)
+        channels.back()
+        channels.selectPermissions(before, mapOf(ChannelRule.Post to team))
+        assertEquals(input, panel().input)
+        channels.initialPermissions()
+        advanceUntilIdle()
+        channels.selectPermissions(panel(), mapOf(ChannelRule.Post to team))
+        assertTrue(panel().input.review)
+        base.groups = listOf(group.copy(members = setOf(1, 2)))
+        channels.create()
+        advanceUntilIdle()
+        assertTrue(panel().changed)
+        assertEquals(0, base.creations)
+        channels.create()
+        advanceUntilIdle()
+        assertEquals(1, base.creations)
+        assertEquals(team, store.state.value.subscriptions.getValue(30).posting.post)
+    }
+
+    @Test fun `private channel management alone grants neither content access nor deletion policy rights`() = runTest {
+        val base = Client()
+        val guest = Person(2, "Guest")
+        val member = Person(3, "Member")
+        val mine = GroupPermission(setOf(1), emptySet())
+        val role = GroupPermission(emptySet(), setOf(11))
+        base.groups = listOf(UserGroup(11, "Team", "", emptySet(), setOf(12)), UserGroup(12, "Leads", "", setOf(1), emptySet()))
+        val none = GroupPermission(emptySet(), emptySet())
+        var target = ChannelInfo(channel.copy(private = true), sharedHistory = false, createTopic = role, post = role,
+            permissions = SubscriberPermissions(none, none, role, none), delete = DeleteGroups(role, role))
+        var actor = UserRole.Member
+        val client = object : ChatClient by base {
+            override suspend fun channelInfo(id: Long) = target
+            override suspend fun subscriptions() = emptyList<Subscription>()
+            override suspend fun organizationUsers() = listOf(OrganizationUser(me, actor, true),
+                OrganizationUser(guest, UserRole.Guest, true), OrganizationUser(member, UserRole.Member, true))
+        }
+        suspend fun load(settings: Change.GroupSettings? = channelSettings, level: Int = 530) =
+            client.channelPermissions(channel.id, level, settings, setOf(member.id))
+        val access = load()
+        assertEquals(setOf(ChannelRule.Administer, ChannelRule.Post, ChannelRule.Remove), access.editable.keys)
+        assertFalse(access.valid(ChannelRule.Administer, GroupPermission(setOf(guest.id), emptySet())))
+        assertFalse(access.valid(ChannelRule.Post, GroupPermission(setOf(member.id), emptySet())))
+        assertTrue(access.valid(ChannelRule.Post, GroupPermission(setOf(guest.id), emptySet())))
+        assertTrue(load(null).editable.isEmpty())
+        assertTrue(load(level = 348).editable.isEmpty())
+        target = target.copy(permissions = target.permissions.copy(subscribe = mine))
+        assertTrue(ChannelRule.Add in load().editable)
+        assertTrue(ChannelRule.DeleteAny in load(channelSettings.copy(setDeletePolicy = role)).editable)
+        actor = UserRole.Guest
+        assertTrue(load().editable.isEmpty())
+        actor = UserRole.Owner
+        assertFalse(ChannelRule.CreateTopic in load().editable)
+        target = target.copy(sharedHistory = true)
+        assertTrue(ChannelRule.CreateTopic in load().editable)
+        assertFalse(ChannelRule.CreateTopic in load(level = 440).rules)
+    }
+
+    @Test fun `permission reviews expire on live updates and reject changed audiences and revoked grants`() = runTest {
+        val base = Client()
+        val group = UserGroup(11, "Team", "", setOf(1), emptySet())
+        base.groups = listOf(group)
+        val mine = GroupPermission(setOf(1), emptySet())
+        val team = GroupPermission(emptySet(), setOf(11))
+        var target = ChannelInfo(channel, post = mine, permissions = SubscriberPermissions(administer = mine))
+        var writes = 0
+        val client = object : ChatClient by base {
+            override suspend fun channelInfo(id: Long) = target
+            override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) { writes++ }
+        }
+        val channels = WorkspaceStore(client, this).channels
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Permissions
+        channels.apply(setOf(Change.UserPolicy(530), channelSettings))
+        channels.details(channel, true)
+        advanceUntilIdle()
+        channels.permissions()
+        advanceUntilIdle()
+        val old = panel()
+        channels.apply(setOf(Change.Groups))
+        advanceUntilIdle()
+        channels.changePermission(old, ChannelRule.Post, team)
+        assertFalse(channels.state.value!!.busy)
+        base.groups = listOf(group.copy(members = setOf(1, 2)))
+        channels.changePermission(panel(), ChannelRule.Post, team)
+        advanceUntilIdle()
+        assertTrue(panel().changed)
+        target = target.copy(permissions = SubscriberPermissions())
+        channels.changePermission(panel(), ChannelRule.Post, team)
+        advanceUntilIdle()
+        assertTrue(panel().access.editable.isEmpty())
+        assertEquals(0, writes)
+    }
+
+    @Test fun `lost permission response reconciles once and immediately blocks sending while keeping the reply`() = runTest {
+        val base = Client()
+        base.groups = listOf(UserGroup(11, "Team", "", setOf(2), emptySet()))
+        val mine = GroupPermission(setOf(1), emptySet())
+        val team = GroupPermission(emptySet(), setOf(11))
+        var target = ChannelInfo(channel, post = mine, permissions = SubscriberPermissions(administer = mine))
+        var writes = 0
+        val client = object : ChatClient by base {
+            override suspend fun channelInfo(id: Long) = target
+            override suspend fun subscriptions() = listOf(Subscription(channel, posting = target.posting))
+            override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) {
+                assertEquals(target.copy(post = team), updated)
+                target = updated
+                writes++
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val channels = store.channels
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        store.dispatch(Action.Edit("Keep this reply"))
+        channels.apply(setOf(Change.UserPolicy(530), channelSettings))
+        channels.details(channel, true)
+        advanceUntilIdle()
+        channels.permissions()
+        advanceUntilIdle()
+        val reviewed = channels.state.value!!.panel as ChannelPanel.Permissions
+        repeat(2) { channels.changePermission(reviewed, ChannelRule.Post, team) }
+        advanceUntilIdle()
+        assertEquals(1, writes)
+        assertEquals(ChannelRule.Post, (channels.state.value!!.panel as ChannelPanel.Permissions).saved)
+        channels.back()
+        advanceUntilIdle()
+        assertTrue(channels.state.value!!.panel is ChannelPanel.Details)
+        channels.back()
+        assertEquals(PostingIssue.ReadOnly, store.state.value.posting)
+        store.dispatch(Action.Send)
+        advanceUntilIdle()
+        assertEquals(0, base.sends)
+        assertEquals("Keep this reply", store.state.value.draft)
+    }
+
+    @Test fun `editing channel access requires current creation grants and compatible topic history`() = runTest {
+        val base = Client()
+        val mine = GroupPermission(setOf(1), emptySet())
+        val team = GroupPermission(emptySet(), setOf(11))
+        val groups = listOf(UserGroup(11, "Team", "", setOf(1), emptySet()))
+        base.groups = groups
+        var target = ChannelInfo(channel, createTopic = team, permissions = SubscriberPermissions(administer = mine))
+        var writes = 0
+        val client = object : ChatClient by base {
+            override suspend fun channelInfo(id: Long) = target
+            override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) { writes++; target = updated }
+        }
+        val channels = WorkspaceStore(client, this).channels
+        val rules = ChannelCreationPolicy(mine, team, null, null, true, true, 60, 1024)
+        channels.apply(setOf(Change.UserPolicy(530), Change.ChannelCreation(rules)))
+        channels.details(channel, true)
+        advanceUntilIdle()
+        fun edit() = channels.state.value!!.panel as ChannelPanel.Edit
+        channels.editChannel(target)
+        assertFalse(edit().editing.topics)
+        assertFalse(ChannelAccess.Web in edit().editing.access)
+        channels.editChannel(target.copy(topics = TopicPolicy.GeneralOnly))
+        channels.editChannel(target.withAccess(ChannelAccess.Private))
+        assertEquals(target, edit().input)
+        channels.editChannel(target.withAccess(ChannelAccess.Private).copy(sharedHistory = true))
+        assertTrue(edit().valid)
+        base.groups = emptyList()
+        channels.saveChannel()
+        advanceUntilIdle()
+        assertTrue((channels.state.value!!.panel as ChannelPanel.Details).changed)
+        base.admin = true
+        channels.details(channel, true)
+        advanceUntilIdle()
+        channels.editChannel(target.copy(topics = TopicPolicy.GeneralOnly))
+        channels.saveChannel()
+        advanceUntilIdle()
+        assertTrue(edit().namedTopics)
+        assertFalse(edit().valid)
+        assertEquals(0, writes)
+        channels.editChannel(target.copy(topics = TopicPolicy.RequireName))
+        channels.saveChannel()
+        advanceUntilIdle()
+        assertEquals(1, writes)
+    }
+
+    @Test fun `leaving or archiving a channel from a reply skips its feed and topics on Back`() = runTest {
+        for (archive in listOf(false, true)) {
+            val base = Client().apply { admin = true }
+            var joined = true
+            val client = object : ChatClient by base {
+                override suspend fun subscriptions() = if (joined) listOf(Subscription(channel)) else emptyList()
+                override suspend fun archive(id: Long, archived: Boolean) { joined = !archived }
+                override suspend fun subscribe(channel: Channel, join: Boolean, user: Person?, notify: Boolean?) { joined = join }
+            }
+            val store = WorkspaceStore(client, this)
+            store.dispatch(Action.Select(Tab.Channels))
+            advanceUntilIdle()
+            store.dispatch(Action.OpenChannel(channel))
+            store.dispatch(Action.Open(first))
+            advanceUntilIdle()
+            store.dispatch(Action.Edit("Keep this reply"))
+            store.channels.details(channel, true)
+            advanceUntilIdle()
+            if (archive) store.channels.archive(channel) else store.channels.changeMembership()
+            advanceUntilIdle()
+            assertFalse(joined)
+            assertEquals(Screen.Home(Tab.Channels), store.state.value.screen)
+            assertTrue(store.state.value.subscriptions.isEmpty())
+            store.dispatch(Action.Back)
+            assertEquals(Screen.Home(Tab.Channels), store.state.value.screen)
+            assertEquals("Keep this reply", store.localDrafts.value.single().text)
+        }
+    }
+
     @Test fun `editing a description from browse cannot change privacy or join the channel`() = runTest {
         val base = Client().apply { admin = true }
         var target = ChannelInfo(Channel(20, "research"), "Original")

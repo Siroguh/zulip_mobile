@@ -2260,6 +2260,35 @@ class ZulipTest {
         assertEquals(TopicPolicy.GeneralOnly, demo.channelInfo(created.id).topics)
     }
 
+    @Test fun `channel creation uses initial grants without patch envelopes and rejects unavailable rules`() = runBlocking {
+        val input = NewChannel("Team", permissions = mapOf(ChannelRule.Post to GroupPermission(emptySet(), setOf(11)),
+            ChannelRule.CreateTopic to GroupPermission(setOf(1), setOf(12))))
+        MockWebServer().use { server ->
+            val client = server.login()
+            suspend fun register(level: Int) {
+                server.reply("""{"queue_id":"g","last_event_id":-1,"zulip_feature_level":$level}""")
+                server.reply("""{"result":"success"}""")
+                client.changes().first()
+                repeat(2) { server.takeRequest() }
+            }
+            register(440)
+            assertTrue(runCatching { client.createChannel(input) }.exceptionOrNull() is ChatFailure)
+            register(441)
+            assertTrue(runCatching { client.createChannel(input.withAccess(ChannelAccess.Private)) }.exceptionOrNull() is ChatFailure)
+            server.reply(fixture("channel-created"))
+            client.createChannel(input)
+            val request = server.takeRequest()
+            assertEquals("/api/v1/channels/create", request.url.encodedPath)
+            val body = java.net.URLDecoder.decode(request.body!!.utf8(), Charsets.UTF_8)
+            assertEquals("""name=Team&description=&subscribers=[1]&invite_only=false&announce=false&can_send_message_group=11&can_create_topic_group={"direct_members":[1],"direct_subgroups":[12]}""", body)
+        }
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val channel = demo.createChannel(input)
+        val actual = demo.channelInfo(channel.id)
+        input.permissions.forEach { (rule, value) -> assertEquals(value, actual.permission(rule)) }
+        assertEquals(actual.posting, demo.subscriptions().single { it.channel == channel }.posting)
+    }
+
     @Test fun `channel creation sends exactly the selected people and bots in one request`() = runBlocking {
         val maya = ChannelSubscriber(Person(2, "Maya Chen"), UserRole.Moderator)
         val bot = ChannelSubscriber(Person(7, "Build reports"), UserRole.Bot)
@@ -2847,6 +2876,9 @@ class ZulipTest {
             assertEquals("PATCH", edit.method)
             assertEquals("/api/v1/streams/70", edit.url.encodedPath)
             assertEquals("is_private=true&history_public_to_subscribers=false&topics_policy=disable_empty_topic", edit.body!!.utf8())
+            server.reply("""{"result":"success"}""")
+            client.editChannel(info, info.withAccess(ChannelAccess.Private).copy(sharedHistory = true))
+            assertEquals("is_private=true&history_public_to_subscribers=true", server.takeRequest().body!!.utf8())
             server.reply("""{"result":"success","ignored_parameters_unsupported":["topics_policy"]}""")
             assertTrue(runCatching { client.editChannel(info, info.copy(topics = TopicPolicy.GeneralOnly)) }.isFailure)
             server.takeRequest()
@@ -3207,6 +3239,68 @@ class ZulipTest {
             val spans = (body.blocks.single() as Block.Paragraph).spans
             assertEquals(2L, spans.first().mention)
             assertEquals(11L, spans.single { it.group != null }.group)
+        }
+    }
+
+    @Test fun `channel permissions follow registration levels and live delete policy grants`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val rules = fixture("group-rules")
+            suspend fun register(level: Int): List<Change.GroupSettings> {
+                server.reply("""{"queue_id":"g","last_event_id":-1,"zulip_feature_level":$level,"server_supported_permission_settings":$rules,"realm_can_set_delete_message_policy_group":10}""")
+                server.reply("""{"events":[{"id":1,"type":"realm","op":"update","property":"can_set_delete_message_policy_group","value":11}]}""")
+                server.reply("""{"result":"success"}""")
+                val batch = withTimeout(5000) { client.changes().take(2).toList() }
+                repeat(3) { server.takeRequest() }
+                return batch.map { it.filterIsInstance<Change.GroupSettings>().single() }
+            }
+            val old = register(332).first().channelRules
+            assertEquals(setOf(ChannelRule.Remove, ChannelRule.Administer), old.keys)
+            val current = register(441)
+            assertEquals(listOf(10L, 11L), current.map { it.setDeletePolicy!!.groups.single() })
+            assertEquals(ChannelRule.entries.toSet(), current.last().channelRules.keys)
+            assertFalse(current.last().channelRules.getValue(ChannelRule.Administer).everyone)
+            assertTrue(current.last().channelRules.getValue(ChannelRule.Post).everyone)
+            val bad = rules.replaceFirst("\"allowed_system_groups\":[]", "\"allowed_system_groups\":[null]")
+            assertFalse(ChannelRule.Post in json.parseToJsonElement(bad).let { it as kotlinx.serialization.json.JsonObject }.channelRules())
+        }
+    }
+
+    @Test fun `every channel permission sends one guarded old and new pair and rejects unsupported updates`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("channel-permissions"))
+            val info = client.channelInfo(20)
+            server.takeRequest()
+            val mixed = GroupPermission(setOf(3), setOf(11))
+            val owners = GroupPermission(emptySet(), setOf(10))
+            suspend fun rejected(updated: ChannelInfo) {
+                try { client.editChannel(info, updated); fail() } catch (_: ChatFailure) { }
+            }
+            rejected(info.copy(post = mixed))
+            server.reply("""{"queue_id":"q","last_event_id":-1,"zulip_feature_level":441}""")
+            server.reply("""{"result":"success"}""")
+            client.changes().first()
+            repeat(2) { server.takeRequest() }
+            rejected(info.copy(post = mixed, createTopic = owners))
+            rejected(info.copy(post = mixed, description = "Unreviewed"))
+            for (rule in ChannelRule.entries) {
+                server.reply("""{"result":"success"}""")
+                val value = if (rule == ChannelRule.CreateTopic) owners else mixed
+                client.editChannel(info, info.withPermission(rule, value))
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method)
+                assertTrue(request.url.encodedPath.endsWith("/streams/20"))
+                val body = java.net.URLDecoder.decode(request.body!!.utf8(), Charsets.UTF_8)
+                assertTrue(body.startsWith("${rule.field}="))
+                assertFalse(body.contains('&'))
+                if (rule == ChannelRule.CreateTopic) assertEquals(
+                    """can_create_topic_group={"old":{"direct_members":[2],"direct_subgroups":[12]},"new":10}""", body)
+                if (rule == ChannelRule.Post) assertEquals(
+                    """can_send_message_group={"old":9,"new":{"direct_members":[3],"direct_subgroups":[11]}}""", body)
+            }
+            server.reply("""{"result":"success","ignored_parameters_unsupported":["can_send_message_group"]}""")
+            rejected(info.copy(post = mixed))
         }
     }
 

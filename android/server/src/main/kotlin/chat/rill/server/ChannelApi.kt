@@ -89,13 +89,26 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
 
     override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) {
         require(original.channel.id == updated.channel.id)
+        val changedRules = ChannelRule.entries.filter { original.permission(it) != updated.permission(it) }
+        if (changedRules.isNotEmpty()) {
+            val rule = changedRules.singleOrNull() ?: throw ChatFailure(Problem.Forbidden)
+            val old = original.permission(rule) ?: throw ChatFailure(Problem.Server)
+            val new = updated.permission(rule) ?: throw ChatFailure(Problem.Server)
+            if (api.featureLevel < maxOf(326, rule.level) || original.withPermission(rule, new) != updated ||
+                new.users.isEmpty() && new.groups.isEmpty()) throw ChatFailure(Problem.Forbidden)
+            val change = buildJsonObject { put("old", old.wire()); put("new", new.wire()) }
+            api.form<JsonObject>("PATCH", "streams/${original.channel.id}", mapOf(rule.field to change.toString())).requireApplied()
+            return
+        }
         val fields = buildMap {
             if (updated.channel.name != original.channel.name) put("new_name", updated.channel.name)
             if (updated.description != original.description) put("description", updated.description)
             if (updated.folder != original.folder) put("folder_id", updated.folder.toString())
             if (original.channel.private != updated.channel.private) put("is_private", updated.channel.private.toString())
             if (original.webPublic != updated.webPublic) put("is_web_public", updated.webPublic.toString())
-            if (original.sharedHistory != updated.sharedHistory) put("history_public_to_subscribers", updated.sharedHistory.toString())
+            // Zulip defaults a newly private channel to protected history, even when it had shared history before.
+            if (original.sharedHistory != updated.sharedHistory || !original.channel.private && updated.channel.private)
+                put("history_public_to_subscribers", updated.sharedHistory.toString())
             if (updated.topics != original.topics) put("topics_policy", updated.topics.wire)
             if (updated.codeTag != original.codeTag) {
                 if (api.featureLevel < 530 || original.codeTag == null) throw ChatFailure(Problem.Server)
@@ -165,6 +178,11 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
                 put("default_code_block_language", input.codeTag)
             }
             if (input.retention != MessageRetention.Inherit) put("message_retention_days", input.retention.wire)
+            for ((rule, grant) in input.permissions) {
+                if (api.featureLevel < maxOf(417, rule.level) || grant.groups.isEmpty() && grant.users.isEmpty() ||
+                    rule == ChannelRule.CreateTopic && input.private && !input.sharedHistory) throw ChatFailure(Problem.Forbidden)
+                put(rule.field, grant.wire().toString())
+            }
         }
         val result = api.form<CreatedChannel>("POST", "channels/create", fields)
         return Channel(result.id, input.name, input.private)

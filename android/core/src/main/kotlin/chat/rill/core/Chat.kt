@@ -121,7 +121,8 @@ sealed interface Change {
     data class OwnName(val name: String) : Change
     data object Groups : Change
     data class GroupSettings(val create: GroupPermission?, val manage: GroupPermission?,
-        val rules: Map<GroupRule, PermissionOptions> = emptyMap()) : Change
+        val rules: Map<GroupRule, PermissionOptions> = emptyMap(),
+        val channelRules: Map<ChannelRule, PermissionOptions> = emptyMap(), val setDeletePolicy: GroupPermission? = null) : Change
     data class Saved(val kind: CollectionKind) : Change
     data class Pending(val kind: ScheduleKind) : Change
     /** A registration replaces all marks. In subsequent batches null removes a reminder by ID. */

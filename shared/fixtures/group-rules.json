@@ -1,4 +1,17 @@
 {
+  "stream": {
+    "can_send_message_group": {"require_system_group":false,"allow_internet_group":false,"allow_nobody_group":true,"allow_everyone_group":true,"default_group_name":"role:everyone","allowed_system_groups":[]},
+    "can_create_topic_group": {"require_system_group":false,"allow_internet_group":false,"allow_nobody_group":true,"allow_everyone_group":true,"default_group_name":"role:everyone","allowed_system_groups":[]},
+    "can_administer_channel_group": {"require_system_group":false,"allow_internet_group":false,"allow_nobody_group":true,"allow_everyone_group":false,"default_group_name":"channel_creator","allowed_system_groups":[]},
+    "can_subscribe_group": {"require_system_group":false,"allow_internet_group":false,"allow_nobody_group":true,"allow_everyone_group":false,"default_group_name":"role:nobody","allowed_system_groups":[]},
+    "can_add_subscribers_group": {"require_system_group":false,"allow_internet_group":false,"allow_nobody_group":true,"allow_everyone_group":false,"default_group_name":"role:nobody","allowed_system_groups":[]},
+    "can_remove_subscribers_group": {"require_system_group":false,"allow_internet_group":false,"allow_nobody_group":true,"allow_everyone_group":true,"default_group_name":"role:administrators","allowed_system_groups":[]},
+    "can_resolve_topics_group": {"require_system_group":false,"allow_internet_group":false,"allow_nobody_group":true,"allow_everyone_group":true,"default_group_name":"role:nobody","allowed_system_groups":[]},
+    "can_move_messages_within_channel_group": {"require_system_group":false,"allow_internet_group":false,"allow_nobody_group":true,"allow_everyone_group":true,"default_group_name":"role:nobody","allowed_system_groups":[]},
+    "can_move_messages_out_of_channel_group": {"require_system_group":false,"allow_internet_group":false,"allow_nobody_group":true,"allow_everyone_group":true,"default_group_name":"role:nobody","allowed_system_groups":[]},
+    "can_delete_own_message_group": {"require_system_group":false,"allow_internet_group":false,"allow_nobody_group":true,"allow_everyone_group":true,"default_group_name":"role:nobody","allowed_system_groups":[]},
+    "can_delete_any_message_group": {"require_system_group":false,"allow_internet_group":false,"allow_nobody_group":true,"allow_everyone_group":true,"default_group_name":"role:nobody","allowed_system_groups":[]}
+  },
   "group": {
     "can_manage_group": {"require_system_group":false,"allow_internet_group":false,"allow_nobody_group":true,"allow_everyone_group":false,"default_group_name":"group_creator","allowed_system_groups":[]},
     "can_join_group": {"require_system_group":false,"allow_internet_group":false,"allow_nobody_group":true,"allow_everyone_group":true,"default_group_name":"role:nobody","allowed_system_groups":[]},

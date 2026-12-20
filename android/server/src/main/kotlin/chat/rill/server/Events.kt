@@ -121,6 +121,7 @@ private data class Registration(
     @SerialName("realm_emoji") val emoji: JsonObject? = null,
     @SerialName("realm_can_add_custom_emoji_group") val addEmoji: JsonElement? = null,
     @SerialName("realm_can_delete_any_message_group") val deleteAny: JsonElement? = null,
+    @SerialName("realm_can_set_delete_message_policy_group") val setDeletePolicy: JsonElement? = null,
     @SerialName("realm_can_delete_own_message_group") val deleteOwn: JsonElement? = null,
     @SerialName("realm_can_mention_many_users_group") val broadcast: JsonElement? = null,
     @SerialName("realm_wildcard_mention_policy") val legacyBroadcast: Int? = null,
@@ -344,8 +345,11 @@ internal fun Api.eventChanges(me: Person) = flow {
             val stars = queue.starred
             var emoji = queue.emoji?.customEmoji().orEmpty()
             val statuses = queue.statuses.orEmpty().mapValuesTo(mutableMapOf()) { it.value.userStatus() }
-            val rules = if (queue.level >= 326) (queue.options as? JsonObject)?.groupRules().orEmpty() else emptyMap()
-            var groupSettings = Change.GroupSettings(queue.create?.permission(), queue.manage?.permission(), rules)
+            val options = (queue.options as? JsonObject)?.takeIf { queue.level >= 326 }
+            val rules = options?.groupRules().orEmpty()
+            val channelRules = options?.channelRules().orEmpty().filterKeys { queue.level >= it.level }
+            var groupSettings = Change.GroupSettings(queue.create?.permission(), queue.manage?.permission(), rules,
+                channelRules, queue.setDeletePolicy?.permission())
             var topicRules = queue.topicRules()
             var messagePolicy = queue.messagePolicy()
             var plan = queue.plan
@@ -384,7 +388,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 calls.options()?.let { add(Change.Calls(it)) }
                 if (queue.level >= 510) add(Change.CanHideLinkPreviews)
                 avatar?.let { add(it) }
-                if (queue.create != null || queue.manage != null || rules.isNotEmpty()) add(groupSettings)
+                if (queue.create != null || queue.manage != null || rules.isNotEmpty() || channelRules.isNotEmpty()) add(groupSettings)
                 queue.moderation?.let { add(queue.reporting(it)) }
                 queue.alerts?.let { add(Change.Alerts(it)) }
                 if (queue.emoji != null) add(Change.EmojiList(emoji))
@@ -501,8 +505,9 @@ internal fun Api.eventChanges(me: Person) = flow {
                     else bots.copy(create = setting("can_create_bots_group")?.permission() ?: bots.create,
                         incoming = setting("can_create_write_only_bots_group")?.permission() ?: bots.incoming))
                     (setting("jitsi_server_url") as? JsonPrimitive)?.let { calls.custom = it.contentOrNull }
-                    groupSettings = Change.GroupSettings(setting("can_create_groups")?.permission() ?: groupSettings.create,
-                        setting("can_manage_all_groups")?.permission() ?: groupSettings.manage, rules)
+                    groupSettings = groupSettings.copy(create = setting("can_create_groups")?.permission() ?: groupSettings.create,
+                        manage = setting("can_manage_all_groups")?.permission() ?: groupSettings.manage,
+                        setDeletePolicy = setting("can_set_delete_message_policy_group")?.permission() ?: groupSettings.setDeletePolicy)
                     fun flag(name: String) = (setting(name) as? JsonPrimitive)?.booleanOrNull
                     creation = creation?.let { policy -> policy.copy(
                         public = setting("can_create_public_channel_group")?.permission() ?: policy.public,

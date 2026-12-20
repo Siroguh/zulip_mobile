@@ -37,19 +37,37 @@ private val GroupRule.field get() = when (this) {
     GroupRule.Mention -> "can_mention_group"
 }
 
-internal fun JsonObject.groupRules(): Map<GroupRule, PermissionOptions> = buildMap {
-    val options = this@groupRules["group"] as? JsonObject ?: return@buildMap
-    for (rule in GroupRule.entries) {
-        val config = options[rule.field] as? JsonObject ?: continue
-        fun flag(name: String) = (config[name] as? JsonPrimitive)?.booleanOrNull
+internal val ChannelRule.field get() = when (this) {
+    ChannelRule.Post -> "can_send_message_group"
+    ChannelRule.CreateTopic -> "can_create_topic_group"
+    ChannelRule.Administer -> "can_administer_channel_group"
+    ChannelRule.Add -> "can_add_subscribers_group"
+    ChannelRule.Remove -> "can_remove_subscribers_group"
+    ChannelRule.Subscribe -> "can_subscribe_group"
+    ChannelRule.MoveWithin -> "can_move_messages_within_channel_group"
+    ChannelRule.MoveAcross -> "can_move_messages_out_of_channel_group"
+    ChannelRule.Resolve -> "can_resolve_topics_group"
+    ChannelRule.DeleteOwn -> "can_delete_own_message_group"
+    ChannelRule.DeleteAny -> "can_delete_any_message_group"
+}
+
+internal fun JsonObject.groupRules() = rules("group", GroupRule.entries) { it.field }
+internal fun JsonObject.channelRules() = rules("stream", ChannelRule.entries) { it.field }
+
+private fun <T> JsonObject.rules(section: String, rules: List<T>, field: (T) -> String): Map<T, PermissionOptions> = buildMap {
+    val options = this@rules[section] as? JsonObject ?: return@buildMap
+    for (rule in rules) {
+        val config = options[field(rule)] as? JsonObject ?: continue
+        fun flag(name: String) = (config[name] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
         val roles = config["allowed_system_groups"] as? JsonArray ?: continue
+        if (roles.any { it !is JsonPrimitive || !it.isString || it.content.isBlank() }) continue
         put(rule, PermissionOptions(flag("require_system_group") ?: continue, flag("allow_everyone_group") ?: continue,
             flag("allow_internet_group") ?: continue, flag("allow_nobody_group") ?: continue,
-            roles.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet(), config.string("default_group_name") ?: continue))
+            roles.map { it.jsonPrimitive.content }.toSet(), config.string("default_group_name") ?: continue))
     }
 }
 
-private fun GroupPermission.wire(): JsonElement {
+internal fun GroupPermission.wire(): JsonElement {
     if (users.isEmpty() && groups.size == 1) return JsonPrimitive(groups.single())
     return buildJsonObject {
         put("direct_members", json.encodeToJsonElement(users))

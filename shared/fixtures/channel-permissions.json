@@ -1,0 +1,18 @@
+{
+  "result": "success", "msg": "",
+  "stream": {
+    "stream_id": 20, "name": "design", "invite_only": false,
+    "history_public_to_subscribers": true,
+    "can_send_message_group": 9,
+    "can_create_topic_group": {"direct_members": [2], "direct_subgroups": [12]},
+    "can_administer_channel_group": {"direct_members": [1], "direct_subgroups": []},
+    "can_add_subscribers_group": 10,
+    "can_remove_subscribers_group": 10,
+    "can_subscribe_group": 8,
+    "can_resolve_topics_group": 11,
+    "can_move_messages_within_channel_group": 11,
+    "can_move_messages_out_of_channel_group": 8,
+    "can_delete_own_message_group": 9,
+    "can_delete_any_message_group": 8
+  }
+}

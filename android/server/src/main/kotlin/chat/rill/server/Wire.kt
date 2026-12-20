@@ -101,7 +101,7 @@ internal fun retention(days: Int?): MessageRetention? = when {
         SubscriberPermissions(add?.permission(), remove?.permission(), administer?.permission(), subscribe?.permission()), retention(retentionDays),
         DeleteGroups(deleteAny?.permission(), deleteOwn?.permission()),
         MoveGroups(moveWithin?.permission(), moveAcross?.permission(), resolve?.permission()), post?.permission(), createTopic?.permission(),
-        legacyPost.takeIf { post == null }, codeTag, renderedDescription, subscriberCount?.takeIf { it >= 0 })
+        legacyPost.takeIf { post == null }, codeTag, renderedDescription, subscriberCount?.takeIf { it >= 0 }, isDefault)
     fun subscription() = Subscription(channel(), ChannelOptions(pinned, muted, color, buildMap {
         desktop?.let { put(ChannelAlert.Desktop, it) }
         sound?.let { put(ChannelAlert.Sound, it) }

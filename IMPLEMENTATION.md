@@ -95,6 +95,14 @@ In **Edit channel**, use Markdown to pin a channel (`#**design**`), topic (`#**d
 
 ![Finding a channel by description, pinned links in channel information and a pinned message with reading paused](android/docs/channels.png)
 
+### Channel permissions
+
+Open **Channel permissions** from channel information or when creating a channel. Choose who can post, start topics, manage the channel, subscribe, add or remove subscribers, move messages, resolve topics and delete messages. Search for a role, group or person and review the selection before saving.
+
+To let everyone reply to announcements, leave **Send messages** open and restrict **Start new topics**. Private channels with protected history require everyone who can post to be able to start topics. If you lose permission to post, your unsent reply stays editable.
+
+![Channel permissions, a reviewed posting change and the preserved reply after posting is restricted](android/docs/channel-permissions.png)
+
 ### People, channels and settings
 
 | Area | What you can do |
@@ -165,7 +173,7 @@ The list shows who requested each export and whether it is ready, in progress, f
 | Search and links | Open conversation, message and supported search links. Save and reuse filters. | Some web filter combinations and direct links to saved views. |
 | Sign-in | Browser sign-in through providers offered by the organization. | Native passkey sign-in. |
 | Language | Set the language of Zulip web, desktop, personal notifications and organization notices. | Translations of Rill’s own menus, which are in English. |
-| Permissions | Rill checks who can post, start topics, invite people, move, edit and delete messages. | Editors for all of those channel and organization rules. |
+| Permissions | Review and change permissions on new and existing channels. Rill checks who can post, start topics, invite people, move, edit and delete messages. | Organization-wide permission editors. |
 | Organization defaults | Set preferences for new members. | Reset existing members’ settings to organization defaults. |
 | Integrations | Create call links and manage bots and webhooks. | Configure call providers and manage bot storage. |
 

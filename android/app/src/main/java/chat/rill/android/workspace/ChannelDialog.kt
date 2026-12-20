@@ -26,6 +26,10 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
     val state = current ?: return
     val panel = state.panel
     val enabled = !state.busy
+    if (panel is ChannelPanel.Permissions) {
+        ChannelPermissionsDialog(panel, state, channels)
+        return
+    }
     if (panel is ChannelPanel.Create) {
         CreateChannelDialog(panel, state, channels, folders)
         return
@@ -78,6 +82,7 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
         is ChannelPanel.Created -> stringResource(R.string.channel_created)
         is ChannelPanel.Details -> "#${panel.info.channel.name}"
         is ChannelPanel.Members -> stringResource(if (panel.adding) R.string.add_subscribers else R.string.subscribers)
+        is ChannelPanel.Permissions -> stringResource(R.string.channel_permissions)
     }
     if (person != null && panel is ChannelPanel.Members) {
         SubscriberReview(person, panel.details.info, panel.adding, panel.canNotify, enabled, { selected = null }) { notify ->
@@ -101,7 +106,7 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.problem?.let { ProblemText(it) }
             when (panel) {
-                is ChannelPanel.Loading, is ChannelPanel.Edit -> Unit
+                is ChannelPanel.Loading, is ChannelPanel.Edit, is ChannelPanel.Permissions -> Unit
                 is ChannelPanel.Email -> {
                     Text("#${panel.details.info.channel.name}", style = type.titleSmall)
                     SelectionContainer { Text(panel.address, style = type.bodyMedium) }
@@ -146,6 +151,9 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
                         openFeed(info.channel)
                     }
                     ActionButton(stringResource(R.string.subscribers), enabled, secondary = true) { channels.members() }
+                    if (ChannelRule.entries.any { info.permission(it) != null }) {
+                        ActionButton(stringResource(R.string.channel_permissions), enabled, secondary = true, onClick = channels::permissions)
+                    }
                     if (panel.joined) {
                         ActionButton(stringResource(R.string.channel_email), enabled, secondary = true, onClick = channels::email)
                     }
@@ -203,7 +211,7 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
             }
         } }, confirmButton = {
             when (panel) {
-                is ChannelPanel.Edit, is ChannelPanel.Email, is ChannelPanel.Archived, is ChannelPanel.Created -> Unit
+                is ChannelPanel.Edit, is ChannelPanel.Email, is ChannelPanel.Archived, is ChannelPanel.Created, is ChannelPanel.Permissions -> Unit
                 is ChannelPanel.Loading -> if (enabled) TextButton({
                     if (panel.options) channels.options(panel.channel) else channels.details(panel.channel, panel.joined)
                 }) { Text(stringResource(R.string.retry)) }

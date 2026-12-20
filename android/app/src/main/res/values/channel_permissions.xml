@@ -1,0 +1,33 @@
+<resources>
+    <string name="channel_permissions">Channel permissions</string>
+    <string name="initial_permissions_hint">Choose who can do what when this channel opens. You can review changes before creating the channel.</string>
+    <string name="reset_channel_rules">Reset all permissions to defaults</string>
+    <string name="reset_channel_rule">Use default</string>
+    <string name="channel_rules_hint">These groups and people have permission in this channel. Organization rules and administrator roles can grant additional access.</string>
+    <string name="channel_rule_post">Send messages</string>
+    <string name="channel_rule_create">Start new topics</string>
+    <string name="channel_rule_admin">Administer this channel</string>
+    <string name="channel_rule_subscribe">Subscribe to this channel</string>
+    <string name="channel_rule_add">Add subscribers</string>
+    <string name="channel_rule_remove">Remove subscribers</string>
+    <string name="channel_rule_resolve">Resolve topics</string>
+    <string name="channel_rule_move_within">Move messages between topics</string>
+    <string name="channel_rule_move_across">Move messages to other channels</string>
+    <string name="channel_rule_delete_own">Delete own messages</string>
+    <string name="channel_rule_delete_any">Delete any message</string>
+    <string name="channel_rule_post_hint">Starting a topic requires permission both to send messages and to start topics. Restricting who can send also affects replies, including yours.</string>
+    <string name="channel_rule_admin_hint">Channel administrators can change settings, manage subscribers and archive the channel. Removing yourself may prevent further changes. Organization administrators keep access to channel settings.</string>
+    <string name="channel_rule_access_hint">This permission excludes guests. Organization members can still subscribe to public channels.</string>
+    <string name="channel_rule_private_hint">This can give people access to a private channel. Removing a grant leaves existing subscriptions in place.</string>
+    <string name="channel_rule_remove_hint">Channel and organization administrators can still remove subscribers.</string>
+    <string name="channel_rule_moderate_hint">This permission applies in addition to organization permissions. Organization time limits still apply where relevant.</string>
+    <string name="channel_rule_move_hint">Channel administrators and people with organization permission can also move messages. Destination permissions still apply.</string>
+    <string name="channel_rule_history_hint">Channels with protected history must allow everyone who can send messages to start topics.</string>
+    <string name="channel_rule_protected_conflict">To keep history protected, open Channel permissions and use the default for Start new topics. To restrict new topics, allow new subscribers to read earlier messages.</string>
+    <string name="channel_named_topics">This channel has messages in named topics. Move them before switching to general chat only.</string>
+    <string name="channel_rule_review">Review</string>
+    <string name="channel_rule_current">Current permission</string>
+    <string name="channel_rule_new">New permission</string>
+    <string name="channel_rule_changed">The channel, people or permissions changed. Review the current settings.</string>
+    <string name="channel_rule_saved">Saved: %1$s</string>
+</resources>

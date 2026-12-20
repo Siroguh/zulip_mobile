@@ -53,8 +53,8 @@ internal fun GroupPermissionsDialog(input: UserGroup, directory: GroupDirectory,
 }
 
 @Composable
-private fun PermissionPicker(title: Int, options: PermissionOptions, initial: GroupPermission, directory: GroupDirectory,
-                             close: () -> Unit, accept: (GroupPermission) -> Unit) {
+internal fun PermissionPicker(title: Int, options: PermissionOptions, initial: GroupPermission, directory: GroupDirectory,
+                             close: () -> Unit, previous: GroupPermission? = null, accept: (GroupPermission) -> Unit) {
     var filter by remember { mutableStateOf("") }
     var value by remember { mutableStateOf(initial) }
     val hidden = LocalMutedUsers.current
@@ -95,6 +95,8 @@ private fun PermissionPicker(title: Int, options: PermissionOptions, initial: Gr
                 }
             }
         } }, confirmButton = {
-            TextButton({ accept(value) }, enabled = options.valid(value, directory)) { Text(stringResource(R.string.done)) }
+            TextButton({ accept(value) }, enabled = value != previous && options.valid(value, directory)) {
+                Text(stringResource(if (previous == null) R.string.done else R.string.channel_rule_review))
+            }
         }, dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel)) } })
 }
