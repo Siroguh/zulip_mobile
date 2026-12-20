@@ -3,8 +3,10 @@ package chat.rill.android.workspace
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.provider.MediaStore
+import android.util.Size
 import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -12,6 +14,8 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
 import chat.rill.android.R
@@ -37,11 +41,17 @@ class CameraProvider : FileProvider() {
     }
 }
 
+/** Local previews belong only to the selection, never the workspace image cache. */
+internal class VisualUpload(file: Upload, val thumbnail: suspend () -> ImageBitmap) :
+    Upload(file.name, file.mime, file.size, file.open)
+
 private fun File.capturedPhoto(): Upload {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(path, bounds)
     require(bounds.outWidth > 0 && bounds.outHeight > 0 && bounds.outMimeType == "image/jpeg")
-    return Upload("photo.jpg", "image/jpeg", length(), ::inputStream)
+    return VisualUpload(Upload("photo.jpg", "image/jpeg", length(), ::inputStream)) {
+        decodeImage(ImageDecoder.createSource(this), maxSide = 192)
+    }
 }
 
 internal enum class AttachmentSource { Files, Media, Camera }
@@ -61,8 +71,11 @@ internal fun rememberAttachmentPicker(tools: ComposerTools): (AttachmentSource) 
         tools.picked(token, uris.size, reviewSingle = media) { index ->
             if (index == 0) app.requireFileGrants(uris)
             val file = app.contentResolver.document(uris[index])
-            if (media) require(file.mime?.substringBefore('/') in setOf("image", "video"))
-            file
+            if (!media) return@picked file
+            require(file.mime?.substringBefore('/') in setOf("image", "video"))
+            VisualUpload(file) {
+                withContext(Dispatchers.IO) { app.contentResolver.loadThumbnail(uris[index], Size(192, 192), null).asImageBitmap() }
+            }
         }
     }
     val files = rememberLauncherForActivityResult(OpenMultipleDocuments()) { selected(it, false) }
@@ -74,12 +87,12 @@ internal fun rememberAttachmentPicker(tools: ComposerTools): (AttachmentSource) 
         else tools.picked(token, 1, reviewSingle = true) { CameraProvider.photo(app, token).capturedPhoto() }
     }
     return pick@{ source ->
-        if (pending != null) return@pick
+        if (pending?.let(tools::isPicking) == true) return@pick
         val token = UUID.randomUUID().toString()
         val photo = if (source == AttachmentSource.Camera) CameraProvider.photo(app, token) else null
         if (!tools.startPicker(token, photo?.let { { CameraProvider.discard(it) } })) return@pick
         pending = token
-        scope.launch {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 when (source) {
                     AttachmentSource.Files -> files.launch(arrayOf("*/*"))
@@ -90,13 +103,13 @@ internal fun rememberAttachmentPicker(tools: ComposerTools): (AttachmentSource) 
                             file.parentFile?.mkdirs()
                             FileProvider.getUriForFile(app, "${app.packageName}.camera", file)
                         }
-                        camera.launch(output)
+                        if (tools.isPicking(token)) camera.launch(output)
                     }
                 }
             } catch (_: Exception) {
-                ensureActive()
                 pending = null
                 tools.cancelPicker(token)
+                ensureActive()
                 Toast.makeText(app, R.string.picker_unavailable, Toast.LENGTH_SHORT).show()
             }
         }

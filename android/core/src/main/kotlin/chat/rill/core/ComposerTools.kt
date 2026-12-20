@@ -4,7 +4,7 @@ import java.io.InputStream
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
-class Upload(val name: String, val mime: String?, val size: Long?, val open: () -> InputStream)
+open class Upload(val name: String, val mime: String?, val size: Long?, val open: () -> InputStream)
 
 data class Attachment(val name: String, val url: String) {
     fun markdown(): String {
@@ -74,6 +74,8 @@ class ComposerTools(
     fun cancelPicker(token: String) {
         if (picker == token) close()
     }
+
+    fun isPicking(token: String) = picker == token && scope.isActive
 
     fun picked(token: String, count: Int, reviewSingle: Boolean, document: suspend (Int) -> Upload) {
         if (picker != token) return

@@ -1,6 +1,7 @@
 package chat.rill.android.workspace
 
 import android.text.format.Formatter
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -8,6 +9,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -15,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
+import kotlinx.coroutines.ensureActive
 
 @Composable
 internal fun ReviewFiles(review: ComposerPanel.Files, tools: ComposerTools, editing: Boolean, limit: Int?, canAttach: Boolean) {
@@ -82,6 +87,16 @@ internal fun SharedFileRow(row: SharedFile, limit: Int?, removable: Boolean, fai
     }
     HorizontalDivider(color = palette.outlineVariant)
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!row.oversized(limit)) (row.file as? VisualUpload)?.let { file ->
+            key(file) {
+                val preview by produceState<ImageBitmap?>(null) {
+                    try { value = file.thumbnail() } catch (_: Exception) { ensureActive() }
+                }
+                preview?.let { image ->
+                    Image(image, null, Modifier.padding(end = 12.dp).size(56.dp).clip(control), contentScale = ContentScale.Crop)
+                }
+            }
+        }
         Column(Modifier.weight(1f)) {
             Text(row.file.name, style = type.titleSmall)
             Text(if (status == null) size else "$size · ${stringResource(status)}", style = type.bodySmall,
