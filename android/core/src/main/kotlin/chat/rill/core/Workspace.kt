@@ -802,12 +802,15 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
     }
 
+    val playgrounds = Playgrounds()
+
     fun startRefreshing() = scope.launch {
         val generation = ++refreshGeneration
         typing.reset()
         availability.reset()
         client.changes().onCompletion {
             if (refreshGeneration == generation) {
+                playgrounds.apply(setOf(Change.Disconnected))
                 typing.reset()
                 availability.reset()
             }
@@ -822,6 +825,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             defaults.apply(changes)
             invitations.apply(changes)
             organization.apply(changes)
+            playgrounds.apply(changes)
             composer.apply(changes)
             profiles.subscriptions.apply(changes)
             channels.apply(changes)

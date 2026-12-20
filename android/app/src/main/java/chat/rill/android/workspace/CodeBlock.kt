@@ -65,6 +65,7 @@ internal fun CodeBlock(block: Block.Code) {
                         catch (_: RuntimeException) { failed = true }
                     }
                 }) { Text(stringResource(R.string.copy_code), style = type.labelMedium) }
+                PlaygroundButton(block)
             }
             if (failed) Text(stringResource(R.string.markdown_share_failed), Modifier.padding(horizontal = 12.dp),
                 color = colors.error, style = type.bodySmall)

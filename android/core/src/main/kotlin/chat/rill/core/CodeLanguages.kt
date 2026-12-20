@@ -19,19 +19,25 @@ object CodeLanguages {
 
     fun name(tag: String) = byTag[tag.lowercase()] ?: tag
 
-    suspend fun search(query: String): List<CodeLanguage> = withContext(Dispatchers.Default) {
+    private val byName by lazy { catalog.associate { (name, tags) -> name to tags.first() } }
+    private val validTag = Regex("[a-zA-Z0-9_+#/-][a-zA-Z0-9_+#./-]{0,39}")
+    fun custom(tag: String) = validTag.matches(tag) && tag.lowercase() !in reserved && tag !in byName && tag.lowercase() !in byTag
+
+    suspend fun search(query: String, playgrounds: List<Playground> = emptyList()): List<CodeLanguage> = withContext(Dispatchers.Default) {
         val term = query.lowercase()
-        if (term.isEmpty()) return@withContext popular.map { CodeLanguage(name(it), it) }
-        catalog.mapNotNull { (name, tags) ->
+        val extra = playgrounds.map { it.language }.distinct().filter(::custom)
+        if (term.isEmpty()) return@withContext (playgrounds.mapNotNull { byName[it.language] ?: it.language.takeIf(::custom) } + popular)
+            .distinct().map { CodeLanguage(name(it), it) }
+        (catalog + extra.map { it to listOf(it) }).mapNotNull { (name, tags) ->
             val rank = when {
-                term in tags -> 0
+                tags.any { it.equals(term, true) } -> 0
                 name.equals(term, true) -> 1
                 name.startsWith(term, true) || tags.first().startsWith(term) -> 2
                 tags.any { it.startsWith(term) } -> 3
                 name.contains(term, true) || tags.any { term in it } -> 4
                 else -> return@mapNotNull null
             }
-            val tag = if (rank == 0) term else tags.firstOrNull { it.startsWith(term) } ?: tags.first()
+            val tag = if (rank == 0) tags.first { it.equals(term, true) } else tags.firstOrNull { it.startsWith(term) } ?: tags.first()
             rank to CodeLanguage(name, tag)
         }.sortedBy { it.first }.take(50).map { it.second }
     }

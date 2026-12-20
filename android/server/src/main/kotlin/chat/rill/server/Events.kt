@@ -147,6 +147,7 @@ private data class Registration(
     @SerialName("realm_add_emoji_by_admins_only") val adminsOnly: Boolean? = null,
     @SerialName("navigation_views") val views: List<ViewWire>? = null,
     @SerialName("realm_linkifiers") val linkifiers: JsonElement? = null,
+    @SerialName("realm_playgrounds") val playgrounds: JsonElement? = null,
     @SerialName("channel_folders") val folders: List<FolderWire>? = null,
     @SerialName("max_channel_folder_name_length") val folderName: Int = 60,
     @SerialName("max_channel_folder_description_length") val folderDescription: Int = 1024,
@@ -223,8 +224,8 @@ private val interests = mapOf(
 )
 
 private suspend fun Api.register() = form<Registration>("POST", "register", mapOf(
-    "event_types" to json.encodeToString(interests.keys.toList() + callEvents + listOf("realm", "realm_bot", "realm_emoji", "realm_linkifiers", "user_topic", "user_settings", "typing", "typing_edit_message", "presence", "user_status", "muted_users", "alert_words")),
-    "fetch_event_types" to json.encodeToString(listOf("message", "update_message_flags", "starred_messages", "realm", "realm_emoji", "realm_linkifiers", "video_calls", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views", "channel_folders", "reminders")),
+    "event_types" to json.encodeToString(interests.keys.toList() + callEvents + listOf("realm", "realm_bot", "realm_emoji", "realm_linkifiers", "realm_playgrounds", "user_topic", "user_settings", "typing", "typing_edit_message", "presence", "user_status", "muted_users", "alert_words")),
+    "fetch_event_types" to json.encodeToString(listOf("message", "update_message_flags", "starred_messages", "realm", "realm_emoji", "realm_linkifiers", "realm_playgrounds", "video_calls", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views", "channel_folders", "reminders")),
     "include_subscribers" to "false",
     "slim_presence" to "true",
     "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true,"stream_typing_notifications":true,"user_settings_object":true,"simplified_presence_events":true,"individual_emoji_changes":true,"linkifier_url_template":true,"notification_settings_null":true}""",
@@ -384,6 +385,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 emojiPolicy(queue.addEmoji, queue.emojiPolicy, queue.adminsOnly)?.let { add(it) }
                 queue.views?.let { add(Change.Views(it.map(ViewWire::view))) }
                 if (queue.level >= 176) queue.linkifiers?.let { add(it.linkifierChange()) }
+                if (queue.level >= 196) queue.playgrounds?.let { add(Change.Playgrounds(it.playgroundList().orEmpty())) }
                 queue.folders?.let { add(Change.Folders(it.ordered(), FolderLimits(queue.folderName, queue.folderDescription, queue.level >= 414))) }
                 queue.muted?.let { add(Change.MutedUsers(it.mapNotNull { user -> user.number("id") }.toSet())) }
                 if (queue.statuses != null) add(Change.Statuses(statuses.toMap()))
@@ -418,6 +420,9 @@ internal fun Api.eventChanges(me: Person) = flow {
                 }
                 if (queue.level >= 176) batch.lastOrNull { it.string("type") == "realm_linkifiers" }?.let {
                     changes.add(it["realm_linkifiers"].linkifierChange())
+                }
+                if (queue.level >= 196) batch.lastOrNull { it.string("type") == "realm_playgrounds" }?.let {
+                    changes.add(Change.Playgrounds(it["realm_playgrounds"].playgroundList().orEmpty()))
                 }
                 for (event in batch) if (event.string("type") == "realm_bot") {
                     val bot = event["bot"] as? JsonObject ?: continue

@@ -102,6 +102,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         organizationPrivacy = organizationPrivacy + (setting to value)
         userUpdates.emit(setOf(if (setting == OrganizationPrivacy.ReceiptAccess) messageRules() else Change.UserDefaults))
     }
+    private val playgrounds = requireNotNull(json.parseToJsonElement(load("playground-queue.json")).jsonObject["realm_playgrounds"].playgroundList())
     private var rules = json.decodeFromString<LinkifierResponse>(load("linkifiers.json")).items()
     private var shortcuts = LinkShortcuts(rules)
     private var nextRule = rules.maxOf { it.id } + 1
@@ -498,6 +499,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.Views(views()), history.unreads(), Change.StarCount(history.count { it.starred }),
             Change.Reminders(outbox.values.mapNotNull(Delivery::reminderMark).associateBy(ReminderMark::id)),
             Change.Linkifiers(rules),
+            Change.Playgrounds(playgrounds),
             Change.UploadLimit(uploadLimitMiB),
             Change.EmojiList(custom),
             Change.EmojiPolicy(GroupPermission(emptySet(), setOf(10L))),

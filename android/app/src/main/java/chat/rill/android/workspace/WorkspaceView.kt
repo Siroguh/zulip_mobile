@@ -42,6 +42,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, switchAccount: () -> 
     val preferences by store.preferences.state.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalMutedUsers provides state.mutedUsers, LocalDownloads provides store.downloads,
         LocalEmoji provides emoji,
+        LocalPlaygrounds provides store.playgrounds,
         LocalEmojiStyle provides rememberEmojiStyle(preferences.emojiSet),
         LocalSavedFeatures provides preferences.savedFeatures,
         LocalEmptyTopic provides (state.topicRules.emptyLabel ?: stringResource(R.string.no_topic)),

@@ -19,6 +19,7 @@ internal class LinkTemplate private constructor(private val parts: List<Part>) {
 
     private val fields = parts.flatMap { it.variables }
     val names = fields.map { it.name }.toSet()
+    val usesPrefixes get() = fields.any { it.prefix != null }
 
     fun expand(values: Map<String, String?>): String? {
         val result = StringBuilder()

@@ -11,14 +11,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
 internal fun CodeSuggestions(query: CodeQuery, dismiss: () -> Unit, change: (Selection) -> Unit) {
-    val results by key(query.query) {
-        produceState<List<CodeLanguage>>(emptyList()) { value = CodeLanguages.search(query.query) }
+    val playgrounds = LocalPlaygrounds.current?.items?.collectAsStateWithLifecycle()?.value.orEmpty()
+    val results by key(query.query, playgrounds) {
+        produceState<List<CodeLanguage>>(emptyList()) { value = CodeLanguages.search(query.query, playgrounds) }
     }
     if (results.isNotEmpty() || query.query.isEmpty()) {
         BackHandler(onBack = dismiss)

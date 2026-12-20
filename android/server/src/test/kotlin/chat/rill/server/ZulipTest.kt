@@ -1908,6 +1908,23 @@ class ZulipTest {
         assertEquals("<p>#123</p>", demo.render("#123"))
     }
 
+    @Test fun `playground registration and the last replacement event control the available destinations`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("playground-queue"))
+            server.reply(fixture("playground-events"))
+            server.reply("{}")
+            val snapshots = withTimeout(5_000) { client.changes().take(2).toList() }.map { it.filterIsInstance<Change.Playgrounds>().single().items }
+            val choices = snapshots.first().filter { it.language == "Bash" }
+            assertEquals(listOf("Shell lab", "Shell notebook"), choices.map { it.name })
+            assertEquals("https://notebook.example.org/#source=echo%20hi", choices.last().url(Block.Code("Bash", "echo hi")))
+            assertTrue(snapshots.last().isEmpty())
+            val registration = server.takeRequest().body!!.utf8()
+            assertTrue(registration.substringBefore("fetch_event_types").contains("realm_playgrounds"))
+            assertTrue(registration.substringAfter("fetch_event_types").contains("realm_playgrounds"))
+        }
+    }
+
     @Test fun `linkifier routes preserve server order, gate reverse fields and clear removed templates`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
