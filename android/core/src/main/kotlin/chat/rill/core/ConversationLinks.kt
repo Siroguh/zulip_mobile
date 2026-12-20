@@ -104,7 +104,7 @@ data class LinkRequest(val link: ConversationLink, val problem: Problem? = null)
 class ConversationLinks(private val client: ChatClient, private val scope: CoroutineScope,
                         private val policies: () -> Map<String, TopicVisibility>,
                         private val verifyExternal: suspend (Screen) -> Unit,
-                        private val navigate: (Screen) -> Unit) {
+                        private val navigate: (screen: Screen, messageLink: Boolean) -> Unit) {
     private val mutable = MutableStateFlow<LinkRequest?>(null)
     val state = mutable.asStateFlow()
     private var request: Job? = null
@@ -135,7 +135,8 @@ class ConversationLinks(private val client: ChatClient, private val scope: Corou
             }
             ensureActive()
             mutable.value = null
-            navigate(screen)
+            val target = (link as? ExternalConversation)?.target ?: link
+            navigate(screen, target is ConversationLink.Anchored && target.highlight)
         }
     }
 

@@ -4065,6 +4065,53 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `message permalinks protect unread state across Back and refresh until resumed for this visit`() = runTest {
+        val client = Client().apply { linked = first }
+        val store = WorkspaceStore(client, this)
+        store.mutes.apply(emptySet())
+        store.links.open(ExternalConversation.parse("https://demo/#narrow/channel/10-design/topic/Inbox/near/3")!!)
+        advanceUntilIdle()
+        val initial = store.state.value.visit
+        assertTrue(store.state.value.pausedForLink)
+        store.dispatch(Action.Edit("unsent"))
+        store.dispatch(Action.Refresh)
+        advanceUntilIdle()
+        store.dispatch(Action.Seen(listOf(3)))
+        store.dispatch(Action.Open(second))
+        assertFalse(store.state.value.pausedForLink)
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        store.dispatch(Action.ResumeReading(initial))
+        store.dispatch(Action.Seen(listOf(3)))
+        advanceUntilIdle()
+        assertTrue(client.read.isEmpty())
+        assertTrue(store.state.value.pausedForLink)
+        store.dispatch(Action.ResumeReading(store.state.value.visit))
+        assertEquals("unsent", store.state.value.draft)
+        store.dispatch(Action.Seen(listOf(3)))
+        advanceUntilIdle()
+        assertEquals(listOf(3L), client.read)
+    }
+
+    @Test fun `manual reads still work from message links and topic permalinks use normal device behavior`() = runTest {
+        val client = Client().apply { linked = first }
+        val store = WorkspaceStore(client, this)
+        val link = ConversationLink.Anchored(3, true, null)
+        store.links.open(link)
+        advanceUntilIdle()
+        store.dispatch(Action.Read(3))
+        advanceUntilIdle()
+        assertEquals(listOf(3L), client.read)
+        assertTrue(store.state.value.pausedForLink)
+        client.newest = 4L
+        store.links.open(link.copy(highlight = false))
+        advanceUntilIdle()
+        assertFalse(store.state.value.pausedForLink)
+        store.dispatch(Action.Seen(listOf(4)))
+        advanceUntilIdle()
+        assertEquals(listOf(3L, 4L), client.read)
+    }
+
     @Test fun `a link follows the current destination and a late lookup cannot take over navigation`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

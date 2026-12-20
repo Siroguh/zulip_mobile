@@ -915,6 +915,8 @@
     <string name="unstar_uncertain">Some stars may have been removed. Check Starred before trying again.</string>
     <string name="mark_unread">Mark as unread</string>
     <string name="mark_read">Mark as read</string>
+    <string name="paused_for_link">Opened a message link. Marking messages as read on scroll is paused.</string>
+    <string name="resume_reading">Resume</string>
     <string name="mark_destination_read">Mark %1$s as read</string>
     <string name="mark_channel_review">Mark every message in #%1$s as read? This includes older messages, muted topics and topics hidden by your filters.</string>
     <string name="quote">Quote and reply</string>

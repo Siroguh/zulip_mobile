@@ -144,7 +144,8 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
         }
     }
     val reading by store.reading.state.collectAsStateWithLifecycle()
-    val automatic = reading.policy?.automatic(state.screen) == true
+    val enabled = reading.policy?.automatic(state.screen) == true
+    val automatic = enabled && !state.pausedForLink
     LaunchedEffect(owner, list, messages, automatic, state.jump, hidden) {
         if (hidden) return@LaunchedEffect
         if (!positioned && state.messages.isNotEmpty()) {
@@ -159,6 +160,13 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
         }
     }
     if (lookup != null && screen != null) LookupMessages(lookup, store.lookup, state, screen.chat, client.organization)
+    if (!hidden && !searching && enabled && state.pausedForLink) {
+        Row(Modifier.fillMaxWidth().background(palette.surfaceContainerHigh).padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.paused_for_link), Modifier.weight(1f), style = type.bodySmall, color = palette.onSurfaceVariant)
+            TextButton({ dispatch(Action.ResumeReading(state.visit)) }) { Text(stringResource(R.string.resume_reading)) }
+        }
+    }
     if (!hidden) Box(Modifier.weight(1f).fillMaxWidth()) {
         focus.Bind(list, messages, state.mutedUsers, results, state.newer)
         LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = !results,

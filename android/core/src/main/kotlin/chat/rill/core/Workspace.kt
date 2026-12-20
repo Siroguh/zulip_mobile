@@ -46,6 +46,7 @@ data class Workspace(
     val sendProblem: Problem? = null,
     val sentId: Long? = null,
     val feedAnchor: Long? = null,
+    val pausedForLink: Boolean = false,
     val returnReminder: Long? = null,
     val returnUploads: UploadView? = null,
     // A new visit can have the same route, e.g. sharing to the conversation being searched.
@@ -126,6 +127,7 @@ sealed interface Action {
     data object Send : Action
     data object DismissSendProblem : Action
     data class Seen(val ids: List<Long>) : Action
+    data class ResumeReading(val visit: Long) : Action
     data class Read(val id: Long) : Action
     data class MarkRange(val read: Boolean, val start: Long? = null) : Action
     data class ReadCounter(val review: CounterRead) : Action
@@ -269,13 +271,13 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if (chat.mutedDirect(ready.mutedUsers)) throw ChatFailure(Problem.Forbidden)
         }
         if (current.inspection?.detail == Detail.Edit) throw ChatFailure(Problem.Forbidden)
-    }) { screen ->
+    }) { screen, messageLink ->
         if (folders.state.value.open) folders.back()
         composer.close()
         if (screen is Screen.Topics && screen.channel.id !in current.subscriptions) {
             channels.details(screen.channel, joined = false)
-        } else if (screen != current.screen) push(screen)
-        else show(Workspace(screen = screen))
+        } else if (screen != current.screen) push(screen, pausedForLink = messageLink)
+        else show(Workspace(screen = screen, pausedForLink = messageLink))
     }
     val lookup = ComposeLookup(client, scope, links.topics, { current }, { preferences.state.value.featureLevel })
     val mutes = UserMutes(client, scope) { ids ->
@@ -701,7 +703,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 val opened = (current.screen as? Screen.Thread)?.chat == chat
                 setVisibility(Action.SetVisibility(next, chat.takeUnless { opened }, before))
             }
-            is Action.Seen -> if (lookup.state.value == null && reading.state.value.policy?.automatic(current.screen) == true) markRead(action.ids)
+            is Action.Seen -> if (!current.pausedForLink && lookup.state.value == null && reading.state.value.policy?.automatic(current.screen) == true)
+                markRead(action.ids)
+            is Action.ResumeReading -> if (current.pausedForLink && current.visit == action.visit && lookup.state.value == null &&
+                reading.state.value.policy?.automatic(current.screen) == true) current = current.copy(pausedForLink = false)
             is Action.Read -> markRead(listOf(action.id), manual = true)
             is Action.MarkRange -> markRange(action)
             is Action.ReadCounter -> {
@@ -861,11 +866,11 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
     }
 
-    private fun push(screen: Screen, returnReminder: Long? = null, returnUploads: UploadView? = null) {
+    private fun push(screen: Screen, returnReminder: Long? = null, returnUploads: UploadView? = null, pausedForLink: Boolean = false) {
         history.addLast(current.copy(unreads = null, inboxPeople = emptyMap(), topicSettings = TopicSettings(), topicFailure = null,
             topicMoves = emptyMap(), moveReview = null, inspection = null,
             returnReminder = returnReminder, returnUploads = returnUploads))
-        show(Workspace(screen = screen))
+        show(Workspace(screen = screen, pausedForLink = pausedForLink))
     }
 
     private fun show(next: Workspace) {
