@@ -157,6 +157,7 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun organizationDefaults(): OrganizationDefaults
     suspend fun setOrganizationRetention(value: MessageRetention)
     suspend fun setOrganizationLanguage(value: Setting.Language)
+    suspend fun changeCodeSettings(change: CodeChange): Long?
     suspend fun setOrganizationPrivacy(setting: OrganizationPrivacy, value: Boolean)
     suspend fun setUserDefault(key: Preference, value: Setting)
     suspend fun setWelcome(changes: WelcomeSettings)

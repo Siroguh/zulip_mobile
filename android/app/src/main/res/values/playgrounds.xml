@@ -1,4 +1,23 @@
 <resources>
+    <string name="code_blocks">Code blocks</string>
+    <string name="default_code_language">Default code language</string>
+    <string name="no_code_language">No language set</string>
+    <string name="search_code_languages">Search code languages</string>
+    <string name="code_default_scope">Applies to new untagged code blocks in direct messages and channels without their own default.</string>
+    <string name="add_playground">Add playground</string>
+    <string name="remove_playground">Remove playground?</string>
+    <string name="playground_remove_confirm">Remove</string>
+    <string name="playground_remove_label">Remove %1$s</string>
+    <string name="playground_review">Review</string>
+    <string name="playground_name">Name</string>
+    <string name="playground_tag_hint">Choose a language or type a new tag for a custom playground.</string>
+    <string name="playground_custom_tag">Use custom tag: %1$s</string>
+    <string name="playground_url_hint">Use an HTTPS address with {code} for the full block, for example https://lab.example.org/?source={code}</string>
+    <string name="duplicate_playground">This language already has a playground with that name.</string>
+    <string name="playground_add_scope">Everyone in this organization can open matching code blocks on this site. Opening a link shares the entire block with the site.</string>
+    <string name="playground_remove_scope">Everyone in this organization will lose this shortcut. Existing messages keep their code.</string>
+    <string name="playground_reset">Zulip will also reset the organization’s default code language from %1$s to no language, even if another playground uses it.</string>
+    <string name="playground_unsupported">Rill can’t open this template.</string>
     <string name="open_playground">Open in playground</string>
     <string name="playground_browser">Open in browser</string>
     <string name="playground_share">Opening this site shares the entire code block in the link. The link may stay in your browser history.</string>

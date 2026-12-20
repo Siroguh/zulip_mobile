@@ -251,6 +251,8 @@ Messages and composer previews render headings, nested lists, quotes, inline for
 
 If the organization has a matching HTTPS playground, tap **Open in playground** (the external-link icon beside **Copy code**). Choose a site when several match. Review its name and address before tapping **Open in browser**: the link includes the entire block, even when wrapped. Cancel to stay in Rill. If the link is too long, use **Copy code** instead. The composer also suggests custom language tags configured by the organization. Requires feature level 196 for URL templates.
 
+At **Account → Organization settings → Code blocks**, administrators can choose a default for new untagged code blocks, clear it, add an HTTPS playground for a known language or a custom tag, and remove a site. Choose the rendered language name for a playground (e.g. Python), and the fence tag for a default (e.g. `py3`). Removing a playground whose language exactly matches the default also clears that default, even with other providers. Review shows this consequence before removal. Try `northquery` and **Query editor** in the demo.
+
 Tap a mention to open that person’s profile. Global times use the device time zone. Tap a spoiler heading to reveal or hide its content; conversation previews and local filters only see the heading.
 
 Sending scrolls to the latest message once your post appears in the conversation. If you scroll up, **Jump to latest** returns to the bottom, even within a long message.

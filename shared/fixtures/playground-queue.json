@@ -1,6 +1,8 @@
 {
   "result":"success", "msg":"", "queue_id":"playgrounds-demo", "last_event_id":-1,
   "zulip_feature_level":526,
+  "realm_plan_type":3, "realm_message_retention_days":-1,
+  "realm_default_code_block_language":"northquery",
   "realm_playgrounds":[
     {"id":9,"name":"Shell lab","pygments_language":"Bash","url_template":"https://lab.example.org/run{?code}"},
     {"id":14,"name":"Shell notebook","pygments_language":"Bash","url_template":"https://notebook.example.org/#source={code}"},

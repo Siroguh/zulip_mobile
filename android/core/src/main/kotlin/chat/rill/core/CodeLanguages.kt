@@ -22,6 +22,8 @@ object CodeLanguages {
     private val byName by lazy { catalog.associate { (name, tags) -> name to tags.first() } }
     private val validTag = Regex("[a-zA-Z0-9_+#/-][a-zA-Z0-9_+#./-]{0,39}")
     fun custom(tag: String) = validTag.matches(tag) && tag.lowercase() !in reserved && tag !in byName && tag.lowercase() !in byTag
+    fun playable(name: String) = validTag.matches(name) && (name in byName || name == name.lowercase() && custom(name))
+    fun knownTag(tag: String) = tag in byTag
 
     suspend fun search(query: String, playgrounds: List<Playground> = emptyList()): List<CodeLanguage> = withContext(Dispatchers.Default) {
         val term = query.lowercase()
@@ -43,7 +45,7 @@ object CodeLanguages {
     }
 }
 
-private val reserved = setOf("quote", "spoiler", "math", "latex")
+private val reserved = setOf("quote", "quoted", "spoiler", "math", "latex")
 private val header = Regex("(`{3,}|~{3,}) *([a-zA-Z0-9_+#./-]{0,40})")
 
 class CodeQuery internal constructor(val range: Selection, val query: String, val fence: String) {

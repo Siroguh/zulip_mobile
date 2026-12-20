@@ -225,6 +225,7 @@ private class ZulipClient(
     override suspend fun organizationDefaults() = api.organizationDefaults()
     override suspend fun setOrganizationRetention(value: MessageRetention) = api.setOrganizationRetention(value)
     override suspend fun setOrganizationLanguage(value: Setting.Language) = api.setOrganizationLanguage(value)
+    override suspend fun changeCodeSettings(change: CodeChange) = api.changeCodeSettings(change)
     override suspend fun setOrganizationPrivacy(setting: OrganizationPrivacy, value: Boolean) = api.setOrganizationPrivacy(setting, value)
     override suspend fun setUserDefault(key: Preference, value: Setting) = api.setUserDefault(key, value)
     override suspend fun setWelcome(changes: WelcomeSettings) = api.setWelcome(changes)

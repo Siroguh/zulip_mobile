@@ -9,7 +9,7 @@ internal fun retentionPolicy(days: Int, plan: Int, level: Int) = retention(days)
 
 /** Use a short-lived snapshot to recheck the effective default before an organization-wide change. */
 internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
-    val data = post("register", mapOf("event_types" to "[]", "fetch_event_types" to "[\"realm\",\"realm_user_settings_defaults\"]",
+    val data = post("register", mapOf("event_types" to "[]", "fetch_event_types" to "[\"realm\",\"realm_user_settings_defaults\",\"realm_playgrounds\"]",
         "include_subscribers" to "false"))
     val queue = data.string("queue_id")?.takeIf { it.isNotBlank() } ?: throw ChatFailure(Problem.Server)
     try {
@@ -36,8 +36,10 @@ internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
             PreferenceState(it.preferences(enabled("server_can_summarize_topics")), NotificationOptions(it.sounds(), enabled("realm_push_notifications_enabled"),
                 enabled("realm_digest_emails_enabled"), cloud = false), level, it.emojiChoices()).newUserSettings()
         } ?: PreferenceState()
+        val tag = (data["realm_default_code_block_language"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val code = if (level >= 196 && tag != null) data["realm_playgrounds"].playgroundList()?.let { CodeSettings(tag, it) } else null
         return OrganizationDefaults(retention, WelcomeSettings(emails, message), level, privacy, newUsers,
-            language = zulipLanguage(data.string("realm_default_language")))
+            language = zulipLanguage(data.string("realm_default_language")), code = code)
     } finally {
         releaseQueue(queue)
     }
@@ -46,6 +48,20 @@ internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
 internal suspend fun Api.setOrganizationLanguage(value: Setting.Language) {
     require(value in zulipLanguages)
     updateOrganization(mapOf("default_language" to value.code))
+}
+
+internal suspend fun Api.changeCodeSettings(change: CodeChange): Long? {
+    when (change) {
+        is CodeChange.Default -> updateOrganization(mapOf("default_code_block_language" to change.tag))
+        is CodeChange.Add -> {
+            val site = change.site
+            val result = post("realm/playgrounds", mapOf("name" to site.name, "pygments_language" to site.language, "url_template" to site.template))
+            result.requireApplied()
+            return result.number("id")?.takeIf { it > 0 } ?: throw ChatFailure(Problem.Server)
+        }
+        is CodeChange.Remove -> form<JsonObject>("DELETE", "realm/playgrounds/${change.site.id}", emptyMap()).requireApplied()
+    }
+    return null
 }
 
 internal suspend fun Api.setOrganizationPrivacy(setting: OrganizationPrivacy, value: Boolean) {

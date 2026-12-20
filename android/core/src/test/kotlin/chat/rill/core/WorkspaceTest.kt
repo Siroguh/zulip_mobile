@@ -92,6 +92,7 @@ class WorkspaceTest {
         override suspend fun welcomeTestBody(id: Long): MessageBody = throw ChatFailure(Problem.Forbidden)
         override suspend fun setOrganizationRetention(value: MessageRetention) = Unit
         override suspend fun setOrganizationLanguage(value: Setting.Language) = error("Unexpected language change")
+        override suspend fun changeCodeSettings(change: CodeChange) = error("Unexpected code settings change")
         override suspend fun setOrganizationPrivacy(setting: OrganizationPrivacy, value: Boolean) = Unit
         override suspend fun setUserDefault(key: Preference, value: Setting) = error("Unexpected new user default")
         override suspend fun updateUser(id: Long, change: UserMutation) = Unit
@@ -4050,6 +4051,50 @@ class WorkspaceTest {
         assertEquals(listOf(german), writes)
         assertEquals(german, panel().language)
         assertNull(panel().failed)
+    }
+
+    @Test fun `playground removal binds reviewed default and role while uncertain creation reconciles once`() = runTest {
+        var role = UserRole.Administrator
+        val lab = Playground(9, "Lab", "northquery", "https://lab.example.org/{?code}")
+        var current = CodeSettings("", listOf(lab))
+        val writes = mutableListOf<CodeChange>()
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = role
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false),
+                level = 526, code = current)
+            override suspend fun changeCodeSettings(change: CodeChange): Long? {
+                writes.add(change)
+                current = current.copy(sites = current.sites + (change as CodeChange.Add).site.copy(id = 10))
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        fun panel() = requireNotNull(settings.state.value)
+        settings.open()
+        advanceUntilIdle()
+        val review = panel()
+        current = current.copy(defaultTag = "northquery")
+        settings.changeCode(review, CodeChange.Remove(lab))
+        advanceUntilIdle()
+        assertTrue(panel().changed)
+        settings.changeCode(review, CodeChange.Default("python"))
+        assertFalse(panel().saving)
+        role = UserRole.Member
+        settings.changeCode(panel(), CodeChange.Remove(lab))
+        advanceUntilIdle()
+        assertNull(panel().code)
+        assertTrue(writes.isEmpty())
+        role = UserRole.Owner
+        settings.apply(setOf(Change.Playgrounds(current.sites)))
+        advanceUntilIdle()
+        val add = CodeChange.Add(lab.copy(id = 0, name = "Second"))
+        settings.changeCode(panel(), add)
+        advanceUntilIdle()
+        assertEquals(2, panel().code!!.sites.size)
+        assertNull(panel().failed)
+        settings.changeCode(panel(), add)
+        advanceUntilIdle()
+        assertEquals(listOf(add), writes)
     }
 
     @Test fun `new user preferences recheck role choices and reviewed value then reconcile an uncertain save once`() = runTest {

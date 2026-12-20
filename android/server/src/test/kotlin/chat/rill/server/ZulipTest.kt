@@ -1908,13 +1908,72 @@ class ZulipTest {
         assertEquals("<p>#123</p>", demo.render("#123"))
     }
 
+    @Test fun `organization code settings require complete snapshots and send only reviewed fields`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val queue = fixture("playground-queue")
+            suspend fun settings(data: String): CodeSettings? {
+                server.reply(data)
+                server.reply("{}")
+                val value = client.organizationDefaults().code
+                assertTrue(server.takeRequest().body!!.utf8().contains("realm_playgrounds"))
+                assertEquals("DELETE", server.takeRequest().method)
+                return value
+            }
+            assertNull(settings(queue.replace("526", "195")))
+            assertNull(settings(queue.replace("realm_default_code_block_language", "unknown")))
+            assertNull(settings(queue.replace("url_template", "url_prefix")))
+            val code = requireNotNull(settings(queue))
+            assertEquals("northquery", code.defaultTag)
+            val lab = code.sites.first()
+            server.reply(fixture("playground-created"))
+            assertEquals(22L, client.changeCodeSettings(CodeChange.Add(lab.copy(id = 0, name = "Other lab"))))
+            val create = server.takeRequest()
+            assertEquals("POST", create.method)
+            assertEquals("/api/v1/realm/playgrounds", create.url.encodedPath)
+            assertEquals("name=Other lab&pygments_language=Bash&url_template=https://lab.example.org/run{?code}",
+                java.net.URLDecoder.decode(create.body!!.utf8(), "UTF-8"))
+            for (tag in listOf("py3", "")) {
+                server.reply("""{"result":"success"}""")
+                client.changeCodeSettings(CodeChange.Default(tag))
+                val update = server.takeRequest()
+                assertEquals("PATCH", update.method)
+                assertEquals("/api/v1/realm", update.url.encodedPath)
+                assertEquals("default_code_block_language=$tag", update.body!!.utf8())
+            }
+            server.reply("""{"result":"success"}""")
+            client.changeCodeSettings(CodeChange.Remove(lab))
+            val remove = server.takeRequest()
+            assertEquals("DELETE", remove.method)
+            assertEquals("/api/v1/realm/playgrounds/9", remove.url.encodedPath)
+            assertEquals("", remove.body?.utf8().orEmpty())
+        }
+    }
+
+    @Test fun `demo untagged code inherits the default until removal resets it even with another provider`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val site = demo.organizationDefaults().code!!.sites.last()
+        val id = demo.changeCodeSettings(CodeChange.Add(site.copy(id = 0, name = "New lab")))
+        demo.changeCodeSettings(CodeChange.Default(site.language))
+        val body = "```\nselect\n```"
+        assertTrue(demo.render(body).contains("data-code-language=\"northquery\""))
+        assertTrue(demo.render("```py3\npass\n```").contains("data-code-language=\"Python\""))
+        demo.changeCodeSettings(CodeChange.Remove(site))
+        val settings = demo.organizationDefaults().code!!
+        assertEquals(id, settings.sites.last().id)
+        assertEquals("", settings.defaultTag)
+        assertFalse(demo.render(body).contains("northquery"))
+    }
+
     @Test fun `playground registration and the last replacement event control the available destinations`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
             server.reply(fixture("playground-queue"))
             server.reply(fixture("playground-events"))
             server.reply("{}")
-            val snapshots = withTimeout(5_000) { client.changes().take(2).toList() }.map { it.filterIsInstance<Change.Playgrounds>().single().items }
+            val events = withTimeout(5_000) { client.changes().take(2).toList() }
+            assertTrue(Change.UserDefaults in events.last())
+            val snapshots = events.map { it.filterIsInstance<Change.Playgrounds>().single().items }
             val choices = snapshots.first().filter { it.language == "Bash" }
             assertEquals(listOf("Shell lab", "Shell notebook"), choices.map { it.name })
             assertEquals("https://notebook.example.org/#source=echo%20hi", choices.last().url(Block.Code("Bash", "echo hi")))
@@ -2026,7 +2085,7 @@ class ZulipTest {
                 else assertEquals(Problem.Server, (runCatching { client.organizationDefaults() }.exceptionOrNull() as ChatFailure).problem)
                 val request = server.takeRequest()
                 assertEquals("/api/v1/register", request.url.encodedPath)
-                assertTrue(request.body!!.utf8().contains("fetch_event_types=%5B%22realm%22%2C%22realm_user_settings_defaults%22%5D"))
+                assertTrue(request.body!!.utf8().contains("fetch_event_types=%5B%22realm%22%2C%22realm_user_settings_defaults%22%2C%22realm_playgrounds%22%5D"))
                 val cleanup = server.takeRequest()
                 assertEquals("DELETE", cleanup.method)
                 assertEquals("queue_id=retention", cleanup.body!!.utf8())

@@ -86,7 +86,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var welcome = WelcomeSettings(true, "")
     private var organizationPrivacy = OrganizationPrivacy.entries.associateWith { true }
     private var language = Setting.Language("en")
-    override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers, language)
+    override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers, language, code)
     override suspend fun setOrganizationLanguage(value: Setting.Language) {
         if (currentRole() !in setOf(UserRole.Owner, UserRole.Administrator) || value !in zulipLanguages) throw ChatFailure(Problem.Forbidden)
         language = value
@@ -102,7 +102,19 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         organizationPrivacy = organizationPrivacy + (setting to value)
         userUpdates.emit(setOf(if (setting == OrganizationPrivacy.ReceiptAccess) messageRules() else Change.UserDefaults))
     }
-    private val playgrounds = requireNotNull(json.parseToJsonElement(load("playground-queue.json")).jsonObject["realm_playgrounds"].playgroundList())
+    private var code = CodeSettings("", requireNotNull(json.parseToJsonElement(load("playground-queue.json")).jsonObject["realm_playgrounds"].playgroundList()))
+    private var nextSite = code.sites.maxOf { it.id } + 1
+    override suspend fun changeCodeSettings(change: CodeChange): Long? {
+        if (currentRole() !in setOf(UserRole.Owner, UserRole.Administrator) || !code.allows(change)) throw ChatFailure(Problem.Forbidden)
+        val id = if (change is CodeChange.Add) nextSite++ else null
+        code = when (change) {
+            is CodeChange.Add -> code.copy(sites = code.sites + change.site.copy(id = requireNotNull(id)))
+            is CodeChange.Remove -> CodeSettings(code.defaultTag.takeUnless { it == change.site.language }.orEmpty(), code.sites - change.site)
+            is CodeChange.Default -> code.copy(defaultTag = change.tag)
+        }
+        userUpdates.emit(setOf(Change.Playgrounds(code.sites), Change.UserDefaults))
+        return id
+    }
     private var rules = json.decodeFromString<LinkifierResponse>(load("linkifiers.json")).items()
     private var shortcuts = LinkShortcuts(rules)
     private var nextRule = rules.maxOf { it.id } + 1
@@ -499,7 +511,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.Views(views()), history.unreads(), Change.StarCount(history.count { it.starred }),
             Change.Reminders(outbox.values.mapNotNull(Delivery::reminderMark).associateBy(ReminderMark::id)),
             Change.Linkifiers(rules),
-            Change.Playgrounds(playgrounds),
+            Change.Playgrounds(code.sites),
             Change.UploadLimit(uploadLimitMiB),
             Change.EmojiList(custom),
             Change.EmojiPolicy(GroupPermission(emptySet(), setOf(10L))),
@@ -567,7 +579,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
 
     // Delivery also renders here. Keep it synchronous so a second refresh can't deliver the same due item twice.
     override suspend fun render(text: String) = demoMarkdown(text, groups, EmojiCatalog(custom).names, shortcuts,
-        emoticons = preferences[Preference.Emoticons] == Setting.Toggle(true)) { name, topic ->
+        emoticons = preferences[Preference.Emoticons] == Setting.Toggle(true), defaultCode = code.defaultTag) { name, topic ->
         val channel = directory.linked(name) ?: return@demoMarkdown null
         if (topic == null) channel.fragment() else {
             val thread = Conversation.Thread(channel, topic)

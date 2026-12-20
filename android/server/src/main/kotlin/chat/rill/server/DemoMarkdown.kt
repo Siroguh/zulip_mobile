@@ -120,7 +120,7 @@ private fun StringBuilder.demoList(lines: List<String>, start: Int, inline: (Str
 
 internal fun demoMarkdown(text: String, groups: List<UserGroup> = emptyList(), custom: Map<String, CustomEmoji> = emptyMap(),
                           shortcuts: LinkShortcuts = LinkShortcuts(emptyList()), emoticons: Boolean = false,
-                          channelLink: (String, String?) -> String? = { _, _ -> null }): String = buildString {
+                          defaultCode: String = "", channelLink: (String, String?) -> String? = { _, _ -> null }): String = buildString {
     fun inlineDemo(line: String) = inlineDemo(line, groups, custom, shortcuts, emoticons, channelLink)
     val lines = text.lines()
     var i = 0
@@ -144,7 +144,7 @@ internal fun demoMarkdown(text: String, groups: List<UserGroup> = emptyList(), c
                     }
                     "quote" -> append("<blockquote><p>${content.joinToString("<br>", transform = ::inlineDemo)}</p></blockquote>")
                     else -> {
-                        val language = CodeLanguages.name(kind.substringBefore(' ')).escaped()
+                        val language = CodeLanguages.name(kind.substringBefore(' ').ifEmpty { defaultCode }).escaped()
                         append("<pre data-code-language=\"$language\"><code>${content.joinToString("\n").escaped()}\n</code></pre>")
                     }
                 }

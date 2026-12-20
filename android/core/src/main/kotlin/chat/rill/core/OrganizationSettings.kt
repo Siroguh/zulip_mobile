@@ -11,7 +11,8 @@ enum class OrganizationPrivacy(val level: Int, val default: Privacy? = null) {
 
 data class OrganizationDefaults(val retention: RetentionPolicy, val welcome: WelcomeSettings = WelcomeSettings(), val level: Int = 0,
                                 val privacy: Map<OrganizationPrivacy, Boolean> = emptyMap(),
-                                val newUsers: PreferenceState = PreferenceState(), val language: Setting.Language? = null)
+                                val newUsers: PreferenceState = PreferenceState(), val language: Setting.Language? = null,
+                                val code: CodeSettings? = null)
 
 data class OrganizationPanel(
     val policy: RetentionPolicy? = null, val owner: Boolean = false, val loading: Boolean = false,
@@ -20,6 +21,7 @@ data class OrganizationPanel(
     val privacy: Map<OrganizationPrivacy, Boolean> = emptyMap(),
     val newUsers: PreferenceState = PreferenceState(),
     val language: Setting.Language? = null,
+    val code: CodeSettings? = null,
 ) {
     val canChangeRetention get() = owner && policy?.customizable == true && problem == null
 }
@@ -47,7 +49,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         val panel = mutable.value ?: return
         linkifiers.apply(changes)
         if (Change.Registered !in changes && Change.AccountChanged !in changes && Change.Onboarding !in changes &&
-            Change.UserDefaults !in changes && changes.none { it is Change.Retention || it is Change.MessageRules }) return
+            Change.UserDefaults !in changes && changes.none { it is Change.Retention || it is Change.MessageRules || it is Change.Playgrounds }) return
         if (onboarding.state.value != null) {
             onboarding.refresh()
             return
@@ -70,7 +72,8 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         val privacy = defaults.privacy.filterKeys { admin && defaults.level >= it.level }
         val newUsers = if (admin) defaults.newUsers.copy(featureLevel = defaults.level).newUserSettings() else PreferenceState()
         return OrganizationPanel(defaults.retention, role == UserRole.Owner, welcome = welcome, level = defaults.level,
-            privacy = privacy, newUsers = newUsers, language = defaults.language.takeIf { admin })
+            privacy = privacy, newUsers = newUsers, language = defaults.language.takeIf { admin },
+            code = defaults.code.takeIf { admin && defaults.level >= 196 })
     }
 
     private suspend fun refresh(before: OrganizationPanel, applied: ((OrganizationPanel) -> Boolean)? = null, failure: Problem? = null) {
@@ -79,7 +82,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
             val result = try {
                 val latest = snapshot()
                 val changed = before.policy != null && (before.policy != latest.policy || before.owner != latest.owner ||
-                    before.privacy != latest.privacy || before.newUsers != latest.newUsers || before.language != latest.language)
+                    before.privacy != latest.privacy || before.newUsers != latest.newUsers || before.language != latest.language || before.code != latest.code)
                 val confirmed = applied?.invoke(latest) == true
                 latest.copy(changed = changed && !confirmed, failed = if (applied == null || confirmed || changed) null else failure ?: Problem.Server)
             } catch (e: ChatFailure) { OrganizationPanel(problem = e.problem) }
@@ -101,6 +104,15 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         if (reviewed.language == null || value == reviewed.language || value !in zulipLanguages) return
         save(reviewed, allowed = { it.language == reviewed.language }, applied = { it.language == value }) {
             client.setOrganizationLanguage(value)
+        }
+    }
+
+    fun changeCode(reviewed: OrganizationPanel, change: CodeChange) {
+        val previous = reviewed.code ?: return
+        if (!previous.allows(change)) return
+        var created: Long? = null
+        save(reviewed, allowed = { it.code == previous }, applied = { it.code?.applied(change, previous, created) == true }) {
+            created = client.changeCodeSettings(change)
         }
     }
 

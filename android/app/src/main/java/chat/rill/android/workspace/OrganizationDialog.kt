@@ -27,6 +27,11 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
     }
     val policy = panel.policy
     val ready = !panel.saving && !panel.loading
+    var code by remember { mutableStateOf(false) }
+    if (code && panel.code != null) {
+        CodeSettingsDialog(panel, settings, organization) { code = false }
+        return
+    }
     var language by remember { mutableStateOf(false) }
     if (language && panel.language != null) {
         LanguageDialog(requireNotNull(panel.language), organization, organization = true, ready = ready,
@@ -77,6 +82,10 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
             if (panel.language != null) {
                 HorizontalDivider(color = palette.outlineVariant)
                 ActionButton(stringResource(R.string.organization_language), ready, secondary = true) { language = true }
+            }
+            if (panel.code != null) {
+                HorizontalDivider(color = palette.outlineVariant)
+                ActionButton(stringResource(R.string.code_blocks), ready, secondary = true) { code = true }
             }
             panel.welcome?.let { welcome ->
                 HorizontalDivider(color = palette.outlineVariant)

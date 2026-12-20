@@ -1,4 +1,5 @@
 {"events":[
   {"id":1,"type":"realm_playgrounds","realm_playgrounds":[{"id":9,"name":"Shell lab","pygments_language":"Bash","url_template":"https://lab.example.org/run{?code}"}]},
-  {"id":2,"type":"realm_playgrounds","realm_playgrounds":[]}
+  {"id":2,"type":"realm_playgrounds","realm_playgrounds":[]},
+  {"id":3,"type":"realm","op":"update","property":"default_code_block_language","value":""}
 ]}
