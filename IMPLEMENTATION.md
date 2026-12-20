@@ -33,9 +33,13 @@ Rill is a Zulip client for Android 13 and later. You can use several accounts, f
 
 ### Tables, polls and to-do lists
 
+Choose **Format text → Table** to insert an editable two-column table. To convert a range from a spreadsheet, paste tab-separated text, select it and choose **Table**. The first row becomes the header.
+
 Tap the share icon to preview the whole table, poll or list. Choose **SVG** for a scalable image or **PNG** for a bitmap. Tables also offer **CSV**, including when the table is too large for an image. All three formats include columns outside the screen.
 
 Polls show the question, choices and vote counts. The shared image omits voter names and your checkmarks. To-do lists include the number completed, task descriptions and checked items. Both capture the state shown when you opened the menu.
+
+![Table with SVG, PNG and CSV options, poll results without personal selections, and a to-do list with progress](android/docs/sharing.png)
 
 ### Equations
 
@@ -43,7 +47,7 @@ Polls show the question, choices and vote counts. The shared image omits voter n
 
 For a single equation copied from a website, **Format text → Paste KaTeX** or **Ctrl + V** inserts the LaTeX if the browser includes it. **Undo · Paste as plain text** restores the original clipboard text.
 
-![An inline square root and displayed fraction, the LaTeX source with two copy options, and the same fraction in a reply preview](android/docs/math.png)
+![Inline and displayed math, sharing the equation as SVG, PNG or LaTeX, and copying the source with or without Zulip markers](android/docs/math.png)
 
 ### Mermaid diagrams
 
@@ -51,7 +55,7 @@ Choose **Format text → Mermaid diagram** to start with an editable flowchart o
 
 Tap a diagram to zoom and pan. Use the share icon in chat or full screen to send the entire **SVG**, **PNG** or **Mermaid code**. Rill draws diagrams on the device with [Pele](https://pele.run/). Links and external images inside the drawing are disabled. If a diagram is too large or contains a syntax error, the code stays visible.
 
-![A support flowchart in chat, selected Mermaid code in the composer, and a preview of the sequence diagram](android/docs/diagrams.png)
+![A support flowchart in chat, the SVG, PNG and source options, and the full-screen diagram](android/docs/diagrams.png)
 
 ### Reading and sharing code
 
