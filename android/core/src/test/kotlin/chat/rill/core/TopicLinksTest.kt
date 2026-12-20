@@ -19,7 +19,7 @@ class TopicLinksTest {
     private val source = Message(10, maya, welcome, 1, "<p>${link("/$topic/with/30")} ${link("$topic/near/30")}</p>", false)
     private suspend fun load(vararg messages: Message) = links.load { Page(messages.toList(), true) }
 
-    private fun Selection.paste(value: String, level: Int = 525) = links.formatPaste(this, insert(value), state, level)
+    private fun Selection.paste(value: String, level: Int = 525) = links.formatPaste(this, insert(value), state, level)?.current
 
     @Test fun `format a batch of pasted links at a UTF-16 caret without changing pasted code or other URLs`() = runTest {
         load(Message(30, me, layout, 2, "", false))

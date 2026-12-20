@@ -42,7 +42,21 @@ class LinkShortcuts(items: List<Linkifier>) {
         if (start == end || end - start > LinkTemplate.MAX_URL) return null
         if (selection.start != selection.end && (selection.start != start || selection.end != end)) return null
         val url = text.substring(start, end)
-        if (!url.webUrl() || url.any(Char::isWhitespace) || text.take(start).count { it == '`' } % 2 != 0) return null
+        if (!url.webUrl() || url.any(Char::isWhitespace) || text.inCode(start) || text.insideLink(start)) return null
+        val replacement = reverse(url) ?: return null
+        return LinkShortcut(Selection(text, start, end), replacement)
+    }
+
+    /** Automatic replacement is limited to inert references. Commands, mentions and Markdown
+     * must never be introduced by an organization's reverse template while pasting. */
+    internal fun automatic(url: String): String? {
+        if ("#narrow/" in url || "#topics/" in url) return null
+        val replacement = reverse(url) ?: return null
+        return replacement.takeIf { it.first() != '/' && it.all { c -> c.isLetterOrDigit() || c in "#_-./" } &&
+            it.any(Char::isLetterOrDigit) && "__" !in it && !it.endsWith('.') }
+    }
+
+    private fun reverse(url: String): String? {
         for (entry in rules) {
             val compiled = entry.value ?: continue
             val rule = compiled.rule
@@ -58,7 +72,7 @@ class LinkShortcuts(items: List<Linkifier>) {
                 // A higher-priority pattern could take the same shorthand to a different destination.
                 val first = rules.firstOrNull { it.value?.pattern?.matcher(replacement)?.find() == true }
                 if (entry !== first || compiled.url.expand(captures)?.webUrl() != true) continue
-                return LinkShortcut(Selection(text, start, end), replacement)
+                return replacement
             }
         }
         return null

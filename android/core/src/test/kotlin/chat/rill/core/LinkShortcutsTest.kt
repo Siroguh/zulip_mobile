@@ -1,5 +1,6 @@
 package chat.rill.core
 
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -8,6 +9,38 @@ class LinkShortcutsTest {
         listOf("https://old.example.org/tasks/{id}", "https://issues.example.org/search{?id}"))
     private val shortcuts = LinkShortcuts(listOf(Linkifier(8, rule)))
     private fun LinkShortcuts.convert(text: String) = suggest(Selection(text, text.length))?.replacement
+
+    @Test fun `batch paste combines native and custom links while undo keeps exact URLs including alternatives`() = runTest {
+        val links = TopicLinks("https://chat.example.org")
+        val state = Workspace(subscriptions = mapOf(10L to Subscription(Channel(10, "design"))))
+        val url = "https://issues.example.org/42"
+        val other = "https://old.example.org/tasks/05"
+        val native = "https://chat.example.org/#narrow/channel/10-design"
+        val before = Selection("📬 $url  after", 4 + url.length)
+        val unchanged = "``\n$url\n`` [see $other here](https://other.example.org)"
+        val literal = before.insert("$url $native\n$unchanged\n$other")
+        val paste = links.formatPaste(before, literal, state, 525, shortcuts)!!
+        assertEquals(before.insert("$url #**design**\n$unchanged\n$other"), paste.stop()!!.current)
+        val result = paste.finish()
+        assertEquals(before.insert("#42 #**design**\n$unchanged\n#05"), result.current)
+        assertEquals(literal, result.plain)
+        assertNull(result.pending)
+        assertNull(shortcuts.convert("``\n$url"))
+        assertNull(shortcuts.convert("[see $url"))
+        assertNull(links.formatPaste(Selection("[see ", 5), Selection("[see $url", 5 + url.length), state, 525, shortcuts))
+        val label = Selection("Link", 0, 4)
+        assertEquals(label.insert("[Link]($url)"), links.formatPaste(label, label.insert(url), state, 525, shortcuts)!!.finish().current)
+    }
+
+    @Test fun `automatic linkifier conversion cannot add active Markdown or commands to a draft`() {
+        val url = "https://issues.example.org/42"
+        for (prefix in listOf("@**all** ", "/poll ", "/me ", "`", "[", "#**channel>", "@*")) {
+            val dangerous = rule.copy(pattern = com.google.re2j.Pattern.quote(prefix) + "(?P<id>[0-9]+)", reverse = prefix + "{id}")
+            val links = LinkShortcuts(listOf(Linkifier(1, dangerous)))
+            assertEquals(prefix + "42", links.convert(url))
+            assertNull(links.automatic(url))
+        }
+    }
 
     @Test fun `shorten only the URL at the cursor with UTF-16 offsets and exact round trips`() {
         val url = "https://issues.example.org/123"

@@ -53,15 +53,18 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     SideEffect { editing = value }
     val keyboard = LocalSoftwareKeyboardController.current
     val context = LocalContext.current
-    var paste by remember(state.visit, view?.id) { mutableStateOf<Pair<Selection, Selection>?>(null) }
+    val rules = store.composer.linkifiers.collectAsStateWithLifecycle().value
+    val shortcuts = remember(rules) { LinkShortcuts(rules) }
+    var paste by remember(state.visit, view?.id) { mutableStateOf<LinkPaste?>(null) }
     var formatting by remember { mutableStateOf(false) }
     var timePicker by remember { mutableStateOf(false) }
     var emojiPicker by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     var dismissal by remember { mutableStateOf<Selection?>(null) }
     val selection = Selection(value.text, value.selection.min, value.selection.max)
-    val plain = paste?.takeIf { it.first == selection }?.second
-    if (paste != null && plain == null) SideEffect { paste = null }
+    val applied = paste?.takeIf { it.current == selection }
+    val plain = applied?.plain?.takeUnless { it == selection }
+    if (paste != null && applied == null) SideEffect { paste = null }
     val dismissed = dismissal == selection
     var keys by remember(chat.key) { mutableStateOf(false) }
     if (keys) SendKeys(preferences, store.preferences::set) { keys = false }
@@ -82,13 +85,32 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
             store.dispatch(Action.Typing())
         }
     }
+    if (applied?.pending != null) LaunchedEffect(applied, active, focused, shortcuts) {
+        if (!active || !focused || applied.pending !== shortcuts) {
+            if (paste === applied) paste = applied.stop()
+            return@LaunchedEffect
+        }
+        val result = withContext(Dispatchers.Default) { applied.finish() }
+        // An IME event or a send can beat recomposition. Recheck both the field and the store.
+        val live = store.state.value
+        val current = if (view == null) live.inspection == null && !live.sending && live.draft == selection.text
+            else live.changing == null && live.inspection?.info === view.info && live.inspection?.edit == selection
+        if (paste !== applied) return@LaunchedEffect
+        if (editing != value || !current || live.visit != state.visit || !focused || store.composer.linkifiers.value != rules) {
+            paste = applied.stop()
+            return@LaunchedEffect
+        }
+        paste = result.takeIf { it.current != it.plain }
+        if (result.current != selection) change(TextFieldValue(result.current.text, TextRange(result.current.start)))
+    }
     fun input(next: TextFieldValue) {
         if (next.composition == null && next.selection.collapsed && next.selection.start - selection.start >= 8) {
             val inserted = Selection(next.text, next.selection.start)
-            val formatted = store.links.topics.formatPaste(selection, inserted, state, preferences.featureLevel)
+            val formatted = store.links.topics.formatPaste(selection, inserted, state, preferences.featureLevel,
+                shortcuts.takeIf { rules.isNotEmpty() })
             if (formatted != null) {
-                paste = formatted to inserted
-                change(TextFieldValue(formatted.text, TextRange(formatted.start)))
+                paste = formatted
+                change(TextFieldValue(formatted.current.text, TextRange(formatted.current.start)))
                 return
             }
         }
@@ -210,9 +232,8 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
             Tool(R.drawable.ms_close, stringResource(R.string.close)) { paste = null }
         }
     } else if (mention == null && link == null && emoji == null && !formatting && focused && active) key(chat.key) {
-        val rules by store.composer.linkifiers.collectAsStateWithLifecycle()
-        if (rules.isNotEmpty()) key(rules) {
-            LinkSuggestion(value, rules) { result -> transform { result }; dismissal = result }
+        if (rules.isNotEmpty() && applied?.pending == null) key(shortcuts) {
+            LinkSuggestion(value, shortcuts) { result -> transform { result }; dismissal = result }
         }
     }
     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -331,8 +352,7 @@ internal fun ColumnScope.Composer(state: Workspace, store: WorkspaceStore, prefe
 }
 
 @Composable
-private fun LinkSuggestion(value: TextFieldValue, rules: List<Linkifier>, replace: (Selection) -> Unit) {
-    val shortcuts = remember { LinkShortcuts(rules) }
+private fun LinkSuggestion(value: TextFieldValue, shortcuts: LinkShortcuts, replace: (Selection) -> Unit) {
     val current = Selection(value.text, value.selection.min, value.selection.max)
     var undone by remember { mutableStateOf<Pair<Selection, Selection>?>(null) }
     var suggestion by remember(current) { mutableStateOf<LinkShortcut?>(null) }
