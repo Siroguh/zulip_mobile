@@ -3,6 +3,30 @@ plugins {
     alias(libs.plugins.compose)
 }
 
+// Let Android load individual glyphs on demand without unpacking a second archive at runtime.
+abstract class EmojiAssets : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val archives: ConfigurableFileCollection
+    @get:OutputDirectory abstract val output: DirectoryProperty
+    @get:Inject abstract val files: FileSystemOperations
+    @get:Inject abstract val zip: ArchiveOperations
+
+    @TaskAction fun unpack() {
+        files.sync {
+            into(output)
+            for (file in archives) {
+                from(zip.zipTree(file)) { into("emoji/${file.nameWithoutExtension.removePrefix("emoji-")}") }
+            }
+        }
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val unpack = tasks.register<EmojiAssets>("${variant.name}EmojiAssets") {
+        archives.from("../../shared/emoji-google.zip", "../../shared/emoji-twitter.zip")
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(unpack, EmojiAssets::output)
+}
+
 android {
     namespace = "chat.rill.android"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
