@@ -36,7 +36,8 @@ internal fun EditMessageDialog(view: Inspection, state: Workspace, store: Worksp
     }
     AlertDialog(onDismissRequest = ::close, containerColor = palette.surface,
         title = { Text(stringResource(R.string.edit_message), style = type.titleLarge) },
-        text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        text = { Column(Modifier.fillMaxWidth().fileDrop(store, state.visit, target != null && !busy && state.uploadLimitMiB != 0,
+            edit = view.id).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (target != null) {
                 Text(destinationLabel(target.conversation), style = type.titleSmall)
                 MessageCounter(count, preferences.messageLimit)

@@ -196,7 +196,10 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         onPauseOrDispose { job.cancel() }
     }
     val stars = state.starCount?.takeIf { it > 0 && preferences.showStarCount == true }
-    Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
+    val canDrop = !session.busy && !session.choosing && state.mutesLoaded && state.inspection == null &&
+        state.moving == null && state.uploadLimitMiB != 0 && !state.browsingDrafts
+    Column(Modifier.widthIn(max = 720.dp).fillMaxSize().fileDrop(store, state.visit, canDrop,
+        choose = screen !is Screen.Thread || filtering || page != null)) {
         if (page != null) LookupHeader(page, store, state, preferences.featureLevel)
         else Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {

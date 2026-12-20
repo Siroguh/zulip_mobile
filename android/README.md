@@ -343,6 +343,8 @@ Tap **+ → Upload files** to open Android’s document picker. Selecting one fi
 
 To attach files or images copied from another app, tap **+ → Paste files** or press **Ctrl + V** in the message field. Rill checks Android’s read grants and opens a review even for a single file. Copy up to 20 files together, without a text caption. Use Android’s Share action for files with captions. If clipboard access expires, copy the files again.
 
+With another app open alongside Rill, drag files onto a conversation, expanded composer or message editor to review them. Dropping on a list, feed, search or lookup asks you to choose the destination first. Android’s temporary access lasts through review and retries. Cancelling leaves the text untouched. If the source app doesn’t offer read access, use **Upload files** instead.
+
 After pasting at least 2,000 characters in a reply or edit, tap **Convert pasted text to a file**. Review the size of `pasted-text.txt` and choose **Upload to draft** or **Upload to edit**. The UTF-8 file contains exactly the pasted text, including original URLs. Its Markdown link replaces only that insertion after upload succeeds. Cancel to keep the text, or dismiss the suggestion with **Keep pasted text**. Nothing is sent or saved as a message automatically.
 
 **Stop** or Back during a transfer returns to the file review. Rill keeps completed links, warns when retrying might create a duplicate and inserts the remaining selection together in picker order. Canceling the review leaves the text intact. Already uploaded files stay in **My uploads**. You can edit link labels before sending or saving the message.

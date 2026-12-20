@@ -28,6 +28,7 @@ data class QuotePanel internal constructor(
 ) {
     val reply get() = selected.firstOrNull()?.conversation?.takeIf { to -> selected.all { it.conversation.key == to.key } }
     val sameDestination get() = moving != null && moving.key == destination?.key
+    val awaitingFiles get() = sharedText == "" && files.isEmpty()
     fun canPost(topic: String) = posting == null || posting == PostingIssue.RepliesOnly && topics.any { it.name.equals(topic, true) }
     fun matches(visible: List<Message>): Boolean {
         val latest = visible.associateBy { it.id }
@@ -53,6 +54,7 @@ class MessageQuotes internal constructor(
     private val mutable = MutableStateFlow<QuotePanel?>(null)
     val state = mutable.asStateFlow()
     private var request: Job? = null
+    private val access = FileAccess(scope)
 
     private fun movableDraft(): LocalDraft? {
         val current = workspace()
@@ -77,6 +79,26 @@ class MessageQuotes internal constructor(
         mutable.value = QuotePanel(null, QuoteStep.Channels, emptyList(), false, sharedText = text, files = files.map { SharedFile(it) })
     }
 
+    /** A drop outside a composer needs a destination before anything can be uploaded. */
+    fun dropFiles(visit: Long, count: Int, release: () -> Unit, document: suspend (Int) -> Upload) {
+        val current = workspace()
+        if (!scope.isActive || mutable.value != null || current.visit != visit || current.inspection != null ||
+            current.uploadLimitMiB == 0 || count !in 1..MAX_UPLOAD_FILES) {
+            release()
+            return
+        }
+        access.hold(release)
+        val panel = QuotePanel(null, QuoteStep.Channels, emptyList(), false, sharedText = "")
+        run(panel) {
+            val files = try { readSelection(count, document) } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                access.close()
+                throw e
+            }
+            mutable.value = panel.copy(files = files)
+        }
+    }
+
     internal fun open(id: Long, forward: Boolean, excerpt: MessageInfo.Source? = null) {
         val message = workspace().quotable().find { it.id == id } ?: return
         if (excerpt != null && excerpt.destination != message.conversation.key) return
@@ -87,6 +109,7 @@ class MessageQuotes internal constructor(
     fun close() {
         request?.cancel()
         mutable.value = null
+        access.close()
     }
 
     fun back() {
@@ -105,7 +128,7 @@ class MessageQuotes internal constructor(
         mutable.value = panel.copy(step = step, destination = null, displaced = null, busy = false, problem = null)
     }
 
-    private fun at(step: QuoteStep) = mutable.value?.takeIf { it.step == step && !it.busy }
+    private fun at(step: QuoteStep) = mutable.value?.takeIf { it.step == step && !it.busy && !it.awaitingFiles }
 
     fun exclude(file: SharedFile) {
         val panel = at(QuoteStep.Review) ?: return

@@ -1,5 +1,6 @@
 package chat.rill.android.workspace
 
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -9,6 +10,7 @@ import android.widget.Toast
 import chat.rill.android.R
 import chat.rill.core.ComposerTools
 import chat.rill.core.MAX_UPLOAD_FILES
+import chat.rill.core.Upload
 
 /** Check the entire selection before querying even the first provider. */
 internal fun Context.requireFileGrants(uris: List<Uri>) {
@@ -27,7 +29,13 @@ internal fun Context.pasteFiles(tools: ComposerTools, keyboard: Boolean = false)
         Toast.makeText(this, R.string.clipboard_no_files, Toast.LENGTH_SHORT).show()
         return true
     }
+    tools.selectFiles(count, reviewSingle = true, document = clipDocuments(clip))
+    return true
+}
+
+internal fun Context.clipDocuments(clip: ClipData): (Int) -> Upload {
     val app = applicationContext
+    val count = clip.itemCount
     val uris by lazy {
         List(count) { index ->
             val item = clip.getItemAt(index)
@@ -35,6 +43,5 @@ internal fun Context.pasteFiles(tools: ComposerTools, keyboard: Boolean = false)
             requireNotNull(item.uri)
         }.also(app::requireFileGrants)
     }
-    tools.selectFiles(count, reviewSingle = true) { app.contentResolver.document(uris[it]) }
-    return true
+    return { app.contentResolver.document(uris[it]) }
 }

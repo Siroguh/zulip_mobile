@@ -1,9 +1,32 @@
 package chat.rill.core
 
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.*
 
 const val MAX_UPLOAD_FILES = 20
+
+/** Hold temporary access through review and manual retries, even between requests. */
+internal class FileAccess(private val scope: CoroutineScope) {
+    private var grant: CompletableJob? = null
+
+    fun hold(release: () -> Unit) {
+        check(grant == null)
+        grant = Job(scope.coroutineContext[Job]).apply { invokeOnCompletion { release() } }
+    }
+
+    fun close() {
+        grant?.complete()
+        grant = null
+    }
+}
+
+internal suspend fun readSelection(count: Int, document: suspend (Int) -> Upload) = withContext(Dispatchers.IO) {
+    require(count in 1..MAX_UPLOAD_FILES)
+    List(count) { index ->
+        ensureActive()
+        try { SharedFile(document(index)) }
+        catch (_: Exception) { ensureActive(); throw ChatFailure(Problem.UploadAccess) }
+    }
+}
 
 data class SharedFile internal constructor(val file: Upload, val result: Attachment? = null, val uncertain: Boolean = false) {
     fun oversized(limitMiB: Int?) = result == null && limitMiB != null &&

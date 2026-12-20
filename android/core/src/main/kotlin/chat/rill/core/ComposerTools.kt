@@ -52,10 +52,12 @@ class ComposerTools(
         if (snapshot != null || Change.Registered in changes) rules.value = snapshot?.items.orEmpty()
     }
     private var request: Job? = null
+    private val access = FileAccess(scope)
 
     fun close() {
         request?.cancel()
         mutable.value = null
+        access.close()
     }
 
     fun preview(text: String, editing: Boolean = false) = run {
@@ -69,19 +71,22 @@ class ComposerTools(
         append(attachment.markdown())
     }
 
-    fun selectFiles(count: Int, reviewSingle: Boolean = false, document: suspend (Int) -> Upload) = run {
-        if (count !in 1..MAX_UPLOAD_FILES) return@run ComposerPanel.TooManyFiles
+    fun selectFiles(count: Int, reviewSingle: Boolean = false, release: (() -> Unit)? = null, document: suspend (Int) -> Upload) {
+        if (mutable.value == ComposerPanel.Working || mutable.value is ComposerPanel.Files || !scope.isActive) {
+            release?.invoke()
+            return
+        }
+        if (release != null) access.hold(release)
+        run { selection(count, reviewSingle, document) }
+    }
+
+    private suspend fun selection(count: Int, reviewSingle: Boolean, document: suspend (Int) -> Upload): ComposerPanel? {
+        if (count !in 1..MAX_UPLOAD_FILES) return ComposerPanel.TooManyFiles
         if (!canUpload()) throw ChatFailure(Problem.Forbidden)
         if (limit() == 0) throw ChatFailure(Problem.UploadSize)
-        val files = withContext(Dispatchers.IO) {
-            List(count) { index ->
-                ensureActive()
-                try { SharedFile(document(index)) }
-                catch (_: Exception) { ensureActive(); throw ChatFailure(Problem.UploadAccess) }
-            }
-        }
+        val files = readSelection(count, document)
         if (!canUpload()) throw ChatFailure(Problem.Forbidden)
-        if (count == 1 && !reviewSingle) transfer(files) else ComposerPanel.Files(files)
+        return if (count == 1 && !reviewSingle) transfer(files) else ComposerPanel.Files(files)
     }
 
     internal fun reviewPaste(conversion: PasteConversion) {
@@ -135,6 +140,7 @@ class ComposerTools(
                 val problem = (e as? ChatFailure)?.problem ?: Problem.Storage
                 mutable.value = (mutable.value as? ComposerPanel.Files)?.stopped(problem) ?: ComposerPanel.Failed(problem)
             }
+            if (mutable.value !is ComposerPanel.Files) access.close()
         }
     }
 }

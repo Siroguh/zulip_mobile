@@ -113,6 +113,38 @@ class ComposerFilesTest {
         assertEquals(listOf("[chosen](/user_uploads/1/1)"), insertions)
     }
 
+    @Test fun `temporary access survives review and retry and ends on completion dismissal or workspace cancellation`() = runTest {
+        val released = mutableListOf<String>()
+        val workspace = Job(coroutineContext[Job])
+        val tools = ComposerTools(client, this + workspace, { allowed }, { limit }, insertions::add)
+        fun drop(name: String) = tools.selectFiles(1, reviewSingle = true, release = { released += name }) {
+            if (name == "invalid") error("no access")
+            file(name)
+        }
+        drop("first")
+        val first = tools.review()
+        drop("busy")
+        onUpload = { throw ChatFailure(Problem.Network) }
+        tools.upload(first)
+        runCurrent()
+        assertEquals(listOf("busy"), released)
+        onUpload = { assertFalse(it.name in released) }
+        tools.upload(tools.review(), confirmed = true)
+        advanceUntilIdle()
+        assertEquals(listOf("busy", "first"), released)
+        drop("invalid")
+        assertEquals(ComposerPanel.Failed(Problem.UploadAccess), tools.panel.first { it != ComposerPanel.Working })
+        assertEquals("invalid", released.last())
+        tools.close()
+        drop("dismissed")
+        tools.close()
+        drop("last")
+        tools.review()
+        workspace.cancelAndJoin()
+        tools.close()
+        assertEquals(listOf("busy", "first", "invalid", "dismissed", "last"), released)
+    }
+
     @Test fun `single selection starts immediately but a lost response never silently creates another upload`() = runTest {
         val tools = tools()
         onUpload = { throw ChatFailure(Problem.Network) }

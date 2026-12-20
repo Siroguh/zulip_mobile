@@ -5307,6 +5307,49 @@ class WorkspaceTest {
         sync.cancel()
     }
 
+    @Test fun `file drops outside a composer require a fresh destination and release access on navigation or completion`() = runTest {
+        val client = Client()
+        var releases = 0
+        var writes = 0
+        val store = WorkspaceStore(object : ChatClient by client {
+            override suspend fun upload(file: Upload): Attachment {
+                assertEquals(3, releases)
+                return Attachment(file.name, "/user_uploads/1/${++writes}")
+            }
+        }, this)
+        val sync = store.startRefreshing()
+        advanceUntilIdle()
+        client.updates.emit(setOf(Change.Registered))
+        val picker = store.quotes
+        val visit = store.state.value.visit
+        fun drop(at: Long) = picker.dropFiles(at, 1, { releases++ }) { document("note") }
+        drop(visit)
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Back)
+        drop(visit)
+        advanceUntilIdle()
+        assertNull(picker.state.value)
+        assertEquals(2, releases)
+        picker.dropFiles(store.state.value.visit, 1, { releases++ }) { error("denied") }
+        picker.state.first { it?.problem == Problem.UploadAccess }
+        picker.direct()
+        assertEquals(QuoteStep.Channels, picker.state.value?.step)
+        picker.back()
+        drop(store.state.value.visit)
+        picker.state.first { it?.files?.size == 1 }
+        picker.direct()
+        advanceUntilIdle()
+        picker.toggleRecipient(client.me)
+        picker.reviewPeople()
+        assertEquals(0, writes)
+        picker.compose()
+        advanceUntilIdle()
+        assertEquals("[note](/user_uploads/1/1)\n", store.state.value.draft)
+        assertEquals(4, releases)
+        assertEquals(0, client.sends)
+        sync.cancel()
+    }
+
     @Test fun `file reviews preflight the whole batch and recheck DM availability after uploading`() = runTest {
         val maya = Person(2, "Maya")
         val client = Client().apply { directory = listOf(me, maya) }

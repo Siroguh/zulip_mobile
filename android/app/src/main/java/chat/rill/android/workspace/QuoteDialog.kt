@@ -105,7 +105,7 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                     }
                     TextButton(quotes::forward, enabled = enabled && selected.isNotEmpty()) { Text(stringResource(R.string.forward_to)) }
                 }
-                QuoteStep.Channels -> {
+                QuoteStep.Channels -> if (!panel.awaitingFiles) {
                     TextButton(quotes::direct, enabled = enabled) { Text(stringResource(R.string.forward_direct)) }
                     Field(channelFilter, { channelFilter = it }, stringResource(R.string.filter_channels), icon = R.drawable.ms_search)
                     val channels = state.channels.filter { it.name.contains(channelFilter.trim().removePrefix("#"), true) }
