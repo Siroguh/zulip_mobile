@@ -1,0 +1,23 @@
+<resources>
+    <string name="alert_settings">Alerts on this phone</string>
+    <string name="alert_channel">Direct messages and mentions</string>
+    <string name="alert_dm">New direct message</string>
+    <string name="alert_mention">New mention</string>
+    <string name="alert_open">Tap to open the latest message in Rill.</string>
+    <string name="alert_sample">Test notification</string>
+    <string name="alert_sample_text">Rill can show alerts on this phone.</string>
+    <string name="alert_sample_action">Show test notification</string>
+    <string name="alert_sent">Check your notification shade for the test.</string>
+    <string name="alert_demo">Try a local test notification. Background checks require a signed-in account.</string>
+    <string name="alert_description">Check this account for new unread direct messages and @mentions. Tap an alert to open the latest message. Names and message text stay hidden.</string>
+    <string name="alert_interval">Android schedules checks about every 15 minutes. Battery limits and network access can delay alerts. These checks use data and run independently of Zulip push settings.</string>
+    <string name="alert_unavailable">Background checks require Zulip feature level 366 or later.</string>
+    <string name="alert_denied">Android notifications are off. Allow notifications in Android settings to receive alerts.</string>
+    <string name="alert_android_settings">Android notification settings</string>
+    <string name="alert_enable">Turn on background checks</string>
+    <string name="alert_disable">Turn off background checks</string>
+    <string name="alert_off">Background checks are off</string>
+    <string name="alert_on">Background checks are on</string>
+    <string name="alert_checked">Last successful check: %1$s</string>
+    <string name="alert_now">Check now</string>
+</resources>

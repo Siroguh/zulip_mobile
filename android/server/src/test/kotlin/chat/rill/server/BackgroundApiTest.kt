@@ -1,0 +1,123 @@
+package chat.rill.server
+
+import chat.rill.core.*
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.OkHttpClient
+import org.junit.Assert.*
+import org.junit.Test
+
+class BackgroundApiTest {
+    private fun fixture(name: String) = javaClass.getResource("/$name.json")!!.readText()
+    private val snapshot = fixture("background-queue")
+    private val messages = json.parseToJsonElement(fixture("messages")).jsonObject["messages"]!!.jsonArray
+    private fun message(id: Int) = messages.single { it.jsonObject.number("id") == id.toLong() }.toString()
+    private fun MockWebServer.reply(body: String) = enqueue(MockResponse.Builder().body(body).build())
+    private fun MockWebServer.api() = Api(OkHttpClient(), url("/").toString().dropLast(1),
+        Account.create("office.example.org", "alex@example.org", "test-key"))
+    private fun MockWebServer.queue(value: String = snapshot) {
+        reply(fixture("profile")); reply(value); reply("{}")
+    }
+    private fun MockWebServer.page(vararg rows: String) = reply("""{"result":"success","messages":[${rows.joinToString()}]}""")
+
+    @Test fun `opting in skips old messages and checks never replay alerts`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = server.api()
+            server.queue(snapshot.replace("\"max_message_id\": 113,", ""))
+            server.page(message(113))
+            val baseline = api.backgroundAlerts(1, null)
+            assertEquals(AlertCursor(113), baseline)
+            assertEquals("/api/v1/users/me", server.takeRequest().url.encodedPath)
+            assertTrue(server.takeRequest().body!!.utf8().contains("muted_users"))
+            assertEquals("DELETE", server.takeRequest().method)
+            assertEquals("newest", server.takeRequest().url.queryParameter("anchor"))
+            server.queue()
+            assertEquals(baseline, api.backgroundAlerts(1, baseline))
+            assertEquals(7, server.requestCount)
+        }
+    }
+
+    @Test fun `checks are bounded to unread unmuted candidates and preserve DM participants`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = server.api()
+            server.queue(); server.page(message(110), message(112))
+            val next = api.backgroundAlerts(1, AlertCursor(109))
+            assertEquals(AlertCursor(113, AlertTarget(112, setOf(1, 3))), next)
+            repeat(3) { server.takeRequest() }
+            val request = server.takeRequest()
+            assertEquals("GET", request.method)
+            assertEquals("[110,112]", request.url.queryParameter("message_ids"))
+            assertNull(request.url.queryParameter("anchor"))
+            assertEquals("""[{"operator":"is","operand":"unread"},{"operator":"is","operand":"muted","negated":true}]""",
+                request.url.queryParameter("narrow"))
+            assertEquals(ConversationLink.Anchored(112, true, ConversationLink.Direct(setOf(1, 3))), next.target?.link())
+            server.queue(); server.page(message(112))
+            assertEquals(next, api.backgroundAlerts(1, next))
+            server.queue(); server.page()
+            assertEquals(AlertCursor(113), api.backgroundAlerts(1, next))
+        }
+    }
+
+    @Test fun `muted users collapsed messages and wildcard mentions cannot trigger alerts`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = server.api()
+            val muted = snapshot.replace("\"muted_users\": []", "\"muted_users\": [{\"id\":3}]")
+            server.queue(muted); server.page(message(110), message(112))
+            assertEquals(AlertTarget(110, null), api.backgroundAlerts(1, AlertCursor(109)).target)
+            for (flag in listOf("read", "wildcard_mentioned", "collapsed\",\"mentioned")) {
+                server.queue(muted); server.page(message(110).replace("mentioned", flag), message(112))
+                assertNull(api.backgroundAlerts(1, AlertCursor(109)).target)
+            }
+        }
+    }
+
+    @Test fun `check requires verified identity supported narrows and complete mute information`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = server.api()
+            server.reply(fixture("profile"))
+            assertEquals(Problem.Credentials, (runCatching { api.backgroundAlerts(2, null) }.exceptionOrNull() as ChatFailure).problem)
+            assertEquals(1, server.requestCount)
+            for (bad in listOf(snapshot.replace("530", "365"), snapshot.replace("muted_users", "missing"),
+                snapshot.replace("pms", "missing"))) {
+                server.queue(bad)
+                assertTrue(runCatching { api.backgroundAlerts(1, null) }.exceptionOrNull() is ChatFailure)
+            }
+            assertEquals(10, server.requestCount)
+        }
+    }
+
+    @Test fun `large queues only inspect the newest hundred candidates plus an outstanding alert`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = server.api()
+            server.queue(snapshot.replace("[110]", (1..110).toList().toString()))
+            server.page(message(110), message(112))
+            val next = api.backgroundAlerts(1, AlertCursor(5, AlertTarget(2, null)))
+            assertEquals(112L, next.target?.message)
+            repeat(3) { server.takeRequest() }
+            val ids = server.takeRequest().url.queryParameter("message_ids")!!
+            assertEquals(listOf(2L) + (12L..110L) + 112L, json.decodeFromString<List<Long>>(ids))
+        }
+    }
+
+    @Test fun `group DMs with a muted participant and messages sent by the reader are excluded`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = server.api()
+            val group = message(112).replace("\"display_recipient\":[", "\"display_recipient\":[{\"id\":9},")
+            val before = AlertCursor(111)
+            server.queue(); server.page(group)
+            assertEquals(setOf(1L, 3L, 9L), api.backgroundAlerts(1, before).target?.participants)
+            server.queue(snapshot.replace("\"muted_users\": []", "\"muted_users\": [{\"id\":9}]")); server.page(group)
+            assertNull(api.backgroundAlerts(1, before).target)
+            server.queue(); server.page(group.replace("\"sender_id\":3", "\"sender_id\":1"))
+            assertNull(api.backgroundAlerts(1, before).target)
+        }
+    }
+}

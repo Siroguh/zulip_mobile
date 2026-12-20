@@ -57,6 +57,7 @@ internal class AccountVault(private val context: Context) {
         val active = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("drafts:$it") }
         val copies = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("recent:$it") }
         val sizes = accounts.mapNotNull { it.slot }.map { intPreferencesKey("recent-size:$it") }
+        val alerts = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("alerts:$it") }
         context.session.edit { data ->
             data[encrypted] = sealed
             // Removing an account and its local drafts is one transaction. Each new login
@@ -64,6 +65,7 @@ internal class AccountVault(private val context: Context) {
             data.asMap().keys.filter { it.name.startsWith("drafts:") && it !in active }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("recent:") && it !in copies }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("recent-size:") && it !in sizes }.forEach { data.remove(it) }
+            data.asMap().keys.filter { it.name.startsWith("alerts:") && it !in alerts }.forEach { data.remove(it) }
             active.forEach { if (!data.contains(it)) data[it] = byteArrayOf() }
         }
         Unit
@@ -142,6 +144,26 @@ internal class AccountVault(private val context: Context) {
         if (copy != null && copy.available(System.currentTimeMillis() / 1000)) return@withContext copy
         context.session.edit { if (it[slot].contentEquals(bytes)) it[slot] = byteArrayOf() }
         null
+    }
+
+    suspend fun hasAlerts() = context.session.data.first().asMap().keys.any { it.name.startsWith("alerts:") }
+
+    private fun alertBinding(entry: StoredAccount) =
+        "alerts:${requireNotNull(entry.slot)}\n${entry.account.origin}\n${requireNotNull(entry.userId)}".toByteArray()
+
+    suspend fun alerts(entry: StoredAccount): AlertRecord? = withContext(Dispatchers.IO) {
+        val bytes = context.session.data.first()[byteArrayPreferencesKey("alerts:${entry.slot}")] ?: return@withContext null
+        AlertRecord.decode(unseal(bytes, alertBinding(entry)))
+    }
+
+    suspend fun saveAlerts(entry: StoredAccount, record: AlertRecord?) = withContext(Dispatchers.IO) {
+        val key = byteArrayPreferencesKey("alerts:${requireNotNull(entry.slot)}")
+        val bytes = record?.let { seal(keyStore().getKey(ALIAS, null) as SecretKey, it.encode(), alertBinding(entry)) }
+        context.session.edit {
+            check(it.contains(byteArrayPreferencesKey("drafts:${entry.slot}")))
+            if (bytes == null) it.remove(key) else it[key] = bytes
+        }
+        Unit
     }
 
     suspend fun load(): List<StoredAccount> = withContext(Dispatchers.IO) {

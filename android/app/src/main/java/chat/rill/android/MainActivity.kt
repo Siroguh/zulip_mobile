@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.account.SessionModel
 import chat.rill.android.account.AccountPicker
+import chat.rill.android.account.AndroidAlerts
 import chat.rill.android.account.SignIn
 import chat.rill.android.account.ShareAccount
 import chat.rill.android.ui.RillTheme
@@ -59,6 +60,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun receive(incoming: Intent) {
+        if (incoming.action == AndroidAlerts.ACTION) {
+            if (incoming.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) model.openAlert(incoming.identifier)
+            setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
+            return
+        }
         val callback = incoming.action == Intent.ACTION_VIEW && incoming.data?.scheme == "zulip" && incoming.data?.host == "login"
         if (incoming.action != Intent.ACTION_VIEW && incoming.action != Intent.ACTION_SEND && incoming.action != Intent.ACTION_SEND_MULTIPLE) return
         // A task restored from Recents is not a new share.

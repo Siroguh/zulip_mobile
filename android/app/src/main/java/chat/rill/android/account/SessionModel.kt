@@ -21,6 +21,7 @@ data class Session(
     val useKey: Boolean = false,
     val browserProvider: String? = null,
     val workspace: WorkspaceStore? = null,
+    val alerts: BackgroundAlerts? = null,
     val demo: Boolean = false,
     val accounts: List<AccountLabel> = emptyList(),
     val choosing: Boolean = false,
@@ -37,6 +38,7 @@ data class Session(
 
 class SessionModel(application: Application) : AndroidViewModel(application) {
     private val vault = AccountVault(application)
+    private val alerts = AndroidAlerts(application)
     private val zulip = Zulip()
     private val mutable = MutableStateFlow(Session())
     val session = mutable.asStateFlow()
@@ -45,13 +47,39 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
     private var saved = emptyList<StoredAccount>()
     private val pending = MutableStateFlow<IncomingShare?>(null)
     private var readingShare: Job? = null
+    private var openingAlert: Job? = null
     private var browser: BrowserLogin? = null
     private var expiry: Job? = null
     internal val incoming = pending.asStateFlow()
 
     init { restore() }
 
+    internal fun openAlert(identifier: String?) {
+        val token = runCatching { java.util.UUID.fromString(identifier ?: return) }.getOrNull() ?: return
+        openingAlert?.cancel()
+        openingAlert = viewModelScope.launch {
+            // Keep the tap pending while restoring an account or reviewing an incoming share.
+            combine(session, pending) { state, share ->
+                !state.busy && !state.adding && state.browserProvider == null && share == null
+            }.first { it }
+            if (session.value.demo) return@launch
+            val result = try { alerts.consume(token) } catch (_: Exception) { null } ?: return@launch
+            val state = session.first { !it.busy }
+            if (state.adding || state.demo || pending.value != null || browser != null) return@launch
+            val entry = saved.singleOrNull { it.slot == result.first } ?: return@launch
+            attempt {
+                val next = if (entry === saved.firstOrNull() && state.workspace != null) state.copy(choosing = false)
+                    else activate(entry)
+                val store = requireNotNull(next.workspace)
+                store.interaction()
+                store.links.open(ExternalConversation.alert(requireNotNull(entry.id), result.second))
+                next
+            }
+        }
+    }
+
     internal fun receive(intent: Intent) {
+        openingAlert?.cancel()
         readingShare?.cancel()
         val links = mutable.value.workspace?.links
         if (links?.state?.value?.link is ExternalConversation) links.cancel()
@@ -97,6 +125,8 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
 
     fun restore() = attempt {
         saved = vault.load()
+        // A system force-stop can remove the persisted job. Scheduling must never prevent sign-in.
+        try { alerts.restore() } catch (_: Exception) { currentCoroutineContext().ensureActive() }
         resumeFirst()
     }
 
@@ -119,8 +149,10 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun persist(next: List<StoredAccount>) {
+        val removed = saved.mapNotNull { it.slot } - next.mapNotNull { it.slot }.toSet()
         vault.save(next)
         saved = next
+        if (removed.isNotEmpty()) try { alerts.removed(removed) } catch (_: Exception) { currentCoroutineContext().ensureActive() }
     }
 
     private suspend fun replaceKey(client: ChatClient, reviewed: PersonalKey): KeyReplacement {
@@ -174,7 +206,8 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
             if (replace) workspaces.remove(id)
         }
         val store = workspaces[id] ?: workspaces.open(id.origin, client, vault.drafts(saved.first(), client.me), vault.offline(saved.first()))
-        return Session(workspace = store)
+        val slot = requireNotNull(saved.first().slot)
+        return Session(workspace = store, alerts = BackgroundAlerts(viewModelScope) { alerts.perform(slot, it) })
     }
 
     fun chooseAccounts(show: Boolean) {

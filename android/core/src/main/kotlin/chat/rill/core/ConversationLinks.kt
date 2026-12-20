@@ -51,10 +51,11 @@ private data class ContextSelection(val visit: Long, val id: Long, val chat: Str
 
 /** External links have no implicit base URL. Keep the verified origin attached across account
  * selection, retries and asynchronous lookups; never resolve a relative link in a guessed realm. */
-class ExternalConversation private constructor(val origin: String, internal val target: ConversationLink) : ConversationLink {
+class ExternalConversation private constructor(val origin: String, internal val target: ConversationLink,
+                                               private val userId: Long? = null) : ConversationLink {
     val search get() = (target as? ConversationLink.Results)?.query
     fun matches(account: WorkspaceId): Boolean {
-        if (!account.origin.equals(origin, ignoreCase = true)) return false
+        if (!account.origin.equals(origin, ignoreCase = true) || userId != null && userId != account.userId) return false
         if (target is ConversationLink.Results) return target.participants?.contains(account.userId) != false
         val direct = if (target is ConversationLink.Anchored) target.direct else target as? ConversationLink.Direct
         // A multi-person permalink identifies all participants. A legacy single-ID DM
@@ -63,6 +64,8 @@ class ExternalConversation private constructor(val origin: String, internal val 
     }
 
     companion object {
+        fun alert(account: WorkspaceId, target: AlertTarget) = ExternalConversation(account.origin, target.link(), account.userId)
+
         fun parse(url: String): ExternalConversation? {
             if (url.length !in 1..8192) return null
             val uri = runCatching { URI(url) }.getOrNull() ?: return null

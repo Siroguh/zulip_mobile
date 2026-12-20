@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
+import chat.rill.android.account.AlertDialogSettings
 import chat.rill.android.ui.*
 import chat.rill.core.*
 import chat.rill.core.Preference.*
@@ -54,9 +55,14 @@ internal enum class NotificationSection(val title: Int, val rows: Map<Preference
 @Composable
 internal fun NotificationDialog(state: PreferenceState, set: (Preference, Setting) -> Unit,
                                 subscriptions: Map<Long, Subscription>, edit: (Channel) -> Unit,
-                                devices: PushDevices, account: String, demo: Boolean, close: () -> Unit) {
+                                devices: PushDevices, account: String, demo: Boolean, alerts: BackgroundAlerts?, close: () -> Unit) {
     var section by remember { mutableStateOf<NotificationSection?>(null) }
     var customizing by remember { mutableStateOf(false) }
+    var local by remember { mutableStateOf(false) }
+    if (local) {
+        AlertDialogSettings(account, alerts, state.featureLevel >= 366) { local = false }
+        return
+    }
     val panel by devices.state.collectAsStateWithLifecycle()
     DisposableEffect(devices) { onDispose { devices.close() } }
     panel?.let {
@@ -81,6 +87,7 @@ internal fun NotificationDialog(state: PreferenceState, set: (Preference, Settin
             key(selected) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     if (selected == null) {
+                        NotificationRow(R.string.alert_settings, enabled) { local = true }
                         if (state.notifications == null) Text(stringResource(R.string.settings_unavailable))
                         else {
                             Text(stringResource(if (state.notifications?.push == true) R.string.notification_sync else R.string.push_unavailable),

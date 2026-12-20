@@ -1,0 +1,37 @@
+package chat.rill.core
+
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+
+/** No message text, names or URLs are needed to open an authenticated message. */
+data class AlertTarget(val message: Long, val participants: Set<Long>?) {
+    fun link() = ConversationLink.Anchored(message, true, participants?.let { ConversationLink.Direct(it) })
+}
+
+data class AlertCursor(val through: Long, val target: AlertTarget? = null) {
+    /** A previous notification can survive a refresh, but never turn into a new alert. */
+    fun advance(latest: Long, eligible: List<AlertTarget>): AlertCursor {
+        val next = eligible.filter { it.message > through }.maxByOrNull { it.message }
+        return AlertCursor(maxOf(through, latest, next?.message ?: 0), next ?: target?.takeIf { it in eligible })
+    }
+}
+
+enum class AlertAction { Load, Enable, Check, Disable }
+data class AlertSettings(val checked: Long? = null, val busy: Boolean = false, val problem: Problem? = null)
+
+class BackgroundAlerts(private val scope: CoroutineScope, private val perform: suspend (AlertAction) -> Long?) {
+    private val mutable = MutableStateFlow(AlertSettings())
+    val state = mutable.asStateFlow()
+
+    fun run(action: AlertAction) {
+        val before = mutable.value
+        if (before.busy || action == AlertAction.Enable && before.checked != null ||
+            action in listOf(AlertAction.Check, AlertAction.Disable) && before.checked == null) return
+        mutable.value = before.copy(busy = true, problem = null)
+        scope.launch {
+            mutable.value = try { AlertSettings(perform(action)) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { before.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Storage) }
+        }
+    }
+}

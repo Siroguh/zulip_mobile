@@ -103,6 +103,14 @@ Turning off server draft synchronization deletes the account’s drafts on Zulip
 
 ![Private data export setting, consent review and the administrator’s searchable list](android/docs/consent.png)
 
+### Alerts on this phone
+
+In **Account → Notifications → Alerts on this phone**, turn on background checks for an account. Android schedules a check about every 15 minutes. Battery limits and network access can delay it. **Check now** runs a check immediately.
+
+Rill shows one alert per account for the latest new unread DM or @mention. The alert hides names and message text. Tap it to open the message with automatic reading paused. **Show test notification** checks Android’s notification settings without contacting Zulip.
+
+![Background checks, a private Android notification and the unread direct message it opens](android/docs/background-alerts.png)
+
 ### Mobile devices
 
 Under **Account → Notifications → Mobile devices**, check which devices have active push registrations, when each last requested registration and how to resolve errors. This list requires an organization with push enabled and Zulip feature level 468 or later.
@@ -143,7 +151,7 @@ The list shows who requested each export and whether it is ready, in progress, f
 
 | Feature | Available | Missing |
 | --- | --- | --- |
-| Notifications | Live updates while Rill is open. Account and channel settings control Zulip’s notification delivery. | Android push notifications while Rill is closed, including opening the right account and conversation from a notification. |
+| Notifications | Live updates while Rill is open. Optional background checks for DMs and mentions on Zulip feature level 366 or later. | Real-time Android push delivery and background alerts for followed topics and channel subscriptions. |
 | Offline reading | Search and read an encrypted, read-only copy of Recent for each account. | Older history, offline attachments and writing replies from a saved conversation. |
 | LaTeX | Fractions, roots, subscripts, superscripts and limits appear in messages and previews. | More complex layouts such as matrices show the original TeX instead. |
 | Search and links | Open conversation, message and supported search links. Save and reuse filters. | Some web filter combinations and direct links to saved views. |
