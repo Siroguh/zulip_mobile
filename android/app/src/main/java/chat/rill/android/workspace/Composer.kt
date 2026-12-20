@@ -85,7 +85,10 @@ internal fun MessageInput(state: Workspace, store: WorkspaceStore, preferences: 
         selection.insert(if (previous == null || previous.isWhitespace()) prefix else " $prefix")
     }
     val calls by store.calls.options.collectAsStateWithLifecycle()
-    CallDialog(store.calls, view?.id) { label, url -> transform { it.insertCall(label, url) } }
+    val canAttach = active && store.canAttachUpload(view?.id)
+    CallDialog(store.calls, view?.id) { label, url ->
+        if (store.canAttachUpload(view?.id)) transform { it.insertCall(label, url) }
+    }
     if (emojiPicker) EmojiPicker({ emojiPicker = false }) { choice ->
         emojiPicker = false
         transform { selection ->
@@ -127,8 +130,8 @@ internal fun MessageInput(state: Workspace, store: WorkspaceStore, preferences: 
     }
     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (view == null || !busy) ComposerMenu(store, view != null, text,
-            uploadLimitMiB = state.uploadLimitMiB, emoji = { emojiPicker = true },
-            call = if (calls == null || busy) null else { { store.calls.open(chat, view?.id) } },
+            uploadLimitMiB = state.uploadLimitMiB, canAttach = canAttach, emoji = { emojiPicker = true },
+            call = if (calls == null || !canAttach) null else { { store.calls.open(view?.id) } },
             widget = { if (text.isBlank() && !busy) change(TextFieldValue(it, TextRange(it.length))) },
             format = { dismissal = selection; formatting = true }, globalTime = { timePicker = true },
             mention = { trigger("@") }, channelLink = { trigger("#") },

@@ -209,12 +209,13 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         push(Screen.Thread(chat, id), returnUploads = view)
     }
 
-    fun canAttachUpload(): Boolean {
-        if (current.inspection?.detail == Detail.Edit) return current.changing == null && current.editTarget(client.me.id) != null
-        val chat = (current.screen as? Screen.Thread)?.chat ?: return false
-        return current.mutesLoaded && !chat.mutedDirect(current.mutedUsers) && canReply(chat) &&
-            !drafts.sending(chat.key) && drafts[chat.key]?.movable != false
+    private fun attachmentTarget(editing: Long?): Conversation? {
+        if (editing != null) return current.editTarget(client.me.id)?.takeIf { it.id == editing && current.changing == null }?.conversation
+        if (current.inspection != null || !current.mutesLoaded) return null
+        return (current.screen as? Screen.Thread)?.chat?.takeIf(::canAppendQuote)
     }
+
+    fun canAttachUpload(editing: Long? = current.inspection?.takeIf { it.detail == Detail.Edit }?.id) = attachmentTarget(editing) != null
 
     fun attachUpload(file: OwnedFile) {
         val panel = uploads.state.value ?: return
@@ -223,7 +224,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val tools = if (current.inspection?.detail == Detail.Edit) editTools else composer
         tools.insert(file.attachment)
     }
-    val calls = CallLinks(client, scope)
+    val calls = CallLinks(client, scope, ::attachmentTarget)
     val links = ConversationLinks(client, scope, { current.policies }, verifyExternal = { screen ->
         val chat = (screen as? Screen.Thread)?.chat
         if (chat is Conversation.Direct) {
@@ -365,11 +366,13 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val prefix = current.draft.let { if (it.isEmpty() || it.last().isWhitespace()) it else "$it\n" }
         if (entry !is SavedText.Draft || current.draft != entry.text) dispatch(Action.Edit(prefix + entry.text))
     }
-    val composer = ComposerTools(client, scope) { link ->
+    val composer = ComposerTools(client, scope, { current.uploadLimitMiB != 0 && canAttachUpload(null) }) { link ->
         val prefix = current.draft.let { if (it.isBlank() || it.endsWith('\n')) it else "$it\n" }
         dispatch(Action.Edit("$prefix$link\n"))
     }
-    val editTools = ComposerTools(client, scope) { link ->
+    val editTools = ComposerTools(client, scope, {
+        current.uploadLimitMiB != 0 && current.inspection?.detail == Detail.Edit && canAttachUpload()
+    }) { link ->
         val view = current.inspection
         if (view?.edit != null) updateEdit(view, view.edit.insertBlock(link))
     }

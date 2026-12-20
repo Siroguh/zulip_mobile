@@ -38,7 +38,7 @@ internal fun ContentResolver.document(uri: Uri): Upload {
 
 @Composable
 internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String, call: (() -> Unit)?,
-                          widget: (String) -> Unit, emoji: () -> Unit, uploadLimitMiB: Int?,
+                          widget: (String) -> Unit, emoji: () -> Unit, uploadLimitMiB: Int?, canAttach: Boolean,
                           format: () -> Unit, globalTime: () -> Unit, mention: () -> Unit, channelLink: () -> Unit,
                           sendLater: (() -> Unit)?, sendKeys: (() -> Unit)?) {
     val tools = if (editing) store.editTools else store.composer
@@ -59,7 +59,7 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
             DropdownMenuItem(text = { Column {
                 Text(stringResource(R.string.upload_file))
                 if (uploadLimitMiB != null) Text(stringResource(R.string.upload_limit, uploadLimitMiB), style = type.bodySmall)
-            } }, enabled = uploadLimitMiB != 0, onClick = {
+            } }, enabled = canAttach && uploadLimitMiB != 0, onClick = {
                 menu = false
                 picker.launch(arrayOf("*/*"))
             })

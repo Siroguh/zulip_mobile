@@ -613,7 +613,7 @@ class WorkspaceTest {
     }
 
     @Test fun `call links retain failed edits, wait for authorization and never follow a change of destination`() = runTest {
-        val client = Client()
+        val client = Client().apply { linked = first }
         val store = WorkspaceStore(client, this)
         val job = store.startRefreshing()
         val calls = store.calls
@@ -621,8 +621,8 @@ class WorkspaceTest {
         store.dispatch(Action.Open(first))
         store.dispatch(Action.Edit("draft"))
         val zoom = CallOptions(CallProvider.Zoom, voice = true, connected = false)
-        client.updates.emit(setOf(Change.Registered, Change.Calls(zoom)))
-        calls.open(first)
+        client.updates.emit(setOf(Change.Registered, Change.Calls(zoom), Change.MessageRules(MessagePolicy(525, editing = true))))
+        calls.open()
         calls.edit("QA", true)
         calls.create()
         assertFalse(calls.editor.value!!.busy)
@@ -641,12 +641,16 @@ class WorkspaceTest {
         assertEquals("", store.state.value.draft)
         store.dispatch(Action.Back)
         assertEquals("draft", store.state.value.draft)
-        calls.open(first, 3)
+        store.dispatch(Action.Inspect(3, Detail.Edit))
+        advanceUntilIdle()
+        calls.open(3)
+        assertEquals(3L, calls.editor.value?.editing)
         calls.create()
         client.updates.emit(setOf(Change.Calls(CallOptions(CallProvider.Nextcloud))))
         advanceUntilIdle()
         assertNull(calls.editor.value)
-        calls.open(first)
+        store.dispatch(Action.CloseInspection)
+        calls.open()
         calls.edit("ignored", true)
         assertEquals("#design > Inbox", calls.editor.value!!.name)
         assertFalse(calls.editor.value!!.voice)
@@ -4510,10 +4514,19 @@ class WorkspaceTest {
     }
 
     @Test fun `leaving a conversation cancels pending composer work without attaching to another draft`() = runTest {
-        val store = WorkspaceStore(Client(), this)
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered))
         store.dispatch(Action.Open(first))
         store.dispatch(Action.Edit("Original"))
-        store.composer.upload { Upload("notes.txt", null, null) { error("unused") } }
+        val opened = CompletableDeferred<Unit>()
+        store.composer.upload {
+            opened.complete(Unit)
+            awaitCancellation()
+        }
+        opened.await()
         store.dispatch(Action.Back)
         store.dispatch(Action.Open(second))
         advanceUntilIdle()
@@ -4523,6 +4536,53 @@ class WorkspaceTest {
         store.dispatch(Action.Open(first))
         store.composer.insert(Attachment("file", "/user_uploads/1/example"))
         assertEquals("Original\n[file](/user_uploads/1/example)\n", store.state.value.draft)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `posting revocation prevents calls and uploads even after returning from the picker`() = runTest {
+        val base = Client()
+        var calls = 0
+        var uploads = 0
+        val store = WorkspaceStore(object : ChatClient by base {
+            override suspend fun createCall(options: CallOptions, name: String, voice: Boolean): String {
+                calls++
+                return base.createCall(options, name, voice)
+            }
+            override suspend fun upload(file: Upload): Attachment {
+                uploads++
+                return base.upload(file)
+            }
+        }, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        val allowed = Change.Subscriptions(listOf(Subscription(channel)))
+        val denied = Change.Subscriptions(listOf(Subscription(channel, posting = PostingRules(post = GroupPermission(emptySet(), emptySet())))))
+        base.updates.emit(setOf(Change.Registered, allowed, Change.Calls(CallOptions(CallProvider.Jitsi))))
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("preserved"))
+        store.calls.open()
+        assertNotNull(store.calls.editor.value)
+        base.updates.emit(setOf(denied))
+        store.calls.create()
+        store.composer.upload { error("must not query provider") }
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, store.calls.editor.value?.problem)
+        assertEquals(ComposerPanel.Failed(Problem.Forbidden), store.composer.panel.value)
+        store.calls.close()
+        store.calls.open()
+        assertNull(store.calls.editor.value)
+        base.updates.emit(setOf(allowed))
+        val opened = CompletableDeferred<Unit>()
+        val metadata = CompletableDeferred<Upload>()
+        store.composer.upload { opened.complete(Unit); metadata.await() }
+        opened.await()
+        base.updates.emit(setOf(denied))
+        metadata.complete(document("file"))
+        assertEquals(ComposerPanel.Failed(Problem.Forbidden), store.composer.panel.first { it != ComposerPanel.Working })
+        assertEquals(0, calls)
+        assertEquals(0, uploads)
+        assertEquals("preserved", store.state.value.draft)
+        sync.cancelAndJoin()
     }
 
     @Test fun `opening an addressed draft preserves both local compositions and never sends`() = runTest {

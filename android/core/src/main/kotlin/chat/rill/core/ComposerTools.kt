@@ -33,6 +33,7 @@ sealed interface ComposerPanel {
 class ComposerTools(
     private val client: ComposerClient,
     private val scope: CoroutineScope,
+    private val canUpload: () -> Boolean,
     private val append: (String) -> Unit,
 ) {
     private val mutable = MutableStateFlow<ComposerPanel?>(null)
@@ -62,9 +63,12 @@ class ComposerTools(
     }
 
     fun upload(file: suspend () -> Upload) = run {
+        if (!canUpload()) throw ChatFailure(Problem.Forbidden)
         val document = withContext(Dispatchers.IO) { file() }
+        if (!canUpload()) throw ChatFailure(Problem.Forbidden)
         val result = client.upload(document)
         currentCoroutineContext().ensureActive()
+        if (!canUpload()) throw ChatFailure(Problem.Forbidden)
         append(result.markdown())
         null
     }

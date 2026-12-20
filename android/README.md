@@ -173,6 +173,8 @@ Channels can restrict posting and starting topics separately. The topic list exp
 
 **Refresh** in a channel or topic also reloads posting permissions. If a link opens an empty page of history and you can only reply to existing topics, Rill checks the channel’s accessible topic list before deciding whether you can reply. This also applies to general chat.
 
+In a read-only conversation, **Message tools** still lets you format and preview your draft and browse **My uploads**. Uploading new files, inserting stored files and creating calls require a writable draft. Rill checks again after Android’s file picker returns. When editing an existing message, the tools follow that message’s edit permission.
+
 ## Message actions
 
 When composing, editing or scheduling a channel message, **Review** shows people who aren’t subscribed, groups without a subscribed member and links to private channels some readers may not be able to open. You can dismiss the notice and keep writing. If you have permission, choose **Subscribe** next to a person and confirm the channel and notification choice. This changes their access immediately and leaves your message unsent. In the demo, mention **Maya Chen** and **Design team** in **#support**, then link to **#releases**.

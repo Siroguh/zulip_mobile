@@ -26,7 +26,7 @@ data class CallEditor(
 )
 
 /** A link belongs to the active editor. Navigation, dismiss and provider changes cancel creation. */
-class CallLinks(private val client: ChatClient, private val scope: CoroutineScope) {
+class CallLinks(private val client: ChatClient, private val scope: CoroutineScope, private val target: (Long?) -> Conversation?) {
     private val config = MutableStateFlow<CallOptions?>(null)
     val options = config.asStateFlow()
     private val mutable = MutableStateFlow<CallEditor?>(null)
@@ -45,8 +45,9 @@ class CallLinks(private val client: ChatClient, private val scope: CoroutineScop
         config.value = next
     }
 
-    fun open(chat: Conversation, editing: Long? = null) {
+    fun open(editing: Long? = null) {
         if (config.value == null || mutable.value != null) return
+        val chat = target(editing) ?: return
         val name = when (chat) {
             is Conversation.Thread -> "#${chat.channel.name}" + if (chat.topic.isBlank()) "" else " > ${chat.topic}"
             is Conversation.Direct -> chat.title
@@ -74,8 +75,10 @@ class CallLinks(private val client: ChatClient, private val scope: CoroutineScop
         mutable.value = current.copy(busy = true, problem = null)
         request = scope.launch {
             try {
+                if (target(current.editing) == null) throw ChatFailure(Problem.Forbidden)
                 val url = client.createCall(options, current.name.trim(), current.voice)
                 ensureActive()
+                if (target(current.editing) == null) throw ChatFailure(Problem.Forbidden)
                 mutable.value = current.copy(url = url, problem = null)
             } catch (failure: ChatFailure) {
                 ensureActive()
