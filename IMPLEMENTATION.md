@@ -69,9 +69,11 @@ For a single equation copied from a website, **Format text → Paste KaTeX** or 
 
 Choose **Format text → Mermaid diagram** to start with an editable flowchart or wrap selected text in a `mermaid` block. Use **Preview message** to check the drawing before sending. Other clients can read the original Mermaid code even if they don’t draw diagrams.
 
-Tap a diagram to zoom and pan. Use the share icon in chat or full screen to send the entire **SVG**, **PNG** or **Mermaid code**. Rill draws diagrams on the device with [Pele](https://pele.run/). Links and external images inside the drawing are disabled. If a diagram is too large or contains a syntax error, the code stays visible.
+Tap a diagram to open it full screen. Double-tap a branch to enlarge it, pinch to zoom, or use **Zoom in** and **Zoom out**. **Reset zoom** brings the whole diagram back into view. The share icon sends the entire **SVG**, **PNG** or **Mermaid code** at any zoom level. [Try a 100-node flowchart](shared/fixtures/rescate-orbital.mmd).
 
-![A support flowchart in chat, the SVG, PNG and source options, and the full-screen diagram](android/docs/diagrams.png)
+Rill draws diagrams on the device with [Pele](https://pele.run/). Links and external images inside the drawing are disabled. If a diagram is too large or contains a syntax error, the code stays visible.
+
+![Orbital rescue in chat, the full flowchart, and a close-up of the propulsion sequence](android/docs/diagrams.png)
 
 ### Reading and sharing code
 

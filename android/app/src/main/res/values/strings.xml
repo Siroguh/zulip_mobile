@@ -1234,6 +1234,7 @@
     <string name="link_failed">Couldn’t open this link</string>
     <string name="link_unavailable">This link may be unavailable, unsupported on this server or inaccessible to this account.</string>
     <string name="zoom_in">Zoom in</string>
+    <string name="zoom_out">Zoom out</string>
     <string name="reset_zoom">Reset zoom</string>
     <string name="previous_image">Previous image</string>
     <string name="previous_video">Previous video</string>

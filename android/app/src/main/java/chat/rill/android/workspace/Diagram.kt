@@ -65,7 +65,7 @@ private fun ExpandedDiagram(drawing: Drawing, source: String, label: String, clo
                     ShareFiles(drawing.exports, R.string.share_diagram, source)
                 }
                 HorizontalDivider(color = palette.outlineVariant)
-                ZoomableImage(drawing.bitmap, label)
+                DiagramViewer(drawing, label)
             }
         }
     }

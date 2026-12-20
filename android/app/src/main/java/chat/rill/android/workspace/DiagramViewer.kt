@@ -1,0 +1,126 @@
+package chat.rill.android.workspace
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.net.Uri
+import android.view.View
+import android.webkit.*
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import chat.rill.android.R
+import chat.rill.android.ui.palette
+
+private const val maxZoom = 24f
+private const val viewer = "https://rill.invalid/"
+
+/** Keep the same point under the fingers and stop at the edge of the drawing. */
+private class DiagramViewport(drawing: Drawing, val size: IntSize) {
+    private val fit = minOf(size.width.toFloat() / drawing.bitmap.width, size.height.toFloat() / drawing.bitmap.height)
+    private val width = drawing.bitmap.width * fit
+    private val height = drawing.bitmap.height * fit
+    private val center = Offset(size.width / 2f, size.height / 2f)
+    var zoom by mutableFloatStateOf(1f)
+        private set
+    var offset by mutableStateOf(Offset.Zero)
+        private set
+
+    fun transform(scale: Float, focus: Offset = center, pan: Offset = Offset.Zero) {
+        val next = (zoom * scale).coerceIn(1f, maxZoom)
+        val pivot = focus - center
+        val moved = pivot + (offset - pivot) * (next / zoom) + pan
+        val dx = ((width * next - size.width) / 2).coerceAtLeast(0f)
+        val dy = ((height * next - size.height) / 2).coerceAtLeast(0f)
+        offset = Offset(moved.x.coerceIn(-dx, dx), moved.y.coerceIn(-dy, dy))
+        zoom = next
+    }
+}
+
+@Composable
+internal fun ColumnScope.DiagramViewer(drawing: Drawing, label: String) = key(drawing) {
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val view = remember(size) { DiagramViewport(drawing, size) }
+    var ready by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().onSizeChanged { size = it }) {
+        if (!ready || failed) Image(drawing.bitmap, null, Modifier.matchParentSize().graphicsLayer {
+            scaleX = view.zoom; scaleY = view.zoom
+            translationX = view.offset.x; translationY = view.offset.y
+        })
+        if (!failed) AndroidView(
+            factory = { context -> vectorView(context, drawing, { ready = true }, { failed = true }) },
+            modifier = Modifier.matchParentSize(), onRelease = { it.destroy() },
+            update = { web ->
+                if (ready && size != IntSize.Zero) {
+                    val frame = "${size.width} ${size.height} ${view.zoom} ${view.offset.x} ${view.offset.y}"
+                    web.postWebMessage(WebMessage(frame), Uri.parse(viewer))
+                }
+            },
+        )
+        Box(Modifier.matchParentSize().semantics { contentDescription = label }
+            .pointerInput(view) { detectTapGestures(onDoubleTap = { view.transform(if (view.zoom == 1f) 4f else 0f, it) }) }
+            .pointerInput(view) { detectTransformGestures { focus, pan, scale, _ -> view.transform(scale, focus, pan) } })
+    }
+    HorizontalDivider(color = palette.outlineVariant)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically) {
+        TextButton({ view.transform(.5f) }, enabled = view.zoom > 1f) { Text(stringResource(R.string.zoom_out)) }
+        TextButton({ view.transform(0f) }, enabled = view.zoom > 1f) { Text(stringResource(R.string.reset_zoom)) }
+        TextButton({ view.transform(2f) }, enabled = view.zoom < maxZoom) { Text(stringResource(R.string.zoom_in)) }
+    }
+}
+
+/** Only the fixed viewer document runs. The SVG stays an inert image resource;
+ * only numeric viewport coordinates are sent to the page. No Android JS bridge. */
+@SuppressLint("SetJavaScriptEnabled")
+private fun vectorView(context: Context, drawing: Drawing, ready: () -> Unit, failed: () -> Unit) = WebView(context).apply {
+    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+    settings.apply {
+        blockNetworkLoads = true
+        allowFileAccess = false
+        allowContentAccess = false
+        cacheMode = WebSettings.LOAD_NO_CACHE
+        javaScriptEnabled = true
+    }
+    webChromeClient = object : WebChromeClient() {
+        override fun onConsoleMessage(message: ConsoleMessage) = true
+    }
+    webViewClient = object : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
+            if (!request.isForMainFrame || request.url.toString() != viewer) return WebResourceResponse("text/plain", "utf-8", null)
+            val page = context.assets.open("diagram-view.html").bufferedReader().use { it.readText() }
+            return WebResourceResponse("text/html", "utf-8", page.replace("BUNDLED_IMAGE", drawing.svgImage()).byteInputStream())
+        }
+        override fun onPageFinished(view: WebView, url: String) {
+            if (url == viewer) view.evaluateJavascript("document.images[0].naturalWidth > 0") { loaded ->
+                if (loaded == "true") ready() else failed()
+            }
+        }
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (request.isForMainFrame) failed()
+        }
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            failed()
+            return true
+        }
+    }
+    loadUrl(viewer)
+}

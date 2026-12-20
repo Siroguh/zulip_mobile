@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<style>
+  body { margin: 0; overflow: hidden }
+  img { position: absolute; object-fit: contain; pointer-events: none }
+</style>
+<img src="BUNDLED_IMAGE" alt="">
+<script>
+  // Resize the SVG viewport so the browser paints fresh glyphs at each scale.
+  const image = document.querySelector('img');
+  window.addEventListener('message', event => {
+    const [width, height, zoom, x, y] = event.data.split(' ').map(Number);
+    if (![width, height, zoom, x, y].every(Number.isFinite) || zoom < 1 || zoom > 24) return;
+    // A WebView measured by Compose can report zero CSS percentage height.
+    const px = value => `${value / devicePixelRatio}px`;
+    image.style.width = px(width * zoom);
+    image.style.height = px(height * zoom);
+    image.style.left = px((1 - zoom) * width / 2 + x);
+    image.style.top = px((1 - zoom) * height / 2 + y);
+  });
+</script>

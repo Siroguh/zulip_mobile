@@ -16,6 +16,7 @@ import org.json.JSONObject
 
 internal class Drawing(bitmap: ImageBitmap, private val svg: ByteArray, private val png: ByteArray) : CachedImage(bitmap) {
     override val bytes get() = super.bytes + svg.size + png.size
+    fun svgImage() = "data:image/svg+xml;base64," + Base64.encodeToString(svg, Base64.NO_WRAP)
     val exports = listOf(
         Export(R.string.share_svg, "diagram.svg") { it.write(svg) },
         Export(R.string.share_png, "diagram.png") { it.write(png) },

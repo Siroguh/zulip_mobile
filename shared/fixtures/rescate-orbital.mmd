@@ -1,0 +1,273 @@
+flowchart TB
+  subgraph ground["01 · Centro de Control Orbital"]
+    G1(["Alerta de colisión"])
+    G2["Radar terrestre"]
+    G3["Catálogo de objetos"]
+    G4[("Efemérides")]
+    G5["Correlación temporal"]
+    G6{"¿Riesgo alto?"}
+    G7["Seguir observando"]
+    G8["Activar protocolo"]
+    G9["Notificar tripulación"]
+    G1 --> G2
+    G1 --> G3
+    G3 --> G4
+    G4 --> G5
+    G2 --> G5
+    G5 --> G6
+    G6 -->|No| G7
+    G7 -.-> G2
+    G6 ==>|Sí| G8
+    G8 --> G9
+  end
+  subgraph nav["02 · Navegación autónoma"]
+    N1["Reloj atómico"]
+    N2["Cámara estelar"]
+    N3["Giroscopios"]
+    N4["Altímetro láser"]
+    N5["Filtro de Kalman"]
+    N6{"¿Datos fiables?"}
+    N7["Aislar sensor"]
+    N8["Recalibrar"]
+    N9[("Estado orbital")]
+    N10["Predecir encuentro"]
+    N1 --> N5
+    N2 --> N5
+    N3 --> N5
+    N4 --> N5
+    N5 --> N6
+    N6 -->|No| N7
+    N7 --> N8
+    N8 -.-> N5
+    N6 -->|Sí| N9
+    N9 --> N10
+  end
+  subgraph com["03 · Red de comunicaciones"]
+    C1["Estación de Madrid"]
+    C2["Estación de Canberra"]
+    C3["Estación de Goldstone"]
+    C4{"¿Hay enlace?"}
+    C5["Satélite de relevo"]
+    C6["Alinear antena"]
+    C7["Sincronizar tramas"]
+    C8{"¿Trama completa?"}
+    C9["Repetir bloque"]
+    C10[("Buzón de a bordo")]
+    C1 --> C4
+    C2 --> C4
+    C3 --> C4
+    C4 -->|Sombra| C5
+    C4 -->|Directo| C6
+    C5 --> C6
+    C6 --> C7
+    C7 --> C8
+    C8 -->|Falta un bloque| C9
+    C9 -.-> C7
+    C8 -->|Correcta| C10
+  end
+  subgraph power["04 · Energía y control térmico"]
+    P1["Paneles solares"]
+    P2[("Batería principal")]
+    P3[("Reserva auxiliar")]
+    P4["Balance de carga"]
+    P5{"¿Margen suficiente?"}
+    P6["Suspender ciencia"]
+    P7["Bus de vuelo"]
+    P8["Radiadores"]
+    P9{"¿Temperatura segura?"}
+    P10["Enfriar módulos"]
+    P11["Potencia disponible"]
+    P1 --> P2
+    P2 --> P4
+    P3 --> P4
+    P4 --> P5
+    P5 -->|No| P6
+    P6 -.-> P4
+    P5 -->|Sí| P7
+    P7 --> P9
+    P8 --> P9
+    P9 -->|No| P10
+    P10 -.-> P8
+    P9 -->|Sí| P11
+  end
+  subgraph plan["05 · Simulación de trayectorias"]
+    T1["Modelo gravitatorio"]
+    T2["Ventana de maniobra"]
+    T3["Opción A · Ascenso"]
+    T4["Opción B · Descenso"]
+    T5["Opción C · Deriva"]
+    T6["Simular dispersión"]
+    T7["Coste de combustible"]
+    T8["Riesgo residual"]
+    T9{"¿Órbita viable?"}
+    T10["Ampliar búsqueda"]
+    T11["Plan de evasión"]
+    T1 --> T2
+    T2 --> T3
+    T2 --> T4
+    T2 --> T5
+    T3 --> T6
+    T4 --> T6
+    T5 --> T6
+    T6 --> T7
+    T6 --> T8
+    T7 --> T9
+    T8 --> T9
+    T9 -->|No| T10
+    T10 -.-> T2
+    T9 ==>|Sí| T11
+  end
+  subgraph crew["06 · Seguridad de la tripulación"]
+    H1["Cerrar escotillas"]
+    H2["Recuento de personas"]
+    H3["Presión de cabina"]
+    H4["Oxígeno disponible"]
+    H5{"¿Cabina estable?"}
+    H6["Aislar compartimento"]
+    H7["Trajes de emergencia"]
+    H8["Asegurar asientos"]
+    H9["Cabina preparada"]
+    H1 --> H2
+    H1 --> H3
+    H1 --> H4
+    H2 --> H5
+    H3 --> H5
+    H4 --> H5
+    H5 -->|Fuga| H6
+    H6 --> H7
+    H7 -.-> H3
+    H5 -->|Estable| H8
+    H8 --> H9
+  end
+  subgraph vote["07 · Ordenadores de vuelo"]
+    V1["Procesador Alfa"]
+    V2["Procesador Beta"]
+    V3["Procesador Gamma"]
+    V4{"¿Coinciden dos?"}
+    V5["Reiniciar unidad"]
+    V6["Control manual"]
+    V7["Revisión del piloto"]
+    V8{"¿Autorizar?"}
+    V9["Mantener posición"]
+    V10["Cuenta atrás"]
+    V1 --> V4
+    V2 --> V4
+    V3 --> V4
+    V4 -->|Fallo| V5
+    V5 --> V6
+    V6 --> V7
+    V4 -->|Acuerdo| V7
+    V7 --> V8
+    V8 -->|Esperar| V9
+    V9 -.-> V7
+    V8 ==>|Adelante| V10
+  end
+  subgraph burn["08 · Propulsión y actitud"]
+    B1["Orientar nave"]
+    B2["Ruedas de reacción"]
+    B3["Presurizar depósitos"]
+    B4["Abrir válvulas"]
+    B5["Motor principal"]
+    B6["Motor de reserva"]
+    B7{"¿Empuje nominal?"}
+    B8["Integrar aceleración"]
+    B9{"¿Impulso alcanzado?"}
+    B10["Corte de motor"]
+    B11["Estabilizar actitud"]
+    B1 --> B2
+    B1 --> B3
+    B2 --> B4
+    B3 --> B4
+    B4 --> B5
+    B5 --> B7
+    B7 -->|Bajo| B6
+    B6 -.-> B7
+    B7 -->|Nominal| B8
+    B8 --> B9
+    B9 -->|Continuar| B8
+    B9 ==>|Fin| B10
+    B10 --> B11
+  end
+  subgraph monitor["09 · Registro de telemetría"]
+    M1["Muestras de vuelo"]
+    M2["Marcas de tiempo"]
+    M3["Ordenar paquetes"]
+    M4[("Caja negra")]
+    M5["Comprimir datos"]
+    M6["Transmisión a Tierra"]
+    M7{"¿Recibido?"}
+    M8["Cola de reenvío"]
+    M9[("Archivo de misión")]
+    M1 --> M3
+    M2 --> M3
+    M3 --> M4
+    M3 --> M5
+    M5 --> M6
+    M6 --> M7
+    M7 -->|No| M8
+    M8 -.-> M6
+    M7 -->|Sí| M9
+  end
+  subgraph recover["10 · Verificación y recuperación"]
+    R1["Reconstruir órbita"]
+    R2["Medir separación"]
+    R3{"¿Fuera de peligro?"}
+    R4["Corrección fina"]
+    R5["Activar propulsores"]
+    R6["Restablecer energía"]
+    R7["Abrir módulos"]
+    R8["Reanudar experimentos"]
+    R9["Informe de incidente"]
+    R10(["Misión a salvo"])
+    R1 --> R2
+    R2 --> R3
+    R3 -->|No| R4
+    R4 --> R5
+    R5 -.-> R1
+    R3 -->|Sí| R6
+    R6 --> R7
+    R6 --> R8
+    R7 --> R9
+    R8 --> R9
+    R9 ==> R10
+  end
+  G8 --> C1
+  G8 --> C2
+  G8 --> C3
+  G9 --> H1
+  G4 -.-> T1
+  N10 --> T2
+  C10 --> T2
+  P11 --> T7
+  N9 -.-> T6
+  T11 --> V1
+  T11 --> V2
+  T11 --> V3
+  H9 --> V8
+  P11 --> V8
+  C10 -.-> V6
+  V10 ==> B1
+  P11 --> B3
+  N9 --> B1
+  H9 -.-> M1
+  V10 -.-> M2
+  B7 -.-> M1
+  B10 -.-> M1
+  B11 --> R1
+  M4 --> R1
+  M9 --> R9
+  N10 -.-> R2
+  T8 -.-> R2
+  M9 -.-> G3
+  R4 -.-> T10
+  V9 -.-> C6
+  B8 -.-> N3
+  R6 -.-> P4
+  classDef danger fill:#602734,stroke:#ff8291,color:#fff1f3
+  classDef good fill:#15463c,stroke:#6fdfb1,color:#edfff8
+  classDef data fill:#233e67,stroke:#86bfff,color:#f1f6ff
+  classDef decision fill:#57411e,stroke:#ffcd75,color:#fff6e2
+  class G1,G8,N7,C9,P6,H6,H7,V5,B6,R4 danger
+  class H9,P11,T11,V10,B11,R10 good
+  class G4,N9,C10,P2,P3,M4,M9 data
+  class G6,N6,C4,C8,P5,P9,T9,H5,V4,V8,B7,B9,M7,R3 decision

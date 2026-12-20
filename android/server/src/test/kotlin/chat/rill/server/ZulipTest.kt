@@ -4262,6 +4262,20 @@ class ZulipTest {
         assertEquals(Block.Code("mermaid", source), MessageBody(demo.render("```mermaid\n$source\n```")).blocks.single())
     }
 
+    @Test fun `a hundred node Mermaid diagram survives formatting preview and delivery intact`() = runBlocking {
+        val source = javaClass.getResource("/rescate-orbital.mmd")!!.readText().trimEnd()
+        val markdown = Selection(source, 0, source.length).format(Format.Mermaid).text
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val chat = demo.messages(Feed.Recent, Position.Latest, 75).messages.single { it.id == 113L }.conversation
+        val id = demo.send(chat, markdown, java.util.UUID.randomUUID())
+        val sent = demo.messages(Feed.Chat(chat), Position.Latest, 75).messages.single { it.id == id }
+        for (body in listOf(MessageBody(localMarkdown(markdown)), MessageBody(demo.render(markdown)), sent.body)) {
+            val block = body.blocks.single() as Block.Code
+            assertTrue(block.showDiagram)
+            assertEquals(source, block.text)
+        }
+    }
+
     @Test fun `demo preserves wide tables in previews, escaped dividers, empty cells and spoiler tables`() = runBlocking {
         val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
         val sheet = "Region\tBuild\tTime\tNotes\tResult\nR&D\t**2**\t\tA|B\t<ready>"
