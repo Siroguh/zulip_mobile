@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -26,7 +27,8 @@ import chat.rill.core.*
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, searching: Boolean, expanded: Boolean, expand: () -> Unit) {
+internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, searching: Boolean, expanded: Boolean,
+                                    replyFocus: FocusRequester, expand: () -> Unit) {
     val client = store.client
     val dispatch = store::dispatch
     val list = rememberLazyListState()
@@ -223,7 +225,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
         return
     }
     if (!expanded) typists[null]?.let { Box(Modifier.padding(horizontal = 16.dp)) { TypingLabel(it, editing = false) } }
-    Composer(state, store, preferences, dispatch, expanded, expand)
+    Composer(state, store, preferences, dispatch, expanded, expand, replyFocus)
 }
 
 @Composable

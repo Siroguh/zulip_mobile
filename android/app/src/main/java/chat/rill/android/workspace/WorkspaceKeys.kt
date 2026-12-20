@@ -32,12 +32,15 @@ internal val UnreadKind.label get() = when (this) {
 /** Use the window's unhandled-key phase. Compose text editing, the IME and dialog windows
  * get first refusal, including when a hardware keyboard hides the on-screen keyboard. */
 @Composable
-internal fun WorkspaceKeys(store: WorkspaceStore, inbox: Inbox?, rows: ConversationFocus?, search: () -> Unit, help: () -> Unit) {
+internal fun WorkspaceKeys(store: WorkspaceStore, inbox: Inbox?, rows: ConversationFocus?, search: () -> Unit,
+                           compose: (() -> Unit)?, reply: (() -> Unit)?, help: () -> Unit) {
     val view = LocalView.current
     val focus = LocalFocusManager.current
     val currentInbox by rememberUpdatedState(inbox)
     val openSearch by rememberUpdatedState(search)
     val openHelp by rememberUpdatedState(help)
+    val startTopic by rememberUpdatedState(compose)
+    val writeReply by rememberUpdatedState(reply)
     DisposableEffect(view, store, rows, focus) {
         val input = view.context.getSystemService(InputMethodManager::class.java)
         fun open(destination: BuiltInView) = store.openView(NavigationView(destination.fragment, true))
@@ -77,12 +80,13 @@ internal fun WorkspaceKeys(store: WorkspaceStore, inbox: Inbox?, rows: Conversat
                 '*' -> open(BuiltInView.Starred)
                 'd' -> open(BuiltInView.Drafts)
                 'x' -> if (store.state.value.screen != Screen.Directory) store.dispatch(Action.NewDirect)
+                'c' -> startTopic?.invoke() ?: return@OnUnhandledKeyEventListener false
+                'r' -> writeReply?.invoke() ?: return@OnUnhandledKeyEventListener false
                 'Y' -> store.availability.open()
                 'M', 's', 'y' -> {
                     val state = store.state.value
                     val thread = (state.screen as? Screen.Thread)?.chat as? Conversation.Thread
-                    val channel = thread?.channel ?: (state.screen as? Screen.Timeline)?.channel
-                        ?: (state.screen as? Screen.Topics)?.channel ?: return@OnUnhandledKeyEventListener false
+                    val channel = state.screen.channelContext ?: return@OnUnhandledKeyEventListener false
                     when {
                         key == 'M' && thread != null -> store.dispatch(Action.ToggleTopicMute(thread))
                         key == 's' -> store.dispatch(Action.ToggleChannelFeed(channel))
@@ -158,6 +162,8 @@ internal fun ShortcutDialog(settings: PreferenceState, close: () -> Unit) {
             Shortcut(R.string.mentions, "Ctrl + @")
             Shortcut(R.string.starred, "*")
             Shortcut(R.string.directory, "X")
+            Shortcut(R.string.new_topic, "C")
+            Shortcut(R.string.shortcut_reply, "R")
             Shortcut(R.string.server_drafts, "D")
             Shortcut(R.string.set_status, "Shift + Y")
             HorizontalDivider(color = palette.outlineVariant)

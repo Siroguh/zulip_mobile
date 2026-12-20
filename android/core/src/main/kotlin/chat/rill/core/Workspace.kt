@@ -33,6 +33,7 @@ data class Workspace(
     val uploadLimitMiB: Int? = null,
     val messageRules: MessagePolicy = MessagePolicy(),
     val posting: PostingIssue? = null,
+    val verifiedExistingTopic: Boolean = false,
     val permissionVersion: Long = 0,
     val recipients: List<Person>? = null,
     val more: Boolean = false,
@@ -302,18 +303,15 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private fun checkPosting() {
         postingRequest?.cancel()
         postingUsesTopicList = false
-        val channel = when (val screen = current.screen) {
-            is Screen.Topics -> screen.channel
-            is Screen.Thread -> (screen.chat as? Conversation.Thread)?.channel
-            else -> null
-        }
+        val channel = current.screen.channelContext
         val check = postingCheck
         if (check == null || channel == null && (!subscriptionsStale || current.screen == Screen.Home(Tab.Channels))) {
-            current = current.copy(posting = null)
+            current = current.copy(posting = null, verifiedExistingTopic = false)
             return
         }
-        current = current.copy(posting = channel?.let { PostingIssue.Checking })
+        current = current.copy(posting = channel?.let { PostingIssue.Checking }, verifiedExistingTopic = false)
         postingRequest = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            var existing = false
             val issue = try {
                 if (subscriptionsStale) {
                     val rows = client.subscriptions().associateBy { it.channel.id }
@@ -322,13 +320,16 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     current = current.copy(subscriptions = rows)
                 }
                 if (channel == null) return@launch
-                val grant = check.issue(channel, current.subscriptions[channel.id])
+                val subscription = current.subscriptions[channel.id]
+                val grant = if (subscription == null && current.screen is Screen.Timeline) PostingIssue.Unavailable
+                    else check.issue(channel, subscription)
                 ensureActive()
                 val thread = (current.screen as? Screen.Thread)?.chat as? Conversation.Thread
                 if (grant == PostingIssue.RepliesOnly && thread != null && emptyThreadWindow) {
                     postingUsesTopicList = true
-                    check.replyIssue(thread)
-                } else grant
+                    existing = check.replyIssue(thread) == null
+                }
+                grant
             } catch (e: Exception) {
                 ensureActive()
                 val problem = (e as? ChatFailure)?.problem ?: Problem.Server
@@ -339,7 +340,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (problem == Problem.Forbidden || problem == Problem.MissingChannel) PostingIssue.Unavailable else PostingIssue.Retry
             }
             ensureActive()
-            current = current.copy(posting = issue)
+            current = current.copy(posting = issue, verifiedExistingTopic = existing)
             if (current.postingIssue((current.screen as? Screen.Thread)?.chat) != null && current.inspection?.detail != Detail.Edit) typing.stop()
         }
     }
@@ -555,8 +556,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 emptyThreadWindow = false
                 if (postingCheck != null) {
                     postingCheck = PostingCheck(client)
-                    if (current.screen is Screen.Topics || (current.screen as? Screen.Thread)?.chat is Conversation.Thread)
-                        subscriptionsStale = true
+                    if (current.screen.channelContext != null) subscriptionsStale = true
                 }
                 checkPosting()
                 load()

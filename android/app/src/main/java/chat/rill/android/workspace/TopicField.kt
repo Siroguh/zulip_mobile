@@ -5,6 +5,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -13,6 +14,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.ImeAction
 import chat.rill.android.R
 import chat.rill.android.ui.Field
 import chat.rill.android.ui.Tool
@@ -20,7 +22,7 @@ import chat.rill.core.*
 
 @Composable
 internal fun TopicField(topic: String, change: (String) -> Unit, enabled: Boolean = true, search: Boolean = false,
-                        focus: FocusRequester = remember { FocusRequester() }) {
+                        focus: FocusRequester = remember { FocusRequester() }, next: (() -> Unit)? = null) {
     var editing by remember { mutableStateOf(TextFieldValue(topic, TextRange(topic.length))) }
     val value = if (editing.text == topic) editing else TextFieldValue(topic, TextRange(topic.length))
     SideEffect { editing = value }
@@ -38,7 +40,9 @@ internal fun TopicField(topic: String, change: (String) -> Unit, enabled: Boolea
         focus.requestFocus()
     }
     Field(value, ::update, stringResource(R.string.topic_name), Modifier.fillMaxWidth().focusRequester(focus)
-        .onFocusChanged { focused = it.isFocused }, KeyboardOptions.Default, 1, icon = if (search) R.drawable.ms_search else null,
+        .onFocusChanged { focused = it.isFocused }, if (next == null) KeyboardOptions.Default else KeyboardOptions(imeAction = ImeAction.Next),
+        1, icon = if (search) R.drawable.ms_search else null,
+        actions = if (next == null) KeyboardActions.Default else KeyboardActions(onNext = { next() }),
         enabled = enabled) {
         if (enabled) Tool(R.drawable.ms_mood, stringResource(R.string.topic_emoji)) { picking = true }
     }

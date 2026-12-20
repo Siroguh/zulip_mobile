@@ -41,7 +41,8 @@ import java.time.*
 @Composable
 internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, preferences: PreferenceState, chat: Conversation,
                                       allowed: Boolean, view: Inspection? = null, submit: () -> Unit,
-                                      expanded: Boolean = false, expand: (() -> Unit)? = null) {
+                                      expanded: Boolean = false, expand: (() -> Unit)? = null,
+                                      focus: FocusRequester = remember { FocusRequester() }) {
     val edit = view?.edit
     val text = edit?.text ?: state.draft
     val busy = if (view == null) state.sending else state.changing != null
@@ -49,7 +50,6 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     val value = editing?.takeIf { it.text == text } ?: TextFieldValue(text,
         if (edit == null) TextRange(text.length) else TextRange(edit.start, edit.end))
     SideEffect { editing = value }
-    val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     var formatting by remember { mutableStateOf(false) }
     var timePicker by remember { mutableStateOf(false) }
@@ -237,7 +237,7 @@ internal fun PostingNotice(issue: PostingIssue, retry: (() -> Unit)? = null, top
 
 @Composable
 internal fun ColumnScope.Composer(state: Workspace, store: WorkspaceStore, preferences: PreferenceState,
-                                  dispatch: (Action) -> Unit, expanded: Boolean, expand: () -> Unit) {
+                                  dispatch: (Action) -> Unit, expanded: Boolean, expand: () -> Unit, focus: FocusRequester) {
     val chat = (state.screen as Screen.Thread).chat
     val keyboard = LocalSoftwareKeyboardController.current
     var review by remember(chat, state.draft) { mutableStateOf<SendAttempt?>(null) }
@@ -283,7 +283,7 @@ internal fun ColumnScope.Composer(state: Workspace, store: WorkspaceStore, prefe
     val count = remember(state.draft) { state.draft.messageLength() }
     MessageCounter(count, preferences.messageLimit, Modifier.padding(horizontal = 16.dp))
     MessageInput(state, store, preferences, chat, allowed && count in 1..preferences.messageLimit, submit = ::send,
-        expanded = expanded, expand = expand)
+        expanded = expanded, expand = expand, focus = focus)
 }
 
 @Composable
@@ -383,18 +383,20 @@ internal fun NewTopic(channel: Channel, rules: TopicRules, policy: TopicPolicy, 
     val name = rules.canonical(title)
     val issue = rules.issue(title, policy)
     val known = name.isNotEmpty() || policy != TopicPolicy.Inherit || rules.allowEmpty != null
+    val ready = known && issue == null && posting == null
+    fun proceed() { if (ready) open(Conversation.Thread(channel, name)) }
     AlertDialog(onDismissRequest = close, containerColor = palette.surface,
         title = { Text(stringResource(R.string.new_in, channel.name), style = type.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TopicField(title, { title = it }, focus = focus)
+                TopicField(title, { title = it }, focus = focus, next = ::proceed)
                 if (posting != null) PostingNotice(posting)
                 if (issue != null && title.isNotEmpty()) Text(issue.label(rules), color = palette.error, style = type.bodySmall)
             }
             LaunchedEffect(Unit) { focus.requestFocus() }
         },
         confirmButton = {
-            TextButton({ open(Conversation.Thread(channel, name)) }, enabled = known && issue == null && posting == null) {
+            TextButton(::proceed, enabled = ready) {
                 Text(if (known && name.isEmpty() && issue == null) stringResource(R.string.open_empty_topic, LocalEmptyTopic.current)
                     else stringResource(R.string.continue_label))
             }

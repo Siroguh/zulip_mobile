@@ -32,7 +32,7 @@ internal fun TopicIssue.label(rules: TopicRules) = when (this) {
 @Composable
 internal fun ConversationMenu(state: Workspace, channels: Channels, views: NavigationViews, viewState: ViewState,
                               preferences: PreferenceState, setHomeCount: (Boolean) -> Unit, inbox: Inbox?,
-                              check: suspend (TopicDeletion) -> MoveAccess?, dispatch: (Action) -> Unit) {
+                              check: suspend (TopicDeletion) -> MoveAccess?, dispatch: (Action) -> Unit, startTopic: (() -> Unit)?) {
     val screen = state.screen
     val featureLevel = preferences.featureLevel
     val thread = (screen as? Screen.Thread)?.chat as? Conversation.Thread
@@ -92,6 +92,8 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                     onClick = { menu = false; if (fragment != null) views.edit(fragment) })
             }
             val channel = (screen as? Screen.Topics)?.channel ?: thread?.channel
+            if (thread != null && startTopic != null) DropdownMenuItem(text = { Text(stringResource(R.string.new_topic)) },
+                onClick = { menu = false; startTopic() })
             if (channel != null) DropdownMenuItem(text = { Text(stringResource(R.string.channel_feed)) },
                 onClick = { menu = false; dispatch(Action.OpenFeed(channel)) })
             (thread?.channel ?: (screen as? Screen.Timeline)?.channel)?.let { source ->

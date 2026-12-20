@@ -7,12 +7,26 @@ data class PostingRules(val post: GroupPermission? = null, val create: GroupPerm
 
 enum class PostingIssue { Checking, Unavailable, Join, ReadOnly, RepliesOnly, Retry }
 
+val Screen.channelContext: Channel? get() = when (this) {
+    is Screen.Thread -> (chat as? Conversation.Thread)?.channel
+    is Screen.Topics -> channel
+    is Screen.Timeline -> channel
+    else -> null
+}
+
+/** Being able to reply to a particular topic doesn't grant permission to start another. */
+fun Workspace.newTopicIssue(channel: Channel): PostingIssue? {
+    if (screen.channelContext != channel || subscriptions[channel.id]?.channel != channel) return PostingIssue.Unavailable
+    if (!mutesLoaded) return PostingIssue.Checking
+    return posting
+}
+
 /** A restricted topic creator can still reply, including in general chat. Never use a
  * filtered list of visible messages to decide whether the conversation already exists. */
 fun Workspace.postingIssue(chat: Conversation?): PostingIssue? {
     if (chat !is Conversation.Thread || (screen as? Screen.Thread)?.chat?.key != chat.key) return null
     if (posting != PostingIssue.RepliesOnly) return posting
-    if (messages.any { it.conversation.key == chat.key }) return null
+    if (verifiedExistingTopic || messages.any { it.conversation.key == chat.key }) return null
     return if (loading) PostingIssue.Checking else posting
 }
 

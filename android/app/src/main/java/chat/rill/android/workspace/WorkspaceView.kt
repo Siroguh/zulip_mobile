@@ -104,7 +104,9 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     var searchIssue by remember(screen, state.visit) { mutableStateOf<SearchIssue?>(null) }
     val recent = screen == Screen.Home(Tab.Recent)
     @Composable fun filters() = RecentFilters(state.recentFilter, folders.active) { dispatch(Action.FilterRecent(it)) }
-    var composing by remember(screen) { mutableStateOf(false) }
+    var composing by remember(state.visit) { mutableStateOf<Channel?>(null) }
+    val replyFocus = remember(state.visit) { FocusRequester() }
+    var focusVisit by remember(store) { mutableStateOf<Long?>(null) }
     var filter by remember(screen, state.visit) { mutableStateOf(when {
         screen == Screen.Directory -> TextFieldValue()
         screen is Screen.Topics && state.topicFilter.query.isNotEmpty() -> state.topicFilter.query.let { TextFieldValue(it, TextRange(it.length)) }
@@ -118,6 +120,25 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         if (recent) dispatch(Action.FilterRecent(state.recentFilter.copy(query = value?.text.orEmpty())))
     }
     val filtering = filter != null && screen != Screen.Directory
+    val canReply = screen is Screen.Thread && !filtering && state.mutesLoaded && !screen.chat.mutedDirect(state.mutedUsers) && !state.sending
+    LaunchedEffect(focusVisit, state.visit) {
+        if (focusVisit == state.visit && canReply) replyFocus.requestFocus()
+        focusVisit = null
+    }
+    fun composeIn(thread: Conversation.Thread) {
+        val now = store.state.value
+        if (now.visit != state.visit || now.newTopicIssue(thread.channel) != null || now.topicIssue(thread) != null) return
+        composing = null
+        if ((now.screen as? Screen.Thread)?.chat?.key != thread.key) dispatch(Action.Open(thread))
+        else if (filtering) updateFilter(null)
+        focusVisit = store.state.value.visit
+    }
+    val context = screen.channelContext
+    val generalOnly = context != null && state.topicPolicy(context) == TopicPolicy.GeneralOnly
+    val startTopic: (() -> Unit)? = if (context == null || state.newTopicIssue(context) != null ||
+        generalOnly && screen is Screen.Thread) null else {
+        { if (generalOnly) composeIn(Conversation.Thread(context, "")) else composing = context }
+    }
     val searchFocus = remember(screen, state.visit) { FocusRequester() }
     fun openSearch() {
         if (filter != null) {
@@ -143,7 +164,8 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     val rowFocus = if (state.mutesLoaded && !filtering && (recent || screen is Screen.Results && screen.inbox))
         remember(state.visit) { ConversationFocus() } else null
     if (!session.busy && !session.choosing && !writing && state.inspection == null && state.moving == null) {
-        WorkspaceKeys(store, inbox, rowFocus, { openSearch() }) { shortcuts = true }
+        WorkspaceKeys(store, inbox, rowFocus, { openSearch() }, startTopic,
+            if (canReply) ({ replyFocus.requestFocus(); Unit }) else null) { shortcuts = true }
     }
     var reconnect by remember(store) { mutableIntStateOf(0) }
     LifecycleResumeEffect(store, reconnect) {
@@ -166,16 +188,11 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             }
             if (screen is Screen.Thread || screen is Screen.Topics || screen is Screen.Timeline || screen is Screen.Results || screen == Screen.Home(Tab.Recent)) {
                 ConversationMenu(state, store.channels, store.views, views, preferences,
-                    { store.preferences.set(Preference.HomeCount, Setting.Toggle(it)) }, inbox, store::topicAccess, dispatch)
+                    { store.preferences.set(Preference.HomeCount, Setting.Toggle(it)) }, inbox, store::topicAccess, dispatch, startTopic)
             }
-            if (screen is Screen.Topics && state.posting == null) {
-                val generalOnly = state.topicPolicy(screen.channel) == TopicPolicy.GeneralOnly
+            if ((screen is Screen.Topics || screen is Screen.Timeline) && startTopic != null) {
                 Tool(R.drawable.ms_edit_square, if (generalOnly) stringResource(R.string.open_empty_topic, LocalEmptyTopic.current)
-                    else stringResource(R.string.new_topic)) {
-                    if (generalOnly)
-                        dispatch(Action.Open(Conversation.Thread(screen.channel, "")))
-                    else composing = true
-                }
+                    else stringResource(R.string.new_topic), startTopic)
             } else if (screen == Screen.Directory && state.recipients != null) {
                 TextButton({ dispatch(Action.OpenGroup) }, enabled = state.groupReady) { Text(stringResource(R.string.continue_label)) }
             } else if (screen == Screen.Home(Tab.Direct)) {
@@ -299,7 +316,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         }
         if (state.mutesLoaded || screen is Screen.Topics || screen == Screen.Home(Tab.Channels)) key(screen, state.visit) {
             if (screen is Screen.Thread || screen is Screen.Timeline || screen is Screen.Results && !screen.inbox)
-                Transcript(state, store, searching = filtering, expanded = writing) { expanded = true }
+                Transcript(state, store, searching = filtering, expanded = writing, replyFocus = replyFocus) { expanded = true }
             else if (screen is Screen.Home && state.feed != null && remember(filter?.text) { Search(filter?.text.orEmpty()).hasFilters }) {
                 Text(stringResource(R.string.search_run_filters), style = type.bodySmall, color = palette.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
@@ -307,10 +324,9 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 folders, preferences, inbox, counters, store.folders::open, store.defaults::open, rowFocus?.modifier ?: Modifier)
         }
     }
-    if (composing && screen is Screen.Topics) NewTopic(screen.channel, state.topicRules, state.topicPolicy(screen.channel), state.posting,
-        close = { composing = false }) { thread ->
-        composing = false
-        dispatch(Action.Open(thread))
+    composing?.let { channel ->
+        NewTopic(channel, state.topicRules, state.topicPolicy(channel), state.newTopicIssue(channel),
+            close = { composing = null }, open = ::composeIn)
     }
     LibraryDialog(store.library, (screen as? Screen.Thread)?.chat, state.draft)
     if (localDrafts) LocalDraftDialog(store, state, session.demo) { localDrafts = false }
