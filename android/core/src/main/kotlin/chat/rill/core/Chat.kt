@@ -85,6 +85,8 @@ sealed interface Change {
     data object AccessDenied : Change
     data object NewMessage : Change
     data class MessageUpdates(val items: List<MessageUpdate>) : Change
+    /** A delivery receipt still counts when a mixed batch requires fresh history. */
+    data class Delivered(val receipt: MessageUpdate.New) : Change
     data class StarCount(val count: Int) : Change
     data class Unreads(val rows: List<UnreadRow>, val incomplete: Boolean = false) : Change {
         internal val byConversation by lazy { rows.associateBy { it.chat.key } }
@@ -150,6 +152,12 @@ sealed interface Change {
     data class UploadLimit(val maxMiB: Int) : Change
     data class Calls(val options: CallOptions?) : Change
     data object CanHideLinkPreviews : Change
+}
+
+/** Capture the foreground queue once. Even a manual retry after reconnect must send identical fields. */
+interface EchoClient {
+    val echoQueue: String?
+    suspend fun send(to: Conversation, text: String, attempt: SendAttempt): Long
 }
 
 interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient, GroupClient, ViewClient, FolderClient, EmojiClient, AccountClient, InvitationClient, LinkifierClient, ExportClient, PushClient {

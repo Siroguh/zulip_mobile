@@ -6,7 +6,9 @@ import kotlinx.coroutines.flow.*
 
 /** A retry belongs to exactly one unchanged composition. Topic keys are case-insensitive,
  * but Zulip requires identical request parameters when reusing an idempotency key. */
-data class SendAttempt(val id: UUID, val topic: String?, val started: Long = System.currentTimeMillis(), val uncertain: Boolean = false) {
+data class SendAttempt(val id: UUID, val topic: String?, val started: Long = System.currentTimeMillis(), val uncertain: Boolean = false,
+                       val queue: String? = null) {
+    override fun toString() = "SendAttempt(redacted)"
     fun duplicateRisk(level: Int, now: Long = System.currentTimeMillis()) = uncertain &&
         (level < 529 || started <= 0 || now < started || now - started >= 86_400_000L)
 }
@@ -33,12 +35,11 @@ internal class LocalDrafts(scope: CoroutineScope, storage: DraftStorage?) {
             }
             publish()
         }
-    private val pending = mutableSetOf<String>()
     private val mutable = MutableStateFlow(items.values.reversed())
     val state = mutable.asStateFlow()
 
     operator fun get(key: String?) = items[key]
-    fun sending(key: String?) = key in pending
+    fun sending(key: String?) = key != null && items.values.any { it.sending && it.chat.key == key }
 
     private fun publish() {
         val snapshot = items.values.reversed()
@@ -48,7 +49,7 @@ internal class LocalDrafts(scope: CoroutineScope, storage: DraftStorage?) {
     }
 
     fun edit(chat: Conversation, text: String) {
-        if (items[chat.key]?.text == text) return
+        if (items[chat.key]?.let { !it.sending && it.text == text } == true) return
         val previous = items.remove(chat.key)
         // Editing cannot cancel an in-flight POST. Keep the original until its outcome is known,
         // including across process death, separately from whatever the user types next.
@@ -122,19 +123,18 @@ internal class LocalDrafts(scope: CoroutineScope, storage: DraftStorage?) {
         publish()
     }
 
-    fun begin(chat: Conversation): SendAttempt {
+    fun begin(chat: Conversation, queue: String?): SendAttempt {
         val draft = items.getValue(chat.key)
-        check(pending.add(chat.key))
+        check(!draft.sending)
         val topic = (chat as? Conversation.Thread)?.topic
-        val attempt = draft.retry?.takeIf { it.topic == topic } ?: SendAttempt(UUID.randomUUID(), topic)
+        val attempt = draft.retry?.takeIf { it.topic == topic } ?: SendAttempt(UUID.randomUUID(), topic, queue = queue)
         items[chat.key] = draft.copy(chat = chat, retry = attempt, problem = null, sending = true)
         publish()
         return attempt
     }
 
     fun finish(key: String, attempt: SendAttempt, failure: Problem?) {
-        pending.remove(key)
-        val draft = items[key]?.takeIf { it.retry == attempt } ?: items["parked:${attempt.id}"] ?: return
+        val draft = items.values.singleOrNull { it.chat.key == key && it.retry?.id == attempt.id } ?: return
         if (failure == null) {
             items.remove(draft.key)
             publish()

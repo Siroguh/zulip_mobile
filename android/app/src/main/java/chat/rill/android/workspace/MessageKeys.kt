@@ -97,10 +97,9 @@ internal class MessageFocus {
     }
 
     @Composable
-    fun Bind(list: LazyListState, messages: List<Message>, state: Workspace, positioned: Boolean, dispatch: (Action) -> Unit) {
+    fun Bind(list: LazyListState, messages: List<Message>, state: Workspace, positioned: Boolean, leading: Int, dispatch: (Action) -> Unit) {
         val results = state.screen is Screen.Results
         val muted = state.mutedUsers
-        val newer = state.newer
         val scope = rememberCoroutineScope()
         val order = remember(messages, muted) {
             messages.filterNot { it.sender.id in muted || it.conversation.mutedDirect(muted) }.map { it.id }
@@ -138,7 +137,7 @@ internal class MessageFocus {
             if (state.loading || state.jump == expected && !positioned && messages.isNotEmpty()) return@LaunchedEffect
             if (state.jump == expected && order.isNotEmpty()) {
                 val id = if (oldest) order.first() else order.last()
-                if (headers[id] == null) list.showAnchor(ids.indexOf(id) + if (newer) 1 else 0, id, !results)
+                if (headers[id] == null) list.showAnchor(ids.indexOf(id) + leading, id, !results)
                 withFrameNanos {
                     val input = view.context.getSystemService(InputMethodManager::class.java)
                     if (view.hasWindowFocus() && input?.isAcceptingText != true) headers[id]?.requestFocus()
@@ -146,7 +145,7 @@ internal class MessageFocus {
             }
             pending = null
         }
-        DisposableEffect(list, ids, order, results, newer) {
+        DisposableEffect(list, ids, order, results, leading) {
             var active = true
             navigate = move@{ from, down ->
                 val forward = down != results
@@ -162,7 +161,7 @@ internal class MessageFocus {
                 headers[id]?.let { return@move it.requestFocus() }
                 val index = ids.indexOf(id)
                 scope.launch {
-                    list.scrollToItem(index + if (newer) 1 else 0)
+                    list.scrollToItem(index + leading)
                     withFrameNanos { if (active) headers[id]?.requestFocus() }
                 }
                 true

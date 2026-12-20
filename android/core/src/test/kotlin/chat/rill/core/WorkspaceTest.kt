@@ -9340,6 +9340,98 @@ class WorkspaceTest {
         assertEquals("draft at work", accounts.open("https://work.example.org", alex).state.value.draft)
     }
 
+    @Test fun `local rows release the composer immediately and the queue can confirm before or after HTTP`() = runTest {
+        val source = Client()
+        val attempts = mutableListOf<SendAttempt>()
+        val client = object : ChatClient by source, EchoClient {
+            override val echoQueue = "live"
+            override suspend fun send(to: Conversation, text: String, attempt: SendAttempt): Long {
+                attempts.add(attempt)
+                if (attempts.size == 1) {
+                    delay(2000)
+                    throw ChatFailure(Problem.Network)
+                }
+                return 5
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel)))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        val before = source.fetches
+        repeat(2) {
+            store.dispatch(Action.Edit("identical"))
+            store.dispatch(Action.Send)
+            assertEquals("", store.state.value.draft)
+            assertEquals(it + 1, store.state.value.outgoing.size)
+        }
+        store.dispatch(Action.Edit("next reply"))
+        runCurrent()
+        assertEquals("live", attempts.single().queue)
+        suspend fun deliver(id: Long, attempt: SendAttempt) {
+            val row = Message(id, client.me, first, 101, "<p>identical</p>", false)
+            source.updates.emit(setOf(Change.NewMessage, Change.MessageUpdates(listOf(MessageUpdate.New(row, attempt.id.toString())))))
+            runCurrent()
+        }
+        deliver(4, attempts.first())
+        assertEquals(2, attempts.size)
+        assertNotEquals(attempts[0].id, attempts[1].id)
+        assertEquals(5L, store.state.value.outgoing.single().delivered)
+        repeat(2) { deliver(5, attempts.last()) }
+        advanceUntilIdle()
+        assertTrue(store.state.value.outgoing.isEmpty())
+        assertEquals(listOf(2L, 3L, 4L, 5L), store.state.value.messages.map { it.id })
+        assertEquals("next reply", store.state.value.draft)
+        assertEquals("next reply", store.localDrafts.value.single().text)
+        assertNull(store.state.value.sendProblem)
+        assertEquals(before, source.fetches)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `a late local echo retires only the matching uncertain draft even after navigation`() = runTest {
+        val source = Client()
+        val client = object : ChatClient by source, EchoClient {
+            override val echoQueue = "queue-a"
+            override suspend fun send(to: Conversation, text: String, attempt: SendAttempt): Long {
+                delay(500)
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel)))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        store.dispatch(Action.Edit("one"))
+        store.dispatch(Action.Send)
+        val id = store.state.value.outgoing.single().id
+        store.dispatch(Action.Back)
+        store.dispatch(Action.Open(first))
+        assertEquals("", store.state.value.draft)
+        assertEquals(id, store.state.value.outgoing.single().id)
+        advanceUntilIdle()
+        assertEquals(Problem.Send, store.state.value.sendProblem)
+        assertEquals("one", store.state.value.draft)
+        suspend fun arrive(message: Message) {
+            source.updates.emit(setOf(Change.NewMessage, Change.MessageUpdates(listOf(MessageUpdate.New(message, id.toString())))))
+            advanceUntilIdle()
+        }
+        val row = Message(6, client.me, first, 101, "one", false)
+        arrive(row.copy(id = 4, sender = Person(2, "Sam")))
+        arrive(row.copy(id = 5, conversation = second))
+        assertEquals(Problem.Send, store.state.value.sendProblem)
+        arrive(row)
+        assertNull(store.state.value.sendProblem)
+        assertEquals("", store.state.value.draft)
+        assertTrue(store.localDrafts.value.isEmpty())
+        sync.cancelAndJoin()
+    }
+
     @Test fun `overlapping sends finish independently and late failures follow only their own draft`() = runTest {
         val client = object : ChatClient by Client() {
             override suspend fun send(to: Conversation, text: String, requestId: java.util.UUID): Long {

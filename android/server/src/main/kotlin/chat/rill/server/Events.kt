@@ -1,6 +1,7 @@
 package chat.rill.server
 
 import chat.rill.core.Change
+import chat.rill.core.MessageUpdate
 import chat.rill.core.OrganizationRule
 import chat.rill.core.AccountRules
 import chat.rill.core.BotPolicy
@@ -337,8 +338,11 @@ internal fun Api.eventChanges(me: Person) = flow {
             messageLimit = queue.messageLength?.takeIf { it > 0 } ?: LEGACY_MESSAGE_LIMIT
             uploadLimitMiB = queue.uploadLimit?.coerceAtLeast(0)
             registration = queue
+            echoQueue.value = queue.queue
             val timeout = queue.timeout.coerceIn(1, 2_147_483)
-            val poller = http.newBuilder().callTimeout(timeout, TimeUnit.SECONDS)
+            // Only GET events uses this client. Reuse the same cursor on a stale pooled
+            // connection instead of discarding the queue and its pending delivery receipts.
+            val poller = http.newBuilder().retryOnConnectionFailure(true).callTimeout(timeout, TimeUnit.SECONDS)
                 .readTimeout(timeout, TimeUnit.SECONDS).build()
             var cursor = queue.cursor
             val unreads = queue.unreads?.let { withContext(Dispatchers.Default) { UnreadIndex(me, it) } }
@@ -419,7 +423,14 @@ internal fun Api.eventChanges(me: Person) = flow {
                 ), poller).events.filter { (it.number("id") ?: throw ChatFailure(Problem.Server)) > cursor }
                 backoff = 1_000L
                 val changes = batch.mapNotNull { interests[it.string("type")] }.toMutableSet<Change>()
-                if (Change.History in changes || Change.NewMessage in changes) batch.messageUpdates(me)?.let(changes::add)
+                if (Change.History in changes || Change.NewMessage in changes) {
+                    val updates = batch.messageUpdates(me)
+                    if (updates != null) changes.add(updates)
+                    else for (item in batch) if (item.string("type") == "message" && item.string("local_message_id") != null) {
+                        val arrival = listOf(item).messageUpdates(me)?.items?.singleOrNull() as? MessageUpdate.New
+                        if (arrival?.localId != null) changes.add(Change.Delivered(arrival))
+                    }
+                }
                 if (batch.any { it.string("type") == "custom_profile_fields" }) changes.add(Change.ProfileFields)
                 if (queue.level >= 399 && Change.Pending(ScheduleKind.Reminders) in changes) batch.reminderChanges()?.let(changes::add)
                 val moves = batch.mapNotNull { it.topicMove() }
@@ -587,6 +598,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 return@flow
             }
         } finally {
+            registration?.let { echoQueue.compareAndSet(it.queue, null) }
             if (!expired && registration != null) releaseQueue(registration.queue)
         }
         emit(setOf(Change.Disconnected))

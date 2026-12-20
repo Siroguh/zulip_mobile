@@ -75,6 +75,7 @@ internal class Api(val http: OkHttpClient, val origin: String, account: Account?
     var messageLimit: Int = LEGACY_MESSAGE_LIMIT
     var uploadLimitMiB: Int? = null
     val pendingThumbnailFormat = MutableStateFlow<String?>(null)
+    val echoQueue = MutableStateFlow<String?>(null)
     @Volatile var account = account
         private set
     private val auth get() = account?.let { Credentials.basic(it.email, it.key, Charsets.UTF_8) }
@@ -220,7 +221,7 @@ private class ZulipClient(
     private val api: Api,
     override val me: Person,
     override val organization: String,
-) : ChatClient, MessageClient by MessageApi(api), ComposerClient by ComposerApi(api), DownloadClient by DownloadApi(api),
+) : ChatClient, EchoClient, MessageClient by MessageApi(api), ComposerClient by ComposerApi(api), DownloadClient by DownloadApi(api),
     LibraryClient by LibraryApi(api, me), ScheduleClient by ScheduleApi(api, me), TopicClient by TopicApi(api),
     ChannelClient by ChannelApi(api, me), AvailabilityClient by AvailabilityApi(api), ProfileClient by ProfileApi(api), AccountClient by AccountApi(api),
     GroupClient by GroupApi(api), ViewClient by ViewApi(api), FolderClient by FolderApi(api), EmojiClient by EmojiApi(api),
@@ -324,10 +325,15 @@ private class ZulipClient(
         return api.get<Messages>("messages", query).page(me, searching)
     }
 
-    override suspend fun send(to: Conversation, text: String, requestId: java.util.UUID): Long {
+    override val echoQueue get() = api.echoQueue.value
+
+    override suspend fun send(to: Conversation, text: String, requestId: java.util.UUID) = send(to, text, SendAttempt(requestId, null))
+
+    override suspend fun send(to: Conversation, text: String, attempt: SendAttempt): Long {
         if (text.messageLength() !in 1..api.messageLimit) throw ChatFailure(Problem.Rejected)
-        val result = api.form<JsonObject>("POST", "messages", to.destination() + mapOf("content" to text, "read_by_sender" to "true"),
-            requestId = requestId)
+        val fields = to.destination() + mapOf("content" to text, "read_by_sender" to "true")
+        val echo = attempt.queue?.let { mapOf("queue_id" to it, "local_id" to attempt.id.toString()) }.orEmpty()
+        val result = api.form<JsonObject>("POST", "messages", fields + echo, requestId = attempt.id)
         return (result["id"] as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 } ?: throw ChatFailure(Problem.Server)
     }
 

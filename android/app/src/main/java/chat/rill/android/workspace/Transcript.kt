@@ -55,6 +55,9 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     val screen = state.screen as? Screen.Thread
     val results = state.screen is Screen.Results
     val messages = remember(state.screen, state.messages, state.policies, state.subscriptions, state.mutedUsers) { state.transcriptMessages() }
+    val outgoing = if (screen == null || screen.chat.mutedDirect(state.mutedUsers)) emptyList() else
+        state.outgoing.filterNot { row -> row.delivered != null && messages.any { it.id == row.delivered } }
+    val leading = outgoing.size + if (state.newer) 1 else 0
     // Keep a route to the conversation in sight even during a long run of replies.
     val headings = remember(screen, messages, results) {
         buildSet {
@@ -148,18 +151,21 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     var widgetAnchor by remember { mutableStateOf<Pair<Long, Int>?>(null) }
     LaunchedEffect(editingWidget) {
         if (editingWidget) {
-            val first = list.firstVisibleItemIndex - if (state.newer) 1 else 0
+            val first = list.firstVisibleItemIndex - leading
             widgetAnchor = messages.asReversed().getOrNull(first)?.id?.let { it to list.firstVisibleItemScrollOffset }
         } else {
             val (id, offset) = widgetAnchor ?: return@LaunchedEffect
             widgetAnchor = null
             val index = messages.asReversed().indexOfFirst { it.id == id }
-            if (index >= 0) list.scrollToItem(index + if (state.newer) 1 else 0, offset)
+            if (index >= 0) list.scrollToItem(index + leading, offset)
         }
     }
     // LazyColumn keeps the previous message anchored when a new row arrives. Wait for
     // the sent row itself before scrolling, including when its event beats the POST.
     var scrolledTo by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(outgoing.lastOrNull()?.id, hidden) {
+        if (!hidden && outgoing.isNotEmpty()) list.scrollToItem(0)
+    }
     LaunchedEffect(state.sentId, messages.lastOrNull()?.id, state.newer, hidden) {
         if (hidden) return@LaunchedEffect
         val sent = state.sentId ?: return@LaunchedEffect
@@ -176,7 +182,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
         if (hidden) return@LaunchedEffect
         if (!positioned && state.messages.isNotEmpty()) {
             val index = messages.asReversed().indexOfFirst { it.id == target }
-            if (index < 0) list.scrollToItem(0) else list.showAnchor(index + if (state.newer) 1 else 0, target, !results)
+            if (index < 0) list.scrollToItem(0) else list.showAnchor(index + leading, target, !results)
             positioned = true
         }
         if (automatic) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -194,9 +200,21 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
         }
     }
     if (!hidden) Box(Modifier.weight(1f).fillMaxWidth()) {
-        focus.Bind(list, messages, state, positioned, dispatch)
+        focus.Bind(list, messages, state, positioned, leading, dispatch)
         LazyColumn(Modifier.fillMaxSize().then(focus.viewportKeys()), state = list, reverseLayout = !results,
             contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp, if (results) Alignment.Top else Alignment.Bottom)) {
+            items(outgoing.asReversed(), key = { it.id.toString() }) { row ->
+                Column(Modifier.fillMaxWidth().background(palette.surfaceContainerHigh, MaterialTheme.shapes.large)
+                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+                    Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.you), style = type.titleSmall)
+                        Text(stringResource(if (row.delivered == null) R.string.sending_message else R.string.sent_message),
+                            style = type.labelSmall, color = palette.onSurfaceVariant)
+                    }
+                    Text(row.text, style = type.bodyLarge)
+                }
+            }
             if (state.newer) item {
                 TextButton({ dispatch(Action.Newer) }, Modifier.fillMaxWidth(), enabled = !state.loading) {
                     Text(stringResource(R.string.newer))
@@ -236,7 +254,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
             if (state.more) item { Older(state.loading, dispatch) }
             if (state.historyLimited) item { HistoryLimit() }
         }
-        if (messages.isEmpty() && !state.loading && state.problem == null && !state.historyLimited) {
+        if (messages.isEmpty() && outgoing.isEmpty() && !state.loading && state.problem == null && !state.historyLimited) {
             Text(stringResource(when {
                 state.messages.isNotEmpty() -> R.string.muted_page
                 results -> R.string.no_matches

@@ -3059,6 +3059,36 @@ class ZulipTest {
         }
     }
 
+    @Test fun `manual retry keeps the original queue and local ID even after queue release`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val echo = client as EchoClient
+            val chat = Conversation.Thread(Channel(20, "design"), "Layout")
+            server.reply(fixture("queue"))
+            server.reply("""{"id":114}""")
+            server.reply("{}")
+            server.reply("""{"id":114}""")
+            var attempt: SendAttempt? = null
+            client.changes().first {
+                val captured = SendAttempt(java.util.UUID.randomUUID(), chat.topic, queue = echo.echoQueue)
+                attempt = captured
+                assertEquals(114L, echo.send(chat, "hello", captured))
+                true
+            }
+            assertNull(echo.echoQueue)
+            val original = requireNotNull(attempt)
+            assertEquals(114L, echo.send(chat, "hello", original.copy(uncertain = true)))
+            server.takeRequest()
+            val sent = server.takeRequest()
+            val body = sent.body!!.utf8()
+            assertTrue("queue_id=demo-queue" in body && "local_id=${original.id}" in body)
+            assertEquals("DELETE", server.takeRequest().method)
+            val retry = server.takeRequest()
+            assertEquals(body, retry.body!!.utf8())
+            assertEquals(original.id.toString(), retry.headers["Idempotency-Key"])
+        }
+    }
+
     @Test fun `send transmits the requested UUID and distinguishes rejection from an in flight retry`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
@@ -3098,6 +3128,18 @@ class ZulipTest {
             assertEquals(MessageUpdate.Flags(setOf(114), MessageUpdate.Flag.Read, false), updates[3])
             assertTrue(Change.History in changes[2])
             assertTrue(changes[2].none { it is Change.MessageUpdates })
+        }
+    }
+
+    @Test fun `an edit in the delivery batch requires reloading but still confirms the local send`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("queue"))
+            server.reply(fixture("message-updates").replace("\"type\":\"reaction\"", "\"type\":\"update_message\""))
+            server.reply("{}")
+            val batch = withTimeout(5_000) { client.changes().take(2).toList().last() }
+            assertTrue(batch.none { it is Change.MessageUpdates })
+            assertEquals("local-1", batch.filterIsInstance<Change.Delivered>().single().receipt.localId)
         }
     }
 

@@ -23,7 +23,7 @@ internal object DraftRecords {
             draft.redirect?.let { row.put("moved", JSONObject().put("channel", it.channel).put("topic", it.topic)
                 .put("anchor", it.anchor).put("range", it.range.name)) }
             draft.retry?.let { row.put("request", it.id.toString()).put("request_topic", it.topic)
-                .put("started", it.started).put("uncertain", draft.sending || it.uncertain) }
+                .put("queue", it.queue).put("started", it.started).put("uncertain", draft.sending || it.uncertain) }
             // After a process death there is no request to await and no proof of delivery.
             (if (draft.sending) Problem.Send else draft.problem)?.let { row.put("failure", it.name) }
             rows.put(row)
@@ -47,7 +47,8 @@ internal object DraftRecords {
             }
             val retry = if (row.has("request")) SendAttempt(UUID.fromString(row.getString("request")),
                 if (row.has("request_topic")) row.getString("request_topic") else null,
-                row.optLong("started", 0), row.optBoolean("uncertain", true)) else null
+                row.optLong("started", 0), row.optBoolean("uncertain", true),
+                if (row.has("queue")) row.getString("queue") else null) else null
             val failure = Problem.entries.find { it.name == row.optString("failure") }
             val parked = if (row.has("parked")) UUID.fromString(row.getString("parked")) else null
             val move = row.optJSONObject("moved")?.let { TopicMove(chat.key, it.getLong("channel"), it.getString("topic"),

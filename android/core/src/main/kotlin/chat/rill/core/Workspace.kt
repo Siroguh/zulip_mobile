@@ -43,6 +43,7 @@ data class Workspace(
     val draft: String = "",
     val browsingDrafts: Boolean = false,
     val sending: Boolean = false,
+    val outgoing: List<Outgoing> = emptyList(),
     val sendProblem: Problem? = null,
     val sentId: Long? = null,
     val feedAnchor: Long? = null,
@@ -167,6 +168,7 @@ sealed interface Action {
 class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, val reading: DeviceReading = DeviceReading(scope),
                      storage: DraftStorage? = null, offlineStorage: OfflineStorage? = null, keyStorage: KeyStorage? = null) {
     private val drafts = LocalDrafts(scope, storage)
+    private val outbox = Outbox(drafts)
     private val mutable = MutableStateFlow(Workspace(topicMoves = drafts.routes))
     val state = mutable.asStateFlow()
     private val offline = MutableStateFlow(false)
@@ -468,7 +470,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 current.changing != null) return null
         } else {
             val chat = (current.screen as? Screen.Thread)?.chat ?: return null
-            if (current.inspection != null || current.sending || current.draft != target.selection.text ||
+            if (current.inspection != null || current.draft != target.selection.text ||
                 chat.mutedDirect(current.mutedUsers)) return null
         }
         return library.pick(entry, target)
@@ -939,15 +941,21 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             // miss messages, so always reconcile again after acquiring a new queue.
             while (request?.isActive == true) request?.join()
             val updates = changes.filterIsInstance<Change.MessageUpdates>().singleOrNull()?.items
+            val arrivals = updates.orEmpty().filterIsInstance<MessageUpdate.New>()
             val feed = current.feed
             val incremental = updates != null && feed != null && feed !is Feed.Results && current.problem == null
             if (updates != null) {
                 cache.update(updates)
                 if (incremental) {
                     current = current.copy(messages = current.messages.updated(requireNotNull(feed), updates, !current.newer))
-                    val arrivals = updates.filterIsInstance<MessageUpdate.New>().map { it.message }
-                    if (arrivals.isNotEmpty()) links.topics.load { Page(arrivals, false) }
+                    if (arrivals.isNotEmpty()) links.topics.load { Page(arrivals.map { it.message }, false) }
                 }
+            }
+            for (arrival in arrivals + changes.filterIsInstance<Change.Delivered>().map { it.receipt }) {
+                if (arrival.message.sender.id != client.me.id || !outbox.confirm(arrival)) continue
+                val key = arrival.message.conversation.key
+                reflectSend(key, arrival.message.id)
+                if ((current.screen as? Screen.Thread)?.chat?.key == key && current.newer) dispatch(Action.Latest)
             }
             // Only the first registration can choose the initial view. A delayed response must
             // never replace navigation or a search the user has already started.
@@ -982,7 +990,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     private fun push(screen: Screen, returnReminder: Long? = null, returnUploads: UploadView? = null, pausedForLink: Boolean = false) {
         history.addLast(current.copy(unreads = null, inboxPeople = emptyMap(), topicSettings = TopicSettings(), topicFailure = null,
-            topicMoves = emptyMap(), moveReview = null, inspection = null,
+            topicMoves = emptyMap(), moveReview = null, inspection = null, outgoing = emptyList(), draft = "",
             returnReminder = returnReminder, returnUploads = returnUploads))
         show(Workspace(screen = screen, pausedForLink = pausedForLink))
     }
@@ -1019,8 +1027,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         library.close()
         schedule.close()
         val key = (next.screen as? Screen.Thread)?.chat?.key
-        val draft = drafts[key]
-        current = next.copy(draft = draft?.text.orEmpty(), sending = drafts.sending(key), sendProblem = draft?.problem, sentId = null, problem = null,
+        val draft = drafts[key]?.takeUnless { it.sending }
+        current = next.copy(draft = draft?.text.orEmpty(), sending = drafts.sending(key), outgoing = outbox.rows(key), sendProblem = draft?.problem, sentId = null, problem = null,
             returnReminder = null, returnUploads = null, visit = current.visit + 1, browsingDrafts = false,
             inspection = null, moving = null, moveReview = null, topicMoves = current.topicMoves, changing = current.changing, topicSettings = current.topicSettings,
             deletingTopic = current.deletingTopic,
@@ -1174,49 +1182,60 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         return copy(messages = page.messages, more = before, newer = after, historyLimited = limited)
     }
 
+    private fun reflectSend(key: String, sent: Long?) {
+        if ((current.screen as? Screen.Thread)?.chat?.key != key) return
+        val draft = drafts[key]?.takeUnless { it.sending }
+        current = current.copy(sending = drafts.sending(key), outgoing = outbox.rows(key), draft = draft?.text.orEmpty(),
+            sendProblem = draft?.problem, sentId = sent)
+    }
+
     private fun send(reviewed: Boolean = false) {
         val chat = (current.screen as? Screen.Thread)?.chat ?: return
         val text = current.draft
-        if (drafts.sending(chat.key) || text.messageLength() !in 1..savedFeatures().messageLimit || !canReply(chat)) return
+        if (text.messageLength() !in 1..savedFeatures().messageLimit || !canReply(chat)) return
         typing.stop()
         val draft = drafts[chat.key]
         if (!reviewed && broadcasts.review(chat, text, BroadcastAction.Send, current = {
                 drafts[chat.key] === draft && current.draft == text && current.inspection == null && canReply(chat)
             }) { send(reviewed = true) }) return
         val version = current.permissionVersion
-        val attempt = drafts.begin(chat)
+        val echo = client as? EchoClient
+        val attempt = drafts.begin(chat, echo?.echoQueue)
         val lookupSession = lookup.session
+        val previous = outbox.add(chat.key, attempt, text) {
+            if (lookup.session == lookupSession && preferences.state.value.goToSent != false) lookup.close()
+        }
         val grants = postingCheck
-        current = current.copy(sending = true, sendProblem = null, problem = null)
+        current = current.copy(sending = true, outgoing = outbox.rows(chat.key), draft = "", sentId = null, sendProblem = null, problem = null)
         scope.launch {
             val sent = try {
+                previous?.await()
                 flushDrafts()
+                if (!outbox.pending(attempt)) return@launch
                 if (!canReply(chat) || reviewed && version != current.permissionVersion ||
                     chat is Conversation.Thread && grants !== postingCheck && postingIssue(chat) != null ||
                     text.messageLength() > savedFeatures().messageLimit)
                     throw ChatFailure(if (attempt.uncertain) Problem.Send else Problem.Rejected)
-                client.send(chat, text, attempt.id).also {
-                    ensureActive()
-                    drafts.finish(chat.key, attempt, null)
-                    cache.invalidateMessages()
-                    offlineHistory.apply(setOf(Change.NewMessage), current)
-                }
+                echo?.send(chat, text, attempt) ?: client.send(chat, text, attempt.id)
             } catch (e: Exception) {
                 ensureActive()
-                drafts.finish(chat.key, attempt, (e as? ChatFailure)?.problem ?: Problem.Send)
-                null
+                if (outbox.finish(attempt, (e as? ChatFailure)?.problem ?: Problem.Send)) reflectSend(chat.key, null)
+                return@launch
             }
-            val visible = current.screen as? Screen.Thread
-            if (visible?.chat?.key == chat.key) {
-                val draft = drafts[chat.key]
-                current = current.copy(sending = false, draft = draft?.text.orEmpty(), sendProblem = draft?.problem, sentId = sent)
-                if (sent != null) {
-                    if (lookup.session == lookupSession && preferences.state.value.goToSent != false) lookup.close()
-                    if (current.newer) dispatch(Action.Latest) else load(silent = true)
-                }
-            } else if (sent != null && visible == null && current.feed != null && !current.loading) {
-                load(silent = true)
+            ensureActive()
+            if (!outbox.finish(attempt, null, sent)) return@launch // already delivered on the queue
+            reflectSend(chat.key, sent)
+            if (attempt.queue != null && attempt.queue == echo?.echoQueue) delay(1000)
+            if (!outbox.awaitingRow(attempt)) return@launch
+            cache.invalidateConversation(chat)
+            offlineHistory.apply(setOf(Change.NewMessage), current)
+            val visible = (current.screen as? Screen.Thread)?.chat
+            if (visible?.key == chat.key || visible == null && current.feed != null) {
+                if (visible != null && current.newer) dispatch(Action.Latest) else load(silent = true)
+                request?.join()
             }
+            if (outbox.remove(attempt) && (current.screen as? Screen.Thread)?.chat?.key == chat.key)
+                current = current.copy(outgoing = outbox.rows(chat.key))
         }
     }
 

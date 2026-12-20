@@ -69,6 +69,8 @@
     <string name="send_broadcast_denied">Message not sent. Remove the channel or topic mention and try again.</string>
     <string name="send_missing_channel">Message not sent. This channel no longer exists or is inaccessible.</string>
     <string name="send_pending">Zulip is still processing this message. Check again in a moment.</string>
+    <string name="sending_message">Sending…</string>
+    <string name="sent_message">Sent</string>
     <string name="check_latest">Check latest</string>
     <string name="recent">Recent</string>
     <string name="channels">Channels</string>

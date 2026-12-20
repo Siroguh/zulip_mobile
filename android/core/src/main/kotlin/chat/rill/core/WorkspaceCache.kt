@@ -82,6 +82,16 @@ internal class WorkspaceCache {
         topics.clear()
     }
 
+    fun invalidateConversation(chat: Conversation) {
+        revision++
+        pages.remove(key(Feed.Recent))
+        pages.remove(chat.key)
+        if (chat is Conversation.Thread) {
+            pages.remove(key(Feed.ChannelHistory(chat.channel)))
+            topics.keys.removeAll { it.id == chat.channel.id }
+        } else pages.remove(key(Feed.Directs))
+    }
+
     fun invalidate(changes: Set<Change>) {
         if (Change.Disconnected in changes || Change.AccessDenied in changes) return clear()
         if (Change.Registered in changes) clear(registered = true)

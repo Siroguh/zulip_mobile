@@ -46,7 +46,7 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
                                       focus: FocusRequester = remember { FocusRequester() }) {
     val edit = view?.edit
     val text = edit?.text ?: state.draft
-    val busy = if (view == null) state.sending else state.changing != null
+    val busy = view != null && state.changing != null
     var editing by remember { mutableStateOf<TextFieldValue?>(null) }
     val value = editing?.takeIf { it.text == text } ?: TextFieldValue(text,
         if (edit == null) TextRange(text.length) else TextRange(edit.start, edit.end))
@@ -98,7 +98,7 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
         val result = withContext(Dispatchers.Default) { applied.finish() }
         // An IME event or a send can beat recomposition. Recheck both the field and the store.
         val live = store.state.value
-        val current = if (view == null) live.inspection == null && !live.sending && live.draft == selection.text
+        val current = if (view == null) live.inspection == null && live.draft == selection.text
             else live.changing == null && live.inspection?.info === view.info && live.inspection?.edit == selection
         if (paste !== applied) return@LaunchedEffect
         if (editing != value || !current || live.visit != state.visit || !focused || store.composer.linkifiers.value != rules) {
@@ -305,7 +305,7 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
             action = { transform(Selection::toggleAction) }, snippets = if (snippets && active) ::openSnippets else null,
             mention = { trigger("@") }, channelLink = { trigger("#") },
             sendKeys = if (preferences.enterSends == null) null else { { keys = true } },
-            sendLater = if (!allowed || busy || view != null) null else { { store.dispatch(Action.SendLater) } },
+            sendLater = if (!allowed || state.sending || view != null) null else { { store.dispatch(Action.SendLater) } },
             expand = expand.takeUnless { busy || expanded })
         if (expanded) {
             Tool(R.drawable.ms_alternate_email, stringResource(R.string.mention_person_group)) { trigger("@") }

@@ -136,7 +136,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         if (recent) dispatch(Action.FilterRecent(state.recentFilter.copy(query = value?.text.orEmpty())))
     }
     val filtering = filter != null && screen != Screen.Directory
-    val canReply = screen is Screen.Thread && !filtering && state.mutesLoaded && !screen.chat.mutedDirect(state.mutedUsers) && !state.sending
+    val canReply = screen is Screen.Thread && !filtering && state.mutesLoaded && !screen.chat.mutedDirect(state.mutedUsers)
     LaunchedEffect(focusVisit, state.visit) {
         if (focusVisit == state.visit && canReply) replyFocus.requestFocus()
         focusVisit = null
@@ -187,7 +187,9 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             focus.clearFocus()
         }
     }
-    LaunchedEffect(state.sentId) { if (state.sentId != null) expanded = false }
+    LaunchedEffect(state.outgoing.lastOrNull()?.id, state.sentId) {
+        if (state.outgoing.isNotEmpty() || state.sentId != null && state.draft.isEmpty()) expanded = false
+    }
     val writing = expanded && screen is Screen.Thread && !screen.chat.mutedDirect(state.mutedUsers) && state.mutesLoaded
     val back = {
         if (page != null) store.lookup.back()
@@ -228,7 +230,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 }
             Header(state, client.organization, availability, headerCount, Modifier.weight(1f).then(info))
             if (writing) {
-                TextButton({ store.composer.preview(state.draft, destination = (screen as? Screen.Thread)?.chat) }, enabled = state.draft.isNotBlank() && !state.sending) {
+                TextButton({ store.composer.preview(state.draft, destination = (screen as? Screen.Thread)?.chat) }, enabled = state.draft.isNotBlank()) {
                     Text(stringResource(R.string.preview_message))
                 }
                 return@Row
