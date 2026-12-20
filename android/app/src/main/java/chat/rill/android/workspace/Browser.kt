@@ -23,10 +23,13 @@ import chat.rill.core.*
 internal fun Browser(state: Workspace, me: Person, availability: AvailabilityState, query: String, dispatch: (Action) -> Unit,
                      folders: FolderState, preferences: PreferenceState, inbox: Inbox?, counters: Map<Long, ChannelCounter>,
                      openFolders: () -> Unit, openDefaults: () -> Unit, modifier: Modifier) {
-    val visible = remember(state.messages, state.screen, state.mutedUsers) { state.browsableMessages() }
+    val visible = remember(state.messages, state.outgoing, state.screen, state.mutedUsers) {
+        if (state.screen == Screen.Home(Tab.Direct)) state.conversationPreviews().filterNot { it.conversation.mutedDirect(state.mutedUsers) }
+        else state.browsableMessages()
+    }
     val emptyTopic = LocalEmptyTopic.current
     val recent = state.screen == Screen.Home(Tab.Recent)
-    val rows = remember(recent, state.messages, state.policies, state.subscriptions, state.mutedUsers, state.unreads, state.recentFilter, emptyTopic, me.id) {
+    val rows = remember(recent, state.messages, state.outgoing, state.policies, state.subscriptions, state.mutedUsers, state.unreads, state.recentFilter, emptyTopic, me.id) {
         if (recent) state.recentRows(me.id, emptyTopic) else emptyList()
     }
     val groups = remember(visible, query, state.screen, state.mutedUsers) {
@@ -216,7 +219,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                     ConversationRow(row.latest, row.unread, me, availability = availability, count = row.count, visibility = row.visibility,
                         modifier = rowKeys(row.latest.conversation),
                         mark = row.count?.let { markChat(it.chat) },
-                        options = { chat, menu, show -> Options(chat, row.latest.id, menu, show) }) {
+                        options = { chat, menu, show -> Options(chat, row.latest.id.takeIf { it > 0 }, menu, show) }) {
                         dispatch(Action.Open(row.latest.conversation))
                     }
                 }

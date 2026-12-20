@@ -1,15 +1,8 @@
-package chat.rill.server
+package chat.rill.core
 
-import chat.rill.core.UserGroup
-import chat.rill.core.CustomEmoji
-import chat.rill.core.CodeLanguages
-import chat.rill.core.EmojiIndex
-import chat.rill.core.LinkShortcuts
-import chat.rill.core.isImage
-import chat.rill.core.uploadLink
 import java.time.OffsetDateTime
 
-// Small, offline subset for the demo. Real previews and sent messages always use Zulip's renderer.
+// Used only for immediate local display and the demo. Zulip's HTML replaces this on delivery.
 internal fun String.escaped() = replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 private val token = Regex("""`([^`]+)`|<time:([^>]+)>|\[([^\]]+)]\(((?:https?://|/user_uploads/|/?#narrow/)[^\s)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*|~~([^~]+)~~|(?<![^\s'"({\[<])@(_?)(?:\*\*([^*|]+)(?:\|(\d+))?\*\*|\*([^*]+)\*)|(?<![^\s'"({/<])#\*\*([^*>]+)(?:>([^*]*?)(?:@([0-9]+))?)?\*\*|\$\$(.+?)\$\$""")
 
@@ -21,7 +14,7 @@ private val emoticonNames = mapOf(":)" to "slight_smile", "(:" to "slight_smile"
 private const val terminal = ",.;?!()\\[\\] \"'\\n\\t"
 private val emoticon = Regex("(?<![^$terminal])(?:${emoticonNames.keys.joinToString("|", transform = Regex::escape)})(?![^$terminal])")
 
-private fun inlineDemo(line: String, directory: List<UserGroup>, custom: Map<String, CustomEmoji>, shortcuts: LinkShortcuts,
+private fun inlineMarkdown(line: String, directory: List<UserGroup>, custom: Map<String, CustomEmoji>, shortcuts: LinkShortcuts,
                        emoticons: Boolean, channelLink: (String, String?) -> String?): String = buildString {
     fun translate(text: String) = if (!emoticons) text else emoticon.replace(text) {
         EmojiIndex.glyph(emoticonNames.getValue(it.value)) ?: it.value
@@ -62,7 +55,7 @@ private fun inlineDemo(line: String, directory: List<UserGroup>, custom: Map<Str
             groups[5].isNotEmpty() -> append("<strong>${withEmoji(groups[5])}</strong>")
             groups[6].isNotEmpty() -> append("<em>${withEmoji(groups[6])}</em>")
             groups[7].isNotEmpty() -> append("<del>${withEmoji(groups[7])}</del>")
-            groups[15].isNotEmpty() -> append(demoMath(groups[15], display = false))
+            groups[15].isNotEmpty() -> append(localMath(groups[15], display = false))
             groups[12].isNotEmpty() -> {
                 val name = groups[12]
                 val topic = match.groups[13]?.value
@@ -96,7 +89,7 @@ private val listItem = Regex("""^([ \t]*)(?:[-+*]|([0-9]+)\.) """)
 
 /** Consecutive items share an HTML list, so its first number sets the offset
  * and nested lists do not renumber the surrounding items. */
-private fun StringBuilder.demoList(lines: List<String>, start: Int, inline: (String) -> String): Int {
+private fun StringBuilder.markdownList(lines: List<String>, start: Int, inline: (String) -> String): Int {
     val levels = mutableListOf<String>()
     fun close() { append("</li></${levels.removeAt(levels.lastIndex)}>") }
     var i = start
@@ -139,7 +132,7 @@ private fun tableCells(line: String): List<String> {
 }
 
 /** Recognize the composer's pipe tables without treating shell pipelines as tables. */
-private fun StringBuilder.demoTable(lines: List<String>, start: Int, inline: (String) -> String): Int? {
+private fun StringBuilder.markdownTable(lines: List<String>, start: Int, inline: (String) -> String): Int? {
     val header = lines.getOrNull(start)?.takeIf { '|' in it } ?: return null
     val separator = lines.getOrNull(start + 1)?.takeIf { '|' in it } ?: return null
     val labels = tableCells(header)
@@ -159,10 +152,10 @@ private fun StringBuilder.demoTable(lines: List<String>, start: Int, inline: (St
     return index
 }
 
-internal fun demoMarkdown(text: String, groups: List<UserGroup> = emptyList(), custom: Map<String, CustomEmoji> = emptyMap(),
+fun localMarkdown(text: String, groups: List<UserGroup> = emptyList(), custom: Map<String, CustomEmoji> = emptyMap(),
                           shortcuts: LinkShortcuts = LinkShortcuts(emptyList()), emoticons: Boolean = false,
                           defaultCode: String = "", channelLink: (String, String?) -> String? = { _, _ -> null }): String = buildString {
-    fun inlineDemo(line: String) = inlineDemo(line, groups, custom, shortcuts, emoticons, channelLink)
+    fun spans(line: String) = inlineMarkdown(line, groups, custom, shortcuts, emoticons, channelLink)
     val lines = text.lines()
     var i = 0
     while (i < lines.size) {
@@ -176,16 +169,16 @@ internal fun demoMarkdown(text: String, groups: List<UserGroup> = emptyList(), c
                 val content = lines.subList(start, i)
                 i++
                 when (kind.substringBefore(' ')) {
-                    "math", "latex" -> append("<p>${demoMath(content.joinToString("\n"), display = true)}</p>")
+                    "math", "latex" -> append("<p>${localMath(content.joinToString("\n"), display = true)}</p>")
                     "spoiler" -> {
                         append("<div class=\"spoiler-block\"><div class=\"spoiler-header\"><p>")
-                        append(inlineDemo(kind.substringAfter(' ', "")))
+                        append(spans(kind.substringAfter(' ', "")))
                         append("</p></div><div class=\"spoiler-content\" aria-hidden=\"true\">")
-                        val rest = content.drop(demoTable(content, 0, ::inlineDemo) ?: 0)
-                        if (rest.isNotEmpty()) append("<p>${rest.joinToString("<br>", transform = ::inlineDemo)}</p>")
+                        val rest = content.drop(markdownTable(content, 0, ::spans) ?: 0)
+                        if (rest.isNotEmpty()) append("<p>${rest.joinToString("<br>", transform = ::spans)}</p>")
                         append("</div></div>")
                     }
-                    "quote" -> append("<blockquote><p>${content.joinToString("<br>", transform = ::inlineDemo)}</p></blockquote>")
+                    "quote" -> append("<blockquote><p>${content.joinToString("<br>", transform = ::spans)}</p></blockquote>")
                     else -> {
                         val language = CodeLanguages.name(kind.substringBefore(' ').ifEmpty { defaultCode }).escaped()
                         append("<pre data-code-language=\"$language\"><code>${content.joinToString("\n").escaped()}\n</code></pre>")
@@ -193,11 +186,11 @@ internal fun demoMarkdown(text: String, groups: List<UserGroup> = emptyList(), c
                 }
             }
             line == "---" -> append("<hr>")
-            line.startsWith("> ") -> append("<blockquote><p>${inlineDemo(line.drop(2))}</p></blockquote>")
-            listItem.containsMatchIn(line) -> i = demoList(lines, i - 1, ::inlineDemo)
+            line.startsWith("> ") -> append("<blockquote><p>${spans(line.drop(2))}</p></blockquote>")
+            listItem.containsMatchIn(line) -> i = markdownList(lines, i - 1, ::spans)
             line.isNotBlank() -> {
-                val next = demoTable(lines, i - 1, ::inlineDemo)
-                if (next != null) i = next else append("<p>${inlineDemo(line)}</p>")
+                val next = markdownTable(lines, i - 1, ::spans)
+                if (next != null) i = next else append("<p>${spans(line)}</p>")
             }
         }
     }

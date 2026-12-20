@@ -3368,7 +3368,7 @@ class ZulipTest {
             assertEquals(listOf("Design team", "Mobile"), query.matches(directory, 1, emptySet(), true).map { it.name })
             assertEquals("Mobile", query.matches(directory, 3, emptySet(), true).single().name)
             assertTrue(query.matches(directory, 6, emptySet(), true).isEmpty())
-            val body = MessageBody(demoMarkdown("@_**Maya Chen|2** @*Design team* `@**topic**`", groups))
+            val body = MessageBody(localMarkdown("@_**Maya Chen|2** @*Design team* `@**topic**`", groups))
             assertEquals("Maya Chen @Design team @**topic**", body.preview)
             val spans = (body.blocks.single() as Block.Paragraph).spans
             assertEquals(2L, spans.first().mention)
@@ -3864,7 +3864,7 @@ class ZulipTest {
 
     @Test fun `demo shortcodes resolve aliases and prefer custom emoji without modifying code`() {
         val custom = CustomEmoji("33", "apple", "/user_avatars/1/emoji/images/apple.png", null, false, 1)
-        val html = demoMarkdown(":apple: :pineapple: :+1: :thumbs_up: `:smile:` :flag_åland_islands: :unknown:",
+        val html = localMarkdown(":apple: :pineapple: :+1: :thumbs_up: `:smile:` :flag_åland_islands: :unknown:",
             custom = mapOf("apple" to custom))
         assertTrue(custom.source in html)
         assertEquals(":apple: 🍍 👍 👍 :smile: 🇦🇽 :unknown:", MessageBody(html).preview)
@@ -4253,12 +4253,12 @@ class ZulipTest {
     }
 
     @Test fun `demo labels code by lexer and preserves whitespace and custom language tags`() {
-        val body = MessageBody(demoMarkdown("~~~py3\n    a < b\n\n~~~\n```my-lang\n<&>\n```"))
+        val body = MessageBody(localMarkdown("~~~py3\n    a < b\n\n~~~\n```my-lang\n<&>\n```"))
         assertEquals(listOf(Block.Code("Python", "    a < b\n"), Block.Code("my-lang", "<&>")), body.blocks)
     }
 
     @Test fun `demo renders nested lists and lets the first item determine numbering`() {
-        val body = MessageBody(demoMarkdown("17. One\n  - **A**\n  + B\n  * C\n1. Two\nDone"))
+        val body = MessageBody(localMarkdown("17. One\n  - **A**\n  + B\n  * C\n1. Two\nDone"))
         assertEquals("One A B C Two Done", body.preview)
         val items = body.blocks.filterIsInstance<Block.Item>()
         assertEquals(listOf("17.", "18."), items.map { it.marker })
@@ -4268,7 +4268,7 @@ class ZulipTest {
     }
 
     @Test fun `demo previews escape HTML and keep formatted spoiler text out of summaries`() {
-        val body = MessageBody(demoMarkdown("**Hello** <time:2027-01-15T18:00:00+01:00>\n```spoiler Details\n*Secret*\n```\n`**plain**` <div>"))
+        val body = MessageBody(localMarkdown("**Hello** <time:2027-01-15T18:00:00+01:00>\n```spoiler Details\n*Secret*\n```\n`**plain**` <div>"))
         assertTrue((body.blocks.first() as Block.Paragraph).spans.first().bold)
         assertNotNull((body.blocks.first() as Block.Paragraph).spans.last().time)
         assertTrue(body.preview.endsWith("Details **plain** <div>"))

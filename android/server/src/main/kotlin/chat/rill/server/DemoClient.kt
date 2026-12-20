@@ -718,7 +718,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun renderAt(text: String, destination: Conversation?): String {
         val channel = (destination as? Conversation.Thread)?.channel
         val tag = channel?.let { directory.channelInfo(it.id).codeTag }.orEmpty().ifEmpty { code.defaultTag }
-        return demoMarkdown(text, groups, EmojiCatalog(custom).names, shortcuts,
+        return localMarkdown(text, groups, EmojiCatalog(custom).names, shortcuts,
             emoticons = preferences[Preference.Emoticons] == Setting.Toggle(true), defaultCode = tag, channelLink = ::demoLink)
     }
 

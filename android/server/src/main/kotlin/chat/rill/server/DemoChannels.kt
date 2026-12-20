@@ -96,7 +96,7 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
         if (id in archived) throw ChatFailure(Problem.Forbidden)
     }
     override suspend fun channelEmail(id: Long) = "channel-$id@example.org"
-    private fun renderDescription(text: String) = demoMarkdown(text) { name, topic ->
+    private fun renderDescription(text: String) = localMarkdown(text) { name, topic ->
         linked(name)?.let { channel ->
             if (topic == null) channel.fragment() else Conversation.Thread(channel, topic).fragment(me)
         }

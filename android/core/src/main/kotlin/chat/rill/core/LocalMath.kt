@@ -1,16 +1,16 @@
-package chat.rill.server
+package chat.rill.core
 
-/** Small demo-only producer for the same MathML subset the native client displays.
+/** Local producer for the same MathML subset the native client displays.
  * Leave unfamiliar TeX intact so a preview never silently changes the expression. */
-internal fun demoMath(source: String, display: Boolean): String {
+internal fun localMath(source: String, display: Boolean): String {
     val mode = if (display) " display=\"block\"" else ""
-    val body = if (source.length <= 512) DemoFormula(source).row(0) else null
+    val body = if (source.length <= 512) LocalFormula(source).row(0) else null
     val math = "<span class=\"katex\"><span class=\"katex-mathml\"><math xmlns=\"http://www.w3.org/1998/Math/MathML\"$mode>" +
         "<semantics>${body.orEmpty()}<annotation encoding=\"application/x-tex\">${source.escaped()}</annotation></semantics></math></span></span>"
     return if (display) "<span class=\"katex-display\">$math</span>" else math
 }
 
-private class DemoFormula(private val source: String) {
+private class LocalFormula(private val source: String) {
     private var cursor = 0
     private fun take(c: Char): Boolean {
         if (source.getOrNull(cursor) != c) return false

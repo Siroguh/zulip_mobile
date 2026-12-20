@@ -23,6 +23,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,8 +57,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     val screen = state.screen as? Screen.Thread
     val results = state.screen is Screen.Results
     val messages = remember(state.screen, state.messages, state.policies, state.subscriptions, state.mutedUsers) { state.transcriptMessages() }
-    val outgoing = if (screen == null || screen.chat.mutedDirect(state.mutedUsers)) emptyList() else
-        state.outgoing.filterNot { row -> row.delivered != null && messages.any { it.id == row.delivered } }
+    val outgoing = state.outgoing
     val leading = outgoing.size + if (state.newer) 1 else 0
     // Keep a route to the conversation in sight even during a long run of replies.
     val headings = remember(screen, messages, results) {
@@ -203,20 +204,18 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     }
     if (!hidden) Box(Modifier.weight(1f).fillMaxWidth()) {
         focus.Bind(list, messages, state, positioned, leading, dispatch)
+        @Composable fun row(message: Message, local: Outgoing? = null, muted: Boolean = false) {
+            val channel = (message.conversation as? Conversation.Thread)?.channel
+            MessageRow(message, client, focus, channel != null && state.subscriptions[channel.id]?.channel == channel,
+                screen == null, state.changing != null || state.markingRange, dispatch, state.canHideLinkPreviews,
+                state.messageRules, state.permissionVersion, store::messageAccess, if (inlineNames) names.people else emptyMap(),
+                if (message.alerted) alerts else emptyList(), if (reasons.isEmpty()) null else { { store.reports.open(message) } },
+                if (local == null) markFrom(message) else null, { store.links.context(message, state.visit) },
+                if (local != null || muted || message.conversation.mutedDirect(state.mutedUsers)) null else { kind -> reply(message, kind) }, local)
+        }
         LazyColumn(Modifier.fillMaxSize().then(focus.viewportKeys()), state = list, reverseLayout = !results,
             contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp, if (results) Alignment.Top else Alignment.Bottom)) {
-            items(outgoing.asReversed(), key = { it.id.toString() }) { row ->
-                Column(Modifier.fillMaxWidth().background(palette.surfaceContainerHigh, MaterialTheme.shapes.large)
-                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
-                    Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.you), style = type.titleSmall)
-                        Text(stringResource(if (row.delivered == null) R.string.sending_message else R.string.sent_message),
-                            style = type.labelSmall, color = palette.onSurfaceVariant)
-                    }
-                    Text(row.text, style = type.bodyLarge)
-                }
-            }
+            items(outgoing.asReversed(), key = { it.id.toString() }) { row(it.preview, local = it) }
             if (state.newer) item {
                 TextButton({ dispatch(Action.Newer) }, Modifier.fillMaxWidth(), enabled = !state.loading) {
                     Text(stringResource(R.string.newer))
@@ -235,13 +234,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
                         }
                     }
                     if (!muted || revealed) {
-                        val channel = (message.conversation as? Conversation.Thread)?.channel
-                        MessageRow(message, client, focus, channel != null && state.subscriptions[channel.id]?.channel == channel,
-                            screen == null, state.changing != null || state.markingRange, dispatch, state.canHideLinkPreviews,
-                            state.messageRules, state.permissionVersion, store::messageAccess, if (inlineNames) names.people else emptyMap(),
-                            if (message.alerted) alerts else emptyList(), if (reasons.isEmpty()) null else { { store.reports.open(message) } },
-                            markFrom(message), { store.links.context(message, state.visit) },
-                            if (muted || message.conversation.mutedDirect(state.mutedUsers)) null else { kind -> reply(message, kind) })
+                        row(message, muted = muted)
                         if (!message.collapsed) reminders[message.id]?.forEach { mark ->
                             TextButton({ store.schedule.open(ScheduleKind.Reminders, mark.id) }) {
                                 Text(stringResource(if (mark.failed) R.string.reminder_failed else R.string.reminder_at, timeLabel(mark.at, true)),
@@ -371,7 +364,7 @@ private fun TypingLabel(names: List<String>, editing: Boolean) {
 private fun MessageRow(message: Message, client: ChatClient, focus: MessageFocus, subscribed: Boolean, inFeed: Boolean, busy: Boolean, dispatch: (Action) -> Unit,
                        canHideLinkPreviews: Boolean, rules: MessagePolicy, permissionVersion: Long, checkAccess: suspend (Message) -> MessageAccess,
                        names: Map<Long, Person>, alerts: List<String>, report: (() -> Unit)?, unreadFrom: (() -> Unit)?,
-                       context: () -> Unit, reply: ((Reply) -> Unit)?) {
+                       context: () -> Unit, reply: ((Reply) -> Unit)?, local: Outgoing?) {
     var popup by remember(message.id, message.conversation.key, message.html) { mutableStateOf<MessagePopup?>(null) }
     var focused by remember { mutableStateOf(false) }
     val keys = if (reply == null) Modifier else messageKeys(focus, message, client, rules, subscribed, inFeed, busy, canHideLinkPreviews,
@@ -387,17 +380,22 @@ private fun MessageRow(message: Message, client: ChatClient, focus: MessageFocus
     } else Modifier
     Column(Modifier.fillMaxWidth().then(outline).then(fill)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.weight(1f).heightIn(min = 48.dp).then(keys).combinedClickable(
+            val header = Modifier.weight(1f).heightIn(min = 48.dp).then(keys)
+            val author = if (local == null) header.combinedClickable(
                 onClickLabel = stringResource(R.string.view_profile), onClick = { dispatch(Action.ViewProfile(message.sender)) },
                 onLongClickLabel = stringResource(R.string.actions_for, message.sender.name), onLongClick = { popup = MessagePopup.Menu }
-            ), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ) else {
+                val delivery = stringResource(if (local.delivered == null) R.string.sending_message else R.string.sent_message)
+                header.semantics { stateDescription = delivery }.clickable { dispatch(Action.ViewProfile(message.sender)) }
+            }
+            Row(author, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!action) Text(if (own) stringResource(R.string.you) else message.sender.name,
                     Modifier.weight(1f, fill = false), style = type.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(timeLabel(message.timestamp, full = true), style = type.labelSmall, color = palette.onSurfaceVariant)
                 if (message.unread) UnreadDot()
                 if (message.starred) Text("★", color = palette.secondary)
             }
-            MessageMenu(message, client.me, inFeed, busy, dispatch, report, canHideLinkPreviews, rules, permissionVersion, checkAccess,
+            if (local == null) MessageMenu(message, client.me, inFeed, busy, dispatch, report, canHideLinkPreviews, rules, permissionVersion, checkAccess,
                 reply, unreadFrom, context, popup) { popup = it }
         }
         if (message.edited || message.moved) {
@@ -423,7 +421,8 @@ private fun MessageRow(message: Message, client: ChatClient, focus: MessageFocus
         } else {
             Box(Modifier.padding(end = if (own) 12.dp else 0.dp)) {
                 val widget = message.widget
-                if (widget != null) WidgetCard(widget, message, client.me, busy, dispatch)
+                if (widget != null && local != null) WidgetCard(widget)
+                else if (widget != null) WidgetCard(widget, message, client.me, busy, dispatch)
                 else if (action) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val avatar = if (message.sender.id in LocalMutedUsers.current) null else message.actionAvatar(client.organization)
                     val picture = avatar?.let { smallImage(it) }

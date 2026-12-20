@@ -19,12 +19,16 @@ data class RecentFilter(
 
 data class RecentRow(val latest: Message, val unread: Boolean, val count: UnreadRow?, val visibility: TopicVisibility)
 
+/** Only conversation summaries can use an unconfirmed message as their last line. */
+fun Workspace.conversationPreviews(): List<Message> = if (screen is Screen.Home && outgoing.isNotEmpty())
+    messages + outgoing.map { it.preview } else messages
+
 /** Participation is based on loaded history. Unread state can extend beyond those pages,
  * including muted topics deliberately exposed by the All topics filter. */
 fun Workspace.recentRows(me: Long, emptyTopic: String): List<RecentRow> {
     val filter = recentFilter
     val keyword = filter.query.trim()
-    val groups = messages.asReversed().groupBy { it.conversation.key }
+    val groups = conversationPreviews().asReversed().groupBy { it.conversation.key }
     val counts = unreads?.byConversation
     return groups.values.mapNotNull { rows ->
         val latest = rows.first()

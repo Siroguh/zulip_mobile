@@ -327,7 +327,7 @@ At feature level 530+, **Create channel** offers a default code language. In an 
 
 Tap a mention to open that person’s profile. Global times use the device time zone. Tap a spoiler heading to reveal or hide its content; conversation previews and local filters only see the heading.
 
-Tap **Send** to see your text immediately in the conversation. **Sending…** marks a local copy until Zulip confirms delivery. You can type and send the next reply while you wait. Rill submits replies in order within each conversation, and sends to different conversations independently. When Zulip returns the formatted message, it replaces the local text. If you scroll up, **Jump to latest** returns to the bottom, even within a long message.
+Tap **Send** to see your message immediately in the conversation, **Recent** and, for direct messages, **Direct**. Rill displays common Markdown, emoji, `/me`, polls and task lists locally. Zulip’s rendering replaces the preview on delivery and may differ, especially for custom formatting and link previews. Message actions and voting become available with the server message. You can type and send the next reply immediately. Rill submits replies in order within each conversation and sends to different conversations independently. **Jump to latest** returns to the bottom, even within a long message.
 
 A rejected or unconfirmed reply returns to the composer. If you’ve already started another reply, use **Review other drafts in this conversation** to recover the earlier one. Check the latest messages before retrying an uncertain send. Rill never retries a send automatically.
 

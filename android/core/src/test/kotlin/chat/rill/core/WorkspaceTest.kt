@@ -9414,6 +9414,89 @@ class WorkspaceTest {
         assertEquals("draft at work", accounts.open("https://work.example.org", alex).state.value.draft)
     }
 
+    @Test fun `local Markdown appears before sending in the thread and Recent without exposing spoiler text or server actions`() = runTest {
+        val source = Client()
+        val sent = mutableListOf<String>()
+        val client = object : ChatClient by source {
+            override suspend fun render(text: String): String = error("No preview request")
+            override suspend fun send(to: Conversation, text: String, requestId: java.util.UUID): Long {
+                sent += text
+                delay(500)
+                throw ChatFailure(Problem.Rejected)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        val before = store.state.value.messages
+        val text = "**Hello** `code` <b>safe</b>\n```spoiler Details\nsecret\n```"
+        store.dispatch(Action.Edit(text)); store.dispatch(Action.Send)
+        val local = store.state.value.outgoing.single().preview
+        assertTrue(sent.isEmpty())
+        assertEquals(before, store.state.value.messages)
+        val spans = (local.body.blocks.first() as Block.Paragraph).spans
+        assertTrue(spans.any { it.text == "Hello" && it.bold })
+        assertTrue(spans.any { it.text == "code" && it.code })
+        assertTrue(local.preview.contains("<b>safe</b>"))
+        assertFalse(local.preview.contains("secret"))
+        store.dispatch(Action.Back)
+        assertSame(local, store.state.value.recentRows(client.me.id, "").first().latest)
+        store.dispatch(Action.Select(Tab.Direct))
+        assertTrue(store.state.value.outgoing.isEmpty())
+        store.dispatch(Action.Open(first)); store.dispatch(Action.Edit("next"))
+        advanceUntilIdle()
+        assertEquals(listOf(text), sent)
+        assertTrue(store.state.value.outgoing.isEmpty())
+        assertEquals("next", store.state.value.draft)
+        assertEquals(text, store.localDrafts.value.single { it.parked != null }.text)
+    }
+
+    @Test fun `outgoing actions and widgets render locally and a server echo replaces the exact preview`() = runTest {
+        val source = Client()
+        val client = object : ChatClient by source, EchoClient {
+            override val echoQueue = "active"
+            override suspend fun send(to: Conversation, text: String, attempt: SendAttempt): Long {
+                delay(900)
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel)))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        for (text in listOf("/me **waves**", "/poll Pick\n- One\n- Two", "/todo Work\n- Review: now")) {
+            store.dispatch(Action.Edit(text)); store.dispatch(Action.Send)
+        }
+        val (action, poll, tasks) = store.state.value.outgoing
+        assertTrue(action.preview.body.action)
+        assertEquals("Alex waves", action.preview.preview)
+        assertEquals(listOf("One", "Two"), poll.preview.widget!!.items.map { it.label })
+        assertEquals("now", tasks.preview.widget!!.items.single().description)
+        val server = Message(10, client.me, first, 11, "<p>Final rendering</p>", false)
+        source.updates.emit(setOf(Change.NewMessage, Change.MessageUpdates(listOf(MessageUpdate.New(server, action.id.toString())))))
+        runCurrent()
+        assertEquals(listOf(poll, tasks), store.state.value.outgoing)
+        assertEquals("Final rendering", store.state.value.messages.last().preview)
+        advanceUntilIdle(); sync.cancelAndJoin()
+    }
+
+    @Test fun `HTTP delivery survives a failed history refresh until the rendered row arrives`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        client.pageFor = { _, _ -> throw ChatFailure(Problem.Network) }
+        store.dispatch(Action.Edit("**hello**")); store.dispatch(Action.Send)
+        advanceUntilIdle()
+        assertEquals(4L, store.state.value.outgoing.single().delivered)
+        assertTrue(store.localDrafts.value.isEmpty())
+        client.pageFor = null
+        client.newest = 4L
+        store.dispatch(Action.Refresh); advanceUntilIdle()
+        assertTrue(store.state.value.outgoing.isEmpty())
+        assertEquals(4L, store.state.value.messages.last().id)
+        assertEquals(1, client.sends)
+    }
+
     @Test fun `local rows release the composer immediately and the queue can confirm before or after HTTP`() = runTest {
         val source = Client()
         val attempts = mutableListOf<SendAttempt>()
