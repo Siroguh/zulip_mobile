@@ -58,6 +58,8 @@
     <string name="send_again">Send again</string>
     <string name="duplicate_risk">The earlier message may have arrived. This server may no longer recognize the retry, so sending again could create a duplicate.</string>
     <string name="send_rejected">Zulip rejected this message. Check the text and recipients.</string>
+    <string name="message_count">%1$d / %2$d characters</string>
+    <string name="message_too_long">Shorten your message · %1$d / %2$d characters</string>
     <string name="send_broadcast_denied">Message not sent. Remove the channel or topic mention and try again.</string>
     <string name="send_missing_channel">Message not sent. This channel no longer exists or is inaccessible.</string>
     <string name="send_pending">Zulip is still processing this message. Check again in a moment.</string>

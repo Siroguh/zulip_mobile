@@ -19,6 +19,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -146,6 +149,15 @@ internal fun MessageInput(state: Workspace, store: WorkspaceStore, preferences: 
 }
 
 @Composable
+internal fun MessageCounter(count: Int, limit: Int, modifier: Modifier = Modifier) {
+    if (count == 0 || limit - count > (limit / 10).coerceIn(1, 200)) return
+    val over = count > limit
+    Text(stringResource(if (over) R.string.message_too_long else R.string.message_count, count, limit),
+        modifier.semantics { if (over) liveRegion = LiveRegionMode.Polite },
+        style = type.bodySmall, color = if (over) palette.error else palette.onSurfaceVariant)
+}
+
+@Composable
 internal fun Composer(state: Workspace, store: WorkspaceStore, preferences: PreferenceState, dispatch: (Action) -> Unit) {
     val chat = (state.screen as Screen.Thread).chat
     val keyboard = LocalSoftwareKeyboardController.current
@@ -186,7 +198,9 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, preferences: Pref
             TextButton({ dispatch(Action.OpenChannel(chat.channel)) }) { Text(stringResource(R.string.channel_topics)) }
         }
     }
-    MessageInput(state, store, preferences, chat, allowed, submit = ::send)
+    val count = remember(state.draft) { state.draft.messageLength() }
+    MessageCounter(count, preferences.messageLimit, Modifier.padding(horizontal = 16.dp))
+    MessageInput(state, store, preferences, chat, allowed && count in 1..preferences.messageLimit, submit = ::send)
 }
 
 @Composable

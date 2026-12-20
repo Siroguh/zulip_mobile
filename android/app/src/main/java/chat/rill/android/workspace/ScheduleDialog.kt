@@ -54,7 +54,8 @@ private fun DeliveryEditor(item: Delivery, busy: Boolean, edit: (Delivery) -> Un
         if (!reminder || features.notes) {
             Field(item.content, { edit(item.copy(content = it)) }, stringResource(if (reminder) R.string.reminder_note else R.string.message),
                 maxLines = 6, enabled = !busy)
-            if (reminder) features.noteLimit?.let { limit ->
+            if (!reminder) MessageCounter(item.content.messageLength(), features.messageLimit)
+            else features.noteLimit?.let { limit ->
                 val count = item.content.codePointCount(0, item.content.length)
                 Text("$count / $limit", style = type.labelSmall, color = if (count > limit) palette.error else palette.onSurfaceVariant)
             }

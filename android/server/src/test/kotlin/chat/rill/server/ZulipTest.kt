@@ -1887,6 +1887,30 @@ class ZulipTest {
         }
     }
 
+    @Test fun `registered message size applies to sends edits and scheduled writes before transport`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue").replace("\"max_message_length\":10000", "\"max_message_length\":2"))
+            server.reply("{}")
+            val registered = client.changes().take(1).toList().single()
+            assertEquals(2, registered.filterIsInstance<Change.Preferences>().single().messageLimit)
+            repeat(2) { server.takeRequest() }
+            val chat = Conversation.Thread(Channel(20, "design"), "Layout")
+            val count = server.requestCount
+            server.reply("""{"id":114}""")
+            val text = "🚀🌸!"
+            assertTrue(runCatching { client.send(chat, text) }.exceptionOrNull() is ChatFailure)
+            assertTrue(runCatching { client.change(109, MessageChange.Edit("old", text)) }.exceptionOrNull() is ChatFailure)
+            val item = Delivery(DeliveryTarget.Message(chat), text, 3165826990L)
+            for (delivery in listOf(item, item.copy(id = 3))) {
+                assertTrue(runCatching { client.schedule(delivery) }.exceptionOrNull() is ChatFailure)
+            }
+            assertEquals(count, server.requestCount)
+            assertEquals(114L, client.send(chat, "🚀🌸"))
+            assertEquals("/api/v1/messages", server.takeRequest().url.encodedPath)
+        }
+    }
+
     @Test fun `does not replay a message on an immediate retry response`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

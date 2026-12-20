@@ -21,7 +21,8 @@ internal fun EditMessageDialog(view: Inspection, state: Workspace, store: Worksp
     val target = message?.let { state.editTarget(store.client.me.id, policyTime(state.messageRules, it.timestamp)) }
     val busy = state.changing != null
     val changed = source.text != text
-    val canSave = target != null && !busy && changed && text.isNotBlank()
+    val count = remember(text) { text.messageLength() }
+    val canSave = target != null && !busy && changed && count in 1..preferences.messageLimit
     var discard by remember(view.id) { mutableStateOf(false) }
     fun close() {
         if (busy) return
@@ -35,6 +36,7 @@ internal fun EditMessageDialog(view: Inspection, state: Workspace, store: Worksp
         text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (target != null) {
                 Text(destinationLabel(target.conversation), style = type.titleSmall)
+                MessageCounter(count, preferences.messageLimit)
                 MessageInput(state, store, preferences, target.conversation, canSave, view, ::save)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 else TextButton({ store.editTools.preview(text, editing = true) }, enabled = text.isNotBlank()) {

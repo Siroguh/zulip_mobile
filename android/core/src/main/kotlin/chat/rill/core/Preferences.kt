@@ -68,6 +68,7 @@ data class PreferenceState(
     val notifications: NotificationOptions? = null,
     val featureLevel: Int = 0,
     val noteLimit: Int? = null,
+    val messageLimit: Int = LEGACY_MESSAGE_LIMIT,
     val saving: Preference? = null,
     val failed: Preference? = null,
     val problem: Problem? = null,
@@ -83,7 +84,7 @@ data class PreferenceState(
     val emoticons get() = enabled(Preference.Emoticons)?.takeIf { featureLevel >= 80 }
     val enterSends get() = enabled(Preference.EnterSends)?.takeIf { featureLevel >= 81 }
     val emojiSettings get() = reactionNames != null || emoticons != null
-    val savedFeatures get() = SavedFeatures(featureLevel, noteLimit)
+    val savedFeatures get() = SavedFeatures(featureLevel, noteLimit, messageLimit)
     fun available(key: Preference) = key in values && notifications?.supports(key) != false &&
         (key != Preference.ReactionNames || reactionNames != null) && (key != Preference.Emoticons || emoticons != null) &&
         (key != Preference.EnterSends || enterSends != null)
@@ -101,6 +102,7 @@ class Preferences(private val client: ChatClient, private val scope: CoroutineSc
         current = current.copy(values = if (replace) change.values else current.values + change.values,
             featureLevel = if (replace) change.featureLevel else current.featureLevel,
             noteLimit = if (replace) change.noteLimit else current.noteLimit,
+            messageLimit = if (replace) change.messageLimit else current.messageLimit,
             notifications = change.notifications ?: current.notifications.takeUnless { replace })
     }
 

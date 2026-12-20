@@ -74,10 +74,13 @@ internal class MessageApi(private val api: Api) : MessageClient {
                 }
                 api.form<JsonObject>(if (change.add) "POST" else "DELETE", "$path/reactions", fields)
             }
-            is MessageChange.Edit -> api.form<JsonObject>("PATCH", path, mapOf(
-                "content" to change.replacement,
-                "prev_content_sha256" to MessageDigest.getInstance("SHA-256").digest(change.original.toByteArray()).toHexString(),
-            ))
+            is MessageChange.Edit -> {
+                if (change.replacement.messageLength() !in 1..api.messageLimit) throw ChatFailure(Problem.Rejected)
+                api.form<JsonObject>("PATCH", path, mapOf(
+                    "content" to change.replacement,
+                    "prev_content_sha256" to MessageDigest.getInstance("SHA-256").digest(change.original.toByteArray()).toHexString(),
+                ))
+            }
             MessageChange.Delete -> api.form<JsonObject>("DELETE", path, emptyMap())
         }
     }

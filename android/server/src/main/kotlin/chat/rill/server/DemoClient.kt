@@ -452,7 +452,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private val level = 525
     private val settingsQueue = json.parseToJsonElement(load("preferences-queue.json")).jsonObject
     private val initialSettings = settingsQueue.getValue("user_settings").jsonObject
-    private val savedFeatures = SavedFeatures(level, settingsQueue.number("max_reminder_note_length")?.toInt())
+    private val savedFeatures = SavedFeatures(level, settingsQueue.number("max_reminder_note_length")?.toInt(),
+        settingsQueue.number("max_message_length")?.toInt() ?: LEGACY_MESSAGE_LIMIT)
     private var preferences = initialSettings.preferences()
     override suspend fun setPreference(key: Preference, value: Setting) { preferences = preferences + (key to value) }
     override suspend fun typing(target: TypingTarget, start: Boolean) = Unit
@@ -477,7 +478,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.AccountPolicy(AccountRules(false, false, true, 8, 128, featureLevel = level)),
             Change.CanHideLinkPreviews,
             Change.Calls(CallOptions(CallProvider.Jitsi, voice = true, jitsi = "https://meet.example.org")),
-            Change.Preferences(preferences, NotificationOptions(initialSettings.sounds(), push = true, digest = true, cloud = true), level, savedFeatures.noteLimit),
+            Change.Preferences(preferences, NotificationOptions(initialSettings.sounds(), push = true, digest = true, cloud = true),
+                level, savedFeatures.noteLimit, savedFeatures.messageLimit),
             Change.Folders(folders(), FolderLimits(60, 1024, true)),
             Change.GroupSettings(GroupPermission(setOf(me.id), emptySet()), GroupPermission(setOf(me.id), emptySet()), groupRules),
             Change.PresenceStart(PresenceConfig(presence(-1, false), 60, 140))))
@@ -755,6 +757,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun send(to: Conversation, text: String, requestId: java.util.UUID) = deliver(to, text, unread = false)
 
     private suspend fun deliver(to: Conversation, text: String, unread: Boolean): Long {
+        if (text.messageLength() !in 1..savedFeatures.messageLimit) throw ChatFailure(Problem.Rejected)
         if (to is Conversation.Thread) checkTarget(to)
         if (to is Conversation.Direct && to.people.none { accounts[it.id]?.active == true }) throw ChatFailure(Problem.Forbidden)
         val id = nextId++
@@ -799,6 +802,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
                 message.copy(reactions = if (change.add) others + Reaction(change.emoji, me.id) else others)
             }
             is MessageChange.Edit -> {
+                if (change.replacement.messageLength() !in 1..savedFeatures.messageLimit) throw ChatFailure(Problem.Rejected)
                 if (message.widget != null || message.sender != me || source(id) != change.original) throw ChatFailure(Problem.Forbidden)
                 versions.getValue(id).add(Revision(me.id, now(), message.topic, change.replacement))
                 message.copy(html = render(change.replacement), edited = true)

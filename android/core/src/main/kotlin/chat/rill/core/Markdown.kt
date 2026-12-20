@@ -3,6 +3,18 @@ package chat.rill.core
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
+/** Before feature level 53 Zulip used a fixed limit. Count what normalize_body retains,
+ * without trimming indentation or changing the text stored in a draft. */
+const val LEGACY_MESSAGE_LIMIT = 10_000
+
+fun String.messageLength(): Int {
+    var end = length
+    while (end > 0 && (this[end - 1].isWhitespace() || this[end - 1] == '\u0085')) end--
+    var start = 0
+    while (start < end && this[start] == '\n') start++
+    return codePointCount(start, end)
+}
+
 enum class Format { Bold, Italic, Strike, InlineCode, Link, Bullets, Numbers, Quote, CodeBlock, Spoiler, Rule }
 
 /** UTF-16 offsets match the editor. Only the resulting text belongs in the conversation draft. */

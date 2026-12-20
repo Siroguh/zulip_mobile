@@ -66,6 +66,7 @@ internal class Api(val http: OkHttpClient, origin: String, account: Account?) {
     val base = "$origin/api/v1/"
     var featureLevel: Int = 0
     var reminderNoteLimit: Int? = null
+    var messageLimit: Int = LEGACY_MESSAGE_LIMIT
     var uploadLimitMiB: Int? = null
     private val auth = account?.let { Credentials.basic(it.email, it.key, Charsets.UTF_8) }
 
@@ -277,6 +278,7 @@ private class ZulipClient(
     }
 
     override suspend fun send(to: Conversation, text: String, requestId: java.util.UUID): Long {
+        if (text.messageLength() !in 1..api.messageLimit) throw ChatFailure(Problem.Rejected)
         val result = api.form<JsonObject>("POST", "messages", to.destination() + mapOf("content" to text, "read_by_sender" to "true"),
             requestId = requestId)
         return (result["id"] as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 } ?: throw ChatFailure(Problem.Server)

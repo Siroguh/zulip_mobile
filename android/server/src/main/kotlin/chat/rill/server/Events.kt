@@ -6,6 +6,7 @@ import chat.rill.core.BotPolicy
 import chat.rill.core.ChannelCreationPolicy
 import chat.rill.core.FolderLimits
 import chat.rill.core.HistoryAccess
+import chat.rill.core.LEGACY_MESSAGE_LIMIT
 import chat.rill.core.MessagePolicy
 import chat.rill.core.DeleteGroups
 import chat.rill.core.NotificationOptions
@@ -77,6 +78,7 @@ private data class Registration(
     @SerialName("zulip_version") val version: String? = null,
     @SerialName("zulip_feature_level") val level: Int = 0,
     @SerialName("max_topic_length") val topicLength: Int? = null,
+    @SerialName("max_message_length") val messageLength: Int? = null,
     @SerialName("max_reminder_note_length") val noteLimit: Int? = null,
     @SerialName("realm_empty_topic_display_name") val emptyTopic: String? = null,
     @SerialName("realm_topics_policy") val topicPolicy: String? = null,
@@ -289,6 +291,7 @@ internal fun Api.eventChanges(me: Person) = flow {
             val queue = register()
             featureLevel = queue.level
             reminderNoteLimit = queue.noteLimit
+            messageLimit = queue.messageLength?.takeIf { it > 0 } ?: LEGACY_MESSAGE_LIMIT
             uploadLimitMiB = queue.uploadLimit?.coerceAtLeast(0)
             registration = queue
             val timeout = queue.timeout.coerceIn(1, 2_147_483)
@@ -353,8 +356,8 @@ internal fun Api.eventChanges(me: Person) = flow {
                 }
                 queue.settings?.let { add(Change.PrivacySettings(it.privacy(), TypingTiming(queue.repeatMs.coerceAtLeast(250),
                     queue.stopMs.coerceAtLeast(250), queue.expiryMs.coerceAtLeast(250), queue.level >= 361))) }
-                if (queue.settings != null || queue.noteLimit != null)
-                    add(Change.Preferences(queue.settings?.preferences().orEmpty(), notifications, queue.level, queue.noteLimit))
+                if (queue.settings != null || queue.noteLimit != null || queue.messageLength != null)
+                    add(Change.Preferences(queue.settings?.preferences().orEmpty(), notifications, queue.level, queue.noteLimit, messageLimit))
                 if (queue.topics.isNotEmpty()) add(Change.Visibility(queue.topics.visibility()))
                 queue.subscriptions?.let { add(Change.Subscriptions(it.filterNot(Stream::archived).map(Stream::subscription))) }
             })

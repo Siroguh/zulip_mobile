@@ -6,15 +6,17 @@ import kotlinx.coroutines.flow.*
 enum class CollectionKind { Drafts, Snippets }
 
 /** Creation, editing and management shipped in separate server releases. */
-data class SavedFeatures(val level: Int, val noteLimit: Int? = null) {
+data class SavedFeatures(val level: Int, val noteLimit: Int? = null, val messageLimit: Int = LEGACY_MESSAGE_LIMIT) {
     fun available(kind: CollectionKind) = kind == CollectionKind.Drafts || level >= 297
     fun editable(entry: SavedText) = available(entry.kind) && (entry is SavedText.Draft || entry.id == null || level >= 368)
     val reminders get() = level >= 381
     val notes get() = level >= 415 && (noteLimit == null || noteLimit > 0)
     fun available(kind: ScheduleKind) = kind == ScheduleKind.Messages || level >= 399
     fun editable(item: Delivery) = item.target is DeliveryTarget.Message || reminders && item.id == null && (notes || item.content.isBlank())
-    fun canSchedule(item: Delivery) = editable(item) && (item.target is DeliveryTarget.Message || noteLimit == null ||
-        item.content.isBlank() || item.content.codePointCount(0, item.content.length) <= noteLimit)
+    fun canSchedule(item: Delivery) = editable(item) && when (item.target) {
+        is DeliveryTarget.Message -> item.content.messageLength() in 1..messageLimit
+        is DeliveryTarget.Reminder -> noteLimit == null || item.content.isBlank() || item.content.codePointCount(0, item.content.length) <= noteLimit
+    }
 }
 
 sealed interface SavedText {

@@ -53,7 +53,7 @@ private val ScheduleKind.path get() = when (this) {
 }
 
 internal class ScheduleApi(private val api: Api, private val me: Person) : ScheduleClient {
-    private val features get() = SavedFeatures(api.featureLevel, api.reminderNoteLimit)
+    private val features get() = SavedFeatures(api.featureLevel, api.reminderNoteLimit, api.messageLimit)
 
     override suspend fun pending(kind: ScheduleKind) = when (kind) {
         ScheduleKind.Messages -> {

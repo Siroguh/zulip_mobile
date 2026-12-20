@@ -462,7 +462,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             Action.SendLater -> {
                 typing.stop()
                 val chat = (current.screen as? Screen.Thread)?.chat ?: return
-                if (!current.sending && current.draft.isNotBlank() && canReply(chat))
+                if (!current.sending && current.draft.messageLength() in 1..savedFeatures().messageLimit && canReply(chat))
                     schedule.create(DeliveryTarget.Message(chat), current.draft)
             }
             is Action.Remind -> schedule.create(DeliveryTarget.Reminder(action.id))
@@ -811,14 +811,15 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private fun send() {
         val chat = (current.screen as? Screen.Thread)?.chat ?: return
         val text = current.draft
-        if (drafts.sending(chat.key) || text.isBlank() || !canReply(chat)) return
+        if (drafts.sending(chat.key) || text.messageLength() !in 1..savedFeatures().messageLimit || !canReply(chat)) return
         typing.stop()
         val attempt = drafts.begin(chat)
         current = current.copy(sending = true, sendProblem = null, problem = null)
         scope.launch {
             val sent = try {
                 flushDrafts()
-                if (chat.key in current.topicMoves) throw ChatFailure(if (attempt.uncertain) Problem.Send else Problem.Rejected)
+                if (chat.key in current.topicMoves || text.messageLength() > savedFeatures().messageLimit)
+                    throw ChatFailure(if (attempt.uncertain) Problem.Send else Problem.Rejected)
                 client.send(chat, text, attempt.id).also {
                     ensureActive()
                     drafts.finish(chat.key, attempt, null)
@@ -1172,7 +1173,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val view = current.inspection
         if (change is MessageChange.Edit) {
             if (current.editTarget(client.me.id)?.id != id || (view?.info as? MessageInfo.Source)?.text != change.original ||
-                view.edit?.text != change.replacement || change.replacement.isBlank() || change.original == change.replacement ||
+                view.edit?.text != change.replacement || change.replacement.messageLength() !in 1..savedFeatures().messageLimit ||
+                change.original == change.replacement ||
                 editTools.panel.value != null || uploads.state.value != null) return
             typing.stop()
         }
@@ -1190,7 +1192,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             try {
                 if (change is MessageChange.Edit) {
                     val fresh = checkedSource(message)
-                    if (current.inspection !== view) return@launch
+                    if (current.inspection !== view || change.replacement.messageLength() > savedFeatures().messageLimit) return@launch
                     if (fresh != view?.info) throw ChatFailure(Problem.EditChanged)
                     if (current.permissionVersion != version || current.editTarget(client.me.id)?.id != id) throw ChatFailure(Problem.Forbidden)
                 }

@@ -933,6 +933,68 @@ class WorkspaceTest {
         assertEquals(4L, store.state.value.messages.last().id)
     }
 
+    @Test fun `a changed message limit blocks truncation without losing the reply or scheduled text`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        store.dispatch(Action.Open(first))
+        runCurrent()
+        suspend fun register(limit: Int) {
+            client.updates.emit(setOf(Change.Registered, Change.Preferences(emptyMap(), featureLevel = 525, messageLimit = limit)))
+            advanceUntilIdle()
+        }
+        val text = "\n  🌸🚀 \n"
+        register(4)
+        store.dispatch(Action.Edit(text))
+        store.dispatch(Action.SendLater)
+        register(3)
+        client.updates.emit(setOf(Change.Preferences(mapOf(Preference.EnterSends to Setting.Toggle(true)))))
+        advanceUntilIdle()
+        store.schedule.save()
+        advanceUntilIdle()
+        assertEquals(0, client.scheduled)
+        assertEquals(text, store.schedule.state.value?.editing?.content)
+        store.schedule.back()
+        store.dispatch(Action.Send)
+        advanceUntilIdle()
+        assertEquals(0, client.sends)
+        assertEquals(text, store.state.value.draft)
+        assertNull(store.localDrafts.value.single().retry)
+        store.dispatch(Action.Edit("\n 🌸🚀 \n"))
+        store.dispatch(Action.Send)
+        advanceUntilIdle()
+        assertEquals(1, client.sends)
+        assertEquals("", store.state.value.draft)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `an overlong edit stays editable and counts combining characters separately`() = runTest {
+        val base = Client().apply { linked = first }
+        val writes = mutableListOf<MessageChange>()
+        val store = WorkspaceStore(object : ChatClient by base {
+            override suspend fun change(id: Long, change: MessageChange) { writes += change }
+        }, this)
+        val sync = store.startRefreshing()
+        store.dispatch(Action.Open(first))
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.MessageRules(MessagePolicy(525, editing = true)),
+            Change.Preferences(emptyMap(), messageLimit = 2)))
+        advanceUntilIdle()
+        store.dispatch(Action.Inspect(3, Detail.Edit))
+        advanceUntilIdle()
+        fun save(text: String) {
+            store.updateEdit(store.state.value.inspection!!, Selection(text, text.length))
+            store.dispatch(Action.ChangeMessage(3, MessageChange.Edit("original", text)))
+            advanceUntilIdle()
+        }
+        save("e\u0301🚀")
+        assertTrue(writes.isEmpty())
+        assertEquals("e\u0301🚀", store.state.value.inspection?.edit?.text)
+        save("é🚀")
+        assertEquals(listOf(MessageChange.Edit("original", "é🚀")), writes)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `snippet and reminder editors recheck capabilities without discarding input on reconnect`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)
