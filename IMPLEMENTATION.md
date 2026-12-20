@@ -101,7 +101,9 @@ Turning off server draft synchronization deletes the account’s drafts on Zulip
 
 ### What the offline copy includes
 
-**Account → Offline messages → Save recent messages** saves text from up to 75 recent messages for 24 hours. Private channels and DMs can be included. Muted conversations, muted authors, collapsed messages, spoiler contents and media are excluded.
+In **Account → Offline messages**, choose up to 75, 250 or 500 recent messages and tap **Save recent messages**. Each account has its own limit. To change it, select a new size and tap **Update copy** while connected.
+
+The copy contains text and stays readable for 24 hours. Long messages can reduce the number saved. Private channels and DMs can be included. Muted conversations, muted authors, collapsed messages, spoiler contents and media are excluded.
 
 **Read offline** lets you search by sender, conversation or text. Reading the copy does not change read status. **Unread when saved** reflects the time of the copy. Edits, deletions and access changes made elsewhere may be missing until you reconnect. **Turn off and delete copy** removes the saved messages for that account.
 

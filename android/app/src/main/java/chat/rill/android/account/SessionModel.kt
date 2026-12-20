@@ -130,7 +130,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
         } catch (e: ChatFailure) {
             if (entry.slot != null && (e.problem == Problem.Credentials || e.problem == Problem.Forbidden)) {
                 val storage = vault.offline(entry)
-                if (storage.enabled) storage.save(true, null)
+                storage.size?.let { storage.save(it, null) }
             }
             throw e
         }

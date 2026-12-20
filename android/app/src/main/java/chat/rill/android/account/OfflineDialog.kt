@@ -19,6 +19,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
+import chat.rill.android.workspace.SelectSetting
 import chat.rill.core.*
 import kotlinx.coroutines.delay
 import java.text.DateFormat
@@ -27,6 +28,7 @@ import java.util.Date
 @Composable
 internal fun OfflineSettings(history: OfflineHistory, account: String, demo: Boolean, close: () -> Unit) {
     val state by history.state.collectAsStateWithLifecycle()
+    var size by remember(history, state.size) { mutableStateOf(state.size ?: OfflineSize.Small) }
     var reading by remember { mutableStateOf(false) }
     val copy = state.copy
     if (reading && copy != null) {
@@ -38,6 +40,8 @@ internal fun OfflineSettings(history: OfflineHistory, account: String, demo: Boo
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(account, style = type.titleSmall)
             Text(stringResource(if (demo) R.string.offline_demo else R.string.offline_scope))
+            SelectSetting(R.string.offline_size, size, OfflineSize.entries, !state.busy,
+                { stringResource(R.string.offline_size_option, it.limit) }) { size = it }
             Text(stringResource(R.string.offline_limits), style = type.bodySmall)
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.problem?.let { ProblemText(it) }
@@ -45,8 +49,12 @@ internal fun OfflineSettings(history: OfflineHistory, account: String, demo: Boo
                 Text(stringResource(R.string.offline_count, copy.rows.size, savedTime(copy.savedAt)), style = type.bodySmall)
                 ActionButton(stringResource(R.string.read_offline), copy.rows.isNotEmpty()) { reading = true }
             }
-            ActionButton(stringResource(if (state.enabled) R.string.refresh_copy else R.string.save_offline), !state.busy,
-                secondary = copy != null, onClick = history::enable)
+            val action = when (state.size) {
+                null -> R.string.save_offline
+                size -> R.string.refresh_copy
+                else -> R.string.update_copy
+            }
+            ActionButton(stringResource(action), !state.busy, secondary = copy != null) { history.enable(size) }
             if (state.enabled) TextButton({ reading = false; history.remove() }) {
                 Text(stringResource(R.string.remove_copy), color = palette.error)
             }

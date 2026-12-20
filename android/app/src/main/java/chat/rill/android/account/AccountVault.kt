@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import androidx.datastore.preferences.core.byteArrayPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import chat.rill.core.*
 import chat.rill.server.Account
@@ -55,12 +56,14 @@ internal class AccountVault(private val context: Context) {
         val sealed = seal(key, rows.toString().toByteArray())
         val active = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("drafts:$it") }
         val copies = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("recent:$it") }
+        val sizes = accounts.mapNotNull { it.slot }.map { intPreferencesKey("recent-size:$it") }
         context.session.edit { data ->
             data[encrypted] = sealed
             // Removing an account and its local drafts is one transaction. Each new login
             // gets a fresh slot, so a finishing write cannot resurrect a signed-out draft.
             data.asMap().keys.filter { it.name.startsWith("drafts:") && it !in active }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("recent:") && it !in copies }.forEach { data.remove(it) }
+            data.asMap().keys.filter { it.name.startsWith("recent-size:") && it !in sizes }.forEach { data.remove(it) }
             active.forEach { if (!data.contains(it)) data[it] = byteArrayOf() }
         }
         Unit
@@ -97,12 +100,17 @@ internal class AccountVault(private val context: Context) {
         }
     }
 
+    // Older copies had a fixed 75-message window and no separate size preference.
+    private fun offlineSize(limit: Int?) = OfflineSize.entries.find { it.limit == limit } ?: OfflineSize.Small
+
     // Absent: disabled. Empty: enabled but awaiting a fresh, authorized Recent page.
     suspend fun offline(entry: StoredAccount): OfflineStorage = withContext(Dispatchers.IO) {
         val slot = byteArrayPreferencesKey("recent:${requireNotNull(entry.slot)}")
         val active = byteArrayPreferencesKey("drafts:${entry.slot}")
         val binding = "${slot.name}\n${entry.account.origin}\n${requireNotNull(entry.userId)}".toByteArray()
-        OfflineStorage(context.session.data.first().contains(slot)) { enabled, copy ->
+        val sizeKey = intPreferencesKey("recent-size:${entry.slot}")
+        val saved = context.session.data.first()
+        OfflineStorage(offlineSize(saved[sizeKey]).takeIf { saved.contains(slot) }) { size, copy ->
             withContext(Dispatchers.IO) {
                 val value = if (copy == null) byteArrayOf() else {
                     val key = keyStore().getKey(ALIAS, null) as SecretKey
@@ -110,7 +118,13 @@ internal class AccountVault(private val context: Context) {
                 }
                 context.session.edit { data ->
                     if (data.contains(active)) {
-                        if (enabled) data[slot] = value else data.remove(slot)
+                        if (size == null) {
+                            data.remove(slot)
+                            data.remove(sizeKey)
+                        } else {
+                            data[slot] = value
+                            data[sizeKey] = size.limit
+                        }
                     }
                 }
                 Unit
@@ -120,9 +134,11 @@ internal class AccountVault(private val context: Context) {
 
     suspend fun cached(entry: StoredAccount): OfflineCopy? = withContext(Dispatchers.IO) {
         val slot = byteArrayPreferencesKey("recent:${requireNotNull(entry.slot)}")
-        val bytes = context.session.data.first()[slot]?.takeIf { it.isNotEmpty() } ?: return@withContext null
+        val saved = context.session.data.first()
+        val bytes = saved[slot]?.takeIf { it.isNotEmpty() } ?: return@withContext null
+        val size = offlineSize(saved[intPreferencesKey("recent-size:${entry.slot}")])
         val binding = "${slot.name}\n${entry.account.origin}\n${requireNotNull(entry.userId)}".toByteArray()
-        val copy = try { OfflineRecords.decode(unseal(bytes, binding)) } catch (_: Exception) { null }
+        val copy = try { OfflineRecords.decode(unseal(bytes, binding), size) } catch (_: Exception) { null }
         if (copy != null && copy.available(System.currentTimeMillis() / 1000)) return@withContext copy
         context.session.edit { if (it[slot].contentEquals(bytes)) it[slot] = byteArrayOf() }
         null
