@@ -349,6 +349,8 @@ Tap a mention to open that person’s profile. Global times use the device time 
 
 Tap **Send** to see your message immediately in the conversation, **Recent** and, for direct messages, **Direct**. Rill displays common Markdown, emoji, `/me`, polls and task lists locally. Zulip’s rendering replaces the preview on delivery and may differ, especially for custom formatting and link previews. Message actions and voting become available with the server message. You can type and send the next reply immediately. Rill submits replies in order within each conversation and sends to different conversations independently. **Jump to latest** returns to the bottom, even within a long message.
 
+Zulip can confirm delivery while older messages are still loading. That confirmation releases the next reply immediately. If history is temporarily unavailable or still behind, Rill keeps up to 50 confirmed previews in memory until history catches up. A live deletion, move or edit removes the superseded preview.
+
 A rejected or unconfirmed reply returns to the composer. If you’ve already started another reply, use **Review other drafts in this conversation** to recover the earlier one. Check the latest messages before retrying an uncertain send. Rill never retries a send automatically.
 
 Saving an edit shows the revised message straight away. If the original changed or Zulip rejects the edit while you’re there, the editor reopens with your text and selection. If you left the conversation, choose **Edit message** again in the same session to recover an interrupted edit. Recovery requires edit access and the same destination. Confirming a deletion hides the message immediately; a failed deletion restores it with any reactions or other updates received in the meantime.

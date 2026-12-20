@@ -10193,6 +10193,103 @@ class WorkspaceTest {
         assertEquals(1, client.sends)
     }
 
+    @Test fun `a successful older or empty page cannot retire a delivered reply after navigating away`() = runTest {
+        val source = Client()
+        val store = WorkspaceStore(source, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel)))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        store.dispatch(Action.Edit("New reply")); store.dispatch(Action.Send)
+        store.dispatch(Action.Open(second)); advanceUntilIdle()
+        assertTrue(store.state.value.outgoing.isEmpty())
+        store.dispatch(Action.Back); advanceUntilIdle()
+        assertEquals(4L, store.state.value.outgoing.single().delivered)
+        source.pageFor = { _, _ -> Page(emptyList(), true) }
+        store.dispatch(Action.Back); advanceUntilIdle()
+        assertEquals("New reply", store.state.value.recentRows(1, "").single().latest.preview)
+        source.pageFor = { _, _ -> Page(listOf(Message(5, source.me, second, 102, "Unrelated", false)), true) }
+        store.dispatch(Action.Refresh); advanceUntilIdle()
+        assertEquals(4L, store.state.value.outgoing.single().delivered)
+        assertEquals(listOf(second, first), store.state.value.recentRows(1, "").map { it.latest.conversation })
+        source.pageFor = null; source.newest = 4L
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        assertTrue(store.state.value.outgoing.isEmpty())
+        assertEquals(1, store.state.value.messages.count { it.id == 4L })
+        assertEquals(1, source.sends)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `an echo releases the next send during a slow page even when the first POST later fails`() = runTest {
+        for (mixed in listOf(false, true)) {
+            val source = Client()
+            val attempts = mutableListOf<SendAttempt>()
+            val client = object : ChatClient by source, EchoClient {
+                override val echoQueue = "live"
+                override suspend fun send(to: Conversation, text: String, attempt: SendAttempt): Long {
+                    attempts.add(attempt)
+                    delay(200)
+                    throw ChatFailure(Problem.Network)
+                }
+            }
+            val store = WorkspaceStore(client, this)
+            val sync = store.startRefreshing(); runCurrent()
+            source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel)))))
+            advanceUntilIdle()
+            store.dispatch(Action.Open(first)); advanceUntilIdle()
+            val blocked = CompletableDeferred<Page>()
+            source.pageFor = { _, _ -> blocked.await() }
+            store.dispatch(Action.Refresh); runCurrent()
+            for (text in listOf("First", "Second")) {
+                store.dispatch(Action.Edit(text)); store.dispatch(Action.Send)
+            }
+            runCurrent()
+            val row = Message(4, client.me, first, 101, "Final", false)
+            val echo = MessageUpdate.New(row, attempts.single().id.toString())
+            source.updates.emit(if (mixed) setOf(Change.NewMessage, Change.History, Change.Delivered(echo))
+                else setOf(Change.NewMessage, Change.MessageUpdates(listOf(echo))))
+            runCurrent()
+            assertEquals(2, attempts.size)
+            assertEquals(4L, store.state.value.outgoing.first().delivered)
+            advanceTimeBy(300); runCurrent()
+            assertEquals("Second", store.localDrafts.value.single().text)
+            assertEquals(4L, store.state.value.outgoing.single().delivered)
+            source.pageFor = { _, _ -> Page(listOf(row), true) }
+            blocked.complete(Page(emptyList(), true)); advanceUntilIdle()
+            assertTrue(store.state.value.outgoing.isEmpty())
+            assertEquals("Final", store.state.value.messages.single().preview)
+            assertEquals("Second", store.state.value.draft)
+            sync.cancelAndJoin()
+        }
+    }
+
+    @Test fun `a deletion in the delivery batch removes the preview even if history is unavailable`() = runTest {
+        val source = Client()
+        val client = object : ChatClient by source, EchoClient {
+            override val echoQueue = "live"
+            override suspend fun send(to: Conversation, text: String, attempt: SendAttempt): Long {
+                delay(500)
+                return 4L
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel)))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        store.dispatch(Action.Edit("Transient")); store.dispatch(Action.Send); runCurrent()
+        val preview = store.state.value.outgoing.single()
+        val echo = MessageUpdate.New(preview.preview.copy(id = 4), preview.id.toString())
+        source.pageFor = { _, _ -> throw ChatFailure(Problem.Network) }
+        source.updates.emit(setOf(Change.NewMessage, Change.History, Change.Delivered(echo),
+            Change.MessageLinks(listOf(LinkUpdate(listOf(4L), deleted = true)))))
+        advanceUntilIdle()
+        assertTrue(store.state.value.outgoing.isEmpty())
+        assertTrue(store.state.value.messages.none { it.id == 4L })
+        assertTrue(store.localDrafts.value.isEmpty())
+        sync.cancelAndJoin()
+    }
+
     @Test fun `local rows release the composer immediately and the queue can confirm before or after HTTP`() = runTest {
         val source = Client()
         val attempts = mutableListOf<SendAttempt>()

@@ -901,6 +901,13 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
         }.collect { changes ->
             cache.invalidate(changes)
+            val updates = changes.filterIsInstance<Change.MessageUpdates>().singleOrNull()?.items
+            val arrivals = updates.orEmpty().filterIsInstance<MessageUpdate.New>()
+            // Delivery is independent of page loading. Release the next send before a
+            // slow GET can let a dropped POST response restore an already accepted draft.
+            val confirmed = (arrivals + changes.filterIsInstance<Change.Delivered>().map { it.receipt }).filter {
+                it.message.sender.id == client.me.id && outbox.confirm(it)
+            }
             if (Change.Registered in changes || Change.AccessDenied in changes) pending.confirmedReads.clear()
             if (Change.AccessDenied in changes || Change.Channels in changes || changes.any { it is Change.TopicMoves }) {
                 outbox.clearDelivered()
@@ -908,9 +915,11 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             if (Change.Registered in changes) links.topics.clear()
             changes.filterIsInstance<Change.MessageLinks>().forEach {
+                if (outbox.changed(it.updates)) publish()
                 pending.relocated(it.updates)
                 links.topics.apply(it.updates)
             }
+            for (arrival in confirmed) reflectSend(arrival.message.conversation.key, arrival.message.id)
             changes.filterIsInstance<Change.TopicMoves>().forEach { applyMoves(it.moves) }
             typing.apply(changes)
             availability.apply(changes)
@@ -970,7 +979,6 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if (moderation != null || Change.Registered in changes) reports.configure(moderation?.types.orEmpty())
             val muted = changes.filterIsInstance<Change.MutedUsers>().singleOrNull()
             val unreads = changes.filterIsInstance<Change.Unreads>().singleOrNull()
-            val updates = changes.filterIsInstance<Change.MessageUpdates>().singleOrNull()?.items
             // Settle read actions before waiting on a page. Otherwise a late HTTP success
             // can overwrite a newer unread event while this collector is suspended.
             val readFlags = updates?.filterIsInstance<MessageUpdate.Flags>()?.filter { it.flag == MessageUpdate.Flag.Read }
@@ -1022,24 +1030,19 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             // Let an in-flight page finish. A snapshot started before registration can
             // miss messages, so always reconcile again after acquiring a new queue.
             while (request?.isActive == true) request?.join()
-            val arrivals = updates.orEmpty().filterIsInstance<MessageUpdate.New>()
             val feed = current.feed
             val incremental = updates != null && feed != null && feed !is Feed.Results && current.problem == null
             if (updates != null) {
                 pending.receive(updates.filterNot { it is MessageUpdate.Flags && it.flag == MessageUpdate.Flag.Read })
                 cache.update(updates)
+                if (!current.newer && current.problem == null) outbox.rendered(arrivals)
                 if (incremental) {
                     current = current.copy(messages = current.messages.updated(requireNotNull(feed), updates, !current.newer))
                     if (arrivals.isNotEmpty()) links.topics.load { Page(arrivals.map { it.message }, false) }
                 }
             }
-            for (arrival in arrivals + changes.filterIsInstance<Change.Delivered>().map { it.receipt }) {
-                val key = arrival.message.conversation.key
-                val waiting = (!incremental || current.newer) && state.value.outgoing.any { it.preview.conversation.key == key }
-                if (arrival.message.sender.id != client.me.id || !outbox.confirm(arrival, waiting)) continue
-                reflectSend(key, arrival.message.id)
-                if ((current.screen as? Screen.Thread)?.chat?.key == key && current.newer) dispatch(Action.Latest)
-            }
+            val thread = current.screen as? Screen.Thread
+            if (thread != null && current.newer && confirmed.any { it.message.conversation.key == thread.chat.key }) dispatch(Action.Latest)
             // Only the first registration can choose the initial view. A delayed response must
             // never replace navigation or a search the user has already started.
             if (awaitingHome && Change.Registered in changes) {
@@ -1194,7 +1197,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                             if (pageChanges === writes) pageChanges = null
                         }
                         val page = writes.apply(snapshot, feed)
-                        if (position == Position.Latest && page.newest) outbox.retire(receipts)
+                        if (position == Position.Latest && page.newest) outbox.reconcile(receipts, page)
                         receive?.invoke(page)
                         val jump = searchPosition != null || position is Position.Date || position == Position.FirstUnread ||
                             pagePosition == Position.Latest || pagePosition == Position.Oldest
@@ -1235,7 +1238,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     }
                 }
                 current = current.copy(loading = false)
-                cache.remember(current, started)
+                // Reopen a lagging window against the server until it has caught up
+                // with our sends, even if another view receives the final row first.
+                if (feed == null || outbox.snapshot(feed).isEmpty()) cache.remember(current, started)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1347,7 +1352,6 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if (visible?.key == chat.key || visible == null && current.feed != null) {
                 if (visible != null && current.newer) dispatch(Action.Latest) else load(silent = true)
             }
-            if (state.value.outgoing.none { it.id == attempt.id }) outbox.retire(setOf(attempt.id))
         }
     }
 

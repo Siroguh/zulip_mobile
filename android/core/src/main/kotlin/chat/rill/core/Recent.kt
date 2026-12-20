@@ -20,8 +20,20 @@ data class RecentFilter(
 data class RecentRow(val latest: Message, val unread: Boolean, val count: UnreadRow?, val visibility: TopicVisibility)
 
 /** Only conversation summaries can use an unconfirmed message as their last line. */
-fun Workspace.conversationPreviews(): List<Message> = if (screen is Screen.Home && outgoing.isNotEmpty())
-    messages + outgoing.map { it.preview } else messages
+fun Workspace.conversationPreviews(): List<Message> {
+    if (screen !is Screen.Home || outgoing.isEmpty()) return messages
+    // Keep an accepted reply in server order even when another conversation
+    // catches up first. Unconfirmed rows stay in composition order at the end.
+    val replies = outgoing.sortedBy { it.delivered ?: Long.MAX_VALUE }
+    return buildList(messages.size + replies.size) {
+        var index = 0
+        for (reply in replies) {
+            while (index < messages.size && (reply.delivered == null || messages[index].id < reply.delivered)) add(messages[index++])
+            add(reply.preview)
+        }
+        while (index < messages.size) add(messages[index++])
+    }
+}
 
 /** Participation is based on loaded history. Unread state can extend beyond those pages,
  * including muted topics deliberately exposed by the All topics filter. */
