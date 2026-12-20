@@ -5,6 +5,19 @@ import org.junit.Test
 import java.time.Instant
 
 class MessageBodyTest {
+    @Test fun `table export keeps display values and escapes CSV without exposing hidden links or evaluating cells`() {
+        val table = Block.Table(listOf(
+            listOf(Cell(true, listOf(Run("A, B"))), Cell(true, listOf(Run("He said \"yes\"")))),
+            listOf(Cell(false, listOf(Run("=CMD", href = "https://private.example.com"))), Cell(false, listOf(Run("-42.5")))),
+            listOf(Cell(false, listOf(Run(" \t+1+2"))), Cell(false, listOf(Run("a\n"), Run("b")))),
+            listOf(Cell(false, listOf(Run("雪")))),
+        )).export { it.text }
+        assertEquals(setOf(0 to 0, 0 to 1), table.headers)
+        assertEquals("=CMD", table.rows[1][0])
+        assertEquals("\"A, B\",\"He said \"\"yes\"\"\"\r\n\"'=CMD\",\"-42.5\"\r\n\"' \t+1+2\",\"a\nb\"\r\n\"雪\",\"\"\r\n",
+            buildString { table.writeCsv(this) })
+    }
+
     @Test fun `Mermaid respects explicit tags and search matches and defers excess diagrams without losing source`() {
         fun code(lang: String, text: String = "flowchart LR; A --&gt; B") =
             """<div class="codehilite" data-code-language="$lang"><pre><code>$text</code></pre></div>"""

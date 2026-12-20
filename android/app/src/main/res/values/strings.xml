@@ -956,8 +956,16 @@
     <string name="share_diagram">Share diagram</string>
     <string name="share_equation">Share equation</string>
     <string name="share_latex">Share LaTeX</string>
+    <string name="share_table">Share table</string>
+    <string name="share_poll">Share poll results</string>
+    <string name="share_tasks">Share to-do list</string>
+    <string name="table">Table</string>
+    <string name="table_dimensions">Table: %1$d rows, %2$d columns</string>
+    <string name="tasks_completed">%1$d of %2$d complete</string>
+    <string name="picture_limit">Too large for an image.</string>
     <string name="share_svg">Share SVG</string>
     <string name="share_png">Share PNG</string>
+    <string name="share_csv">Share CSV</string>
     <string name="share_code">Share code</string>
     <string name="share_file">Share file</string>
     <string name="share_web_link">Share link</string>

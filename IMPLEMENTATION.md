@@ -31,6 +31,12 @@ Rill is a Zulip client for Android 13 and later. You can use several accounts, f
 
 ![Mention suggestions, a photo and video ready for upload, and two local drafts for the same topic](android/docs/composing.png)
 
+### Tables, polls and to-do lists
+
+Tap the share icon to preview the whole table, poll or list. Choose **SVG** for a scalable image or **PNG** for a bitmap. Tables also offer **CSV**, including when the table is too large for an image. All three formats include columns outside the screen.
+
+Polls show the question, choices and vote counts. The shared image omits voter names and your checkmarks. To-do lists include the number completed, task descriptions and checked items. Both capture the state shown when you opened the menu.
+
 ### Equations
 
 **Format text → Math (LaTeX)** wraps one selected line in `$$`. With multiple lines or no selection, it creates a `math` block. Tap an equation to copy its source with or without the Zulip markers. The share icon offers **SVG**, **PNG** and **LaTeX**. For inline equations, tap the expression first.

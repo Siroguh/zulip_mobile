@@ -137,6 +137,10 @@ private fun MessageTable(table: Block.Table, organization: String, alerts: List<
         }
         columns.map { (it * 8 + 28).coerceIn(80, 224).dp }
     }
+    Row(Modifier.fillMaxWidth().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.table), Modifier.weight(1f), style = type.labelMedium, color = palette.onSurfaceVariant)
+        ShareTable(table)
+    }
     Column(Modifier.horizontalScroll(rememberScrollState()).border(1.dp, palette.outlineVariant, control)) {
         table.rows.forEachIndexed { index, row ->
             if (index > 0) HorizontalDivider(color = palette.outlineVariant, modifier = Modifier.width(widths.fold(0.dp) { a, b -> a + b }))

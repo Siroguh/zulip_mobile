@@ -20,6 +20,16 @@ internal val WidgetKind.titleLabel get() = if (this == WidgetKind.Poll) R.string
 internal val WidgetKind.itemLabel get() = if (this == WidgetKind.Poll) R.string.poll_option else R.string.task_name
 private val WidgetKind.editLabel get() = if (this == WidgetKind.Poll) R.string.edit_question else R.string.edit_task_title
 
+internal val MessageWidget.voteScale get() = items.maxOfOrNull { it.voters.size }?.coerceAtLeast(1) ?: 1
+internal val MessageWidget.completed get() = items.count { it.completed }
+
+@Composable
+private fun ResultBar(fraction: Float) {
+    Box(Modifier.fillMaxWidth().height(4.dp).background(palette.surfaceContainerHigh, control)) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(palette.secondary, control))
+    }
+}
+
 @Composable
 internal fun WidgetCard(widget: MessageWidget, message: Message? = null, me: Person? = null,
                         busy: Boolean = false, dispatch: (Action) -> Unit = {}) {
@@ -32,10 +42,17 @@ internal fun WidgetCard(widget: MessageWidget, message: Message? = null, me: Per
             if (message != null && message.sender.id == me?.id) TextButton({
                 dispatch(Action.Inspect(message.id, Detail.RenameWidget))
             }, enabled = !busy) { Text(stringResource(widget.kind.editLabel), style = type.labelMedium) }
+            ShareWidget(widget)
         }
         if (widget.title.isNotBlank()) Text(widget.title, Modifier.padding(bottom = 10.dp), style = type.titleMedium)
+        val scale = widget.voteScale
+        if (!widget.poll && widget.items.isNotEmpty()) {
+            Text(stringResource(R.string.tasks_completed, widget.completed, widget.items.size),
+                Modifier.padding(bottom = 8.dp), style = type.labelMedium, color = palette.onSurfaceVariant)
+            ResultBar(widget.completed.toFloat() / widget.items.size)
+        }
         for (item in widget.items) {
-            HorizontalDivider(color = palette.outlineVariant)
+            if (!widget.poll && item != widget.items.first()) HorizontalDivider(color = palette.outlineVariant)
             val checked = if (widget.poll) me?.id in item.voters else item.completed
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val toggle = if (message == null || me == null) Modifier else Modifier.toggleable(checked, !busy, Role.Checkbox) {
@@ -53,6 +70,10 @@ internal fun WidgetCard(widget: MessageWidget, message: Message? = null, me: Per
                     enabled = !busy && item.voters.isNotEmpty()) {
                     Text(stringResource(if (item.voters.size == 1) R.string.one_vote else R.string.votes, item.voters.size))
                 }
+            }
+            if (widget.poll) {
+                ResultBar(item.voters.size.toFloat() / scale)
+                Spacer(Modifier.height(6.dp))
             }
         }
         if (interactive) {
