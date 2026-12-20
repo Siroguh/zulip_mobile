@@ -29,7 +29,8 @@ internal fun AudienceNotice(store: WorkspaceStore, state: Workspace, chat: Conve
         audience.show(query)
         onDispose { audience.show(null) }
     }
-    val hints by audience.state.collectAsStateWithLifecycle()
+    // Observe the result even on the first frame, before DisposableEffect installs the query.
+    val hints = audience.state.collectAsStateWithLifecycle().value
     var dismissed by remember(query) { mutableStateOf(false) }
     var expanded by remember(query) { mutableStateOf(false) }
     if (!visible || dismissed || !audience.current(query) || hints.count == 0 && hints.problem == null && !hints.expired) return
