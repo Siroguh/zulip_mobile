@@ -70,24 +70,8 @@ fun Workspace.gallery(organization: String, lookup: LookupPage? = null): List<At
 
 fun MessageBody.images(organization: String) = media(organization).filter(Attachment::isImage)
 
-private fun MessageBody.media(organization: String): List<Attachment> = buildList {
-    fun collect(spans: List<Run>) {
-        for (span in spans) {
-            val file = uploadLink(span.href ?: continue, organization) ?: continue
-            if (file.isImage || file.isVideo) add(file)
-        }
-    }
-    fun visit(blocks: List<Block>) {
-        for (block in blocks) when (block) {
-            is Block.Paragraph -> collect(block.spans)
-            is Block.Quote -> visit(block.body)
-            is Block.Item -> visit(block.body)
-            is Block.Table -> block.rows.forEach { row -> row.forEach { collect(it.spans) } }
-            else -> Unit
-        }
-    }
-    visit(blocks)
-}
+private fun MessageBody.media(organization: String): List<Attachment> = visibleLinks().mapNotNull { uploadLink(it, organization) }
+    .filter { it.isImage || it.isVideo }
 
 private const val previewLimit = 8 * 1024 * 1024
 

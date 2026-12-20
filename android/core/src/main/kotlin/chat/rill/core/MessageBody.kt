@@ -70,6 +70,21 @@ class MessageBody(html: String, hidePreviews: Boolean = false, actionAuthor: Per
     val preview by lazy { summary(blocks).replace(whitespace, " ").trim() }
 }
 
+/** Only explicit inline links, never previews or the contents of a spoiler. */
+internal fun MessageBody.visibleLinks(): Set<String> = buildSet {
+    fun collect(spans: List<Run>) { spans.mapNotNullTo(this) { it.href } }
+    fun visit(blocks: List<Block>) {
+        for (block in blocks) when (block) {
+            is Block.Paragraph -> collect(block.spans)
+            is Block.Quote -> visit(block.body)
+            is Block.Item -> visit(block.body)
+            is Block.Table -> block.rows.forEach { row -> row.forEach { collect(it.spans) } }
+            else -> Unit
+        }
+    }
+    visit(blocks)
+}
+
 // Search highlights can split the command across text runs. Only replace the
 // first literal prefix, never later paragraphs, quoted examples or code.
 private fun Block.Paragraph.action(author: Person): Block.Paragraph? {

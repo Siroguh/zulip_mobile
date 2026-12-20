@@ -88,6 +88,7 @@ sealed interface Change {
     }
     data object History : Change
     data class TopicMoves(val moves: List<TopicMove>) : Change
+    data class MessageLinks(val updates: List<LinkUpdate>) : Change
     data class MessageRules(val policy: MessagePolicy) : Change
     data object Channels : Change
     data class ChannelCreation(val policy: ChannelCreationPolicy) : Change

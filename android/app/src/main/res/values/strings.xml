@@ -1125,6 +1125,11 @@
     <string name="copy_message_link">Copy link to message</string>
     <string name="copy_channel_link">Copy link to channel</string>
     <string name="copy_topic_link">Copy link to topic</string>
+    <string name="view_links">View links</string>
+    <string name="links_to">Links to</string>
+    <string name="linked_from">Linked from</string>
+    <string name="linked_message">Message #%1$d</string>
+    <string name="session_links">Based on messages loaded in this session. Open more conversations to see more links.</string>
     <string name="copy_dm_link">Copy link to conversation</string>
     <string name="opening_link">Opening conversation…</string>
     <string name="open_link">Open conversation</string>

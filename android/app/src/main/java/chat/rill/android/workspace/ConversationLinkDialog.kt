@@ -2,13 +2,17 @@ package chat.rill.android.workspace
 
 import android.content.ClipData
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
@@ -17,6 +21,47 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal val LocalConversationLinks = staticCompositionLocalOf<ConversationLinks> { error("No workspace") }
+
+/** Only query the session index for an open menu or dialog, not for every topic in the list. */
+@Composable
+internal fun topicConnections(chat: Conversation.Thread?, state: Workspace, menu: Boolean): (() -> Unit)? {
+    if (chat == null) return null
+    var open by remember(chat, state.visit) { mutableStateOf(false) }
+    if (!menu && !open) return null
+    val links = LocalConversationLinks.current
+    val revision by links.topics.revision.collectAsStateWithLifecycle()
+    val rows = remember(chat, revision, state.mutesLoaded, state.mutedUsers, state.subscriptions) {
+        links.topics.connections(chat, state)
+    }
+    if (open) AlertDialog(onDismissRequest = { open = false }, containerColor = palette.surface,
+        title = { Text(destinationLabel(chat), style = type.titleLarge) },
+        text = { LazyColumn(Modifier.fillMaxWidth()) {
+            fun LazyListScope.section(label: Int, entries: List<TopicReference>) {
+                if (entries.isEmpty()) return
+                item { Text(stringResource(label), Modifier.padding(vertical = 8.dp), style = type.titleSmall) }
+                items(entries) { item ->
+                    HorizontalDivider(color = palette.outlineVariant)
+                    Row(Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.open_link)) {
+                        if (item in links.topics.connections(chat, state).let { it.outgoing + it.incoming }) {
+                            open = false
+                            links.open(item.link)
+                        }
+                    }.heightIn(min = 52.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(destinationLabel(item.chat), style = type.bodyLarge, color = palette.onSurface)
+                            item.message?.let { Text(stringResource(R.string.linked_message, it), style = type.bodySmall) }
+                        }
+                        Symbol(R.drawable.ms_chevron_right, color = palette.onSurfaceVariant)
+                    }
+                }
+            }
+            section(R.string.links_to, rows.outgoing)
+            section(R.string.linked_from, rows.incoming)
+            item { Text(stringResource(if (rows.empty) R.string.no_matches else R.string.session_links),
+                Modifier.padding(top = 12.dp), style = type.bodySmall, color = palette.onSurfaceVariant) }
+        } }, confirmButton = { TextButton({ open = false }) { Text(stringResource(R.string.close)) } })
+    return if (rows.empty) null else { { open = true } }
+}
 
 @Composable
 internal fun rememberCopyLink(): (String) -> Unit {

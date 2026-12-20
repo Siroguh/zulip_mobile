@@ -28,7 +28,7 @@ data class LookupPage(
     }
 }
 
-class ComposeLookup internal constructor(private val client: ChatClient, private val scope: CoroutineScope,
+class ComposeLookup internal constructor(private val client: ChatClient, private val scope: CoroutineScope, private val topics: TopicLinks,
                                          private val workspace: () -> Workspace, private val level: () -> Int) {
     private val mutable = MutableStateFlow<LookupPage?>(null)
     val state = mutable.asStateFlow()
@@ -128,8 +128,7 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
             val newer = position is Position.After
             try {
                 val limit = if (older || newer) 75 else page.messages.size.coerceIn(75, 999)
-                val response = client.messages(page.feed, position, limit)
-                ensureActive()
+                val response = topics.load { client.messages(page.feed, position, limit) }
                 val rows = response.messages
                 val messages = when {
                     older -> (rows + page.messages).distinctBy { it.id }

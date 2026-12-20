@@ -227,7 +227,6 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val defaults = DefaultChannels(client, scope)
     val invitations = Invitations(client, scope)
     val preferences = Preferences(client, scope)
-    val lookup = ComposeLookup(client, scope, { current }, { preferences.state.value.featureLevel })
     val broadcasts = BroadcastChecks(client, scope) { current }
     val audience = ComposeAudience(client, scope, profiles.subscriptions) { current }
     val transcriptPeople = TranscriptPeople(client, scope)
@@ -278,6 +277,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         } else if (screen != current.screen) push(screen)
         else show(Workspace(screen = screen))
     }
+    val lookup = ComposeLookup(client, scope, links.topics, { current }, { preferences.state.value.featureLevel })
     val mutes = UserMutes(client, scope) { ids ->
         val chat = (current.screen as? Screen.Thread)?.chat
         if (chat?.mutedDirect(ids) == true) typing.stop()
@@ -748,6 +748,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 availability.reset()
             }
         }.collect { changes ->
+            if (Change.Registered in changes) links.topics.clear()
+            changes.filterIsInstance<Change.MessageLinks>().forEach { links.topics.apply(it.updates) }
             changes.filterIsInstance<Change.TopicMoves>().forEach { applyMoves(it.moves) }
             typing.apply(changes)
             availability.apply(changes)
@@ -962,8 +964,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                             else -> Position.Latest
                         }
                         val limit = if (reconcile || position is Position.Around) current.messages.size.coerceIn(75, 999) else 75
-                        val page = client.messages(feed, position, limit)
-                        ensureActive()
+                        val page = links.topics.load { client.messages(feed, position, limit) }
                         val jump = searchPosition != null || position is Position.Date || position == Position.FirstUnread || pagePosition == Position.Latest
                         val updated = current.merge(page, position, reconcile || jump)
                         current = if (jump) updated.atAnchor(page, position) else updated
@@ -1266,6 +1267,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 submitted = true
                 client.deleteTopic(review.thread)
                 ensureActive()
+                links.topics.delete(review.thread)
                 if (current.screen === screen) dispatch(Action.Back)
                 else load(silent = true, reconcile = true)
             } catch (e: Exception) {
@@ -1303,6 +1305,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     throw ChatFailure(Problem.Forbidden)
                 client.move(move)
                 ensureActive()
+                links.topics.move(move)
                 if (move.range != MoveRange.One && thread.key != move.to.key && current.topicMoves[thread.key] == null)
                     applyMoves(listOf(TopicMove(thread.key, move.to.channel.id, move.to.topic, id, move.range)))
                 if (current.screen === screen) {
@@ -1482,6 +1485,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (change == MessageChange.Unread) reads[id]?.join()
                 client.change(id, change)
                 ensureActive()
+                if (change == MessageChange.Delete || change is MessageChange.Edit || change is MessageChange.Collapse)
+                    links.topics.apply(listOf(LinkUpdate(listOf(id), edited = id, deleted = change == MessageChange.Delete)))
                 if (current.screen == screen && (change !is MessageChange.Edit || current.inspection === view)) {
                     // A strike toggles, so never reapply it to a newer snapshot from the event queue.
                     if (updated != null) current = current.copy(messages = current.messages.map {

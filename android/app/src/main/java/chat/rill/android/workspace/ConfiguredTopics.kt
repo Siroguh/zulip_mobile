@@ -39,9 +39,12 @@ internal fun TopicOptions(chat: Conversation.Thread, state: Workspace, level: In
     if (level < 134 || chat.topic.isEmpty() && level < 334 || state.subscriptions[chat.channel.id]?.channel != chat.channel) return
     val before = state.topicSettings.entries[chat.key]
     var menu by remember(chat, before, level) { mutableStateOf(false) }
+    val connections = topicConnections(chat, state, menu)
     Box {
         Tool(R.drawable.ms_more_vert, stringResource(R.string.topic_options, chat.displayTitle())) { menu = true }
         DropdownMenu(menu, { menu = false }, containerColor = palette.surface) {
+            if (connections != null) DropdownMenuItem(text = { Text(stringResource(R.string.view_links)) },
+                onClick = { menu = false; connections() })
             TopicChoices(chat, state, level) { value ->
                 menu = false
                 dispatch(Action.SetVisibility(value, chat, before))

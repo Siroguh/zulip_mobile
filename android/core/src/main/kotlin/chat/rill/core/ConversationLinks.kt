@@ -61,7 +61,14 @@ class ExternalConversation private constructor(val origin: String, internal val 
 private fun String.positiveId() = takeIf { all { it in '0'..'9' } }?.toLongOrNull()?.takeIf { it > 0 }
 
 /** Recognize complete conversation narrows only. Never reinterpret a different realm's IDs. */
-fun conversationLink(href: String, origin: String): ConversationLink? {
+fun conversationLink(href: String, origin: String): ConversationLink? = parseLink(href, origin)?.target
+
+/** A URL's topic is only a display hint when an anchor can follow a moved message. */
+internal data class ParsedLink(val base: ConversationLink, val anchor: ConversationLink.Anchored? = null) {
+    val target get() = anchor ?: base
+}
+
+internal fun parseLink(href: String, origin: String): ParsedLink? {
     val uri = runCatching { URI("$origin/").resolve(href) }.getOrNull() ?: return null
     if (!"${uri.scheme}://${uri.rawAuthority}".equals(origin, true) || uri.rawQuery != null ||
         uri.rawPath !in setOf("/", "/app/", "/app")) return null
@@ -73,7 +80,7 @@ fun conversationLink(href: String, origin: String): ConversationLink? {
     val link = when (parts[1]) {
         "stream", "channel" -> {
             val id = slug.positiveId() ?: return null
-            if (parts.size == 3) return ConversationLink.ChannelLink(id, null)
+            if (parts.size == 3) return ParsedLink(ConversationLink.ChannelLink(id, null))
             if (parts[3] != "topic") return null
             ConversationLink.ChannelLink(id, parts[4].unescape() ?: return null)
         }
@@ -86,10 +93,10 @@ fun conversationLink(href: String, origin: String): ConversationLink? {
         }
         else -> return null
     }
-    if (parts.size == (if (link is ConversationLink.Direct) 3 else 5)) return link
+    if (parts.size == (if (link is ConversationLink.Direct) 3 else 5)) return ParsedLink(link)
     val op = parts[parts.lastIndex - 1]
     if (op != "near" && op != "with") return null
-    return ConversationLink.Anchored(parts.last().positiveId() ?: return null, op == "near", link as? ConversationLink.Direct)
+    return ParsedLink(link, ConversationLink.Anchored(parts.last().positiveId() ?: return null, op == "near", link as? ConversationLink.Direct))
 }
 
 data class LinkRequest(val link: ConversationLink, val problem: Problem? = null)
@@ -102,6 +109,7 @@ class ConversationLinks(private val client: ChatClient, private val scope: Corou
     val state = mutable.asStateFlow()
     private var request: Job? = null
     val origin = client.webOrigin
+    val topics = TopicLinks(origin)
 
     fun url(message: Message) = "$origin/${message.fragment(client.me)}"
     fun url(screen: Screen, anchor: Long?) = when (screen) {

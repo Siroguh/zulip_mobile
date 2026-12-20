@@ -35,6 +35,10 @@ class ZulipTest {
             server.reply("{}")
             val updates = withTimeout(5_000) { client.changes().take(2).toList().last() }
             assertTrue(Change.History in updates)
+            val ids = listOf(109L, 111L, 113L)
+            assertEquals(listOf(LinkUpdate(listOf(108L), 20, "One reply"), LinkUpdate(ids, 20, ""),
+                LinkUpdate(ids, 30, ""), LinkUpdate(ids, 30, "Mobile review")),
+                updates.filterIsInstance<Change.MessageLinks>().single().updates)
             assertEquals(listOf(
                 TopicMove(topicKey(20, "Inbox layout"), 20, "", 109, MoveRange.FromHere),
                 TopicMove(topicKey(20, ""), 30, "", 113, MoveRange.EntireTopic),
@@ -76,6 +80,8 @@ class ZulipTest {
             server.reply("{}")
             val batches = withTimeout(5_000) { client.changes().take(3).toList() }
             val (initial, changed, reset) = batches.map { it.filterIsInstance<Change.Unreads>().single() }
+            assertEquals(listOf(LinkUpdate(listOf(102, 110), 30, "Review"), LinkUpdate(listOf(100, 104), deleted = true),
+                LinkUpdate(listOf(105), deleted = true)), batches[1].filterIsInstance<Change.MessageLinks>().single().updates)
             val registration = server.takeRequest().body!!.utf8().substringAfter("fetch_event_types=").substringBefore('&')
             assertTrue(registration.contains("%22message%22"))
             assertTrue(registration.contains("%22update_message_flags%22"))

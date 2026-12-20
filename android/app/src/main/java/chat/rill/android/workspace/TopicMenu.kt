@@ -37,6 +37,7 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
     val featureLevel = preferences.featureLevel
     val thread = (screen as? Screen.Thread)?.chat as? Conversation.Thread
     var menu by remember(screen) { mutableStateOf(false) }
+    val connections = topicConnections(thread, state, menu)
     val review = state.topicDeletion()
     var deleting by remember(screen, review) { mutableStateOf(false) }
     var jumping by remember(screen) { mutableStateOf(false) }
@@ -106,6 +107,8 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                 onClick = { menu = false; channels.options(screen.channel) })
             if (screen is Screen.Thread && screen.chat is Conversation.Direct) DropdownMenuItem(
                 text = { Text(stringResource(R.string.new_group_with)) }, onClick = { menu = false; dispatch(Action.NewGroup) })
+            if (connections != null) DropdownMenuItem(text = { Text(stringResource(R.string.view_links)) },
+                onClick = { menu = false; connections() })
             links.url(screen, anchor)?.let { url ->
                 val label = when {
                     screen is Screen.Topics || screen is Screen.Timeline -> R.string.copy_channel_link

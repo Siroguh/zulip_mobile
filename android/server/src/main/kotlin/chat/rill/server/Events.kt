@@ -18,6 +18,7 @@ import chat.rill.core.Problem
 import chat.rill.core.TopicVisibility
 import chat.rill.core.TopicRules
 import chat.rill.core.TopicMove
+import chat.rill.core.LinkUpdate
 import chat.rill.core.MoveRange
 import chat.rill.core.MoveGroups
 import chat.rill.core.MovePolicy
@@ -279,6 +280,21 @@ private fun Registration.topicRules(): TopicRules {
         topicLength?.takeIf { it > 0 } ?: 60, noTopicAlias = level >= 370)
 }
 
+private fun JsonObject.linkUpdates(): List<LinkUpdate> = when (string("type")) {
+    "delete_message" -> listOf(LinkUpdate(ids("message_ids").ifEmpty { listOfNotNull(number("message_id")) }, deleted = true))
+    "update_message" -> {
+        val edited = number("message_id")
+        val moved = "new_stream_id" in this || "subject" in this
+        listOf(LinkUpdate(ids("message_ids").ifEmpty { listOfNotNull(edited) },
+            channel = if (moved) number("new_stream_id") ?: number("stream_id") else null,
+            topic = if (moved) string("subject") ?: string("orig_subject") else null,
+            edited = edited?.takeIf { !moved || "rendered_content" in this || "content" in this }))
+    }
+    "update_message_flags" -> if (string("flag") == "collapsed" && string("op") == "add")
+        ids("messages").map { LinkUpdate(listOf(it), edited = it) } else emptyList()
+    else -> emptyList()
+}
+
 private fun JsonObject.topicMove(): TopicMove? {
     if (string("type") != "update_message") return null
     val range = when (string("propagate_mode")) {
@@ -386,6 +402,8 @@ internal fun Api.eventChanges(me: Person) = flow {
                 if (queue.level >= 399 && Change.Pending(ScheduleKind.Reminders) in changes) batch.reminderChanges()?.let(changes::add)
                 val moves = batch.mapNotNull { it.topicMove() }
                 if (moves.isNotEmpty()) changes.add(Change.TopicMoves(moves))
+                val links = batch.flatMap { it.linkUpdates() }
+                if (links.isNotEmpty()) changes.add(Change.MessageLinks(links))
                 if (unreads != null && (Change.History in changes || Change.NewMessage in changes)) {
                     withContext(Dispatchers.Default) { unreads.apply(batch) }?.let(changes::add)
                 }

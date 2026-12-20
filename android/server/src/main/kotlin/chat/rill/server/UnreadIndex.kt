@@ -4,7 +4,7 @@ import chat.rill.core.*
 import kotlinx.serialization.json.*
 import java.util.TreeSet
 
-private fun JsonObject.ids(name: String) = (get(name) as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.longOrNull }
+internal fun JsonObject.ids(name: String) = (get(name) as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.longOrNull }
 private fun JsonObject.flag(name: String) = (get(name) as? JsonPrimitive)?.booleanOrNull == true
 private fun JsonArray.mentions() = any { (it as? JsonPrimitive)?.content in mentionFlags }
 private val mentionFlags = setOf("mentioned", "wildcard_mentioned", "stream_wildcard_mentioned", "topic_wildcard_mentioned")
