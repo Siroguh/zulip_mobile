@@ -1021,6 +1021,10 @@
     <string name="audience_failed">Couldn’t check who can see this message.</string>
     <string name="copy_mention">Copy mention syntax</string>
     <string name="reply_mention">Reply with mention</string>
+    <string name="reply">Reply</string>
+    <string name="reply_privately">Reply privately</string>
+    <string name="reply_unavailable">Can’t start this reply. Check the conversation and any pending sends.</string>
+    <string name="message_yourself">Message yourself</string>
     <string name="close_formatting">Close formatting</string>
     <string name="global_time">Insert global time</string>
     <string name="md_bold">Bold</string>

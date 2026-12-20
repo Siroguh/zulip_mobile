@@ -4446,6 +4446,74 @@ class WorkspaceTest {
         job.cancel()
     }
 
+    @Test fun `a private reply from search restores only the sender draft and returns to the exact hit`() = runTest {
+        val sender = Person(2, "Sam")
+        val hit = Message(10, sender, first, 0, "hello", true)
+        val client = Client().apply { pageFor = { _, _ -> Page(listOf(hit), true) } }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered))
+        val direct = Conversation.Direct.of(listOf(sender), client.me)
+        store.dispatch(Action.Open(direct))
+        store.dispatch(Action.Edit("private"))
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("public"))
+        store.dispatch(Action.Find("id:10"))
+        advanceUntilIdle()
+        val visit = store.state.value.visit
+        assertTrue(store.replyTo(hit, Reply.Sender, visit))
+        val dm = store.state.value.screen as Screen.Thread
+        assertEquals(direct.key, dm.chat.key)
+        assertNull(dm.target)
+        assertEquals("private", store.state.value.draft)
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        assertEquals(Screen.Results(Search("id:10")), store.state.value.screen)
+        assertEquals(hit.id, store.state.value.feedAnchor)
+        assertFalse(store.replyTo(hit, Reply.Mention, visit))
+        assertTrue(store.replyTo(hit, Reply.Mention, store.state.value.visit))
+        assertEquals(Screen.Thread(first, hit.id), store.state.value.screen)
+        assertEquals("public @**Sam|2** ", store.state.value.draft)
+        assertEquals(0, client.sends)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `conversation replies keep the group while sender replies exclude every other participant`() = runTest {
+        val sender = Person(2, "Sam")
+        val client = Client()
+        val group = Conversation.Direct.of(listOf(sender, Person(3, "Lee")), client.me)
+        val hit = Message(10, sender, group, 0, "hello", false)
+        client.pageFor = { _, _ -> Page(listOf(hit), true) }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered))
+        store.openView(NavigationView("feed", true))
+        advanceUntilIdle()
+        val visit = store.state.value.visit
+        assertFalse(store.replyTo(hit.copy(conversation = first), Reply.Sender, visit))
+        assertFalse(store.replyTo(hit.copy(sender = client.me), Reply.Sender, visit))
+        assertFalse(store.replyTo(hit, Reply.Mention, visit))
+        assertTrue(store.replyTo(hit, Reply.Conversation, visit))
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(group, hit.id), store.state.value.screen)
+        store.dispatch(Action.Edit("for everyone"))
+        val here = store.state.value.visit
+        assertTrue(store.replyTo(hit, Reply.Conversation, here))
+        assertEquals(here, store.state.value.visit)
+        assertTrue(store.replyTo(hit, Reply.Sender, here))
+        assertEquals("dm:2", (store.state.value.screen as Screen.Thread).chat.key)
+        assertEquals("", store.state.value.draft)
+        store.dispatch(Action.Back)
+        client.updates.emit(setOf(Change.MutedUsers(setOf(sender.id))))
+        advanceUntilIdle()
+        assertFalse(store.replyTo(hit, Reply.Sender, store.state.value.visit))
+        assertEquals("for everyone", store.state.value.draft)
+        assertEquals(0, client.sends)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `explicit unread wins over a pending read and quote preserves the current draft`() = runTest {
         val client = Client().apply { linked = first }
         val store = WorkspaceStore(client, this)

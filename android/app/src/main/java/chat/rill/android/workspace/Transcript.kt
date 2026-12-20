@@ -3,6 +3,7 @@ package chat.rill.android.workspace
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -28,7 +29,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, searching: Boolean, expanded: Boolean,
-                                    replyFocus: FocusRequester, expand: () -> Unit) {
+                                    replyFocus: FocusRequester, reply: (Message, Reply) -> Unit, expand: () -> Unit) {
     val client = store.client
     val dispatch = store::dispatch
     val list = rememberLazyListState()
@@ -174,7 +175,8 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
                     if (!muted || revealed) {
                         MessageRow(message, client, screen == null, state.changing != null || state.markingRange, dispatch, state.canHideLinkPreviews,
                             state.messageRules, state.permissionVersion, store::messageAccess, if (inlineNames) names.people else emptyMap(),
-                            if (message.alerted) alerts else emptyList(), if (reasons.isEmpty()) null else { { store.reports.open(message) } })
+                            if (message.alerted) alerts else emptyList(), if (reasons.isEmpty()) null else { { store.reports.open(message) } },
+                            if (muted || message.conversation.mutedDirect(state.mutedUsers)) null else { kind -> reply(message, kind) })
                         if (!message.collapsed) reminders[message.id]?.forEach { mark ->
                             TextButton({ store.schedule.open(ScheduleKind.Reminders, mark.id) }) {
                                 Text(stringResource(if (mark.failed) R.string.reminder_failed else R.string.reminder_at, timeLabel(mark.at, true)),
@@ -265,22 +267,25 @@ private fun TypingLabel(names: List<String>, editing: Boolean) {
 @Composable
 private fun MessageRow(message: Message, client: ChatClient, inFeed: Boolean, busy: Boolean, dispatch: (Action) -> Unit,
                        canHideLinkPreviews: Boolean, rules: MessagePolicy, permissionVersion: Long, checkAccess: suspend (Message) -> MessageAccess,
-                       names: Map<Long, Person>, alerts: List<String>, report: (() -> Unit)?) {
+                       names: Map<Long, Person>, alerts: List<String>, report: (() -> Unit)?, reply: ((Reply) -> Unit)?) {
+    var popup by remember(message.id, message.conversation.key, message.html) { mutableStateOf<MessagePopup?>(null) }
     val own = message.sender.id == client.me.id
     val action = message.action && !message.collapsed && message.widget == null && message.body.action
     val fill = if (own) Modifier.background(palette.surfaceContainerHigh, MaterialTheme.shapes.large).padding(start = 12.dp, bottom = 12.dp) else Modifier
     Column(Modifier.fillMaxWidth().then(fill)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClickLabel = stringResource(R.string.view_profile)) {
-                dispatch(Action.ViewProfile(message.sender))
-            }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.weight(1f).heightIn(min = 48.dp).combinedClickable(
+                onClickLabel = stringResource(R.string.view_profile), onClick = { dispatch(Action.ViewProfile(message.sender)) },
+                onLongClickLabel = stringResource(R.string.actions_for, message.sender.name), onLongClick = { popup = MessagePopup.Menu }
+            ), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!action) Text(if (own) stringResource(R.string.you) else message.sender.name,
                     Modifier.weight(1f, fill = false), style = type.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(timeLabel(message.timestamp, full = true), style = type.labelSmall, color = palette.onSurfaceVariant)
                 if (message.unread) UnreadDot()
                 if (message.starred) Text("★", color = palette.secondary)
             }
-            MessageMenu(message, client.me, inFeed, busy, dispatch, report, canHideLinkPreviews, rules, permissionVersion, checkAccess)
+            MessageMenu(message, client.me, inFeed, busy, dispatch, report, canHideLinkPreviews, rules, permissionVersion, checkAccess,
+                reply, popup) { popup = it }
         }
         if (message.edited || message.moved) {
             val label = listOfNotNull(

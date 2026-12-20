@@ -43,7 +43,7 @@ internal fun Reactions(message: Message, me: Person, busy: Boolean, names: Map<L
     }
 }
 
-private enum class Popup { Menu, Reaction, Delete }
+internal enum class MessagePopup { Menu, Reaction, Delete }
 
 @Composable
 internal fun policyTime(rules: MessagePolicy, timestamp: Long): Long {
@@ -61,12 +61,12 @@ internal fun policyTime(rules: MessagePolicy, timestamp: Long): Long {
 
 @Composable
 internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Boolean, dispatch: (Action) -> Unit, report: (() -> Unit)?,
-                         canHideLinkPreviews: Boolean, rules: MessagePolicy, version: Long, checkAccess: suspend (Message) -> MessageAccess) {
-    var popup by remember(message.id, message.conversation.key, message.html) { mutableStateOf<Popup?>(null) }
+                         canHideLinkPreviews: Boolean, rules: MessagePolicy, version: Long, checkAccess: suspend (Message) -> MessageAccess,
+                         reply: ((Reply) -> Unit)?, popup: MessagePopup?, show: (MessagePopup?) -> Unit) {
     var permissions by remember(version, message.id, message.conversation.key) { mutableStateOf<MessageAccess?>(null) }
     val access = permissions?.delete
     var failed by remember(version, message.id) { mutableStateOf(false) }
-    val checking = popup == Popup.Menu || popup == Popup.Delete
+    val checking = popup == MessagePopup.Menu || popup == MessagePopup.Delete
     val now = if (checking) policyTime(rules, message.timestamp) else 0L
     if (checking) LaunchedEffect(version, message.id, message.conversation.key) {
         permissions = null
@@ -77,16 +77,16 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
     val links = LocalConversationLinks.current
     val copy = rememberCopyLink()
     fun apply(change: MessageChange) {
-        popup = null
+        show(null)
         dispatch(Action.ChangeMessage(message.id, change))
     }
     fun inspect(detail: Detail) {
-        popup = null
+        show(null)
         dispatch(Action.Inspect(message.id, detail))
     }
     Box {
-        Tool(R.drawable.ms_more_vert, stringResource(R.string.actions_for, message.sender.name)) { popup = Popup.Menu }
-        DropdownMenu(expanded = popup == Popup.Menu, onDismissRequest = { popup = null },
+        Tool(R.drawable.ms_more_vert, stringResource(R.string.actions_for, message.sender.name)) { show(MessagePopup.Menu) }
+        DropdownMenu(expanded = popup == MessagePopup.Menu, onDismissRequest = { show(null) },
             shape = MaterialTheme.shapes.large, containerColor = palette.surface) {
             @Composable fun item(label: Int, click: () -> Unit) {
                 DropdownMenuItem(text = { Text(stringResource(label), style = type.bodyLarge,
@@ -96,20 +96,28 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
             Text(LocalClock.current.exact(message.timestamp), Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 style = type.labelMedium, color = palette.onSurfaceVariant)
             HorizontalDivider(color = palette.outlineVariant)
-            item(R.string.react) { popup = Popup.Reaction }
+            item(R.string.react) { show(MessagePopup.Reaction) }
             if ((access != null || failed) && access != DeleteAccess.Unavailable && rules.editable(message, me.id, now) &&
                 !message.conversation.mutedDirect(LocalMutedUsers.current)) item(R.string.edit_message) { inspect(Detail.Edit) }
             if (rules.canInspect(message, me.id, Detail.Reactions)) item(R.string.see_reactions) { inspect(Detail.Reactions) }
             item(if (message.starred) R.string.unstar else R.string.star) { apply(MessageChange.Star(!message.starred)) }
-            if (inFeed) item(R.string.open_link) { popup = null; dispatch(Action.Open(message.conversation, message.id)) }
+            if (reply != null) {
+                item(R.string.reply) { show(null); reply(Reply.Conversation) }
+                val direct = message.conversation as? Conversation.Direct
+                if (direct?.people?.singleOrNull()?.id != message.sender.id) {
+                    item(if (message.sender.id == me.id) R.string.message_yourself else R.string.reply_privately) { show(null); reply(Reply.Sender) }
+                }
+                if (direct == null && message.sender.id != me.id) item(R.string.reply_mention) { show(null); reply(Reply.Mention) }
+            }
+            if (inFeed) item(R.string.open_link) { show(null); dispatch(Action.Open(message.conversation, message.id)) }
             if (!message.conversation.mutedDirect(LocalMutedUsers.current)) item(R.string.quote) { inspect(Detail.Quote) }
             if (!message.collapsed && message.sender.id !in LocalMutedUsers.current && !message.conversation.mutedDirect(LocalMutedUsers.current)) {
-                item(R.string.forward_message) { popup = null; dispatch(Action.SelectMessages(message.id, forward = true)) }
-                item(R.string.select_messages) { popup = null; dispatch(Action.SelectMessages(message.id)) }
+                item(R.string.forward_message) { show(null); dispatch(Action.SelectMessages(message.id, forward = true)) }
+                item(R.string.select_messages) { show(null); dispatch(Action.SelectMessages(message.id)) }
             }
-            item(R.string.copy_message_link) { popup = null; copy(links.url(message)) }
-            item(R.string.view_profile) { popup = null; dispatch(Action.ViewProfile(message.sender)) }
-            if (LocalSavedFeatures.current.reminders) item(R.string.remind_me) { popup = null; dispatch(Action.Remind(message.id)) }
+            item(R.string.copy_message_link) { show(null); copy(links.url(message)) }
+            item(R.string.view_profile) { show(null); dispatch(Action.ViewProfile(message.sender)) }
+            if (LocalSavedFeatures.current.reminders) item(R.string.remind_me) { show(null); dispatch(Action.Remind(message.id)) }
             item(if (message.collapsed) R.string.expand_message else R.string.collapse_message) {
                 apply(MessageChange.Collapse(!message.collapsed))
             }
@@ -118,11 +126,11 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
                     apply(MessageChange.HidePreviews(!message.previewsHidden))
                 }
             }
-            if (message.unread) item(R.string.mark_read) { popup = null; dispatch(Action.Read(message.id)) }
+            if (message.unread) item(R.string.mark_read) { show(null); dispatch(Action.Read(message.id)) }
             else item(R.string.mark_unread) { apply(MessageChange.Unread) }
-            if (!inFeed) item(R.string.unread_from) { popup = null; dispatch(Action.MarkRange(false, message.id)) }
+            if (!inFeed) item(R.string.unread_from) { show(null); dispatch(Action.MarkRange(false, message.id)) }
             if (!inFeed && permissions?.move?.movable(message.timestamp, now) == true) item(R.string.move_messages) {
-                popup = null
+                show(null)
                 dispatch(Action.StartMove(message.id, MoveRange.One))
             }
             HorizontalDivider(color = palette.outlineVariant)
@@ -131,24 +139,24 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
                 item(if (rules.history == HistoryAccess.Moves) R.string.move_history else R.string.history) { inspect(Detail.History) }
             }
             if (rules.receipts) item(R.string.readers) { inspect(Detail.Readers) }
-            if (report != null) item(R.string.report_message) { popup = null; report() }
+            if (report != null) item(R.string.report_message) { show(null); report() }
             if (canDelete || access == null) {
                 HorizontalDivider(color = palette.outlineVariant)
-                if (canDelete) item(R.string.delete_message) { popup = Popup.Delete }
+                if (canDelete) item(R.string.delete_message) { show(MessagePopup.Delete) }
                 if (failed) Text(stringResource(R.string.delete_check_failed), Modifier.padding(12.dp), style = type.bodySmall)
                 else if (access == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }
     }
-    if (popup == Popup.Reaction) {
+    if (popup == MessagePopup.Reaction) {
         val mine = message.reactions.filter { it.userId == me.id }.associateBy { it.emoji.key }
         fun react(emoji: Emoji) {
             val existing = mine[emoji.key]
             apply(MessageChange.React(existing?.emoji ?: emoji, existing == null))
         }
-        EmojiPicker({ popup = null }, selected = mine.keys, reactByName = { react(Emoji(it)) }) { react(it.emoji) }
+        EmojiPicker({ show(null) }, selected = mine.keys, reactByName = { react(Emoji(it)) }) { react(it.emoji) }
     }
-    if (popup == Popup.Delete) AlertDialog(onDismissRequest = { popup = null }, containerColor = palette.surface,
+    if (popup == MessagePopup.Delete) AlertDialog(onDismissRequest = { show(null) }, containerColor = palette.surface,
         title = { Text(stringResource(R.string.confirm_delete), style = type.titleLarge) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(message.sender.name, style = type.titleSmall)
@@ -158,7 +166,7 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
             else if (!canDelete) ProblemText(Problem.Forbidden)
         } },
         confirmButton = { TextButton({ apply(MessageChange.Delete) }, enabled = canDelete && !busy) { Text(stringResource(R.string.delete_message)) } },
-        dismissButton = { TextButton({ popup = null }) { Text(stringResource(R.string.cancel)) } })
+        dismissButton = { TextButton({ show(null) }) { Text(stringResource(R.string.cancel)) } })
 }
 
 @Composable

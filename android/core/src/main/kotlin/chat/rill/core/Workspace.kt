@@ -419,6 +419,24 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         availability.interaction()
     }
 
+    /** A feed or search hit anchors Back, not a private reply to its author. */
+    fun replyTo(message: Message, kind: Reply, visit: Long): Boolean {
+        if (visit != current.visit || !current.mutesLoaded || current.inspection != null || current.moving != null) return false
+        val screen = current.screen
+        if (screen !is Screen.Thread && screen !is Screen.Timeline && (screen !is Screen.Results || screen.inbox)) return false
+        val live = current.transcriptMessages().firstOrNull { it.id == message.id } ?: return false
+        if (live.sender != message.sender || live.sender.id in current.mutedUsers || live.conversation.key != message.conversation.key ||
+            live.conversation.mutedDirect(current.mutedUsers) || screen is Screen.Thread && screen.chat.key != live.conversation.key) return false
+        val chat = if (kind == Reply.Sender) Conversation.Direct.of(listOf(live.sender), client.me) else live.conversation
+        if (drafts.sending(chat.key) || kind == Reply.Mention && (chat !is Conversation.Thread || !canAppendQuote(chat))) return false
+        if ((screen as? Screen.Thread)?.chat?.key != chat.key) {
+            if (screen !is Screen.Thread) current = current.copy(feedAnchor = live.id)
+            push(Screen.Thread(chat, live.id.takeIf { live.conversation.key == chat.key }))
+        }
+        if (kind == Reply.Mention) dispatch(Action.ReplyMention(live.sender))
+        return true
+    }
+
     fun goHome() {
         awaitingHome = false
         val destination = when (preferences.state.value.home) {

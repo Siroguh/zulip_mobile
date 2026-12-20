@@ -26,6 +26,8 @@ sealed interface MessageChange {
 
 enum class Detail { Source, Edit, History, Readers, Reactions, Quote, Voters, RenameWidget, AddItem }
 
+enum class Reply { Conversation, Sender, Mention }
+
 sealed interface MessageInfo {
     data class Source(val text: String, val destination: String) : MessageInfo {
         override fun toString() = "Source(redacted)"

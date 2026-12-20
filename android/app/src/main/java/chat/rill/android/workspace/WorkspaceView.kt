@@ -1,5 +1,6 @@
 package chat.rill.android.workspace
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -16,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.TextRange
@@ -133,6 +135,15 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         else if (filtering) updateFilter(null)
         focusVisit = store.state.value.visit
     }
+    val appContext = LocalContext.current
+    fun replyTo(message: Message, kind: Reply) {
+        if (!store.replyTo(message, kind, state.visit)) {
+            Toast.makeText(appContext, R.string.reply_unavailable, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (filtering && store.state.value.visit == state.visit) updateFilter(null)
+        focusVisit = store.state.value.visit
+    }
     val context = screen.channelContext
     val generalOnly = context != null && state.topicPolicy(context) == TopicPolicy.GeneralOnly
     val startTopic: (() -> Unit)? = if (context == null || state.newTopicIssue(context) != null ||
@@ -165,7 +176,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         remember(state.visit) { ConversationFocus() } else null
     if (!session.busy && !session.choosing && !writing && state.inspection == null && state.moving == null) {
         WorkspaceKeys(store, inbox, rowFocus, { openSearch() }, startTopic,
-            if (canReply) ({ replyFocus.requestFocus(); Unit }) else null) { shortcuts = true }
+            if (canReply) ({ replyFocus.requestFocus() }) else null) { shortcuts = true }
     }
     var reconnect by remember(store) { mutableIntStateOf(0) }
     LifecycleResumeEffect(store, reconnect) {
@@ -316,7 +327,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         }
         if (state.mutesLoaded || screen is Screen.Topics || screen == Screen.Home(Tab.Channels)) key(screen, state.visit) {
             if (screen is Screen.Thread || screen is Screen.Timeline || screen is Screen.Results && !screen.inbox)
-                Transcript(state, store, searching = filtering, expanded = writing, replyFocus = replyFocus) { expanded = true }
+                Transcript(state, store, searching = filtering, expanded = writing, replyFocus = replyFocus, reply = ::replyTo) { expanded = true }
             else if (screen is Screen.Home && state.feed != null && remember(filter?.text) { Search(filter?.text.orEmpty()).hasFilters }) {
                 Text(stringResource(R.string.search_run_filters), style = type.bodySmall, color = palette.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
