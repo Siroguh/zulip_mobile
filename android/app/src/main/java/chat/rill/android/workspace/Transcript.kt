@@ -193,7 +193,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     }
     if (!hidden) Box(Modifier.weight(1f).fillMaxWidth()) {
         focus.Bind(list, messages, state, positioned, dispatch)
-        LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = !results,
+        LazyColumn(Modifier.fillMaxSize().then(focus.viewportKeys()), state = list, reverseLayout = !results,
             contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp, if (results) Alignment.Top else Alignment.Bottom)) {
             if (state.newer) item {
                 TextButton({ dispatch(Action.Newer) }, Modifier.fillMaxWidth(), enabled = !state.loading) {

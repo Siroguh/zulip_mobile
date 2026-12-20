@@ -2,13 +2,18 @@ package chat.rill.android.workspace
 
 import android.view.KeyEvent
 import android.view.inputmethod.InputMethodManager
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import chat.rill.android.R
 import chat.rill.core.*
 import kotlinx.coroutines.launch
@@ -18,6 +23,8 @@ internal enum class MessageKey(val label: Int, val keys: String, val character: 
     Previous(R.string.shortcut_messages, "K", 'k'),
     Oldest(R.string.oldest_message, "Home"),
     Newest(R.string.newest_message, "End / Shift + G"),
+    PageUp(R.string.shortcut_page_up, "PgUp / Shift + K"),
+    PageDown(R.string.shortcut_page_down, "PgDn / Shift + J / Space"),
     ReplyHere(R.string.reply, "R / Enter", 'r'),
     Private(R.string.reply_privately, "Shift + R", 'R'),
     Mention(R.string.reply_mention, "@", '@'),
@@ -48,28 +55,43 @@ internal enum class MessageKey(val label: Int, val keys: String, val character: 
  * Only mounted headers have requesters. Resolve a scroll target by ID again after layout. */
 internal class MessageFocus {
     private val headers = mutableMapOf<Long, FocusRequester>()
+    private val viewport = FocusRequester()
     private var navigate: ((Long?, Boolean) -> Boolean)? = null
-    private var boundary: ((Boolean) -> Unit)? = null
-    private var boundaryDown: Long? = null
+    private var scroll: ((MessageKey) -> Unit)? = null
+    private var scrollDownTime: Long? = null
 
     fun enter(down: Boolean) = navigate?.invoke(null, down) == true
 
-    fun boundaryKey(key: KeyEvent): Boolean {
-        val jump = boundary ?: return false
-        val oldest = when {
-            key.hasNoModifiers() && key.keyCode == KeyEvent.KEYCODE_MOVE_HOME -> true
-            key.hasNoModifiers() && key.keyCode == KeyEvent.KEYCODE_MOVE_END -> false
-            key.hasModifiers(KeyEvent.META_SHIFT_ON) && key.unicodeChar == 'G'.code -> false
+    // Keep Space on the transcript after paging. Clearing focus would give Android's
+    // default focus target (often the Back button) the next activation key.
+    fun viewportKeys() = Modifier.focusRequester(viewport).onKeyEvent { event ->
+        val key = event.nativeKeyEvent
+        key.deviceId >= 0 && key.flags and KeyEvent.FLAG_SOFT_KEYBOARD == 0 && scrollKey(key)
+    }.focusable()
+
+    fun scrollKey(key: KeyEvent): Boolean {
+        val move = scroll ?: return false
+        val action = if (key.hasNoModifiers()) when (key.keyCode) {
+            KeyEvent.KEYCODE_MOVE_HOME -> MessageKey.Oldest
+            KeyEvent.KEYCODE_MOVE_END -> MessageKey.Newest
+            KeyEvent.KEYCODE_PAGE_UP -> MessageKey.PageUp
+            KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_SPACE -> MessageKey.PageDown
             else -> return false
-        }
+        } else if (key.hasModifiers(KeyEvent.META_SHIFT_ON)) when (key.unicodeChar.toChar()) {
+            'G' -> MessageKey.Newest
+            'J' -> MessageKey.PageDown
+            'K' -> MessageKey.PageUp
+            else -> return false
+        } else return false
         // Android may consume the first navigation DOWN after a tap to leave touch mode.
         // Its unhandled UP still belongs to this view. Never jump twice for a normal press.
         when (key.action) {
             KeyEvent.ACTION_DOWN -> if (key.repeatCount == 0) {
-                boundaryDown = key.downTime
-                jump(oldest)
+                scrollDownTime = key.downTime
+                move(action)
             }
-            KeyEvent.ACTION_UP -> if (!key.isCanceled && key.downTime != boundaryDown && !key.isShiftPressed) jump(oldest)
+            KeyEvent.ACTION_UP -> if (!key.isCanceled && key.downTime != scrollDownTime && !key.isShiftPressed &&
+                key.keyCode != KeyEvent.KEYCODE_SPACE) move(action)
         }
         return true
     }
@@ -88,13 +110,28 @@ internal class MessageFocus {
         // focus, and don't take it back from a text field while the request is in flight.
         var pending by remember { mutableStateOf<Pair<Long, Boolean>?>(null) }
         val view = LocalView.current
-        val jump by rememberUpdatedState(state.jump)
-        DisposableEffect(Unit) {
-            boundary = { oldest ->
-                pending = jump + 1 to oldest
-                dispatch(Action.JumpBoundary(oldest))
+        val current by rememberUpdatedState(state)
+        val overlap = with(LocalDensity.current) { 56.dp.toPx() }
+        DisposableEffect(list, results, overlap) {
+            scroll = { action ->
+                if (action == MessageKey.PageUp || action == MessageKey.PageDown) {
+                    pending = null
+                    val older = (action == MessageKey.PageDown) == results
+                    // A tall message can span several screens. Keep the viewport, rather
+                    // than pulling an offscreen sender back into view to give it focus.
+                    val height = list.layoutInfo.viewportSize.height.toFloat()
+                    val distance = height - minOf(overlap, height / 2)
+                    if (if (older) list.canScrollForward else list.canScrollBackward) {
+                        viewport.requestFocus()
+                        scope.launch { list.scrollBy(if (older) distance else -distance) }
+                    } else if (!current.loading) dispatch(if (older) Action.Older else Action.Newer)
+                } else {
+                    val oldest = action == MessageKey.Oldest
+                    pending = current.jump + 1 to oldest
+                    dispatch(Action.JumpBoundary(oldest))
+                }
             }
-            onDispose { boundary = null }
+            onDispose { scroll = null }
         }
         LaunchedEffect(pending, state.jump, state.loading, positioned, order) {
             val (expected, oldest) = pending ?: return@LaunchedEffect
@@ -144,7 +181,7 @@ internal class MessageFocus {
         return Modifier.focusRequester(requester).onPreviewKeyEvent { event ->
             val key = event.nativeKeyEvent
             if (key.deviceId < 0 || key.flags and KeyEvent.FLAG_SOFT_KEYBOARD != 0) return@onPreviewKeyEvent false
-            if (boundaryKey(key)) return@onPreviewKeyEvent true
+            if (scrollKey(key)) return@onPreviewKeyEvent true
             val action = when {
                 key.hasModifiers(KeyEvent.META_CTRL_ON) && key.getUnicodeChar(0) == 's'.code -> MessageKey.Star
                 key.hasNoModifiers() && key.keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> MessageKey.Next
@@ -180,7 +217,7 @@ internal fun messageKeys(focus: MessageFocus, message: Message, client: ChatClie
     }
     return focus.header(message.id) { key ->
         if (!busy) when (key) {
-            MessageKey.Next, MessageKey.Previous, MessageKey.Oldest, MessageKey.Newest -> Unit
+            MessageKey.Next, MessageKey.Previous, MessageKey.Oldest, MessageKey.Newest, MessageKey.PageUp, MessageKey.PageDown -> Unit
             MessageKey.ReplyHere -> reply(Reply.Conversation)
             MessageKey.Private -> reply(Reply.Sender)
             MessageKey.Context -> context()

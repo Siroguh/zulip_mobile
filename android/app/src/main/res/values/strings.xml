@@ -773,6 +773,8 @@
     <string name="shortcut_reply">Focus the reply box</string>
     <string name="shortcut_selected_message">Focused message</string>
     <string name="shortcut_messages">Move between messages</string>
+    <string name="shortcut_page_up">Scroll up a page</string>
+    <string name="shortcut_page_down">Scroll down a page</string>
     <string name="shortcut_context">Conversation or channel feed</string>
     <string name="shortcut_message_actions">Message actions</string>
     <string name="shortcut_edit_source">Edit or view Markdown</string>
