@@ -125,6 +125,7 @@ sealed interface Action {
     data class Seen(val ids: List<Long>) : Action
     data class Read(val id: Long) : Action
     data class MarkRange(val read: Boolean, val start: Long? = null) : Action
+    data class ReadCounter(val review: CounterRead) : Action
     data class Unstar(val review: StarReview) : Action
     data class Inspect(val id: Long, val detail: Detail, val item: String? = null) : Action
     data class QuoteSelection(val view: Inspection, val start: Int, val end: Int, val forward: Boolean = false) : Action
@@ -624,6 +625,11 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             is Action.Seen -> if (reading.state.value.policy?.automatic(current.screen) == true) markRead(action.ids)
             is Action.Read -> markRead(listOf(action.id), manual = true)
             is Action.MarkRange -> markRange(action)
+            is Action.ReadCounter -> {
+                val target = action.review.target
+                if (current.counterRead(target, preferences.state.value.featureLevel) == action.review)
+                    updateReadRange(target, read = true, start = null)
+            }
             is Action.Unstar -> unstar(action.review)
             is Action.Inspect -> inspect(action.id, action.detail, action.item)
             is Action.SelectMessages -> quotes.open(action.id, action.forward)
@@ -1429,19 +1435,25 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         // A position-only search can have an empty narrow, covering the whole organization.
         if (screen is Screen.Results && (!screen.query.canMarkRange || screen.inbox && !current.inboxFilter.canMarkAll)) return
         val feed = if (screen is Screen.Topics) Feed.ChannelHistory(screen.channel) else current.feed ?: return
-        if (current.markingRange || current.changing != null || !action.read && feed == Feed.Recent) return
+        updateReadRange(feed, action.read, action.start)
+    }
+
+    private fun updateReadRange(feed: Feed, read: Boolean, start: Long?) {
+        val screen = current.screen
+        if (current.markingRange || current.changing != null || !read && feed == Feed.Recent) return
         current = current.copy(markingRange = true, problem = null)
         scope.launch {
             try {
-                if (!action.read) reads.values.toSet().joinAll()
-                client.markRange(feed, action.read, action.start)
+                if (!read) reads.values.toSet().joinAll()
+                client.markRange(feed, read, start)
                 ensureActive()
-                if (current.screen == screen && !action.read && (screen is Screen.Thread || screen is Screen.Timeline)) leaveUnread()
+                if (current.screen == screen && !read && (screen is Screen.Thread || screen is Screen.Timeline)) leaveUnread()
                 else load(silent = true, reconcile = true)
             } catch (e: Exception) {
                 ensureActive()
                 val problem = (e as? ChatFailure)?.problem ?: Problem.Server
-                if (problem == Problem.Unsubscribed) load(silent = true, reconcile = true)
+                // Earlier batches may have succeeded even when the last response was lost.
+                load(silent = true, reconcile = true)
                 current = current.copy(problem = problem)
             } finally {
                 current = current.copy(markingRange = false)

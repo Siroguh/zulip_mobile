@@ -45,7 +45,7 @@ On a topic list, use **All topics** to switch to **Standard view** (exclude expl
 
 Under **Direct → New direct message**, tap one person or choose **New group message** and select at least two people. Search without losing selections; tap a selected chip to remove it. **Continue** opens the conversation for that exact set of recipients. In an existing DM, **View actions → Start a group with these people** preselects the participants. Changing the group does not transfer messages or unsent text.
 
-In **Inbox** and **Recent**, navigate rows with **J** and **K** or the down and up arrows. Use **L** and **H** or the right and left arrows to move between a topic and its menu. Press **Enter** to open the focused conversation or menu, or to expand or collapse a section.
+In **Inbox** and **Recent**, navigate rows with **J** and **K** or the down and up arrows. Use **L** and **H** or the right and left arrows to move between a conversation, its counter and its menu. Press **Enter** to activate the focused item or expand or collapse a section.
 
 **Recent → Filters** combines Standard view, All topics or Followed topics with Include DMs, Unread and Participated. Choosing a folder (including No folder) hides DMs. Participation means you sent a message in the loaded history; load older messages to expand it. Unread uses the account index, including muted topics in All topics. Tap the active filter summary to change or reset these choices. Filters and keywords survive Back and tab switches within this workspace. Mark all as read still applies to the whole organization.
 
@@ -71,7 +71,9 @@ Use **Topic actions → Unstar all in this topic** or **Views → Starred → Vi
 
 Counts on Recent, Direct, Channels and topic lists use the same account-wide unread snapshot. An @ beside a count indicates mentions. Tap an Inbox conversation to jump to its first unread message regardless of your usual landing preference. **Next unread conversation** in the Recent, Inbox or conversation menu opens the oldest outstanding unread outside the current conversation. **Next unread followed topic** skips DMs and topics you don’t follow. Both shortcuts work across the account, independent of local filters.
 
-If Zulip truncates its unread snapshot, Inbox warns that counts may be incomplete and offers **Search all unread messages** for paged results. If the server omits the snapshot entirely, Inbox groups paged unread search results instead.
+Tap an unread count in **Inbox**, **Recent** or **Direct** to review marking that conversation as read without opening it (feature level 155+). Tapping the count beside a channel heading in Inbox covers the entire channel, including muted topics and those hidden by filters. Check the destination before confirming. A changed unread snapshot for the target closes the review. The change includes older messages outside the loaded page.
+
+If Zulip truncates its unread snapshot, Inbox warns that counts may be incomplete and offers **Search all unread messages** for paged results. If the server omits the snapshot entirely, Inbox groups paged unread search results instead. These page-only counts have no mark-as-read action.
 
 While the workspace is resumed, a Zulip event queue updates the visible feed, topics, channel list, or directory. The client reconciles the visible snapshot after registration and reconnects with backoff on network errors. Edits, deletions, flags and reactions refresh up to the latest 1,000 loaded messages; earlier pages can be loaded again. A banner indicates interrupted live updates. Use Refresh to request a snapshot manually. This build has no background notifications or persistent message cache.
 

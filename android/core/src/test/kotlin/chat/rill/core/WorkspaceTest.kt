@@ -2981,6 +2981,74 @@ class WorkspaceTest {
         job.cancelAndJoin()
     }
 
+    @Test fun `counter reads use exact scopes even in filtered Inbox and reject stale reviews and double taps`() = runTest {
+        val source = Client()
+        val writes = mutableListOf<Feed>()
+        val client = object : ChatClient by source {
+            override suspend fun markRange(feed: Feed, read: Boolean, start: Long?) {
+                assertTrue(read)
+                assertNull(start)
+                writes += feed
+                delay(50)
+                if (source.fail) throw ChatFailure(Problem.Network)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing()
+        runCurrent()
+        val group = Conversation.Direct.of(listOf(Person(11, "Alba"), Person(12, "Jo")), client.me)
+        val rows = listOf(first, second, group).mapIndexed { i, chat -> UnreadRow(chat, 10L + i, 10L + i, 1, 0) }
+        source.updates.emit(setOf(Change.Registered, Change.Preferences(emptyMap(), featureLevel = 525), Change.Unreads(rows),
+            Change.Subscriptions(listOf(Subscription(channel))), Change.Visibility(listOf(second.setting(TopicVisibility.Muted)))))
+        advanceUntilIdle()
+        store.openView(NavigationView("inbox", true))
+        val filter = InboxFilter(query = "inbox")
+        store.dispatch(Action.FilterInbox(filter))
+        advanceUntilIdle()
+        fun review(target: Feed) = Action.ReadCounter(requireNotNull(store.state.value.counterRead(target, 525)))
+        val topic = Feed.Chat(first)
+        val whole = Feed.ChannelHistory(channel)
+        val old = review(whole)
+        assertEquals(2, old.review.rows.size)
+        val inbox = store.state.value
+        assertNull(inbox.copy(unreads = null).counterRead(topic, 525))
+        assertNull(inbox.copy(subscriptions = emptyMap()).counterRead(topic, 525))
+        assertNull(inbox.copy(screen = Screen.Thread(first)).counterRead(topic, 525))
+        assertNull(inbox.copy(screen = Screen.Home(Tab.Direct)).counterRead(whole, 525))
+        val moved = TopicMove(first.key, channel.id, second.topic, 10, MoveRange.EntireTopic)
+        assertNull(inbox.copy(topicMoves = mapOf(first.key to moved)).counterRead(topic, 525))
+        val muted = Conversation.Direct.of(listOf(group.people.first()), client.me)
+        val mutedInbox = inbox.copy(mutedUsers = setOf(muted.people.single().id),
+            unreads = Change.Unreads(listOf(UnreadRow(muted, 21, 21, 1, 0))))
+        assertNull(mutedInbox.counterRead(Feed.Chat(muted), 525))
+        assertNull(store.state.value.counterRead(Feed.Recent, 525))
+        assertNull(store.state.value.counterRead(topic, 154))
+        assertNull(store.state.value.counterRead(Feed.ChannelHistory(channel.copy(name = "renamed")), 525))
+        source.updates.emit(setOf(Change.Unreads(rows.toMutableList().apply { set(1, rows[1].copy(first = 44, last = 44)) })))
+        advanceUntilIdle()
+        store.dispatch(old)
+        val mark = review(topic)
+        store.dispatch(mark)
+        store.dispatch(mark)
+        advanceUntilIdle()
+        assertEquals(listOf(topic), writes)
+        assertEquals(filter, store.state.value.inboxFilter)
+        store.dispatch(Action.FilterInbox(InboxFilter()))
+        store.dispatch(review(whole))
+        advanceUntilIdle()
+        source.fail = true
+        val dm = Feed.Chat(group)
+        store.dispatch(review(dm))
+        advanceUntilIdle()
+        assertEquals(Problem.Network, store.state.value.problem)
+        store.dispatch(Action.Back)
+        store.openView(NavigationView("inbox", true))
+        store.dispatch(mark)
+        advanceUntilIdle()
+        assertEquals(listOf(topic, whole, dm), writes)
+        job.cancelAndJoin()
+    }
+
     @Test fun `paged Inbox without an index excludes muted senders and opens beyond the first loaded unread`() = runTest {
         val source = Client()
         val requests = mutableListOf<Position>()

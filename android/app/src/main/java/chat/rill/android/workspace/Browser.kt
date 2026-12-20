@@ -63,6 +63,18 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
     val list = rememberLazyListState()
     if (recent) LaunchedEffect(state.recentFilter) { list.scrollToItem(0) }
     val inInbox = (state.screen as? Screen.Results)?.inbox == true
+    val level = preferences.featureLevel
+    var review by remember(state.visit) { mutableStateOf<CounterRead?>(null) }
+    val mark: ((Feed) -> Unit)? = if (level >= 155 && state.unreads != null && !state.markingRange && state.changing == null)
+        { target -> review = state.counterRead(target, level) } else null
+    review?.let { request ->
+        if (state.counterRead(request.target, level) == request) {
+            ReadCounterDialog(request, { review = null }) {
+                review = null
+                dispatch(Action.ReadCounter(request))
+            }
+        } else LaunchedEffect(request) { review = null }
+    }
     val filter = state.inboxFilter
     val entries = remember(inInbox, inbox, filter.topics, visible, state.mutedUsers) {
         val source = if (inInbox && filter.topics == RecentTopics.All) state.inbox(me, includeMutedTopics = true) else inbox
@@ -92,7 +104,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                     items(rows, key = { it.chat.key }) { entry ->
                         val preview = previews[entry.last]?.takeIf { it.conversation.key == entry.chat.key && it.unread }
                         ConversationRow(preview, true, me, availability = availability, count = entry,
-                            visibility = entry.chat.visibility(state.policies, state.subscriptions), grouped = grouped,
+                            visibility = entry.chat.visibility(state.policies, state.subscriptions), grouped = grouped, mark = mark,
                             options = { TopicOptions(it, state, preferences.featureLevel, dispatch) }) {
                             dispatch(Action.OpenUnread(entry.chat.key))
                         }
@@ -104,7 +116,8 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                     for ((source, threads) in list) {
                         val folded = foldable && source.id in filter.foldedChannels
                         item("inbox:${source.id}") {
-                            FolderHeading("#${source.name}", threads.sumOf { it.count }, folded, foldable, unread = true) {
+                            FolderHeading("#${source.name}", threads.sumOf { it.count }, folded, foldable, unread = true,
+                                mark = mark?.let { read -> { read(Feed.ChannelHistory(source)) } }) {
                                 val ids = if (folded) filter.foldedChannels - source.id else filter.foldedChannels + source.id
                                 dispatch(Action.FilterInbox(filter.copy(foldedChannels = ids)))
                             }
@@ -157,7 +170,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                     { state.subscriptions[it.id]?.folder }, ::rows)
             } else if (recent) {
                 items(rows, key = { it.latest.conversation.key }) { row ->
-                    ConversationRow(row.latest, row.unread, me, availability = availability, count = row.count, visibility = row.visibility,
+                    ConversationRow(row.latest, row.unread, me, availability = availability, count = row.count, visibility = row.visibility, mark = mark,
                         options = { TopicOptions(it, state, preferences.featureLevel, dispatch) }) {
                         dispatch(Action.Open(row.latest.conversation))
                     }
@@ -166,7 +179,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                 items(groups, key = { it.first().conversation.key }) { messages ->
                     val count = inbox?.conversations?.get(messages.first().conversation.key)
                     val unread = if (inbox != null) count != null else messages.any { it.unread && it.sender.id !in state.mutedUsers }
-                    ConversationRow(messages.first(), unread, me, availability = availability, count = count) {
+                    ConversationRow(messages.first(), unread, me, availability = availability, count = count, mark = mark) {
                         dispatch(Action.Open(messages.first().conversation))
                     }
                 }
@@ -249,10 +262,16 @@ private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null,
 private fun ConversationRow(message: Message?, unread: Boolean, me: Person,
                             availability: AvailabilityState? = null, count: UnreadRow? = null,
                             visibility: TopicVisibility? = null, grouped: Boolean = false,
-                            options: (@Composable (Conversation.Thread) -> Unit)? = null, onClick: () -> Unit) {
+                            mark: ((Feed) -> Unit)?, options: (@Composable (Conversation.Thread) -> Unit)? = null, onClick: () -> Unit) {
     val chat = count?.chat ?: requireNotNull(message).conversation
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         ConversationSummary(Modifier.weight(1f).clickable(onClick = onClick), chat, message, unread, me, availability, count, visibility, grouped)
+        if (count != null) {
+            val label = stringResource(R.string.mark_destination_read, destinationLabel(chat))
+            val action = if (mark == null) Modifier else Modifier.clickable(onClickLabel = label) { mark(Feed.Chat(chat)) }
+            Box(action.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                contentAlignment = Alignment.Center) { UnreadCount(count.count, count.mentions) }
+        }
         if (chat is Conversation.Thread) options?.invoke(chat)
     }
     HorizontalDivider(Modifier.padding(start = 16.dp), color = palette.outlineVariant)
@@ -265,7 +284,7 @@ private fun ConversationSummary(modifier: Modifier, chat: Conversation, message:
     val channel = (chat as? Conversation.Thread)?.channel
     val muted = palette.onSurfaceVariant
     Column(modifier.heightIn(min = 48.dp)
-        .padding(start = if (grouped) 48.dp else 16.dp, end = 16.dp, top = 13.dp, bottom = 13.dp),
+        .padding(start = if (grouped) 48.dp else 16.dp, end = if (count != null) 4.dp else 16.dp, top = 13.dp, bottom = 13.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)) {
         if (!grouped) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             Symbol(when {
@@ -287,8 +306,7 @@ private fun ConversationSummary(modifier: Modifier, chat: Conversation, message:
             if (grouped && visibility != null && visibility != TopicVisibility.Default) {
                 Text(stringResource(visibility.label), Modifier.padding(horizontal = 6.dp), style = type.labelSmall, color = muted)
             }
-            if (count != null) UnreadCount(count.count, count.mentions)
-            else if (unread) UnreadDot(Modifier.padding(start = 8.dp))
+            if (unread && count == null) UnreadDot(Modifier.padding(start = 8.dp))
         }
         if (message == null) return@Column
         if (message.sender.id in hidden) Text(stringResource(R.string.muted_message), color = muted, style = type.bodyMedium)
@@ -299,6 +317,23 @@ private fun ConversationSummary(modifier: Modifier, chat: Conversation, message:
                 color = muted, style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+@Composable
+private fun ReadCounterDialog(review: CounterRead, cancel: () -> Unit, confirm: () -> Unit) {
+    val explanation = when (val target = review.target) {
+        is Feed.Chat -> stringResource(R.string.range_scope, destinationLabel(target.conversation))
+        is Feed.ChannelHistory -> stringResource(R.string.mark_channel_review, target.channel.name)
+        else -> return
+    }
+    AlertDialog(onDismissRequest = cancel, containerColor = palette.surface,
+        title = { Text(stringResource(R.string.mark_all_read), style = type.titleLarge) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(explanation)
+            if (!review.incomplete) Text(stringResource(R.string.unread_count, review.rows.sumOf { it.count }),
+                style = type.labelMedium, color = palette.onSurfaceVariant)
+        } }, confirmButton = { TextButton(confirm) { Text(stringResource(R.string.mark_read)) } },
+        dismissButton = { TextButton(cancel) { Text(stringResource(R.string.cancel)) } })
 }
 
 @Composable

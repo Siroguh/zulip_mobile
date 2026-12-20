@@ -43,6 +43,29 @@ class ZulipTest {
         }
     }
 
+    @Test fun `a changed middle unread invalidates only the affected conversation and channel reviews`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("unread-queue").replace("[101,102]", "[101,102,109]"))
+            server.reply("""{"events":[{"id":10,"type":"update_message_flags","flag":"read","op":"add","messages":[102]},
+                {"id":11,"type":"update_message_flags","flag":"read","op":"remove","messages":[108],
+                 "message_details":{"108":{"type":"stream","stream_id":20,"topic":"Inbox layout"}}}]}""")
+            server.reply("{}")
+            val (initial, changed) = withTimeout(5_000) { client.changes().take(2).toList() }
+            val channel = Channel(20, "design")
+            val before = Workspace(screen = Screen.Results(Search("is:unread"), inbox = true), mutesLoaded = true,
+                subscriptions = mapOf(20L to Subscription(channel)), unreads = initial.filterIsInstance<Change.Unreads>().single())
+            val after = before.copy(unreads = changed.filterIsInstance<Change.Unreads>().single())
+            val topic = Feed.Chat(Conversation.Thread(channel, "Inbox layout"))
+            val other = Feed.Chat(Conversation.Thread(channel, ""))
+            val row = requireNotNull(before.counterRead(topic, 525)).rows.single()
+            assertEquals(row.copy(revision = null), after.counterRead(topic, 525)!!.rows.single().copy(revision = null))
+            assertNotEquals(before.counterRead(topic, 525), after.counterRead(topic, 525))
+            assertNotEquals(before.counterRead(Feed.ChannelHistory(channel), 525), after.counterRead(Feed.ChannelHistory(channel), 525))
+            assertEquals(before.counterRead(other, 525), after.counterRead(other, 525))
+        }
+    }
+
     @Test fun `unread queue indexes unpaged conversations and applies moves flags and deletions in order`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

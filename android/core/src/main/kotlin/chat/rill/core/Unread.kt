@@ -1,7 +1,11 @@
 package chat.rill.core
 
-/** Registration contains destinations and IDs, not message bodies or display names. */
-data class UnreadRow(val chat: Conversation, val first: Long, val last: Long, val count: Int, val mentions: Int)
+/** Changing an interior ID need not change either endpoint or the count. Keep the IDs in
+ * the queue and publish an opaque revision for invalidating counter reviews. */
+class UnreadRevision
+
+data class UnreadRow(val chat: Conversation, val first: Long, val last: Long, val count: Int, val mentions: Int,
+                     val revision: UnreadRevision? = null)
 
 enum class UnreadKind { Any, Topic, Followed, Direct }
 

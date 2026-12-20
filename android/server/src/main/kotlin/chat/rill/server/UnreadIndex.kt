@@ -33,6 +33,7 @@ internal fun MutableSet<Long>.updateStars(batch: List<JsonObject>): Change.StarC
 /** One mutable index per event queue. Publish only immutable per-conversation summaries. */
 internal class UnreadIndex(private val me: Person, initial: JsonObject) {
     private class Bucket(var chat: Conversation) {
+        var revision: UnreadRevision? = null
         val ids = TreeSet<Long>()
         val mentions = mutableSetOf<Long>()
     }
@@ -74,7 +75,7 @@ internal class UnreadIndex(private val me: Person, initial: JsonObject) {
         val bucket = byId.remove(id) ?: return
         bucket.ids.remove(id)
         bucket.mentions.remove(id)
-        if (bucket.ids.isEmpty()) buckets.remove(bucket.chat.key)
+        if (bucket.ids.isEmpty()) buckets.remove(bucket.chat.key) else bucket.revision = null
     }
 
     private fun add(id: Long, chat: Conversation?, mentioned: Boolean) {
@@ -84,14 +85,16 @@ internal class UnreadIndex(private val me: Person, initial: JsonObject) {
         }
         remove(id)
         val bucket = buckets.getOrPut(chat.key) { Bucket(chat) }
+        bucket.revision = null
         if (bucket.ids.isEmpty() || id > bucket.ids.last()) bucket.chat = chat
         bucket.ids.add(id)
         if (mentioned) bucket.mentions.add(id)
         byId[id] = bucket
     }
 
-    fun snapshot() = Change.Unreads(buckets.values.map {
-        UnreadRow(it.chat, it.ids.first(), it.ids.last(), it.ids.size, it.mentions.size)
+    fun snapshot() = Change.Unreads(buckets.values.map { bucket ->
+        val revision = bucket.revision ?: UnreadRevision().also { bucket.revision = it }
+        UnreadRow(bucket.chat, bucket.ids.first(), bucket.ids.last(), bucket.ids.size, bucket.mentions.size, revision)
     }.sortedByDescending { it.last }, incomplete)
 
     fun apply(batch: List<JsonObject>): Change.Unreads? {

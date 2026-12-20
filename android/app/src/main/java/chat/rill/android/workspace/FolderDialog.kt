@@ -21,15 +21,20 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
-internal fun FolderHeading(name: String, count: Int, folded: Boolean, toggle: Boolean, unread: Boolean = false, click: () -> Unit) {
+internal fun FolderHeading(name: String, count: Int, folded: Boolean, toggle: Boolean, unread: Boolean = false,
+                          mark: (() -> Unit)? = null, click: () -> Unit) {
     val status = stringResource(if (folded) R.string.folder_collapsed else R.string.folder_expanded)
     val action = if (toggle) Modifier.clickable(onClick = click).semantics { stateDescription = status } else Modifier
-    Row(Modifier.fillMaxWidth().then(action).heightIn(min = 48.dp).padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (toggle) Symbol(R.drawable.ms_chevron_right, Modifier.rotate(if (folded) 0f else 90f), palette.onSurfaceVariant)
-        Text(name, Modifier.weight(1f), style = type.titleSmall)
-        Text(if (unread) stringResource(R.string.unread_count, count) else count.toString(),
-            style = type.labelSmall, color = palette.onSurfaceVariant)
+    val label = if (unread) stringResource(R.string.unread_count, count) else count.toString()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).then(action).heightIn(min = 48.dp).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (toggle) Symbol(R.drawable.ms_chevron_right, Modifier.rotate(if (folded) 0f else 90f), palette.onSurfaceVariant)
+            Text(name, Modifier.weight(1f), style = type.titleSmall)
+            if (mark == null) Text(label, style = type.labelSmall, color = palette.onSurfaceVariant)
+        }
+        if (mark != null) Text(label, Modifier.clickable(onClickLabel = stringResource(R.string.mark_destination_read, name), onClick = mark)
+            .heightIn(min = 48.dp).wrapContentHeight().padding(horizontal = 16.dp), style = type.labelSmall, color = palette.onSurfaceVariant)
     }
 }
 

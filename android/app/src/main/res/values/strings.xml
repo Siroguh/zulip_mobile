@@ -759,7 +759,7 @@
     <string name="shortcut_hint">Use these shortcuts with a physical keyboard outside text fields.</string>
     <string name="shortcut_search">Search or filter this view</string>
     <string name="shortcut_rows">Move through Inbox or Recent</string>
-    <string name="shortcut_actions">Move between a topic and its menu</string>
+    <string name="shortcut_actions">Move between row actions</string>
     <string name="shortcut_send">Send or save</string>
     <string name="shortcut_newline">New line</string>
     <string name="next_followed">Next unread followed topic</string>
@@ -896,6 +896,8 @@
     <string name="unstar_uncertain">Some stars may have been removed. Check Starred before trying again.</string>
     <string name="mark_unread">Mark as unread</string>
     <string name="mark_read">Mark as read</string>
+    <string name="mark_destination_read">Mark %1$s as read</string>
+    <string name="mark_channel_review">Mark every message in #%1$s as read? This includes older messages, muted topics and topics hidden by your filters.</string>
     <string name="quote">Quote and reply</string>
     <string name="source">View Markdown</string>
     <string name="markdown_select_hint">Long-press to select part of the message.</string>
