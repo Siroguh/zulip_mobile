@@ -100,6 +100,15 @@ class MarkdownTest {
         assertNotNull(query("~~~py\npass\n~~~\n```js"))
     }
 
+    @Test fun `table formatting starts on a separate paragraph and preserves tabular selections and surrounding text`() {
+        val empty = Selection("Intro\nEnd", 5).format(Format.Table)
+        assertEquals("Intro\n\n| Name | Column 2 |\n| --- | --- |\n|  |  |\n\nEnd", empty.insert("Name").text)
+        val sheet = "Name\tNotes\r\n雪\ta|b\t42\r\n"
+        val table = Selection("📊\n\n${sheet}Done", 4, 4 + sheet.length).format(Format.Table)
+        assertEquals("📊\n\n| Name | Notes |  |\n| --- | --- | --- |\n| 雪 | a\\|b | 42 |\n\nDone", table.text)
+        assertEquals(table.text.indexOf("Done"), table.start)
+    }
+
     @Test fun `Mermaid wraps selected source or selects a replaceable flowchart in an empty block`() {
         val source = "sequenceDiagram\n  A->>B: Hello"
         val range = Selection("Intro\n$source\nEnd", 6, 6 + source.length)

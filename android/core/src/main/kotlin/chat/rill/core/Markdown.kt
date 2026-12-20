@@ -22,7 +22,7 @@ private const val actionPrefix = "/me "
 fun String.hasActionPrefix() = startsWith(actionPrefix, indexOfFirst { it != '\n' }.coerceAtLeast(0))
 fun String.isActionMessage() = hasActionPrefix() && messageLength() > actionPrefix.length
 
-enum class Format { Bold, Italic, Strike, InlineCode, Math, Mermaid, Link, Bullets, Numbers, Quote, CodeBlock, Spoiler, Rule }
+enum class Format { Bold, Italic, Strike, InlineCode, Math, Mermaid, Table, Link, Bullets, Numbers, Quote, CodeBlock, Spoiler, Rule }
 
 /** UTF-16 offsets match the editor. Only the resulting text belongs in the conversation draft. */
 data class Selection(val text: String, val start: Int, val end: Int = start) {
@@ -68,6 +68,7 @@ data class Selection(val text: String, val start: Int, val end: Int = start) {
             val template = "flowchart LR\n  A[Start] --> B[End]"
             insert(template).copy(start = start).fence("mermaid")
         }
+        Format.Table -> table()
         Format.Link -> {
             val label = selected.replace("[", "\\[").replace("]", "\\]")
             val url = start + label.length + 3
@@ -83,6 +84,43 @@ data class Selection(val text: String, val start: Int, val end: Int = start) {
             val prefix = if (start > 0 && text[start - 1] != '\n') "\n" else ""
             Selection(text, end).insert("${if (end == start) prefix else "\n"}---\n")
         }
+    }
+
+    private fun table(): Selection {
+        val template = start == end
+        val rows = if (template) listOf(listOf("Column 1", "Column 2"), listOf("", ""))
+            else selected.trimEnd('\r', '\n').lines().map { it.split('\t') }
+        val columns = maxOf(2, rows.maxOf { it.size })
+        val before = when {
+            start == 0 || text.startsWith("\n\n", start - 2) -> ""
+            text[start - 1] == '\n' -> "\n"
+            else -> "\n\n"
+        }
+        val after = when {
+            text.startsWith("\n\n", end) -> ""
+            end == text.length || text[end] == '\n' -> "\n"
+            else -> "\n\n"
+        }
+        val block = buildString {
+            fun row(cells: List<String>, width: Int) {
+                append("|")
+                repeat(width) { i ->
+                    val cell = cells.getOrNull(i).orEmpty().replace("\\", "\\\\").replace("|", "\\|")
+                    append(" $cell |")
+                }
+            }
+            row(rows.first(), columns)
+            append("\n|")
+            repeat(columns) { append(" --- |") }
+            for (cells in rows.drop(1)) {
+                append('\n')
+                row(cells, maxOf(2, cells.size))
+            }
+            if (rows.size == 1) { append('\n'); row(emptyList(), columns) }
+        }
+        val result = insert(before + block + after)
+        val first = start + before.length + 2
+        return if (template) result.copy(start = first, end = first + rows.first().first().length) else result
     }
 
     private fun unformatCode(math: Boolean = false): Selection? {

@@ -119,6 +119,46 @@ private fun StringBuilder.demoList(lines: List<String>, start: Int, inline: (Str
     return i
 }
 
+private val divider = Regex(":?-{3,}:?")
+
+private fun tableCells(line: String): List<String> {
+    val input = line.trim().removePrefix("|")
+    val cells = mutableListOf<String>()
+    val cell = StringBuilder()
+    var index = 0
+    while (index < input.length) {
+        val char = input[index++]
+        when {
+            char == '|' -> { cells.add(cell.toString().trim()); cell.clear() }
+            char == '\\' && (input.getOrNull(index) == '|' || input.getOrNull(index) == '\\') -> cell.append(input[index++])
+            else -> cell.append(char)
+        }
+    }
+    if (cell.isNotEmpty()) cells.add(cell.toString().trim())
+    return cells
+}
+
+/** Recognize the composer's pipe tables without treating shell pipelines as tables. */
+private fun StringBuilder.demoTable(lines: List<String>, start: Int, inline: (String) -> String): Int? {
+    val header = lines.getOrNull(start)?.takeIf { '|' in it } ?: return null
+    val separator = lines.getOrNull(start + 1)?.takeIf { '|' in it } ?: return null
+    val labels = tableCells(header)
+    val rules = tableCells(separator)
+    if (labels.isEmpty() || labels.size != rules.size || !rules.all(divider::matches)) return null
+    fun row(cells: List<String>, tag: String) {
+        append("<tr>")
+        for (cell in cells) append("<$tag>${inline(cell)}</$tag>")
+        append("</tr>")
+    }
+    append("<table><thead>")
+    row(labels, "th")
+    append("</thead><tbody>")
+    var index = start + 2
+    while (index < lines.size && '|' in lines[index]) row(tableCells(lines[index++]), "td")
+    append("</tbody></table>")
+    return index
+}
+
 internal fun demoMarkdown(text: String, groups: List<UserGroup> = emptyList(), custom: Map<String, CustomEmoji> = emptyMap(),
                           shortcuts: LinkShortcuts = LinkShortcuts(emptyList()), emoticons: Boolean = false,
                           defaultCode: String = "", channelLink: (String, String?) -> String? = { _, _ -> null }): String = buildString {
@@ -140,9 +180,10 @@ internal fun demoMarkdown(text: String, groups: List<UserGroup> = emptyList(), c
                     "spoiler" -> {
                         append("<div class=\"spoiler-block\"><div class=\"spoiler-header\"><p>")
                         append(inlineDemo(kind.substringAfter(' ', "")))
-                        append("</p></div><div class=\"spoiler-content\" aria-hidden=\"true\"><p>")
-                        append(content.joinToString("<br>", transform = ::inlineDemo))
-                        append("</p></div></div>")
+                        append("</p></div><div class=\"spoiler-content\" aria-hidden=\"true\">")
+                        val rest = content.drop(demoTable(content, 0, ::inlineDemo) ?: 0)
+                        if (rest.isNotEmpty()) append("<p>${rest.joinToString("<br>", transform = ::inlineDemo)}</p>")
+                        append("</div></div>")
                     }
                     "quote" -> append("<blockquote><p>${content.joinToString("<br>", transform = ::inlineDemo)}</p></blockquote>")
                     else -> {
@@ -154,7 +195,10 @@ internal fun demoMarkdown(text: String, groups: List<UserGroup> = emptyList(), c
             line == "---" -> append("<hr>")
             line.startsWith("> ") -> append("<blockquote><p>${inlineDemo(line.drop(2))}</p></blockquote>")
             listItem.containsMatchIn(line) -> i = demoList(lines, i - 1, ::inlineDemo)
-            line.isNotBlank() -> append("<p>${inlineDemo(line)}</p>")
+            line.isNotBlank() -> {
+                val next = demoTable(lines, i - 1, ::inlineDemo)
+                if (next != null) i = next else append("<p>${inlineDemo(line)}</p>")
+            }
         }
     }
 }

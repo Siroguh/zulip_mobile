@@ -3561,6 +3561,18 @@ class ZulipTest {
         assertEquals(Block.Code("mermaid", source), MessageBody(demo.render("```mermaid\n$source\n```")).blocks.single())
     }
 
+    @Test fun `demo preserves wide tables in previews, escaped dividers, empty cells and spoiler tables`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val sheet = "Region\tBuild\tTime\tNotes\tResult\nR&D\t**2**\t\tA|B\t<ready>"
+        val source = Selection(sheet, 0, sheet.length).format(Format.Table).text
+        val table = MessageBody(demo.render(source)).blocks.single() as Block.Table
+        assertTrue(table.rows[1][1].spans.single().bold)
+        assertEquals(listOf("R&D", "2", "", "A|B", "<ready>"), table.export { it.text }.rows.last())
+        val hidden = MessageBody(demo.render(demo.source(107))).blocks.filterIsInstance<Block.Spoiler>().single()
+        assertEquals(3, (hidden.body.single() as Block.Table).rows.size)
+        assertTrue(MessageBody(demo.render("A | B\n--|--\nC | D")).blocks.none { it is Block.Table })
+    }
+
     @Test fun `demo labels code by lexer and preserves whitespace and custom language tags`() {
         val body = MessageBody(demoMarkdown("~~~py3\n    a < b\n\n~~~\n```my-lang\n<&>\n```"))
         assertEquals(listOf(Block.Code("Python", "    a < b\n"), Block.Code("my-lang", "<&>")), body.blocks)
