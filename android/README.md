@@ -1,6 +1,6 @@
 # Rill for Android
 
-A native Android client for Zulip. Kotlin, Jetpack Compose and Material 3 Expressive, following the [OpenCode Android](https://github.com/anomalyco/opencode-mobile/tree/dev/android) design system. The app follows the device's light or dark appearance.
+[Features and screenshots](../IMPLEMENTATION.md) · [Sign in](#first-run) · [Profiles](#profiles) · [Channels](#channels) · [Message actions](#message-actions) · [Message tools](#message-tools)
 
 ## Build
 
@@ -101,7 +101,7 @@ In **Recent**, **Combined feed** or the unfiltered **Inbox**, open **View action
 
 If Zulip truncates its unread snapshot, Inbox warns that counts may be incomplete and offers **Search all unread messages** for paged results. If the server omits the snapshot entirely, Inbox groups paged unread search results instead. These page-only counts have no mark-as-read action.
 
-While the workspace is resumed, a Zulip event queue updates the visible feed, topics, channel list, or directory. The client reconciles the visible snapshot after registration and reconnects with backoff on network errors. Edits, deletions, flags and reactions refresh up to the latest 1,000 loaded messages; earlier pages can be loaded again. A banner indicates interrupted live updates. Use Refresh to request a snapshot manually. This build has no background notifications or persistent message cache.
+While Rill is open, messages, topics, channels and people update automatically. A banner appears if the connection drops. Rill reconnects automatically, or you can choose **Refresh**. Edits, deletions, flags and reactions refresh for the latest 1,000 loaded messages. Reload older pages to see earlier changes. For reading without a connection, use **Account → Offline messages**.
 
 ## Profiles
 
@@ -161,7 +161,7 @@ Tap a sender’s name, use **View profile** in the message menu, or tap the pers
 
 ## Availability, typing and privacy
 
-**Account → Notifications** updates Zulip’s delivery rules for direct messages and mentions, followed topics and channels. Changes sync immediately. Customize desktop sounds, unread badges, message previews, digest and login emails, and the interval for grouping email notifications (1 second to 7 days). **Automatic topic actions** controls when Zulip follows and unmutes topics, and whether resolution notices count as read. Available options depend on the organization and server. Mobile delivery settings apply to devices already registered for push; this Android build does not register a device yet.
+**Account → Notifications** updates Zulip’s delivery rules for direct messages and mentions, followed topics and channels. Customize desktop sounds, unread badges, message previews, digest and login emails, and the interval for grouping email notifications (1 second to 7 days). **Automatic topic actions** controls when Zulip follows and unmutes topics, and whether resolution notices count as read. Mobile delivery settings apply to devices registered for push. Rill does not receive Android push notifications.
 
 **When I participate** includes sending a message, adding a reaction and voting in a poll. **When I send a message** includes replies, while **When I start a topic** only applies to a new topic. Following takes priority over unmuting. Personal mentions can trigger a follow even in muted channels, except when you explicitly muted the topic. Group and wildcard mentions don’t count. Zulip applies these rules on the server. The demo simulates them locally, including scheduled messages at delivery time. Review the resulting changes in **Account → Configured topics**.
 
@@ -215,7 +215,7 @@ In **Channel folders**, toggle grouping separately for the Channels tab (feature
 
 From a channel’s topic list, choose **View actions → Channel information** to see its description, history policy and subscribers, or to leave. Search subscribers to remove a person or choose **Add subscribers** to invite someone from the organization. Review access to private history and choose whether Notification Bot should send a direct message when adding (feature level 397+) or removing (515+) someone. Earlier servers notify only on addition. Membership changes are subject to server permissions. The demo keeps changes in memory and sends no notifications.
 
-**View actions → Channel preferences** can pin, mute, set a personal hex color and override desktop, sound, push, email or wildcard notifications on the server. Default means the channel inherits your account setting. Only changed options are submitted. Pinned channels come first. Muted channels are hidden from Recent except for followed or explicitly unmuted topics. The notification preferences affect Zulip delivery settings; this Android build does not yet register for push delivery.
+In **View actions → Channel preferences**, pin or mute a channel, set a personal color and override desktop, sound, push, email or wildcard notifications. **Default** uses your account setting. Pinned channels come first. Muted channels are hidden from Recent except for followed or explicitly unmuted topics.
 
 **Channel information → Edit channel** changes the name, description, visibility, private history and topic policy. Expanding access to history requires confirmation. Channel information also offers the channel email address and archiving. **Channels → + → Archived channels** lets you unarchive (Zulip 11.0 feature level 388). Archived history stays readable. The demo retains failed scheduled messages for rescheduling after unarchiving.
 

@@ -1,130 +1,88 @@
-# Rill implementation status
+# Rill features
 
-**Android 13+ · 20 December 2026** · [Try the demo](android/README.md#first-run) · [Implementation](#how-it-works) · [Partial features](#partially-implemented) · [Remaining work](#still-to-build) · [Verification](#verification)
+Rill is a Zulip client for Android 13 and later. You can use several accounts, follow conversations across channels and direct messages, and manage your organization from your phone. Available actions depend on your permissions and the features your Zulip server offers.
 
-Rill is a native Zulip client for Android. You can connect multiple accounts, read and send messages, manage conversations and administer parts of an organization. Real accounts can keep an encrypted, read-only copy of Recent across restarts. **The biggest gap for daily use is background push delivery.** The iOS client has not started.
+[Available](#available) · [Partial support](#partial-support) · [Planned](#planned)
 
-The images below are captures of **Northstar · Demo** and a local HTTPS test organization on the original Pixel 8 emulator running Android 15. They show separate test sessions. All people, messages and attachments are synthetic.
+## Available
 
-![Light Recent list with four unreads, dark Inbox grouped by channel, and a search hit opened in context with automatic reading paused](android/docs/reading.png)
+### Accounts and conversations
 
-*Left to right: Recent, Inbox, and a message opened without marking the conversation as read. Resume opts back into the device’s reading policy.*
-
-## Implemented and exercised
-
-These are specific working flows. Related web options that still need work are listed below. The [Android guide](android/README.md) has the full interaction paths and server-version requirements.
-
-| Area | What you can do | Where to start |
-| --- | --- | --- |
-| Accounts | Discover a server over HTTPS, sign in with a password, LDAP username, personal API key or advertised browser provider. Switch users and organizations, edit account details and sign out individually. | Sign-in screen; **Account → Switch account** |
-| Reading | Use Recent, Inbox, Combined feed, channel feeds, topics and DMs. Filter and fold rows, jump to an unread conversation, a date or either end of history. Review the scope before bulk read changes, or mark unread from a message. | **Recent → Inbox**, **View actions**, unread counters |
-| Search and navigation | Search by conversation, person, flags, text or message ID. Open a hit in context, return to that hit, share supported searches and copy links to topics, DMs and individual messages. | Search icon; long-press a conversation or open **⋮** |
-| Replies | Start topics, one-to-one and group DMs. Reply privately, mention the sender, quote or forward selected messages, expand the composer and look up another conversation without changing the destination. | **Channels**, **Direct**, message **⋮** |
-| Composition | Format Markdown, continue lists, insert mentions, emoji, links, snippets and calls. Preview, schedule, set reminders and restore displaced drafts. Drafts are separate by account and destination. | **+** beside the message field; **Account → Local drafts** |
-| Message actions | Star, react, inspect receipts and history, compare edits, remove content, delete or report. Participate in polls and to-do lists. Move messages or whole topics, resolve, follow and mute where allowed. | Message **⋮**, sender long-press, **Topic actions** |
-| Attachments | Review photos, camera captures, files, Android shares, clipboard content and drops. Stop and resume eligible large uploads. Browse thumbnails, open full media and remove your uploads. | **Message tools**, **Account → My uploads** |
-| Channels | Browse, create, join, leave, archive and restore. Manage folders, membership, private history, default subscriptions, retention, pinning, colors and notification overrides. | **Channels → +**, **Channel information**, **Channel preferences** |
-| People | View profiles, edit profile values and pictures, set status, mute users, inspect and manage groups, and review role and activation changes. | Tap a sender; **Account → Organization users** |
-| Administration | Manage invitations, bots, webhook configuration, custom emoji, linkifiers, onboarding, retention, read receipts, organization language and many new-user defaults. | **Account → Invitations**, **Organization users**, **Organization settings** |
-| Appearance and input | Switch device theme, adjust separate web preferences, choose emoji artwork, set the clock and time zone, configure send keys and navigate with a physical keyboard. | **Account → Appearance**, **Navigation**, **Keyboard shortcuts** or `?` |
-
-![Silent mention completion by profile alias, an ordered image and video upload review, and two local drafts for the same topic](android/docs/composing.png)
-
-*The alias finds the person but is not inserted into the message. Uploads add links to the draft. Opening another draft keeps the current text.*
-
-### Reading and writing code
-
-Open **#engineering → Faster local builds**. **Wrap** fits the Bash example to the screen. **Copy code** preserves the original four lines, including the indentation before `echo`. Search for `install` to see matches inside both a comment and a string.
-
-![Light theme with wrapped Bash copied into the composer, dark search results highlighting two matches, and Python language suggestions in the message editor](android/docs/code.png)
-
-*In a reply or edit, use **Format text → Code** or **Ctrl + Shift + C**. A single selected line becomes inline code. Multiple lines or an empty selection create a block. Choose **Code language** to search the [offline catalog](shared/code/pygments.tsv) of 600 languages and 925 tags. Choosing Python after typing `py3` keeps that exact alias.*
-
-If the organization has configured a playground, open it from the block. When several sites support the language, choose one first. The review shows where the code will go. Cancelling leaves the code in Rill. On the Pixel 8, the browser received all four lines; the demo’s fictional host does not run code.
-
-![Review before opening Shell lab, the organization’s code language and playgrounds, and a removal warning that also resets the default](android/docs/playgrounds.png)
-
-*In **Account → Organization settings → Code blocks**, administrators can set or clear a default, add a provider and remove one. In the demo I added Sandbox for `northquery`, set that default and removed Sandbox. Zulip resets a matching organization default even when Query editor still supports the same language.*
-
-On servers at feature level 530 or later, open a channel’s topic list and choose **View actions → Channel information → Default code language**. Channel administrators can override the organization default or switch back to it. Explicit language tags still take priority. You can also choose the default when creating a channel.
-
-![Reviewing py3 for the design channel, previewing a code block with no tag, and the same block labeled Python after sending](android/docs/channel-code.png)
-
-*The draft in the middle image has no language after the opening backticks. The preview and sent message both use Python. Resetting the channel to **Organization default** affects subsequent renders.*
-
-### Read Recent without a connection
-
-Choose **Account → Offline messages → Save recent messages** for each account you want to use offline. The encrypted copy includes up to 75 recent messages for 24 hours. It excludes muted conversations, muted authors, collapsed messages, spoiler bodies and media. Use **Turn off and delete copy** to remove it.
-
-![Read offline after a failed connection, local search for heavier with the keyboard open, and the saved Inbox layout thread with two unread labels](android/docs/offline.png)
-
-*Left and right: I stopped the app, disconnected the test server and reopened the saved thread from **Read offline**. Center: searching `heavier` in the demo finds an earlier reply. Back preserves the search. Both unread replies stayed unread after exiting.*
-
-In the HTTPS test, reconnecting replaced an edited message and removed a deleted one. A second offline restart showed the revised copy. A rejected login invalidated it, even after disconnecting again. Two test organizations with the same user ID retained distinct messages when switching offline. The DataStore file contained none of the plaintext test markers; signing out removed the two copies one at a time and left the session file empty.
-
-## Partially implemented
-
-| Area | Working boundary | What is missing or still needs verification |
-| --- | --- | --- |
-| Notifications | Account, channel and new-subscriber delivery settings sync with Zulip. Live events refresh the visible workspace. | Register this installation, receive notifications when Rill is closed, route taps to the right account and withdraw stale notifications. |
-| Offline use | Accounts and local compositions survive process death. An opt-in copy of Recent preserves text and unread labels for 24 hours. | Older history, attachments and composing from a saved conversation. Edits, deletions and access changes made elsewhere can be missing until reconnection. |
-| Authentication | Native credential exchange and browser callback handling are implemented and tested against synthetic HTTPS. | Verify real configured providers and enterprise deployments. Browser-mediated passkeys depend on the provider; there is no native passkey flow. |
-| Search and navigation | Interactive results, saved views, native conversation links and supported search links work. | Cover remaining web filter combinations and saved-view fragments. Unsupported links must never silently lose filters or change the DM audience. |
-| Rich messages | Native paragraphs, quotes, lists, tables, spoilers, syntax highlighting, code defaults, playground links, emoji, timestamps, previews, files and media work. | Render math, integrate an animated GIF picker and verify code execution with configured external providers. |
-| Language and display | Personal language changes Zulip web, desktop and personal notifications. Admins can independently set automated notices and invitation language. Web font and spacing controls sync separately from device theme. | Translate Rill’s English menus. The server validates the offline language choices; availability can vary by version. Web typography settings do not resize native text. |
-| Channels and permissions | The client evaluates current role, group membership, policy, destination and deadlines for supported actions. | Expose the remaining channel and organization permission editors, including who may post, start topics, invite, move, edit and delete. |
-| Users and defaults | People can edit permitted profile values. Admins can configure many starting preferences, welcome messages and default channels. | Create, reorder and remove profile field definitions; finish default settings and reset existing users to defaults. |
-| Calls and integrations | Create an editable call link through configured providers. Manage supported bots, credentials and webhook URLs. | Organization provider configuration, live provider verification, remaining bot storage and integration workflows. |
-| Accessibility | Native text selection, labeled controls, keyboard navigation, focus handling and alternate touch paths exist for many flows. | Complete a TalkBack, large-text, landscape, switch-access and hardware-keyboard pass across the whole app. |
-
-![Draft synchronization deletion warning, personal language search for español with keyboard visible, and the organization’s English to Deutsch review](android/docs/settings.png)
-
-*Scope matters. Disabling server draft sync deletes this account’s server copies. Personal language applies to one account. Organization language controls automated channel notices and invitation emails, leaving existing preferences alone.*
-
-## Still to build
-
-1. **Android push delivery.** Add registration, renewal, removal on sign-out, notification permission and channels, privacy-aware previews and account-bound deep links. Verify a locked device, two accounts and revoked access.
-2. **Deeper offline history.** Let people choose conversations for longer offline reading within storage and retention limits. Recheck access and the exact destination before handing an offline draft to the live composer.
-3. **Joining and creating accounts.** Support joining from invitations, account setup, organization creation and first-run guidance. Admin welcome settings are already available to existing users.
-4. **Account and organization management.** Add personal API-key rotation, organization profile and branding, domains, authentication methods, access restrictions, exports and consent, analytics and deactivation. Review server-only and hosting-specific actions for appropriate native or browser entry points.
-5. **Native iOS.** Implement SwiftUI screens, secure account storage, networking, notifications and platform sharing. Run the same synthetic scenarios and compare behavior with Android.
-
-## How it works
-
-| Layer | Responsibility and entry points |
+| To… | Use… |
 | --- | --- |
-| [Android app](android/app/src/main/java/chat/rill/android/) | Kotlin and Compose with Material 3 Expressive. [Theme](android/app/src/main/java/chat/rill/android/ui/Theme.kt) and shared controls use the OpenCode-inspired palette, Inter, OpenMono, small corners and hairline borders. [WorkspaceView](android/app/src/main/java/chat/rill/android/workspace/WorkspaceView.kt) connects screens to lifecycle-aware state. |
-| [Core](android/core/src/main/kotlin/chat/rill/core/) | Platform-independent Kotlin. [Workspace](android/core/src/main/kotlin/chat/rill/core/Workspace.kt) owns navigation and actions. Coroutines and state flows coordinate immutable screen snapshots, account isolation, permissions, history, draft recovery and cancellation. [Chat](android/core/src/main/kotlin/chat/rill/core/Chat.kt) defines the client boundary. |
-| [Server](android/server/src/main/kotlin/chat/rill/server/) | [Zulip](android/server/src/main/kotlin/chat/rill/server/Zulip.kt) uses OkHttp and kotlinx.serialization. [Events](android/server/src/main/kotlin/chat/rill/server/Events.kt) registers and renews the foreground queue. [DemoClient](android/server/src/main/kotlin/chat/rill/server/DemoClient.kt) implements the client against in-memory fixtures. |
-| [Shared contract](shared/README.md) | [Synthetic responses](shared/fixtures/), wire-format examples, acceptance scenarios and offline emoji data. A second native client can use the same examples without importing Android UI or storage code. |
+| Sign in | Enter your organization’s HTTPS address. Choose a password, LDAP username and password, personal API key or a sign-in provider offered by the organization. |
+| Use multiple accounts | **Account → Switch account**. Each account has its own messages, drafts and offline copy. You can sign out of one account without removing the others. |
+| Catch up | **Recent**, **Inbox** or **Combined feed**. Filter by unread, followed or participated conversations, collapse sections in Inbox or jump to the next unread conversation. |
+| Find a message | Filter by channel, topic, participant, sender, text or message flags. Save a search, share a link or open a result in its original conversation. |
+| Keep your place | Jump to a date or the beginning or end of a conversation. Open a message in context without marking replies as read. Choose **Resume** to restore automatic reading. |
+| Manage unread messages | Mark a message and the replies after it as unread, or mark a topic, channel or larger selection as read. Review the scope before applying a bulk change. |
 
-### Behavior worth preserving
+![Recent conversations, unread topics grouped by channel in Inbox, and a message opened with automatic reading paused](android/docs/reading.png)
 
-- **Identity:** verify the user at the entered HTTPS origin. [AccountVault](android/app/src/main/java/chat/rill/android/account/AccountVault.kt) stores encrypted account material, drafts and optional [Recent snapshots](android/core/src/main/kotlin/chat/rill/core/OfflineHistory.kt) using Android Keystore and DataStore. Never persist passwords, temporary download URLs or the demo session.
-- **Reading:** [UnreadIndex](android/server/src/main/kotlin/chat/rill/server/UnreadIndex.kt) tracks a server queue, independently of loaded history pages. Filters and folds do not change totals. Search and paused context views do not mark messages read.
-- **Sending:** a send belongs to its destination. Never resend automatically. An unchanged manual retry can reuse its idempotency key. For uncertain delivery outside the server’s deduplication guarantee, require review. [Delivery details](android/README.md#delivery).
-- **Drafts:** local autosave and explicit server saves are separate. A sync-off event invalidates old server IDs even if sync returns in the same event batch. Preserve unsaved editor text and local replies.
-- **Uploads:** [UploadBatch](android/core/src/main/kotlin/chat/rill/core/UploadBatch.kt) retains completed files across manual retries. [TusUpload](android/server/src/main/kotlin/chat/rill/server/TusUpload.kt) checks the server offset and previously attempted bytes before resuming eligible files. Checkpoints last for the current review.
-- **Administration:** [OrganizationSettings](android/core/src/main/kotlin/chat/rill/core/OrganizationSettings.kt) checks role and reviewed values again, writes only the selected setting, then reads it back even after an uncertain response. Never replay a destructive write automatically.
+### Messages and drafts
 
-## Verification
+- Start a topic, a one-to-one conversation or a group DM. Reply privately, mention a sender, quote messages or forward several messages together.
+- Write in the compact or expanded composer. Look up another conversation without changing where the reply will go. Preview a message, schedule it or set a reminder.
+- Format text, lists, quotes, links, tables, spoilers and code. Insert mentions, emoji, local times, saved snippets and call links. Create and participate in polls and shared to-do lists.
+- Keep multiple local drafts per conversation. Save drafts to Zulip separately. If a send is interrupted, **Check latest** lets you look for the message before sending again.
+- React, star, collapse or report messages. See read receipts and edit history where permitted. Edit, remove content, delete or move messages. Follow, mute, resolve or reopen topics.
+- Attach files from the camera, gallery, file picker, clipboard, drag and drop or Android’s share menu. Review the destination and file order before uploading. Resume eligible large uploads, browse **My uploads**, view images and play audio or video.
 
-The Android check at `cb95ac4` passed **490 tests** with zero failures, errors or skips, plus debug assembly and lint. Tests include [workspace behavior](android/core/src/test/kotlin/chat/rill/core/WorkspaceTest.kt), [Zulip requests and events](android/server/src/test/kotlin/chat/rill/server/ZulipTest.kt), [login](android/server/src/test/kotlin/chat/rill/server/LoginTest.kt) and [resumable transfers](android/server/src/test/kotlin/chat/rill/server/TusUploadTest.kt). Synthetic HTTPS and emulator tests complement these suites. Live provider and production-organization behavior still needs separate verification.
+![Mention suggestions, a photo and video ready for upload, and two local drafts for the same topic](android/docs/composing.png)
 
-| Reviewed inventory | Indexed | Covered | Partial | Unreviewed |
-| --- | ---: | ---: | ---: | ---: |
-| Zulip API operations | 164 | 83 | 38 | 43 |
-| Zulip help articles | 256 | 52 | 105 | 99 |
+### Reading and sharing code
 
-The [coverage file](shared/android-coverage.json) records individual operations and articles. **Unreviewed means no assessment yet.** The lists overlap, and some entries concern legacy APIs, hosting or other platforms. Adding the rows together would not measure overall product completion.
+**Format text → Code** formats a single selected line inline. With multiple lines or no selection, it creates a code block. **Code language** offers language names and aliases. **Wrap** fits long lines to the screen; **Copy code** preserves indentation and line breaks.
 
-Run from the repository root with [Android prerequisites](android/README.md#build) and PyYAML installed:
+![Wrapped code, search matches inside a code block, and language suggestions while editing](android/docs/code.png)
 
-```sh
-android/scripts/check.sh
-python shared/parity.py --missing
-```
+An explicit language on a block takes precedence over the channel default. Channels without an override and direct messages use the organization default. **Channel information → Default code language** controls the channel override on servers that support it.
 
-The [comparison script](shared/parity.py) uses a pinned OpenAPI revision and the live help index. For a repeatable comparison, pass `--spec path/to/zulip.yaml --help-index path/to/help.html`. It checks inventory membership, not behavior.
+![A channel’s default language, a preview with no explicit language tag, and the sent message highlighted as Python](android/docs/channel-code.png)
 
-**Reproduce the screenshots:** install the debug APK, choose **Try Demo Workspace**, and follow the [demo acceptance path](shared/README.md#demo-acceptance-path). Try `id:113` in search and open context with reading paused. In **#design → Inbox layout**, enter `@_pixel` to find Maya. In **Account → Language**, search `espan`, cancel, then save. Set **Organization settings → Organization language** to German and reopen both pickers: the account should still show **español** and the organization **Deutsch**.
+**Open in playground** shows the destination before sharing the entire block with an external site. Administrators manage providers under **Organization settings → Code blocks**. Removing a provider can also clear the organization’s default code language.
+
+![External site confirmation, organization code settings, and a removal warning about the default language](android/docs/playgrounds.png)
+
+### People, channels and settings
+
+| Area | What you can do |
+| --- | --- |
+| People | Browse the directory, view profiles and group memberships, edit profile details, change your picture, set a status or mute someone. |
+| Channels | Browse, create, join, leave, archive and restore channels. Organize folders, pin or mute channels, choose colors and set notification overrides. |
+| Membership | Invite people, manage subscriptions and groups, change roles, and deactivate or reactivate users and bots. |
+| Organization | Set welcome messages, default subscriptions, retention, read receipt access and preferences for new members. Manage custom emoji, linkifiers, bots and webhooks. |
+| Personal preferences | Choose a home view, reading behavior, keyboard shortcuts for sending, clock, time zone and emoji style. Rill’s light or dark theme is independent of Zulip’s web and desktop theme. |
+
+Turning off server draft synchronization deletes the account’s drafts on Zulip, including those saved on other devices. Local drafts and snippets remain available. Personal language preferences and the organization’s language for invitations and notices are separate.
+
+![Server draft deletion confirmation, personal language selection and organization language settings](android/docs/settings.png)
+
+## Partial support
+
+| Feature | Available | Missing |
+| --- | --- | --- |
+| Notifications | Live updates while Rill is open. Account and channel settings control Zulip’s notification delivery. | Android push notifications while Rill is closed, including opening the right account and conversation from a notification. |
+| Offline reading | Search and read an encrypted, read-only copy of Recent for each account. | Older history, offline attachments and writing replies from a saved conversation. |
+| Search and links | Open conversation, message and supported search links. Save and reuse filters. | Some web filter combinations and direct links to saved views. |
+| Sign-in | Browser sign-in through providers offered by the organization. | Native passkey sign-in. |
+| Language | Set the language of Zulip web, desktop, personal notifications and organization notices. | Translations of Rill’s own menus, which are in English. |
+| Permissions | Rill checks who can post, start topics, invite people, move, edit and delete messages. | Editors for all of those channel and organization rules. |
+| Profiles and defaults | Edit profile values and set preferences for new members. | Create, reorder or remove custom profile fields and reset existing members’ settings to organization defaults. |
+| Integrations | Create call links and manage bots and webhooks. | Configure call providers and manage bot storage. |
+
+### What the offline copy includes
+
+**Account → Offline messages → Save recent messages** saves text from up to 75 recent messages for 24 hours. Private channels and DMs can be included. Muted conversations, muted authors, collapsed messages, spoiler contents and media are excluded.
+
+**Read offline** lets you search by sender, conversation or text. Reading the copy does not change read status. **Unread when saved** reflects the time of the copy. Edits, deletions and access changes made elsewhere may be missing until you reconnect. **Turn off and delete copy** removes the saved messages for that account.
+
+![Offline settings, a local search and a saved conversation with unread labels](android/docs/offline.png)
+
+## Planned
+
+- **Account setup:** join from an invitation, create an account or organization and get first-run guidance.
+- **Rich messages:** display mathematical notation and search for animated GIFs from the composer.
+- **Account security:** replace a personal API key and manage organization sign-in methods, domains and access restrictions.
+- **Organization management:** edit branding and organization details, manage data exports and consent, view analytics and deactivate an organization.
+- **iOS:** a native app for iPhone and iPad.
