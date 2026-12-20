@@ -10,7 +10,7 @@ fun Selection.pasteFormula(html: String, plain: String): LinkPaste? {
         text.inCode(start) || text.insideLink(start) || text.getOrNull(start - 1) == '\\') return null
     val body = Jsoup.parseBodyFragment(html).body()
     val latex = body.select(".katex").singleOrNull() ?: return null
-    if (latex.children().any { !it.hasClass("katex-mathml") && !it.hasClass("katex-html") } ||
+    if (latex.children().any { it.normalName() != "math" && !it.hasClass("katex-mathml") && !it.hasClass("katex-html") } ||
         latex.textNodes().any { !it.isBlank }) return null
     body.select("meta[charset]").remove()
     var child: Element = latex

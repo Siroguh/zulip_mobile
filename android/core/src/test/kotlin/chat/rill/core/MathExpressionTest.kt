@@ -54,6 +54,14 @@ class MathExpressionTest {
         assertNotNull((fraction.bottom as MathNode.Scripts).sub)
     }
 
+    @Test fun `double struck letters and digits preserve Unicode exceptions and reject unsupported variants`() {
+        val glyph = expression("<mi mathvariant='double-struck'>ACHNPQRZaz09</mi>", "\\mathbb{ACHNPQRZaz09}").math!!.layout
+        assertEquals("𝔸ℂℍℕℙℚℝℤ𝕒𝕫𝟘𝟡", (glyph as MathNode.Glyph).text)
+        assertNull(expression("<mi mathvariant='double-struck'>?</mi>", "\\mathbb{?}").math!!.layout)
+        val single = """<span class="katex"><math><semantics><mi mathvariant="double-struck">R</mi><annotation encoding="application/x-tex">\mathbb{R}</annotation></semantics></math></span>"""
+        assertEquals("\$\$\\mathbb{R}\$\$", Selection("", 0).pasteFormula(single, "R")!!.current.text)
+    }
+
     @Test fun `unsupported or oversized math always retains the full source instead of partial notation`() {
         val source = "first\n```\nlast"
         for (invalid in listOf("<msup><mi>x</mi></msup>", "<mrow><mi>x</mi><unknown>+</unknown></mrow>",

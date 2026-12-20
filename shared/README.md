@@ -16,6 +16,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 
 | Fixture | `/api/v1/…` (GET unless noted) | What it exercises |
 | --- | --- | --- |
+| `math-series.json` | `POST messages/render` | KaTeX inline exponential series with scripted sums, factorials, a definite integral, spacing and double-struck real numbers. Keep the original delimiters when the screen needs multiple lines. |
 | `preferences-queue.json`, `preferences-events.json` | `POST register`, `events`, `PATCH settings` | `allow_private_data_export` is personal consent (level 293+). Require an explicit review to grant it, accept live `user_settings` updates, and never write it as a new-user default. |
 | `export-consents.json`, `export-consent-events.json` | `export/realm/consents`, `events` | Administrators and owners can review the consent list from level 295. A `realm_export_consent` event (312+) invalidates it. Email visibility (430+) is optional and separate from consent. |
 | `realm-exports.json`, `realm-export-created.json`, `realm-export-events.json` | `export/realm`, `POST export/realm`, `DELETE export/realm/{id}`, `events` | A request queues work; refresh on `realm_export`. Omit `export_type` before level 304, use 1/2 through 448 and strings thereafter. Require owner role and `realm_owner_full_content_access` for `full_without_consent`. Refresh the reviewed record before downloading; use the signed URL without account credentials. |

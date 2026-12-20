@@ -10,6 +10,11 @@ internal fun localMath(source: String, display: Boolean): String {
     return if (display) "<span class=\"katex-display\">$math</span>" else math
 }
 
+private val mathOperators = mapOf("cdot" to "⋅", "times" to "×", "sum" to "∑", "prod" to "∏", "int" to "∫",
+    "oint" to "∮", "cdots" to "⋯", "ldots" to "…", "in" to "∈", "notin" to "∉", "le" to "≤", "ge" to "≥",
+    "leq" to "≤", "geq" to "≥", "neq" to "≠", "pm" to "±", "to" to "→", "approx" to "≈")
+private val mathSymbols = mapOf("infty" to "∞", "forall" to "∀", "exists" to "∃", "partial" to "∂", "nabla" to "∇")
+
 private class LocalFormula(private val source: String) {
     private var cursor = 0
     private fun take(c: Char): Boolean {
@@ -51,13 +56,24 @@ private class LocalFormula(private val source: String) {
             c == '{' -> row(depth + 1)
             c.isLetter() -> "<mi>$c</mi>"
             c.isDigit() -> "<mn>$c</mn>"
-            c in "+-=()[]/.,<>" -> "<mo>${if (c == '-') "−" else c.toString().escaped()}</mo>"
+            c in "+-=()[]/.,<>!" -> "<mo>${if (c == '-') "−" else c.toString().escaped()}</mo>"
             c == '\\' -> {
+                if (take(',')) return "<mtext>\u2009</mtext>"
                 val start = cursor
                 while (cursor < source.length && source[cursor].isLetter()) cursor++
-                when (source.substring(start, cursor)) {
-                    "cdot" -> "<mo>⋅</mo>"
-                    "times" -> "<mo>×</mo>"
+                val name = source.substring(start, cursor)
+                mathOperators[name]?.let { return "<mo>$it</mo>" }
+                mathSymbols[name]?.let { return "<mi mathvariant=\"normal\">$it</mi>" }
+                when (name) {
+                    "quad", "qquad" -> "<mspace width=\"${if (name == "quad") 1 else 2}em\"/>"
+                    "mathbb" -> {
+                        if (!take('{')) return null
+                        val begin = cursor
+                        while (cursor < source.length && source[cursor].isLetterOrDigit()) cursor++
+                        val letters = source.substring(begin, cursor)
+                        if (letters.isEmpty() || !take('}')) return null
+                        "<mi mathvariant=\"double-struck\">$letters</mi>"
+                    }
                     "sqrt" -> if (take('{')) "<msqrt>${row(depth + 1) ?: return null}</msqrt>" else null
                     "frac" -> {
                         if (!take('{')) return null

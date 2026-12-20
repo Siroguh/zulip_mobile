@@ -2,12 +2,14 @@ package chat.rill.android.workspace
 
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Typeface
 import chat.rill.core.MathNode
 import kotlin.math.ceil
 
 /** Local coordinates are relative to the baseline, in ems at the surrounding font size. */
 internal class MathLayout(val width: Float, val above: Float, val below: Float,
+                          val parts: List<MathLayout> = emptyList(),
                           val draw: VectorCanvas.(Paint, Float, Float) -> Unit) {
     val height get() = above + below
 
@@ -27,6 +29,48 @@ internal class MathLayout(val width: Float, val above: Float, val below: Float,
 
 private val roman = Typeface.SERIF
 private val slanted = Typeface.create(roman, Typeface.ITALIC)
+private val lineBreaks = setOf("=", "+", "−", "±", "≈", "≤", "≥")
+private val tight = setOf("(", ")", "[", "]", "{", "}", "|", "!", ",", ".")
+private val large = setOf("∫", "∑", "∏", "∮", "∬")
+
+/** Only reflow the outer row. Fractions, limits, and parenthesized subexpressions
+ * stay together. The original, continuous layout is used for both exports. */
+internal fun MathNode.lines(layout: MathLayout, width: Float): List<MathLayout> {
+    if (this !is MathNode.Row || width <= 0f || layout.width <= width) return listOf(layout)
+    val boxes = layout.parts
+    val result = mutableListOf<MathLayout>()
+    var start = 0
+    var next = 0
+    var depth = 0
+    var used = 0f
+    var afterComma = false
+    for ((i, node) in items.withIndex()) {
+        val symbol = ((if (node is MathNode.Scripts) node.base else node) as? MathNode.Glyph)?.text
+        if (depth == 0 && (afterComma || symbol in lineBreaks)) next = i
+        afterComma = symbol == ","
+        when (symbol) {
+            "(", "[", "{" -> depth++
+            ")", "]", "}" -> if (depth > 0) depth--
+        }
+        used += boxes[i].width
+        if (used > width && next > start) {
+            result += row(boxes.subList(start, next))
+            start = next
+            used = boxes.subList(start, i + 1).sumOf { it.width.toDouble() }.toFloat()
+        }
+    }
+    result += row(boxes.subList(start, boxes.size))
+    return result
+}
+
+private fun row(boxes: List<MathLayout>) = MathLayout(boxes.sumOf { it.width.toDouble() }.toFloat(),
+    boxes.maxOfOrNull { it.above } ?: 0f, boxes.maxOfOrNull { it.below } ?: 0f, boxes) { paint, x, y ->
+    var left = x
+    for (box in boxes) {
+        box.draw(this, paint, left, y)
+        left += box.width * 100
+    }
+}
 
 internal fun MathNode.layout(size: Float = 1f): MathLayout {
     val small = (size * .72f).coerceAtLeast(.52f)
@@ -36,28 +80,21 @@ internal fun MathNode.layout(size: Float = 1f): MathLayout {
         is MathNode.Space -> MathLayout(size * em, 0f, 0f) { _, _, _ -> }
         is MathNode.Glyph -> {
             val font = if (italic) slanted else roman
-            val gap = if (operator && text !in listOf("(", ")", "[", "]", "{", "}", "|")) .15f * size else .025f * size
-            val scale = if (operator && text in listOf("∫", "∑", "∏", "∮", "∬")) 1.24f else 1f
+            val gap = if (operator && text !in tight) .14f * size else .02f * size
+            val scale = if (operator && text in large) 1.24f else 1f
             val px = 100 * size * scale
             val metric = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = px; typeface = font }
-            val width = metric.measureText(text) / 100 + 2 * gap + if (italic) .07f * size else 0f
-            MathLayout(width, -metric.ascent() / 100, metric.descent() / 100) { paint, x, y ->
+            val bounds = Rect().also { metric.getTextBounds(text, 0, text.length, it) }
+            val left = gap + maxOf(0, -bounds.left) / 100f
+            val width = left + maxOf(metric.measureText(text), bounds.right.toFloat()) / 100 + gap
+            MathLayout(width, maxOf(.7f * size, -bounds.top / 100f) + .04f * size,
+                maxOf(.12f * size, bounds.bottom / 100f) + .04f * size) { paint, x, y ->
                 paint.textSize = px
                 paint.typeface = font
-                drawText(text, x + gap * 100, y, paint)
+                drawText(text, x + left * 100, y, paint)
             }
         }
-        is MathNode.Row -> {
-            val boxes = items.map { it.layout(size) }
-            MathLayout(boxes.sumOf { it.width.toDouble() }.toFloat(), boxes.maxOfOrNull { it.above } ?: 0f,
-                boxes.maxOfOrNull { it.below } ?: 0f) { paint, x, y ->
-                var left = x
-                for (box in boxes) {
-                    box.draw(this, paint, left, y)
-                    left += box.width * 100
-                }
-            }
-        }
+        is MathNode.Row -> row(items.map { it.layout(size) })
         is MathNode.Fraction -> {
             val a = top.layout((size * .9f).coerceAtLeast(.52f))
             val b = bottom.layout((size * .9f).coerceAtLeast(.52f))

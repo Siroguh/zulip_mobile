@@ -4202,6 +4202,28 @@ class ZulipTest {
         }
     }
 
+    @Test fun `exponential series preserves every term and the real domain in local and server math`() = runBlocking {
+        val source = """e^x = \sum_{n=0}^{\infty} \frac{x^n}{n!} = 1 + x + \frac{x^2}{2!} + \frac{x^3}{3!} + \cdots + \frac{x^k}{k!} + \frac{1}{k!} \int_{0}^{x} (x - t)^k e^t \, dt, \quad \forall x \in \mathbb{R}"""
+        val markdown = "\$\$$source\$\$"
+        fun equation(html: String): MathNode.Row {
+            val body = MessageBody(html)
+            val math = (body.blocks.single() as Block.Paragraph).spans.single().math!!
+            assertEquals(markdown, math.markdown)
+            assertFalse(math.display)
+            return math.layout as MathNode.Row
+        }
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("math-series"))
+            val row = equation(client.render(markdown))
+            assertEquals(row, equation(localMarkdown(markdown)))
+            assertEquals(5, row.items.filterIsInstance<MathNode.Fraction>().size)
+            val limits = row.items.filterIsInstance<MathNode.Scripts>().filter { it.sub != null && it.sup != null }
+            assertEquals(listOf("∑", "∫"), limits.map { (it.base as MathNode.Glyph).text })
+            assertEquals(listOf("∀", "x", "∈", "ℝ"), row.items.takeLast(4).map { (it as MathNode.Glyph).text })
+        }
+    }
+
     @Test fun `demo previews match the supplied inline and displayed equations and escape unknown TeX`() = runBlocking {
         val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
         fun MessageBody.equations() = blocks.filterIsInstance<Block.Paragraph>().flatMap { p -> p.spans.mapNotNull { it.math } }

@@ -67,7 +67,8 @@ private fun BodyBlocks(blocks: List<Block>, organization: String, alerts: List<S
                 }
                 var start = 0
                 for ((index, span) in block.spans.withIndex()) {
-                    val math = span.math?.takeIf { it.display && span.href == null } ?: continue
+                    val math = span.math ?: continue
+                    if (span.href != null || !math.needsRow()) continue
                     if (index > start) RichText(block.spans.subList(start, index), organization, alerts, style = style)
                     DisplayMath(math)
                     start = index + 1

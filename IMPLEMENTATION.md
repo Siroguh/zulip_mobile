@@ -177,7 +177,7 @@ The list shows who requested each export and whether it is ready, in progress, f
 | --- | --- | --- |
 | Notifications | Live updates while Rill is open. Optional background checks for DMs and mentions on Zulip feature level 366 or later. | Real-time Android push delivery and background alerts for followed topics and channel subscriptions. |
 | Offline reading | Search and read an encrypted, read-only copy of Recent for each account. | Older history, offline attachments and writing replies from a saved conversation. |
-| LaTeX | Fractions, roots, subscripts, superscripts and limits appear in messages and previews. | More complex layouts such as matrices show the original TeX instead. |
+| LaTeX | Fractions, roots, scripts, limits and double-struck symbols such as ℝ appear in messages and previews. Long equations wrap at operators or scroll sideways. | More complex layouts such as matrices show the original TeX instead. |
 | Search and links | Open conversation, message and supported search links. Save and reuse filters. | Some web filter combinations and direct links to saved views. |
 | Sign-in | Browser sign-in through providers offered by the organization. | Native passkey sign-in. |
 | Language | Set the language of Zulip web, desktop, personal notifications and organization notices. | Translations of Rill’s own menus, which are in English. |
