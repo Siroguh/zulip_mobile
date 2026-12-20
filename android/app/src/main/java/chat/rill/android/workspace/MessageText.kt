@@ -3,12 +3,12 @@ package chat.rill.android.workspace
 import android.content.ClipData
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
@@ -31,6 +31,31 @@ internal val LocalEditPreview = staticCompositionLocalOf { false }
 @Composable
 internal fun MessageText(body: MessageBody, organization: String, alerts: List<String> = emptyList()) {
     key(body.blocks) { BodyBlocks(body.blocks, organization, alerts) }
+}
+
+@Composable
+internal fun MessageSummary(message: Message, lines: Int, modifier: Modifier = Modifier, from: String? = null,
+                            color: Color = Color.Unspecified) {
+    val theme = LocalEmojiStyle.current
+    val runs = remember(message.body, message.widget, theme) {
+        theme.runs(if (message.widget == null) message.body.previewRuns else listOf(Run(message.preview)))
+    }
+    val prefix = if (from != null && !message.body.action) stringResource(R.string.preview, from, "") else ""
+    val text = remember(prefix, runs, theme) {
+        buildAnnotatedString {
+            append(prefix)
+            for ((index, run) in runs.withIndex()) appendDisplay(run, index, theme)
+        }
+    }
+    Text(text, modifier, color = color, style = type.bodyMedium, maxLines = lines, overflow = TextOverflow.Ellipsis,
+        inlineContent = unicodeImages(runs))
+}
+
+private fun AnnotatedString.Builder.appendDisplay(run: Run, index: Int, theme: EmojiStyle, label: String? = null) {
+    val emoji = run.unicode
+    val path = if (index < MAX_EMOJI_RUNS) emoji?.let(theme::asset) ?: run.emojiSource?.let { "custom:$it" } else null
+    val text = label ?: emoji?.let(theme::label) ?: run.text
+    if (path == null || theme.plain) append(text) else appendInlineContent(path, text)
 }
 
 @Composable
@@ -135,15 +160,18 @@ private fun MessageTable(table: Block.Table, organization: String, alerts: List<
 }
 
 @Composable
-private fun RichText(spans: List<Run>, organization: String, alerts: List<String>, modifier: Modifier = Modifier, style: TextStyle) {
+private fun RichText(runs: List<Run>, organization: String, alerts: List<String>, modifier: Modifier = Modifier, style: TextStyle) {
+    val theme = LocalEmojiStyle.current
+    val spans = remember(runs, theme) { theme.runs(runs) }
     val catalog = LocalEmoji.current
-    val sources = remember(spans, catalog) {
+    val sources = remember(spans, catalog, theme) {
+        if (theme.plain) return@remember emptyList()
         spans.asSequence().mapNotNull { it.emojiSource }.distinct().mapNotNull { catalog.images[it] }.take(12).toList()
     }
-    val inline = mutableMapOf<String, InlineTextContent>()
+    val inline = unicodeImages(spans).toMutableMap()
     for (item in sources) key(item.id) {
         val bitmap = emojiImage(item)
-        if (bitmap != null) inline[item.source] = inlineEmoji(bitmap)
+        if (bitmap != null) inline["custom:${item.source}"] = inlineEmoji(bitmap)
     }
     Text(styled(spans, organization, alerts), modifier, style = style, inlineContent = inline)
 }
@@ -158,14 +186,14 @@ private fun styled(spans: List<Run>, organization: String, alerts: List<String>)
     val editing = LocalEditPreview.current
     val zone = ZoneId.systemDefault()
     val clock = LocalClock.current
-    return remember(spans, organization, alerts, colors, profiles, groups, downloads, conversations, zone, clock, editing) {
+    val theme = LocalEmojiStyle.current
+    return remember(spans, organization, alerts, colors, profiles, groups, downloads, conversations, zone, clock, editing, theme) {
         val links = TextLinkStyles(SpanStyle(color = colors.secondary))
         buildAnnotatedString {
-            for (run in spans) {
+            for ((index, run) in spans.withIndex()) {
                 val start = length
                 val label = run.time?.atZone(zone)?.let(clock::global)
-                val emoji = run.emojiSource
-                if (emoji == null) append(label ?: run.text) else appendInlineContent(emoji, run.text)
+                appendDisplay(run, index, theme, label)
                 if (start == length) continue
                 addStyle(SpanStyle(fontWeight = if (run.bold) FontWeight.Bold else null,
                     fontStyle = if (run.italic) FontStyle.Italic else null,

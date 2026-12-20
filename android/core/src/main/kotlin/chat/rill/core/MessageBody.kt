@@ -24,7 +24,7 @@ data class Run(
     val text: String = "", val bold: Boolean = false, val italic: Boolean = false,
     val strike: Boolean = false, val code: Boolean = false, val highlight: Boolean = false,
     val href: String? = null, val mention: Long? = null, val time: Instant? = null, val group: Long? = null,
-    val image: InlineImage? = null, val emojiSource: String? = null,
+    val image: InlineImage? = null, val emojiSource: String? = null, val unicode: Emoji? = null,
 )
 
 data class InlineImage(val original: String, val src: String, val ratio: Float?)
@@ -67,7 +67,8 @@ class MessageBody(html: String, hidePreviews: Boolean = false, actionAuthor: Per
         action = replacement != null
         blocks = if (replacement == null) parsed else listOf(replacement) + parsed.drop(1)
     }
-    val preview by lazy { summary(blocks).replace(whitespace, " ").trim() }
+    val previewRuns by lazy { summary(blocks) }
+    val preview by lazy { previewRuns.joinToString("") { it.text } }
 }
 
 /** Only explicit inline links, never previews or the contents of a spoiler. */
@@ -107,17 +108,34 @@ private fun Block.Paragraph.action(author: Person): Block.Paragraph? {
 }
 
 private val whitespace = Regex("\\s+")
-private fun summary(blocks: List<Block>): String = blocks.joinToString(" ") { block ->
-    when (block) {
-        is Block.Paragraph -> block.spans.joinToString("") { it.text }
-        is Block.Quote -> summary(block.body)
-        is Block.Item -> summary(block.body)
-        is Block.Code -> block.text
-        is Block.Spoiler -> block.header.ifBlank { "…" }
-        is Block.Table -> block.rows.flatten().joinToString(" ") { cell -> cell.spans.joinToString("") { it.text } }
-        is Block.LinkPreview, is Block.ImagePreview -> ""
-        Block.Rule -> ""
+// Reuse the same spoiler-safe summary for list text and local filters. Retain
+// code boundaries and emoji identities so a theme change cannot alter code.
+private fun summary(blocks: List<Block>): List<Run> = buildList {
+    var space = false
+    fun collect(spans: List<Run>) {
+        for (span in spans) {
+            val text = span.text.replace(whitespace, " ")
+            if (text.isEmpty()) continue
+            if (text == " ") { space = true; continue }
+            if (isNotEmpty() && (space || text.startsWith(' '))) add(Run(" "))
+            val trimmed = text.trim(' ')
+            add(if (trimmed == span.text) span else span.copy(text = trimmed))
+            space = text.endsWith(' ')
+        }
+        space = true
     }
+    fun visit(items: List<Block>) {
+        for (block in items) when (block) {
+            is Block.Paragraph -> collect(block.spans)
+            is Block.Quote -> visit(block.body)
+            is Block.Item -> visit(block.body)
+            is Block.Code -> collect(listOf(Run(block.text, code = true)))
+            is Block.Spoiler -> collect(listOf(Run(block.header.ifBlank { "…" })))
+            is Block.Table -> block.rows.forEach { row -> row.forEach { collect(it.spans) } }
+            is Block.LinkPreview, is Block.ImagePreview, Block.Rule -> Unit
+        }
+    }
+    visit(blocks)
 }
 
 private fun blocks(parent: Element, depth: Int): List<Block> = buildList {
@@ -141,7 +159,7 @@ private fun blocks(parent: Element, depth: Int): List<Block> = buildList {
             node.hasClass("spoiler-block") -> {
                 val header = node.children().firstOrNull { it.hasClass("spoiler-header") }
                 val content = node.children().firstOrNull { it.hasClass("spoiler-content") }
-                add(Block.Spoiler(header?.let { summary(blocks(it, depth + 1)) }.orEmpty(),
+                add(Block.Spoiler(header?.let { summary(blocks(it, depth + 1)).joinToString("") { run -> run.text } }.orEmpty(),
                     content?.let { blocks(it, depth + 1) }.orEmpty()))
             }
             node.hasClass("spoiler-content") || node.attr("aria-hidden") == "true" -> Unit
@@ -215,7 +233,9 @@ private fun inline(node: Node, style: Run, output: MutableList<Run>, depth: Int)
         tag == "img" -> return output.addRun(style, node.attr("alt"))
         node.hasClass("emoji") -> {
             val code = node.classNames().firstOrNull { it.startsWith("emoji-") }?.removePrefix("emoji-")
-            return output.addRun(style, code?.let { Emoji(node.attr("title"), it).label } ?: node.text())
+            val name = node.text().takeIf { it.startsWith(':') && it.endsWith(':') }?.trim(':') ?: node.attr("title")
+            val emoji = code?.let { Emoji(name, it) }
+            return output.addRun(style.copy(unicode = emoji), emoji?.label ?: node.text())
         }
         node.hasClass("katex") -> return output.addRun(style.copy(code = true), node.selectFirst("annotation")?.text() ?: node.text())
         tag == "a" -> style.copy(href = node.attr("href"))

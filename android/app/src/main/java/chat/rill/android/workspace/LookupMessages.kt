@@ -130,7 +130,7 @@ private fun LookupBody(message: Message, recent: Boolean, organization: String) 
         return
     }
     if (recent) {
-        Text(message.preview, Modifier.padding(top = 6.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, style = type.bodyMedium, color = palette.onSurfaceVariant)
+        MessageSummary(message, 2, Modifier.padding(top = 6.dp), color = palette.onSurfaceVariant)
         return
     }
     Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

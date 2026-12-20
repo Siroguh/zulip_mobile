@@ -7,7 +7,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import chat.rill.android.R
@@ -41,8 +40,7 @@ internal fun ReportDialog(report: MessageReport, reasons: Map<String, String>, r
                 Surface(shape = control, color = palette.surfaceContainerHigh) {
                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
                         Text(report.message.sender.name, style = type.titleSmall)
-                        Text(report.message.preview, style = type.bodyMedium,
-                            maxLines = 4, overflow = TextOverflow.Ellipsis)
+                        MessageSummary(report.message, 4)
                     }
                 }
                 Box {

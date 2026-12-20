@@ -380,8 +380,7 @@ private fun ConversationSummary(modifier: Modifier, chat: Conversation, message:
         else if (message.collapsed) Text(stringResource(R.string.collapsed_message), color = muted, style = type.bodyMedium)
         else {
             val from = if (message.sender.id == me.id) stringResource(R.string.you) else message.sender.name.substringBefore(' ')
-            Text(if (message.body.action) message.preview else stringResource(R.string.preview, from, message.preview),
-                color = muted, style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            MessageSummary(message, 1, from = from, color = muted)
         }
     }
 }

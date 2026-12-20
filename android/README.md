@@ -263,6 +263,8 @@ Use **Select messages** to quote several loaded messages from one conversation o
 
 **Account → Emoji preferences → Convert emoticons before sending** syncs with Zulip independently (feature level 80+). The server renders standalone emoticons such as `:)` and `<3` as emoji when enabled. The draft and Markdown source keep what you typed. The demo applies this setting to previews and newly rendered messages, leaving code and earlier messages alone.
 
+**Account → Emoji preferences → Emoji theme** offers the supported Google, Twitter and Plain text choices from the organization (level 80+). A live sample shows how messages, reactions, statuses and picker entries will appear. The two graphical sets are bundled for offline use. Plain text shows `:name:` labels, including for custom emoji. Switching themes never changes what you type, send, quote or react with.
+
 Choose **Message tools → Insert emoji**, **Add reaction**, or **Set status → Choose emoji**. Browse categories, search by name or alias (try “thumbs up”), or paste a glyph to find it. Tap a category again to return to All. The composer inserts Unicode characters or `:name:` for custom emoji at the current selection. Reactions you’ve added have an outline; tap again to remove one. If a newer server recognizes a name missing from the picker, use **Try :name: by name** in reaction search.
 
 **Custom emoji** shows the organization’s active emoji. Messages and reactions keep the original image when a name is reused. Images use a still frame where available, with `:name:` as a text fallback. Deactivated emoji stay visible in history.

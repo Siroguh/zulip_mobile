@@ -38,15 +38,15 @@ internal fun StatusText(line: StatusLine?, modifier: Modifier = Modifier, fallba
     if (line == null && fallback.isEmpty()) return
     val status = line?.status
     val emoji = status?.emoji
-    val item = emoji?.let { LocalEmoji.current.find(it) }
-    val bitmap = item?.let { emojiImage(it) }
+    val label = emoji?.let { LocalEmojiStyle.current.label(it) }
+    val bitmap = emoji?.let { emojiImage(it) }
     val text = buildAnnotatedString {
         if (line == null) append(fallback)
         line?.presence?.let { append(it) }
         if (status != null) {
             if (length > 0) append(" · ")
-            if (emoji != null) {
-                if (bitmap == null) append(emoji.label) else appendInlineContent("emoji", emoji.label)
+            if (label != null) {
+                if (bitmap == null) append(label) else appendInlineContent("emoji", label)
                 if (status.text.isNotBlank()) append(" ")
             }
             append(status.text)

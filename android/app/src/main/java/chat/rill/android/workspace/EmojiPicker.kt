@@ -70,6 +70,7 @@ internal fun EmojiPicker(close: () -> Unit, selected: Set<Pair<String, String>> 
     val categories = EmojiCategory.entries.filter { it != EmojiCategory.Custom || !topic && catalog.active.isNotEmpty() }
     val filter = category?.takeIf { it in categories }
     val index = emojiIndex(topic)
+    val plain = LocalEmojiStyle.current.plain
     val matches = remember(index, query, filter) { index?.search(query, filter).orEmpty() }
     val quick = remember(index) {
         listOf("+1", "heart", "tada", "joy", "eyes", "check").mapNotNull { name ->
@@ -112,8 +113,8 @@ internal fun EmojiPicker(close: () -> Unit, selected: Set<Pair<String, String>> 
                                         Text(stringResource(title), Modifier.padding(vertical = 8.dp).semantics { heading() },
                                             style = type.labelMedium, color = palette.onSurfaceVariant)
                                     }
-                                    items(rows, span = { GridItemSpan(if (named) maxLineSpan else 1) }) { row ->
-                                        EmojiCell(row, named, row.emoji.key in selected, reactByName != null) { choose(row) }
+                                    items(rows, span = { GridItemSpan(if (named || plain) maxLineSpan else 1) }) { row ->
+                                        EmojiCell(row, named || plain, row.emoji.key in selected, reactByName != null) { choose(row) }
                                     }
                                 }
                                 if (query.isNotBlank()) section(null, matches, true) else {
@@ -139,9 +140,10 @@ internal fun EmojiCell(row: EmojiChoice, named: Boolean, selected: Boolean, reac
         border = if (selected) BorderStroke(1.dp, palette.primary) else null,
         color = if (selected) palette.surfaceContainerHigh else palette.surface) {
         Row(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            if (row.category == EmojiCategory.Custom) {
-                LocalEmoji.current.find(emoji)?.let { emojiImage(it) }?.let { Image(it, null, Modifier.size(28.dp)) }
-            } else Text(row.text, style = type.headlineLarge, maxLines = 1)
+            val image = emojiImage(emoji)
+            if (image != null) Image(image, null, Modifier.size(28.dp))
+            else if (!LocalEmojiStyle.current.plain && row.category != EmojiCategory.Custom)
+                Text(row.text, style = type.headlineLarge, maxLines = 1)
             if (named) Text(":${emoji.name}:", Modifier.weight(1f).padding(horizontal = 8.dp), style = type.bodyLarge,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }

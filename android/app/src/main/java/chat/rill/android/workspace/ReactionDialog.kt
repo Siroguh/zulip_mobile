@@ -44,7 +44,7 @@ internal fun ReactionDialog(message: Message?, names: TranscriptNames, me: Perso
                         HorizontalDivider(color = palette.outlineVariant)
                         Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            EmojiLabel(emoji, large = true)
+                            if (!LocalEmojiStyle.current.plain) EmojiLabel(emoji, large = true)
                             Text(":${emoji.name}:", style = type.titleSmall, modifier = Modifier.weight(1f))
                             Text(ids.size.toString(), style = type.labelLarge, color = palette.onSurfaceVariant)
                         }
@@ -65,6 +65,22 @@ internal fun EmojiSettings(state: PreferenceState, set: (Preference, Setting) ->
         title = { Text(stringResource(R.string.emoji_settings), style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (state.canChooseEmoji) state.emojiSet?.let { current ->
+                SelectSetting(R.string.emoji_theme, current, state.emojiChoices, enabled, { choice ->
+                    stringResource(when (choice) {
+                        Setting.EmojiSet.Google -> R.string.emoji_google
+                        Setting.EmojiSet.Twitter -> R.string.emoji_twitter
+                        Setting.EmojiSet.Text -> R.string.emoji_text
+                    })
+                }) { set(Preference.EmojiSet, it) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    EmojiLabel(Emoji("tada", "1f389"), large = true)
+                    EmojiLabel(Emoji("heart", "2764"), large = true)
+                    EmojiLabel(Emoji("rocket", "1f680"), large = true)
+                }
+                Text(stringResource(R.string.emoji_theme_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
+                HorizontalDivider(color = palette.outlineVariant)
+            }
             state.emoticons?.let { value ->
                 Option(value, R.string.translate_emoticons, enabled) { set(Preference.Emoticons, Setting.Toggle(it)) }
                 Text(stringResource(R.string.translate_emoticons_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
@@ -73,6 +89,6 @@ internal fun EmojiSettings(state: PreferenceState, set: (Preference, Setting) ->
                 Option(value, R.string.reaction_names, enabled) { set(Preference.ReactionNames, Setting.Toggle(it)) }
                 Text(stringResource(R.string.reaction_names_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
             }
-            if (state.failed == Preference.ReactionNames || state.failed == Preference.Emoticons) state.problem?.let { ProblemText(it) }
+            if (state.failed in listOf(Preference.EmojiSet, Preference.ReactionNames, Preference.Emoticons)) state.problem?.let { ProblemText(it) }
         } }, confirmButton = { TextButton(close, enabled = enabled) { Text(stringResource(R.string.close)) } })
 }

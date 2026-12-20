@@ -97,7 +97,7 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                                 Column(Modifier.weight(1f)) {
                                     if (state.screen !is Screen.Thread) Text(destinationLabel(message.conversation), style = type.labelSmall)
                                     Text("${message.sender.name} · ${timeLabel(message.timestamp, true)}", style = type.titleSmall)
-                                    Text(message.preview, style = type.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                    MessageSummary(message, 3)
                                 }
                             }
                             HorizontalDivider(color = palette.outlineVariant)
@@ -183,7 +183,9 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                         HorizontalDivider(color = palette.outlineVariant)
                         Text(destinationLabel(row.conversation), style = type.labelMedium)
                         Text(row.sender.name, style = type.titleSmall)
-                        Text(panel.excerpt?.text ?: row.preview, style = type.bodyMedium, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                        val excerpt = panel.excerpt
+                        if (excerpt == null) MessageSummary(row, 6)
+                        else Text(excerpt.text, style = type.bodyMedium, maxLines = 6, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

@@ -47,7 +47,8 @@ internal fun smallImage(path: String): ImageBitmap? {
 
 @Composable
 internal fun EmojiLabel(emoji: Emoji, large: Boolean = false) {
-    val bitmap = LocalEmoji.current.find(emoji)?.let { emojiImage(it) }
-    if (bitmap == null) Text(emoji.label, style = if (large) type.titleLarge else type.bodyMedium)
+    val bitmap = emojiImage(emoji)
+    val style = LocalEmojiStyle.current
+    if (bitmap == null) Text(style.label(emoji), style = if (large && !style.plain) type.titleLarge else type.bodyMedium)
     else Image(bitmap, emoji.name, Modifier.size(if (large) 28.dp else 20.dp))
 }

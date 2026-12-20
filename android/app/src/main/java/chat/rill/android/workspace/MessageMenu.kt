@@ -182,7 +182,7 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
         title = { Text(stringResource(R.string.confirm_delete), style = type.titleLarge) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(message.sender.name, style = type.titleSmall)
-            Text(message.preview, style = type.bodyMedium, maxLines = 5)
+            MessageSummary(message, 5)
             if (failed) Text(stringResource(R.string.delete_check_failed))
             else if (access == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             else if (!canDelete) ProblemText(Problem.Forbidden)

@@ -5,6 +5,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class EmojiIndexTest {
+    @Test fun `display matches whole graphemes and rendered codes while preserving links code and source`() = runBlocking {
+        val display = EmojiIndex.display()
+        val body = MessageBody("""<p><span class="emoji emoji-2764">:love:</span><a href="/hi">👩‍💻🚀</a><code>🎉</code>👍🏽<img class="emoji" src="/custom" alt=":heart:"></p>""")
+        val original = (body.blocks.single() as Block.Paragraph).spans
+        val rows = display.expand(original)
+        assertEquals(listOf("heart", "woman_technologist", "rocket"), rows.mapNotNull { it.unicode?.name })
+        assertEquals("❤️", rows.first().text)
+        assertEquals(listOf("👩‍💻", "🚀"), rows.filter { it.href == "/hi" }.map { it.text })
+        assertEquals("🎉", rows.single { it.code }.text)
+        assertEquals("/custom", rows.last().emojiSource)
+        assertEquals(rows, display.expand(body.previewRuns))
+        assertNull(display.choice(Emoji("heart", "2764", "realm_emoji")))
+        assertEquals("❤👩‍💻🚀🎉👍🏽:heart:", body.preview)
+    }
+
     @Test fun `composer completion respects the cursor and avoids URLs times and code`() = runBlocking {
         val index = EmojiIndex.load(EmojiCatalog())
         val before = "🚀 See :app"

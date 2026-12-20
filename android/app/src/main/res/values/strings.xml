@@ -875,6 +875,11 @@
     <string name="filter_reactions">Find a person or emoji</string>
     <string name="no_reactions">No visible reactions</string>
     <string name="emoji_settings">Emoji preferences</string>
+    <string name="emoji_theme">Emoji theme</string>
+    <string name="emoji_google">Google</string>
+    <string name="emoji_twitter">Twitter</string>
+    <string name="emoji_text">Plain text</string>
+    <string name="emoji_theme_hint">Changes how you see emoji across your account. The emoji you send stay the same.</string>
     <string name="send_keys">Send message keys</string>
     <string name="enter_sends">Enter sends a message or saves an edit</string>
     <string name="send_keys_hint">This setting applies to physical keyboards in Rill and to Zulip on the web. Ctrl + Enter always sends or saves. Shift + Enter and the on-screen return key always add a new line.</string>
