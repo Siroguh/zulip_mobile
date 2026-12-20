@@ -1,0 +1,17 @@
+{
+  "result":"success", "msg":"", "found_oldest":true, "found_newest":true,
+  "messages":[
+    {
+      "id":114,"type":"stream","stream_id":20,"display_recipient":"design","subject":"Sketches",
+      "timestamp":1767071540,"sender_id":2,"sender_full_name":"Maya <Chen>","flags":[],
+      "is_me_message":true,"avatar_url":"https://office.example.org/user_avatars/1/maya.png?v=2",
+      "content":"<p>/me drew a <strong>sketch</strong></p><p>More later.</p>",
+      "match_content":"<p>/<span class=\"highlight\">me</span> drew a <strong><span class=\"highlight\">sketch</span></strong></p><p>More later.</p>"
+    },
+    {
+      "id":115,"type":"stream","stream_id":20,"display_recipient":"design","subject":"Sketches",
+      "timestamp":1767071541,"sender_id":1,"sender_full_name":"Alex Miller","flags":[],
+      "is_me_message":false,"avatar_url":null,"content":"<p>/me as literal text</p>"
+    }
+  ]
+}

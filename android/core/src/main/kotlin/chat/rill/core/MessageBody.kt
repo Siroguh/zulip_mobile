@@ -36,8 +36,9 @@ private fun Element.image(original: String): InlineImage {
     return InlineImage(original, attr("src"), if (width > 0 && height > 0) width.toFloat() / height else null)
 }
 
-class MessageBody(html: String, hidePreviews: Boolean = false) {
+class MessageBody(html: String, hidePreviews: Boolean = false, actionAuthor: Person? = null) {
     val blocks: List<Block>
+    val action: Boolean
     val hasLinkPreviews: Boolean
     init {
         val root = Jsoup.parseBodyFragment(html).body()
@@ -60,9 +61,34 @@ class MessageBody(html: String, hidePreviews: Boolean = false) {
         // keeping all originals accessible through their links and the gallery.
         root.select(".message_inline_image img, img.inline-image[data-original-src]").drop(6).forEach { it.removeAttr("src") }
         root.select("img.emoji").drop(32).forEach { it.removeClass("emoji") }
-        blocks = blocks(root, 0)
+        val parsed = blocks(root, 0)
+        val first = parsed.firstOrNull() as? Block.Paragraph
+        val replacement = if (first != null && actionAuthor != null) first.action(actionAuthor) else null
+        action = replacement != null
+        blocks = if (replacement == null) parsed else listOf(replacement) + parsed.drop(1)
     }
     val preview by lazy { summary(blocks).replace(whitespace, " ").trim() }
+}
+
+// Search highlights can split the command across text runs. Only replace the
+// first literal prefix, never later paragraphs, quoted examples or code.
+private fun Block.Paragraph.action(author: Person): Block.Paragraph? {
+    if (heading != 0) return null
+    val prefix = "/me "
+    var offset = 0
+    for ((index, span) in spans.withIndex()) {
+        if (span.code || span.href != null || span.mention != null) return null
+        val length = minOf(prefix.length - offset, span.text.length)
+        if (!prefix.regionMatches(offset, span.text, 0, length)) return null
+        offset += length
+        if (offset == prefix.length) return copy(spans = buildList {
+            add(Run(author.name, bold = true, mention = author.id))
+            add(Run(" "))
+            if (span.text.length > length) add(span.copy(text = span.text.drop(length)))
+            addAll(spans.drop(index + 1))
+        })
+    }
+    return null
 }
 
 private val whitespace = Regex("\\s+")

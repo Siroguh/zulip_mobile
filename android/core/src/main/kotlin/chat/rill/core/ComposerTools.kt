@@ -29,7 +29,7 @@ sealed interface ComposerPanel {
     class Files internal constructor(val files: List<SharedFile>, val uploading: Upload? = null, val problem: Problem? = null) : ComposerPanel {
         internal fun stopped(reason: Problem? = null) = Files(files.interrupted(uploading, reason), problem = reason)
     }
-    data class Preview(val html: String, val widget: MessageWidget? = null) : ComposerPanel
+    data class Preview(val html: String, val widget: MessageWidget? = null, val action: Boolean = false) : ComposerPanel
     data class Failed(val problem: Problem) : ComposerPanel
 }
 
@@ -59,7 +59,7 @@ class ComposerTools(
     fun preview(text: String, editing: Boolean = false) = run {
         // A PATCH changes the Markdown, it cannot turn an ordinary message into a widget.
         val widget = if (editing) null else widgetCommand(text)
-        ComposerPanel.Preview(if (widget == null) client.render(text) else "", widget)
+        ComposerPanel.Preview(if (widget == null) client.render(text) else "", widget, text.isActionMessage())
     }
 
     fun insert(attachment: Attachment) {

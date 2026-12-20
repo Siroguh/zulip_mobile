@@ -139,6 +139,8 @@ internal data class WireMessage(
     @SerialName("display_recipient") val recipient: JsonElement,
     @SerialName("match_content") val matchContent: String? = null,
     @SerialName("match_subject") val matchSubject: String? = null,
+    @SerialName("is_me_message") val action: Boolean = false,
+    @SerialName("avatar_url") val avatar: String? = null,
     @SerialName("content_type") val contentType: String? = null,
 ) {
     fun conversation(me: Person): Conversation = when (type) {
@@ -155,6 +157,7 @@ internal data class WireMessage(
             starred = "starred" in flags, reactions = reactions.map(WireReaction::reaction), edited = lastEdit != null,
             mentioned = "mentioned" in flags, alerted = "has_alert_word" in flags, collapsed = "collapsed" in flags,
             previewsHidden = "hide_link_previews" in flags, widget = widget(), moved = lastMoved != null,
+            action = action, avatar = avatar.takeIf { action },
             match = if (searching && (matchContent != null || matchSubject != null)) SearchMatch(matchContent, matchSubject) else null)
     }
 }

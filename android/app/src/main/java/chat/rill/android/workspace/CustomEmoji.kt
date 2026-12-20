@@ -24,15 +24,17 @@ internal fun inlineEmoji(bitmap: ImageBitmap) = InlineTextContent(Placeholder(1.
 }
 
 @Composable
-internal fun emojiImage(item: CustomEmoji): ImageBitmap? {
-    val path = item.image ?: return null
+internal fun emojiImage(item: CustomEmoji): ImageBitmap? = item.image?.let { smallImage(it) }
+
+@Composable
+internal fun smallImage(path: String): ImageBitmap? {
     val cache = LocalThumbnails.current
     val downloads = LocalDownloads.current
     var bitmap by remember(cache, path) { mutableStateOf(cache.get(path)) }
     LaunchedEffect(cache, path) {
         if (bitmap != null) return@LaunchedEffect
         try {
-            val image = downloads.emoji(item) { decodeImage(ImageDecoder.createSource(ByteBuffer.wrap(it)), maxSide = 96) }
+            val image = downloads.smallImage(path) { decodeImage(ImageDecoder.createSource(ByteBuffer.wrap(it)), maxSide = 96) }
             ensureActive()
             cache.put(path, image)
             bitmap = image

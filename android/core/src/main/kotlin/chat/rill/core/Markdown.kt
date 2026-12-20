@@ -18,6 +18,10 @@ private inline fun <T> String.normalizedBody(block: (start: Int, end: Int) -> T)
 fun String.messageLength(): Int = normalizedBody { start, end -> codePointCount(start, end) }
 internal fun String.messageBody(): String = normalizedBody { start, end -> substring(start, end) }
 
+private const val actionPrefix = "/me "
+fun String.hasActionPrefix() = startsWith(actionPrefix, indexOfFirst { it != '\n' }.coerceAtLeast(0))
+fun String.isActionMessage() = hasActionPrefix() && messageLength() > actionPrefix.length
+
 enum class Format { Bold, Italic, Strike, InlineCode, Link, Bullets, Numbers, Quote, CodeBlock, Spoiler, Rule }
 
 /** UTF-16 offsets match the editor. Only the resulting text belongs in the conversation draft. */
@@ -27,6 +31,18 @@ data class Selection(val text: String, val start: Int, val end: Int = start) {
     override fun toString() = "Selection($start..$end)"
 
     fun insert(value: String): Selection = Selection(text.replaceRange(start, end, value), start + value.length)
+
+    fun toggleAction(): Selection {
+        val offset = text.indexOfFirst { it != '\n' }.coerceAtLeast(0)
+        val remove = text.hasActionPrefix()
+        fun adjust(position: Int) = when {
+            position < offset -> position
+            remove -> (position - actionPrefix.length).coerceAtLeast(offset)
+            else -> position + actionPrefix.length
+        }
+        val next = text.replaceRange(offset, offset + if (remove) actionPrefix.length else 0, if (remove) "" else actionPrefix)
+        return Selection(next, adjust(start), adjust(end))
+    }
 
     fun insertBlock(markdown: String): Selection {
         val before = if (end > 0 && text[end - 1] != '\n') "\n" else ""

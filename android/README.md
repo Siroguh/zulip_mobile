@@ -251,6 +251,8 @@ Your own sends start read even with automatic reading disabled. Scheduled messag
 
 ## Message tools
 
+**Message tools → Write a /me action** adds `/me ` at the start without replacing selected text. For example, `/me waves` appears as **Alex Miller** waves. Choose **Remove /me** to switch back. Previews and search results show the action, while editing, quoting and copying Markdown preserve the command. Rill only loads inline action pictures from organization avatar paths; other pictures use a profile icon.
+
 For a long reply, choose **Message tools → Expand composer**. The conversation title stays visible while you write. Use the bottom bar for mentions, emoji, formatting and attachments, or **Preview message** at the top. Back closes the keyboard or formatting bar first, then restores the conversation and the same draft. The top-left arrow collapses the composer directly. Rill pauses automatic reading while the transcript is hidden and returns to it after a successful send.
 
 With an empty draft, choose **+ → Create poll** or **Create to-do list**. Add, reorder or remove rows, then **Insert** to review the editable `/poll` or `/todo` command. The first line holds the question or list title. Put each choice or task on its own line; `: ` separates a task from its description. **Preview message** renders a read-only card.

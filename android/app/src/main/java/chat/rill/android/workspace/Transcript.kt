@@ -1,5 +1,6 @@
 package chat.rill.android.workspace
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -9,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -254,13 +256,14 @@ private fun MessageRow(message: Message, client: ChatClient, inFeed: Boolean, bu
                        canHideLinkPreviews: Boolean, rules: MessagePolicy, permissionVersion: Long, checkAccess: suspend (Message) -> MessageAccess,
                        names: Map<Long, Person>, alerts: List<String>, report: (() -> Unit)?) {
     val own = message.sender.id == client.me.id
+    val action = message.action && !message.collapsed && message.widget == null && message.body.action
     val fill = if (own) Modifier.background(palette.surfaceContainerHigh, MaterialTheme.shapes.large).padding(start = 12.dp, bottom = 12.dp) else Modifier
     Column(Modifier.fillMaxWidth().then(fill)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClickLabel = stringResource(R.string.view_profile)) {
                 dispatch(Action.ViewProfile(message.sender))
             }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (own) stringResource(R.string.you) else message.sender.name,
+                if (!action) Text(if (own) stringResource(R.string.you) else message.sender.name,
                     Modifier.weight(1f, fill = false), style = type.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(timeLabel(message.timestamp, full = true), style = type.labelSmall, color = palette.onSurfaceVariant)
                 if (message.unread) UnreadDot()
@@ -292,6 +295,13 @@ private fun MessageRow(message: Message, client: ChatClient, inFeed: Boolean, bu
             Box(Modifier.padding(end = if (own) 12.dp else 0.dp)) {
                 val widget = message.widget
                 if (widget != null) WidgetCard(widget, message, client.me, busy, dispatch)
+                else if (action) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val avatar = if (message.sender.id in LocalMutedUsers.current) null else message.actionAvatar(client.organization)
+                    val picture = avatar?.let { smallImage(it) }
+                    if (picture == null) Symbol(R.drawable.ms_account_circle, Modifier.size(24.dp), palette.onSurfaceVariant)
+                    else Image(picture, null, Modifier.size(24.dp).clip(control))
+                    SelectionContainer { MessageText(message.body, client.organization, alerts) }
+                }
                 else SelectionContainer { MessageText(message.body, client.organization, alerts) }
             }
             if (message.reactions.isNotEmpty()) Reactions(message, client.me, busy, names, dispatch)

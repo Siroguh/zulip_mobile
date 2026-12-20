@@ -39,7 +39,7 @@ internal fun ContentResolver.document(uri: Uri): Upload {
 @Composable
 internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String, call: (() -> Unit)?,
                           widget: (String) -> Unit, emoji: () -> Unit, uploadLimitMiB: Int?, canAttach: Boolean,
-                          format: () -> Unit, globalTime: () -> Unit, mention: () -> Unit, channelLink: () -> Unit,
+                          format: () -> Unit, action: () -> Unit, globalTime: () -> Unit, mention: () -> Unit, channelLink: () -> Unit,
                           sendLater: (() -> Unit)?, sendKeys: (() -> Unit)?, expand: (() -> Unit)?) {
     val tools = if (editing) store.editTools else store.composer
     val panel by tools.panel.collectAsStateWithLifecycle()
@@ -67,6 +67,8 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
             })
             DropdownMenuItem(text = { Text(stringResource(R.string.uploads)) }, onClick = { menu = false; store.uploads.open() })
             DropdownMenuItem(text = { Text(stringResource(R.string.format_text)) }, onClick = { menu = false; format() })
+            DropdownMenuItem(text = { Text(stringResource(if (draft.hasActionPrefix()) R.string.remove_action else R.string.write_action)) },
+                onClick = { menu = false; action() })
             DropdownMenuItem(text = { Text(stringResource(R.string.mention_person_group)) }, onClick = { menu = false; mention() })
             DropdownMenuItem(text = { Text(stringResource(R.string.link_channel_topic)) }, onClick = { menu = false; channelLink() })
             DropdownMenuItem(text = { Text(stringResource(R.string.insert_emoji)) },
@@ -107,7 +109,8 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
                     val widget = active.widget
                     if (widget != null) WidgetCard(widget)
                     else CompositionLocalProvider(LocalEditPreview provides editing) {
-                        MessageText(remember(active.html) { MessageBody(active.html) }, store.client.organization)
+                        val author = store.client.me.takeIf { active.action }
+                        MessageText(remember(active.html, author) { MessageBody(active.html, actionAuthor = author) }, store.client.organization)
                     }
                 }
             }

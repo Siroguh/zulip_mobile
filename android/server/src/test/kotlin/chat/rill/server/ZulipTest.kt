@@ -2688,6 +2688,41 @@ class ZulipTest {
         assertEquals(113L, latest.messages.single().id)
     }
 
+    @Test fun `only server flagged actions insert a native author across highlighted text runs`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("action-messages"))
+            val (action, literal) = client.messages(Feed.Results(Search("sketch"))).messages
+            assertEquals("Maya <Chen> drew a sketch More later.", action.preview)
+            assertTrue(action.html.startsWith("<p>/me drew"))
+            val spans = (action.body.blocks.first() as Block.Paragraph).spans
+            assertEquals(Run("Maya <Chen>", bold = true, mention = 2L), spans.first())
+            assertTrue(spans.last().bold && spans.last().highlight)
+            assertEquals("/me as literal text", literal.preview)
+            assertFalse(literal.body.action)
+            assertEquals("/user_avatars/1/maya.png?v=2", action.actionAvatar(client.organization))
+            assertNull(action.copy(collapsed = true).actionAvatar(client.organization))
+            for (url in listOf("https://other.example.org/user_avatars/1/a.png", "/user_avatars/../me", "//host/user_avatars/1/a.png"))
+                assertNull(action.copy(avatar = url).actionAvatar(client.organization))
+        }
+    }
+
+    @Test fun `demo edits toggle actions without altering the underlying Markdown`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val chat = Conversation.Direct.of(listOf(demo.me), demo.me)
+        val text = "/me **waves**"
+        val id = demo.send(chat, text)
+        suspend fun last() = demo.messages(Feed.Chat(chat)).messages.last()
+        assertEquals("Alex Miller waves", last().preview)
+        assertEquals(text, demo.source(id))
+        demo.change(id, MessageChange.Edit(text, "`/me waves`"))
+        assertFalse(last().body.action)
+        assertEquals("/me waves", last().preview)
+        demo.change(id, MessageChange.Edit("`/me waves`", text))
+        assertTrue(last().body.action)
+        assertEquals(text, demo.revisions(id).last().source)
+    }
+
     @Test fun `keyword results style server matches without changing message or conversation identity`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

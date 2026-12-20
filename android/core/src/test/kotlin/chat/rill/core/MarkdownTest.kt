@@ -5,6 +5,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MarkdownTest {
+    @Test fun `action toggling shifts the selection without replacing it and honors message normalization`() {
+        val original = Selection("\n🚀 launches", 1, 3)
+        val action = original.toggleAction()
+        assertEquals(Selection("\n/me 🚀 launches", 5, 7), action)
+        assertTrue(action.text.isActionMessage())
+        assertEquals(original, action.toggleAction())
+        assertEquals(Selection("ok", 0, 2), Selection("/me ok", 1, 6).toggleAction())
+        assertEquals(Selection("/me ", 4), Selection("", 0).toggleAction())
+        for (literal in listOf("/ME runs", " /me runs", "/me\nruns", "/me  ", "/message", "say /me runs"))
+            assertFalse(literal.isActionMessage())
+    }
+
     @Test fun `mention completion replaces just the current token and preserves the rest of the draft`() {
         val maya = Person(2, "Maya Chen").mention()
         val query = Selection("Hi @ma, see @Lee", 6).mentionQuery()!!

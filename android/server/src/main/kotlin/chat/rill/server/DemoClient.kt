@@ -773,7 +773,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         if (to is Conversation.Thread) checkPost(to)
         if (to is Conversation.Direct && to.people.none { accounts[it.id]?.active == true }) throw ChatFailure(Problem.Forbidden)
         val id = nextId++
-        val message = Message(id, me, to, now(), render(text), unread, widget = widgetCommand(text))
+        val message = Message(id, me, to, now(), render(text), unread, widget = widgetCommand(text), action = text.isActionMessage(),
+            avatar = avatar?.let { "/user_avatars/demo.png" })
         history = history + message
         versions[id] = mutableListOf(Revision(me.id, message.timestamp, message.topic, text))
         return id
@@ -817,7 +818,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
                 if (change.replacement.messageLength() !in 1..savedFeatures.messageLimit) throw ChatFailure(Problem.Rejected)
                 if (message.widget != null || message.sender != me || source(id) != change.original) throw ChatFailure(Problem.Forbidden)
                 versions.getValue(id).add(Revision(me.id, now(), message.topic, change.replacement))
-                message.copy(html = render(change.replacement), edited = true)
+                message.copy(html = render(change.replacement), edited = true, action = change.replacement.isActionMessage())
             }
             MessageChange.Delete -> {
                 if (message.sender != me && currentRole() != UserRole.Owner && accounts[message.sender.id]?.owner != me.id)

@@ -48,8 +48,10 @@ data class Message(
     val widget: MessageWidget? = null,
     val moved: Boolean = false,
     val match: SearchMatch? = null,
+    val action: Boolean = false,
+    val avatar: String? = null,
 ) {
-    val body by lazy { MessageBody(match?.content ?: html, previewsHidden) }
+    val body by lazy { MessageBody(match?.content ?: html, previewsHidden, sender.takeIf { action }) }
     val topicMatches by lazy { match?.topicRanges((conversation as? Conversation.Thread)?.topic.orEmpty()).orEmpty() }
     val preview get() = widget?.let { listOf(it.title).plus(it.items.map(WidgetItem::label)).joinToString(" ") } ?: body.preview
 }

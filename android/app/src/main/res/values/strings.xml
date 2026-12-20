@@ -929,6 +929,8 @@
     <string name="expand_composer">Expand composer</string>
     <string name="collapse_composer">Collapse composer</string>
     <string name="format_text">Format text</string>
+    <string name="write_action">Write a /me action</string>
+    <string name="remove_action">Remove /me</string>
     <string name="mention_person_group">Mention a person or group</string>
     <string name="link_channel_topic">Link to a channel or topic</string>
     <string name="link_topic_in">Topics in #%1$s</string>

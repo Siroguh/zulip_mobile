@@ -165,6 +165,7 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
             call = if (calls == null || !canAttach) null else { { store.calls.open(view?.id) } },
             widget = { if (text.isBlank() && !busy) change(TextFieldValue(it, TextRange(it.length))) },
             format = { dismissal = selection; formatting = true }, globalTime = { timePicker = true },
+            action = { transform(Selection::toggleAction) },
             mention = { trigger("@") }, channelLink = { trigger("#") },
             sendKeys = if (preferences.enterSends == null) null else { { keys = true } },
             sendLater = if (!allowed || busy || view != null) null else { { store.dispatch(Action.SendLater) } },

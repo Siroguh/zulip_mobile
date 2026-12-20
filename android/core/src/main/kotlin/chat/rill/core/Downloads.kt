@@ -30,6 +30,15 @@ interface DownloadClient {
     suspend fun downloadAvatar(url: String, output: OutputStream)
 }
 
+// Message avatars may also point to external services. Never use those for
+// automatic inline pictures, nor compute an address from a user's email.
+private val avatarPath = Regex("""/user_avatars/(?:[0-9]+/)?[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9]+)?(?:\?v=[0-9]+)?""")
+fun Message.actionAvatar(organization: String): String? {
+    if (!action || collapsed || widget != null) return null
+    val path = avatar?.removePrefix("https://$organization") ?: return null
+    return path.takeIf(avatarPath::matches)
+}
+
 private val imageTypes = setOf("png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "heif", "bmp")
 val Attachment.isImage get() = name.substringAfterLast('.', "").lowercase() in imageTypes
 private val videos = setOf("mp4", "m4v", "webm", "mov", "mkv", "3gp")
@@ -107,9 +116,9 @@ data class DownloadPanel(
 class Downloads(private val client: DownloadClient, private val scope: CoroutineScope) {
     private val thumbnails = Semaphore(2)
 
-    suspend fun <T> emoji(item: CustomEmoji, decode: suspend (ByteArray) -> T): T = thumbnails.withPermit {
+    suspend fun <T> smallImage(path: String, decode: suspend (ByteArray) -> T): T = thumbnails.withPermit {
         val output = PreviewBuffer(emojiByteLimit)
-        client.downloadAvatar(requireNotNull(item.image), output)
+        client.downloadAvatar(path, output)
         currentCoroutineContext().ensureActive()
         decode(output.toByteArray())
     }
