@@ -16,6 +16,7 @@ private val Preference.property get() = when (this) {
     Preference.EmailVisibility -> "email_address_visibility"
     Preference.HomeView -> "web_home_view"
     Preference.EscapeHome -> "web_escape_navigates_to_home_view"
+    Preference.GoToSent -> "web_navigate_to_sent_message"
     Preference.ChannelView -> "web_channel_default_view"
     Preference.TopicOrder -> "web_left_sidebar_topics_order"
     Preference.WebRead -> "web_mark_read_on_scroll_policy"

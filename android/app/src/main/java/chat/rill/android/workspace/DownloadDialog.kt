@@ -22,7 +22,7 @@ import java.io.FileNotFoundException
 internal val LocalDownloads = staticCompositionLocalOf<Downloads> { error("No workspace") }
 
 @Composable
-internal fun DownloadDialog(downloads: Downloads, uploads: MyUploads, workspace: Workspace, organization: String, demo: Boolean) {
+internal fun DownloadDialog(downloads: Downloads, uploads: MyUploads, workspace: Workspace, organization: String, demo: Boolean, lookup: LookupPage?) {
     val state by downloads.panel.collectAsStateWithLifecycle()
     val panel = state ?: return
     val context = LocalContext.current
@@ -36,10 +36,10 @@ internal fun DownloadDialog(downloads: Downloads, uploads: MyUploads, workspace:
     val file = panel.attachment
     if ((file.isImage || file.isVideo || file.isAudio) && !panel.saving && !panel.saved && panel.problem == null) {
         val owned by uploads.state.collectAsStateWithLifecycle()
-        val gallery = remember(owned, workspace.screen, workspace.messages, workspace.mutedUsers, workspace.policies,
+        val gallery = remember(owned, lookup, workspace.screen, workspace.messages, workspace.mutedUsers, workspace.policies,
             workspace.subscriptions, organization) {
             val list = owned
-            if (list == null) workspace.gallery(organization)
+            if (list == null) workspace.gallery(organization, lookup)
             else list.view.rows(list.snapshot?.files.orEmpty()).map { it.attachment }.filter { it.isImage || it.isVideo }
         }
         MediaViewer(downloads, file, gallery, if (demo) "" else "https://$organization") {

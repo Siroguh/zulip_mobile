@@ -177,6 +177,7 @@ internal fun ShortcutDialog(settings: PreferenceState, close: () -> Unit) {
             }
             HorizontalDivider(color = palette.outlineVariant)
             Text(stringResource(R.string.composer_tools), style = type.titleSmall)
+            Shortcut(R.string.go_to_conversation, "Ctrl + .")
             Shortcut(R.string.shortcut_send, if (settings.enterSends == true) "Enter" else "Ctrl + Enter")
             Shortcut(R.string.shortcut_newline, "Shift + Enter")
             if (settings.savedFeatures.available(CollectionKind.Snippets)) Shortcut(R.string.saved_snippets, "Ctrl + '")

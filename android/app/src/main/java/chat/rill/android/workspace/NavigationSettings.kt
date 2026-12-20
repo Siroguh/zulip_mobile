@@ -71,6 +71,11 @@ internal fun NavigationSettings(state: PreferenceState, set: (Preference, Settin
                 TextButton(home, enabled = enabled) { Text(stringResource(R.string.go_home)) }
                 HorizontalDivider(color = palette.outlineVariant)
             }
+            state.goToSent?.let { go ->
+                Option(go, R.string.go_to_sent, enabled) { set(Preference.GoToSent, Setting.Toggle(it)) }
+                Text(stringResource(R.string.go_to_sent_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
+                if (state.failed == Preference.GoToSent) state.problem?.let { ProblemText(it) }
+            }
             state.channelCounts?.let { policy ->
                 SelectSetting(R.string.channel_counts, policy, Setting.ChannelCounts.entries, enabled, { stringResource(it.label) }) {
                     set(Preference.ChannelCounts, it)

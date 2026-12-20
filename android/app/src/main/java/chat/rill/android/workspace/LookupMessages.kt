@@ -1,0 +1,144 @@
+package chat.rill.android.workspace
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import chat.rill.android.R
+import chat.rill.android.ui.*
+import chat.rill.core.*
+
+@Composable
+internal fun LookupHeader(page: LookupPage, store: WorkspaceStore, state: Workspace, level: Int) {
+    val lookup = store.lookup
+    val feed = page.feed
+    var search by remember(feed) { mutableStateOf<TextFieldValue?>(null) }
+    var focused by remember(feed) { mutableStateOf(false) }
+    val input = search
+    val query = remember(input?.text) { input?.text?.trim()?.takeIf(String::isNotEmpty)?.let { Search(it) } }
+    val focus = remember { FocusRequester() }
+    val issue = query?.issue(level)
+    BackHandler(input != null) { search = null }
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Tool(R.drawable.ms_chevron_left, stringResource(R.string.back)) { if (input == null) lookup.back() else search = null }
+        if (input == null) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.lookup_messages), style = type.labelMedium, color = palette.onSurfaceVariant)
+                Text(when (feed) {
+                    is Feed.Chat -> destinationLabel(feed.conversation)
+                    is Feed.Results -> feed.query.text
+                    else -> stringResource(R.string.recent)
+                }, style = type.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Tool(R.drawable.ms_search, stringResource(R.string.search_messages)) {
+                val text = (feed as? Feed.Results)?.query?.text.orEmpty()
+                search = TextFieldValue(text, TextRange(text.length))
+            }
+            Tool(R.drawable.ms_refresh, stringResource(R.string.refresh), lookup::refresh)
+        } else {
+            fun submit() {
+                if (query == null || issue != null) return
+                search = null
+                lookup.search(query)
+            }
+            Field(input, { search = it }, stringResource(R.string.search_messages),
+                Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused },
+                keyboard = KeyboardOptions(imeAction = ImeAction.Search), maxLines = 1, actions = KeyboardActions(onSearch = { submit() })) {
+                if (input.text.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { search = TextFieldValue() }
+            }
+            LaunchedEffect(focus) { focus.requestFocus() }
+            Tool(R.drawable.ms_search, stringResource(R.string.search_all), ::submit)
+        }
+    }
+    if (issue != null) Text(stringResource(issue.label), Modifier.padding(horizontal = 16.dp), style = type.bodySmall, color = palette.error)
+    if (focused && input != null) SearchChoices(Selection(input.text, input.selection.min, input.selection.max), store, state, level) { next ->
+        search = TextFieldValue(next.text, TextRange(next.start))
+        focus.requestFocus()
+    }
+}
+
+@Composable
+internal fun ColumnScope.LookupMessages(page: LookupPage, lookup: ComposeLookup, state: Workspace, owner: Conversation, organization: String) {
+    page.problem?.let { problem ->
+        Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            ProblemText(problem, Modifier.weight(1f))
+            TextButton(lookup::retry) { Text(stringResource(R.string.retry)) }
+        }
+    }
+    val rows = remember(page, state.mutedUsers, state.subscriptions, state.policies) { page.visible(state) }
+    val chat = page.feed is Feed.Chat
+    val recent = page.feed == Feed.Recent
+    key(page.feed, page.position) {
+        val list = rememberLazyListState()
+        val messages = if (chat) rows.asReversed() else rows
+        var positioned by remember { mutableStateOf(false) }
+        LaunchedEffect(page.anchor, messages) {
+            if (!positioned && messages.isNotEmpty()) {
+                val index = messages.indexOfFirst { it.id == page.anchor }
+                if (index >= 0) list.showAnchor(index + if (page.newer) 1 else 0, page.anchor, chat)
+                positioned = true
+            }
+        }
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), state = list, reverseLayout = chat, contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.Top)) {
+            if (page.newer) item { TextButton(lookup::newer, Modifier.fillMaxWidth(), enabled = !page.loading) { Text(stringResource(R.string.newer)) } }
+            if (messages.isEmpty() && !page.loading && page.problem == null && !page.limited) item {
+                Text(stringResource(if (page.messages.isNotEmpty()) R.string.muted_page else R.string.no_matches), color = palette.onSurfaceVariant)
+            }
+            items(messages, key = { it.id }) { message ->
+                val highlight = if (message.id == page.anchor) Modifier.background(palette.secondary.copy(alpha = .09f), control) else Modifier
+                Column(highlight.fillMaxWidth()) {
+                    if (!chat) FeedDestination(message) { lookup.read(message) }
+                    LookupBody(message, recent, organization)
+                }
+            }
+            if (page.more) item { TextButton(lookup::older, Modifier.fillMaxWidth(), enabled = !page.loading) { Text(stringResource(R.string.older)) } }
+            if (page.limited) item { HistoryLimit() }
+        }
+    }
+    HorizontalDivider(color = palette.outlineVariant)
+    Row(Modifier.fillMaxWidth().background(palette.surfaceContainerHigh).clickable(onClickLabel = stringResource(R.string.go_to_conversation),
+        onClick = lookup::close).heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.lookup_destination, destinationLabel(owner)), Modifier.weight(1f), style = type.titleSmall,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Symbol(R.drawable.ms_chevron_right, color = palette.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun LookupBody(message: Message, recent: Boolean, organization: String) {
+    val muted = message.sender.id in LocalMutedUsers.current
+    if (muted || message.collapsed) {
+        Text(stringResource(if (muted) R.string.muted_message else R.string.collapsed_message), style = type.bodyMedium, color = palette.onSurfaceVariant)
+        return
+    }
+    if (recent) {
+        Text(message.preview, Modifier.padding(top = 6.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, style = type.bodyMedium, color = palette.onSurfaceVariant)
+        return
+    }
+    Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!message.action || !message.body.action) Text(message.sender.name, Modifier.weight(1f, fill = false), style = type.titleSmall)
+        Text(timeLabel(message.timestamp, full = true), style = type.labelSmall, color = palette.onSurfaceVariant)
+    }
+    val widget = message.widget
+    if (widget != null) WidgetCard(widget)
+    else CompositionLocalProvider(LocalEditPreview provides true) {
+        SelectionContainer { MessageText(message.body, organization) }
+    }
+}

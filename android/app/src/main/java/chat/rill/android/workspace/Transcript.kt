@@ -33,8 +33,17 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 import kotlinx.coroutines.launch
 
+/** Reverse layouts align a row's bottom at zero offset. Show the start of tall posts instead. */
+internal suspend fun LazyListState.showAnchor(index: Int, id: Long?, reverse: Boolean) {
+    scrollToItem(index)
+    if (!reverse) return
+    val layout = layoutInfo
+    val row = layout.visibleItemsInfo.find { it.key == id } ?: return
+    scrollToItem(index, row.size - layout.viewportEndOffset + layout.afterContentPadding)
+}
+
 @Composable
-internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, searching: Boolean, expanded: Boolean,
+internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, searching: Boolean, expanded: Boolean, lookup: LookupPage?,
                                     focus: MessageFocus, replyFocus: FocusRequester, reply: (Message, Reply) -> Unit, expand: () -> Unit) {
     val client = store.client
     val dispatch = store::dispatch
@@ -78,8 +87,9 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
         }
     }
     val names by store.transcriptPeople.state.collectAsStateWithLifecycle()
-    LaunchedEffect(list, messages, state.mutedUsers, inlineNames, inspected, expanded, history, participants) {
-        if (expanded) {
+    val hidden = expanded || lookup != null
+    LaunchedEffect(list, messages, state.mutedUsers, inlineNames, inspected, hidden, history, participants) {
+        if (hidden) {
             store.transcriptPeople.show(emptySet())
             return@LaunchedEffect
         }
@@ -124,8 +134,8 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     // LazyColumn keeps the previous message anchored when a new row arrives. Wait for
     // the sent row itself before scrolling, including when its event beats the POST.
     var scrolledTo by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(state.sentId, messages.lastOrNull()?.id, state.newer, expanded) {
-        if (expanded) return@LaunchedEffect
+    LaunchedEffect(state.sentId, messages.lastOrNull()?.id, state.newer, hidden) {
+        if (hidden) return@LaunchedEffect
         val sent = state.sentId ?: return@LaunchedEffect
         if (sent != scrolledTo && !state.newer && messages.any { it.id == sent }) {
             list.scrollToItem(0)
@@ -135,21 +145,11 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     }
     val reading by store.reading.state.collectAsStateWithLifecycle()
     val automatic = reading.policy?.automatic(state.screen) == true
-    LaunchedEffect(owner, list, messages, automatic, state.jump, expanded) {
-        if (expanded) return@LaunchedEffect
+    LaunchedEffect(owner, list, messages, automatic, state.jump, hidden) {
+        if (hidden) return@LaunchedEffect
         if (!positioned && state.messages.isNotEmpty()) {
             val index = messages.asReversed().indexOfFirst { it.id == target }
-            if (index < 0) list.scrollToItem(0) else {
-                val item = index + if (state.newer) 1 else 0
-                list.scrollToItem(item)
-                // In a reversed list, zero offset aligns the *bottom* of the message. Move
-                // its beginning to the top so tall posts and the next unread rows are visible.
-                if (!results) {
-                    val layout = list.layoutInfo
-                    val row = layout.visibleItemsInfo.firstOrNull { it.key == target }
-                    if (row != null) list.scrollToItem(item, row.size - layout.viewportEndOffset + layout.afterContentPadding)
-                }
-            }
+            if (index < 0) list.scrollToItem(0) else list.showAnchor(index + if (state.newer) 1 else 0, target, !results)
             positioned = true
         }
         if (automatic) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -158,7 +158,8 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
             }
         }
     }
-    if (!expanded) Box(Modifier.weight(1f).fillMaxWidth()) {
+    if (lookup != null && screen != null) LookupMessages(lookup, store.lookup, state, screen.chat, client.organization)
+    if (!hidden) Box(Modifier.weight(1f).fillMaxWidth()) {
         focus.Bind(list, messages, state.mutedUsers, results, state.newer)
         LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = !results,
             contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp, if (results) Alignment.Top else Alignment.Bottom)) {
@@ -170,7 +171,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
             items(messages.asReversed(), key = { it.id }) { message ->
                 val highlight = if (message.id == target) Modifier.background(palette.secondary.copy(alpha = .09f), control) else Modifier
                 Column(highlight) {
-                    if (results || message.id in headings) FeedDestination(message, dispatch)
+                    if (results || message.id in headings) FeedDestination(message) { dispatch(Action.Open(message.conversation, message.id)) }
                     val muted = message.sender.id in state.mutedUsers
                     var revealed by remember(muted, message.html) { mutableStateOf(false) }
                     if (muted) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -235,15 +236,14 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
         }
         return
     }
-    if (!expanded) typists[null]?.let { Box(Modifier.padding(horizontal = 16.dp)) { TypingLabel(it, editing = false) } }
+    if (!hidden) typists[null]?.let { Box(Modifier.padding(horizontal = 16.dp)) { TypingLabel(it, editing = false) } }
     Composer(state, store, preferences, dispatch, expanded, expand, replyFocus)
 }
 
 @Composable
-private fun FeedDestination(message: Message, dispatch: (Action) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = stringResource(R.string.open_link)) {
-        dispatch(Action.Open(message.conversation, message.id))
-    }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+internal fun FeedDestination(message: Message, open: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = stringResource(R.string.open_link), onClick = open),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Symbol(if (message.conversation is Conversation.Direct) R.drawable.ms_chat_bubble else R.drawable.ms_tag,
             Modifier.size(16.dp), palette.onSurfaceVariant)
         val label = destinationLabel(message.conversation).removePrefix("#")

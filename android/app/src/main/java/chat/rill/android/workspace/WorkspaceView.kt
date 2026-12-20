@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -163,10 +164,20 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         updateFilter(TextFieldValue(initial, TextRange(initial.length)))
     }
     var expanded by remember(state.visit, state.jump) { mutableStateOf(false) }
+    val lookup by store.lookup.state.collectAsStateWithLifecycle()
+    val page = lookup.takeIf { screen is Screen.Thread && !filtering }
+    val focus = LocalFocusManager.current
+    LaunchedEffect(page != null) {
+        if (page != null) {
+            expanded = false
+            focus.clearFocus()
+        }
+    }
     LaunchedEffect(state.sentId) { if (state.sentId != null) expanded = false }
     val writing = expanded && screen is Screen.Thread && !screen.chat.mutedDirect(state.mutedUsers) && state.mutesLoaded
     val back = {
-        if (writing) expanded = false
+        if (page != null) store.lookup.back()
+        else if (writing) expanded = false
         else if (filtering) updateFilter(null)
         else dispatch(Action.Back)
     }
@@ -175,7 +186,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         remember(state.visit) { ConversationFocus() } else null
     val transcript = screen is Screen.Thread || screen is Screen.Timeline || screen is Screen.Results && !screen.inbox
     val messageFocus = remember(state.visit) { MessageFocus() }
-    if (!session.busy && !session.choosing && !writing && state.inspection == null && state.moving == null) {
+    if (!session.busy && !session.choosing && !writing && page == null && state.inspection == null && state.moving == null) {
         WorkspaceKeys(store, inbox, rowFocus, messageFocus.takeIf { transcript && !filtering }, { openSearch() }, startTopic,
             if (canReply) ({ replyFocus.requestFocus() }) else null) { shortcuts = true }
     }
@@ -186,7 +197,8 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     }
     val stars = state.starCount?.takeIf { it > 0 && preferences.showStarCount == true }
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
+        if (page != null) LookupHeader(page, store, state, preferences.featureLevel)
+        else Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             if (screen is Screen.Home) {
                 Tool(R.drawable.ms_account_circle, stringResource(R.string.account)) { account = true }
@@ -301,7 +313,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 }
             } else RecipientBar(state, dispatch)
         }
-        if (state.loading || state.markingRange || state.deletingTopic != null || !state.mutesLoaded) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+        if (page?.loading ?: (state.loading || state.markingRange || state.deletingTopic != null || !state.mutesLoaded)) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
         else HorizontalDivider(color = palette.outlineVariant)
         if (disconnected) Text(stringResource(if (state.mutesLoaded) R.string.disconnected else R.string.waiting_for_settings), color = palette.onSurfaceVariant,
             style = type.bodySmall, modifier = Modifier.fillMaxWidth().background(palette.surfaceContainerHigh)
@@ -328,7 +340,10 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         }
         if (state.mutesLoaded || screen is Screen.Topics || screen == Screen.Home(Tab.Channels)) key(screen, state.visit) {
             if (transcript)
-                Transcript(state, store, searching = filtering, expanded = writing, messageFocus, replyFocus, ::replyTo) { expanded = true }
+                Transcript(state, store, searching = filtering, expanded = writing, page, messageFocus, replyFocus, ::replyTo) {
+                    store.lookup.close()
+                    expanded = true
+                }
             else if (screen is Screen.Home && state.feed != null && remember(filter?.text) { Search(filter?.text.orEmpty()).hasFilters }) {
                 Text(stringResource(R.string.search_run_filters), style = type.bodySmall, color = palette.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
@@ -344,7 +359,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     if (state.browsingDrafts) LocalDraftDialog(store, state, session.demo) { store.browseDrafts(false) }
     ScheduleDialog(store, state)
     UploadsDialog(store, state)
-    DownloadDialog(store.downloads, store.uploads, state, client.organization, session.demo)
+    DownloadDialog(store.downloads, store.uploads, state, client.organization, session.demo, page)
     AlertWordsDialog(store.alerts)
     EmojiManagement(store.emoji, client.me.id)
     if (views.open) ViewsDialog(views, store, counts, stars)

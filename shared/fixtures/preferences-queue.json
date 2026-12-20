@@ -12,6 +12,7 @@
     "display_emoji_reaction_users":false,
     "translate_emoticons":false,
     "enter_sends":false,
+    "web_navigate_to_sent_message":true,
     "starred_message_counts":true,
     "web_stream_unreads_count_display_policy":2,
     "web_left_sidebar_unreads_count_summary":true,

@@ -496,10 +496,13 @@ class ZulipTest {
             assertEquals(Setting.Toggle(true), updates[Preference.Emoticons])
             assertEquals(Setting.Toggle(false), initial[Preference.EnterSends])
             assertEquals(Setting.Toggle(true), updates[Preference.EnterSends])
+            assertEquals(Setting.Toggle(true), initial[Preference.GoToSent])
+            assertEquals(Setting.Toggle(false), updates[Preference.GoToSent])
             for ((key, expected) in mapOf(Preference.ProfileZone to "timezone=Asia%2FKolkata",
                 Preference.ReactionNames to "display_emoji_reaction_users=true",
                 Preference.Emoticons to "translate_emoticons=true",
                 Preference.EnterSends to "enter_sends=true",
+                Preference.GoToSent to "web_navigate_to_sent_message=false",
                 Preference.Clock24 to "twenty_four_hour_time=true", Preference.SuggestZone to "web_suggest_update_timezone=false")) {
                 server.reply("""{"result":"success"}""")
                 client.setPreference(key, updates.getValue(key))

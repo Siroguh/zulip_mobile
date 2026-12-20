@@ -55,6 +55,9 @@ class DownloadsTest {
         val state = Workspace(messages = listOf(message, message.copy(id = 2, collapsed = true, html = image("hidden.jpg")),
             message.copy(id = 3, sender = Person(3, "Sam"), html = image("muted.png"))), mutedUsers = setOf(3))
         assertEquals(listOf("first.PNG", "next.webp"), state.gallery("example.org").map { it.name })
+        val lookup = LookupPage(Feed.Results(Search("has:image")), messages = listOf(
+            message.copy(id = 4, html = image("reference.png")), state.messages.last()))
+        assertEquals("reference.png", state.copy(mutesLoaded = true).gallery("example.org", lookup).single().name)
     }
 
     @Test fun `an unknown-size preview stops at the limit even when the server omits progress`() = runTest {

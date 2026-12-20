@@ -227,6 +227,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val defaults = DefaultChannels(client, scope)
     val invitations = Invitations(client, scope)
     val preferences = Preferences(client, scope)
+    val lookup = ComposeLookup(client, scope, { current }, { preferences.state.value.featureLevel })
     val broadcasts = BroadcastChecks(client, scope) { current }
     val audience = ComposeAudience(client, scope, profiles.subscriptions) { current }
     val transcriptPeople = TranscriptPeople(client, scope)
@@ -289,6 +290,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (chat?.mutedDirect(ids) == true) calls.close()
         if (profiles.subscriptions.state.value?.person?.id in ids) profiles.subscriptions.close()
         current = current.copy(mutedUsers = ids, mutesLoaded = true, inspection = current.inspection.takeUnless { hide })
+        lookup.checkAudience()
         stopInvalidEdit()
     }
     private var refreshGeneration = 0L
@@ -699,7 +701,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 val opened = (current.screen as? Screen.Thread)?.chat == chat
                 setVisibility(Action.SetVisibility(next, chat.takeUnless { opened }, before))
             }
-            is Action.Seen -> if (reading.state.value.policy?.automatic(current.screen) == true) markRead(action.ids)
+            is Action.Seen -> if (lookup.state.value == null && reading.state.value.policy?.automatic(current.screen) == true) markRead(action.ids)
             is Action.Read -> markRead(listOf(action.id), manual = true)
             is Action.MarkRange -> markRange(action)
             is Action.ReadCounter -> {
@@ -819,6 +821,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             schedule.apply(changes)
             searchSuggestions.apply(changes)
+            lookup.apply(changes)
             if (Change.Registered in changes || changes.any { it is Change.Visibility }) {
                 val base = if (Change.Registered in changes) TopicSettings() else current.topicSettings
                 val updates = changes.filterIsInstance<Change.Visibility>().flatMap { it.topics }
@@ -872,6 +875,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         names?.cancel()
         transcriptPeople.show(emptySet())
         searchSuggestions.show(null)
+        lookup.close()
         quotes.close()
         links.cancel()
         typing.stop()
@@ -1043,6 +1047,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }) { send(reviewed = true) }) return
         val version = current.permissionVersion
         val attempt = drafts.begin(chat)
+        val lookupSession = lookup.session
         val grants = postingCheck
         current = current.copy(sending = true, sendProblem = null, problem = null)
         scope.launch {
@@ -1066,6 +1071,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 val draft = drafts[chat.key]
                 current = current.copy(sending = false, draft = draft?.text.orEmpty(), sendProblem = draft?.problem, sentId = sent)
                 if (sent != null) {
+                    if (lookup.session == lookupSession && preferences.state.value.goToSent != false) lookup.close()
                     if (current.newer) dispatch(Action.Latest) else load(silent = true)
                 }
             } else if (sent != null && visible == null && current.feed != null && !current.loading) {

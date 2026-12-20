@@ -4446,6 +4446,174 @@ class WorkspaceTest {
         job.cancel()
     }
 
+    @Test fun `reading another DM while writing preserves both drafts and only sends to the displayed destination`() = runTest {
+        val source = Client()
+        val person = Person(2, "Sam")
+        val dm = Conversation.Direct.of(listOf(person), source.me)
+        val hit = Message(10, person, dm, 0, "reference", true)
+        val original = Message(3, person, first, 0, "original", true)
+        source.pageFor = { feed, _ -> Page(listOf(if (feed == Feed.Chat(first)) original else hit), true) }
+        val sent = mutableListOf<Pair<Conversation, String>>()
+        val store = WorkspaceStore(object : ChatClient by source {
+            override suspend fun send(to: Conversation, text: String, requestId: java.util.UUID): Long {
+                sent += to to text
+                return 11
+            }
+        }, this)
+        store.mutes.apply(emptySet())
+        store.dispatch(Action.Open(dm))
+        store.dispatch(Action.Edit("private"))
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("reply"))
+        advanceUntilIdle()
+        val before = store.state.value
+        store.lookup.open()
+        advanceUntilIdle()
+        store.lookup.read(hit)
+        advanceUntilIdle()
+        assertEquals(Feed.Chat(dm), store.lookup.state.value?.feed)
+        assertEquals(before, store.state.value)
+        store.dispatch(Action.Seen(listOf(3, 10)))
+        store.dispatch(Action.Edit("reply with reference"))
+        store.dispatch(Action.Send)
+        advanceUntilIdle()
+        assertTrue(source.read.isEmpty())
+        assertEquals(listOf(first to "reply with reference"), sent)
+        assertNull(store.lookup.state.value)
+        assertEquals(11L, store.state.value.sentId)
+        store.dispatch(Action.Back)
+        assertEquals(Screen.Thread(dm), store.state.value.screen)
+        assertEquals("private", store.state.value.draft)
+    }
+
+    @Test fun `lookup survives failed sends and respects the live navigation preference and later browsing`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        store.mutes.apply(emptySet())
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("reply"))
+        store.lookup.open()
+        advanceUntilIdle()
+        client.fail = true
+        store.dispatch(Action.Send)
+        advanceUntilIdle()
+        assertNotNull(store.lookup.state.value)
+        assertEquals("reply", store.state.value.draft)
+        client.fail = false
+        val stay = Change.Preferences(mapOf(Preference.GoToSent to Setting.Toggle(false)), featureLevel = 268)
+        store.preferences.apply(stay.copy(featureLevel = 267), replace = true)
+        assertNull(store.preferences.state.value.goToSent)
+        store.preferences.apply(stay, replace = true)
+        store.dispatch(Action.Send)
+        advanceUntilIdle()
+        assertEquals("", store.state.value.draft)
+        assertNotNull(store.lookup.state.value)
+        store.preferences.apply(Change.Preferences(mapOf(Preference.GoToSent to Setting.Toggle(true))), replace = false)
+        store.dispatch(Action.Edit("another"))
+        store.dispatch(Action.Send)
+        runCurrent()
+        store.lookup.close()
+        store.lookup.open()
+        store.lookup.search(Search("id:2"))
+        advanceUntilIdle()
+        assertEquals(3, client.sends)
+        assertEquals(Feed.Results(Search("id:2")), store.lookup.state.value?.feed)
+    }
+
+    @Test fun `lookup retries a failed page and refreshes the exact older search hit on Back after an event`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        store.mutes.apply(emptySet())
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        val lookup = store.lookup
+        val hit = Message(10, client.me, second, 0, "reference", false)
+        val recent = hit.copy(id = 90)
+        var retries = 0
+        var reads = 0
+        client.pageFor = { feed, position -> when {
+            feed is Feed.Chat -> {
+                reads++
+                delay(100)
+                Page(listOf(hit), true)
+            }
+            position == Position.Before(90) -> {
+                if (retries++ == 0) throw ChatFailure(Problem.Network)
+                Page(listOf(hit), true)
+            }
+            position == Position.Around(10) -> Page(listOf(hit.copy(html = "revised")), true, newest = false)
+            else -> Page(listOf(recent), false)
+        } }
+        lookup.open()
+        lookup.search(Search("reference"))
+        advanceUntilIdle()
+        lookup.older()
+        advanceUntilIdle()
+        assertEquals(Problem.Network, lookup.state.value?.problem)
+        assertEquals(listOf(recent), lookup.state.value?.messages)
+        lookup.retry()
+        advanceUntilIdle()
+        assertEquals(listOf(hit, recent), lookup.state.value?.messages)
+        lookup.read(hit)
+        runCurrent()
+        repeat(3) { lookup.apply(setOf(Change.History)) }
+        advanceUntilIdle()
+        assertEquals(2, reads)
+        lookup.back()
+        assertTrue(lookup.state.value!!.messages.isEmpty())
+        advanceUntilIdle()
+        assertEquals(10L, lookup.state.value?.anchor)
+        assertEquals("revised", lookup.state.value!!.messages.single().html)
+    }
+
+    @Test fun `lookup anchors and pages independently, filters new mutes and discards late results after navigation`() = runTest {
+        val client = Client()
+        val person = Person(2, "Sam")
+        val dm = Conversation.Direct.of(listOf(person), client.me)
+        val hit = Message(10, person, dm, 0, "reference", true)
+        val topic = hit.copy(id = 9, conversation = second)
+        val query = Search("near:10")
+        val store = WorkspaceStore(client, this)
+        store.mutes.apply(emptySet())
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        val original = store.state.value.messages
+        client.pageFor = { feed, position -> when {
+            position == Position.Before(10) -> Page(listOf(topic), true, historyLimited = true)
+            position == Position.After(10) -> Page(listOf(hit.copy(id = 11)), false)
+            feed == Feed.Results(query) -> Page(listOf(hit), false, newest = false)
+            feed == Feed.Chat(dm) -> Page(listOf(hit), true)
+            else -> withContext(NonCancellable) { delay(300); Page(listOf(topic), true) }
+        } }
+        val lookup = store.lookup
+        lookup.open()
+        runCurrent()
+        lookup.search(query)
+        advanceUntilIdle()
+        assertEquals(10L, lookup.state.value?.anchor)
+        lookup.older()
+        advanceUntilIdle()
+        lookup.newer()
+        advanceUntilIdle()
+        val page = lookup.state.value!!
+        assertEquals(listOf(11L, 10L, 9L), page.visible(store.state.value).map { it.id })
+        assertTrue(page.limited)
+        lookup.read(hit)
+        advanceUntilIdle()
+        assertEquals(Position.Around(10), lookup.state.value?.position)
+        store.mutes.apply(setOf(person.id))
+        assertEquals(page, lookup.state.value)
+        assertEquals(listOf(topic), page.visible(store.state.value))
+        lookup.read(hit)
+        assertEquals(page, lookup.state.value)
+        assertEquals(original, store.state.value.messages)
+        lookup.back()
+        runCurrent()
+        store.dispatch(Action.Open(second))
+        advanceUntilIdle()
+        assertNull(lookup.state.value)
+    }
+
     @Test fun `a private reply from search restores only the sender draft and returns to the exact hit`() = runTest {
         val sender = Person(2, "Sam")
         val hit = Message(10, sender, first, 0, "hello", true)

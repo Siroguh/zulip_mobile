@@ -271,13 +271,13 @@ internal fun ColumnScope.Composer(state: Workspace, store: WorkspaceStore, prefe
                 review = null
                 if (store.localDrafts.value.any { it.key == chat.key && it.retry == attempt }) dispatch(Action.Send)
             }) { Text(stringResource(R.string.send_again)) } },
-            dismissButton = { TextButton({ review = null; keyboard?.hide(); dispatch(Action.Latest) }) { Text(stringResource(R.string.check_latest)) } })
+            dismissButton = { TextButton({ review = null; keyboard?.hide(); store.lookup.close(); dispatch(Action.Latest) }) { Text(stringResource(R.string.check_latest)) } })
     }
     state.sendProblem?.let { problem ->
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             ProblemText(problem, Modifier.weight(1f).padding(vertical = 8.dp))
             if (problem == Problem.Send || problem == Problem.SendPending) {
-                TextButton({ keyboard?.hide(); dispatch(Action.Latest) }) { Text(stringResource(R.string.check_latest)) }
+                TextButton({ keyboard?.hide(); store.lookup.close(); dispatch(Action.Latest) }) { Text(stringResource(R.string.check_latest)) }
             }
             Tool(R.drawable.ms_close, stringResource(R.string.close)) { dispatch(Action.DismissSendProblem) }
         }

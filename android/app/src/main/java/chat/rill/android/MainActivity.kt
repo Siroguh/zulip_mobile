@@ -33,6 +33,11 @@ class MainActivity : ComponentActivity() {
         val session = model.session.value
         val store = session.workspace
         if (store != null && !session.adding && !session.choosing && !session.busy) {
+            if (store.lookup.state.value != null && event.deviceId >= 0 && event.hasModifiers(KeyEvent.META_CTRL_ON) &&
+                event.getUnicodeChar(0) == '.'.code) {
+                if (event.repeatCount == 0) store.lookup.close()
+                return true
+            }
             val shortcut = keyCode == KeyEvent.KEYCODE_LEFT_BRACKET && event.hasModifiers(KeyEvent.META_CTRL_ON)
             val escape = keyCode == KeyEvent.KEYCODE_ESCAPE && event.hasNoModifiers() &&
                 store.preferences.state.value.enabled(Preference.EscapeHome) == true

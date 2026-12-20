@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.*
 
 enum class Preference(val since: Int = 0) {
     Clock24, ProfileZone, SuggestZone, EmailVisibility, ReactionNames(125), Emoticons(80), EnterSends(81),
-    HomeView, EscapeHome, ChannelView, TopicOrder, WebRead, ChannelFolders, InboxFolders, StarCount(80), ChannelCounts(210), HomeCount(398),
+    HomeView, EscapeHome, GoToSent(268), ChannelView, TopicOrder, WebRead, ChannelFolders, InboxFolders, StarCount(80), ChannelCounts(210), HomeCount(398),
     DirectDesktop, DirectSound, DirectEmail, DirectPush, PushWhileOnline,
     ChannelDesktop, ChannelSound, ChannelEmail, ChannelPush, ChannelWildcard,
     FollowedDesktop(189), FollowedSound(189), FollowedEmail(189), FollowedPush(189), FollowedWildcard(189),
@@ -88,6 +88,7 @@ data class PreferenceState(
     val channelCounts get() = (values[Preference.ChannelCounts] as? Setting.ChannelCounts)?.takeIf { available(Preference.ChannelCounts) }
     val showHomeCount get() = toggle(Preference.HomeCount)
     val enterSends get() = toggle(Preference.EnterSends)
+    val goToSent get() = toggle(Preference.GoToSent)
     val emojiSettings get() = reactionNames != null || emoticons != null
     val savedFeatures get() = SavedFeatures(featureLevel, noteLimit, messageLimit)
     fun available(key: Preference) = key in values && featureLevel >= key.since && notifications?.supports(key) != false

@@ -179,6 +179,11 @@
     <string name="home_view_hint">Opens when you start Rill or Zulip on the web. Press Ctrl + [ on a keyboard to return here.</string>
     <string name="escape_home">Esc goes to the home view</string>
     <string name="go_home">Go to home view</string>
+    <string name="go_to_sent">Automatically go to the conversation after sending</string>
+    <string name="go_to_sent_hint">When looking up messages while composing, return to your sent message. Also applies on the web and desktop.</string>
+    <string name="lookup_messages">Look up messages</string>
+    <string name="lookup_destination">To: %1$s</string>
+    <string name="go_to_conversation">Go to conversation</string>
     <string name="read_on_scroll">Mark as read on scroll</string>
     <string name="read_on_scroll_hint">Conversations include topics and direct messages. Choose Never to mark messages manually from the message or view menu.</string>
     <string name="read_device">This device · all accounts</string>

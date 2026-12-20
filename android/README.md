@@ -289,6 +289,10 @@ Your own sends start read even with automatic reading disabled. Scheduled messag
 
 ## Message tools
 
+Choose **Message tools → Look up messages** to read another conversation while writing. Open a Recent heading or search all messages and tap a result heading for context. Back retraces the lookup. The **To:** bar above the composer always shows where typing, Send and Send later go. Tap that bar or press **Ctrl + .** to return. Looking up messages leaves their unread flags alone.
+
+By default a successful send returns you to the sent message. Turn off **Account → Navigation → Automatically go to the conversation after sending** to keep reading instead. This setting syncs with Zulip web and desktop when available. Failed sends keep the draft and lookup open.
+
 **Message tools → Write a /me action** adds `/me ` at the start without replacing selected text. For example, `/me waves` appears as **Alex Miller** waves. Choose **Remove /me** to switch back. Previews and search results show the action, while editing, quoting and copying Markdown preserve the command. Rill only loads inline action pictures from organization avatar paths; other pictures use a profile icon.
 
 For a long reply, choose **Message tools → Expand composer**. The conversation title stays visible while you write. Use the bottom bar for mentions, emoji, formatting and attachments, or **Preview message** at the top. Back closes the keyboard or formatting bar first, then restores the conversation and the same draft. The top-left arrow collapses the composer directly. Rill pauses automatic reading while the transcript is hidden and returns to it after a successful send.

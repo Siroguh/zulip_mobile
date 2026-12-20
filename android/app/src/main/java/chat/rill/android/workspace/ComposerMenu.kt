@@ -62,6 +62,9 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
             if (!editing && draft.isNotBlank()) DropdownMenuItem(text = { Text(stringResource(R.string.change_destination)) },
                 enabled = store.quotes.canMoveDraft, onClick = { menu = false; store.quotes.moveDraft() })
             if (!editing) {
+                val lookup by store.lookup.state.collectAsStateWithLifecycle()
+                DropdownMenuItem(text = { Text(stringResource(if (lookup == null) R.string.lookup_messages else R.string.go_to_conversation)) },
+                    onClick = { menu = false; if (lookup == null) store.lookup.open() else store.lookup.close() })
                 val drafts by store.localDrafts.collectAsStateWithLifecycle()
                 val current = drafts.find { it.key == chat.key && it.text == draft }
                 if (startAnother != null && current?.movable == true) DropdownMenuItem(
