@@ -11,15 +11,18 @@ fun Workspace.counterRead(target: Feed, level: Int): CounterRead? {
     val rows = when (target) {
         is Feed.ChannelHistory -> {
             val channel = target.channel
-            if (!inbox || subscriptions[channel.id]?.channel != channel) return null
+            if (!inbox && screen != Screen.Home(Tab.Channels) || subscriptions[channel.id]?.channel != channel) return null
             snapshot.rows.filter { (it.chat as? Conversation.Thread)?.channel?.id == channel.id }
         }
         is Feed.Chat -> {
             val chat = target.conversation
             val row = snapshot.byConversation[chat.key] ?: return null
             if (chat.mutedDirect(mutedUsers) || chat.key in topicMoves) return null
-            if (chat is Conversation.Thread && subscriptions[chat.channel.id]?.channel != chat.channel) return null
-            if (!inbox) {
+            if (chat is Conversation.Thread && (subscriptions[chat.channel.id]?.channel != chat.channel ||
+                    chat.topic.isEmpty() && level < 334)) return null
+            if (screen is Screen.Topics) {
+                if (chat !is Conversation.Thread || chat.channel != screen.channel || topics.none { it.name == chat.topic }) return null
+            } else if (!inbox) {
                 if (screen != Screen.Home(Tab.Recent) && !(screen == Screen.Home(Tab.Direct) && chat is Conversation.Direct)) return null
                 if (messages.none { it.conversation.key == chat.key }) return null
             }

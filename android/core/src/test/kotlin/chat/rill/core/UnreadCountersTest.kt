@@ -27,6 +27,27 @@ class UnreadCountersTest {
         assertNull(state.copy(subscriptions = emptyMap()).counter(Setting.ChannelCounts.All))
     }
 
+    @Test fun `channel and topic lists review different scopes and require the current listed topic`() {
+        val channels = Workspace(screen = Screen.Home(Tab.Channels), mutesLoaded = true, unreads = Change.Unreads(rows),
+            subscriptions = mapOf(10L to Subscription(design, ChannelOptions(muted = true))))
+        val channel = Feed.ChannelHistory(design)
+        val topic = Feed.Chat(muted)
+        assertEquals(rows, channels.counterRead(channel, 155)?.rows)
+        assertNull(channels.counterRead(topic, 525))
+        val topics = channels.copy(screen = Screen.Topics(design), topics = listOf(Topic(muted.topic, 3)))
+        assertEquals(0, topics.inbox(me)!!.total)
+        assertEquals(3, topics.topicUnread(muted)?.count)
+        assertNull(topics.copy(subscriptions = emptyMap()).topicUnread(muted))
+        assertEquals(rows.take(1), topics.counterRead(topic, 525)?.rows)
+        assertNull(topics.counterRead(channel, 525))
+        assertNull(topics.counterRead(Feed.Chat(exception), 525))
+        assertNull(topics.copy(screen = Screen.Topics(Channel(11, "other"))).counterRead(topic, 525))
+        val general = muted.copy(topic = "")
+        val empty = topics.copy(topics = listOf(Topic("", 3)), unreads = Change.Unreads(listOf(rows.first().copy(chat = general))))
+        assertNull(empty.counterRead(Feed.Chat(general), 333))
+        assertNotNull(empty.counterRead(Feed.Chat(general), 334))
+    }
+
     @Test fun `home totals follow the configured destination even when inactive summaries are off`() {
         val counts = ViewCounters(BuiltInView.Feed, Screen.Home(Tab.Recent).navigationView, false, Inbox(rows, false))
         assertNull(counts.count(BuiltInView.Feed))

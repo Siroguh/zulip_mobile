@@ -9,6 +9,10 @@ data class UnreadRow(val chat: Conversation, val first: Long, val last: Long, va
 
 enum class UnreadKind { Any, Topic, Followed, Direct }
 
+/** A listed topic keeps its own indicator even if muted and absent from home totals. */
+fun Workspace.topicUnread(chat: Conversation.Thread): UnreadRow? =
+    if (subscriptions[chat.channel.id]?.channel == chat.channel) unreads?.byConversation?.get(chat.key) else null
+
 class Inbox(val rows: List<UnreadRow>, val incomplete: Boolean) {
     val conversations = rows.associateBy { it.chat.key }
     val channels = buildMap<Long, Int> {
