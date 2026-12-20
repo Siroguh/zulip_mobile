@@ -12,7 +12,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -29,7 +35,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, searching: Boolean, expanded: Boolean,
-                                    replyFocus: FocusRequester, reply: (Message, Reply) -> Unit, expand: () -> Unit) {
+                                    focus: MessageFocus, replyFocus: FocusRequester, reply: (Message, Reply) -> Unit, expand: () -> Unit) {
     val client = store.client
     val dispatch = store::dispatch
     val list = rememberLazyListState()
@@ -153,6 +159,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
         }
     }
     if (!expanded) Box(Modifier.weight(1f).fillMaxWidth()) {
+        focus.Bind(list, messages, state.mutedUsers, results, state.newer)
         LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = !results,
             contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp, if (results) Alignment.Top else Alignment.Bottom)) {
             if (state.newer) item {
@@ -173,7 +180,9 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
                         }
                     }
                     if (!muted || revealed) {
-                        MessageRow(message, client, screen == null, state.changing != null || state.markingRange, dispatch, state.canHideLinkPreviews,
+                        val channel = (message.conversation as? Conversation.Thread)?.channel
+                        MessageRow(message, client, focus, channel != null && state.subscriptions[channel.id]?.channel == channel,
+                            screen == null, state.changing != null || state.markingRange, dispatch, state.canHideLinkPreviews,
                             state.messageRules, state.permissionVersion, store::messageAccess, if (inlineNames) names.people else emptyMap(),
                             if (message.alerted) alerts else emptyList(), if (reasons.isEmpty()) null else { { store.reports.open(message) } },
                             if (muted || message.conversation.mutedDirect(state.mutedUsers)) null else { kind -> reply(message, kind) })
@@ -265,16 +274,25 @@ private fun TypingLabel(names: List<String>, editing: Boolean) {
 }
 
 @Composable
-private fun MessageRow(message: Message, client: ChatClient, inFeed: Boolean, busy: Boolean, dispatch: (Action) -> Unit,
+private fun MessageRow(message: Message, client: ChatClient, focus: MessageFocus, subscribed: Boolean, inFeed: Boolean, busy: Boolean, dispatch: (Action) -> Unit,
                        canHideLinkPreviews: Boolean, rules: MessagePolicy, permissionVersion: Long, checkAccess: suspend (Message) -> MessageAccess,
                        names: Map<Long, Person>, alerts: List<String>, report: (() -> Unit)?, reply: ((Reply) -> Unit)?) {
     var popup by remember(message.id, message.conversation.key, message.html) { mutableStateOf<MessagePopup?>(null) }
+    var focused by remember { mutableStateOf(false) }
+    val keys = if (reply == null) Modifier else messageKeys(focus, message, client, rules, subscribed, inFeed, busy, canHideLinkPreviews,
+        dispatch, reply) { popup = it }.onFocusChanged { focused = it.isFocused }
     val own = message.sender.id == client.me.id
     val action = message.action && !message.collapsed && message.widget == null && message.body.action
     val fill = if (own) Modifier.background(palette.surfaceContainerHigh, MaterialTheme.shapes.large).padding(start = 12.dp, bottom = 12.dp) else Modifier
-    Column(Modifier.fillMaxWidth().then(fill)) {
+    val ring = palette.primary
+    val outline = if (focused && reply != null) Modifier.drawBehind {
+        val gap = 6.dp.toPx()
+        drawRoundRect(ring, Offset(-gap, -gap), Size(size.width + gap * 2, size.height + gap * 2),
+            CornerRadius(10.dp.toPx()), style = Stroke(1.dp.toPx()))
+    } else Modifier
+    Column(Modifier.fillMaxWidth().then(outline).then(fill)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.weight(1f).heightIn(min = 48.dp).combinedClickable(
+            Row(Modifier.weight(1f).heightIn(min = 48.dp).then(keys).combinedClickable(
                 onClickLabel = stringResource(R.string.view_profile), onClick = { dispatch(Action.ViewProfile(message.sender)) },
                 onLongClickLabel = stringResource(R.string.actions_for, message.sender.name), onLongClick = { popup = MessagePopup.Menu }
             ), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

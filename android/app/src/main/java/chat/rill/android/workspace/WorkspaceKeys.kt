@@ -32,7 +32,7 @@ internal val UnreadKind.label get() = when (this) {
 /** Use the window's unhandled-key phase. Compose text editing, the IME and dialog windows
  * get first refusal, including when a hardware keyboard hides the on-screen keyboard. */
 @Composable
-internal fun WorkspaceKeys(store: WorkspaceStore, inbox: Inbox?, rows: ConversationFocus?, search: () -> Unit,
+internal fun WorkspaceKeys(store: WorkspaceStore, inbox: Inbox?, rows: ConversationFocus?, messages: MessageFocus?, search: () -> Unit,
                            compose: (() -> Unit)?, reply: (() -> Unit)?, help: () -> Unit) {
     val view = LocalView.current
     val focus = LocalFocusManager.current
@@ -41,7 +41,7 @@ internal fun WorkspaceKeys(store: WorkspaceStore, inbox: Inbox?, rows: Conversat
     val openHelp by rememberUpdatedState(help)
     val startTopic by rememberUpdatedState(compose)
     val writeReply by rememberUpdatedState(reply)
-    DisposableEffect(view, store, rows, focus) {
+    DisposableEffect(view, store, rows, messages, focus) {
         val input = view.context.getSystemService(InputMethodManager::class.java)
         fun open(destination: BuiltInView) = store.openView(NavigationView(destination.fragment, true))
         fun next(kind: UnreadKind) {
@@ -95,7 +95,8 @@ internal fun WorkspaceKeys(store: WorkspaceStore, inbox: Inbox?, rows: Conversat
                         else -> return@OnUnhandledKeyEventListener false
                     }
                 }
-                'j', 'k', 'h', 'l' -> return@OnUnhandledKeyEventListener rows?.move(key, focus) == true
+                'j', 'k' -> return@OnUnhandledKeyEventListener messages?.enter(key == 'j') ?: (rows?.move(key, focus) == true)
+                'h', 'l' -> return@OnUnhandledKeyEventListener rows?.move(key, focus) == true
                 else -> return@OnUnhandledKeyEventListener false
             }
             true
@@ -166,6 +167,13 @@ internal fun ShortcutDialog(settings: PreferenceState, close: () -> Unit) {
             Shortcut(R.string.shortcut_reply, "R")
             Shortcut(R.string.server_drafts, "D")
             Shortcut(R.string.set_status, "Shift + Y")
+            HorizontalDivider(color = palette.outlineVariant)
+            Text(stringResource(R.string.shortcut_selected_message), style = type.titleSmall)
+            MessageKey.entries.forEach { action ->
+                if (action != MessageKey.Previous && (action != MessageKey.Previews || settings.featureLevel >= 510) &&
+                    (action != MessageKey.Mute || settings.featureLevel >= 134))
+                    Shortcut(action.label, action.keys)
+            }
             HorizontalDivider(color = palette.outlineVariant)
             Text(stringResource(R.string.composer_tools), style = type.titleSmall)
             Shortcut(R.string.shortcut_send, if (settings.enterSends == true) "Enter" else "Ctrl + Enter")

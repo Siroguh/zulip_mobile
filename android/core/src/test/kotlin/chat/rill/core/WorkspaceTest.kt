@@ -6559,6 +6559,41 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `focused topic shortcuts require a visible unmuted sender in feeds and search`() = runTest {
+        val source = Client()
+        val writes = mutableListOf<ConfiguredTopic>()
+        val client = object : ChatClient by source {
+            override suspend fun visibility(thread: Conversation.Thread, value: TopicVisibility) { writes += thread.setting(value) }
+        }
+        source.pageFor = { _, _ -> Page(listOf(Message(20, Person(2, "Sam"), first, 0, "hello", true)), true) }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Preferences(emptyMap(), featureLevel = 525),
+            Change.Subscriptions(listOf(Subscription(channel)))))
+        store.dispatch(Action.OpenFeed(channel))
+        advanceUntilIdle()
+        val toggle = Action.ToggleTopicMute(first)
+        store.dispatch(Action.ToggleTopicMute(second))
+        store.dispatch(toggle)
+        advanceUntilIdle()
+        assertTrue(store.state.value.transcriptMessages().isEmpty())
+        store.dispatch(toggle)
+        advanceUntilIdle()
+        store.dispatch(Action.Find("id:20"))
+        source.updates.emit(setOf(Change.MutedUsers(setOf(2L))))
+        advanceUntilIdle()
+        store.dispatch(toggle)
+        advanceUntilIdle()
+        assertEquals(listOf(first.setting(TopicVisibility.Muted)), writes)
+        source.updates.emit(setOf(Change.MutedUsers(emptySet())))
+        advanceUntilIdle()
+        store.dispatch(toggle)
+        advanceUntilIdle()
+        assertEquals(listOf(first.setting(TopicVisibility.Muted), first.setting(TopicVisibility.Default)), writes)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `mute shortcut follows current channel defaults and rejects a stale conversation or subscription`() = runTest {
         val source = Client()
         val writes = mutableListOf<ConfiguredTopic>()

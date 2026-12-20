@@ -1071,6 +1071,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     (row?.chat as? Conversation.Thread)?.topic == thread.topic
                 }
                 screen == Screen.Home(Tab.Recent) -> current.messages.lastOrNull { it.conversation.key == thread.key }?.conversation == thread
+                screen is Screen.Timeline || screen is Screen.Results -> current.transcriptMessages().any {
+                    it.conversation == thread && it.sender.id !in current.mutedUsers
+                }
                 else -> false
             }
             if (!listed) return

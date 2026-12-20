@@ -763,6 +763,17 @@
     <string name="shortcut_toggle_mute">Mute or unmute the current topic</string>
     <string name="shortcut_channel_feed">Channel feed or return to topic</string>
     <string name="shortcut_reply">Focus the reply box</string>
+    <string name="shortcut_selected_message">Focused message</string>
+    <string name="shortcut_messages">Move between messages</string>
+    <string name="shortcut_context">Conversation or channel feed</string>
+    <string name="shortcut_message_actions">Message actions</string>
+    <string name="shortcut_edit_source">Edit or view Markdown</string>
+    <string name="shortcut_image">View first image</string>
+    <string name="shortcut_first_reaction">Toggle first reaction</string>
+    <string name="shortcut_like">Toggle thumbs up</string>
+    <string name="shortcut_collapse">Collapse or expand</string>
+    <string name="shortcut_previews">Hide or show link previews</string>
+    <string name="shortcut_star">Star or unstar</string>
     <string name="shortcut_send">Send or save</string>
     <string name="shortcut_newline">New line</string>
     <string name="next_followed">Next unread followed topic</string>

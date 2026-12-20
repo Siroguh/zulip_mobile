@@ -174,8 +174,10 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     BackHandler(screen !is Screen.Home || filtering, back)
     val rowFocus = if (state.mutesLoaded && !filtering && (recent || screen is Screen.Results && screen.inbox))
         remember(state.visit) { ConversationFocus() } else null
+    val transcript = screen is Screen.Thread || screen is Screen.Timeline || screen is Screen.Results && !screen.inbox
+    val messageFocus = remember(state.visit) { MessageFocus() }
     if (!session.busy && !session.choosing && !writing && state.inspection == null && state.moving == null) {
-        WorkspaceKeys(store, inbox, rowFocus, { openSearch() }, startTopic,
+        WorkspaceKeys(store, inbox, rowFocus, messageFocus.takeIf { transcript && !filtering }, { openSearch() }, startTopic,
             if (canReply) ({ replyFocus.requestFocus() }) else null) { shortcuts = true }
     }
     var reconnect by remember(store) { mutableIntStateOf(0) }
@@ -326,8 +328,8 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             }
         }
         if (state.mutesLoaded || screen is Screen.Topics || screen == Screen.Home(Tab.Channels)) key(screen, state.visit) {
-            if (screen is Screen.Thread || screen is Screen.Timeline || screen is Screen.Results && !screen.inbox)
-                Transcript(state, store, searching = filtering, expanded = writing, replyFocus = replyFocus, reply = ::replyTo) { expanded = true }
+            if (transcript)
+                Transcript(state, store, searching = filtering, expanded = writing, messageFocus, replyFocus, ::replyTo) { expanded = true }
             else if (screen is Screen.Home && state.feed != null && remember(filter?.text) { Search(filter?.text.orEmpty()).hasFilters }) {
                 Text(stringResource(R.string.search_run_filters), style = type.bodySmall, color = palette.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
