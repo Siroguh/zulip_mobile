@@ -32,6 +32,22 @@ sealed interface ConversationLink {
 internal data class ChannelSelection(val channel: Channel, val unread: Boolean, val order: Setting.TopicOrder) : ConversationLink
 internal data class UnreadSelection(val row: UnreadRow) : ConversationLink
 
+/** A selected row can disappear, move or become hidden while the destination is loading. */
+private data class ContextSelection(val visit: Long, val id: Long, val chat: String, val sender: Long) : ConversationLink {
+    fun visible(state: Workspace): Boolean {
+        if (state.visit != visit || !state.mutesLoaded || sender in state.mutedUsers || state.inspection != null || state.moving != null) return false
+        when (val screen = state.screen) {
+            is Screen.Thread -> if (screen.chat.key != chat) return false
+            is Screen.Results -> if (screen.inbox) return false
+            is Screen.Timeline -> Unit
+            else -> return false
+        }
+        return state.transcriptMessages().any {
+            it.id == id && it.sender.id == sender && it.conversation.key == chat && !it.conversation.mutedDirect(state.mutedUsers)
+        }
+    }
+}
+
 /** External links have no implicit base URL. Keep the verified origin attached across account
  * selection, retries and asynchronous lookups; never resolve a relative link in a guessed realm. */
 class ExternalConversation private constructor(val origin: String, internal val target: ConversationLink) : ConversationLink {
@@ -103,9 +119,9 @@ internal fun parseLink(href: String, origin: String): ParsedLink? {
 data class LinkRequest(val link: ConversationLink, val problem: Problem? = null)
 
 class ConversationLinks(private val client: ChatClient, private val scope: CoroutineScope,
-                        private val policies: () -> Map<String, TopicVisibility>,
+                        private val workspace: () -> Workspace,
                         private val verifyExternal: suspend (Screen) -> Unit,
-                        private val navigate: (screen: Screen, messageLink: Boolean) -> Unit) {
+                        private val navigate: (screen: Screen, messageLink: Boolean, returnAnchor: Long?) -> Unit) {
     private val mutable = MutableStateFlow<LinkRequest?>(null)
     val state = mutable.asStateFlow()
     private var request: Job? = null
@@ -125,6 +141,11 @@ class ConversationLinks(private val client: ChatClient, private val scope: Corou
         mutable.value = null
     }
 
+    fun context(message: Message, visit: Long) {
+        val source = ContextSelection(visit, message.id, message.conversation.key, message.sender.id)
+        if (source.visible(workspace())) open(source)
+    }
+
     fun open(link: ConversationLink) {
         cancel()
         mutable.value = LinkRequest(link)
@@ -137,7 +158,8 @@ class ConversationLinks(private val client: ChatClient, private val scope: Corou
             ensureActive()
             mutable.value = null
             val target = (link as? ExternalConversation)?.target ?: link
-            navigate(screen, target is ConversationLink.Anchored && target.highlight)
+            navigate(screen, target is ContextSelection || target is ConversationLink.Anchored && target.highlight,
+                (target as? ContextSelection)?.id)
         }
     }
 
@@ -155,6 +177,13 @@ class ConversationLinks(private val client: ChatClient, private val scope: Corou
             Screen.Thread(chat, firstUnread = true)
         }
         is ChannelSelection -> selectTopic(link)
+        is ContextSelection -> {
+            if (!link.visible(workspace())) throw ChatFailure(Problem.Forbidden)
+            val chat = client.messageConversation(link.id)
+            currentCoroutineContext().ensureActive()
+            if (!link.visible(workspace()) || chat.key != link.chat) throw ChatFailure(Problem.Forbidden)
+            Screen.Thread(chat, link.id)
+        }
         is ConversationLink.ChannelLink -> {
             val channel = client.channelInfo(link.id).channel
             if (link.topic == null) Screen.Topics(channel) else Screen.Thread(Conversation.Thread(channel, link.topic))
@@ -183,7 +212,7 @@ class ConversationLinks(private val client: ChatClient, private val scope: Corou
         val topics = client.topics(channel).orderedBy(selection.order)
             .map { Conversation.Thread(channel, it.name) }
         currentCoroutineContext().ensureActive()
-        fun visible() = topics.filterNot { policies()[it.key] == TopicVisibility.Muted }
+        fun visible() = topics.filterNot { workspace().policies[it.key] == TopicVisibility.Muted }
         if (selection.unread && visible().isNotEmpty()) {
             // A topic's newest message may already be read. Rank by the topic list, not by
             // the date of the newest unread message, and don't assume one page is complete.

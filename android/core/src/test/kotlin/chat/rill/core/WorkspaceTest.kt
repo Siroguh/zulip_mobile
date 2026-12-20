@@ -4199,6 +4199,62 @@ class WorkspaceTest {
         assertEquals(listOf(3L), client.read)
     }
 
+    @Test fun `view context preserves the search hit and draft without reading surrounding messages`() = runTest {
+        val client = Client().apply { linked = first }
+        val store = WorkspaceStore(client, this)
+        store.mutes.apply(emptySet())
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("keep"))
+        store.dispatch(Action.Find("hello", first))
+        advanceUntilIdle()
+        val search = store.state.value
+        val hit = search.messages.first()
+        store.links.context(hit, search.visit)
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(first, hit.id), store.state.value.screen)
+        assertEquals("keep", store.state.value.draft)
+        assertTrue(store.state.value.pausedForLink)
+        store.dispatch(Action.Seen(listOf(3)))
+        advanceUntilIdle()
+        assertTrue(client.read.isEmpty())
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        assertEquals(search.screen, store.state.value.screen)
+        assertEquals(hit.id, store.state.value.feedAnchor)
+        assertFalse(store.state.value.pausedForLink)
+        store.links.context(hit, search.visit)
+        assertNull(store.links.state.value)
+    }
+
+    @Test fun `context refuses moved or newly muted sources and cannot steal a later visit`() = runTest {
+        val sender = Person(2, "Sam")
+        val hit = Message(10, sender, first, 0, "hello", true)
+        val client = Client().apply { pageFor = { _, _ -> Page(listOf(hit), true) } }
+        val store = WorkspaceStore(client, this)
+        store.mutes.apply(emptySet())
+        store.dispatch(Action.OpenFeed(channel))
+        advanceUntilIdle()
+        val feed = store.state.value
+        store.links.context(hit, feed.visit)
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, store.links.state.value?.problem)
+        assertEquals(feed.screen, store.state.value.screen)
+        client.linked = first
+        store.links.context(hit, feed.visit)
+        runCurrent()
+        store.mutes.apply(setOf(sender.id))
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, store.links.state.value?.problem)
+        assertEquals(feed.screen, store.state.value.screen)
+        store.mutes.apply(emptySet())
+        store.links.context(hit, feed.visit)
+        runCurrent()
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        assertNull(store.links.state.value)
+        assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+    }
+
     @Test fun `manual reads still work from message links and topic permalinks use normal device behavior`() = runTest {
         val client = Client().apply { linked = first }
         val store = WorkspaceStore(client, this)

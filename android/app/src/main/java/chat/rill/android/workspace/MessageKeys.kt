@@ -18,6 +18,7 @@ internal enum class MessageKey(val label: Int, val keys: String, val character: 
     Private(R.string.reply_privately, "Shift + R", 'R'),
     Mention(R.string.reply_mention, "@", '@'),
     Conversation(R.string.shortcut_context, "S", 's'),
+    Context(R.string.view_in_context, "Z", 'z'),
     Mute(R.string.shortcut_toggle_mute, "Shift + M", 'M'),
     Topics(R.string.channel_topics, "Y", 'y'),
     Menu(R.string.shortcut_message_actions, "I", 'i'),
@@ -111,7 +112,7 @@ internal class MessageFocus {
 @Composable
 internal fun messageKeys(focus: MessageFocus, message: Message, client: ChatClient, rules: MessagePolicy, subscribed: Boolean,
                          inFeed: Boolean, busy: Boolean, canHide: Boolean, dispatch: (Action) -> Unit,
-                         reply: (Reply) -> Unit, unreadFrom: (() -> Unit)?, show: (MessagePopup) -> Unit): Modifier {
+                         reply: (Reply) -> Unit, unreadFrom: (() -> Unit)?, context: () -> Unit, show: (MessagePopup) -> Unit): Modifier {
     val copy = rememberCopyMessageLink()
     val downloads = LocalDownloads.current
     val catalog = LocalEmoji.current
@@ -127,6 +128,7 @@ internal fun messageKeys(focus: MessageFocus, message: Message, client: ChatClie
             MessageKey.Next, MessageKey.Previous -> Unit
             MessageKey.ReplyHere -> reply(Reply.Conversation)
             MessageKey.Private -> reply(Reply.Sender)
+            MessageKey.Context -> context()
             MessageKey.Mention -> if (message.conversation is Conversation.Thread && message.sender.id != me) reply(Reply.Mention)
             MessageKey.Conversation -> if (inFeed) dispatch(Action.Open(message.conversation, message.id))
                 else (message.conversation as? Conversation.Thread)?.let { dispatch(Action.ToggleChannelFeed(it.channel)) }

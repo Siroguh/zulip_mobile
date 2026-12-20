@@ -225,6 +225,8 @@ Use **Copy link to message** beside a message, or the top-right menu to copy a c
 
 Opening a specific message link (`/near/`) pauses automatic read marking for that visit, including when you scroll or return with Back. You can still mark messages manually. Tap **Resume** to mark visible messages as read again. Ordinary topic links (`/with/`) follow your device’s normal read setting.
 
+To look around a search hit or feed message while keeping the surrounding messages unread, choose **View context without marking as read** or press **Z** on the focused sender. Rill checks the message’s current destination and highlights it in the conversation with reading paused. **Back** returns to the selected hit. You can use this in a conversation too; it won’t undo earlier reads.
+
 Open **Topic actions → View links**, or the menu beside a topic in Recent, Inbox or Topics. **Links to** lists related topics and individual messages. **Linked from** opens the earliest loaded reference from each other topic. The menu appears when there are links between joined channels’ topics. It uses up to 5,000 recently loaded messages in this workspace, so the list can grow as you browse. It excludes DMs, other organizations, collapsed posts, hidden spoilers and muted authors. In the demo, try **Inbox layout → Linked from → Welcome to the team**.
 
 For topics with issue or document references, tap **Links in topic name** next to the topic title or a feed or search heading. Review each matched phrase and its full web address, then choose **Copy link** or **Open link**. Zulip supplies these targets separately from the message text. In the demo, send a message to a topic named `Review #21 and DOC-3` to try both links.

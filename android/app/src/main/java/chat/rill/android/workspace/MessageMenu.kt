@@ -62,7 +62,8 @@ internal fun policyTime(rules: MessagePolicy, timestamp: Long): Long {
 @Composable
 internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Boolean, dispatch: (Action) -> Unit, report: (() -> Unit)?,
                          canHideLinkPreviews: Boolean, rules: MessagePolicy, version: Long, checkAccess: suspend (Message) -> MessageAccess,
-                         reply: ((Reply) -> Unit)?, unreadFrom: (() -> Unit)?, popup: MessagePopup?, show: (MessagePopup?) -> Unit) {
+                         reply: ((Reply) -> Unit)?, unreadFrom: (() -> Unit)?, context: () -> Unit,
+                         popup: MessagePopup?, show: (MessagePopup?) -> Unit) {
     if (popup == MessagePopup.Move) {
         var retry by remember { mutableIntStateOf(0) }
         var problem by remember(version, retry) { mutableStateOf<Problem?>(null) }
@@ -129,6 +130,7 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
                 if (direct == null && message.sender.id != me.id) item(R.string.reply_mention) { show(null); reply(Reply.Mention) }
             }
             if (inFeed) item(R.string.open_link) { show(null); dispatch(Action.Open(message.conversation, message.id)) }
+            if (reply != null) item(R.string.view_in_context) { show(null); context() }
             if (!message.conversation.mutedDirect(LocalMutedUsers.current)) item(R.string.quote) { inspect(Detail.Quote) }
             if (!message.collapsed && message.sender.id !in LocalMutedUsers.current && !message.conversation.mutedDirect(LocalMutedUsers.current)) {
                 item(R.string.forward_message) { show(null); dispatch(Action.SelectMessages(message.id, forward = true)) }

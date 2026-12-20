@@ -220,7 +220,8 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
                             screen == null, state.changing != null || state.markingRange, dispatch, state.canHideLinkPreviews,
                             state.messageRules, state.permissionVersion, store::messageAccess, if (inlineNames) names.people else emptyMap(),
                             if (message.alerted) alerts else emptyList(), if (reasons.isEmpty()) null else { { store.reports.open(message) } },
-                            markFrom(message), if (muted || message.conversation.mutedDirect(state.mutedUsers)) null else { kind -> reply(message, kind) })
+                            markFrom(message), { store.links.context(message, state.visit) },
+                            if (muted || message.conversation.mutedDirect(state.mutedUsers)) null else { kind -> reply(message, kind) })
                         if (!message.collapsed) reminders[message.id]?.forEach { mark ->
                             TextButton({ store.schedule.open(ScheduleKind.Reminders, mark.id) }) {
                                 Text(stringResource(if (mark.failed) R.string.reminder_failed else R.string.reminder_at, timeLabel(mark.at, true)),
@@ -311,11 +312,12 @@ private fun TypingLabel(names: List<String>, editing: Boolean) {
 @Composable
 private fun MessageRow(message: Message, client: ChatClient, focus: MessageFocus, subscribed: Boolean, inFeed: Boolean, busy: Boolean, dispatch: (Action) -> Unit,
                        canHideLinkPreviews: Boolean, rules: MessagePolicy, permissionVersion: Long, checkAccess: suspend (Message) -> MessageAccess,
-                       names: Map<Long, Person>, alerts: List<String>, report: (() -> Unit)?, unreadFrom: (() -> Unit)?, reply: ((Reply) -> Unit)?) {
+                       names: Map<Long, Person>, alerts: List<String>, report: (() -> Unit)?, unreadFrom: (() -> Unit)?,
+                       context: () -> Unit, reply: ((Reply) -> Unit)?) {
     var popup by remember(message.id, message.conversation.key, message.html) { mutableStateOf<MessagePopup?>(null) }
     var focused by remember { mutableStateOf(false) }
     val keys = if (reply == null) Modifier else messageKeys(focus, message, client, rules, subscribed, inFeed, busy, canHideLinkPreviews,
-        dispatch, reply, unreadFrom) { popup = it }.onFocusChanged { focused = it.isFocused }
+        dispatch, reply, unreadFrom, context) { popup = it }.onFocusChanged { focused = it.isFocused }
     val own = message.sender.id == client.me.id
     val action = message.action && !message.collapsed && message.widget == null && message.body.action
     val fill = if (own) Modifier.background(palette.surfaceContainerHigh, MaterialTheme.shapes.large).padding(start = 12.dp, bottom = 12.dp) else Modifier
@@ -338,7 +340,7 @@ private fun MessageRow(message: Message, client: ChatClient, focus: MessageFocus
                 if (message.starred) Text("★", color = palette.secondary)
             }
             MessageMenu(message, client.me, inFeed, busy, dispatch, report, canHideLinkPreviews, rules, permissionVersion, checkAccess,
-                reply, unreadFrom, popup) { popup = it }
+                reply, unreadFrom, context, popup) { popup = it }
         }
         if (message.edited || message.moved) {
             val label = listOfNotNull(
