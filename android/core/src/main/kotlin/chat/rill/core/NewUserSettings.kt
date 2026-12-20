@@ -3,7 +3,7 @@ package chat.rill.core
 /** New-user defaults have their own endpoint and support matrix. Presence in personal
  * settings alone does not make a preference configurable for future members. */
 fun Preference.supportsDefault(level: Int): Boolean = when (this) {
-    Preference.ProfileZone, Preference.Language, Preference.LoginEmails, Preference.Marketing -> false
+    Preference.ProfileZone, Preference.Language, Preference.LoginEmails, Preference.Marketing, Preference.PrivateExport -> false
     Preference.Clock24 -> level >= 99
     Preference.EscapeHome -> level >= 107
     Preference.EmailVisibility -> level >= 163

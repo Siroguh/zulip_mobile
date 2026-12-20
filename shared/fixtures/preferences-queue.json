@@ -24,6 +24,7 @@
     "emojiset_choices":[{"key":"google","text":"Google"},{"key":"twitter","text":"Twitter"},{"key":"text","text":"Plain text"}],
     "enter_sends":false,
     "enable_drafts_synchronization":true,
+    "allow_private_data_export":false,
     "web_navigate_to_sent_message":true,
     "starred_message_counts":true,
     "web_stream_unreads_count_display_policy":2,

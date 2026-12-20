@@ -33,5 +33,6 @@
   {"id":32,"type":"user_settings","op":"update","property":"hide_ai_features","value":true},
   {"id":33,"type":"user_settings","op":"update","property":"enable_drafts_synchronization","value":false},
   {"id":34,"type":"user_settings","op":"update","property":"default_language","value":"es"},
-  {"id":35,"type":"realm","op":"update","property":"default_language","value":"en-gb"}
+  {"id":35,"type":"realm","op":"update","property":"default_language","value":"en-gb"},
+  {"id":36,"type":"user_settings","op":"update","property":"allow_private_data_export","value":true}
 ]}

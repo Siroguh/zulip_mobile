@@ -27,6 +27,7 @@ private val Preference.property get() = when (this) {
     Preference.ProfileZone -> "timezone"
     Preference.SuggestZone -> "web_suggest_update_timezone"
     Preference.EmailVisibility -> "email_address_visibility"
+    Preference.PrivateExport -> "allow_private_data_export"
     Preference.HomeView -> "web_home_view"
     Preference.EscapeHome -> "web_escape_navigates_to_home_view"
     Preference.GoToSent -> "web_navigate_to_sent_message"

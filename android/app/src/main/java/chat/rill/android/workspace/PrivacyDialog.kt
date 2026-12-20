@@ -30,7 +30,20 @@ internal fun PrivacyDialog(typing: Typing, preferences: PreferenceState, rules: 
     val enabled = state.saving == null && preferences.saving == null
     var pending by remember(audience) { mutableStateOf<Setting.EmailAudience?>(null) }
     var disabling by remember(preferences) { mutableStateOf(false) }
+    var consenting by remember(settings, preferences) { mutableStateOf(false) }
     val scroll = rememberScrollState()
+    if (consenting && preferences.privateExport == false) {
+        AlertDialog(onDismissRequest = { consenting = false }, containerColor = palette.surface,
+            title = { Text(stringResource(R.string.confirm_private_export), style = type.titleLarge) },
+            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(account, style = type.titleMedium)
+                Text(stringResource(R.string.private_export_scope))
+                Text(stringResource(R.string.private_export_revoke))
+            } }, confirmButton = { TextButton({ consenting = false; settings.allowPrivateExport(preferences) }, enabled = enabled) {
+                Text(stringResource(R.string.allow_private_export))
+            } }, dismissButton = { TextButton({ consenting = false }) { Text(stringResource(R.string.cancel)) } })
+        return
+    }
     if (disabling && preferences.draftSync == true) {
         AlertDialog(onDismissRequest = { disabling = false }, containerColor = palette.surface,
             title = { Text(stringResource(R.string.stop_draft_sync), style = type.titleLarge) },
@@ -54,7 +67,7 @@ internal fun PrivacyDialog(typing: Typing, preferences: PreferenceState, rules: 
     AlertDialog(onDismissRequest = { if (enabled) close() }, containerColor = palette.surface,
         title = { Text(stringResource(R.string.privacy), style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(scroll)) {
-            if (state.settings.isEmpty() && audience == null && preferences.draftSync == null && !preferences.available(Preference.HideAI))
+            if (state.settings.isEmpty() && audience == null && preferences.draftSync == null && preferences.privateExport == null && !preferences.available(Preference.HideAI))
                 Text(stringResource(R.string.settings_unavailable))
             else Text(stringResource(R.string.account_settings_hint), style = type.bodySmall,
                 modifier = Modifier.padding(bottom = 10.dp))
@@ -66,6 +79,14 @@ internal fun PrivacyDialog(typing: Typing, preferences: PreferenceState, rules: 
                 }
                 if (preferences.failed == Preference.EmailVisibility) preferences.problem?.let { ProblemText(it) }
                 HorizontalDivider(color = palette.outlineVariant)
+            }
+            preferences.privateExport?.let { allowed ->
+                Option(allowed, R.string.private_export, enabled) {
+                    if (it) consenting = true else set(Preference.PrivateExport, Setting.Toggle(false))
+                }
+                Text(stringResource(R.string.private_export_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
+                if (preferences.failed == Preference.PrivateExport) preferences.problem?.let { ProblemText(it) }
+                HorizontalDivider(Modifier.padding(top = 12.dp), color = palette.outlineVariant)
             }
             for (setting in Privacy.entries) {
                 val value = state.settings[setting] ?: continue

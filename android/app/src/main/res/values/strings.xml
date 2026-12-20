@@ -528,6 +528,12 @@
     <string name="find_user">Search by name or user ID</string>
     <string name="imported_user">Imported</string>
     <string name="privacy">Privacy</string>
+    <string name="private_export">Let administrators export my private data</string>
+    <string name="private_export_hint">Applies to organization exports that require consent. Messages may still be included if another participant consents.</string>
+    <string name="confirm_private_export">Allow private data exports?</string>
+    <string name="private_export_scope">Administrators can include all direct messages and private channel messages you can access, including messages written by others.</string>
+    <string name="private_export_revoke">This permission stays on until you turn it off. Turning it off won’t remove data from previous exports.</string>
+    <string name="allow_private_export">Allow exports</string>
     <string name="email_audience">Who can see my email address</string>
     <string name="audience_nobody">Nobody</string>
     <string name="audience_admins">Administrators and owners</string>

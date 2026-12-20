@@ -6378,6 +6378,34 @@ class WorkspaceTest {
         assertEquals(entry.copy(title = title, text = "Hi👋"), writes.single())
     }
 
+    @Test fun `private export permission requires a current personal review and respects live revocation`() = runTest {
+        val key = Preference.PrivateExport
+        val preferences = Preferences(Client(), this)
+        val off = Change.Preferences(mapOf(key to Setting.Toggle(false)), featureLevel = 293)
+        assertNull(preferences.state.value.privateExport)
+        preferences.apply(off.copy(featureLevel = 292), replace = true)
+        assertNull(preferences.state.value.privateExport)
+        preferences.apply(off, replace = true)
+        val stale = preferences.state.value
+        assertNull(stale.newUserSettings().privateExport)
+        preferences.set(key, Setting.Toggle(true))
+        assertNull(preferences.state.value.saving)
+        preferences.apply(Change.Preferences(mapOf(Preference.Clock24 to Setting.Toggle(true))), replace = false)
+        preferences.allowPrivateExport(stale)
+        assertNull(preferences.state.value.saving)
+        preferences.allowPrivateExport(preferences.state.value)
+        assertEquals(key, preferences.state.value.saving)
+        preferences.apply(off, replace = false)
+        advanceUntilIdle()
+        assertEquals(false, preferences.state.value.privateExport)
+        preferences.allowPrivateExport(preferences.state.value)
+        advanceUntilIdle()
+        assertEquals(true, preferences.state.value.privateExport)
+        preferences.set(key, Setting.Toggle(false))
+        advanceUntilIdle()
+        assertEquals(false, preferences.state.value.privateExport)
+    }
+
     @Test fun `disabling server drafts needs a current review and preserves local and in-progress text`() = runTest {
         val key = Preference.DraftSync
         val remote = SavedText.Draft(7, "Server", first, 123)

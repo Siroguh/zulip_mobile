@@ -44,7 +44,7 @@
       "change-your-language", "font-size", "manage-inactive-channels", "direct-messages", "emoji-reactions", "finding-a-conversation-to-read", "list-of-topics",
       "logging-in", "logging-out", "switching-between-organizations", "reading-conversations", "recent-conversations",
       "message-actions", "quote-or-forward-a-message",
-      "configure-default-new-user-settings", "customize-settings-for-new-users",
+      "configure-default-new-user-settings", "customize-settings-for-new-users", "export-your-organization",
       "search-for-messages", "starting-a-new-direct-message", "open-the-compose-box",
       "preview-your-message-before-sending", "mastering-the-compose-box", "keyboard-shortcuts",
       "schedule-a-message", "schedule-a-reminder", "view-messages-sent-by-a-user",

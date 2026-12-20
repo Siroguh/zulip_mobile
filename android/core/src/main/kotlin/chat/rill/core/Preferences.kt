@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.*
 enum class Preference(val since: Int = 0) {
     Clock24, ProfileZone, SuggestZone, EmailVisibility, ReactionNames(125), Emoticons(80), EmojiSet(80), EnterSends(81),
     WebTheme(80), FullWidth(80), LeftUsers(80), InactiveChannels(80), UserList(141), WebFont(245), WebSpacing(245),
-    AnimatedPreviews(275), HideAI(350), RightClickActions(526), DraftSync(87), Language(80),
+    AnimatedPreviews(275), HideAI(350), RightClickActions(526), DraftSync(87), Language(80), PrivateExport(293),
     HomeView, EscapeHome, GoToSent(268), ChannelView, TopicOrder, WebRead, ChannelFolders, InboxFolders, StarCount(80), ChannelCounts(210), HomeCount(398),
     DirectDesktop, DirectSound, DirectEmail, DirectPush, PushWhileOnline,
     ChannelDesktop, ChannelSound, ChannelEmail, ChannelPush, ChannelWildcard,
@@ -110,6 +110,7 @@ data class PreferenceState(
     val canChooseEmoji get() = available(Preference.EmojiSet) && emojiSet in emojiChoices && emojiChoices.size > 1
     val emojiSettings get() = reactionNames != null || emoticons != null || canChooseEmoji
     val draftSync get() = toggle(Preference.DraftSync)
+    val privateExport get() = toggle(Preference.PrivateExport)
     val savedFeatures get() = SavedFeatures(featureLevel, noteLimit, messageLimit, serverDrafts = draftSync != false)
     fun available(key: Preference) = key in values && featureLevel >= key.since && notifications?.supports(key) != false
 
@@ -162,7 +163,12 @@ class Preferences(private val client: ChatClient, private val scope: CoroutineSc
     fun set(key: Preference, value: Setting) {
         // Turning sync off permanently deletes every server draft. Require a separate review.
         if (key == Preference.DraftSync && value == Setting.Toggle(false)) return
+        if (key == Preference.PrivateExport && value == Setting.Toggle(true)) return
         save(key, value)
+    }
+
+    fun allowPrivateExport(reviewed: PreferenceState) {
+        if (reviewed === current && reviewed.privateExport == false) save(Preference.PrivateExport, Setting.Toggle(true))
     }
 
     fun disableDraftSync(reviewed: PreferenceState) {

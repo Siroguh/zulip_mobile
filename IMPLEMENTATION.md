@@ -12,6 +12,7 @@ Rill is a Zulip client for Android 13 and later. You can use several accounts, f
 | --- | --- |
 | Sign in | Enter your organization’s HTTPS address. Choose a password, LDAP username and password, personal API key or a sign-in provider offered by the organization. |
 | Use multiple accounts | **Account → Switch account**. Each account has its own messages, drafts and offline copy. You can sign out of one account without removing the others. |
+| Review private data exports | **Account → Privacy → Let administrators export my private data**. Review the account and scope before granting consent. Turn it off there to withdraw consent. |
 | Catch up | **Recent**, **Inbox** or **Combined feed**. Filter by unread, followed or participated conversations, collapse sections in Inbox or jump to the next unread conversation. |
 | Find a message | Filter by channel, topic, participant, sender, text or message flags. Save a search, share a link or open a result in its original conversation. |
 | Keep your place | Jump to a date or the beginning or end of a conversation. Open a message in context without marking replies as read. Choose **Resume** to restore automatic reading. |
@@ -114,5 +115,5 @@ The copy contains text and stays readable for 24 hours. Long messages can reduce
 - **Account setup:** join from an invitation, create an account or organization and get first-run guidance.
 - **Animated GIFs:** search for and insert GIFs from the composer.
 - **Account security:** replace a personal API key and manage organization sign-in methods, domains and access restrictions.
-- **Organization management:** edit branding and organization details, manage data exports and consent, view analytics and deactivate an organization.
+- **Organization management:** edit branding and organization details, manage organization exports and review member consent, view analytics and deactivate an organization.
 - **iOS:** a native app for iPhone and iPad.

@@ -2199,6 +2199,31 @@ class ZulipTest {
         }
     }
 
+    @Test fun `private export consent follows user settings events and writes only the signed in account`() = runBlocking {
+        val key = Preference.PrivateExport
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue"))
+            server.reply(fixture("preferences-events"))
+            server.reply("{}")
+            val values = withTimeout(5_000) { client.changes().take(2).toList() }
+                .map { it.filterIsInstance<Change.Preferences>().single().values[key] }
+            assertEquals(listOf(Setting.Toggle(false), Setting.Toggle(true)), values)
+            repeat(3) { server.takeRequest() }
+            for (allowed in listOf(false, true)) {
+                server.reply("""{"result":"success"}""")
+                client.setPreference(key, Setting.Toggle(allowed))
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method)
+                assertEquals("/api/v1/settings", request.url.encodedPath)
+                assertEquals("allow_private_data_export=$allowed", request.body!!.utf8())
+            }
+            assertTrue(runCatching { client.setUserDefault(key, Setting.Toggle(true)) }.exceptionOrNull() is ChatFailure)
+            server.registerLevel(client, 292)
+            assertTrue(runCatching { client.setPreference(key, Setting.Toggle(true)) }.exceptionOrNull() is ChatFailure)
+        }
+    }
+
     @Test fun `draft sync is a personal live setting and the new user default does not delete existing drafts`() = runBlocking {
         val key = Preference.DraftSync
         val off = Setting.Toggle(false)

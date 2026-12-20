@@ -183,6 +183,8 @@ On Zulip 11.0 (feature level 407) or later, administrators can use **Organizatio
 
 **Account → Privacy** controls typing notifications for direct messages and channels, incoming typing indicators, read receipts and online visibility. From feature level 163, choose who can see your email address. Narrowing access applies immediately; widening access asks for confirmation. Changes sync across devices. The app waits for the server’s preferences before sending typing notifications. Message edits use the edit-specific endpoint from Zulip 10.0 feature level 361. The transcript shows typing above the composer and editing under the relevant message. Indicators expire on the server’s schedule and clear on backgrounding.
 
+**Let administrators export my private data** (feature level 293+) lets administrators include direct messages and private channel messages you can access in consent-based organization exports. Review the account and choose **Allow exports** to grant permission. Turn the setting off to withdraw it. This does not undo earlier exports, and messages may still be included if another participant grants permission.
+
 ## Channels
 
 Choose **Channel feed** from a topic’s actions, its channel’s topic list or the information panel of an accessible public channel. The feed skips muted topics, even when you deliberately open a muted channel. **Recent → Combined feed** shows full messages across unmuted conversations. Tap a heading or choose **Open conversation** on an individual message to reply in context. Back returns to the selected message. Search starts with the feed filter, which you can edit.

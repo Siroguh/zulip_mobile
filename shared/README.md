@@ -16,6 +16,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 
 | Fixture | `/api/v1/…` (GET unless noted) | What it exercises |
 | --- | --- | --- |
+| `preferences-queue.json`, `preferences-events.json` | `POST register`, `events`, `PATCH settings` | `allow_private_data_export` is personal consent (level 293+). Require an explicit review to grant it, accept live `user_settings` updates, and never write it as a new-user default. |
 | `messages.json` (#107), `demo-sources.json` | `messages`, `POST messages/render` | Use `data-code-language` and known Pygments span classes inside `pre`. Preserve whitespace and nested search hits; strip one renderer newline. Beyond 512 styled runs or 24 levels per block, display the entire plain text. Wrapping must never change clipboard contents. |
 | `messages.json` (#102), `demo-sources.json` | `messages`, `POST messages/render` | A `mermaid` language tag identifies diagram source. Keep code available even when drawing fails. Start with the source for highlighted matches and after the first two diagrams. Never fetch referenced images or open diagram links. |
 | `playground-queue.json`, `playground-events.json` | `POST register`, `events` | `realm_playgrounds` replaces the entire list. Match rendered `data-code-language` exactly, including custom tags. Require a reviewed, current HTTPS destination and a complete RFC 6570 expansion of `code` within 8,192 characters. Never send the block on preview. |
