@@ -341,7 +341,9 @@ If the organization has a matching HTTPS playground, tap **Open in playground** 
 
 At **Account → Organization settings → Code blocks**, administrators can choose a default for new untagged code blocks, clear it, add an HTTPS playground for a known language or a custom tag, and remove a site. Choose the rendered language name for a playground (e.g. Python), and the fence tag for a default (e.g. `py3`). Removing a playground whose language exactly matches the default also clears that default, even with other providers. Review shows this consequence before removal. Try `northquery` and **Query editor** in the demo.
 
-At feature level 530+, **Create channel** offers a default code language. In an existing channel, open **View actions → Channel information** from its topic list. Organization administrators and members with channel administration permission can review an override or restore **Organization default**. Previews in replies and edits use the destination channel’s current override; an explicit fence tag takes priority. Direct messages inherit the organization default.
+At feature level 530+, **Create channel** offers a default code language. In an existing channel, open **View actions → Channel information** from its topic list. Organization administrators and members with channel administration permission can review an override or restore **Organization default**. Previews in replies and edits use the destination channel’s current override; an explicit fence tag takes priority. Direct messages inherit the organization default. In the demo, untagged code in **#engineering** uses Kotlin.
+
+While a reply or edit is sending, Rill uses the last known code language for its destination and displays group mentions from the loaded suggestions. Neither requires an extra request before sending. Zulip confirms the final formatting.
 
 Tap a mention to open that person’s profile. Global times use the device time zone. Tap a spoiler heading to reveal or hide its content; conversation previews and local filters only see the heading.
 

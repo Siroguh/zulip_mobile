@@ -14,7 +14,7 @@ private val emoticonNames = mapOf(":)" to "slight_smile", "(:" to "slight_smile"
 private const val terminal = ",.;?!()\\[\\] \"'\\n\\t"
 private val emoticon = Regex("(?<![^$terminal])(?:${emoticonNames.keys.joinToString("|", transform = Regex::escape)})(?![^$terminal])")
 
-private fun inlineMarkdown(line: String, directory: List<UserGroup>, custom: Map<String, CustomEmoji>, shortcuts: LinkShortcuts,
+private fun inlineMarkdown(line: String, directory: Collection<UserGroup>, custom: Map<String, CustomEmoji>, shortcuts: LinkShortcuts,
                        emoticons: Boolean, channelLink: (String, String?) -> String?): String = buildString {
     fun translate(text: String) = if (!emoticons) text else emoticon.replace(text) {
         EmojiIndex.glyph(emoticonNames.getValue(it.value)) ?: it.value
@@ -72,7 +72,7 @@ private fun inlineMarkdown(line: String, directory: List<UserGroup>, custom: Map
             else -> {
                 val group = groups[11].isNotEmpty()
                 val name = if (group) groups[11] else groups[9]
-                val id = if (group) directory.find { it.name == name && !it.inactive }?.id else groups[10].toLongOrNull()
+                val id = if (group) directory.find { it.name == name && !it.inactive && !it.system }?.id else groups[10].toLongOrNull()
                 val kind = if (group) "user-group" else "user"
                 val prefix = if (groups[8].isEmpty()) "@" else ""
                 if (id == null && (group || name !in listOf("all", "topic", "everyone", "channel", "stream"))) append(match.value.escaped())
@@ -152,7 +152,7 @@ private fun StringBuilder.markdownTable(lines: List<String>, start: Int, inline:
     return index
 }
 
-fun localMarkdown(text: String, groups: List<UserGroup> = emptyList(), custom: Map<String, CustomEmoji> = emptyMap(),
+fun localMarkdown(text: String, groups: Collection<UserGroup> = emptyList(), custom: Map<String, CustomEmoji> = emptyMap(),
                           shortcuts: LinkShortcuts = LinkShortcuts(emptyList()), emoticons: Boolean = false,
                           defaultCode: String = "", channelLink: (String, String?) -> String? = { _, _ -> null }): String = buildString {
     fun spans(line: String) = inlineMarkdown(line, groups, custom, shortcuts, emoticons, channelLink)

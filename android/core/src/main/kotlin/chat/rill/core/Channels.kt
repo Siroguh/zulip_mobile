@@ -113,6 +113,7 @@ class Channels(
     private val channelChanged: (ChannelInfo, Boolean) -> Unit,
     private val permissionsChanged: () -> Unit,
     private val removed: (Long) -> Unit,
+    private val codeChanged: (Long, String) -> Unit,
     private val joinedChannel: (Channel) -> Unit,
 ) {
     private val mutable = MutableStateFlow<ChannelState?>(null)
@@ -127,6 +128,8 @@ class Channels(
     private var codeDefault: String? = null
     private var sites = emptyList<Playground>()
     private val code get() = codeDefault?.takeIf { featureLevel >= 530 }?.let { CodeSettings(it, sites) }
+    internal fun defaultCode(subscription: Subscription?) = subscription?.codeTag.orEmpty().takeIf { featureLevel >= 530 && it.isNotEmpty() }
+        ?: codeDefault.orEmpty()
     private var detailsChanged = false
     private var returnToBrowse = false
     private var groupSettings: Change.GroupSettings? = null
@@ -285,12 +288,16 @@ class Channels(
             val id = reviewed.info.channel.id
             val fresh = loadDetails(id, reviewed.joined)
             if (!fresh.canSetCode || fresh.code != reviewed.code || fresh.info.channel != reviewed.info.channel ||
-                fresh.info.codeTag != reviewed.info.codeTag) return@run fresh.copy(codeChanged = true)
+                fresh.info.codeTag != reviewed.info.codeTag) {
+                if (fresh.joined) codeChanged(id, fresh.info.codeTag.orEmpty())
+                return@run fresh.copy(codeChanged = true)
+            }
             val failure = try {
                 client.editChannel(fresh.info, fresh.info.copy(codeTag = tag))
                 null
             } catch (e: ChatFailure) { e }
             val latest = loadDetails(id, reviewed.joined)
+            if (latest.joined) codeChanged(id, latest.info.codeTag.orEmpty())
             if (latest.info.codeTag == fresh.info.codeTag && latest.canSetCode && latest.code == fresh.code)
                 throw failure ?: ChatFailure(Problem.Server)
             latest.copy(codeChanged = latest.info.codeTag != tag)
@@ -561,7 +568,7 @@ class Channels(
             if (!input.subscribers.includeMe) return@run ChannelPanel.Created(created)
             val options = if (input.defaultPush) ChannelOptions(alerts = mapOf(ChannelAlert.Push to true)) else ChannelOptions()
             optionsChanged(Subscription(created, options, input.topics, input.folder,
-                PostingRules(input.permissions[ChannelRule.Post], input.permissions[ChannelRule.CreateTopic])))
+                PostingRules(input.permissions[ChannelRule.Post], input.permissions[ChannelRule.CreateTopic]), input.codeTag))
             joinedChannel(created)
             null
         }
@@ -598,7 +605,8 @@ class Channels(
             currentCoroutineContext().ensureActive()
             if (panel is ChannelPanel.Members) panel.copy(people = panel.people - requireNotNull(person))
             else {
-                if (joining) optionsChanged(Subscription(channel, topics = details.info.topics, folder = details.info.folder, posting = details.info.posting))
+                if (joining) optionsChanged(Subscription(channel, topics = details.info.topics, folder = details.info.folder,
+                    posting = details.info.posting, codeTag = details.info.codeTag.orEmpty()))
                 if (joining) joinedChannel(channel) else removed(channel.id)
                 null
             }

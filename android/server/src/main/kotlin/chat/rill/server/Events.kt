@@ -421,7 +421,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 queue.views?.let { add(Change.Views(it.map(ViewWire::view))) }
                 if (queue.level >= 176) queue.linkifiers?.let { add(it.linkifierChange()) }
                 if (queue.level >= 196) queue.playgrounds?.let { add(Change.Playgrounds(it.playgroundList().orEmpty())) }
-                if (queue.level >= 530) queue.codeDefault?.let { add(Change.CodeDefault(it)) }
+                queue.codeDefault?.let { add(Change.CodeDefault(it)) }
                 queue.folders?.let { add(Change.Folders(it.ordered(), FolderLimits(queue.folderName, queue.folderDescription, queue.level >= 414))) }
                 queue.muted?.let { add(Change.MutedUsers(it.mapNotNull { user -> user.number("id") }.toSet())) }
                 if (queue.statuses != null) add(Change.Statuses(statuses.toMap()))
@@ -527,7 +527,9 @@ internal fun Api.eventChanges(me: Person) = flow {
                     if (setting("default_language") != null || setting("default_code_block_language") != null) changes.add(Change.UserDefaults)
                     if (setting("invite_required") != null || setting("emails_restricted_to_domains") != null ||
                         setting("disallow_disposable_email_addresses") != null) changes.add(Change.Joining)
-                    if (queue.level >= 530) (setting("default_code_block_language") as? JsonPrimitive)?.takeIf { it.isString }?.let { codeDefault = it.content }
+                    setting("default_code_block_language")?.let { value ->
+                        codeDefault = (value as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+                    }
                     setting("plan_type")?.let { plan = (it as? JsonPrimitive)?.intOrNull ?: 0 }
                     if (queue.level >= 392) {
                         (setting("topics_policy") as? JsonPrimitive)?.let {

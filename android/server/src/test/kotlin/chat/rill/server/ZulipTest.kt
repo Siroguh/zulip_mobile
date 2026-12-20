@@ -2818,6 +2818,7 @@ class ZulipTest {
         val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
         demo.changeCodeSettings(CodeChange.Default("kotlin"))
         val channel = demo.createChannel(NewChannel("Queries", codeTag = "py3"))
+        assertEquals("py3", demo.subscriptions().single { it.channel == channel }.codeTag)
         val thread = Conversation.Thread(channel, "Review")
         val body = "```\npass\n```"
         val preview = demo.renderAt(body, thread)
@@ -2828,6 +2829,7 @@ class ZulipTest {
         assertEquals(preview, demo.messages(Feed.Chat(thread)).messages.single().html)
         val info = demo.channelInfo(channel.id)
         demo.editChannel(info, info.copy(codeTag = ""))
+        assertEquals("", demo.subscriptions().single { it.channel == channel }.codeTag)
         assertEquals(preview, demo.messages(Feed.Chat(thread)).messages.single().html)
         val edit = "```\nval a = 0\n```"
         demo.change(id, MessageChange.Edit(body, edit))
@@ -2846,6 +2848,11 @@ class ZulipTest {
             client.renderAt(text, thread)
             assertFalse(server.takeRequest().body!!.utf8().contains("default_code_block_language"))
             server.registerLevel(client, 530)
+            server.reply(fixture("subscriptions"))
+            val subscriptions = client.subscriptions().associateBy { it.channel.id }
+            server.takeRequest()
+            assertEquals("kotlin", subscriptions.getValue(30L).codeTag)
+            assertEquals("", subscriptions.getValue(20L).codeTag)
             val details = fixture("channel-code")
             server.reply(details)
             val info = client.channelInfo(70)

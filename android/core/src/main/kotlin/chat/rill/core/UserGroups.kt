@@ -111,6 +111,11 @@ class UserGroups(private val client: ChatClient, private val scope: CoroutineSco
     private class Suggestions(val directory: GroupDirectory, val aliases: Map<Long, List<String>>)
     private var suggestions: Suggestions? = null
 
+    internal fun mentionGroups(): Collection<UserGroup> {
+        val directory = if (current.mentionAliases != null) current.directory else suggestions?.directory
+        return directory?.groups?.values.orEmpty()
+    }
+
     /** Only a completed mention lookup can survive navigation on the same live queue.
      * Group administration and membership checks always load their own directory. */
     internal fun navigate(connected: Boolean) {

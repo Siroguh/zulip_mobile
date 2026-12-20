@@ -10102,6 +10102,50 @@ class WorkspaceTest {
         assertEquals(text, store.localDrafts.value.single { it.parked != null }.text)
     }
 
+    @Test fun `pending replies and edits use loaded group mentions and destination code defaults without fetching previews`() = runTest {
+        val source = Client().apply {
+            linked = first
+            groups = listOf(UserGroup(11, "Design team", "", setOf(1), emptySet()))
+        }
+        var channelChecks = 0
+        val client = object : ChatClient by source {
+            override suspend fun renderAt(text: String, destination: Conversation?): String = error("Unexpected preview")
+            override suspend fun channelInfo(id: Long): ChannelInfo {
+                channelChecks++
+                return ChannelInfo(channel, codeTag = "py3")
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.UserPolicy(530), Change.CodeDefault("ruby"),
+            Change.MessageRules(MessagePolicy(530, editing = true)), Change.Subscriptions(listOf(Subscription(channel, codeTag = "py3")))))
+        advanceUntilIdle()
+        store.groups.suggest(); advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        val text = "@*Design team*\n```\npass\n```\n```rust\nlet a = 1;\n```"
+        fun checkPreview(row: Message, expected: String) {
+            val blocks = row.body.blocks
+            assertEquals(11L, (blocks.first() as Block.Paragraph).spans.single().group)
+            assertEquals(listOf(expected, "Rust"), blocks.filterIsInstance<Block.Code>().map { it.language })
+        }
+        store.dispatch(Action.Inspect(3, Detail.Edit)); advanceUntilIdle()
+        store.updateEdit(store.state.value.inspection!!, Selection(text, text.length))
+        store.dispatch(Action.ChangeMessage(3, MessageChange.Edit("original", text)))
+        checkPreview(store.state.value.messages.last(), "Python")
+        advanceUntilIdle()
+        fun send(language: String) {
+            store.dispatch(Action.Edit(text)); store.dispatch(Action.Send)
+            checkPreview(store.state.value.outgoing.last().preview, language)
+        }
+        send("Python")
+        store.dispatch(Action.Open(Conversation.Direct.of(listOf(client.me), client.me))); advanceUntilIdle()
+        send("Ruby")
+        source.updates.emit(setOf(Change.CodeDefault("kotlin"))); runCurrent()
+        send("Kotlin")
+        advanceUntilIdle(); sync.cancelAndJoin()
+        assertEquals(2, channelChecks) // Opening and saving the edit both revalidate access.
+    }
+
     @Test fun `outgoing actions and widgets render locally and a server echo replaces the exact preview`() = runTest {
         val source = Client()
         val client = object : ChatClient by source, EchoClient {

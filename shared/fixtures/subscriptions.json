@@ -3,7 +3,7 @@
   "subscriptions":[
     {"stream_id":10,"name":"general","invite_only":false,"folder_id":null},
     {"stream_id":20,"name":"design","invite_only":false,"folder_id":1,"description":"**Product design** and interaction patterns.\n\n[Inbox layout](#narrow/channel/20-design/topic/Inbox.20layout/near/109) · #**design>Type scale**","rendered_description":"<p><strong>Product design</strong> and interaction patterns.</p><p><a href=\"#narrow/channel/20-design/topic/Inbox.20layout/near/109\">Inbox layout</a> · <a class=\"stream-topic\" href=\"/#narrow/channel/20-design/topic/Type.20scale\">#design &gt; Type scale</a></p>","is_muted":false,"pin_to_top":false,"color":"#6996cf","push_notifications":null,"desktop_notifications":false,"email_notifications":true},
-    {"stream_id":30,"name":"engineering","invite_only":false,"folder_id":1},
+    {"stream_id":30,"name":"engineering","invite_only":false,"folder_id":1,"default_code_block_language":"kotlin"},
     {"stream_id":40,"name":"releases","invite_only":true,"can_send_message_group":11,"stream_post_policy":1},
     {"stream_id":50,"name":"random","invite_only":false,"folder_id":2,"can_send_message_group":{"direct_members":[2],"direct_subgroups":[12]},"can_create_topic_group":11},
     {"stream_id":60,"name":"support","invite_only":false,"folder_id":2}

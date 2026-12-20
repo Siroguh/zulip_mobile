@@ -380,11 +380,16 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         history.removeAll { it.screen.channelContext?.id == id }
         if (current.screen.channelContext?.id == id) show(history.removeLastOrNull() ?: Workspace(screen = Screen.Home(Tab.Channels)))
         else dispatch(Action.Refresh)
+    }, codeChanged = { id, tag ->
+        current.subscriptions[id]?.let { row ->
+            current = current.copy(subscriptions = current.subscriptions + (id to row.copy(codeTag = tag)))
+        }
     }, channelChanged = { info, joined ->
         cache.invalidateMessages()
         offlineHistory.apply(setOf(Change.Channels), current)
         val id = info.channel.id
-        val updated = Subscription(info.channel, current.subscriptions[id]?.options ?: ChannelOptions(), info.topics, info.folder, info.posting)
+        val updated = Subscription(info.channel, current.subscriptions[id]?.options ?: ChannelOptions(), info.topics, info.folder,
+            info.posting, info.codeTag.orEmpty())
         fun Screen.updatedChannel(): Screen = if (channelContext?.id != id) this else when (this) {
             is Screen.Thread -> copy(chat = (chat as Conversation.Thread).copy(channel = info.channel))
             is Screen.Timeline -> copy(channel = info.channel)
@@ -1283,9 +1288,12 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             sendProblem = draft?.problem, sentId = sent)
     }
 
-    private fun localHtml(text: String): String {
+    private fun localHtml(text: String, destination: Conversation): String {
         val subscribed = current.subscriptions.values
-        return localMarkdown(text, custom = emoji.catalog.value.names, emoticons = preferences.state.value.emoticons == true,
+        val channelId = (destination as? Conversation.Thread)?.channel?.id
+        val tag = channels.defaultCode(channelId?.let(current.subscriptions::get))
+        return localMarkdown(text, groups = groups.mentionGroups(), defaultCode = tag,
+            custom = emoji.catalog.value.names, emoticons = preferences.state.value.emoticons == true,
             shortcuts = LinkShortcuts(composer.linkifiers.value)) { name, topic ->
             val channel = subscribed.singleOrNull { it.channel.name.equals(name, ignoreCase = true) }?.channel
             if (topic == null) channel?.fragment() else channel?.let { Conversation.Thread(it, topic).fragment(client.me) }
@@ -1306,7 +1314,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val attempt = drafts.begin(chat, echo?.echoQueue)
         val lookupSession = lookup.session
         val widget = widgetCommand(text)
-        val preview = Message(0, client.me, chat, current.messageRules.now(), if (widget == null) localHtml(text) else "",
+        val preview = Message(0, client.me, chat, current.messageRules.now(), if (widget == null) localHtml(text, chat) else "",
             unread = false, widget = widget, action = text.isActionMessage())
         val previous = outbox.add(attempt, preview) {
             if (lookup.session == lookupSession && preferences.state.value.goToSent != false) lookup.close()
@@ -1763,7 +1771,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val content = when (change) {
             is MessageChange.Edit -> {
                 val text = change.replacement.ifEmpty { "(deleted)" }
-                ContentChange(message, localHtml(text), text.isActionMessage())
+                ContentChange(message, localHtml(text, message.conversation), text.isActionMessage())
             }
             MessageChange.Delete -> ContentChange(message, null)
             else -> null
