@@ -53,7 +53,16 @@ data class Message(
     val topicUrls: List<TopicUrl> = emptyList(),
     val wildcardMentioned: Boolean = false,
 ) {
-    val body by lazy { MessageBody(match?.content ?: html, previewsHidden, sender.takeIf { action }) }
+    private var rendered = lazy { MessageBody(match?.content ?: html, previewsHidden, sender.takeIf { action }) }
+    val body get() = rendered.value
+
+    // Only metadata changes can share this lazy value. Ordinary copy() must parse afresh:
+    // edits, search highlights, action authors and link visibility all affect the body.
+    internal fun withMetadata(unread: Boolean = this.unread, starred: Boolean = this.starred,
+                              collapsed: Boolean = this.collapsed, reactions: List<Reaction> = this.reactions): Message {
+        if (unread == this.unread && starred == this.starred && collapsed == this.collapsed && reactions === this.reactions) return this
+        return copy(unread = unread, starred = starred, collapsed = collapsed, reactions = reactions).also { it.rendered = rendered }
+    }
     val topicMatches by lazy { match?.topicRanges((conversation as? Conversation.Thread)?.topic.orEmpty()).orEmpty() }
     val preview get() = widget?.let { listOf(it.title).plus(it.items.map(WidgetItem::label)).joinToString(" ") } ?: body.preview
 }

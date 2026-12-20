@@ -119,8 +119,8 @@ internal class PendingChanges {
         if (reads.isEmpty() && range.isEmpty() && mutations.isEmpty() && confirmedReads.awaitingUnread.isEmpty()) return base
         val rows = base.messages.map { original ->
             var row = when {
-                original.id in reads || original.id in range -> if (original.unread) original.copy(unread = false) else original
-                !original.unread && original.id in confirmedReads.awaitingUnread -> original.copy(unread = true)
+                original.id in reads || original.id in range -> original.withMetadata(unread = false)
+                !original.unread && original.id in confirmedReads.awaitingUnread -> original.withMetadata(unread = true)
                 else -> original
             }
             val item = mutations[row.id] ?: return@map row

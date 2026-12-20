@@ -123,6 +123,8 @@ If Zulip truncates its unread snapshot, Inbox warns that counts may be incomplet
 
 While Rill is open, the active account keeps recent conversations, channel feeds, topic lists and the people directory in memory. Back and repeated visits can reuse those rows immediately. New messages, reactions and message flags update matching conversations as events arrive. Search results, specific message links and first-unread jumps use the server to find the right position. Edits, deletions and incomplete events refresh the current window (up to 1,000 messages). Reload older pages to see earlier changes.
 
+Rill reuses the rendered message when you mark it read, star it, collapse it or react. Editing the message or hiding its link previews updates the rendering.
+
 A banner appears if the connection drops. Rill clears the navigation cache and reconciles the open view on reconnect. Use **Refresh** for a fresh server response at any time. For reading without a connection, use **Account → Offline messages**.
 
 ## Organization permissions

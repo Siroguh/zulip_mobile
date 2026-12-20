@@ -13,17 +13,17 @@ sealed interface MessageUpdate {
 internal fun Message.apply(update: MessageUpdate): Message = when (update) {
     is MessageUpdate.New -> this
     is MessageUpdate.Flags -> if (!update.all && id !in update.ids) this else when (update.flag) {
-        MessageUpdate.Flag.Read -> copy(unread = !update.enabled)
-        MessageUpdate.Flag.Starred -> copy(starred = update.enabled)
-        MessageUpdate.Flag.Collapsed -> copy(collapsed = update.enabled)
-        MessageUpdate.Flag.HidePreviews -> copy(previewsHidden = update.enabled)
+        MessageUpdate.Flag.Read -> withMetadata(unread = !update.enabled)
+        MessageUpdate.Flag.Starred -> withMetadata(starred = update.enabled)
+        MessageUpdate.Flag.Collapsed -> withMetadata(collapsed = update.enabled)
+        MessageUpdate.Flag.HidePreviews -> if (previewsHidden == update.enabled) this else copy(previewsHidden = update.enabled)
     }
     is MessageUpdate.React -> if (id != update.id) this else {
         val reaction = update.reaction
         val before = reactions.find { it.userId == reaction.userId && it.emoji.key == reaction.emoji.key }
         when {
-            before == null && update.add -> copy(reactions = reactions + reaction)
-            before != null && !update.add -> copy(reactions = reactions - before)
+            before == null && update.add -> withMetadata(reactions = reactions + reaction)
+            before != null && !update.add -> withMetadata(reactions = reactions - before)
             else -> this
         }
     }
