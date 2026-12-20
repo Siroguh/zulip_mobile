@@ -1262,6 +1262,7 @@
     <string name="future_time">Choose a time in the future.</string>
     <string name="failed_delivery">Delivery failed</string>
     <string name="topic_actions">Topic actions</string>
+    <string name="conversation_actions">Conversation actions</string>
     <string name="view_actions">View actions</string>
     <string name="views">Views</string>
     <string name="filter_views">Find a view</string>

@@ -120,6 +120,22 @@ internal fun rememberCopyLink(): (String, Channel?, String?, Boolean) -> Unit {
 }
 
 @Composable
+internal fun CopyLinkItem(screen: Screen, anchor: Long?, close: () -> Unit) {
+    val url = LocalConversationLinks.current.url(screen, anchor) ?: return
+    val topic = ((screen as? Screen.Thread)?.chat as? Conversation.Thread)?.topic
+    val label = when {
+        screen !is Screen.Thread -> R.string.copy_channel_link
+        topic != null -> R.string.copy_topic_link
+        else -> R.string.copy_dm_link
+    }
+    val copy = rememberCopyLink()
+    DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
+        copy(url, screen.channelContext, topic, false)
+        close()
+    })
+}
+
+@Composable
 internal fun rememberCopyMessageLink(): (Message) -> Unit {
     val links = LocalConversationLinks.current
     val copy = rememberCopyLink()

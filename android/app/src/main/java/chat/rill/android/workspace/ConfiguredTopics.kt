@@ -1,6 +1,6 @@
 package chat.rill.android.workspace
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
@@ -36,21 +36,22 @@ internal fun TopicChoices(chat: Conversation.Thread, state: Workspace, level: In
 
 @Composable
 internal fun TopicOptions(chat: Conversation.Thread, state: Workspace, level: Int, dispatch: (Action) -> Unit,
+                          anchor: Long?, menu: Boolean, show: (Boolean) -> Unit,
                           range: (@Composable (close: () -> Unit) -> Unit)? = null) {
-    if (level < 134 || chat.topic.isEmpty() && level < 334 || state.subscriptions[chat.channel.id]?.channel != chat.channel) return
+    val configurable = level >= 134 && (chat.topic.isNotEmpty() || level >= 334) && state.subscriptions[chat.channel.id]?.channel == chat.channel
     val before = state.topicSettings.entries[chat.key]
-    var menu by remember(chat, before, level) { mutableStateOf(false) }
     val connections = topicConnections(chat, state, menu)
     Box {
-        Tool(R.drawable.ms_more_vert, stringResource(R.string.topic_options, chat.displayTitle())) { menu = true }
-        DropdownMenu(menu, { menu = false }, containerColor = palette.surface) {
+        Tool(R.drawable.ms_more_vert, stringResource(R.string.topic_options, chat.displayTitle())) { show(true) }
+        DropdownMenu(menu, { show(false) }, containerColor = palette.surface) {
+            CopyLinkItem(Screen.Thread(chat), anchor) { show(false) }
             if (connections != null) DropdownMenuItem(text = { Text(stringResource(R.string.view_links)) },
-                onClick = { menu = false; connections() })
-            TopicChoices(chat, state, level) { value ->
-                menu = false
+                onClick = { show(false); connections() })
+            if (configurable) TopicChoices(chat, state, level) { value ->
+                show(false)
                 dispatch(Action.SetVisibility(value, chat, before))
             }
-            if (menu) range?.invoke { menu = false }
+            if (menu) range?.invoke { show(false) }
         }
     }
 }
@@ -84,18 +85,19 @@ internal fun ConfiguredTopics(browser: TopicBrowser, state: Workspace, level: In
                 items(rows, key = { it.key }) { row ->
                     val sub = state.subscriptions.getValue(row.channel)
                     val chat = Conversation.Thread(sub.channel, row.name)
+                    var menu by remember(chat, row) { mutableStateOf(false) }
                     HorizontalDivider(color = palette.outlineVariant)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).clickable(enabled = state.changing == null, onClickLabel = stringResource(R.string.open_link)) {
-                            dispatch(Action.Open(chat))
-                        }.heightIn(min = 56.dp).padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Column(Modifier.weight(1f).combinedClickable(enabled = state.changing == null, onClickLabel = stringResource(R.string.open_link),
+                            onLongClickLabel = stringResource(R.string.topic_actions), onLongClick = { menu = true }, onClick = { dispatch(Action.Open(chat)) })
+                            .heightIn(min = 56.dp).padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(destinationLabel(chat), style = type.titleSmall, color = palette.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
                             val labels = listOfNotNull(stringResource(row.visibility.label),
                                 if (sub.options.muted) stringResource(R.string.in_muted_channel) else null,
                                 row.updated?.let { timeLabel(it, full = true) })
                             Text(labels.joinToString(" · "), style = type.bodySmall, color = palette.onSurfaceVariant)
                         }
-                        TopicOptions(chat, state, level, dispatch)
+                        TopicOptions(chat, state, level, dispatch, null, menu, { menu = it })
                     }
                 }
             }

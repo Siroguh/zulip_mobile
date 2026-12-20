@@ -4412,6 +4412,22 @@ class WorkspaceTest {
         assertNull(store.links.state.value)
     }
 
+    @Test fun `conversation links follow known topic messages only on supported servers and never anchor DMs`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val links = store.links
+        val topic = Screen.Thread(first)
+        val base = "${links.origin}/#narrow/channel/10-design/topic/Inbox"
+        store.preferences.apply(Change.Preferences(emptyMap(), featureLevel = 270), true)
+        assertEquals(base, links.url(topic, 42))
+        store.preferences.apply(Change.Preferences(emptyMap(), featureLevel = 271), true)
+        assertEquals("$base/with/42", links.url(topic, 42))
+        assertEquals(base, links.url(topic, 0))
+        assertEquals(base, links.url(topic, null))
+        val dm = Conversation.Direct.of(listOf(Person(2, "Maya")), client.me)
+        assertEquals("${links.origin}/#narrow/dm/1,2-dm", links.url(Screen.Thread(dm), 42))
+    }
+
     @Test fun `shared searches preserve scopes and drafts and reject stale levels or different DM accounts`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

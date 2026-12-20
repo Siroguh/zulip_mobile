@@ -309,7 +309,13 @@ private fun ReadAtEnd(state: Workspace, level: Int, automatic: Boolean, dispatch
 
 @Composable
 internal fun FeedDestination(message: Message, open: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = stringResource(R.string.open_link), onClick = open),
+    val links = LocalConversationLinks.current
+    val copy = rememberCopyLink()
+    val thread = message.conversation as? Conversation.Thread
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).combinedClickable(onClickLabel = stringResource(R.string.open_link), onClick = open,
+        onLongClickLabel = stringResource(if (thread == null) R.string.copy_dm_link else R.string.copy_topic_link), onLongClick = {
+            links.url(Screen.Thread(message.conversation), message.id)?.let { copy(it, thread?.channel, thread?.topic, false) }
+        }),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Symbol(if (message.conversation is Conversation.Direct) R.drawable.ms_chat_bubble else R.drawable.ms_tag,
             Modifier.size(16.dp), palette.onSurfaceVariant)

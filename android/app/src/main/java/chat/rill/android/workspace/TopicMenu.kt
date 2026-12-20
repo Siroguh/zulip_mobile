@@ -61,7 +61,6 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
     var unstar by remember(stars) { mutableStateOf(false) }
     val anchor = state.messages.lastOrNull()?.id
     val links = LocalConversationLinks.current
-    val copy = rememberCopyLink()
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -134,17 +133,7 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                 text = { Text(stringResource(R.string.new_group_with)) }, onClick = { menu = false; dispatch(Action.NewGroup) })
             if (connections != null) DropdownMenuItem(text = { Text(stringResource(R.string.view_links)) },
                 onClick = { menu = false; connections() })
-            links.url(screen, anchor)?.let { url ->
-                val label = when {
-                    screen is Screen.Topics || screen is Screen.Timeline -> R.string.copy_channel_link
-                    thread != null -> R.string.copy_topic_link
-                    else -> R.string.copy_dm_link
-                }
-                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
-                    menu = false
-                    copy(url, screen.channelContext, thread?.topic, false)
-                })
-            }
+            CopyLinkItem(screen, anchor) { menu = false }
             if (screen is Screen.Thread || screen is Screen.Timeline || screen is Screen.Results && !screen.inbox) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.jump_to)) }, enabled = available && !state.sending,
                     onClick = { menu = false; jumping = true })

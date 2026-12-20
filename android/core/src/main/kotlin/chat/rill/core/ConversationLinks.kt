@@ -165,7 +165,7 @@ class ConversationLinks(private val client: ChatClient, private val scope: Corou
     fun url(screen: Screen, anchor: Long?) = when (screen) {
         is Screen.Topics -> "$origin/${screen.channel.fragment()}"
         is Screen.Timeline -> screen.channel?.let { "$origin/${it.fragment()}" }
-        is Screen.Thread -> "$origin/${screen.chat.fragment(client.me, anchor)}"
+        is Screen.Thread -> "$origin/${screen.chat.fragment(client.me, anchor?.takeIf { it > 0 && featureLevel() >= 271 })}"
         else -> null
     }
 

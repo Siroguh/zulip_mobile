@@ -94,8 +94,8 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
         DropdownMenuItem(text = { Text(stringResource(if (read != null) R.string.mark_all_read else R.string.mark_all_unread)) },
             onClick = { close(); review = read; unread = restore })
     }
-    @Composable fun Options(chat: Conversation.Thread) {
-        TopicOptions(chat, state, level, dispatch) { close -> RangeChoice(Feed.Chat(chat), close) }
+    @Composable fun Options(chat: Conversation.Thread, anchor: Long?, menu: Boolean, show: (Boolean) -> Unit) {
+        TopicOptions(chat, state, level, dispatch, anchor, menu, show) { close -> RangeChoice(Feed.Chat(chat), close) }
     }
     unread?.let { request ->
         if (state.listedUnread(request.target, level) == request && mark != null) {
@@ -142,7 +142,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                         ConversationRow(preview, true, me, availability = availability, count = entry,
                             modifier = rowKeys(entry.chat),
                             visibility = entry.chat.visibility(state.policies, state.subscriptions), grouped = grouped, mark = markChat(entry.chat),
-                            options = { TopicOptions(it, state, preferences.featureLevel, dispatch) }) {
+                            options = { chat, menu, show -> Options(chat, entry.last, menu, show) }) {
                             dispatch(Action.OpenUnread(entry.chat.key))
                         }
                     }
@@ -175,8 +175,8 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                 SimpleRow(R.drawable.ms_chat_bubble, topic.name.ifEmpty { emptyTopic }, policy, count = count?.count,
                     modifier = rowKeys(chat),
                     mentions = count?.mentions ?: 0, dot = policy == TopicVisibility.Muted,
-                    mark = count?.let { markChat(chat) }, trailing = {
-                        Options(chat)
+                    mark = count?.let { markChat(chat) }, trailing = { menu, show ->
+                        Options(chat, topic.lastMessageId, menu, show)
                     }) { dispatch(Action.Open(chat)) }
             }
             Screen.Directory -> items(people, key = { it.id }) { person ->
@@ -201,8 +201,8 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                             options = state.subscriptions[channel.id]?.options, count = counter?.count,
                             dot = counter?.dot == true, mark = mark?.takeIf { counter != null }?.let { read ->
                                 { read(Feed.ChannelHistory(channel)) }
-                            }, trailing = {
-                                ChannelRowMenu(channel, dispatch) { close -> RangeChoice(Feed.ChannelHistory(channel), close) }
+                            }, trailing = { menu, show ->
+                                ChannelRowMenu(channel, dispatch, menu, show) { close -> RangeChoice(Feed.ChannelHistory(channel), close) }
                             }) { dispatch(Action.SelectChannel(channel)) }
                     }
                 }
@@ -216,7 +216,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                     ConversationRow(row.latest, row.unread, me, availability = availability, count = row.count, visibility = row.visibility,
                         modifier = rowKeys(row.latest.conversation),
                         mark = row.count?.let { markChat(it.chat) },
-                        options = { Options(it) }) {
+                        options = { chat, menu, show -> Options(chat, row.latest.id, menu, show) }) {
                         dispatch(Action.Open(row.latest.conversation))
                     }
                 }
@@ -224,7 +224,8 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                 items(groups, key = { it.first().conversation.key }) { messages ->
                     val count = inbox?.conversations?.get(messages.first().conversation.key)
                     val unread = if (inbox != null) count != null else messages.any { it.unread && it.sender.id !in state.mutedUsers }
-                    ConversationRow(messages.first(), unread, me, availability = availability, count = count, mark = count?.let { markChat(it.chat) }) {
+                    ConversationRow(messages.first(), unread, me, availability = availability, count = count, mark = count?.let { markChat(it.chat) },
+                        options = { chat, menu, show -> Options(chat, messages.first().id, menu, show) }) {
                         dispatch(Action.Open(messages.first().conversation))
                     }
                 }
@@ -280,12 +281,14 @@ internal fun Older(loading: Boolean, dispatch: (Action) -> Unit) {
 private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null, options: ChannelOptions? = null,
                       modifier: Modifier = Modifier,
                       count: Int? = null, mentions: Int = 0, dot: Boolean = false, mark: (() -> Unit)? = null,
-                      detail: StatusLine? = null, profile: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null,
+                       detail: StatusLine? = null, profile: (() -> Unit)? = null, trailing: (@Composable (Boolean, (Boolean) -> Unit) -> Unit)? = null,
                       onClick: () -> Unit) {
     val muted = policy == TopicVisibility.Muted || options?.muted == true
     val label = stringResource(R.string.mark_destination_read, title)
-    val open = if (mark == null) Modifier.clickable(onClick = onClick)
-        else Modifier.combinedClickable(onClick = onClick, onLongClickLabel = label, onLongClick = mark)
+    var menu by remember(title) { mutableStateOf(false) }
+    val open = if (trailing == null) Modifier.clickable(onClick = onClick)
+        else Modifier.combinedClickable(onClick = onClick, onLongClickLabel = stringResource(if (policy == null) R.string.channel_actions else R.string.topic_options, title),
+            onLongClick = { menu = true })
     Row(modifier.fillMaxWidth().then(open).heightIn(min = 56.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (profile != null) Tool(icon, stringResource(R.string.profile_of, title), profile)
@@ -300,22 +303,23 @@ private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null,
         if (policy == TopicVisibility.Unmuted) Text(stringResource(R.string.unmuted), style = type.labelSmall, color = palette.secondary)
         if (muted) Text(stringResource(R.string.muted), style = type.labelSmall, color = palette.onSurfaceVariant)
         if (count != null) RowCounter(count, mentions, label, mark, dot)
-        if (trailing != null) trailing() else Symbol(R.drawable.ms_chevron_right, color = palette.onSurfaceVariant)
+        if (trailing != null) trailing(menu) { menu = it } else Symbol(R.drawable.ms_chevron_right, color = palette.onSurfaceVariant)
     }
     HorizontalDivider(Modifier.padding(start = 49.dp), color = palette.outlineVariant)
 }
 
 @Composable
-private fun ChannelRowMenu(channel: Channel, dispatch: (Action) -> Unit, range: @Composable (close: () -> Unit) -> Unit) {
-    var menu by remember(channel) { mutableStateOf(false) }
+private fun ChannelRowMenu(channel: Channel, dispatch: (Action) -> Unit, menu: Boolean, show: (Boolean) -> Unit,
+                           range: @Composable (close: () -> Unit) -> Unit) {
     Box {
-        Tool(R.drawable.ms_more_vert, stringResource(R.string.channel_actions, channel.name)) { menu = true }
-        DropdownMenu(menu, { menu = false }, containerColor = palette.surface) {
+        Tool(R.drawable.ms_more_vert, stringResource(R.string.channel_actions, channel.name)) { show(true) }
+        DropdownMenu(menu, { show(false) }, containerColor = palette.surface) {
             DropdownMenuItem(text = { Text(stringResource(R.string.channel_topics)) },
-                onClick = { menu = false; dispatch(Action.OpenChannel(channel)) })
+                onClick = { show(false); dispatch(Action.OpenChannel(channel)) })
             DropdownMenuItem(text = { Text(stringResource(R.string.channel_feed)) },
-                onClick = { menu = false; dispatch(Action.OpenFeed(channel)) })
-            if (menu) range { menu = false }
+                onClick = { show(false); dispatch(Action.OpenFeed(channel)) })
+            CopyLinkItem(Screen.Topics(channel), null) { show(false) }
+            if (menu) range { show(false) }
         }
     }
 }
@@ -333,13 +337,23 @@ private fun ConversationRow(message: Message?, unread: Boolean, me: Person,
                             modifier: Modifier = Modifier,
                             availability: AvailabilityState? = null, count: UnreadRow? = null,
                             visibility: TopicVisibility? = null, grouped: Boolean = false,
-                            mark: (() -> Unit)?, options: (@Composable (Conversation.Thread) -> Unit)? = null, onClick: () -> Unit) {
+                            mark: (() -> Unit)?, options: @Composable (Conversation.Thread, Boolean, (Boolean) -> Unit) -> Unit, onClick: () -> Unit) {
     val chat = count?.chat ?: requireNotNull(message).conversation
+    var menu by remember(chat.key) { mutableStateOf(false) }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        ConversationSummary(Modifier.weight(1f).clickable(onClick = onClick), chat, message, unread, me, availability, count, visibility, grouped)
+        val label = stringResource(if (chat is Conversation.Thread) R.string.topic_actions else R.string.conversation_actions)
+        ConversationSummary(Modifier.weight(1f).combinedClickable(onClick = onClick, onLongClickLabel = label, onLongClick = { menu = true }),
+            chat, message, unread, me, availability, count, visibility, grouped)
         if (count != null) RowCounter(count.count, count.mentions,
             stringResource(R.string.mark_destination_read, destinationLabel(chat)), mark)
-        if (chat is Conversation.Thread) options?.invoke(chat)
+        if (chat is Conversation.Thread) options(chat, menu) { menu = it }
+        else Box {
+            Tool(R.drawable.ms_more_vert, label) { menu = true }
+            DropdownMenu(menu, { menu = false }, containerColor = palette.surface) {
+                CopyLinkItem(Screen.Thread(chat), null) { menu = false }
+                if (mark != null) DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_read)) }, onClick = { menu = false; mark() })
+            }
+        }
     }
     HorizontalDivider(Modifier.padding(start = 16.dp), color = palette.outlineVariant)
 }
