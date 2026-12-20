@@ -271,13 +271,13 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 searchIssue?.let { Text(stringResource(it.label), Modifier.padding(horizontal = 16.dp),
                     style = type.bodySmall, color = palette.error) }
                 val link = remember(value, client) {
-                    if ('#' in value) conversationLink(value.trim(), client.webOrigin) else null
+                    if ('#' in value) workspaceLink(value.trim(), client.webOrigin) else null
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (recent) filters()
                     if (link != null) AssistChip(onClick = { updateFilter(null); store.links.open(link) },
-                        label = { Text(stringResource(R.string.open_link), style = type.labelMedium) })
+                        label = { Text(stringResource(if (link is ConversationLink.Results) R.string.open_search_link else R.string.open_link), style = type.labelMedium) })
                     if (value.isNotBlank() && searchScope != null) AssistChip(onClick = { submit(value) },
                         label = { Text(stringResource(R.string.search_here), style = type.labelMedium) })
                     if (value.isNotBlank()) AssistChip(onClick = { submit(value, null) },

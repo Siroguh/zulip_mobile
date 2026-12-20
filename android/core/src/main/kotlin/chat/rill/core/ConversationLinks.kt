@@ -26,6 +26,7 @@ sealed interface ConversationLink {
     data class ChannelLink(val id: Long, val topic: String?) : ConversationLink
     data class Direct(val ids: Set<Long>, val selfOnly: Boolean = false) : ConversationLink
     data class Anchored(val id: Long, val highlight: Boolean, val direct: Direct?) : ConversationLink
+    class Results internal constructor(val query: Search, internal val participants: Set<Long>?) : ConversationLink
 }
 
 /** A Channels-tab selection has a configurable destination. Explicit topic and feed actions bypass it. */
@@ -51,8 +52,10 @@ private data class ContextSelection(val visit: Long, val id: Long, val chat: Str
 /** External links have no implicit base URL. Keep the verified origin attached across account
  * selection, retries and asynchronous lookups; never resolve a relative link in a guessed realm. */
 class ExternalConversation private constructor(val origin: String, internal val target: ConversationLink) : ConversationLink {
+    val search get() = (target as? ConversationLink.Results)?.query
     fun matches(account: WorkspaceId): Boolean {
         if (!account.origin.equals(origin, ignoreCase = true)) return false
+        if (target is ConversationLink.Results) return target.participants?.contains(account.userId) != false
         val direct = if (target is ConversationLink.Anchored) target.direct else target as? ConversationLink.Direct
         // A multi-person permalink identifies all participants. A legacy single-ID DM
         // operand identifies just the other person, relative to the selected account.
@@ -68,7 +71,7 @@ class ExternalConversation private constructor(val origin: String, internal val 
                 '%' in uri.rawAuthority || uri.port != -1 && uri.port !in 1..65535) return null
             val origin = "https://${uri.host.lowercase()}" + if (uri.port == -1 || uri.port == 443) "" else ":${uri.port}"
             val fragment = uri.rawFragment ?: return null
-            val target = conversationLink("#$fragment", origin) ?: return null
+            val target = workspaceLink("#$fragment", origin) ?: return null
             return ExternalConversation(origin, target)
         }
     }
@@ -84,11 +87,34 @@ internal data class ParsedLink(val base: ConversationLink, val operand: String, 
     val target get() = anchor ?: base
 }
 
-internal fun parseLink(href: String, origin: String): ParsedLink? {
+private fun fragment(href: String, origin: String): String? {
     val uri = runCatching { URI("$origin/").resolve(href) }.getOrNull() ?: return null
     if (!"${uri.scheme}://${uri.rawAuthority}".equals(origin, true) || uri.rawQuery != null ||
         uri.rawPath !in setOf("/", "/app/", "/app")) return null
-    val parts = uri.rawFragment?.split('/') ?: return null
+    return uri.rawFragment
+}
+
+/** Additional filters must stay a search. Never let a malformed permalink fall back to
+ * a broader result list, or follow a dynamic `with` filter across DM audiences. */
+fun workspaceLink(href: String, origin: String): ConversationLink? {
+    if (href.length > 8192) return null
+    val hash = fragment(href, origin) ?: return null
+    parseConversation(hash)?.let { return it.target }
+    val query = fragmentSearch(hash) ?: return null
+    if (query.followsMessage) return null
+    val direct = query.terms.filter { it.operator == "dm" }
+    if (direct.size > 1 || direct.isNotEmpty() && query.terms.size == 1) return null
+    val participants = direct.singleOrNull()?.let { term ->
+        val ids = term.operand.split(',').map { it.positiveId() ?: return null }
+        ids.toSet().takeIf { it.size == ids.size } ?: return null
+    }
+    return ConversationLink.Results(query, participants)
+}
+
+internal fun parseLink(href: String, origin: String): ParsedLink? = fragment(href, origin)?.let(::parseConversation)
+
+private fun parseConversation(hash: String): ParsedLink? {
+    val parts = hash.split('/')
     val topics = parts.first() == "topics" && parts.size == 3 && parts[1] == "channel"
     if (!topics && (parts.first() != "narrow" || parts.size !in listOf(3, 5, 7))) return null
     val operand = parts[2].unescape() ?: return null
@@ -120,6 +146,8 @@ data class LinkRequest(val link: ConversationLink, val problem: Problem? = null)
 
 class ConversationLinks(private val client: ChatClient, private val scope: CoroutineScope,
                         private val workspace: () -> Workspace,
+                        private val featureLevel: () -> Int,
+                        private val awaitRegistration: suspend () -> Workspace,
                         private val verifyExternal: suspend (Screen) -> Unit,
                         private val navigate: (screen: Screen, messageLink: Boolean, returnAnchor: Long?) -> Unit) {
     private val mutable = MutableStateFlow<LinkRequest?>(null)
@@ -129,6 +157,11 @@ class ConversationLinks(private val client: ChatClient, private val scope: Corou
     val topics = TopicLinks(origin)
 
     fun url(message: Message) = "$origin/${message.fragment(client.me)}"
+    fun searchUrl(query: Search): String? {
+        if (query.issue(featureLevel()) != null || query.followsMessage) return null
+        val fragment = query.viewFragment(workspace().channels, sharingAs = client.me.id) ?: return null
+        return "$origin/#$fragment".takeIf { workspaceLink(it, origin) is ConversationLink.Results }
+    }
     fun url(screen: Screen, anchor: Long?) = when (screen) {
         is Screen.Topics -> "$origin/${screen.channel.fragment()}"
         is Screen.Timeline -> screen.channel?.let { "$origin/${it.fragment()}" }
@@ -177,6 +210,14 @@ class ConversationLinks(private val client: ChatClient, private val scope: Corou
             Screen.Thread(chat, firstUnread = true)
         }
         is ChannelSelection -> selectTopic(link)
+        is ConversationLink.Results -> {
+            if (link.participants?.contains(client.me.id) == false) throw ChatFailure(Problem.Forbidden)
+            // Account selection can activate a fresh workspace before the first registration.
+            val ready = awaitRegistration()
+            if (link.query.issue(featureLevel()) != null || ready.inspection?.detail == Detail.Edit ||
+                link.participants?.minus(client.me.id)?.singleOrNull() in ready.mutedUsers) throw ChatFailure(Problem.Forbidden)
+            Screen.Results(link.query)
+        }
         is ContextSelection -> {
             if (!link.visible(workspace())) throw ChatFailure(Problem.Forbidden)
             val chat = client.messageConversation(link.id)

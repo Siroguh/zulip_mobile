@@ -283,11 +283,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         tools.insert(file.attachment)
     }
     val calls = CallLinks(client, scope, ::attachmentTarget)
-    val links = ConversationLinks(client, scope, { current }, verifyExternal = { screen ->
+    private suspend fun registeredWorkspace(): Workspace = withTimeoutOrNull(15_000) { state.first { it.mutesLoaded } }
+        ?: throw ChatFailure(Problem.Network)
+
+    val links = ConversationLinks(client, scope, { current }, { preferences.state.value.featureLevel }, ::registeredWorkspace, verifyExternal = { screen ->
         val chat = (screen as? Screen.Thread)?.chat
         if (chat is Conversation.Direct) {
             // Account activation can finish before the first registration snapshot.
-            val ready = withTimeoutOrNull(15_000) { state.first { it.mutesLoaded } } ?: throw ChatFailure(Problem.Network)
+            val ready = registeredWorkspace()
             if (chat.mutedDirect(ready.mutedUsers)) throw ChatFailure(Problem.Forbidden)
         }
         if (current.inspection?.detail == Detail.Edit) throw ChatFailure(Problem.Forbidden)

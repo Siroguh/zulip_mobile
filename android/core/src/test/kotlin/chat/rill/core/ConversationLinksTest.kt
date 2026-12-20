@@ -32,8 +32,35 @@ class ConversationLinksTest {
             "https://chat.example.org:65536/", "https://chat.example.org/other/../", "$origin/?secret=1", "$origin/redirect/")) {
             assertNull(prefix, ExternalConversation.parse("${prefix}#narrow/channel/42"))
         }
-        assertNull(ExternalConversation.parse("$origin/#narrow/channel/42/is/unread"))
+        assertNull(ExternalConversation.parse("$origin/#narrow/channel/42/is/unknown"))
         assertNull(ExternalConversation.parse("$origin/#narrow/channel/42/topic/" + "a".repeat(8192)))
+    }
+
+    @Test fun `search links preserve every term without becoming conversation or message links`() {
+        val hash = "#narrow/channel/42-design/topic/R.C3.A9v.2E.201.2F2/-has/image/search/caf.C3.A9.21"
+        val query = Search("channel:42 topic:\"Rév. 1/2\" -has:image café!")
+        assertEquals(query, (workspaceLink(hash, origin) as ConversationLink.Results).query)
+        assertEquals(query, ExternalConversation.parse("$origin/$hash")!!.search)
+        assertNull(parse(hash))
+        assertEquals(Search("channel:42 is:unread"), ExternalConversation.parse("$origin/#narrow/channel/42/is/unread")!!.search)
+        assertNull(workspaceLink("https://another.organization/$hash", origin))
+        for (route in listOf("channel/42/topic/x/near/7/is/unread", "channel/42/with/7/is/unread", "dm/1,1-dm/search/x",
+            "is/unread/unknown/7", "search/is.3Astarred", "search/.FF", "search/foo.0Abar", "channel/42/has")) {
+            assertNull(route, ExternalConversation.parse("$origin/#narrow/$route"))
+        }
+    }
+
+    @Test fun `shared DM searches bind the full participant set independently of private saved views`() {
+        val group = Conversation.Direct.of(listOf(Person(1, "A"), Person(2, "B")), me)
+        val query = Search("has:attachment", group)
+        assertEquals("narrow/dm/1,2/has/attachment", query.viewFragment(emptyList()))
+        val fragment = query.viewFragment(emptyList(), me.id)
+        assertEquals("narrow/dm/1,2,3-group/has/attachment", fragment)
+        val link = ExternalConversation.parse("$origin/#$fragment")!!
+        assertEquals(Search("dm:1,2,3 has:attachment"), link.search)
+        assertTrue(link.matches(WorkspaceId(origin, 2)))
+        assertFalse(link.matches(WorkspaceId(origin, 4)))
+        assertFalse(link.matches(WorkspaceId("https://elsewhere", 3)))
     }
 
     @Test fun `composer links replace only the current token and extend channels into topics`() {

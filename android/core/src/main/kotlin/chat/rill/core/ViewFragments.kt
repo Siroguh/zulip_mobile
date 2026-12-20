@@ -49,13 +49,21 @@ private val personOperators = setOf("sender", "mentions", "dm-including", "dm")
 private fun String.peopleOperand(operator: String) = this == "me" || isId() ||
     (operator == "dm" && split(',').all { it.isId() })
 
-fun Search.viewFragment(channels: List<Channel>): String? {
+fun Search.viewFragment(channels: List<Channel>, sharingAs: Long? = null): String? {
     if (anchored || terms.isEmpty()) return null
     val parts = mutableListOf("narrow")
     for (term in terms) {
         val value = term.operand
         val operand = when (term.operator) {
             "channel" -> if (value.isId()) value else channels.singleOrNull { it.name.equals(value, true) }?.id?.toString() ?: return null
+            "dm" -> {
+                if (!value.peopleOperand("dm")) return null
+                if (sharingAs == null) value else {
+                    // A shared DM filter must include the author as well as the other participants.
+                    val ids = value.split(',').map { if (it == "me") sharingAs else it.toLong() } + sharingAs
+                    ids.toSortedSet().joinToString(",") + if (ids.distinct().size >= 3) "-group" else "-dm"
+                }
+            }
             in personOperators -> value.takeIf { it.peopleOperand(term.operator) } ?: return null
             else -> value.hashComponent()
         }
@@ -66,7 +74,7 @@ fun Search.viewFragment(channels: List<Channel>): String? {
 }
 
 /** Only open a web view if the native search will apply every term without reinterpretation. */
-private fun fragmentSearch(fragment: String): Search? {
+internal fun fragmentSearch(fragment: String): Search? {
     val parts = fragment.split('/')
     if (parts.first() != "narrow" || parts.size < 3 || parts.size % 2 == 0) return null
     val terms = mutableListOf<Term>()

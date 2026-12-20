@@ -4303,6 +4303,53 @@ class WorkspaceTest {
         assertNull(store.links.state.value)
     }
 
+    @Test fun `shared searches preserve scopes and drafts and reject stale levels or different DM accounts`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        store.mutes.apply(emptySet())
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("unsent"))
+        advanceUntilIdle()
+        for (hash in listOf("mentions/1", "dm/2,3-dm/search/test")) {
+            store.links.open(workspaceLink("#narrow/$hash", store.links.origin)!!)
+            advanceUntilIdle()
+            assertEquals(Problem.Forbidden, store.links.state.value?.problem)
+            assertEquals(Screen.Thread(first), store.state.value.screen)
+        }
+        assertNull(store.links.searchUrl(Search("near:12 foo")))
+        assertNull(store.links.searchUrl(Search("sender:alex@example.org")))
+        assertNull(store.links.searchUrl(Search("is:unread with:12")))
+        val url = store.links.searchUrl(Search("is:unread hello", first))!!
+        assertEquals("${client.webOrigin}/#narrow/channel/10/topic/Inbox/is/unread/search/hello", url)
+        store.links.open(ExternalConversation.parse(url)!!)
+        advanceUntilIdle()
+        assertEquals(Screen.Results(Search("channel:10 topic:Inbox is:unread hello")), store.state.value.screen)
+        store.dispatch(Action.Seen(store.state.value.messages.map { it.id }))
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        assertTrue(client.read.isEmpty())
+        assertEquals("unsent", store.state.value.draft)
+    }
+
+    @Test fun `search links wait for account capabilities and never open muted DMs implicitly`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing()
+        val search = ExternalConversation.parse("https://demo/#narrow/mentions/1")!!
+        store.links.open(search)
+        runCurrent()
+        assertSame(search, store.links.state.value?.link)
+        client.updates.emit(setOf(Change.Registered, Change.Preferences(emptyMap(), featureLevel = 525), Change.MutedUsers(setOf(2L))))
+        advanceUntilIdle()
+        val expected = Screen.Results(Search("mentions:1"))
+        assertEquals(expected, store.state.value.screen)
+        store.links.open(ExternalConversation.parse("https://demo/#narrow/dm/1,2-dm/search/hello")!!)
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, store.links.state.value?.problem)
+        assertEquals(expected, store.state.value.screen)
+        job.cancel()
+    }
+
     @Test fun `external DM links wait for muted accounts and check the active identity on every attempt`() = runTest {
         val client = Client().apply { directory = listOf(me, Person(2, "Sam")) }
         val store = WorkspaceStore(client, this)

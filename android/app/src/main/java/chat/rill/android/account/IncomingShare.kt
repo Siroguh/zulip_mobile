@@ -80,6 +80,8 @@ internal fun ShareAccount(session: Session, model: SessionModel) {
     val share = pending ?: return
     val text = share.text
     val link = share.conversation
+    val search = link?.search
+    val openLabel = if (search == null) R.string.open_link else R.string.open_search_link
     if ((text != null || link != null) && (session.workspace == null || session.adding || session.choosing)) return
     var opening by remember(share) { mutableStateOf(share.viewing && link != null) }
     val accounts = if (session.demo) listOf(null) else session.accounts
@@ -87,7 +89,7 @@ internal fun ShareAccount(session: Session, model: SessionModel) {
     fun cancel() = model.dismiss(share)
     AlertDialog(onDismissRequest = ::cancel, containerColor = palette.surface,
         title = { Text(stringResource(when {
-            opening -> R.string.open_link
+            opening -> openLabel
             share.viewing -> R.string.link_failed
             else -> R.string.share_to_rill
         }), style = type.titleLarge) },
@@ -100,7 +102,12 @@ internal fun ShareAccount(session: Session, model: SessionModel) {
             })) else {
                 if (opening && link != null) {
                     Text(link.origin, style = type.titleSmall)
-                    Text(stringResource(if (choices.isEmpty()) R.string.link_no_account else R.string.link_choose_account), style = type.bodyMedium)
+                    if (search != null) Text(search.text, style = type.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(when {
+                        choices.isEmpty() -> R.string.link_no_account
+                        search != null -> R.string.search_choose_account
+                        else -> R.string.link_choose_account
+                    }), style = type.bodyMedium)
                     if (choices.isEmpty() && !session.demo) TextButton(model::addAccount, enabled = !session.busy) {
                         Text(stringResource(R.string.add_account))
                     }
@@ -110,7 +117,7 @@ internal fun ShareAccount(session: Session, model: SessionModel) {
                     Text(stringResource(R.string.share_choose_account), style = type.bodySmall, color = palette.onSurfaceVariant)
                 }
                 if (text != null && link != null) TextButton({ opening = !opening }, enabled = !session.busy) {
-                    Text(stringResource(if (opening) R.string.share_link_instead else R.string.open_link))
+                    Text(stringResource(if (opening) R.string.share_link_instead else openLabel))
                 }
                 if (session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 session.problem?.let { ProblemText(it) }

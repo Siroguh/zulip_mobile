@@ -180,7 +180,8 @@ private fun styled(spans: List<Run>, organization: String, alerts: List<String>)
                 val group = run.group
                 val href = run.href
                 // Navigating to another conversation or a profile would discard the open edit.
-                if (editing && (id != null || group != null || href != null && conversationLink(href, conversations.origin) != null)) {
+                val destination = href?.let { workspaceLink(it, conversations.origin) }
+                if (editing && (id != null || group != null || destination != null)) {
                     addStyle(SpanStyle(color = colors.secondary), start, length)
                     continue
                 }
@@ -191,8 +192,7 @@ private fun styled(spans: List<Run>, organization: String, alerts: List<String>)
                     if (upload != null) addLink(LinkAnnotation.Clickable(upload.url, links) { downloads.open(upload) }, start, length)
                     else {
                         val url = runCatching { URI("${conversations.origin}/").resolve(href) }.getOrNull() ?: continue
-                        val conversation = conversationLink(href, conversations.origin)
-                        if (conversation != null) addLink(LinkAnnotation.Clickable(href, links) { conversations.open(conversation) }, start, length)
+                        if (destination != null) addLink(LinkAnnotation.Clickable(href, links) { conversations.open(destination) }, start, length)
                         else if (url.scheme in setOf("http", "https") && url.host != null && url.userInfo == null)
                             addLink(LinkAnnotation.Url(url.toString(), links), start, length)
                     }
