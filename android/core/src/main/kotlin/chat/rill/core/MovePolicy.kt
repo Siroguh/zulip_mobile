@@ -13,6 +13,28 @@ data class MovePolicy(
 
 enum class MoveIssue { Topic, Channel, Resolve, Post, Create, Expired }
 
+/** A message menu and the M shortcut review the same visible anchor, never the surrounding feed. */
+class MessageMove internal constructor(val id: Long, val thread: Conversation.Thread, private val sender: Long,
+                                       private val timestamp: Long, private val visit: Long, private val version: Long,
+                                       private val access: MoveAccess) {
+    fun movable(now: Long) = access.movable(timestamp, now)
+
+    internal fun available(state: Workspace) = version == state.permissionVersion && movable(state.messageRules.now()) && visible(state)
+
+    internal fun visible(state: Workspace): Boolean {
+        if (state.visit != visit || !state.mutesLoaded || sender in state.mutedUsers || thread.key in state.topicMoves) return false
+        when (val screen = state.screen) {
+            is Screen.Thread -> if (screen.chat.key != thread.key) return false
+            is Screen.Results -> if (screen.inbox) return false
+            is Screen.Timeline -> Unit
+            else -> return false
+        }
+        return state.transcriptMessages().any {
+            it.id == id && it.timestamp == timestamp && it.sender.id == sender && it.conversation == thread
+        }
+    }
+}
+
 /** Limits are durations in seconds; null means that no deadline applies to this actor. */
 data class MoveAccess(
     val within: Boolean, val across: Boolean, val resolve: Boolean,

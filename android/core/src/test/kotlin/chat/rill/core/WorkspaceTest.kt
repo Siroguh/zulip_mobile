@@ -6490,6 +6490,103 @@ class WorkspaceTest {
         assertEquals(first, first.copy(topic = "✔ ✔✔ Inbox").toggleResolved())
     }
 
+    @Test fun `moving a search hit refreshes the same query and leaves offscreen drafts for review`() = runTest {
+        val base = Client().apply { linked = first; admin = true }
+        val writes = mutableListOf<Move>()
+        val client = object : ChatClient by base {
+            override suspend fun channelInfo(id: Long) = ChannelInfo(channel, createTopic = GroupPermission(setOf(1), emptySet()))
+            override suspend fun move(move: Move) { writes += move; base.linked = move.to }
+        }
+        base.pageFor = { _, _ -> Page(listOf(Message(20, base.me, base.linked, 0, "hello", false)), false) }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.MessageRules(MessagePolicy(525))))
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("Original draft"))
+        store.dispatch(Action.Find("id:20"))
+        advanceUntilIdle()
+        val view = store.state.value
+        assertTrue(view.screen is Screen.Results)
+        val source = store.messageAccess(view.messages.single()).move!!
+        store.dispatch(Action.MoveMessage(source))
+        advanceUntilIdle()
+        val editor = store.state.value.moving!!
+        assertEquals(Move(20, first, first, MoveRange.One), editor.move)
+        val whole = editor.move.copy(to = second, range = MoveRange.EntireTopic)
+        store.dispatch(Action.EditMove(whole))
+        store.dispatch(Action.ConfirmMove)
+        advanceUntilIdle()
+        assertEquals(listOf(whole), writes)
+        assertNull(store.state.value.moving)
+        assertEquals(view.visit, store.state.value.visit)
+        assertEquals(view.screen, store.state.value.screen)
+        assertEquals(second, store.state.value.messages.single().conversation)
+        assertEquals(first, store.localDrafts.value.single().chat)
+        store.dispatch(Action.Back)
+        assertEquals("Original draft", store.state.value.draft)
+        assertEquals(second.key, store.state.value.topicMoves[first.key]?.to)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `feed move reviews reject revoked permission stale visits hidden authors and navigation during confirmation`() = runTest {
+        val base = Client().apply { linked = first; admin = true }
+        val writes = mutableListOf<Move>()
+        val client = object : ChatClient by base {
+            override suspend fun channelInfo(id: Long) = ChannelInfo(channel, createTopic = GroupPermission(setOf(1), emptySet()))
+            override suspend fun move(move: Move) { writes += move }
+        }
+        val author = Person(2, "Sam")
+        val row = Message(20, author, first, 0, "hello", false)
+        base.pageFor = { _, _ -> Page(listOf(row, row.copy(id = 21, conversation = Conversation.Direct.of(listOf(author), base.me))), false) }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.MessageRules(MessagePolicy(525))))
+        store.dispatch(Action.OpenFeed(channel))
+        advanceUntilIdle()
+        suspend fun review() = Action.MoveMessage(store.messageAccess(row).move!!)
+        assertNull(store.messageAccess(store.state.value.messages.last()).move)
+        val before = review()
+        store.dispatch(Action.Find("id:20"))
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        store.dispatch(before)
+        assertNull(store.state.value.moving)
+        val revoked = review()
+        base.admin = false
+        base.updates.emit(setOf(Change.AccountChanged))
+        advanceUntilIdle()
+        store.dispatch(revoked)
+        store.dispatch(review())
+        assertNull(store.state.value.moving)
+        base.admin = true
+        store.dispatch(review())
+        advanceUntilIdle()
+        val move = Move(20, first, second, MoveRange.One)
+        store.dispatch(Action.EditMove(move))
+        store.dispatch(Action.ConfirmMove)
+        runCurrent()
+        base.updates.emit(setOf(Change.MutedUsers(setOf(2L))))
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, store.state.value.problem)
+        assertEquals(move, store.state.value.moving?.move)
+        base.updates.emit(setOf(Change.MutedUsers(emptySet())))
+        store.dispatch(Action.ConfirmMove)
+        runCurrent()
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        store.dispatch(review())
+        store.dispatch(Action.EditMove(move))
+        store.dispatch(Action.ConfirmMove)
+        advanceUntilIdle()
+        assertEquals(listOf(move), writes)
+        assertEquals(Screen.Timeline(channel), store.state.value.screen)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `whole moves check unpaged history and refuse lost grants or a moved anchor before writing`() = runTest {
         val base = Client().apply { linked = first }
         val allow = GroupPermission(setOf(1), emptySet())
@@ -6509,7 +6606,7 @@ class WorkspaceTest {
         advanceUntilIdle()
         val live = Change.MessageRules(MessagePolicy(525, move = MovePolicy(MoveGroups(within = allow), withinLimit = 300)))
         base.updates.emit(setOf(live))
-        store.dispatch(Action.StartMove(3, MoveRange.EntireTopic))
+        store.dispatch(Action.MoveTopic(store.state.value.topicDeletion()!!))
         advanceUntilIdle()
         val move = store.state.value.moving!!.move.copy(to = second)
         val one = move.copy(range = MoveRange.One)
@@ -6559,7 +6656,7 @@ class WorkspaceTest {
         store.dispatch(Action.Open(first))
         advanceUntilIdle()
         base.updates.emit(setOf(Change.MessageRules(MessagePolicy(525, move = MovePolicy(MoveGroups(within = allow))))))
-        store.dispatch(Action.StartMove(3, MoveRange.EntireTopic))
+        store.dispatch(Action.MoveTopic(store.state.value.topicDeletion()!!))
         advanceUntilIdle()
         val request = Move(3, first, second, MoveRange.EntireTopic, true, false)
         store.dispatch(Action.EditMove(request))
@@ -6622,7 +6719,7 @@ class WorkspaceTest {
         store.dispatch(Action.Open(first))
         store.dispatch(Action.Edit("Unsent"))
         advanceUntilIdle()
-        store.dispatch(Action.StartMove(3, MoveRange.EntireTopic))
+        store.dispatch(Action.MoveTopic(store.state.value.topicDeletion()!!))
         advanceUntilIdle()
         val original = store.state.value.moving!!.move
         fun move(name: String) {

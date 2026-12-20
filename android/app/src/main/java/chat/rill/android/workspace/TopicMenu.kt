@@ -160,7 +160,7 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                     if (resolve) DropdownMenuItem(text = { Text(stringResource(if (thread.resolved) R.string.unresolve else R.string.resolve)) },
                         enabled = ready && state.topicIssue(target) == null, onClick = { menu = false; dispatch(Action.ToggleResolved) })
                     if (move) DropdownMenuItem(text = { Text(stringResource(R.string.move_topic)) }, enabled = ready,
-                        onClick = { menu = false; dispatch(Action.StartMove(review.anchor, MoveRange.EntireTopic)) })
+                        onClick = { menu = false; dispatch(Action.MoveTopic(review)) })
                     if (access.admin) DropdownMenuItem(text = { Text(stringResource(R.string.delete_topic), color = palette.error) }, enabled = ready,
                         onClick = { menu = false; deleting = true })
                 }
@@ -272,6 +272,9 @@ internal fun MoveDialog(editor: MoveEditor, state: Workspace, check: suspend (Mo
                         })
                     }
                 }
+            }
+            if (state.screen !is Screen.Thread && move.range != MoveRange.One) {
+                Text(stringResource(R.string.move_outside_view), style = type.bodySmall, color = palette.onSurfaceVariant)
             }
             Box {
                 ActionButton("#${target.channel.name}", enabled && editor.channels.isNotEmpty() &&

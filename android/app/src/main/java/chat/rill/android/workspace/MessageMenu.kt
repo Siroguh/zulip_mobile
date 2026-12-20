@@ -43,7 +43,7 @@ internal fun Reactions(message: Message, me: Person, busy: Boolean, names: Map<L
     }
 }
 
-internal enum class MessagePopup { Menu, Reaction, Delete }
+internal enum class MessagePopup { Menu, Reaction, Delete, Move }
 
 @Composable
 internal fun policyTime(rules: MessagePolicy, timestamp: Long): Long {
@@ -63,12 +63,32 @@ internal fun policyTime(rules: MessagePolicy, timestamp: Long): Long {
 internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Boolean, dispatch: (Action) -> Unit, report: (() -> Unit)?,
                          canHideLinkPreviews: Boolean, rules: MessagePolicy, version: Long, checkAccess: suspend (Message) -> MessageAccess,
                          reply: ((Reply) -> Unit)?, popup: MessagePopup?, show: (MessagePopup?) -> Unit) {
-    var permissions by remember(version, message.id, message.conversation.key) { mutableStateOf<MessageAccess?>(null) }
+    if (popup == MessagePopup.Move) {
+        var retry by remember { mutableIntStateOf(0) }
+        var problem by remember(version, retry) { mutableStateOf<Problem?>(null) }
+        var progress by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { delay(250); progress = true }
+        LaunchedEffect(version, retry, message.conversation) {
+            try {
+                val source = checkAccess(message).move
+                if (source != null && source.movable(rules.now())) {
+                    show(null)
+                    dispatch(Action.MoveMessage(source))
+                } else problem = Problem.Forbidden
+            } catch (e: ChatFailure) { problem = e.problem }
+        }
+        if (progress || problem != null) AlertDialog(onDismissRequest = { show(null) }, containerColor = palette.surface,
+            title = { Text(stringResource(R.string.move_messages), style = type.titleLarge) },
+            text = { problem?.let { ProblemText(it) } ?: LinearProgressIndicator(Modifier.fillMaxWidth()) },
+            confirmButton = { if (problem != null) TextButton({ retry++ }) { Text(stringResource(R.string.retry)) } },
+            dismissButton = { TextButton({ show(null) }) { Text(stringResource(R.string.cancel)) } })
+    }
+    var permissions by remember(version, message.id, message.conversation, popup) { mutableStateOf<MessageAccess?>(null) }
     val access = permissions?.delete
     var failed by remember(version, message.id) { mutableStateOf(false) }
     val checking = popup == MessagePopup.Menu || popup == MessagePopup.Delete
     val now = if (checking) policyTime(rules, message.timestamp) else 0L
-    if (checking) LaunchedEffect(version, message.id, message.conversation.key) {
+    if (checking) LaunchedEffect(version, message.id, message.conversation, popup) {
         permissions = null
         failed = false
         try { permissions = checkAccess(message) } catch (_: ChatFailure) { failed = true }
@@ -128,9 +148,10 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
             if (message.unread) item(R.string.mark_read) { show(null); dispatch(Action.Read(message.id)) }
             else item(R.string.mark_unread) { apply(MessageChange.Unread) }
             if (!inFeed) item(R.string.unread_from) { show(null); dispatch(Action.MarkRange(false, message.id)) }
-            if (!inFeed && permissions?.move?.movable(message.timestamp, now) == true) item(R.string.move_messages) {
+            val source = permissions?.move
+            if (source != null && source.movable(now)) item(R.string.move_messages) {
                 show(null)
-                dispatch(Action.StartMove(message.id, MoveRange.One))
+                dispatch(Action.MoveMessage(source))
             }
             HorizontalDivider(color = palette.outlineVariant)
             item(R.string.source) { inspect(Detail.Source) }

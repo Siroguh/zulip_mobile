@@ -33,7 +33,7 @@ data class MessagePolicy(
 }
 
 enum class DeleteAccess { Unavailable, None, Own, Any }
-data class MessageAccess(val delete: DeleteAccess, val move: MoveAccess? = null)
+data class MessageAccess(val delete: DeleteAccess, val move: MessageMove? = null)
 
 fun MessagePolicy.deletable(message: Message, access: DeleteAccess, at: Long = now()) = access == DeleteAccess.Any ||
     access == DeleteAccess.Own && (deleteLimit == null || at - message.timestamp < deleteLimit)

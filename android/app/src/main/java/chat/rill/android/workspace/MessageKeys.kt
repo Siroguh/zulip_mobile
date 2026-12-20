@@ -22,6 +22,7 @@ internal enum class MessageKey(val label: Int, val keys: String, val character: 
     Topics(R.string.channel_topics, "Y", 'y'),
     Menu(R.string.shortcut_message_actions, "I", 'i'),
     Edit(R.string.shortcut_edit_source, "E", 'e'),
+    Move(R.string.move_messages, "M", 'm'),
     Profile(R.string.view_profile, "U", 'u'),
     Readers(R.string.readers, "Shift + V", 'V'),
     History(R.string.history, "Shift + H", 'H'),
@@ -133,6 +134,7 @@ internal fun messageKeys(focus: MessageFocus, message: Message, client: ChatClie
             MessageKey.Topics -> if (subscribed) (message.conversation as? Conversation.Thread)?.let { dispatch(Action.OpenChannel(it.channel)) }
             MessageKey.Menu -> show(MessagePopup.Menu)
             MessageKey.Edit -> inspect(if (rules.editable(message, me)) Detail.Edit else Detail.Source)
+            MessageKey.Move -> if (message.conversation is Conversation.Thread) show(MessagePopup.Move)
             MessageKey.Profile -> dispatch(Action.ViewProfile(message.sender))
             MessageKey.Readers -> if (rules.receipts) inspect(Detail.Readers)
             MessageKey.History -> if (rules.canInspect(message, me, Detail.History)) inspect(Detail.History)
