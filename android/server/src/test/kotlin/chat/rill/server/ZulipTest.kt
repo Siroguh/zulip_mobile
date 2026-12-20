@@ -2637,6 +2637,7 @@ class ZulipTest {
     @Test fun `editing uses raw Markdown and the hash of the unmodified original`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
+            server.registerLevel(client, 379)
             server.reply(fixture("message-source"))
             val original = client.source(109)
             assertEquals("false", server.takeRequest().url.queryParameter("apply_markdown"))
@@ -2652,9 +2653,36 @@ class ZulipTest {
             assertEquals("PATCH", patch.method)
             assertEquals("/api/v1/messages/109", patch.url.encodedPath)
             assertEquals("content=new+%26+improved&prev_content_sha256=185f8db32271fe25f561a6fc938b2e264306ec304eda518007d1764826381969", patch.body!!.utf8())
+            server.reply("""{"result":"success"}""")
+            client.change(109, MessageChange.Edit(original, ""))
+            val clear = server.takeRequest()
+            assertEquals("PATCH", clear.method)
+            assertEquals("content=&prev_content_sha256=185f8db32271fe25f561a6fc938b2e264306ec304eda518007d1764826381969", clear.body!!.utf8())
+            server.registerLevel(client, 378)
+            server.reply("""{"result":"success"}""")
+            client.change(109, MessageChange.Edit(original, ""))
+            assertEquals("content=", server.takeRequest().body!!.utf8())
             server.reply(fixture("edit-history"))
             assertEquals(listOf("Hi", "Hello"), client.revisions(109).map { it.source })
         }
+    }
+
+    @Test fun `demo clearing an action keeps the original message and revisions instead of deleting it`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val chat = Conversation.Thread(Channel(20, "design"), "Inbox layout")
+        val original = "/me waves"
+        val id = client.send(chat, original)
+        suspend fun row() = client.messages(Feed.Chat(chat)).messages.single { it.id == id }
+        val before = row()
+        assertTrue(before.action)
+        client.change(id, MessageChange.Edit(original, ""))
+        val after = row()
+        assertEquals(before.sender, after.sender)
+        assertEquals(before.timestamp, after.timestamp)
+        assertTrue(after.edited)
+        assertFalse(after.action)
+        assertEquals("(deleted)", after.preview)
+        assertEquals(listOf(original, "(deleted)"), client.revisions(id).map { it.source })
     }
 
     @Test fun `receipt snapshots only request IDs without fetching an organization directory`() = runBlocking {

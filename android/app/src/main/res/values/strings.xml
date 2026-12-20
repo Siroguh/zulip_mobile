@@ -990,6 +990,10 @@
     <string name="participants_unavailable">This message or poll option is no longer available.</string>
     <string name="no_receipts">No read receipts available</string>
     <string name="edit_message">Edit message</string>
+    <string name="clear_content_hint">Saving an empty edit replaces the message text with “(deleted)”.</string>
+    <string name="confirm_clear_content">Remove message content?</string>
+    <string name="clear_content_note">Your name, the timestamp and “(deleted)” will stay in the conversation. People with access to edit history may still see the original text.</string>
+    <string name="clear_content">Remove content</string>
     <string name="discard_edits">Discard your message edits?</string>
     <string name="discard">Discard</string>
     <string name="keep_editing">Keep editing</string>

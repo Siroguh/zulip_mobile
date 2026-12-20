@@ -70,11 +70,13 @@ internal class MessageApi(private val api: Api) : MessageClient {
                 api.form<JsonObject>(if (change.add) "POST" else "DELETE", "$path/reactions", fields)
             }
             is MessageChange.Edit -> {
-                if (change.replacement.messageLength() !in 1..api.messageLimit) throw ChatFailure(Problem.Rejected)
-                api.form<JsonObject>("PATCH", path, mapOf(
-                    "content" to change.replacement,
-                    "prev_content_sha256" to MessageDigest.getInstance("SHA-256").digest(change.original.toByteArray()).toHexString(),
-                ))
+                if (change.replacement.isNotEmpty() && change.replacement.messageLength() !in 1..api.messageLimit) throw ChatFailure(Problem.Rejected)
+                api.form<JsonObject>("PATCH", path, buildMap {
+                    // An explicit empty content field replaces the body with Zulip's deletion marker.
+                    put("content", change.replacement)
+                    if (api.featureLevel >= 379) put("prev_content_sha256",
+                        MessageDigest.getInstance("SHA-256").digest(change.original.toByteArray()).toHexString())
+                })
             }
             MessageChange.Delete -> api.form<JsonObject>("DELETE", path, emptyMap())
         }

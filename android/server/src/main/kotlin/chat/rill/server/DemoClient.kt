@@ -877,10 +877,11 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
                 message.copy(reactions = if (change.add) others + Reaction(change.emoji, me.id) else others)
             }
             is MessageChange.Edit -> {
-                if (change.replacement.messageLength() !in 1..savedFeatures.messageLimit) throw ChatFailure(Problem.Rejected)
+                val content = change.replacement.ifEmpty { "(deleted)" }
+                if (content.messageLength() !in 1..savedFeatures.messageLimit) throw ChatFailure(Problem.Rejected)
                 if (message.widget != null || message.sender != me || source(id) != change.original) throw ChatFailure(Problem.Forbidden)
-                versions.getValue(id).add(Revision(me.id, now(), message.topic, change.replacement))
-                message.copy(html = render(change.replacement), edited = true, action = change.replacement.isActionMessage())
+                versions.getValue(id).add(Revision(me.id, now(), message.topic, content))
+                message.copy(html = render(content), edited = true, action = content.isActionMessage())
             }
             MessageChange.Delete -> {
                 if (message.sender != me && currentRole() != UserRole.Owner && accounts[message.sender.id]?.owner != me.id)

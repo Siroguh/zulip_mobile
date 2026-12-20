@@ -440,6 +440,50 @@ class WorkspaceTest {
         job.cancel()
     }
 
+    @Test fun `removing content requires the exact cleared editor and checks the raw source before editing`() = runTest {
+        val base = Client()
+        val writes = mutableListOf<MessageChange>()
+        var source = "original"
+        val client = object : ChatClient by base {
+            override suspend fun editSource(id: Long) = MessageInfo.Source(source, first.key)
+            override suspend fun change(id: Long, change: MessageChange) { writes += change }
+        }
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing()
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.MessageRules(MessagePolicy(525, editing = true))))
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("draft"))
+        advanceUntilIdle()
+        store.dispatch(Action.Inspect(3, Detail.Edit))
+        advanceUntilIdle()
+        fun view() = store.state.value.inspection!!
+        store.dispatch(Action.ClearContent(view()))
+        store.updateEdit(view(), Selection("", 0))
+        val stale = Action.ClearContent(view())
+        store.dispatch(Action.ChangeMessage(3, MessageChange.Edit("original", "")))
+        store.updateEdit(view(), Selection("new", 3))
+        store.updateEdit(view(), Selection("", 0))
+        store.dispatch(stale)
+        advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        source = "edited elsewhere"
+        store.dispatch(Action.ClearContent(view()))
+        advanceUntilIdle()
+        assertEquals(Problem.EditChanged, store.state.value.problem)
+        assertEquals("", view().edit?.text)
+        source = "original"
+        store.updateEdit(view(), Selection(" \n", 2))
+        val clear = Action.ClearContent(view())
+        store.dispatch(clear)
+        store.dispatch(clear)
+        advanceUntilIdle()
+        assertEquals(listOf(MessageChange.Edit("original", "")), writes)
+        assertEquals("draft", store.state.value.draft)
+        assertNull(store.state.value.inspection)
+        job.cancelAndJoin()
+    }
+
     @Test fun `search edits target the inspected conversation and leave a different reply draft untouched`() = runTest {
         val base = Client().apply { linked = first }
         val writes = mutableListOf<MessageChange>()

@@ -138,6 +138,7 @@ sealed interface Action {
     data class SelectMessages(val id: Long, val forward: Boolean = false) : Action
     data object CloseInspection : Action
     data class ChangeMessage(val id: Long, val change: MessageChange) : Action
+    data class ClearContent(val review: Inspection) : Action
     data class Remind(val id: Long) : Action
     data class MoveMessage(val source: MessageMove) : Action
     data class MoveTopic(val review: TopicDeletion) : Action
@@ -743,6 +744,12 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 current = current.copy(inspection = null)
             }
             is Action.ChangeMessage -> changeMessage(action.id, action.change)
+            is Action.ClearContent -> {
+                val view = action.review
+                val original = (view.info as? MessageInfo.Source)?.text ?: return
+                if (current.inspection === view && view.edit?.text?.messageLength() == 0)
+                    changeMessage(view.id, MessageChange.Edit(original, ""), clearing = true)
+            }
             Action.DismissError -> current = current.copy(problem = null)
         }
     }
@@ -1462,7 +1469,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         return if (current.permissionVersion == version) access else DeleteAccess.None
     }
 
-    private fun changeMessage(id: Long, change: MessageChange, reviewed: Boolean = false) {
+    private fun changeMessage(id: Long, change: MessageChange, reviewed: Boolean = false, clearing: Boolean = false) {
         if (change is MessageChange.Star && current.markingRange) return
         if (change is MessageChange.HidePreviews && !current.canHideLinkPreviews) return
         if (current.changing != null) return
@@ -1470,11 +1477,11 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val view = current.inspection
         if (change is MessageChange.Edit) {
             if (current.editTarget(client.me.id)?.id != id || (view?.info as? MessageInfo.Source)?.text != change.original ||
-                view.edit?.text != change.replacement || change.replacement.messageLength() !in 1..savedFeatures().messageLimit ||
+                !clearing && (view.edit?.text != change.replacement || change.replacement.messageLength() !in 1..savedFeatures().messageLimit) ||
                 change.original == change.replacement ||
                 editTools.panel.value != null || uploads.state.value != null || library.state.value?.target?.editing != null) return
             typing.stop()
-            if (!reviewed && broadcasts.review(message.conversation, change.replacement, BroadcastAction.Edit, current = {
+            if (!clearing && !reviewed && broadcasts.review(message.conversation, change.replacement, BroadcastAction.Edit, current = {
                     current.inspection === view && current.editTarget(client.me.id)?.id == id
                 }) { changeMessage(id, change, reviewed = true) }) return
         }
