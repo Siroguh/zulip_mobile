@@ -16,6 +16,7 @@ data class Session(
     val busy: Boolean = false,
     val problem: Problem? = null,
     val savedOrigin: String? = null,
+    val offline: OfflineCopy? = null,
     val server: LoginServer? = null,
     val useKey: Boolean = false,
     val browserProvider: String? = null,
@@ -100,7 +101,19 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
     private suspend fun resumeFirst(): Session {
         val first = saved.firstOrNull() ?: return Session()
         mutable.value = Session(busy = true, savedOrigin = first.account.origin)
-        return activate(first)
+        return resumeSaved(first)
+    }
+
+    private suspend fun resumeSaved(entry: StoredAccount): Session {
+        return try { activate(entry) } catch (e: ChatFailure) {
+            if (entry.slot == null || e.problem != Problem.Network) throw e
+            val copy = vault.cached(entry)
+            if (entry !== saved.firstOrNull()) {
+                if (copy == null || copy.rows.isEmpty()) throw e
+                persist(listOf(entry) + saved.filterNot { it.id == entry.id })
+            }
+            Session(savedOrigin = entry.account.origin, problem = e.problem, offline = copy)
+        }
     }
 
     private suspend fun persist(next: List<StoredAccount>) {
@@ -110,8 +123,17 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun activate(entry: StoredAccount, expectedId: Long? = entry.userId): Session {
         val existing = entry.id?.let(workspaces::get)
-        val client = existing?.client ?: zulip.connect(entry.account)
-        if (expectedId != null && expectedId != client.me.id) throw ChatFailure(Problem.Credentials)
+        val client = try {
+            (existing?.client ?: zulip.connect(entry.account)).also {
+                if (expectedId != null && expectedId != it.me.id) throw ChatFailure(Problem.Credentials)
+            }
+        } catch (e: ChatFailure) {
+            if (entry.slot != null && (e.problem == Problem.Credentials || e.problem == Problem.Forbidden)) {
+                val storage = vault.offline(entry)
+                if (storage.enabled) storage.save(true, null)
+            }
+            throw e
+        }
         val id = WorkspaceId(entry.account.origin, client.me.id)
         if (entry.slot == null || entry !== saved.firstOrNull()) {
             val previous = saved.firstOrNull { it.id == id }
@@ -124,17 +146,19 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
             persist(listOf(verified) + saved.filterNot { it.id == null || it.id == verified.id })
             if (replace) workspaces.remove(id)
         }
-        val store = workspaces[id] ?: workspaces.open(id.origin, client, vault.drafts(saved.first(), client.me))
+        val store = workspaces[id] ?: workspaces.open(id.origin, client, vault.drafts(saved.first(), client.me), vault.offline(saved.first()))
         return Session(workspace = store)
     }
 
     fun chooseAccounts(show: Boolean) {
         val state = mutable.value
-        if (!state.busy && !state.demo) mutable.value = state.copy(choosing = show, problem = null)
+        if (!state.busy && !state.demo) mutable.value = state.copy(choosing = show,
+            problem = Problem.Network.takeIf { !show && state.offline != null })
     }
 
     fun switchAccount(id: WorkspaceId) = attempt {
-        activate(saved.single { it.id == id })
+        val entry = saved.single { it.id == id }
+        if (mutable.value.workspace == null) resumeSaved(entry) else activate(entry)
     }
 
     fun removeOther(id: WorkspaceId) = attempt {

@@ -54,11 +54,13 @@ internal class AccountVault(private val context: Context) {
         }
         val sealed = seal(key, rows.toString().toByteArray())
         val active = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("drafts:$it") }
+        val copies = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("recent:$it") }
         context.session.edit { data ->
             data[encrypted] = sealed
             // Removing an account and its local drafts is one transaction. Each new login
             // gets a fresh slot, so a finishing write cannot resurrect a signed-out draft.
             data.asMap().keys.filter { it.name.startsWith("drafts:") && it !in active }.forEach { data.remove(it) }
+            data.asMap().keys.filter { it.name.startsWith("recent:") && it !in copies }.forEach { data.remove(it) }
             active.forEach { if (!data.contains(it)) data[it] = byteArrayOf() }
         }
         Unit
@@ -93,6 +95,37 @@ internal class AccountVault(private val context: Context) {
                 Unit
             }
         }
+    }
+
+    // Absent: disabled. Empty: enabled but awaiting a fresh, authorized Recent page.
+    suspend fun offline(entry: StoredAccount): OfflineStorage = withContext(Dispatchers.IO) {
+        val slot = byteArrayPreferencesKey("recent:${requireNotNull(entry.slot)}")
+        val active = byteArrayPreferencesKey("drafts:${entry.slot}")
+        val binding = "${slot.name}\n${entry.account.origin}\n${requireNotNull(entry.userId)}".toByteArray()
+        OfflineStorage(context.session.data.first().contains(slot)) { enabled, copy ->
+            withContext(Dispatchers.IO) {
+                val value = if (copy == null) byteArrayOf() else {
+                    val key = keyStore().getKey(ALIAS, null) as SecretKey
+                    seal(key, OfflineRecords.encode(copy), binding)
+                }
+                context.session.edit { data ->
+                    if (data.contains(active)) {
+                        if (enabled) data[slot] = value else data.remove(slot)
+                    }
+                }
+                Unit
+            }
+        }
+    }
+
+    suspend fun cached(entry: StoredAccount): OfflineCopy? = withContext(Dispatchers.IO) {
+        val slot = byteArrayPreferencesKey("recent:${requireNotNull(entry.slot)}")
+        val bytes = context.session.data.first()[slot]?.takeIf { it.isNotEmpty() } ?: return@withContext null
+        val binding = "${slot.name}\n${entry.account.origin}\n${requireNotNull(entry.userId)}".toByteArray()
+        val copy = try { OfflineRecords.decode(unseal(bytes, binding)) } catch (_: Exception) { null }
+        if (copy != null && copy.available(System.currentTimeMillis() / 1000)) return@withContext copy
+        context.session.edit { if (it[slot].contentEquals(bytes)) it[slot] = byteArrayOf() }
+        null
     }
 
     suspend fun load(): List<StoredAccount> = withContext(Dispatchers.IO) {

@@ -20,7 +20,7 @@
     <string name="reset_picture">Reset picture</string>
     <string name="reset_picture_note">Remove your uploaded picture and use the organization’s default?</string>
     <string name="sign_out_account">Sign out of %1$s at %2$s</string>
-    <string name="confirm_sign_out">Sign out of %1$s at %2$s on this device? Unsent local drafts for this account will be lost.</string>
+    <string name="confirm_sign_out">Sign out of %1$s at %2$s on this device? Unsent local drafts and offline messages for this account will be lost.</string>
     <string name="demo">Try Demo Workspace</string>
     <string name="leave_demo">Leave Demo</string>
     <string name="confirm_leave_demo">Leaving the demo will discard your unsent local drafts.</string>

@@ -561,7 +561,7 @@ internal fun Api.eventChanges(me: Person) = flow {
         } catch (failure: ChatFailure) {
             if (failure.problem == Problem.RateLimit) backoff = 60_000L
             if (failure.problem == Problem.Credentials || failure.problem == Problem.Forbidden) {
-                emit(setOf(Change.Disconnected))
+                emit(setOf(Change.Disconnected, Change.AccessDenied))
                 return@flow
             }
         } finally {

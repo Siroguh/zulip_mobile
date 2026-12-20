@@ -1,0 +1,163 @@
+package chat.rill.core
+
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** A read-only local view. No HTML, download URLs, navigation targets or live actions. */
+data class OfflineRow(val id: Long, val key: String, val title: String, val sender: String,
+                      val timestamp: Long, val text: String, val unread: Boolean)
+
+data class OfflineCopy(val savedAt: Long, val rows: List<OfflineRow>) {
+    fun available(now: Long) = now >= savedAt && now - savedAt < lifetime
+
+    companion object {
+        const val lifetime = 86_400L
+        const val limit = 75
+
+        internal fun capture(messages: List<Message>, muted: Set<Long>, emptyTopic: String?, now: Long,
+                             subscriptions: Map<Long, Subscription>, policies: Map<String, TopicVisibility>): OfflineCopy {
+            var remaining = 128 * 1024
+            val rows = buildList {
+                for (message in messages.takeLast(limit).asReversed()) {
+                    val chat = message.conversation
+                    if (message.collapsed || message.sender.id in muted) continue
+                    if (chat is Conversation.Direct && chat.people.any { it.id in muted }) continue
+                    if (chat is Conversation.Thread && (chat.channel.id !in subscriptions ||
+                            chat.visibility(policies, subscriptions) == TopicVisibility.Muted)) continue
+                    val title = when (chat) {
+                        is Conversation.Thread -> "#${chat.channel.name} › ${chat.topic.ifEmpty { emptyTopic ?: "(no topic)" }}"
+                        is Conversation.Direct -> chat.title
+                    }
+                    val text = message.widget?.let { message.preview } ?: message.body.blocks.visibleText()
+                    if (text.isBlank()) continue
+                    val cost = text.length + title.length + chat.key.length + message.sender.name.length
+                    if (cost > remaining) break
+                    remaining -= cost
+                    add(OfflineRow(message.id, chat.key, title, message.sender.name, message.timestamp, text, message.unread))
+                }
+            }
+            return OfflineCopy(now, rows.reversed())
+        }
+    }
+}
+
+private fun List<Block>.visibleText(): String = joinToString("\n") { block ->
+    when (block) {
+        is Block.Paragraph -> block.spans.joinToString("") { it.text }
+        is Block.Item -> block.marker + " " + block.body.visibleText()
+        is Block.Quote -> block.body.visibleText().prependIndent("> ")
+        is Block.Code -> block.text.removeSuffix("\n")
+        is Block.Spoiler -> block.header.ifBlank { "…" }
+        is Block.Table -> block.rows.joinToString("\n") { row -> row.joinToString(" | ") { cell -> cell.spans.joinToString("") { it.text } } }
+        Block.Rule -> "———"
+        is Block.ImagePreview, is Block.LinkPreview -> ""
+    }
+}.trimEnd('\n')
+
+class OfflineStorage(val enabled: Boolean, val save: suspend (enabled: Boolean, copy: OfflineCopy?) -> Unit)
+data class OfflineState(val enabled: Boolean, val copy: OfflineCopy? = null, val busy: Boolean = false, val problem: Problem? = null)
+
+/** Only a fresh Recent response can replace a snapshot. Older pages, searches and
+ * retained navigation state must never resurrect deleted or inaccessible rows. */
+class OfflineHistory internal constructor(private val client: ChatClient, private val scope: CoroutineScope,
+                                          private val storage: OfflineStorage?, private val now: () -> Long = { System.currentTimeMillis() / 1000 }) {
+    private val mutable = MutableStateFlow(OfflineState(storage?.enabled == true))
+    val state = mutable.asStateFlow()
+    private val writes = Mutex()
+    private var request: Job? = null
+    private var recent: CompletableDeferred<Page>? = null
+    private var muted: Set<Long>? = null
+    private var subscriptions: Map<Long, Subscription>? = null
+    private var policies = emptyMap<String, TopicVisibility>()
+    private var emptyLabel: String? = null
+    private var connected = false
+
+    // Capture this receiver before starting a foreground request. An event that
+    // invalidates its result will also replace the receiver.
+    internal fun receiver(): ((Page) -> Unit)? = recent?.let { pending -> { page -> pending.complete(page) } }
+
+    internal fun disconnect(denied: Boolean = false) {
+        connected = false
+        muted = null
+        if (denied && mutable.value.enabled) replace(true, fetch = false)
+    }
+
+    internal fun apply(changes: Set<Change>, workspace: Workspace) {
+        if (Change.Disconnected in changes) {
+            disconnect(Change.AccessDenied in changes)
+            return
+        }
+        if (Change.Registered in changes) {
+            connected = true
+            muted = null
+        }
+        if (Change.Registered in changes || Change.Channels in changes) subscriptions = null
+        if (changes.any { it is Change.Subscriptions }) subscriptions = workspace.subscriptions
+        if (connected && changes.any { it is Change.MutedUsers }) muted = workspace.mutedUsers
+        policies = workspace.policies
+        emptyLabel = workspace.topicRules.emptyLabel
+        if (!mutable.value.enabled) return
+        if (changes.any { it == Change.Registered || it == Change.History || it == Change.Channels || it == Change.AccountChanged ||
+                it == Change.People || it == Change.Groups || it is Change.Retention || it is Change.MutedUsers || it is Change.TopicMoves ||
+                it is Change.Subscriptions || it is Change.Visibility }) {
+            replace(true, fetch = true, invalidate = true)
+        } else if (Change.NewMessage in changes) replace(true, fetch = true, invalidate = false)
+    }
+
+    internal fun mutesChanged(ids: Set<Long>) {
+        if (muted == ids) return
+        if (muted != null) muted = ids
+        if (mutable.value.enabled) replace(true, fetch = connected)
+    }
+
+    fun enable() = replace(true, fetch = true, invalidate = false)
+    fun remove() = replace(false, fetch = false)
+
+    private fun replace(enabled: Boolean, fetch: Boolean, invalidate: Boolean = true) {
+        request?.cancel()
+        val previous = mutable.value
+        val pending = CompletableDeferred<Page>()
+        recent = pending.takeIf { fetch }
+        mutable.value = OfflineState(enabled, previous.copy.takeUnless { invalidate }, busy = true)
+        request = scope.launch {
+            try {
+                if (invalidate || previous.copy == null) writes.withLock { storage?.save?.invoke(enabled, null) }
+                ensureActive()
+                if (!fetch) {
+                    mutable.value = OfflineState(enabled)
+                    return@launch
+                }
+                val hidden = muted ?: throw ChatFailure(Problem.Network)
+                if (!connected) throw ChatFailure(Problem.Network)
+                val recentPage = withTimeoutOrNull(750) { pending.await() }
+                if (!connected) throw ChatFailure(Problem.Network)
+                val joined = subscriptions ?: client.subscriptions().associateBy { it.channel.id }
+                ensureActive()
+                subscriptions = joined
+                val page = recentPage ?: client.messages(Feed.Recent, Position.Latest, OfflineCopy.limit)
+                ensureActive()
+                if (!page.newest) throw ChatFailure(Problem.Server)
+                save(page, hidden, joined)
+            } catch (e: Exception) {
+                ensureActive()
+                val problem = (e as? ChatFailure)?.problem ?: Problem.Storage
+                if (problem == Problem.Credentials || problem == Problem.Forbidden) {
+                    disconnect(denied = true)
+                } else mutable.value = mutable.value.copy(busy = false, problem = problem, enabled = enabled || previous.enabled)
+            } finally {
+                if (recent === pending) recent = null
+            }
+        }
+    }
+
+    private suspend fun save(page: Page, hidden: Set<Long>, joined: Map<Long, Subscription>) {
+        val label = emptyLabel
+        val visibility = policies
+        val copy = withContext(Dispatchers.Default) { OfflineCopy.capture(page.messages, hidden, label, now(), joined, visibility) }
+        writes.withLock { storage?.save?.invoke(true, copy) }
+        currentCoroutineContext().ensureActive()
+        mutable.value = OfflineState(true, copy)
+    }
+}

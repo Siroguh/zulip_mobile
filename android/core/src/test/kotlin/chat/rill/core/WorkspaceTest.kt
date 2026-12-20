@@ -261,6 +261,141 @@ class WorkspaceTest {
         }
     }
 
+    @Test fun `offline Recent only retains visible text and the latest bounded page with snapshot read flags`() {
+        val me = Person(1, "Alex")
+        val muted = Person(2, "Sam")
+        val message = Message(1, me, first.copy(topic = ""), 900, """<p><a href="/user_uploads/1/file?secret">Notes</a></p>
+            <div class="spoiler-block"><div class="spoiler-header"><p>Answer</p></div>
+            <div class="spoiler-content">Hidden</div></div><pre><code>one
+  two</code></pre>""", true)
+        val joined = mapOf(channel.id to Subscription(channel))
+        val copy = OfflineCopy.capture(listOf(message, message.copy(id = 2, sender = muted), message.copy(id = 3, collapsed = true),
+            message.copy(id = 4, conversation = Conversation.Direct.of(listOf(muted), me)),
+            message.copy(id = 5, conversation = first), message.copy(id = 6, conversation = second.copy(channel = Channel(12, "Old")))),
+            setOf(2), "General chat", 1000, joined, mapOf(first.key to TopicVisibility.Muted))
+        val row = copy.rows.single()
+        assertTrue(row.unread)
+        assertEquals("#design › General chat", row.title)
+        assertEquals("Notes\nAnswer\none\n  two", row.text)
+        assertFalse(copy.available(999))
+        assertTrue(copy.available(87399))
+        assertFalse(copy.available(87400))
+        val rows = OfflineCopy.capture((1L..100).map { message.copy(id = it, html = "Row") }, emptySet(), null, 1000, joined, emptyMap()).rows
+        assertEquals((26L..100).toList(), rows.map { it.id })
+        val large = message.copy(html = "x".repeat(70_000))
+        val bounded = OfflineCopy.capture(listOf(large, large.copy(id = 2)), emptySet(), null, 1000, joined, emptyMap())
+        assertEquals(2L, bounded.rows.single().id)
+        assertEquals(70_000, bounded.rows.single().text.length)
+    }
+
+    @Test fun `offline storage ignores old requests and clears removed history even when refresh fails`() = runTest {
+        val client = Client()
+        val writes = mutableListOf<Pair<Boolean, OfflineCopy?>>()
+        val history = OfflineHistory(client, this, OfflineStorage(false) { enabled, copy -> writes.add(enabled to copy) }) { 500 }
+        val registered = setOf(Change.Registered, Change.MutedUsers(emptySet()))
+        val state = Workspace(mutesLoaded = true)
+        history.apply(registered, state)
+        advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        val message = Message(10, client.me, first, 100, "Initial", true)
+        history.enable()
+        val late = requireNotNull(history.receiver())
+        history.apply(setOf(Change.History), state)
+        late(Page(listOf(message), true))
+        history.receiver()!!(Page(listOf(message.copy(html = "Edited", conversation = second, unread = false)), true))
+        val saved = history.state.first { !it.busy }.copy!!
+        assertEquals(second.key, saved.rows.single().key)
+        assertEquals("Edited", saved.rows.single().text)
+        assertFalse(saved.rows.single().unread)
+        assertEquals(0, client.fetches)
+        assertEquals(listOf(saved), writes.mapNotNull { it.second })
+        history.apply(setOf(Change.Disconnected), state)
+        assertEquals(saved, history.state.value.copy)
+        client.pageFor = { _, _ -> throw ChatFailure(Problem.Network) }
+        history.apply(registered, state)
+        assertNull(history.state.value.copy)
+        advanceUntilIdle()
+        assertEquals(Problem.Network, history.state.value.problem)
+        assertEquals(true to null, writes.last())
+        history.apply(setOf(Change.NewMessage), state)
+        history.receiver()!!(Page(listOf(message), true))
+        history.state.first { !it.busy }
+        history.apply(setOf(Change.Disconnected, Change.AccessDenied), state)
+        advanceUntilIdle()
+        assertNull(history.state.value.copy)
+        assertEquals(true to null, writes.last())
+        history.remove()
+        history.apply(registered, state)
+        advanceUntilIdle()
+        assertEquals(false to null, writes.last())
+        assertFalse(history.state.value.enabled)
+    }
+
+    @Test fun `offline capture waits for muted users and cannot return after removal during a slow request`() = runTest {
+        val client = Client()
+        var stored: OfflineCopy? = null
+        val history = OfflineHistory(client, this, OfflineStorage(true) { _, value -> stored = value })
+        history.apply(setOf(Change.Registered), Workspace())
+        advanceUntilIdle()
+        assertNull(stored)
+        assertEquals(0, client.fetches)
+        history.apply(setOf(Change.MutedUsers(emptySet())), Workspace(mutesLoaded = true))
+        advanceTimeBy(800)
+        assertEquals(1, client.fetches)
+        history.remove()
+        advanceUntilIdle()
+        assertFalse(history.state.value.enabled)
+        assertNull(stored)
+    }
+
+    @Test fun `offline visibility follows channel and topic changes and uses fresh memberships after a leave`() = runTest {
+        val client = Client()
+        val joined = Subscription(channel, ChannelOptions(muted = true))
+        val api = object : ChatClient by client { override suspend fun subscriptions() = emptyList<Subscription>() }
+        val history = OfflineHistory(api, this, null)
+        val state = Workspace(mutesLoaded = true, subscriptions = mapOf(channel.id to joined))
+        val message = Message(10, Person(2, "Sam"), first, 100, "Initial", true)
+        suspend fun refresh(): List<Long> {
+            history.receiver()!!(Page(listOf(message, message.copy(id = 11, conversation = second)), true))
+            return history.state.first { !it.busy }.copy!!.rows.map { it.id }
+        }
+        history.apply(setOf(Change.Registered, Change.MutedUsers(emptySet()), Change.Subscriptions(listOf(joined))), state)
+        history.enable()
+        assertTrue(refresh().isEmpty())
+        val update = listOf(first.setting(TopicVisibility.Followed))
+        val followed = state.copy(topicSettings = state.topicSettings.apply(update))
+        history.apply(setOf(Change.Visibility(update)), followed)
+        assertEquals(listOf(10L), refresh())
+        history.mutesChanged(setOf(2L))
+        assertNull(history.state.value.copy)
+        assertTrue(refresh().isEmpty())
+        history.mutesChanged(emptySet())
+        assertEquals(listOf(10L), refresh())
+        history.apply(setOf(Change.Channels), followed)
+        assertTrue(refresh().isEmpty())
+    }
+
+    @Test fun `turning off offline storage wins over an already committing write`() = runTest {
+        val client = Client()
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        var stored: Pair<Boolean, OfflineCopy?>? = null
+        val history = OfflineHistory(client, this, OfflineStorage(true) { enabled, copy ->
+            if (copy != null) withContext(NonCancellable) {
+                started.complete(Unit)
+                finish.await()
+            }
+            stored = enabled to copy
+        })
+        history.apply(setOf(Change.Registered, Change.MutedUsers(emptySet())), Workspace(mutesLoaded = true))
+        started.await()
+        history.remove()
+        finish.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(false to null, stored)
+        assertEquals(OfflineState(false), history.state.value)
+    }
+
     @Test fun `message access respects time limits channel moderators nested groups and current bot ownership`() = runTest {
         val actor = Person(1, "Alex")
         val member = Person(2, "Sam")

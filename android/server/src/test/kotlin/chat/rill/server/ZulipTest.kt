@@ -2898,6 +2898,14 @@ class ZulipTest {
         }
     }
 
+    @Test fun `revoked queue credentials invalidate offline access instead of treating it as a transient outage`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.enqueue(MockResponse.Builder().code(401).body("{}").build())
+            assertEquals(listOf(setOf(Change.Disconnected, Change.AccessDenied)), withTimeout(5_000) { client.changes().toList() })
+        }
+    }
+
     @Test fun `an expired queue is replaced rather than polled again`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

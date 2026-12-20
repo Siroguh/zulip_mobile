@@ -82,6 +82,7 @@ data class Page(val messages: List<Message>, val oldest: Boolean, val newest: Bo
 sealed interface Change {
     data object Registered : Change
     data object Disconnected : Change
+    data object AccessDenied : Change
     data object NewMessage : Change
     data class StarCount(val count: Int) : Change
     data class Unreads(val rows: List<UnreadRow>, val incomplete: Boolean = false) : Change {

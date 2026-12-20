@@ -40,6 +40,12 @@ fun SignIn(session: Session, model: SessionModel) {
     var reveal by remember(server, password, browser) { mutableStateOf(false) }
     var help by remember { mutableStateOf(false) }
     var leaving by remember(session.savedOrigin) { mutableStateOf(false) }
+    var reading by remember(session.offline) { mutableStateOf(false) }
+    if (reading && session.offline != null && !session.busy) {
+        val account = session.accounts.firstOrNull() ?: return
+        OfflineDialog(session.offline, "${account.email} · ${account.id.origin.removePrefix("https://")}") { reading = false }
+        return
+    }
     val focus = LocalFocusManager.current
     fun submit() {
         focus.clearFocus()
@@ -78,6 +84,9 @@ fun SignIn(session: Session, model: SessionModel) {
                 if (session.savedOrigin != null) {
                     Text(session.savedOrigin, color = palette.onSurfaceVariant)
                     session.accounts.firstOrNull()?.let { Text(it.email, style = type.bodyMedium) }
+                    if (session.offline?.rows?.isNotEmpty() == true && session.problem == Problem.Network) {
+                        ActionButton(stringResource(R.string.read_offline), !session.busy, secondary = true) { reading = true }
+                    }
                     if (session.accounts.size > 1) TextButton({ model.chooseAccounts(true) }, enabled = !session.busy) {
                         Text(stringResource(R.string.switch_account))
                     }

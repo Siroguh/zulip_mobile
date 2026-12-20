@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.*
 import chat.rill.android.R
 import chat.rill.android.account.Session
 import chat.rill.android.account.ConfirmSignOut
+import chat.rill.android.account.OfflineSettings
 import chat.rill.android.ui.*
 import chat.rill.core.*
 
@@ -92,6 +93,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     }
     var account by remember(screen) { mutableStateOf(state.topicBrowser != null) }
     var leaving by remember(screen) { mutableStateOf(false) }
+    var offlineSettings by remember(screen) { mutableStateOf(false) }
     val draftSaveFailed by store.draftSaveFailed.collectAsStateWithLifecycle()
     var privacy by remember(screen) { mutableStateOf(false) }
     var notifications by remember(screen) { mutableStateOf(false) }
@@ -406,6 +408,10 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         account = false
         store.goHome()
     }) { navigation = false }
+    else if (offlineSettings) {
+        val identity = session.accounts.firstOrNull()?.let { "${it.email} · ${it.id.origin.removePrefix("https://")}" } ?: client.organization
+        OfflineSettings(store.offlineHistory, identity, session.demo) { offlineSettings = false }
+    }
     else if (leaving) ConfirmSignOut(session.accounts.firstOrNull().takeUnless { session.demo }, { leaving = false }) {
         leaving = false
         signOut()
@@ -421,6 +427,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             }
             TextButton({ account = false; store.profiles.open(client.me.id) }) { Text(stringResource(R.string.my_profile)) }
             TextButton({ account = false; store.browseDrafts(true) }, enabled = state.mutesLoaded) { Text(stringResource(R.string.local_drafts)) }
+            TextButton({ offlineSettings = true }) { Text(stringResource(R.string.offline_messages)) }
             TextButton({ account = false; store.uploads.open() }) { Text(stringResource(R.string.uploads)) }
             TextButton(store.account::open) { Text(stringResource(R.string.account_details)) }
             TextButton(store.availability::open) { Text(stringResource(R.string.set_status)) }
@@ -452,7 +459,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             session.problem?.let { ProblemText(it) }
         } },
         confirmButton = { TextButton({
-            if (store.localDrafts.value.isEmpty()) signOut() else leaving = true
+            if (store.localDrafts.value.isEmpty() && !store.offlineHistory.state.value.enabled) signOut() else leaving = true
         }, enabled = !session.busy) {
             Text(stringResource(if (session.demo) R.string.leave_demo else R.string.sign_out), color = palette.error)
         } },
