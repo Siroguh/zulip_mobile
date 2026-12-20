@@ -6104,6 +6104,42 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `Inbox and Recent topic menus check exact current destinations without opening or reading messages`() = runTest {
+        val source = Client()
+        val writes = mutableListOf<ConfiguredTopic>()
+        val client = object : ChatClient by source {
+            override suspend fun visibility(thread: Conversation.Thread, value: TopicVisibility) { writes += thread.setting(value) }
+        }
+        source.pageFor = { _, _ -> Page(listOf(Message(20, client.me, first, 0, "hello", true)), true) }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        val row = UnreadRow(second.copy(channel = Channel(10, "#10")), 8, 8, 1, 0)
+        source.updates.emit(setOf(Change.Registered, Change.Preferences(emptyMap(), featureLevel = 525), Change.Unreads(listOf(row)),
+            Change.Subscriptions(listOf(Subscription(channel)))))
+        advanceUntilIdle()
+        val follow = Action.SetVisibility(TopicVisibility.Followed, second)
+        store.dispatch(follow)
+        store.dispatch(follow.copy(target = first))
+        advanceUntilIdle()
+        assertEquals(listOf(first.setting(TopicVisibility.Followed)), writes)
+        store.openView(NavigationView("inbox", true))
+        advanceUntilIdle()
+        store.dispatch(follow.copy(target = second.copy(topic = second.topic.lowercase())))
+        store.dispatch(follow.copy(target = second.copy(channel = channel.copy(name = "renamed"))))
+        store.dispatch(follow)
+        advanceUntilIdle()
+        val mute = Action.SetVisibility(TopicVisibility.Muted, second, store.state.value.topicSettings.entries.getValue(second.key))
+        source.updates.emit(setOf(Change.Unreads(emptyList())))
+        advanceUntilIdle()
+        store.dispatch(mute)
+        advanceUntilIdle()
+        assertEquals(listOf(first, second).map { it.setting(TopicVisibility.Followed) }, writes)
+        assertEquals(BuiltInView.Inbox, store.state.value.screen.navigationView)
+        assertTrue(store.state.value.messages.single().unread)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `policy changes survive navigation and reconnect replaces stale visibility`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

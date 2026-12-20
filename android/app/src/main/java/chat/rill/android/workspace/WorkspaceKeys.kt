@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -11,6 +12,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -28,12 +31,13 @@ internal val UnreadKind.label get() = when (this) {
 /** Use the window's unhandled-key phase. Compose text editing, the IME and dialog windows
  * get first refusal, including when a hardware keyboard hides the on-screen keyboard. */
 @Composable
-internal fun WorkspaceKeys(store: WorkspaceStore, inbox: Inbox?, search: () -> Unit, help: () -> Unit) {
+internal fun WorkspaceKeys(store: WorkspaceStore, inbox: Inbox?, rows: ConversationFocus?, search: () -> Unit, help: () -> Unit) {
     val view = LocalView.current
+    val focus = LocalFocusManager.current
     val currentInbox by rememberUpdatedState(inbox)
     val openSearch by rememberUpdatedState(search)
     val openHelp by rememberUpdatedState(help)
-    DisposableEffect(view, store) {
+    DisposableEffect(view, store, rows, focus) {
         val input = view.context.getSystemService(InputMethodManager::class.java)
         fun open(destination: BuiltInView) = store.openView(NavigationView(destination.fragment, true))
         fun next(kind: UnreadKind) {
@@ -73,12 +77,31 @@ internal fun WorkspaceKeys(store: WorkspaceStore, inbox: Inbox?, search: () -> U
                 'd' -> open(BuiltInView.Drafts)
                 'x' -> if (store.state.value.screen != Screen.Directory) store.dispatch(Action.NewDirect)
                 'Y' -> store.availability.open()
+                'j', 'k', 'h', 'l' -> return@OnUnhandledKeyEventListener rows?.move(key, focus) == true
                 else -> return@OnUnhandledKeyEventListener false
             }
             true
         }
         view.addOnUnhandledKeyEventListener(listener)
         onDispose { view.removeOnUnhandledKeyEventListener(listener) }
+    }
+}
+
+/** Use the native focus tree so Tab, arrow keys and Vim keys share the same selection.
+ * LazyColumn brings offscreen rows into view and skips unmounted, folded sections. */
+internal class ConversationFocus {
+    private val list = FocusRequester()
+    private var inside = false
+    val modifier = Modifier.focusRequester(list).onFocusChanged { inside = it.hasFocus }.focusGroup()
+
+    fun move(key: Char, focus: FocusManager): Boolean {
+        if (!inside) return list.requestFocus()
+        return focus.moveFocus(when (key) {
+            'j' -> FocusDirection.Down
+            'k' -> FocusDirection.Up
+            'h' -> FocusDirection.Left
+            else -> FocusDirection.Right
+        })
     }
 }
 
@@ -95,6 +118,8 @@ internal fun ShortcutDialog(settings: PreferenceState, close: () -> Unit) {
             Shortcut(R.string.next_topic, "N")
             if (settings.featureLevel >= 219) Shortcut(R.string.next_followed, "Shift + N")
             Shortcut(R.string.next_direct, "P")
+            Shortcut(R.string.shortcut_rows, "↑ ↓  ·  K J")
+            Shortcut(R.string.shortcut_actions, "← →  ·  H L")
             Shortcut(R.string.recent, "T")
             Shortcut(R.string.combined_feed, "A")
             Shortcut(R.string.direct_messages, "Shift + P")

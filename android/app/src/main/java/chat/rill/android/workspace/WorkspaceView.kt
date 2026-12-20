@@ -140,8 +140,10 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         else dispatch(Action.Back)
     }
     BackHandler(screen !is Screen.Home || filtering, back)
+    val rowFocus = if (state.mutesLoaded && !filtering && (recent || screen is Screen.Results && screen.inbox))
+        remember(state.visit) { ConversationFocus() } else null
     if (!session.busy && !session.choosing && !writing && state.inspection == null && state.moving == null) {
-        WorkspaceKeys(store, inbox, { openSearch() }) { shortcuts = true }
+        WorkspaceKeys(store, inbox, rowFocus, { openSearch() }) { shortcuts = true }
     }
     var reconnect by remember(store) { mutableIntStateOf(0) }
     LifecycleResumeEffect(store, reconnect) {
@@ -302,7 +304,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 Text(stringResource(R.string.search_run_filters), style = type.bodySmall, color = palette.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
             } else Browser(state, client.me, availability, if (screen is Screen.Results) "" else filter?.text.orEmpty().trim(), dispatch,
-                folders, preferences, inbox, counters, store.folders::open, store.defaults::open)
+                folders, preferences, inbox, counters, store.folders::open, store.defaults::open, rowFocus?.modifier ?: Modifier)
         }
     }
     if (composing && screen is Screen.Topics) NewTopic(screen.channel, state.topicRules, state.topicPolicy(screen.channel), state.posting,

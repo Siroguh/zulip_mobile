@@ -996,8 +996,19 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (thread.topic.isEmpty() && level < 334 || thread.key in current.topicMoves) return
         if (action.target != null) {
             val screen = current.screen
-            val listed = screen is Screen.Topics && screen.channel == thread.channel && current.topics.any { it.name == thread.topic }
-            if (!listed && (current.topicBrowser == null || before == null || before.name != thread.topic)) return
+            val listed = when {
+                current.topicBrowser != null -> before?.name == thread.topic
+                screen is Screen.Topics -> screen.channel == thread.channel && current.topics.any { it.name == thread.topic }
+                !current.mutesLoaded -> false
+                screen is Screen.Results && screen.inbox -> {
+                    // Queue summaries identify channels by ID only. The subscription below verifies the current name and access.
+                    val row = current.unreads?.byConversation?.get(thread.key) ?: current.inboxPage().find { it.chat.key == thread.key }
+                    (row?.chat as? Conversation.Thread)?.topic == thread.topic
+                }
+                screen == Screen.Home(Tab.Recent) -> current.messages.lastOrNull { it.conversation.key == thread.key }?.conversation == thread
+                else -> false
+            }
+            if (!listed) return
             if (action.before != before || current.subscriptions[thread.channel.id]?.channel != thread.channel) return
         }
         pendingPolicy = thread.key

@@ -758,6 +758,8 @@
     <string name="keyboard_shortcuts">Keyboard shortcuts</string>
     <string name="shortcut_hint">Use these shortcuts with a physical keyboard outside text fields.</string>
     <string name="shortcut_search">Search or filter this view</string>
+    <string name="shortcut_rows">Move through Inbox or Recent</string>
+    <string name="shortcut_actions">Move between a topic and its menu</string>
     <string name="shortcut_send">Send or save</string>
     <string name="shortcut_newline">New line</string>
     <string name="next_followed">Next unread followed topic</string>

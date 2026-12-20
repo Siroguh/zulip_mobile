@@ -22,7 +22,7 @@ import chat.rill.core.*
 @Composable
 internal fun Browser(state: Workspace, me: Person, availability: AvailabilityState, query: String, dispatch: (Action) -> Unit,
                      folders: FolderState, preferences: PreferenceState, inbox: Inbox?, counters: Map<Long, ChannelCounter>,
-                     openFolders: () -> Unit, openDefaults: () -> Unit) {
+                     openFolders: () -> Unit, openDefaults: () -> Unit, modifier: Modifier) {
     val visible = remember(state.messages, state.screen, state.mutedUsers) { state.browsableMessages() }
     val emptyTopic = LocalEmptyTopic.current
     val recent = state.screen == Screen.Home(Tab.Recent)
@@ -74,7 +74,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
     val previews = remember(visible, inInbox) { if (inInbox) visible.associateBy { it.id } else emptyMap() }
     if (channel != null) LaunchedEffect(state.topicFilter, order) { list.scrollToItem(0) }
     if (inInbox) LaunchedEffect(filter.topics, filter.query) { list.scrollToItem(0) }
-    LazyColumn(Modifier.fillMaxSize(), state = list) {
+    LazyColumn(modifier.fillMaxSize(), state = list) {
         if (state.newer) item {
             TextButton({ dispatch(Action.Newer) }, Modifier.fillMaxWidth(), enabled = !state.loading) {
                 Text(stringResource(R.string.newer))
@@ -92,7 +92,8 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                     items(rows, key = { it.chat.key }) { entry ->
                         val preview = previews[entry.last]?.takeIf { it.conversation.key == entry.chat.key && it.unread }
                         ConversationRow(preview, true, me, availability = availability, count = entry,
-                            visibility = entry.chat.visibility(state.policies, state.subscriptions), grouped = grouped) {
+                            visibility = entry.chat.visibility(state.policies, state.subscriptions), grouped = grouped,
+                            options = { TopicOptions(it, state, preferences.featureLevel, dispatch) }) {
                             dispatch(Action.OpenUnread(entry.chat.key))
                         }
                     }
@@ -156,7 +157,8 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                     { state.subscriptions[it.id]?.folder }, ::rows)
             } else if (recent) {
                 items(rows, key = { it.latest.conversation.key }) { row ->
-                    ConversationRow(row.latest, row.unread, me, availability = availability, count = row.count, visibility = row.visibility) {
+                    ConversationRow(row.latest, row.unread, me, availability = availability, count = row.count, visibility = row.visibility,
+                        options = { TopicOptions(it, state, preferences.featureLevel, dispatch) }) {
                         dispatch(Action.Open(row.latest.conversation))
                     }
                 }
@@ -246,12 +248,23 @@ private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null,
 @Composable
 private fun ConversationRow(message: Message?, unread: Boolean, me: Person,
                             availability: AvailabilityState? = null, count: UnreadRow? = null,
-                            visibility: TopicVisibility? = null, grouped: Boolean = false, onClick: () -> Unit) {
+                            visibility: TopicVisibility? = null, grouped: Boolean = false,
+                            options: (@Composable (Conversation.Thread) -> Unit)? = null, onClick: () -> Unit) {
     val chat = count?.chat ?: requireNotNull(message).conversation
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        ConversationSummary(Modifier.weight(1f).clickable(onClick = onClick), chat, message, unread, me, availability, count, visibility, grouped)
+        if (chat is Conversation.Thread) options?.invoke(chat)
+    }
+    HorizontalDivider(Modifier.padding(start = 16.dp), color = palette.outlineVariant)
+}
+
+@Composable
+private fun ConversationSummary(modifier: Modifier, chat: Conversation, message: Message?, unread: Boolean, me: Person,
+                                availability: AvailabilityState?, count: UnreadRow?, visibility: TopicVisibility?, grouped: Boolean) {
     val hidden = LocalMutedUsers.current
     val channel = (chat as? Conversation.Thread)?.channel
     val muted = palette.onSurfaceVariant
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp)
+    Column(modifier.heightIn(min = 48.dp)
         .padding(start = if (grouped) 48.dp else 16.dp, end = 16.dp, top = 13.dp, bottom = 13.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)) {
         if (!grouped) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -286,7 +299,6 @@ private fun ConversationRow(message: Message?, unread: Boolean, me: Person,
                 color = muted, style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
-    HorizontalDivider(Modifier.padding(start = 16.dp), color = palette.outlineVariant)
 }
 
 @Composable
