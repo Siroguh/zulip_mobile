@@ -30,7 +30,8 @@
       "change-the-time-format", "view-the-exact-time-a-message-was-sent", "configure-where-you-land", "deactivate-your-account", "find-administrators",
       "deactivate-or-reactivate-a-bot", "manage-a-bot", "generate-integration-url", "set-default-channels-for-new-users",
       "enable-mobile-notifications-by-default", "general-chat-topic", "message-retention-policy",
-      "configure-a-custom-welcome-message", "disable-welcome-emails", "manage-your-uploaded-files", "configure-send-message-keys"],
+      "configure-a-custom-welcome-message", "disable-welcome-emails", "manage-your-uploaded-files", "configure-send-message-keys",
+      "resize-the-compose-box"],
     "partial": [
       "dark-theme", "delete-a-message", "direct-messages", "edit-a-message", "emoji-reactions", "finding-a-conversation-to-read", "list-of-topics",
       "logging-in", "logging-out", "switching-between-organizations", "marking-messages-as-read", "reading-conversations", "recent-conversations",

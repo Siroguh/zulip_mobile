@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -14,12 +15,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -36,8 +39,9 @@ import kotlinx.coroutines.withContext
 import java.time.*
 
 @Composable
-internal fun MessageInput(state: Workspace, store: WorkspaceStore, preferences: PreferenceState, chat: Conversation,
-                          allowed: Boolean, view: Inspection? = null, submit: () -> Unit) {
+internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, preferences: PreferenceState, chat: Conversation,
+                                      allowed: Boolean, view: Inspection? = null, submit: () -> Unit,
+                                      expanded: Boolean = false, expand: (() -> Unit)? = null) {
     val edit = view?.edit
     val text = edit?.text ?: state.draft
     val busy = if (view == null) state.sending else state.changing != null
@@ -101,6 +105,33 @@ internal fun MessageInput(state: Workspace, store: WorkspaceStore, preferences: 
         transform { it.time(instant) }
     }
     BackHandler(formatting) { formatting = false }
+    val field = Modifier.focusRequester(focus).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
+        if (!event.isCtrlPressed || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+        when (event.key) {
+            Key.B -> apply(Format.Bold)
+            Key.I -> apply(Format.Italic)
+            Key.L if event.isShiftPressed -> apply(Format.Link)
+            Key.C if event.isShiftPressed -> apply(Format.InlineCode)
+            else -> return@onPreviewKeyEvent false
+        }
+        true
+    }
+    if (expanded) {
+        val hint = stringResource(R.string.message)
+        BasicTextField(value, ::change,
+            field.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp)
+                .semantics { contentDescription = hint }.sendKeys(preferences.enterSends) { if (allowed && !busy) submit() },
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            textStyle = type.bodyLarge.copy(color = palette.onSurface), cursorBrush = SolidColor(palette.primary),
+        ) { inner ->
+            Box(Modifier.fillMaxSize()) {
+                if (text.isEmpty()) Text(hint, style = type.bodyLarge, color = palette.onSurfaceVariant)
+                inner()
+            }
+        }
+        LaunchedEffect(focus) { focus.requestFocus(); keyboard?.show() }
+        HorizontalDivider(color = palette.outlineVariant)
+    }
     val schedule by store.schedule.state.collectAsStateWithLifecycle()
     if (active && schedule == null) AudienceNotice(store, state, chat, text,
         visible = mention == null && link == null && emoji == null && !formatting)
@@ -119,7 +150,7 @@ internal fun MessageInput(state: Workspace, store: WorkspaceStore, preferences: 
                     TextButton({ apply(style) }) { Text(stringResource(style.label), style = type.labelMedium) }
                 }
             }
-            Tool(R.drawable.ms_close, stringResource(R.string.close_formatting)) { formatting = false }
+            if (!expanded) Tool(R.drawable.ms_close, stringResource(R.string.close_formatting)) { formatting = false }
         }
     }
     if (mention == null && link == null && emoji == null && !formatting && focused && active) key(chat.key) {
@@ -136,21 +167,25 @@ internal fun MessageInput(state: Workspace, store: WorkspaceStore, preferences: 
             format = { dismissal = selection; formatting = true }, globalTime = { timePicker = true },
             mention = { trigger("@") }, channelLink = { trigger("#") },
             sendKeys = if (preferences.enterSends == null) null else { { keys = true } },
-            sendLater = if (!allowed || busy || view != null) null else { { store.dispatch(Action.SendLater) } })
-        val modifier = Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
-            if (!event.isCtrlPressed || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-            when (event.key) {
-                Key.B -> apply(Format.Bold)
-                Key.I -> apply(Format.Italic)
-                Key.L if event.isShiftPressed -> apply(Format.Link)
-                Key.C if event.isShiftPressed -> apply(Format.InlineCode)
-                else -> return@onPreviewKeyEvent false
+            sendLater = if (!allowed || busy || view != null) null else { { store.dispatch(Action.SendLater) } },
+            expand = expand.takeUnless { busy || expanded })
+        if (expanded) {
+            Tool(R.drawable.ms_alternate_email, stringResource(R.string.mention_person_group)) { trigger("@") }
+            Tool(R.drawable.ms_mood, stringResource(R.string.insert_emoji)) { emojiPicker = true }
+            Box(Modifier.weight(1f)) {
+                TextButton({ dismissal = selection; formatting = !formatting }) {
+                    Text(stringResource(if (formatting) R.string.close_formatting else R.string.format_text),
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
-            true
+            SendButton(allowed && !busy, busy, submit)
+            Spacer(Modifier.width(8.dp))
+        } else if (view == null) {
+            MessageField(value, busy, allowed, preferences.enterSends, field.weight(1f), ::change, submit)
+        } else {
+            Field(value, ::change, stringResource(R.string.message), field.weight(1f).sendKeys(preferences.enterSends, submit),
+                KeyboardOptions.Default, maxLines = 9, enabled = !busy) {}
         }
-        if (view == null) MessageField(value, busy, allowed, preferences.enterSends, modifier, ::change, submit)
-        else Field(value, ::change, stringResource(R.string.message), modifier.sendKeys(preferences.enterSends, submit),
-            KeyboardOptions.Default, maxLines = 9, enabled = !busy) {}
     }
 }
 
@@ -182,7 +217,8 @@ internal fun PostingNotice(issue: PostingIssue, retry: (() -> Unit)? = null, top
 }
 
 @Composable
-internal fun Composer(state: Workspace, store: WorkspaceStore, preferences: PreferenceState, dispatch: (Action) -> Unit) {
+internal fun ColumnScope.Composer(state: Workspace, store: WorkspaceStore, preferences: PreferenceState,
+                                  dispatch: (Action) -> Unit, expanded: Boolean, expand: () -> Unit) {
     val chat = (state.screen as Screen.Thread).chat
     val keyboard = LocalSoftwareKeyboardController.current
     var review by remember(chat, state.draft) { mutableStateOf<SendAttempt?>(null) }
@@ -227,7 +263,8 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, preferences: Pref
     }
     val count = remember(state.draft) { state.draft.messageLength() }
     MessageCounter(count, preferences.messageLimit, Modifier.padding(horizontal = 16.dp))
-    MessageInput(state, store, preferences, chat, allowed && count in 1..preferences.messageLimit, submit = ::send)
+    MessageInput(state, store, preferences, chat, allowed && count in 1..preferences.messageLimit, submit = ::send,
+        expanded = expanded, expand = expand)
 }
 
 @Composable
@@ -272,12 +309,17 @@ private fun MessageField(value: TextFieldValue, sending: Boolean, allowed: Boole
         modifier.sendKeys(enterSends) { if (ready) send() }
             .padding(start = 2.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
         keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), maxLines = 6) {
-        IconButton(send, enabled = ready, modifier = Modifier.size(48.dp)) {
-            Surface(shape = control, color = if (ready) palette.primary else palette.surfaceContainerHigh) {
-                if (sending) CircularProgressIndicator(Modifier.padding(8.dp).size(16.dp), strokeWidth = 2.dp)
-                else Icon(painterResource(R.drawable.ms_arrow_upward), stringResource(R.string.send),
-                    Modifier.padding(6.dp).size(20.dp), tint = if (ready) palette.onPrimary else palette.onSurfaceVariant)
-            }
+        SendButton(ready, sending, send)
+    }
+}
+
+@Composable
+private fun SendButton(ready: Boolean, sending: Boolean, send: () -> Unit) {
+    IconButton(send, enabled = ready, modifier = Modifier.size(48.dp)) {
+        Surface(shape = control, color = if (ready) palette.primary else palette.surfaceContainerHigh) {
+            if (sending) CircularProgressIndicator(Modifier.padding(8.dp).size(16.dp), strokeWidth = 2.dp)
+            else Icon(painterResource(R.drawable.ms_arrow_upward), stringResource(R.string.send),
+                Modifier.padding(6.dp).size(20.dp), tint = if (ready) palette.onPrimary else palette.onSurfaceVariant)
         }
     }
 }

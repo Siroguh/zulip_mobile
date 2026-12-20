@@ -249,6 +249,8 @@ Your own sends start read even with automatic reading disabled. Scheduled messag
 
 ## Message tools
 
+For a long reply, choose **Message tools → Expand composer**. The conversation title stays visible while you write. Use the bottom bar for mentions, emoji, formatting and attachments, or **Preview message** at the top. Back closes the keyboard or formatting bar first, then restores the conversation and the same draft. The top-left arrow collapses the composer directly. Rill pauses automatic reading while the transcript is hidden and returns to it after a successful send.
+
 With an empty draft, choose **+ → Create poll** or **Create to-do list**. Add, reorder or remove rows, then **Insert** to review the editable `/poll` or `/todo` command. The first line holds the question or list title. Put each choice or task on its own line; `: ` separates a task from its description. **Preview message** renders a read-only card.
 
 Tap a choice to vote or withdraw your vote, and tap the vote count to see voters. You can vote for multiple choices. Tap tasks to complete or reopen them. Anyone with access can add options and tasks; only the author can edit the question or list title. Posted entries keep their original wording. Changes sync through Zulip’s widget submessages.

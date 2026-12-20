@@ -24,7 +24,7 @@ import chat.rill.core.*
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, searching: Boolean) {
+internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, searching: Boolean, expanded: Boolean, expand: () -> Unit) {
     val client = store.client
     val dispatch = store::dispatch
     val list = rememberLazyListState()
@@ -61,7 +61,11 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     val inspected = state.inspection?.takeIf { it.detail == Detail.Reactions }
     val selected = inspected?.let { view -> messages.find { it.id == view.id && !it.collapsed } }
     val names by store.reactionPeople.state.collectAsStateWithLifecycle()
-    LaunchedEffect(list, messages, state.mutedUsers, inlineNames, inspected) {
+    LaunchedEffect(list, messages, state.mutedUsers, inlineNames, inspected, expanded) {
+        if (expanded) {
+            store.reactionPeople.show(emptySet())
+            return@LaunchedEffect
+        }
         val rows = if (inlineNames) messages.filter { it.inlineReactions() && it.sender.id !in state.mutedUsers }.associateBy { it.id } else emptyMap()
         snapshotFlow {
             buildSet {
@@ -101,7 +105,8 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     // LazyColumn keeps the previous message anchored when a new row arrives. Wait for
     // the sent row itself before scrolling, including when its event beats the POST.
     var scrolledTo by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(state.sentId, messages.lastOrNull()?.id, state.newer) {
+    LaunchedEffect(state.sentId, messages.lastOrNull()?.id, state.newer, expanded) {
+        if (expanded) return@LaunchedEffect
         val sent = state.sentId ?: return@LaunchedEffect
         if (sent != scrolledTo && !state.newer && messages.any { it.id == sent }) {
             list.scrollToItem(0)
@@ -111,7 +116,8 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     }
     val reading by store.reading.state.collectAsStateWithLifecycle()
     val automatic = reading.policy?.automatic(state.screen) == true
-    LaunchedEffect(owner, list, messages, automatic, state.jump) {
+    LaunchedEffect(owner, list, messages, automatic, state.jump, expanded) {
+        if (expanded) return@LaunchedEffect
         if (!positioned && state.messages.isNotEmpty()) {
             val index = messages.asReversed().indexOfFirst { it.id == target }
             if (index < 0) list.scrollToItem(0) else {
@@ -133,7 +139,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
             }
         }
     }
-    Box(Modifier.weight(1f).fillMaxWidth()) {
+    if (!expanded) Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = !results,
             contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp, if (results) Alignment.Top else Alignment.Bottom)) {
             if (state.newer) item {
@@ -199,8 +205,8 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
         }
         return
     }
-    typists[null]?.let { Box(Modifier.padding(horizontal = 16.dp)) { TypingLabel(it, editing = false) } }
-    Composer(state, store, preferences, dispatch)
+    if (!expanded) typists[null]?.let { Box(Modifier.padding(horizontal = 16.dp)) { TypingLabel(it, editing = false) } }
+    Composer(state, store, preferences, dispatch, expanded, expand)
 }
 
 @Composable

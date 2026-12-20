@@ -40,7 +40,7 @@ internal fun ContentResolver.document(uri: Uri): Upload {
 internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String, call: (() -> Unit)?,
                           widget: (String) -> Unit, emoji: () -> Unit, uploadLimitMiB: Int?, canAttach: Boolean,
                           format: () -> Unit, globalTime: () -> Unit, mention: () -> Unit, channelLink: () -> Unit,
-                          sendLater: (() -> Unit)?, sendKeys: (() -> Unit)?) {
+                          sendLater: (() -> Unit)?, sendKeys: (() -> Unit)?, expand: (() -> Unit)?) {
     val tools = if (editing) store.editTools else store.composer
     val panel by tools.panel.collectAsStateWithLifecycle()
     val resolver = LocalContext.current.applicationContext.contentResolver
@@ -56,6 +56,8 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
         Tool(R.drawable.ms_add, stringResource(R.string.composer_tools)) { menu = true }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = palette.surface,
             shape = MaterialTheme.shapes.large) {
+            if (expand != null) DropdownMenuItem(text = { Text(stringResource(R.string.expand_composer)) },
+                onClick = { menu = false; expand() })
             DropdownMenuItem(text = { Column {
                 Text(stringResource(R.string.upload_files))
                 if (uploadLimitMiB != null) Text(stringResource(R.string.upload_limit, uploadLimitMiB), style = type.bodySmall)

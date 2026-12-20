@@ -107,7 +107,14 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         if (recent) dispatch(Action.FilterRecent(state.recentFilter.copy(query = value?.text.orEmpty())))
     }
     val filtering = filter != null && screen != Screen.Directory
-    val back = { if (filtering) updateFilter(null) else dispatch(Action.Back) }
+    var expanded by remember(state.visit, state.jump) { mutableStateOf(false) }
+    LaunchedEffect(state.sentId) { if (state.sentId != null) expanded = false }
+    val writing = expanded && screen is Screen.Thread && !screen.chat.mutedDirect(state.mutedUsers) && state.mutesLoaded
+    val back = {
+        if (writing) expanded = false
+        else if (filtering) updateFilter(null)
+        else dispatch(Action.Back)
+    }
     BackHandler(screen !is Screen.Home || filtering, back)
     var reconnect by remember(store) { mutableIntStateOf(0) }
     LifecycleResumeEffect(store, reconnect) {
@@ -119,8 +126,14 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             verticalAlignment = Alignment.CenterVertically) {
             if (screen is Screen.Home) {
                 Tool(R.drawable.ms_account_circle, stringResource(R.string.account)) { account = true }
-            } else Tool(R.drawable.ms_chevron_left, stringResource(R.string.back), back)
+            } else Tool(R.drawable.ms_chevron_left, stringResource(if (writing) R.string.collapse_composer else R.string.back), back)
             Header(state, client.organization, availability, Modifier.weight(1f))
+            if (writing) {
+                TextButton({ store.composer.preview(state.draft) }, enabled = state.draft.isNotBlank() && !state.sending) {
+                    Text(stringResource(R.string.preview_message))
+                }
+                return@Row
+            }
             if (screen is Screen.Thread || screen is Screen.Topics || screen is Screen.Timeline || screen is Screen.Results || screen == Screen.Home(Tab.Recent)) {
                 ConversationMenu(state, store.channels, store.views, views, preferences.featureLevel, inbox, store::topicAccess, dispatch)
             }
@@ -257,7 +270,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         }
         if (state.mutesLoaded || screen is Screen.Topics || screen == Screen.Home(Tab.Channels)) key(screen, state.visit) {
             if (screen is Screen.Thread || screen is Screen.Timeline || screen is Screen.Results && !screen.inbox)
-                Transcript(state, store, searching = filtering)
+                Transcript(state, store, searching = filtering, expanded = writing) { expanded = true }
             else if (screen is Screen.Home && state.feed != null && remember(filter?.text) { Search(filter?.text.orEmpty()).hasFilters }) {
                 Text(stringResource(R.string.search_run_filters), style = type.bodySmall, color = palette.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
