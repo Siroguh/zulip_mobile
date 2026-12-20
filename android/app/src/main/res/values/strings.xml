@@ -760,6 +760,8 @@
     <string name="shortcut_search">Search or filter this view</string>
     <string name="shortcut_rows">Move through Inbox or Recent</string>
     <string name="shortcut_actions">Move between row actions</string>
+    <string name="shortcut_toggle_mute">Mute or unmute the current topic</string>
+    <string name="shortcut_channel_feed">Channel feed or return to topic</string>
     <string name="shortcut_send">Send or save</string>
     <string name="shortcut_newline">New line</string>
     <string name="next_followed">Next unread followed topic</string>

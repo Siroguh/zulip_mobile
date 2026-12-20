@@ -73,6 +73,10 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                 state.subscriptions[chat.channel.id]?.channel != chat.channel)) return null
         return { mark(Feed.Chat(chat)) }
     }
+    fun rowKeys(chat: Conversation): Modifier {
+        if (chat !is Conversation.Thread || state.subscriptions[chat.channel.id]?.channel != chat.channel) return Modifier
+        return Modifier.topicKeys(chat, dispatch, inTopics = channel != null)
+    }
     review?.let { request ->
         if (state.counterRead(request.target, level) == request) {
             ReadCounterDialog(request, { review = null }) {
@@ -110,6 +114,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                     items(rows, key = { it.chat.key }) { entry ->
                         val preview = previews[entry.last]?.takeIf { it.conversation.key == entry.chat.key && it.unread }
                         ConversationRow(preview, true, me, availability = availability, count = entry,
+                            modifier = rowKeys(entry.chat),
                             visibility = entry.chat.visibility(state.policies, state.subscriptions), grouped = grouped, mark = markChat(entry.chat),
                             options = { TopicOptions(it, state, preferences.featureLevel, dispatch) }) {
                             dispatch(Action.OpenUnread(entry.chat.key))
@@ -142,6 +147,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                 val chat = Conversation.Thread(screen.channel, topic.name)
                 val count = state.topicUnread(chat)
                 SimpleRow(R.drawable.ms_chat_bubble, topic.name.ifEmpty { emptyTopic }, policy, count = count?.count,
+                    modifier = rowKeys(chat),
                     mentions = count?.mentions ?: 0, dot = policy == TopicVisibility.Muted,
                     mark = count?.let { markChat(chat) }, trailing = {
                         TopicOptions(chat, state, preferences.featureLevel, dispatch)
@@ -180,6 +186,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
             } else if (recent) {
                 items(rows, key = { it.latest.conversation.key }) { row ->
                     ConversationRow(row.latest, row.unread, me, availability = availability, count = row.count, visibility = row.visibility,
+                        modifier = rowKeys(row.latest.conversation),
                         mark = row.count?.let { markChat(it.chat) },
                         options = { TopicOptions(it, state, preferences.featureLevel, dispatch) }) {
                         dispatch(Action.Open(row.latest.conversation))
@@ -243,6 +250,7 @@ internal fun Older(loading: Boolean, dispatch: (Action) -> Unit) {
 
 @Composable
 private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null, options: ChannelOptions? = null,
+                      modifier: Modifier = Modifier,
                       count: Int? = null, mentions: Int = 0, dot: Boolean = false, mark: (() -> Unit)? = null,
                       detail: StatusLine? = null, profile: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null,
                       onClick: () -> Unit) {
@@ -250,7 +258,7 @@ private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null,
     val label = stringResource(R.string.mark_destination_read, title)
     val open = if (mark == null) Modifier.clickable(onClick = onClick)
         else Modifier.combinedClickable(onClick = onClick, onLongClickLabel = label, onLongClick = mark)
-    Row(Modifier.fillMaxWidth().then(open).heightIn(min = 56.dp).padding(horizontal = 16.dp),
+    Row(modifier.fillMaxWidth().then(open).heightIn(min = 56.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (profile != null) Tool(icon, stringResource(R.string.profile_of, title), profile)
         else Symbol(icon, color = palette.onSurfaceVariant)
@@ -279,11 +287,12 @@ private fun RowCounter(count: Int, mentions: Int, label: String, mark: (() -> Un
 
 @Composable
 private fun ConversationRow(message: Message?, unread: Boolean, me: Person,
+                            modifier: Modifier = Modifier,
                             availability: AvailabilityState? = null, count: UnreadRow? = null,
                             visibility: TopicVisibility? = null, grouped: Boolean = false,
                             mark: (() -> Unit)?, options: (@Composable (Conversation.Thread) -> Unit)? = null, onClick: () -> Unit) {
     val chat = count?.chat ?: requireNotNull(message).conversation
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         ConversationSummary(Modifier.weight(1f).clickable(onClick = onClick), chat, message, unread, me, availability, count, visibility, grouped)
         if (count != null) RowCounter(count.count, count.mentions,
             stringResource(R.string.mark_destination_read, destinationLabel(chat)), mark)

@@ -31,6 +31,8 @@ Open **Account → Keyboard shortcuts** or press **?** for the keyboard referenc
 
 Use **T** for Recent, **A** for Combined feed, **Shift + P** for Direct, **Ctrl + @** for Mentions, **\*** for Starred, **D** for server drafts, **X** for a new DM and **Shift + Y** for status. **/** or **Ctrl + K** opens the current screen’s search or filter. Text fields keep normal typing and editing shortcuts.
 
+Press **Shift + M** to toggle mute for the open topic or a focused topic in Inbox, Recent or Topics. In a muted channel this toggles between an explicit unmute and the channel default. Muting a followed topic stops following it. Use **Y** to list topics from a conversation, channel feed or focused Inbox or Recent topic. **S** switches from a topic or topic list to its channel feed; press it again to return.
+
 **Account → Navigation → Show unread counts for** syncs the Channels list with Zulip’s web sidebar (feature level 210+). Choose **All channels**, **Unmuted channels and topics** or **No channels**. A dot replaces a hidden number. Screen readers and the **Topics** header still give the count. Muted channels show unread messages from followed or explicitly unmuted topics first; if there are none, the indicator describes muted messages only. Muted messages never increase the home total.
 
 **Show unread total on home view** (398+) controls your home view’s badge in **Views** and pinned shortcuts. You can also change it from **View actions** on your home view. The open home view always shows its own positive total, independent of filters. Mentions and stars have separate counts.

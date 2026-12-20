@@ -100,6 +100,7 @@ sealed interface Action {
     data class FilterRecent(val filter: RecentFilter) : Action
     data class FilterInbox(val filter: InboxFilter) : Action
     data class OpenFeed(val channel: Channel) : Action
+    data class ToggleChannelFeed(val channel: Channel) : Action
     data class Open(val chat: Conversation, val target: Long? = null) : Action
     data class OpenUnread(val key: String) : Action
     data class NextUnread(val kind: UnreadKind) : Action
@@ -145,6 +146,7 @@ sealed interface Action {
     data object CloseMoveReview : Action
     data object ToggleResolved : Action
     data class BrowseTopics(val browser: TopicBrowser?) : Action
+    data class ToggleTopicMute(val chat: Conversation.Thread) : Action
     data class SetVisibility(val value: TopicVisibility, val target: Conversation.Thread? = null, val before: ConfiguredTopic? = null) : Action
     data class DeleteTopic(val review: TopicDeletion) : Action
     data object SendLater : Action
@@ -466,6 +468,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 }
             }
             is Action.OpenFeed -> push(Screen.Timeline(action.channel))
+            is Action.ToggleChannelFeed -> {
+                val channel = action.channel
+                val screen = current.screen
+                fun Screen?.inChannel() = this == Screen.Topics(channel) ||
+                    this is Screen.Thread && (chat as? Conversation.Thread)?.channel == channel
+                if (screen.inChannel()) dispatch(Action.OpenFeed(channel))
+                else if (screen == Screen.Timeline(channel) && history.lastOrNull()?.screen.inChannel()) dispatch(Action.Back)
+            }
             is Action.ViewProfile -> profiles.open(action.person.id)
             is Action.ReplyMention -> {
                 if ((current.screen as? Screen.Thread)?.chat !is Conversation.Thread || action.person.id in current.mutedUsers) return
@@ -623,6 +633,18 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             is Action.DeleteTopic -> deleteTopic(action.review)
             is Action.BrowseTopics -> if (current.screen is Screen.Home) current = current.copy(topicBrowser = action.browser, topicFailure = null)
             is Action.SetVisibility -> setVisibility(action)
+            is Action.ToggleTopicMute -> {
+                val chat = action.chat
+                if (!current.mutesLoaded || current.markingRange || current.inspection != null) return
+                val sub = current.subscriptions[chat.channel.id]?.takeIf { it.channel == chat.channel } ?: return
+                val before = current.topicSettings.entries[chat.key]
+                val next = if (sub.options.muted) {
+                    if (before?.visibility == TopicVisibility.Followed || before?.visibility == TopicVisibility.Unmuted)
+                        TopicVisibility.Default else TopicVisibility.Unmuted
+                } else if (before?.visibility == TopicVisibility.Muted) TopicVisibility.Default else TopicVisibility.Muted
+                val opened = (current.screen as? Screen.Thread)?.chat == chat
+                setVisibility(Action.SetVisibility(next, chat.takeUnless { opened }, before))
+            }
             is Action.Seen -> if (reading.state.value.policy?.automatic(current.screen) == true) markRead(action.ids)
             is Action.Read -> markRead(listOf(action.id), manual = true)
             is Action.MarkRange -> markRange(action)

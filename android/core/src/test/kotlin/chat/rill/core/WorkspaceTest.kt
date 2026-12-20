@@ -6245,6 +6245,63 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `mute shortcut follows current channel defaults and rejects a stale conversation or subscription`() = runTest {
+        val source = Client()
+        val writes = mutableListOf<ConfiguredTopic>()
+        val client = object : ChatClient by source {
+            override suspend fun visibility(thread: Conversation.Thread, value: TopicVisibility) { writes += thread.setting(value) }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Preferences(emptyMap(), featureLevel = 525),
+            Change.Subscriptions(listOf(Subscription(channel))), Change.Visibility(listOf(first.setting(TopicVisibility.Followed)))))
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        val toggle = Action.ToggleTopicMute(first)
+        store.dispatch(Action.ToggleTopicMute(second))
+        store.dispatch(toggle)
+        store.dispatch(toggle)
+        advanceUntilIdle()
+        store.dispatch(toggle)
+        advanceUntilIdle()
+        source.updates.emit(setOf(Change.Subscriptions(listOf(Subscription(channel, ChannelOptions(muted = true))))))
+        advanceUntilIdle()
+        store.dispatch(toggle)
+        advanceUntilIdle()
+        source.updates.emit(setOf(Change.Visibility(listOf(first.setting(TopicVisibility.Followed)))))
+        advanceUntilIdle()
+        store.dispatch(toggle)
+        advanceUntilIdle()
+        source.updates.emit(setOf(Change.Subscriptions(emptyList())))
+        advanceUntilIdle()
+        store.dispatch(toggle)
+        advanceUntilIdle()
+        assertEquals(listOf(TopicVisibility.Muted, TopicVisibility.Default, TopicVisibility.Unmuted, TopicVisibility.Default)
+            .map { first.setting(it) }, writes)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `channel feed shortcut returns only to the same channel and keeps the originating draft and anchor`() = runTest {
+        val store = WorkspaceStore(Client(), this)
+        store.dispatch(Action.Open(first, 77))
+        store.dispatch(Action.Edit("untouched"))
+        val toggle = Action.ToggleChannelFeed(channel)
+        store.dispatch(toggle)
+        advanceUntilIdle()
+        assertEquals(Screen.Timeline(channel), store.state.value.screen)
+        store.dispatch(toggle)
+        assertEquals(Screen.Thread(first, 77), store.state.value.screen)
+        assertEquals("untouched", store.state.value.draft)
+        val other = Channel(11, "other")
+        store.dispatch(Action.OpenFeed(other))
+        store.dispatch(Action.ToggleChannelFeed(other))
+        assertEquals(Screen.Timeline(other), store.state.value.screen)
+        store.dispatch(Action.Back)
+        store.dispatch(Action.Back)
+        assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+    }
+
     @Test fun `policy changes survive navigation and reconnect replaces stale visibility`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

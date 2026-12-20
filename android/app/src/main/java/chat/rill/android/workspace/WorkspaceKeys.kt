@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.*
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -77,6 +78,19 @@ internal fun WorkspaceKeys(store: WorkspaceStore, inbox: Inbox?, rows: Conversat
                 'd' -> open(BuiltInView.Drafts)
                 'x' -> if (store.state.value.screen != Screen.Directory) store.dispatch(Action.NewDirect)
                 'Y' -> store.availability.open()
+                'M', 's', 'y' -> {
+                    val state = store.state.value
+                    val thread = (state.screen as? Screen.Thread)?.chat as? Conversation.Thread
+                    val channel = thread?.channel ?: (state.screen as? Screen.Timeline)?.channel
+                        ?: (state.screen as? Screen.Topics)?.channel ?: return@OnUnhandledKeyEventListener false
+                    when {
+                        key == 'M' && thread != null -> store.dispatch(Action.ToggleTopicMute(thread))
+                        key == 's' -> store.dispatch(Action.ToggleChannelFeed(channel))
+                        key == 'y' && state.screen !is Screen.Topics && state.subscriptions[channel.id]?.channel == channel ->
+                            store.dispatch(Action.OpenChannel(channel))
+                        else -> return@OnUnhandledKeyEventListener false
+                    }
+                }
                 'j', 'k', 'h', 'l' -> return@OnUnhandledKeyEventListener rows?.move(key, focus) == true
                 else -> return@OnUnhandledKeyEventListener false
             }
@@ -84,6 +98,21 @@ internal fun WorkspaceKeys(store: WorkspaceStore, inbox: Inbox?, rows: Conversat
         }
         view.addOnUnhandledKeyEventListener(listener)
         onDispose { view.removeOnUnhandledKeyEventListener(listener) }
+    }
+}
+
+/** Use the row that actually owns keyboard focus, including its count and menu button. */
+internal fun Modifier.topicKeys(chat: Conversation.Thread, dispatch: (Action) -> Unit, inTopics: Boolean): Modifier {
+    return onPreviewKeyEvent { event ->
+        val key = event.nativeKeyEvent
+        if (key.deviceId < 0 || key.flags and KeyEvent.FLAG_SOFT_KEYBOARD != 0) return@onPreviewKeyEvent false
+        val action = when {
+            key.hasModifiers(KeyEvent.META_SHIFT_ON) && key.getUnicodeChar(KeyEvent.META_SHIFT_ON) == 'M'.code -> Action.ToggleTopicMute(chat)
+            !inTopics && key.hasNoModifiers() && key.getUnicodeChar(0) == 'y'.code -> Action.OpenChannel(chat.channel)
+            else -> return@onPreviewKeyEvent false
+        }
+        if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) dispatch(action)
+        true
     }
 }
 
@@ -120,6 +149,9 @@ internal fun ShortcutDialog(settings: PreferenceState, close: () -> Unit) {
             Shortcut(R.string.next_direct, "P")
             Shortcut(R.string.shortcut_rows, "↑ ↓  ·  K J")
             Shortcut(R.string.shortcut_actions, "← →  ·  H L")
+            if (settings.featureLevel >= 134) Shortcut(R.string.shortcut_toggle_mute, "Shift + M")
+            Shortcut(R.string.shortcut_channel_feed, "S")
+            Shortcut(R.string.channel_topics, "Y")
             Shortcut(R.string.recent, "T")
             Shortcut(R.string.combined_feed, "A")
             Shortcut(R.string.direct_messages, "Shift + P")
