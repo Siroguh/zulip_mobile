@@ -209,7 +209,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val audience = ComposeAudience(client, scope, profiles.subscriptions) { current }
     val transcriptPeople = TranscriptPeople(client, scope)
     val searchSuggestions = SearchSuggestions(client, scope)
-    val quotes = MessageQuotes(client, scope, { current }, ::canAppendQuote, ::appendQuote)
+    val quotes = MessageQuotes(client, scope, { current }, drafts, { push(Screen.Thread(it)) }, ::canAppendQuote, ::appendQuote)
     fun share(text: String, files: List<Upload> = emptyList()) {
         interaction()
         quotes.share(text, files)

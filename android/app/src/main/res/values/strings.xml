@@ -1257,6 +1257,17 @@
     <string name="draft_stays">Your draft stays here unless you move it. Any existing draft at the destination is saved separately in Local drafts.</string>
     <string name="attempt_stays">This reply may already have been sent. It stays in the original conversation.</string>
     <string name="transfer_draft">Move draft and open</string>
+    <string name="change_destination">Change destination</string>
+    <string name="move_draft_review">Move this draft?</string>
+    <string name="draft_from">From: %1$s</string>
+    <string name="draft_to">To: %1$s</string>
+    <string name="same_draft_destination">You’re already writing here. Go back to choose another conversation.</string>
+    <string name="move_draft_dm">Check the recipients before sending this as a direct message.</string>
+    <string name="move_draft_private">This is a different audience. Members of the private channel can read the message once you send it.</string>
+    <string name="move_draft_public">This is a public channel. People outside the original conversation may read the message once you send it.</string>
+    <string name="draft_keep_separate">Your existing draft there will be kept separately in Local drafts.</string>
+    <string name="move_draft_note">The draft will leave this conversation. You can review it again before sending.</string>
+    <string name="move_draft_unavailable">Can’t move this draft. Check the original text, destination and pending sends, then choose again.</string>
     <string name="open_moved">Open moved messages</string>
     <string name="stay_here">Keep replying here</string>
     <string name="moved_schedule">Messages moved. Review the move in the original conversation before scheduling.</string>

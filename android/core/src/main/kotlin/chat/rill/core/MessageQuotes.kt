@@ -13,6 +13,8 @@ data class QuotePanel internal constructor(
     val choosing: Boolean,
     val excerpt: MessageInfo.Source? = null,
     val sharedText: String? = null,
+    val moving: LocalDraft? = null,
+    val displaced: LocalDraft? = null,
     val files: List<SharedFile> = emptyList(),
     val uploading: Upload? = null,
     val channel: Channel? = null,
@@ -25,6 +27,7 @@ data class QuotePanel internal constructor(
     val problem: Problem? = null,
 ) {
     val reply get() = selected.firstOrNull()?.conversation?.takeIf { to -> selected.all { it.conversation.key == to.key } }
+    val sameDestination get() = moving != null && moving.key == destination?.key
     fun canPost(topic: String) = posting == null || posting == PostingIssue.RepliesOnly && topics.any { it.name.equals(topic, true) }
     fun matches(visible: List<Message>): Boolean {
         val latest = visible.associateBy { it.id }
@@ -42,12 +45,30 @@ class MessageQuotes internal constructor(
     private val client: ChatClient,
     private val scope: CoroutineScope,
     private val workspace: () -> Workspace,
+    private val drafts: LocalDrafts,
+    private val openMoved: (Conversation) -> Unit,
     private val canAppend: (Conversation) -> Boolean,
     private val append: (Conversation, Long?, Long?, String) -> Unit,
 ) {
     private val mutable = MutableStateFlow<QuotePanel?>(null)
     val state = mutable.asStateFlow()
     private var request: Job? = null
+
+    private fun movableDraft(): LocalDraft? {
+        val current = workspace()
+        val chat = (current.screen as? Screen.Thread)?.chat ?: return null
+        if (!current.mutesLoaded || current.inspection != null || current.sending || current.draft.isBlank() ||
+            chat.mutedDirect(current.mutedUsers) || chat.key in current.topicMoves || current.deletingTopic == chat.key) return null
+        return drafts[chat.key]?.takeIf { it.movable && it.text == current.draft && !drafts.sending(it.key) }
+    }
+
+    val canMoveDraft get() = movableDraft() != null
+
+    fun moveDraft() {
+        val draft = movableDraft() ?: return
+        close()
+        mutable.value = QuotePanel(null, QuoteStep.Channels, emptyList(), false, moving = draft)
+    }
 
     /** Shares use the same reviewed audience as forwarding, but have no server message or permalink. */
     internal fun share(text: String, files: List<Upload>) {
@@ -81,7 +102,7 @@ class MessageQuotes internal constructor(
             QuoteStep.People, QuoteStep.Topic -> QuoteStep.Channels
             QuoteStep.Review -> if (panel.destination is Conversation.Direct) QuoteStep.People else QuoteStep.Topic
         }
-        mutable.value = panel.copy(step = step, destination = null, busy = false, problem = null)
+        mutable.value = panel.copy(step = step, destination = null, displaced = null, busy = false, problem = null)
     }
 
     private fun at(step: QuoteStep) = mutable.value?.takeIf { it.step == step && !it.busy }
@@ -152,7 +173,7 @@ class MessageQuotes internal constructor(
     fun reviewPeople() {
         val panel = at(QuoteStep.People) ?: return
         if (panel.recipients.isEmpty() || panel.recipients.any { it !in panel.people || it.id in workspace().mutedUsers }) return
-        mutable.value = panel.copy(step = QuoteStep.Review, destination = Conversation.Direct.of(panel.recipients, client.me))
+        review(panel, Conversation.Direct.of(panel.recipients, client.me))
     }
 
     fun reviewTopic(input: String) {
@@ -161,7 +182,32 @@ class MessageQuotes internal constructor(
         val current = workspace()
         val chat = Conversation.Thread(channel, current.topicRules.canonical(input))
         if (current.subscriptions[channel.id]?.channel != channel || current.topicIssue(chat) != null || !panel.canPost(chat.topic)) return
-        mutable.value = panel.copy(step = QuoteStep.Review, destination = chat, problem = null)
+        review(panel, chat)
+    }
+
+    private fun review(panel: QuotePanel, chat: Conversation) {
+        mutable.value = panel.copy(step = QuoteStep.Review, destination = chat, problem = null,
+            displaced = if (panel.moving != null) drafts[chat.key] else null)
+    }
+
+    /** A local move never appends text or carries a retry key across audiences. */
+    fun confirmMove(review: QuotePanel) {
+        val panel = at(QuoteStep.Review)?.takeIf { it === review && !it.sameDestination } ?: return
+        val source = panel.moving ?: return
+        val to = panel.destination ?: return
+        val version = workspace().permissionVersion
+        fun checkCurrent() {
+            if (source !== movableDraft() || drafts[to.key] !== panel.displaced || !canAppend(to) ||
+                workspace().permissionVersion != version) throw ChatFailure(Problem.QuoteUnavailable)
+        }
+        run(panel) {
+            checkCurrent()
+            validate(to)
+            checkCurrent()
+            drafts.move(source, to)
+            close()
+            openMoved(to)
+        }
     }
 
     private fun run(panel: QuotePanel, work: suspend () -> Unit) {
@@ -179,6 +225,7 @@ class MessageQuotes internal constructor(
     /** Ambiguous writes need a second, explicit confirmation tied to this exact review. */
     fun compose(confirmed: QuotePanel?) {
         val panel = at(QuoteStep.Review) ?: at(QuoteStep.Messages) ?: return
+        if (panel.moving != null) return
         if (confirmed != null && confirmed !== panel || confirmed == null && panel.files.any { it.uncertain }) return
         val to = panel.destination ?: panel.reply ?: return
         run(panel) {

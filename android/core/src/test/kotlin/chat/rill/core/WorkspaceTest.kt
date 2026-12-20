@@ -4559,6 +4559,137 @@ class WorkspaceTest {
         assertEquals(0, base.sends)
     }
 
+    @Test fun `changing draft destination keeps an existing draft separate in one durable update and never sends`() = runTest {
+        val client = Client()
+        val writes = mutableListOf<List<LocalDraft>>()
+        val store = WorkspaceStore(client, this, storage = DraftStorage(emptyList()) { writes.add(it) })
+        val sync = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel)))))
+        store.dispatch(Action.Open(second))
+        store.dispatch(Action.Edit("other"))
+        store.dispatch(Action.Back)
+        store.dispatch(Action.Open(first))
+        val text = "  **Notes**\n🐟  "
+        store.dispatch(Action.Edit(text))
+        advanceUntilIdle()
+        writes.clear()
+        val picker = store.quotes
+        picker.moveDraft()
+        picker.channel(channel)
+        advanceUntilIdle()
+        picker.reviewTopic(first.topic.uppercase())
+        assertTrue(picker.state.value!!.sameDestination)
+        picker.confirmMove(picker.state.value!!)
+        picker.back()
+        picker.reviewTopic(second.topic)
+        val review = picker.state.value!!
+        assertEquals("other", review.displaced?.text)
+        picker.compose()
+        picker.back()
+        picker.reviewTopic(second.topic)
+        picker.confirmMove(review)
+        advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        assertEquals(text, store.state.value.draft)
+        val fresh = picker.state.value!!
+        picker.confirmMove(fresh)
+        picker.confirmMove(fresh)
+        advanceUntilIdle()
+        assertNull(picker.state.value)
+        assertEquals(Screen.Thread(second), store.state.value.screen)
+        assertEquals(text, store.state.value.draft)
+        val snapshot = writes.single()
+        assertEquals(listOf(text, "other"), snapshot.map { it.text })
+        assertTrue(snapshot.all { it.chat.key == second.key })
+        assertNotNull(snapshot.last().parked)
+        store.dispatch(Action.Back)
+        assertEquals("", store.state.value.draft)
+        store.openDraft(snapshot.last())
+        assertEquals("other", store.state.value.draft)
+        assertEquals(0, client.sends)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `a draft change or muted recipient during a destination lookup cancels the transfer`() = runTest {
+        val maya = Person(2, "Maya")
+        val base = Client().apply { directory = listOf(me, maya) }
+        val api = object : ChatClient by base {
+            override suspend fun people() = withContext(NonCancellable) { delay(80); base.directory }
+        }
+        val store = WorkspaceStore(api, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered))
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("private"))
+        advanceUntilIdle()
+        val picker = store.quotes
+        fun start() {
+            picker.moveDraft()
+            picker.direct()
+            advanceUntilIdle()
+            picker.toggleRecipient(maya)
+            picker.reviewPeople()
+            picker.confirmMove(picker.state.value!!)
+            runCurrent()
+        }
+        start()
+        store.dispatch(Action.Edit("changed"))
+        advanceUntilIdle()
+        assertEquals(Problem.QuoteUnavailable, picker.state.value?.problem)
+        start()
+        picker.back()
+        advanceUntilIdle()
+        assertEquals(QuoteStep.People, picker.state.value?.step)
+        start()
+        base.updates.emit(setOf(Change.MutedUsers(setOf(maya.id))))
+        advanceUntilIdle()
+        assertEquals(Problem.QuoteUnavailable, picker.state.value?.problem)
+        assertEquals("changed", store.localDrafts.value.single().text)
+        assertEquals(first.key, store.localDrafts.value.single().key)
+        assertEquals(0, base.sends)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `pending and uncertain attempts stay put and a freshly restricted topic cannot receive a draft`() = runTest {
+        val base = Client().apply { fail = true }
+        val restricted = Subscription(channel, posting = PostingRules(create = GroupPermission(emptySet(), emptySet())))
+        val api = object : ChatClient by base { override suspend fun subscriptions() = listOf(restricted) }
+        val store = WorkspaceStore(api, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel)))))
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("attempt"))
+        advanceUntilIdle()
+        val picker = store.quotes
+        store.dispatch(Action.Send)
+        picker.moveDraft()
+        assertNull(picker.state.value)
+        advanceUntilIdle()
+        assertTrue(store.localDrafts.value.single().retry!!.uncertain)
+        picker.moveDraft()
+        assertNull(picker.state.value)
+        store.dispatch(Action.Open(second))
+        store.dispatch(Action.Edit("new"))
+        picker.moveDraft()
+        picker.channel(channel)
+        advanceUntilIdle()
+        picker.reviewTopic(first.topic)
+        picker.confirmMove(picker.state.value!!)
+        advanceUntilIdle()
+        assertEquals(Problem.QuoteUnavailable, picker.state.value?.problem)
+        picker.back()
+        picker.reviewTopic("New topic")
+        picker.confirmMove(picker.state.value!!)
+        advanceUntilIdle()
+        assertEquals(Problem.QuoteUnavailable, picker.state.value?.problem)
+        assertEquals(listOf("new", "attempt"), store.localDrafts.value.map { it.text })
+        assertEquals(1, base.sends)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `incoming shares preserve exact text and draft boundaries and require a reviewed live audience`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

@@ -58,6 +58,8 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
             shape = MaterialTheme.shapes.large) {
             if (expand != null) DropdownMenuItem(text = { Text(stringResource(R.string.expand_composer)) },
                 onClick = { menu = false; expand() })
+            if (!editing && draft.isNotBlank()) DropdownMenuItem(text = { Text(stringResource(R.string.change_destination)) },
+                enabled = store.quotes.canMoveDraft, onClick = { menu = false; store.quotes.moveDraft() })
             DropdownMenuItem(text = { Column {
                 Text(stringResource(R.string.upload_files))
                 if (uploadLimitMiB != null) Text(stringResource(R.string.upload_limit, uploadLimitMiB), style = type.bodySmall)

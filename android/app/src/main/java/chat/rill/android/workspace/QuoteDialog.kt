@@ -20,6 +20,7 @@ import chat.rill.core.*
 @Composable
 internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Workspace, me: Person, account: String) {
     val shared = panel.sharedText
+    val moving = panel.moving
     val files = panel.files
     val pending = files.filter { it.result == null }
     val oversized = pending.any { it.oversized(state.uploadLimitMiB) }
@@ -34,7 +35,8 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
     var topic by remember(panel.channel) { mutableStateOf("") }
     val visible = remember(state.messages, state.screen, state.mutedUsers, state.policies, state.subscriptions) { state.quotable() }
     val selected = panel.selected.map { it.id }.toSet()
-    val changed = remember(visible, panel.selected) { !panel.matches(visible) }
+    val changed = if (moving != null) !quotes.canMoveDraft || state.draft != moving.text
+        else remember(visible, panel.selected) { !panel.matches(visible) }
     val step = panel.step
     val waiting = shared != null && !state.mutesLoaded
     val enabled = !panel.busy && !changed && !waiting
@@ -47,10 +49,15 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
     val list = rememberLazyListState(visible.indexOfFirst { it.id == panel.anchor }.coerceAtLeast(0))
     val title = when (step) {
         QuoteStep.Messages -> R.string.select_messages
-        QuoteStep.Channels -> if (shared == null) R.string.forward_to else R.string.share_destination
+        QuoteStep.Channels -> when {
+            moving != null -> R.string.change_destination
+            shared == null -> R.string.forward_to
+            else -> R.string.share_destination
+        }
         QuoteStep.Topic -> R.string.forward_topic
         QuoteStep.People -> R.string.forward_direct
         QuoteStep.Review -> when {
+            moving != null -> R.string.move_draft_review
             files.isNotEmpty() -> R.string.share_files_review
             shared == null -> R.string.forward_review
             else -> R.string.share_review
@@ -66,6 +73,8 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                 files.size, it.name), style = type.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             when {
                 waiting -> Text(stringResource(R.string.share_waiting), style = type.bodySmall)
+                moving != null && (changed || panel.problem == Problem.QuoteUnavailable) ->
+                    Text(stringResource(R.string.move_draft_unavailable), color = palette.error, style = type.bodyMedium)
                 changed -> Text(stringResource(R.string.quote_missing), color = palette.error, style = type.bodyMedium)
                 shared != null && panel.problem == Problem.QuoteUnavailable -> Text(stringResource(R.string.share_unavailable),
                     color = palette.error, style = type.bodyMedium)
@@ -119,7 +128,6 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                         LazyColumn(Modifier.weight(1f, fill = false)) {
                             items(rows, key = Topic::name) { row ->
                                 QuoteChoice(row.name.ifEmpty { LocalEmptyTopic.current }, enabled) {
-                                    topic = row.name
                                     quotes.reviewTopic(row.name)
                                 }
                             }
@@ -146,7 +154,9 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                     }
                 }
                 QuoteStep.Review -> if (!changed) LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    item {
+                    if (moving != null) item {
+                        DraftDestination(moving, panel)
+                    } else item {
                         Text(destinationLabel(panel.destination), style = type.titleMedium)
                         Text(stringResource(when {
                             files.isNotEmpty() -> R.string.share_files_note
@@ -187,7 +197,9 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                         else stringResource(R.string.continue_label))
                 }
                 QuoteStep.People -> TextButton(quotes::reviewPeople, enabled = enabled && recipientsReady) { Text(stringResource(R.string.continue_label)) }
-                QuoteStep.Review -> TextButton({ if (uncertain == null) quotes.compose() else retry = true }, enabled = enabled && !oversized) {
+                QuoteStep.Review -> if (moving != null) TextButton({ quotes.confirmMove(panel) }, enabled = enabled && !panel.sameDestination) {
+                    Text(stringResource(R.string.transfer_draft))
+                } else TextButton({ if (uncertain == null) quotes.compose() else retry = true }, enabled = enabled && !oversized) {
                     Text(stringResource(when {
                         uncertain != null -> R.string.share_retry
                         pending.isNotEmpty() -> R.string.share_upload
@@ -200,6 +212,30 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
             step == QuoteStep.Review && panel.busy && files.isNotEmpty() -> R.string.share_stop
             else -> R.string.back
         })) } })
+}
+
+@Composable
+private fun DraftDestination(draft: LocalDraft, panel: QuotePanel) {
+    val destination = panel.destination ?: return
+    val channel = (destination as? Conversation.Thread)?.channel
+    val source = (draft.chat as? Conversation.Thread)?.channel
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(stringResource(R.string.draft_from, destinationLabel(draft.chat)), style = type.labelLarge, color = palette.onSurfaceVariant)
+        Text(stringResource(R.string.draft_to, destinationLabel(destination)), style = type.titleMedium)
+        if (panel.sameDestination) {
+            Text(stringResource(R.string.same_draft_destination), style = type.bodyMedium)
+            return@Column
+        }
+        if (channel == null || channel.id != source?.id) Text(stringResource(when {
+            channel == null -> R.string.move_draft_dm
+            channel.private -> R.string.move_draft_private
+            else -> R.string.move_draft_public
+        }), style = type.bodyMedium)
+        if (panel.displaced != null) Text(stringResource(R.string.draft_keep_separate), style = type.bodyMedium)
+        Text(stringResource(R.string.move_draft_note), style = type.bodySmall, color = palette.onSurfaceVariant)
+        HorizontalDivider(color = palette.outlineVariant)
+        Text(draft.text, style = type.bodyMedium)
+    }
 }
 
 @Composable
