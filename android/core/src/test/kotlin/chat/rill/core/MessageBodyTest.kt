@@ -5,6 +5,20 @@ import org.junit.Test
 import java.time.Instant
 
 class MessageBodyTest {
+    @Test fun `pending inline images ignore the spinner and share the six image render budget`() {
+        val tag = """<img class="inline-image image-loading-placeholder" alt="Slide" src="https://elsewhere.org/spinner.svg"
+            data-original-src="/user_uploads/1/a/slide%201.png" data-original-dimensions="960x600">"""
+        val images = MessageBody("<p>${tag.repeat(7)}</p>").blocks.filterIsInstance<Block.Paragraph>().flatMap { it.spans }.mapNotNull { it.image }
+        val first = images.first()
+        val format = "840x560.webp"
+        assertNull(Thumbnail.from(first, "example.org"))
+        assertNull(Thumbnail.from(first, "example.org", "../photo.png"))
+        assertNull(Thumbnail.from(first.copy(original = "https://elsewhere.org${first.original}"), "example.org", format))
+        val previews = images.mapNotNull { Thumbnail.from(it, "example.org", format) }
+        assertEquals(6, previews.size)
+        assertTrue(previews.all { it.pending && it.path == "/user_uploads/thumbnail/1/a/slide%201.png/$format" })
+    }
+
     @Test fun `inline images use the original upload and only its matching thumbnail`() {
         val path = "/user_uploads/1/a/photo.png"
         val source = "/user_uploads/thumbnail/1/a/photo.png/840x560.webp"

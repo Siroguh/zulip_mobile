@@ -1,11 +1,37 @@
 package chat.rill.core
 
 import java.io.OutputStream
+import kotlinx.coroutines.*
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
 
 class DownloadsTest {
+    @Test fun `pending previews stop on cancellation and never fall back to original bytes on timeout`() = runTest {
+        var probes = 0
+        var transfers = 0
+        var ready = false
+        val source = object : DownloadClient {
+            override suspend fun thumbnailReady(thumbnail: Thumbnail): Boolean { probes++; return ready }
+            override suspend fun thumbnail(thumbnail: Thumbnail, output: OutputStream) { transfers++; output.write(42) }
+            override suspend fun downloadAvatar(url: String, output: OutputStream) = error("not an avatar")
+            override suspend fun download(path: String, output: OutputStream, progress: (Long, Long?) -> Unit) = error("unexpected original")
+        }
+        val downloads = Downloads(source, this)
+        val image = Thumbnail.from(InlineImage("/user_uploads/1/a/photo.png", "/spinner", null, true), "example.org", "840x560.webp")!!
+        val visible = launch { downloads.thumbnail(image) { it } }
+        delay(1000)
+        visible.cancelAndJoin()
+        assertEquals(1, probes)
+        val failure = runCatching { downloads.thumbnail(image) { it } }.exceptionOrNull()
+        assertTrue(failure is ChatFailure)
+        assertEquals(5, probes)
+        assertEquals(0, transfers)
+        ready = true
+        assertEquals(42, downloads.thumbnail(image) { it.single().toInt() })
+        assertEquals(1, transfers)
+    }
+
     @Test fun `gallery includes uploaded videos but audio stays separate and image search is precise`() {
         val chat = Conversation.Thread(Channel(1, "design"), "Layout")
         val html = """<p><audio src="/user_uploads/1/a/audio.MP3" title="Audio"></audio></p>

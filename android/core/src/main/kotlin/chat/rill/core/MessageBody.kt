@@ -27,13 +27,14 @@ data class Run(
     val image: InlineImage? = null, val emojiSource: String? = null, val unicode: Emoji? = null,
 )
 
-data class InlineImage(val original: String, val src: String, val ratio: Float?)
+data class InlineImage(val original: String, val src: String, val ratio: Float?, val pending: Boolean = false)
 
 private fun Element.image(original: String): InlineImage {
     val dimensions = attr("data-original-dimensions")
     val width = dimensions.substringBefore('x').toIntOrNull() ?: 0
     val height = dimensions.substringAfter('x', "").toIntOrNull() ?: 0
-    return InlineImage(original, attr("src"), if (width > 0 && height > 0) width.toFloat() / height else null)
+    return InlineImage(original, attr("src"), if (width > 0 && height > 0) width.toFloat() / height else null,
+        pending = hasClass("image-loading-placeholder"))
 }
 
 class MessageBody(html: String, hidePreviews: Boolean = false, actionAuthor: Person? = null) {

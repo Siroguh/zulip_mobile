@@ -70,6 +70,7 @@ private data class Registration(
     @SerialName("realm_message_retention_days") val retentionDays: Int? = 0,
     @SerialName("max_avatar_file_size_mib") val avatarLimit: Int? = null,
     @SerialName("max_file_upload_size_mib") val uploadLimit: Int? = null,
+    @SerialName("server_thumbnail_formats") val thumbnailFormats: List<ThumbnailFormat> = emptyList(),
     @SerialName("realm_avatar_changes_disabled") val avatarRestricted: Boolean = false,
     @SerialName("server_avatar_changes_disabled") val avatarsLocked: Boolean = false,
     @SerialName("server_name_changes_disabled") val namesLocked: Boolean = false,
@@ -319,6 +320,7 @@ internal fun Api.eventChanges(me: Person) = flow {
         try {
             val queue = register()
             featureLevel = queue.level
+            pendingThumbnailFormat.value = if (queue.level >= 479) queue.thumbnailFormats.preferredStill() else null
             reminderNoteLimit = queue.noteLimit
             messageLimit = queue.messageLength?.takeIf { it > 0 } ?: LEGACY_MESSAGE_LIMIT
             uploadLimitMiB = queue.uploadLimit?.coerceAtLeast(0)

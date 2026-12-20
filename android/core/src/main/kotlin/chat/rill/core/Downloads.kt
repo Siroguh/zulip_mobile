@@ -24,7 +24,11 @@ fun uploadLink(href: String, organization: String): Attachment? {
     return Attachment(parts.last(), path)
 }
 
+private val noPendingThumbnails = MutableStateFlow<String?>(null).asStateFlow()
+
 interface DownloadClient {
+    val pendingThumbnailFormat: StateFlow<String?> get() = noPendingThumbnails
+    suspend fun thumbnailReady(thumbnail: Thumbnail): Boolean = false
     suspend fun thumbnail(thumbnail: Thumbnail, output: OutputStream)
     suspend fun download(path: String, output: OutputStream, progress: (Long, Long?) -> Unit)
     suspend fun downloadAvatar(url: String, output: OutputStream)
@@ -48,16 +52,19 @@ val Attachment.isAudio get() = name.substringAfterLast('.', "").lowercase() in a
 const val playbackLimitMiB = 128
 
 /** Only an exact thumbnail of this upload may trigger an automatic authenticated request. */
-class Thumbnail private constructor(val file: Attachment, val path: String) {
+class Thumbnail private constructor(val file: Attachment, val path: String, val pending: Boolean) {
     companion object {
         private val format = Regex("[a-zA-Z0-9_-]+\\.[a-zA-Z0-9]+")
 
-        fun from(image: InlineImage, organization: String): Thumbnail? {
+        fun from(image: InlineImage, organization: String, pendingFormat: String? = null): Thumbnail? {
+            // MessageBody removes src beyond the per-message preview budget, including spinners.
+            if (image.src.isBlank()) return null
             val file = uploadLink(image.original, organization)?.takeIf { it.isImage } ?: return null
-            val name = image.src.substringAfterLast('/')
+            val name = if (image.pending) pendingFormat ?: return null else image.src.substringAfterLast('/')
             if (!format.matches(name)) return null
             val path = "/user_uploads/thumbnail/${file.url.removePrefix("/user_uploads/")}/$name"
-            return if (image.src == path || image.src == "https://$organization$path") Thumbnail(file, path) else null
+            if (!image.pending && image.src != path && image.src != "https://$organization$path") return null
+            return Thumbnail(file, path, image.pending)
         }
     }
 }
@@ -100,6 +107,7 @@ data class DownloadPanel(
 
 class Downloads(private val client: DownloadClient, private val scope: CoroutineScope) {
     private val thumbnails = Semaphore(2)
+    val pendingThumbnailFormat get() = client.pendingThumbnailFormat
 
     suspend fun <T> smallImage(path: String, decode: suspend (ByteArray) -> T): T = thumbnails.withPermit {
         val output = PreviewBuffer(emojiByteLimit)
@@ -108,11 +116,24 @@ class Downloads(private val client: DownloadClient, private val scope: Coroutine
         decode(output.toByteArray())
     }
 
-    suspend fun <T> thumbnail(image: Thumbnail, decode: suspend (ByteArray) -> T): T = thumbnails.withPermit {
-        val output = PreviewBuffer(2 * 1024 * 1024)
-        client.thumbnail(image, output)
-        currentCoroutineContext().ensureActive()
-        decode(output.toByteArray())
+    suspend fun <T> thumbnail(image: Thumbnail, decode: suspend (ByteArray) -> T): T {
+        if (image.pending) awaitThumbnail(image)
+        return thumbnails.withPermit {
+            val output = PreviewBuffer(2 * 1024 * 1024)
+            client.thumbnail(image, output)
+            currentCoroutineContext().ensureActive()
+            decode(output.toByteArray())
+        }
+    }
+
+    // Rendering updates normally replace the placeholder. While waiting, let other previews
+    // through and stop checking when the image leaves composition or the budget runs out.
+    private suspend fun awaitThumbnail(image: Thumbnail) {
+        for (wait in listOf(750L, 1500L, 3000L, 6000L)) {
+            delay(wait)
+            if (thumbnails.withPermit { client.thumbnailReady(image) }) return
+        }
+        throw ChatFailure(Problem.Server)
     }
 
     private val mutable = MutableStateFlow<DownloadPanel?>(null)

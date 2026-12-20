@@ -2,6 +2,8 @@ package chat.rill.server
 
 import chat.rill.core.*
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.Dispatchers
@@ -577,6 +579,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         uploads.removeAll { it.id == id }
     }
 
+    override val pendingThumbnailFormat = MutableStateFlow("840x560.webp").asStateFlow()
+    override suspend fun thumbnailReady(thumbnail: Thumbnail) = documents.containsKey(thumbnail.file.url)
     override suspend fun thumbnail(thumbnail: Thumbnail, output: OutputStream) = download(thumbnail.file.url, output) { _, _ -> }
 
     override suspend fun download(path: String, output: OutputStream, progress: (Long, Long?) -> Unit) {

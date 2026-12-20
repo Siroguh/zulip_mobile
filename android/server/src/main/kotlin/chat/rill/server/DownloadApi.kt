@@ -2,6 +2,8 @@ package chat.rill.server
 
 import chat.rill.core.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl
@@ -14,11 +16,33 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 @Serializable private data class FileAccess(val url: String)
+@Serializable private data class ThumbnailStatus(@SerialName("has_thumbnail") val ready: Boolean)
+
+@Serializable internal class ThumbnailFormat(
+    val name: String = "", val format: String = "", val animated: Boolean = true,
+    @SerialName("max_width") val width: Int = 0, @SerialName("max_height") val height: Int = 0,
+)
+
+// Every uploaded image has a still, even if the original is animated. Do not select a
+// high-resolution transcode or interpolate an arbitrary server-provided path component.
+internal fun List<ThumbnailFormat>.preferredStill() = asSequence().filter {
+    !it.animated && it.width in 1..1600 && it.height in 1..1600 && it.format in setOf("webp", "jpg", "png", "gif") &&
+        it.name == "${it.width}x${it.height}.${it.format}"
+}.minByOrNull { kotlin.math.abs(it.width - 840) }?.name
 
 internal class DownloadApi(private val api: Api) : DownloadClient {
     // Signed links are single-purpose. Never add the API Authorization header or cache the response.
     private val files = api.http.newBuilder().cache(null).followRedirects(true).followSslRedirects(false)
         .callTimeout(0, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
+
+    override val pendingThumbnailFormat = api.pendingThumbnailFormat.asStateFlow()
+
+    override suspend fun thumbnailReady(thumbnail: Thumbnail): Boolean {
+        if (!thumbnail.pending || api.featureLevel < 479 || thumbnail.path.substringAfterLast('/') != pendingThumbnailFormat.value)
+            throw ChatFailure(Problem.Forbidden)
+        val path = thumbnail.file.url.removePrefix("/user_uploads/")
+        return api.get<ThumbnailStatus>("thumbnail/status/$path").ready
+    }
 
     override suspend fun thumbnail(thumbnail: Thumbnail, output: OutputStream) {
         // Zulip serves thumbnails directly or redirects to signed storage. Drop credentials even

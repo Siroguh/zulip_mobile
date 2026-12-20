@@ -2,6 +2,7 @@ package chat.rill.server
 
 import chat.rill.core.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -68,6 +69,7 @@ internal class Api(val http: OkHttpClient, origin: String, account: Account?) {
     var reminderNoteLimit: Int? = null
     var messageLimit: Int = LEGACY_MESSAGE_LIMIT
     var uploadLimitMiB: Int? = null
+    val pendingThumbnailFormat = MutableStateFlow<String?>(null)
     private val auth = account?.let { Credentials.basic(it.email, it.key, Charsets.UTF_8) }
 
     fun thumbnailCall(image: Thumbnail): Call {

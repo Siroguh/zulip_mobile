@@ -12,6 +12,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
@@ -26,13 +30,16 @@ internal val LocalThumbnails = staticCompositionLocalOf<ThumbnailCache> { error(
 
 @Composable
 internal fun MessageImage(image: InlineImage, organization: String) {
-    val thumbnail = remember(image, organization) { Thumbnail.from(image, organization) } ?: return
     val downloads = LocalDownloads.current
+    // History can arrive before registration publishes the organization's formats.
+    val format = if (image.pending) downloads.pendingThumbnailFormat.collectAsStateWithLifecycle().value else null
+    val thumbnail = remember(image, organization, format) { Thumbnail.from(image, organization, format) } ?: return
     val cache = LocalThumbnails.current
     var bitmap by remember(cache, thumbnail.path) { mutableStateOf(cache.get(thumbnail.path)) }
-    var failed by remember(cache, thumbnail.path) { mutableStateOf(false) }
-    LaunchedEffect(cache, thumbnail.path) {
-        if (bitmap != null) return@LaunchedEffect
+    var failed by remember(cache, thumbnail.path, thumbnail.pending) { mutableStateOf(false) }
+    val visible = !thumbnail.pending || LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
+    LaunchedEffect(cache, thumbnail.path, thumbnail.pending, visible) {
+        if (!visible || failed || bitmap != null) return@LaunchedEffect
         try {
             val decoded = downloads.thumbnail(thumbnail) { bytes ->
                 decodeImage(ImageDecoder.createSource(ByteBuffer.wrap(bytes)), maxSide = 720)

@@ -4,6 +4,10 @@
   "max_reminder_note_length":200,
   "max_message_length":10000,
   "max_file_upload_size_mib":25,
+  "server_thumbnail_formats":[
+    {"name":"840x560-anim.webp","format":"webp","animated":true,"max_width":840,"max_height":560},
+    {"name":"840x560.webp","format":"webp","animated":false,"max_width":840,"max_height":560}
+  ],
   "realm_push_notifications_enabled":true, "realm_digest_emails_enabled":true, "realm_plan_type":3,
   "max_avatar_file_size_mib":5, "realm_avatar_changes_disabled":false,
   "user_settings":{

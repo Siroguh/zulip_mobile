@@ -3102,6 +3102,35 @@ class ZulipTest {
         assertEquals(108L, client.messages(query, Position.Before(109)).messages.single().id)
     }
 
+    @Test fun `placeholder status uses the authenticated encoded upload path and an advertised still from level 479`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.registerLevel(client, 479)
+            assertEquals("840x560.webp", client.pendingThumbnailFormat.value)
+            server.reply(fixture("messages").replace("mono.png", "mono%20%23.png"))
+            val image = client.messages(Feed.Recent).messages.first { it.id == 103L }.body.blocks.filterIsInstance<Block.ImagePreview>().last().image
+            server.takeRequest()
+            val pending = Thumbnail.from(image, client.organization, client.pendingThumbnailFormat.value)!!
+            assertTrue(pending.pending)
+            for (ready in listOf(false, true)) {
+                server.reply(fixture("thumbnail-status").replace("true", ready.toString()))
+                assertEquals(ready, client.thumbnailReady(pending))
+                val request = server.takeRequest()
+                assertEquals("GET", request.method)
+                assertEquals("/api/v1/thumbnail/status/1/demo/design/mono%20%23.png", request.url.encodedPath)
+                assertNotNull(request.headers["Authorization"])
+            }
+            server.reply("image bytes")
+            client.thumbnail(pending, java.io.ByteArrayOutputStream())
+            assertEquals("/user_uploads/thumbnail/1/demo/design/mono%20%23.png/840x560.webp", server.takeRequest().url.encodedPath)
+            server.registerLevel(client, 478)
+            assertNull(client.pendingThumbnailFormat.value)
+            val before = server.requestCount
+            assertEquals(Problem.Forbidden, (runCatching { client.thumbnailReady(pending) }.exceptionOrNull() as ChatFailure).problem)
+            assertEquals(before, server.requestCount)
+        }
+    }
+
     @Test fun `only the matching thumbnail path receives credentials, even when storage is on the same origin`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
