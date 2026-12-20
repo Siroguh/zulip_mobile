@@ -88,6 +88,14 @@ Turning off server draft synchronization deletes the account’s drafts on Zulip
 
 ![Private data export setting, consent review and the administrator’s searchable list](android/docs/consent.png)
 
+### Organization exports
+
+In **Organization settings → Data exports**, administrators and owners can request an archive for importing into Zulip. Choose public data only or include private messages accessible to consenting members. Owners can include all private messages when the organization allows full content access.
+
+The list shows who requested each export and whether it is ready, in progress, failed, deleted or on a previous server. **Save file** downloads a ready archive. **Delete** removes the server copy, not files already downloaded.
+
+![Export history, private message scope and deletion review](android/docs/exports.png)
+
 ## Partial support
 
 | Feature | Available | Missing |
@@ -117,5 +125,5 @@ The copy contains text and stays readable for 24 hours. Long messages can reduce
 - **Account setup:** join from an invitation, create an account or organization and get first-run guidance.
 - **Animated GIFs:** search for and insert GIFs from the composer.
 - **Account security:** replace a personal API key and manage organization sign-in methods, domains and access restrictions.
-- **Organization management:** edit branding and organization details, manage organization exports, view analytics and deactivate an organization.
+- **Organization management:** edit branding and organization details, view analytics and deactivate an organization.
 - **iOS:** a native app for iPhone and iPad.

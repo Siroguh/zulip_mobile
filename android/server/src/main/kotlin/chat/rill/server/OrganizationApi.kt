@@ -54,7 +54,8 @@ internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
         val tag = (data["realm_default_code_block_language"] as? JsonPrimitive)?.takeIf { it.isString }?.content
         val code = if (level >= 196 && tag != null) data["realm_playgrounds"].playgroundList()?.let { CodeSettings(tag, it) } else null
         return OrganizationDefaults(retention, WelcomeSettings(emails, message), level, privacy, newUsers,
-            language = zulipLanguage(data.string("realm_default_language")), code = code)
+            language = zulipLanguage(data.string("realm_default_language")), code = code,
+            fullContentAccess = level >= 438 && data["realm_owner_full_content_access"] == JsonPrimitive(true))
     } finally {
         releaseQueue(queue)
     }

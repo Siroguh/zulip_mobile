@@ -13,6 +13,7 @@
       "test-welcome-bot-custom-message", "get-navigation-views", "edit-navigation-view", "remove-navigation-view",
       "get-linkifiers", "add-linkifier", "update-linkifier", "remove-linkifier", "reorder-linkifiers",
       "add-code-playground", "remove-code-playground", "get-realm-export-consents",
+      "get-realm-exports", "export-realm", "delete-realm-export",
       "get-channel-folders", "create-channel-folder", "update-channel-folder", "patch-channel-folders", "add-default-stream", "remove-default-stream",
       "fetch-api-key", "deactivate-own-user", "deactivate-user", "reactivate-user", "upload-avatar", "delete-avatar", "create-big-blue-button-video-call",
       "create-constructor-groups-video-call", "create-nextcloud-talk-video-call", "create-webex-video-call", "create-google-meet-video-call"

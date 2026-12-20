@@ -98,6 +98,7 @@ sealed interface Change {
     data object Onboarding : Change
     data object UserDefaults : Change
     data object ExportConsents : Change
+    data object Exports : Change
     data class Linkifiers(val items: List<Linkifier>) : Change
     data class Playgrounds(val items: List<Playground>) : Change
     data class CodeDefault(val tag: String) : Change
@@ -144,7 +145,7 @@ sealed interface Change {
     data object CanHideLinkPreviews : Change
 }
 
-interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient, GroupClient, ViewClient, FolderClient, EmojiClient, AccountClient, InvitationClient, LinkifierClient {
+interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient, GroupClient, ViewClient, FolderClient, EmojiClient, AccountClient, InvitationClient, LinkifierClient, ExportClient {
     val me: Person
     val organization: String
     val webOrigin: String get() = "https://$organization"

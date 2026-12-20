@@ -1,0 +1,9 @@
+{
+  "result":"success","msg":"",
+  "exports":[
+    {"id":21,"acting_user_id":5,"export_time":1741163000,"pending":false,"deleted_timestamp":null,"failed_timestamp":null,"export_url":null,"export_from_prior_server":true,"export_type":"public"},
+    {"id":22,"acting_user_id":1,"export_time":1741166800,"pending":false,"deleted_timestamp":1741174000,"failed_timestamp":null,"export_url":null,"export_from_prior_server":false,"export_type":"full_with_consent"},
+    {"id":23,"acting_user_id":5,"export_time":1741186000,"pending":false,"deleted_timestamp":null,"failed_timestamp":1741186090,"export_url":null,"export_from_prior_server":false,"export_type":"public"},
+    {"id":24,"acting_user_id":1,"export_time":1741187000.875,"pending":false,"deleted_timestamp":null,"failed_timestamp":null,"export_url":"https://storage.example.org/exports/demo.tar.gz","export_from_prior_server":false,"export_type":"public"}
+  ]
+}

@@ -14,7 +14,12 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
-internal fun OrganizationDialog(panel: OrganizationPanel, settings: OrganizationSettings, organization: String) {
+internal fun OrganizationDialog(panel: OrganizationPanel, settings: OrganizationSettings, organization: String, demo: Boolean) {
+    val exports by settings.exports.state.collectAsStateWithLifecycle()
+    exports?.let {
+        ExportsDialog(it, settings.exports, organization, demo)
+        return
+    }
     val consents by settings.consents.state.collectAsStateWithLifecycle()
     consents?.let {
         ExportConsentDialog(it, settings.consents, organization)
@@ -79,6 +84,9 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
             if (panel.privacy.isNotEmpty()) {
                 HorizontalDivider(color = palette.outlineVariant)
                 ActionButton(stringResource(R.string.organization_privacy), ready, secondary = true) { privacy = true }
+            }
+            if (panel.canManageExports) {
+                ActionButton(stringResource(R.string.data_exports), ready, secondary = true, onClick = settings::openExports)
             }
             if (panel.canReviewExports) {
                 ActionButton(stringResource(R.string.export_consent), ready, secondary = true, onClick = settings::openConsents)

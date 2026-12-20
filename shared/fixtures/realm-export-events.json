@@ -1,0 +1,5 @@
+{"result":"success","msg":"","events":[
+  {"id":7,"type":"realm_export","exports":[
+    {"id":25,"acting_user_id":1,"export_time":1741190000,"pending":true,"deleted_timestamp":null,"failed_timestamp":null,"export_url":null,"export_from_prior_server":false,"export_type":"full_with_consent"}
+  ]}
+]}

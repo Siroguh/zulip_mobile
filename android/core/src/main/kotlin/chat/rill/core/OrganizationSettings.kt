@@ -12,7 +12,7 @@ enum class OrganizationPrivacy(val level: Int, val default: Privacy? = null) {
 data class OrganizationDefaults(val retention: RetentionPolicy, val welcome: WelcomeSettings = WelcomeSettings(), val level: Int = 0,
                                 val privacy: Map<OrganizationPrivacy, Boolean> = emptyMap(),
                                 val newUsers: PreferenceState = PreferenceState(), val language: Setting.Language? = null,
-                                val code: CodeSettings? = null)
+                                val code: CodeSettings? = null, val fullContentAccess: Boolean = false)
 
 data class OrganizationPanel(
     val policy: RetentionPolicy? = null, val owner: Boolean = false, val loading: Boolean = false,
@@ -23,6 +23,7 @@ data class OrganizationPanel(
     val language: Setting.Language? = null,
     val code: CodeSettings? = null,
     val canReviewExports: Boolean = false,
+    val canManageExports: Boolean = false,
 ) {
     val canChangeRetention get() = owner && policy?.customizable == true && problem == null
 }
@@ -36,6 +37,12 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
     val onboarding = Onboarding(client, scope) { open() }
     val linkifiers = Linkifiers(client, scope)
     val consents = ExportConsents(client, scope)
+    val exports = OrganizationExports(client, scope)
+
+    fun openExports() {
+        val panel = mutable.value ?: return
+        if (panel.canManageExports && !panel.loading && !panel.saving) exports.open()
+    }
 
     fun openConsents() {
         val panel = mutable.value ?: return
@@ -56,6 +63,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         val panel = mutable.value ?: return
         linkifiers.apply(changes)
         consents.apply(changes)
+        exports.apply(changes)
         if (Change.Registered !in changes && Change.AccountChanged !in changes && Change.Onboarding !in changes &&
             Change.UserDefaults !in changes && changes.none { it is Change.Retention || it is Change.MessageRules || it is Change.Playgrounds }) return
         if (onboarding.state.value != null) {
@@ -81,7 +89,8 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         val newUsers = if (admin) defaults.newUsers.copy(featureLevel = defaults.level).newUserSettings() else PreferenceState()
         return OrganizationPanel(defaults.retention, role == UserRole.Owner, welcome = welcome, level = defaults.level,
             privacy = privacy, newUsers = newUsers, language = defaults.language.takeIf { admin },
-            code = defaults.code.takeIf { admin && defaults.level >= 196 }, canReviewExports = admin && defaults.level >= 295)
+            code = defaults.code.takeIf { admin && defaults.level >= 196 }, canReviewExports = admin && defaults.level >= 295,
+            canManageExports = admin)
     }
 
     private suspend fun refresh(before: OrganizationPanel, applied: ((OrganizationPanel) -> Boolean)? = null, failure: Problem? = null) {
@@ -97,6 +106,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
             currentCoroutineContext().ensureActive()
             if (!stale) {
                 if (!result.canReviewExports) consents.close()
+                if (!result.canManageExports) exports.close()
                 mutable.value = result
                 result.policy?.let(updated)
             }
@@ -160,6 +170,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         onboarding.close()
         linkifiers.close()
         consents.close()
+        exports.close()
         request?.cancel()
         mutable.value = null
     }

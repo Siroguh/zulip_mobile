@@ -86,6 +86,10 @@ class WorkspaceTest {
         override suspend fun organizationUsers() = directory.map { OrganizationUser(it, UserRole.Member, true) }
         override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, true))
         override suspend fun exportConsents() = emptyList<ExportConsent>()
+        override suspend fun exports() = emptyList<OrganizationExport>()
+        override suspend fun startExport(type: ExportType) = error("Unexpected export")
+        override suspend fun deleteExport(id: Long) = error("Unexpected export deletion")
+        override suspend fun downloadExport(target: OrganizationExport, output: java.io.OutputStream, progress: (Long, Long?) -> Unit) = error("Unexpected download")
         override suspend fun linkifiers() = emptyList<Linkifier>()
         override suspend fun changeLinkifiers(change: LinkifierChange, level: Int): Long? = throw ChatFailure(Problem.Forbidden)
         override suspend fun setWelcome(changes: WelcomeSettings) = Unit
@@ -4225,6 +4229,126 @@ class WorkspaceTest {
         assertEquals(listOf(german), writes)
         assertEquals(german, panel().language)
         assertNull(panel().failed)
+    }
+
+    @Test fun `exports recheck the owner grant and exact rows and never repeat an ambiguous write`() = runTest {
+        val actor = Client()
+        var defaults = actor.organizationDefaults().copy(level = 448, fullContentAccess = true)
+        assertEquals(listOf(ExportType.Public), defaults.copy(level = 303).exportChoices(UserRole.Owner))
+        assertEquals(listOf(ExportType.Public, ExportType.Consenting), defaults.exportChoices(UserRole.Owner))
+        defaults = defaults.copy(level = 449)
+        var role = UserRole.Owner
+        var requests = 0
+        var deletions = 0
+        val ready = OrganizationExport(15, 1, 100, ExportType.Public, ExportStatus.Ready)
+        var row = ready
+        val api = object : ChatClient by actor {
+            override suspend fun currentRole() = role
+            override suspend fun organizationDefaults() = defaults
+            override suspend fun exports() = listOf(row)
+            override suspend fun startExport(type: ExportType): Long {
+                requests++
+                row = ready.copy(id = 16, type = type, status = ExportStatus.Pending)
+                throw ChatFailure(Problem.Network)
+            }
+            override suspend fun deleteExport(id: Long) {
+                deletions++
+                assertEquals(row.id, id)
+                row = row.copy(status = ExportStatus.Deleted)
+            }
+        }
+        val manager = OrganizationExports(api, this)
+        fun panel() = manager.state.value!!
+        manager.open()
+        advanceUntilIdle()
+        val original = panel()
+        assertEquals(ExportType.entries, original.choices)
+        defaults = defaults.copy(fullContentAccess = false)
+        manager.create(original, ExportType.All)
+        advanceUntilIdle()
+        assertEquals(ExportNotice.Changed, panel().notice)
+        assertFalse(ExportType.All in panel().choices)
+        manager.create(original, ExportType.Public)
+        manager.create(panel(), ExportType.All)
+        advanceUntilIdle()
+        assertEquals(0, requests)
+        manager.create(panel(), ExportType.Consenting)
+        manager.create(panel(), ExportType.Consenting)
+        advanceUntilIdle()
+        assertEquals(1, requests)
+        assertEquals(ExportNotice.Unconfirmed, panel().notice)
+        assertEquals(ExportStatus.Pending, panel().rows.single().status)
+        manager.delete(panel(), row)
+        assertFalse(manager.choose(row))
+        row = row.copy(status = ExportStatus.Ready)
+        manager.apply(setOf(Change.Exports))
+        advanceUntilIdle()
+        val target = row
+        row = row.copy(creator = 2)
+        manager.delete(panel(), target)
+        advanceUntilIdle()
+        assertEquals(0, deletions)
+        assertEquals(ExportNotice.Changed, panel().notice)
+        manager.delete(panel(), row)
+        advanceUntilIdle()
+        assertEquals(1, deletions)
+        assertEquals(ExportStatus.Deleted, panel().rows.single().status)
+        role = UserRole.Member
+        manager.create(panel(), ExportType.Public)
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, panel().problem)
+        assertTrue(panel().rows.isEmpty())
+        assertEquals(1, requests)
+    }
+
+    @Test fun `an interrupted export closes the destination and discards partial private data`() = runTest {
+        val actor = Client().apply { admin = true }
+        val target = OrganizationExport(15, 1, 100, ExportType.Public, ExportStatus.Ready)
+        val entered = CompletableDeferred<Unit>()
+        val discarded = CompletableDeferred<Boolean>()
+        var closed = false
+        val stream = object : java.io.ByteArrayOutputStream() {
+            override fun close() { closed = true; super.close() }
+        }
+        val manager = OrganizationExports(object : ChatClient by actor {
+            override suspend fun exports() = listOf(target)
+            override suspend fun downloadExport(target: OrganizationExport, output: java.io.OutputStream, progress: (Long, Long?) -> Unit) {
+                output.write(1)
+                progress(1, 2)
+                entered.complete(Unit)
+                awaitCancellation()
+            }
+        }, this)
+        manager.open()
+        advanceUntilIdle()
+        assertTrue(manager.choose(target))
+        manager.save({ stream }) { discarded.complete(closed) }
+        entered.await()
+        assertEquals(1L, manager.state.value?.transfer?.bytes)
+        manager.close()
+        assertTrue(discarded.await())
+        assertNull(manager.state.value)
+    }
+
+    @Test fun `a document picker result cannot save an archive after loss of access`() = runTest {
+        val actor = Client().apply { admin = true }
+        val target = OrganizationExport(15, 1, 100, ExportType.Public, ExportStatus.Ready)
+        val manager = OrganizationExports(object : ChatClient by actor {
+            override suspend fun exports() = listOf(target)
+        }, this)
+        manager.open()
+        advanceUntilIdle()
+        assertTrue(manager.choose(target))
+        manager.apply(setOf(Change.Exports))
+        manager.save(null)
+        advanceUntilIdle()
+        assertTrue(manager.choose(target))
+        actor.admin = false
+        manager.save({ throw AssertionError("Destination must not be opened") })
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, manager.state.value?.problem)
+        manager.apply(setOf(Change.AccessDenied))
+        assertNull(manager.state.value)
     }
 
     @Test fun `export consent review drops stale rows on live changes and closes on loss of access`() = runTest {

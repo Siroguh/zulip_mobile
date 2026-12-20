@@ -1,0 +1,32 @@
+<resources>
+    <string name="data_exports">Data exports</string>
+    <string name="demo_exports">Demo exports contain a sample file only. They can’t be imported into Zulip.</string>
+    <string name="data_exports_detail">Archives for importing into another Zulip organization. Large exports can take up to an hour.</string>
+    <string name="new_export">New export</string>
+    <string name="export_type">Export type</string>
+    <string name="public_export">Public data only</string>
+    <string name="consent_export">Private data with consent</string>
+    <string name="all_export">All public and private data</string>
+    <string name="unknown_export">Unknown export type</string>
+    <string name="export_public_scope">Includes public messages, user settings and channel subscriptions.</string>
+    <string name="export_public_only">Excludes direct messages and private channel messages.</string>
+    <string name="export_consent_scope">Also includes every direct message and private channel message accessible to anyone who consents, even messages written by others.</string>
+    <string name="export_all_scope">Also includes all direct messages and private channel messages, without asking members for consent.</string>
+    <string name="export_access">Organization administrators and owners can download the archive.</string>
+    <string name="start_export">Start export</string>
+    <string name="export_requested">Request accepted. Check the status below.</string>
+    <string name="export_unconfirmed">Couldn’t confirm the change. Check the export list before trying again.</string>
+    <string name="export_removed">Export deleted from the server.</string>
+    <string name="no_exports">No exports yet.</string>
+    <string name="export_title">#%1$d · %2$s</string>
+    <string name="export_ready">Ready to download</string>
+    <string name="export_pending">In progress</string>
+    <string name="export_failed">Failed</string>
+    <string name="export_deleted">Deleted</string>
+    <string name="export_prior">Previous server · Archive unavailable</string>
+    <string name="export_unavailable">Archive unavailable</string>
+    <string name="delete_export">Delete export?</string>
+    <string name="delete_export_detail">This permanently removes the archive from Zulip for everyone. Downloaded copies and the export record will remain.</string>
+    <string name="save_export">Save export?</string>
+    <string name="save_export_detail">Anyone with access to the saved file can read its contents. Choose a private location. Signing out won’t remove the file.</string>
+</resources>

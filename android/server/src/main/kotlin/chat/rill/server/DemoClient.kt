@@ -88,6 +88,29 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var language = Setting.Language("en")
     override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers, language, code)
     private val consentRows = json.decodeFromString<ExportConsentResponse>(load("export-consents.json")).snapshot().associateBy { it.userId }
+    private val archives by lazy { json.decodeFromString<ExportResponse>(load("realm-exports.json")).snapshot(level).toMutableList() }
+    private val demoArchive by lazy { java.util.Base64.getDecoder().decode(json.parseToJsonElement(load("demo-archive.json")).jsonObject.string("tar_gz")) }
+
+    override suspend fun exports() = archives.toList()
+    override suspend fun startExport(type: ExportType): Long {
+        if (type !in organizationDefaults().exportChoices(currentRole())) throw ChatFailure(Problem.Forbidden)
+        val id = (archives.maxOfOrNull { it.id } ?: 0L) + 1
+        archives.add(OrganizationExport(id, me.id, now(), type, ExportStatus.Ready))
+        return id
+    }
+
+    override suspend fun deleteExport(id: Long) {
+        val index = archives.indexOfFirst { it.id == id && it.status == ExportStatus.Ready }
+        if (index < 0) throw ChatFailure(Problem.Server)
+        archives[index] = archives[index].copy(status = ExportStatus.Deleted, ended = now())
+    }
+
+    override suspend fun downloadExport(target: OrganizationExport, output: OutputStream, progress: (Long, Long?) -> Unit) {
+        if (target !in archives || target.status != ExportStatus.Ready) throw ChatFailure(Problem.Server)
+        output.write(demoArchive)
+        progress(demoArchive.size.toLong(), demoArchive.size.toLong())
+    }
+
     override suspend fun exportConsents(): List<ExportConsent> {
         if (level < 295 || currentRole() !in setOf(UserRole.Owner, UserRole.Administrator)) throw ChatFailure(Problem.Forbidden)
         return accounts.values.filter { it.active && !it.bot }.map { user ->

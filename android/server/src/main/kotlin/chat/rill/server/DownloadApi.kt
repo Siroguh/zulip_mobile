@@ -73,7 +73,7 @@ internal class DownloadApi(private val api: Api) : DownloadClient {
         transfer(picture, output) { _, _ -> }
     }
 
-    private suspend fun transfer(url: HttpUrl, output: OutputStream, progress: (Long, Long?) -> Unit) {
+    internal suspend fun transfer(url: HttpUrl, output: OutputStream, progress: (Long, Long?) -> Unit) {
         val call = files.newCall(Request.Builder().url(url).build())
         if (transfer(call, output, progress) != null) throw ChatFailure(Problem.Server)
     }

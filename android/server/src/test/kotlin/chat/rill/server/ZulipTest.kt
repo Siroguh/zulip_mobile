@@ -27,6 +27,83 @@ class ZulipTest {
         return client
     }
 
+    @Test fun `organization export history preserves prior server records and uses versioned create and delete fields`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue"))
+            server.reply(fixture("realm-export-events"))
+            server.reply("{}")
+            assertTrue(Change.Exports in withTimeout(5_000) { client.changes().take(2).toList().last() })
+            assertTrue(server.takeRequest().body!!.utf8().contains("realm_export%22"))
+            repeat(2) { server.takeRequest() }
+            server.reply(fixture("organization-privacy-queue").replace("\"realm_owner_full_content_access\":false", "\"realm_owner_full_content_access\":true"))
+            server.reply("{}")
+            val defaults = client.organizationDefaults()
+            assertTrue(ExportType.All in defaults.exportChoices(UserRole.Owner))
+            assertFalse(ExportType.All in defaults.exportChoices(UserRole.Administrator))
+            repeat(2) { server.takeRequest() }
+            server.reply(fixture("realm-exports"))
+            val rows = client.exports()
+            assertEquals(listOf(ExportStatus.PriorServer, ExportStatus.Deleted, ExportStatus.Failed, ExportStatus.Ready), rows.map { it.status })
+            assertFalse(rows.toString().contains("storage.example.org"))
+            assertEquals("/api/v1/export/realm", server.takeRequest().url.encodedPath)
+            suspend fun create(type: ExportType, form: String) {
+                server.reply(fixture("realm-export-created"))
+                assertEquals(25L, client.startExport(type))
+                val request = server.takeRequest()
+                assertEquals("POST", request.method)
+                assertEquals("/api/v1/export/realm", request.url.encodedPath)
+                assertEquals(form, request.body?.utf8().orEmpty())
+            }
+            create(ExportType.All, "export_type=full_without_consent")
+            create(ExportType.Consenting, "export_type=full_with_consent")
+            create(ExportType.Public, "export_type=public")
+            server.reply("""{"result":"success"}""")
+            client.deleteExport(24)
+            val delete = server.takeRequest()
+            assertEquals("DELETE", delete.method)
+            assertEquals("/api/v1/export/realm/24", delete.url.encodedPath)
+            server.registerLevel(client, 448)
+            server.reply(fixture("realm-exports").replace("\"public\"", "1").replace("\"full_with_consent\"", "2"))
+            assertEquals(rows, client.exports())
+            server.takeRequest()
+            create(ExportType.Consenting, "export_type=2")
+            assertTrue(runCatching { client.startExport(ExportType.All) }.exceptionOrNull() is ChatFailure)
+            server.registerLevel(client, 303)
+            create(ExportType.Public, "")
+            assertTrue(runCatching { client.startExport(ExportType.Consenting) }.exceptionOrNull() is ChatFailure)
+        }
+    }
+
+    @Test fun `archive download refreshes the exact ready record and never sends credentials to storage`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.registerLevel(client, 525)
+            val list = fixture("realm-exports")
+            server.reply(list)
+            val ready = client.exports().last()
+            server.takeRequest()
+            val output = java.io.ByteArrayOutputStream()
+            val url = "https://storage.example.org/exports/demo.tar.gz"
+            val fresh = list.replace(url, server.url("/archive").toString())
+            for (bad in listOf(fresh.replace("\"pending\":false", "\"pending\":true"), fresh.replace("\"id\":24", "\"id\":25"),
+                    list.replace(url, "http://user:pass@storage.example.org/archive"), list.replace(url, "file:///archive"))) {
+                server.reply(bad)
+                assertTrue(runCatching { client.downloadExport(ready, output) { _, _ -> } }.exceptionOrNull() is ChatFailure)
+                server.takeRequest()
+            }
+            assertEquals(0, output.size())
+            server.reply(fresh)
+            server.reply("archive bytes")
+            client.downloadExport(ready, output) { _, _ -> }
+            assertNotNull(server.takeRequest().headers["Authorization"])
+            val download = server.takeRequest()
+            assertEquals("/archive", download.url.encodedPath)
+            assertNull(download.headers["Authorization"])
+            assertEquals("archive bytes", output.toString())
+        }
+    }
+
     @Test fun `admin export consent reads a complete snapshot and reacts to consent events`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

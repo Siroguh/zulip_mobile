@@ -208,7 +208,7 @@ private class ZulipClient(
     LibraryClient by LibraryApi(api, me), ScheduleClient by ScheduleApi(api, me), TopicClient by TopicApi(api),
     ChannelClient by ChannelApi(api, me), AvailabilityClient by AvailabilityApi(api), ProfileClient by ProfileApi(api), AccountClient by AccountApi(api),
     GroupClient by GroupApi(api), ViewClient by ViewApi(api), FolderClient by FolderApi(api), EmojiClient by EmojiApi(api),
-    InvitationClient by InvitationApi(api), LinkifierClient by LinkifierApi(api) {
+    InvitationClient by InvitationApi(api), LinkifierClient by LinkifierApi(api), ExportClient by ExportApi(api) {
     override suspend fun people() = api.get<Members>("users").members.filter { it.active }.map(User::person)
     override suspend fun mentionPeople() = api.mentionPeople()
     override suspend fun peopleById(ids: Set<Long>): List<Person> {
