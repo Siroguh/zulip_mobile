@@ -5,10 +5,18 @@ import kotlinx.coroutines.flow.*
 
 enum class CollectionKind { Drafts, Snippets }
 
+const val SNIPPET_TITLE_LIMIT = 60
+
+private fun String.trimmedLength() = trim().let { it.codePointCount(0, it.length) }
+
 /** Creation, editing and management shipped in separate server releases. */
 data class SavedFeatures(val level: Int, val noteLimit: Int? = null, val messageLimit: Int = LEGACY_MESSAGE_LIMIT) {
     fun available(kind: CollectionKind) = kind == CollectionKind.Drafts || level >= 297
     fun editable(entry: SavedText) = available(entry.kind) && (entry is SavedText.Draft || entry.id == null || level >= 368)
+    fun canSave(entry: SavedText) = editable(entry) && when (entry) {
+        is SavedText.Draft -> entry.text.isNotBlank()
+        is SavedText.Snippet -> entry.titleLength in 1..SNIPPET_TITLE_LIMIT && entry.contentLength in 1..messageLimit
+    }
     val reminders get() = level >= 381
     val notes get() = level >= 415 && (noteLimit == null || noteLimit > 0)
     fun available(kind: ScheduleKind) = kind == ScheduleKind.Messages || level >= 399
@@ -30,6 +38,8 @@ sealed interface SavedText {
 
     data class Snippet(override val id: Long?, override val text: String, val title: String) : SavedText {
         override val kind get() = CollectionKind.Snippets
+        val titleLength get() = title.trimmedLength()
+        val contentLength get() = text.trimmedLength()
     }
 }
 
@@ -39,17 +49,29 @@ interface LibraryClient {
     suspend fun delete(kind: CollectionKind, id: Long)
 }
 
+/** A snippet opened from an editor belongs only to that selection and visit. */
+data class SnippetTarget(val visit: Long, val editing: Long?, val selection: Selection)
+
 data class LibraryState(
     val kind: CollectionKind,
     val entries: List<SavedText> = emptyList(),
     val editing: SavedText? = null,
     val busy: Boolean = false,
     val problem: Problem? = null,
-)
+    val target: SnippetTarget? = null,
+) {
+    fun filtered(query: String): List<SavedText> {
+        if (kind != CollectionKind.Snippets || query.isBlank()) return entries
+        val terms = query.trim().split(Regex("\\s+"))
+        return entries.filterIsInstance<SavedText.Snippet>().filter { snippet ->
+            terms.all { snippet.title.contains(it, ignoreCase = true) }
+        }
+    }
+}
 
 /** Server copies are independent of unsent local text. Nothing is sent on insertion. */
 class Library(private val client: LibraryClient, private val scope: CoroutineScope, private val features: () -> SavedFeatures,
-              private val insert: (SavedText) -> Unit) {
+              private val insert: (SavedText.Draft) -> Unit) {
     private val mutable = MutableStateFlow<LibraryState?>(null)
     val state = mutable.asStateFlow()
     private var request: Job? = null
@@ -61,14 +83,20 @@ class Library(private val client: LibraryClient, private val scope: CoroutineSco
         mutable.value = null
     }
 
-    fun open(kind: CollectionKind) {
+    fun open(kind: CollectionKind, target: SnippetTarget? = null) {
+        if (target != null && kind != CollectionKind.Snippets) return
         if (!features().available(kind)) return
         close()
-        mutable.value = LibraryState(kind)
+        mutable.value = LibraryState(kind, target = target)
         refresh()
     }
 
     fun refresh() = run { state -> state.copy(entries = client.saved(state.kind)) }
+
+    fun detach(target: SnippetTarget) {
+        val state = mutable.value?.takeIf { it.target === target } ?: return
+        if (state.editing != null) mutable.value = state.copy(target = null) else close()
+    }
 
     internal fun invalidate() {
         val state = mutable.value ?: return
@@ -99,21 +127,30 @@ class Library(private val client: LibraryClient, private val scope: CoroutineSco
         } else close()
     }
 
-    fun use(entry: SavedText) {
+    fun use(entry: SavedText.Draft) {
+        if (mutable.value?.target != null) return
         close()
         insert(entry)
     }
 
+    internal fun pick(entry: SavedText.Snippet, target: SnippetTarget): Selection? {
+        val state = mutable.value ?: return null
+        if (state.target != target || state.busy || state.editing != null || state.problem != null ||
+            entry.text.isBlank() || entry !in state.entries || !features().available(CollectionKind.Snippets)) return null
+        close()
+        return target.selection.insertSnippet(entry.text)
+    }
+
     fun save() {
         val input = mutable.value?.editing ?: return
-        if (!features().editable(input) || input.text.isBlank() || input is SavedText.Snippet && input.title.isBlank()) return
+        if (!features().canSave(input)) return
         save(input)
     }
 
     private fun save(input: SavedText) = run { state ->
         val entry = when (input) {
             is SavedText.Draft -> input.copy(timestamp = System.currentTimeMillis() / 1000)
-            is SavedText.Snippet -> input.copy(title = input.title.trim())
+            is SavedText.Snippet -> input.copy(title = input.title.trim(), text = input.text.trim())
         }
         val id = client.save(entry)
         val saved = when (entry) {
@@ -137,11 +174,11 @@ class Library(private val client: LibraryClient, private val scope: CoroutineSco
             try {
                 val next = block(state)
                 ensureActive()
-                mutable.value = next
+                mutable.value = next.copy(target = mutable.value?.target)
                 refreshIfReady()
             } catch (e: Exception) {
                 ensureActive()
-                mutable.value = state.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)
+                mutable.value = state.copy(target = mutable.value?.target, problem = (e as? ChatFailure)?.problem ?: Problem.Server)
             }
         }
     }

@@ -5005,6 +5005,89 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `snippet picker checks the exact editor and refreshed entry and inserts inline only once`() = runTest {
+        val client = Client()
+        val first = SavedText.Snippet(4, "**Welcome**", "Team greeting")
+        val other = SavedText.Snippet(9, "Team greeting", "Closing")
+        client.savedItems = listOf(first, other)
+        val library = Library(client, this, { SavedFeatures(368) }) { fail("Must not append to a reply") }
+        val target = SnippetTarget(3, 109, Selection("🙌HELLO there", 2, 7))
+        library.open(CollectionKind.Snippets, target)
+        advanceUntilIdle()
+        assertEquals(listOf(first), library.state.value!!.filtered("gree TEA"))
+        assertEquals(emptyList<SavedText>(), library.state.value!!.filtered("welcome"))
+        assertNull(library.pick(first, target.copy(editing = null)))
+        assertNull(library.pick(first, target.copy(visit = 4)))
+        assertNull(library.pick(first, target.copy(selection = target.selection.copy(end = 2))))
+        val updated = first.copy(text = "Hi")
+        client.savedItems = listOf(updated)
+        library.invalidate()
+        assertNull(library.pick(first, target))
+        advanceUntilIdle()
+        assertNull(library.pick(first, target))
+        assertEquals(Selection("🙌 Hi there", 5), library.pick(updated, target))
+        assertNull(library.pick(updated, target))
+        assertNull(library.state.value)
+        assertEquals(Selection("one\ntwo ", 8), Selection("one\n", 4).insertSnippet("two"))
+        assertEquals(Selection("one two three", 8), Selection("onethree", 3).insertSnippet("two"))
+    }
+
+    @Test fun `snippet results cannot cross editors or replace a changed draft`() = runTest {
+        val snippet = SavedText.Snippet(4, "Hi", "Greeting")
+        val client = Client().apply { linked = first; savedItems = listOf(snippet) }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("reply"))
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Preferences(emptyMap(), featureLevel = 525),
+            Change.MessageRules(MessagePolicy(525, editing = true))))
+        advanceUntilIdle()
+        val reply = SnippetTarget(store.state.value.visit, null, Selection("reply", 0, 5))
+        store.library.open(CollectionKind.Snippets, reply)
+        advanceUntilIdle()
+        store.dispatch(Action.Edit("updated"))
+        assertNull(store.pickSnippet(snippet, reply))
+        store.library.close()
+        store.dispatch(Action.Inspect(3, Detail.Edit))
+        advanceUntilIdle()
+        val view = store.state.value.inspection!!
+        val target = reply.copy(editing = view.id, selection = view.edit!!)
+        store.library.open(CollectionKind.Snippets, target)
+        advanceUntilIdle()
+        val inserted = store.pickSnippet(snippet, target)!!
+        store.updateEdit(view, inserted)
+        assertEquals(Selection("original Hi ", 12), store.state.value.inspection?.edit)
+        assertEquals("updated", store.state.value.draft)
+        store.library.open(CollectionKind.Snippets, target.copy(selection = inserted))
+        advanceUntilIdle()
+        store.dispatch(Action.CloseInspection)
+        assertNull(store.pickSnippet(snippet, target.copy(selection = inserted)))
+        assertEquals(0, client.sends)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `snippet limits count trimmed code points and keep rejected text editable`() = runTest {
+        val writes = mutableListOf<SavedText>()
+        val client = object : LibraryClient by Client() {
+            override suspend fun save(entry: SavedText): Long { writes.add(entry); return 7L }
+        }
+        val library = Library(client, this, { SavedFeatures(368, messageLimit = 3) }) {}
+        val title = "🌿".repeat(60)
+        val entry = SavedText.Snippet(null, "   Hi👋\n", " $title ")
+        for (invalid in listOf(entry.copy(title = title + "x"), entry.copy(text = "Hi👋!"), entry.copy(text = "  "))) {
+            library.edit(invalid)
+            library.save()
+            advanceUntilIdle()
+            assertEquals(invalid, library.state.value!!.editing)
+            assertTrue(writes.isEmpty())
+        }
+        library.edit(entry)
+        library.save()
+        advanceUntilIdle()
+        assertEquals(entry.copy(title = title, text = "Hi👋"), writes.single())
+    }
+
     @Test fun `opening an addressed draft preserves both local compositions and never sends`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)
@@ -5016,9 +5099,8 @@ class WorkspaceTest {
         store.dispatch(Action.Open(second))
         store.dispatch(Action.Edit("other"))
         store.library.use(SavedText.Draft(7, "remote", first, 123))
-        store.library.use(SavedText.Snippet(9, "**thanks**", "Closing"))
         assertEquals(Screen.Thread(first), store.state.value.screen)
-        assertEquals("local\nremote\n**thanks**", store.state.value.draft)
+        assertEquals("local\nremote", store.state.value.draft)
         store.dispatch(Action.Back)
         advanceUntilIdle()
         assertEquals("other", store.state.value.draft)

@@ -88,6 +88,14 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
         keyboard?.show()
     }
     fun apply(format: Format) = transform { it.format(format) }
+    val snippetTarget = SnippetTarget(state.visit, view?.id, selection)
+    val snippets = LocalSavedFeatures.current.available(CollectionKind.Snippets)
+    fun openSnippets() {
+        if (active && snippets) store.library.open(CollectionKind.Snippets, snippetTarget)
+    }
+    if (active) LibraryDialog(store.library, chat, text, snippetTarget) { entry ->
+        store.pickSnippet(entry, snippetTarget)?.let { next -> transform { next } }
+    }
     fun trigger(prefix: String) = transform { selection ->
         val previous = selection.text.getOrNull(selection.start - 1)
         selection.insert(if (previous == null || previous.isWhitespace()) prefix else " $prefix")
@@ -112,6 +120,9 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     val field = Modifier.focusRequester(focus).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
         if (!event.isCtrlPressed || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
         when (event.key) {
+            Key.Apostrophe if snippets && !event.isShiftPressed && !event.isAltPressed -> {
+                if (event.nativeKeyEvent.repeatCount == 0) openSnippets()
+            }
             Key.B -> apply(Format.Bold)
             Key.I -> apply(Format.Italic)
             Key.L if event.isShiftPressed -> apply(Format.Link)
@@ -183,7 +194,7 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
             call = if (calls == null || !canAttach) null else { { store.calls.open(view?.id) } },
             widget = { if (text.isBlank() && !busy) change(TextFieldValue(it, TextRange(it.length))) },
             format = { dismissal = selection; formatting = true }, globalTime = { timePicker = true },
-            action = { transform(Selection::toggleAction) },
+            action = { transform(Selection::toggleAction) }, snippets = if (snippets && active) ::openSnippets else null,
             mention = { trigger("@") }, channelLink = { trigger("#") },
             sendKeys = if (preferences.enterSends == null) null else { { keys = true } },
             sendLater = if (!allowed || busy || view != null) null else { { store.dispatch(Action.SendLater) } },

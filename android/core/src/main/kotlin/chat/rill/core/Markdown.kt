@@ -32,6 +32,12 @@ data class Selection(val text: String, val start: Int, val end: Int = start) {
 
     fun insert(value: String): Selection = Selection(text.replaceRange(start, end, value), start + value.length)
 
+    fun insertSnippet(content: String): Selection = if (content.isBlank()) this else insert(buildString {
+        if (text.getOrNull(start - 1)?.isWhitespace() == false && !content.first().isWhitespace()) append(' ')
+        append(content)
+        if (!content.last().isWhitespace() && text.getOrNull(end)?.isWhitespace() != true) append(' ')
+    })
+
     fun toggleAction(): Selection {
         val offset = text.indexOfFirst { it != '\n' }.coerceAtLeast(0)
         val remove = text.hasActionPrefix()

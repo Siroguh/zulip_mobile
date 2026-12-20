@@ -40,7 +40,7 @@ internal fun ContentResolver.document(uri: Uri): Upload {
 internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String, call: (() -> Unit)?,
                           widget: (String) -> Unit, emoji: () -> Unit, uploadLimitMiB: Int?, canAttach: Boolean,
                           format: () -> Unit, action: () -> Unit, globalTime: () -> Unit, mention: () -> Unit, channelLink: () -> Unit,
-                          sendLater: (() -> Unit)?, sendKeys: (() -> Unit)?, expand: (() -> Unit)?) {
+                          sendLater: (() -> Unit)?, sendKeys: (() -> Unit)?, expand: (() -> Unit)?, snippets: (() -> Unit)?) {
     val tools = if (editing) store.editTools else store.composer
     val panel by tools.panel.collectAsStateWithLifecycle()
     val resolver = LocalContext.current.applicationContext.contentResolver
@@ -67,6 +67,8 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
             })
             DropdownMenuItem(text = { Text(stringResource(R.string.uploads)) }, onClick = { menu = false; store.uploads.open() })
             DropdownMenuItem(text = { Text(stringResource(R.string.format_text)) }, onClick = { menu = false; format() })
+            if (snippets != null) DropdownMenuItem(text = { Text(stringResource(R.string.saved_snippets)) },
+                onClick = { menu = false; snippets() })
             DropdownMenuItem(text = { Text(stringResource(if (draft.hasActionPrefix()) R.string.remove_action else R.string.write_action)) },
                 onClick = { menu = false; action() })
             DropdownMenuItem(text = { Text(stringResource(R.string.mention_person_group)) }, onClick = { menu = false; mention() })
@@ -87,9 +89,8 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
             if (sendKeys != null) DropdownMenuItem(text = { Text(stringResource(R.string.send_keys)) }, onClick = { menu = false; sendKeys() })
             if (!editing) {
                 HorizontalDivider(color = palette.outlineVariant)
-                CollectionKind.entries.filter(LocalSavedFeatures.current::available).forEach { kind ->
-                    DropdownMenuItem(text = { Text(stringResource(kind.label)) }, onClick = { menu = false; store.library.open(kind) })
-                }
+                DropdownMenuItem(text = { Text(stringResource(R.string.server_drafts)) },
+                    onClick = { menu = false; store.library.open(CollectionKind.Drafts) })
             }
         }
     }

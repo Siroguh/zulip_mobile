@@ -1144,6 +1144,7 @@
     <string name="discard_draft">Delete this local draft?</string>
     <string name="draft_save_failed">Couldn’t save draft changes on this device. Keep Rill open and retry.</string>
     <string name="saved_snippets">Saved snippets</string>
+    <string name="filter_snippets">Filter by snippet title</string>
     <string name="new_draft">New draft</string>
     <string name="new_snippet">New snippet</string>
     <string name="saved_content">Message text</string>

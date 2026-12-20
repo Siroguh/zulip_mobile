@@ -375,11 +375,25 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
     }
     val library = Library(client, scope, ::savedFeatures) { entry ->
-        val to = (entry as? SavedText.Draft)?.to
+        val to = entry.to
         if (to != null && (current.screen as? Screen.Thread)?.chat?.key != to.key) dispatch(Action.Open(to))
         val prefix = current.draft.let { if (it.isEmpty() || it.last().isWhitespace()) it else "$it\n" }
-        if (entry !is SavedText.Draft || current.draft != entry.text) dispatch(Action.Edit(prefix + entry.text))
+        if (current.draft != entry.text) dispatch(Action.Edit(prefix + entry.text))
     }
+
+    fun pickSnippet(entry: SavedText.Snippet, target: SnippetTarget): Selection? {
+        if (target.visit != current.visit) return null
+        if (target.editing != null) {
+            if (current.editTarget(client.me.id)?.id != target.editing || current.inspection?.edit != target.selection ||
+                current.changing != null) return null
+        } else {
+            val chat = (current.screen as? Screen.Thread)?.chat ?: return null
+            if (current.inspection != null || current.sending || current.draft != target.selection.text ||
+                chat.mutedDirect(current.mutedUsers)) return null
+        }
+        return library.pick(entry, target)
+    }
+
     val composer = ComposerTools(client, scope, { canAttachUpload(null) }, { current.uploadLimitMiB }) { link ->
         val prefix = current.draft.let { if (it.isBlank() || it.endsWith('\n')) it else "$it\n" }
         dispatch(Action.Edit("$prefix$link\n"))
@@ -1384,7 +1398,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if (current.editTarget(client.me.id)?.id != id || (view?.info as? MessageInfo.Source)?.text != change.original ||
                 view.edit?.text != change.replacement || change.replacement.messageLength() !in 1..savedFeatures().messageLimit ||
                 change.original == change.replacement ||
-                editTools.panel.value != null || uploads.state.value != null) return
+                editTools.panel.value != null || uploads.state.value != null || library.state.value?.target?.editing != null) return
             typing.stop()
             if (!reviewed && broadcasts.review(message.conversation, change.replacement, BroadcastAction.Edit, current = {
                     current.inspection === view && current.editTarget(client.me.id)?.id == id

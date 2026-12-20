@@ -170,6 +170,7 @@ internal fun ShortcutDialog(settings: PreferenceState, close: () -> Unit) {
             Text(stringResource(R.string.composer_tools), style = type.titleSmall)
             Shortcut(R.string.shortcut_send, if (settings.enterSends == true) "Enter" else "Ctrl + Enter")
             Shortcut(R.string.shortcut_newline, "Shift + Enter")
+            if (settings.savedFeatures.available(CollectionKind.Snippets)) Shortcut(R.string.saved_snippets, "Ctrl + '")
             Shortcut(R.string.md_bold, "Ctrl + B")
             Shortcut(R.string.md_italic, "Ctrl + I")
             Shortcut(R.string.md_link, "Ctrl + Shift + L")

@@ -37,9 +37,19 @@ private fun SavedText.label() = when (this) {
 }
 
 @Composable
-internal fun LibraryDialog(library: Library, chat: Conversation?, draft: String) {
+internal fun LibraryDialog(library: Library, chat: Conversation?, draft: String, target: SnippetTarget? = null,
+                          insert: (SavedText.Snippet) -> Unit = {}) {
     val current by library.state.collectAsStateWithLifecycle()
     val state = current ?: return
+    if ((state.target == null) != (target == null) || state.target?.editing != target?.editing) return
+    // If access to the underlying message expires, let an in-progress snippet edit
+    // continue in the standalone library without an insertion destination.
+    DisposableEffect(state.target) {
+        onDispose { state.target?.let(library::detach) }
+    }
+    val snippets = state.kind == CollectionKind.Snippets
+    var query by remember(state.kind) { mutableStateOf("") }
+    val entries = remember(state.entries, query) { state.filtered(query) }
     val features = LocalSavedFeatures.current
     var deleting by remember(state.kind, state.entries, state.busy) { mutableStateOf<SavedText?>(null) }
     val selected = deleting
@@ -67,43 +77,39 @@ internal fun LibraryDialog(library: Library, chat: Conversation?, draft: String)
                             }
                             return@editor
                         }
-                        if (editing is SavedText.Snippet) Field(editing.title, { library.edit(editing.copy(title = it)) },
-                            stringResource(R.string.snippet_title), enabled = !state.busy)
+                        if (editing is SavedText.Snippet) {
+                            Field(editing.title, { library.edit(editing.copy(title = it)) },
+                                stringResource(R.string.snippet_title), enabled = !state.busy)
+                            if (editing.titleLength > SNIPPET_TITLE_LIMIT) LengthError(SNIPPET_TITLE_LIMIT)
+                            else MessageCounter(editing.titleLength, SNIPPET_TITLE_LIMIT)
+                        }
                         else Text(editing.label(), style = type.titleSmall)
                         Field(editing.text, { value -> library.edit(when (editing) {
                             is SavedText.Draft -> editing.copy(text = value)
                             is SavedText.Snippet -> editing.copy(text = value)
                         }) }, stringResource(R.string.saved_content), maxLines = 10, enabled = !state.busy)
+                        if (editing is SavedText.Snippet) MessageCounter(editing.contentLength, features.messageLimit)
                     }
                 } else if (!state.busy && state.entries.isEmpty() && state.problem == null) {
                     Text(stringResource(R.string.empty))
-                } else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
-                    items(state.entries, key = { requireNotNull(it.id) }) { entry ->
-                        Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                            Text(entry.label(), style = type.titleSmall, color = palette.onSurface)
-                            if (entry is SavedText.Draft) Text(timeLabel(entry.timestamp, true), style = type.labelSmall)
-                            Text(entry.text, style = type.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                val destination = (entry as? SavedText.Draft)?.to
-                                if (chat != null || destination != null) {
-                                    val open = destination != null && destination.key != chat?.key
-                                    TextButton({ library.use(entry) }, enabled = !state.busy) {
-                                        Text(stringResource(if (open) R.string.open_draft else R.string.insert))
-                                    }
-                                }
-                                Spacer(Modifier.weight(1f))
-                                if (features.editable(entry)) Tool(R.drawable.ms_edit_square, stringResource(R.string.edit)) { library.edit(entry) }
-                                Tool(R.drawable.ms_close, stringResource(R.string.delete)) { if (!state.busy) deleting = entry }
-                            }
+                } else {
+                    if (snippets) Field(query, { query = it }, stringResource(R.string.filter_snippets), icon = R.drawable.ms_search) {
+                        if (query.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { query = "" }
+                    }
+                    if (!state.busy && entries.isEmpty() && query.isNotBlank()) Text(stringResource(R.string.no_matches))
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
+                        items(entries, key = { requireNotNull(it.id) }) { entry ->
+                            SavedRow(entry, state, library, chat, target, insert) { deleting = entry }
+                            HorizontalDivider(color = palette.outlineVariant)
                         }
-                        HorizontalDivider(color = palette.outlineVariant)
                     }
                 }
             }
         }, confirmButton = {
             when {
-                editing != null -> TextButton(library::save, enabled = features.editable(editing) && !state.busy && editing.text.isNotBlank() &&
-                    (editing !is SavedText.Snippet || editing.title.isNotBlank())) { Text(stringResource(R.string.save)) }
+                editing != null -> TextButton({ query = ""; library.save() }, enabled = features.canSave(editing) && !state.busy) {
+                    Text(stringResource(R.string.save))
+                }
                 state.problem != null -> TextButton(library::refresh) { Text(stringResource(R.string.refresh)) }
                 else -> TextButton({ library.edit(when (state.kind) {
                     CollectionKind.Drafts -> SavedText.Draft(null, draft, chat, 0)
@@ -113,4 +119,29 @@ internal fun LibraryDialog(library: Library, chat: Conversation?, draft: String)
                 }
             }
         }, dismissButton = { TextButton(library::back) { Text(stringResource(if (editing == null) R.string.close else R.string.cancel)) } })
+}
+
+@Composable
+private fun SavedRow(entry: SavedText, state: LibraryState, library: Library, chat: Conversation?,
+                     target: SnippetTarget?, insert: (SavedText.Snippet) -> Unit, remove: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Text(entry.label(), style = type.titleSmall, color = palette.onSurface)
+        if (entry is SavedText.Draft) Text(timeLabel(entry.timestamp, true), style = type.labelSmall)
+        Text(entry.text, style = type.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (entry is SavedText.Snippet && target != null) {
+                TextButton({ insert(entry) }, enabled = state.target == target && !state.busy && state.problem == null) {
+                    Text(stringResource(if (target.editing == null) R.string.insert else R.string.attach_edit))
+                }
+            } else if (entry is SavedText.Draft && (chat != null || entry.to != null)) {
+                val open = entry.to != null && entry.to?.key != chat?.key
+                TextButton({ library.use(entry) }, enabled = !state.busy) {
+                    Text(stringResource(if (open) R.string.open_draft else R.string.insert))
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            if (LocalSavedFeatures.current.editable(entry)) Tool(R.drawable.ms_edit_square, stringResource(R.string.edit)) { library.edit(entry) }
+            Tool(R.drawable.ms_close, stringResource(R.string.delete)) { if (!state.busy) remove() }
+        }
+    }
 }
