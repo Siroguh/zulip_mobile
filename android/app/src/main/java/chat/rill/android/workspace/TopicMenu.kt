@@ -129,7 +129,7 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                     copy(url, screen.channelContext, thread?.topic, false)
                 })
             }
-            if (screen is Screen.Thread || screen is Screen.Timeline || screen is Screen.Results && !screen.inbox && featureLevel >= 445) {
+            if (screen is Screen.Thread || screen is Screen.Timeline || screen is Screen.Results && !screen.inbox) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.jump_to)) }, enabled = available && !state.sending,
                     onClick = { menu = false; jumping = true })
             }

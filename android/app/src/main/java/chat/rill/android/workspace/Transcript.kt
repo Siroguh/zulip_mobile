@@ -33,7 +33,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
-import kotlinx.coroutines.launch
 
 /** Reverse layouts align a row's bottom at zero offset. Show the start of tall posts instead. */
 internal suspend fun LazyListState.showAnchor(index: Int, id: Long?, reverse: Boolean) {
@@ -50,7 +49,6 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     val client = store.client
     val dispatch = store::dispatch
     val list = rememberLazyListState()
-    val scope = rememberCoroutineScope()
     val owner = LocalLifecycleOwner.current
     val screen = state.screen as? Screen.Thread
     val results = state.screen is Screen.Results
@@ -194,7 +192,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
         }
     }
     if (!hidden) Box(Modifier.weight(1f).fillMaxWidth()) {
-        focus.Bind(list, messages, state.mutedUsers, results, state.newer)
+        focus.Bind(list, messages, state, positioned, dispatch)
         LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = !results,
             contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp, if (results) Alignment.Top else Alignment.Bottom)) {
             if (state.newer) item {
@@ -247,7 +245,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
         val away by remember { derivedStateOf { list.canScrollBackward } }
         if (away || state.newer) Surface(Modifier.align(Alignment.BottomEnd).padding(12.dp), shape = control, color = palette.surfaceContainerHigh) {
             Tool(if (results) R.drawable.ms_arrow_upward else R.drawable.ms_arrow_downward, stringResource(R.string.latest)) {
-                if (state.newer) dispatch(Action.Latest) else scope.launch { list.scrollToItem(0) }
+                dispatch(Action.JumpBoundary(oldest = false))
             }
         }
     }

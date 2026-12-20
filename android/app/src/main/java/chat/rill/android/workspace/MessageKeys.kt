@@ -1,12 +1,14 @@
 package chat.rill.android.workspace
 
 import android.view.KeyEvent
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalView
 import chat.rill.android.R
 import chat.rill.core.*
 import kotlinx.coroutines.launch
@@ -14,6 +16,8 @@ import kotlinx.coroutines.launch
 internal enum class MessageKey(val label: Int, val keys: String, val character: Char? = null) {
     Next(R.string.shortcut_messages, "↓ ↑  ·  J K", 'j'),
     Previous(R.string.shortcut_messages, "K", 'k'),
+    Oldest(R.string.oldest_message, "Home"),
+    Newest(R.string.newest_message, "End / Shift + G"),
     ReplyHere(R.string.reply, "R / Enter", 'r'),
     Private(R.string.reply_privately, "Shift + R", 'R'),
     Mention(R.string.reply_mention, "@", '@'),
@@ -45,16 +49,66 @@ internal enum class MessageKey(val label: Int, val keys: String, val character: 
 internal class MessageFocus {
     private val headers = mutableMapOf<Long, FocusRequester>()
     private var navigate: ((Long?, Boolean) -> Boolean)? = null
+    private var boundary: ((Boolean) -> Unit)? = null
+    private var boundaryDown: Long? = null
 
     fun enter(down: Boolean) = navigate?.invoke(null, down) == true
 
+    fun boundaryKey(key: KeyEvent): Boolean {
+        val jump = boundary ?: return false
+        val oldest = when {
+            key.hasNoModifiers() && key.keyCode == KeyEvent.KEYCODE_MOVE_HOME -> true
+            key.hasNoModifiers() && key.keyCode == KeyEvent.KEYCODE_MOVE_END -> false
+            key.hasModifiers(KeyEvent.META_SHIFT_ON) && key.unicodeChar == 'G'.code -> false
+            else -> return false
+        }
+        // Android may consume the first navigation DOWN after a tap to leave touch mode.
+        // Its unhandled UP still belongs to this view. Never jump twice for a normal press.
+        when (key.action) {
+            KeyEvent.ACTION_DOWN -> if (key.repeatCount == 0) {
+                boundaryDown = key.downTime
+                jump(oldest)
+            }
+            KeyEvent.ACTION_UP -> if (!key.isCanceled && key.downTime != boundaryDown && !key.isShiftPressed) jump(oldest)
+        }
+        return true
+    }
+
     @Composable
-    fun Bind(list: LazyListState, messages: List<Message>, muted: Set<Long>, results: Boolean, newer: Boolean) {
+    fun Bind(list: LazyListState, messages: List<Message>, state: Workspace, positioned: Boolean, dispatch: (Action) -> Unit) {
+        val results = state.screen is Screen.Results
+        val muted = state.mutedUsers
+        val newer = state.newer
         val scope = rememberCoroutineScope()
         val order = remember(messages, muted) {
             messages.filterNot { it.sender.id in muted || it.conversation.mutedDirect(muted) }.map { it.id }
         }
         val ids = remember(messages) { messages.asReversed().map { it.id } }
+        // A server jump replaces the window. Wait for the new layout before moving keyboard
+        // focus, and don't take it back from a text field while the request is in flight.
+        var pending by remember { mutableStateOf<Pair<Long, Boolean>?>(null) }
+        val view = LocalView.current
+        val jump by rememberUpdatedState(state.jump)
+        DisposableEffect(Unit) {
+            boundary = { oldest ->
+                pending = jump + 1 to oldest
+                dispatch(Action.JumpBoundary(oldest))
+            }
+            onDispose { boundary = null }
+        }
+        LaunchedEffect(pending, state.jump, state.loading, positioned, order) {
+            val (expected, oldest) = pending ?: return@LaunchedEffect
+            if (state.loading || state.jump == expected && !positioned && messages.isNotEmpty()) return@LaunchedEffect
+            if (state.jump == expected && order.isNotEmpty()) {
+                val id = if (oldest) order.first() else order.last()
+                if (headers[id] == null) list.showAnchor(ids.indexOf(id) + if (newer) 1 else 0, id, !results)
+                withFrameNanos {
+                    val input = view.context.getSystemService(InputMethodManager::class.java)
+                    if (view.hasWindowFocus() && input?.isAcceptingText != true) headers[id]?.requestFocus()
+                }
+            }
+            pending = null
+        }
         DisposableEffect(list, ids, order, results, newer) {
             var active = true
             navigate = move@{ from, down ->
@@ -90,6 +144,7 @@ internal class MessageFocus {
         return Modifier.focusRequester(requester).onPreviewKeyEvent { event ->
             val key = event.nativeKeyEvent
             if (key.deviceId < 0 || key.flags and KeyEvent.FLAG_SOFT_KEYBOARD != 0) return@onPreviewKeyEvent false
+            if (boundaryKey(key)) return@onPreviewKeyEvent true
             val action = when {
                 key.hasModifiers(KeyEvent.META_CTRL_ON) && key.getUnicodeChar(0) == 's'.code -> MessageKey.Star
                 key.hasNoModifiers() && key.keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> MessageKey.Next
@@ -125,7 +180,7 @@ internal fun messageKeys(focus: MessageFocus, message: Message, client: ChatClie
     }
     return focus.header(message.id) { key ->
         if (!busy) when (key) {
-            MessageKey.Next, MessageKey.Previous -> Unit
+            MessageKey.Next, MessageKey.Previous, MessageKey.Oldest, MessageKey.Newest -> Unit
             MessageKey.ReplyHere -> reply(Reply.Conversation)
             MessageKey.Private -> reply(Reply.Sender)
             MessageKey.Context -> context()

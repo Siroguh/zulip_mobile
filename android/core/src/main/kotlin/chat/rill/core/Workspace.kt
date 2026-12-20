@@ -120,6 +120,7 @@ sealed interface Action {
     data object Older : Action
     data object Newer : Action
     data object Latest : Action
+    data class JumpBoundary(val oldest: Boolean) : Action
     data object FirstUnread : Action
     data class JumpToDate(val at: Long) : Action
     data class Edit(val text: String) : Action
@@ -630,6 +631,15 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             Action.Newer -> if (current.newer && request?.isActive != true) load(Position.After(current.messages.last().id))
             Action.Latest -> if (current.screen is Screen.Thread || current.screen is Screen.Timeline || current.screen is Screen.Results)
                 load(Position.Latest)
+            is Action.JumpBoundary -> {
+                val screen = current.screen
+                if (screen !is Screen.Thread && screen !is Screen.Timeline && (screen !is Screen.Results || screen.inbox)) return
+                if (current.inspection != null || current.moving != null || lookup.state.value != null) return
+                val edge = if (action.oldest) Position.Oldest else Position.Latest
+                val missing = if (action.oldest) current.more else current.newer
+                if (missing || current.messages.isEmpty() || current.loading) load(edge)
+                else current = current.atAnchor(edge)
+            }
             Action.FirstUnread -> if (current.screen is Screen.Thread || current.screen is Screen.Timeline) load(Position.FirstUnread)
             is Action.JumpToDate -> if (preferences.state.value.featureLevel >= 445 && (current.screen is Screen.Thread ||
                 current.screen is Screen.Timeline || (current.screen as? Screen.Results)?.inbox == false)) load(Position.Date(action.at))
@@ -997,9 +1007,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                         }
                         val limit = if (reconcile || position is Position.Around) current.messages.size.coerceIn(75, 999) else 75
                         val page = links.topics.load { client.messages(feed, position, limit) }
-                        val jump = searchPosition != null || position is Position.Date || position == Position.FirstUnread || pagePosition == Position.Latest
+                        val jump = searchPosition != null || position is Position.Date || position == Position.FirstUnread ||
+                            pagePosition == Position.Latest || pagePosition == Position.Oldest
                         val updated = current.merge(page, position, reconcile || jump)
-                        current = if (jump) updated.atAnchor(page, position) else updated
+                        current = if (jump) updated.atAnchor(position, page.anchor) else updated
                         if (screen is Screen.Thread && screen.chat is Conversation.Thread) {
                             // An empty anchored window (or a plan boundary) isn't proof that a topic is new.
                             emptyThreadWindow = current.messages.isEmpty()
@@ -1043,12 +1054,13 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
 
     // A computed anchor can be a sentinel past the end, or a row concealed by a local mute.
-    private fun Workspace.atAnchor(page: Page, position: Position): Workspace {
+    private fun Workspace.atAnchor(position: Position, anchor: Long? = null): Workspace {
         val rows = transcriptMessages()
         val id = when (position) {
             is Position.Around -> position.id
-            is Position.Date -> page.anchor ?: rows.firstOrNull { it.timestamp >= position.at }?.id
-            Position.FirstUnread -> page.anchor ?: rows.firstOrNull { it.unread }?.id
+            Position.Oldest -> rows.firstOrNull()?.id
+            is Position.Date -> anchor ?: rows.firstOrNull { it.timestamp >= position.at }?.id
+            Position.FirstUnread -> anchor ?: rows.firstOrNull { it.unread }?.id
             else -> null
         }
         return copy(feedAnchor = id?.let { rows.firstOrNull { row -> row.id >= it }?.id }, jump = jump + 1, sentId = null)

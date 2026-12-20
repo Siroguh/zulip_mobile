@@ -796,6 +796,7 @@
     <string name="first_unread">First unread message</string>
     <string name="first_unread_conversations">First unread in conversations, newest in other feeds</string>
     <string name="newest_message">Newest message</string>
+    <string name="oldest_message">Oldest message</string>
     <string name="date_jump_hint">First message on or after midnight in %1$s, or the newest message if there are none.</string>
     <string name="today">Today</string>
     <string name="yesterday">Yesterday</string>

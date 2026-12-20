@@ -56,7 +56,8 @@ internal fun JumpDialog(unread: Boolean, dates: Boolean, close: () -> Unit, disp
                 }
             }
             if (unread) choice(R.string.first_unread) { jump(Action.FirstUnread) }
-            choice(R.string.newest_message) { jump(Action.Latest) }
+            choice(R.string.oldest_message) { jump(Action.JumpBoundary(oldest = true)) }
+            choice(R.string.newest_message) { jump(Action.JumpBoundary(oldest = false)) }
             if (dates) {
                 HorizontalDivider(color = palette.outlineVariant)
                 Text(stringResource(R.string.date_jump_hint, zone.id), Modifier.padding(vertical = 12.dp), style = type.bodySmall)

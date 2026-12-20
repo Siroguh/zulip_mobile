@@ -58,10 +58,12 @@ internal fun WorkspaceKeys(store: WorkspaceStore, inbox: Inbox?, rows: Conversat
             Toast.makeText(view.context, message, Toast.LENGTH_SHORT).show()
         }
         val listener = View.OnUnhandledKeyEventListener { _, event ->
-            if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0 || event.deviceId < 0 || !view.hasWindowFocus() ||
+            if (event.repeatCount != 0 || event.deviceId < 0 || !view.hasWindowFocus() ||
                 event.flags and KeyEvent.FLAG_SOFT_KEYBOARD != 0 || input?.isAcceptingText == true ||
                 event.isAltPressed || event.isMetaPressed || event.isSymPressed || event.isFunctionPressed)
                 return@OnUnhandledKeyEventListener false
+            if (messages?.boundaryKey(event) == true) return@OnUnhandledKeyEventListener true
+            if (event.action != KeyEvent.ACTION_DOWN) return@OnUnhandledKeyEventListener false
             val key = event.getUnicodeChar(if (event.isShiftPressed) KeyEvent.META_SHIFT_ON else 0).toChar()
             if (event.isCtrlPressed) when (key) {
                 'k' -> openSearch()

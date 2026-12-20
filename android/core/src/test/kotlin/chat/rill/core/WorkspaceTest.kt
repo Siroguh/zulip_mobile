@@ -7840,6 +7840,76 @@ class WorkspaceTest {
         assertEquals(listOf(row), results.copy(screen = Screen.Results(Search("dm:3"))).browsableMessages())
     }
 
+    @Test fun `boundary jumps fetch missing ends of the same search and reuse loaded history`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        store.mutes.apply(emptySet())
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("keep"))
+        advanceUntilIdle()
+        val row = store.state.value.messages.first()
+        val visits = mutableListOf<Position>()
+        client.pageFor = { feed, position ->
+            if (feed is Feed.Results) {
+                assertEquals(Feed.Results(Search("hello", first)), feed)
+                visits.add(position)
+            }
+            if (position == Position.Oldest) Page(listOf(row, row.copy(id = 3)), true, false, historyLimited = true)
+            else Page(listOf(row.copy(id = 99)), false)
+        }
+        store.dispatch(Action.Find("hello", first))
+        advanceUntilIdle()
+        store.dispatch(Action.JumpBoundary(oldest = true))
+        advanceUntilIdle()
+        val head = store.state.value
+        assertEquals(row.id, head.feedAnchor)
+        assertTrue(head.newer && head.historyLimited && !head.more)
+        store.dispatch(Action.JumpBoundary(oldest = true))
+        assertEquals(head.jump + 1, store.state.value.jump)
+        store.dispatch(Action.JumpBoundary(oldest = false))
+        advanceUntilIdle()
+        assertNull(store.state.value.feedAnchor)
+        assertEquals(99L, store.state.value.messages.single().id)
+        assertFalse(store.state.value.historyLimited)
+        assertEquals(listOf(Position.Latest, Position.Oldest, Position.Latest), visits)
+        store.dispatch(Action.Back)
+        assertEquals("keep", store.state.value.draft)
+        assertTrue(client.read.isEmpty())
+    }
+
+    @Test fun `oldest jump skips muted topic rows and ignores late responses after leaving the feed`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Visibility(listOf(first.setting(TopicVisibility.Muted)))))
+        advanceUntilIdle()
+        val row = Message(10, client.me, first, 0, "hello", true)
+        client.pageFor = { _, position ->
+            if (position == Position.Oldest) {
+                withContext(NonCancellable) { delay(100) }
+                Page(listOf(row, row.copy(id = 11, conversation = second)), true, false)
+            } else Page(listOf(row.copy(id = 90, conversation = second)), false)
+        }
+        store.dispatch(Action.OpenFeed(channel))
+        advanceUntilIdle()
+        store.dispatch(Action.JumpBoundary(oldest = true))
+        advanceUntilIdle()
+        assertEquals(11L, store.state.value.feedAnchor)
+        store.dispatch(Action.JumpBoundary(oldest = false))
+        advanceUntilIdle()
+        store.dispatch(Action.JumpBoundary(oldest = true))
+        runCurrent()
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        store.dispatch(Action.JumpBoundary(oldest = true))
+        advanceUntilIdle()
+        assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+        assertNull(store.state.value.feedAnchor)
+        assertEquals(90L, store.state.value.messages.single().id)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `date jumps respect server support, retain the narrow and ignore cancelled responses`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)
