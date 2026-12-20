@@ -227,7 +227,9 @@ Use **Message tools** while editing for formatting, mentions, channel and topic 
 
 Rill rechecks the author, destination, original text, editing policy and deadline before saving. If the message changed or moved, copy your edits and reopen it to review the latest version. From feature level 379 the server can also reject a concurrent edit using the previous content hash. Archived channels are read-only. An expired editor keeps the unsaved text selectable for copying. **Edited** and **Moved** are separate indicators on Zulip feature level 365+. Resolving or reopening a topic alone does not count as a move. Earlier servers may report a move as an edit.
 
-Organizations can disable read receipts and history, or limit history to moves. **Move history** shows topic and channel changes without past message bodies. Changing these policies closes any affected history or receipt dialog.
+Tap **Edited** or **Moved** on a message, or choose **Edit history** from its menu. The newest change appears first. Each entry shows who made the change when known, the exact time, and any change of topic or channel. **Compare changes** shows the original Markdown before and after that edit, with removals struck through and additions underlined. Long rewrites may be highlighted as a single passage.
+
+Organizations can disable read receipts and history, or limit history to moves. **Move history** shows topic and channel changes without past message bodies or entries for text-only edits. Changing these policies closes any affected history or receipt dialog.
 
 **Delete message** checks current organization and channel permissions, including nested groups, when the menu opens and again after confirmation. A grant to delete any message overrides the sender’s time limit; otherwise you need permission to delete your own messages and must still be within the deadline. The latter also covers messages sent by bots you own. Review the sender and text before confirming. The demo owner can moderate other senders’ messages; changes are local and reset on exit.
 

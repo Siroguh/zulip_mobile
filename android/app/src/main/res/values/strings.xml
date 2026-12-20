@@ -899,6 +899,17 @@
     <string name="markdown_share_failed">Couldn’t copy or share this text. Try a shorter selection.</string>
     <string name="quote_unavailable">Couldn’t add the quote. Open the latest conversation and check its destination and pending sends.</string>
     <string name="history">Edit history</string>
+    <string name="no_edits">This message hasn’t been edited or moved.</string>
+    <string name="no_moves">This message hasn’t been moved.</string>
+    <string name="revision_original">Original message</string>
+    <string name="revision_both">Edited and moved</string>
+    <string name="revision_unknown">Unknown user</string>
+    <string name="revision_from">From: %1$s</string>
+    <string name="revision_to">To: %1$s</string>
+    <string name="revision_before">Before</string>
+    <string name="revision_after">After</string>
+    <string name="show_revision_changes">Compare changes</string>
+    <string name="hide_revision_changes">Hide comparison</string>
     <string name="readers">Read receipts</string>
     <string name="no_receipts">No read receipts available</string>
     <string name="edit_message">Edit message</string>

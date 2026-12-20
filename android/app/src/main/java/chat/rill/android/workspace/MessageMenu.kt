@@ -190,7 +190,7 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (val info = view.info) {
                 null -> CircularProgressIndicator(Modifier.size(24.dp).align(Alignment.CenterHorizontally))
-                is MessageInfo.Widget -> Unit
+                is MessageInfo.Widget, is MessageInfo.History -> Unit
                 is MessageInfo.Source -> SelectionContainer { Text(info.text, style = type.bodyMedium, fontFamily = mono) }
                 is MessageInfo.Readers -> {
                     val people = if (view.detail == Detail.Voters) {
@@ -202,17 +202,6 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
                     val visible = people.filterNot { it.id in state.mutedUsers }
                     if (visible.isEmpty()) Text(stringResource(if (view.detail == Detail.Voters) R.string.no_voters else R.string.no_receipts))
                     visible.forEach { Text(it.name, style = type.bodyLarge) }
-                }
-                is MessageInfo.History -> info.revisions.forEach { version ->
-                    Text(listOfNotNull(timeLabel(version.timestamp, true), version.author?.let { "#$it" },
-                        if (message?.conversation is Conversation.Thread) version.topic.ifEmpty { LocalEmptyTopic.current }
-                        else null).joinToString(" · "), style = type.labelSmall)
-                    fun channel(id: Long) = state.subscriptions[id]?.channel?.name ?: id.toString()
-                    version.channel?.let { to ->
-                        Text(listOfNotNull(version.previousChannel?.let { "#${channel(it)}" }, "#${channel(to)}").joinToString(" → "), style = type.bodySmall)
-                    }
-                    version.source?.let { SelectionContainer { Text(it, style = type.bodyMedium) } }
-                    HorizontalDivider(color = palette.outlineVariant)
                 }
             }
             state.problem?.let { ProblemText(it) }

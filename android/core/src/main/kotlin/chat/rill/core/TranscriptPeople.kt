@@ -12,11 +12,11 @@ fun Message.reactors(muted: Set<Long>): Map<Emoji, List<Long>> = if (collapsed) 
         group.first().emoji to group.map { it.userId }.distinct()
     }
 
-data class ReactionNames(val people: Map<Long, Person> = emptyMap(), val loading: Boolean = false, val problem: Problem? = null)
+data class TranscriptNames(val people: Map<Long, Person> = emptyMap(), val loading: Boolean = false, val problem: Problem? = null)
 
-/** Batch the names needed by visible small reactions and the open inspection only. */
-class ReactionPeople(private val client: ChatClient, private val scope: CoroutineScope) {
-    private val mutable = MutableStateFlow(ReactionNames())
+/** Batch visible inline reactions with the open reaction or edit history inspection. */
+class TranscriptPeople(private val client: ChatClient, private val scope: CoroutineScope) {
+    private val mutable = MutableStateFlow(TranscriptNames())
     val state = mutable.asStateFlow()
     private var requested = emptySet<Long>()
     private var request: Job? = null
@@ -38,7 +38,7 @@ class ReactionPeople(private val client: ChatClient, private val scope: Coroutin
     fun resolve() {
         request?.cancel()
         val missing = requested - client.me.id - cache.keys
-        mutable.value = ReactionNames(known(), loading = missing.isNotEmpty())
+        mutable.value = TranscriptNames(known(), loading = missing.isNotEmpty())
         if (missing.isEmpty()) return
         request = scope.launch {
             delay(120) // Skip rows passing through the viewport on a fling.
@@ -46,11 +46,11 @@ class ReactionPeople(private val client: ChatClient, private val scope: Coroutin
                 val people = client.peopleById(missing).associateBy { it.id }
                 ensureActive()
                 for (id in missing) cache[id] = people[id]
-                mutable.value = ReactionNames(known())
+                mutable.value = TranscriptNames(known())
                 if (cache.size > 512) cache.keys.retainAll(requested)
             } catch (e: ChatFailure) {
                 ensureActive()
-                mutable.value = ReactionNames(known(), problem = e.problem)
+                mutable.value = TranscriptNames(known(), problem = e.problem)
             }
         }
     }

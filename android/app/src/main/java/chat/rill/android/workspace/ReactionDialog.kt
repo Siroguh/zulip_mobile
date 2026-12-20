@@ -16,7 +16,7 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
-internal fun ReactionDialog(message: Message?, names: ReactionNames, me: Person, retry: () -> Unit, dispatch: (Action) -> Unit) {
+internal fun ReactionDialog(message: Message?, names: TranscriptNames, me: Person, retry: () -> Unit, dispatch: (Action) -> Unit) {
     val muted = LocalMutedUsers.current
     val groups = remember(message, muted) { message?.reactors(muted).orEmpty() }
     var query by remember { mutableStateOf("") }

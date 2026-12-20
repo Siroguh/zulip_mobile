@@ -193,7 +193,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val preferences = Preferences(client, scope)
     val broadcasts = BroadcastChecks(client, scope) { current }
     val audience = ComposeAudience(client, scope, profiles.subscriptions) { current }
-    val reactionPeople = ReactionPeople(client, scope)
+    val transcriptPeople = TranscriptPeople(client, scope)
     val searchSuggestions = SearchSuggestions(client, scope)
     val quotes = MessageQuotes(client, scope, { current }, ::canAppendQuote, ::appendQuote)
     fun share(text: String, files: List<Upload> = emptyList()) {
@@ -681,7 +681,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if (Change.Registered in changes || unreads != null) current = current.copy(unreads = unreads)
             if (Change.Registered in changes || Change.People in changes) {
                 names?.cancel()
-                reactionPeople.invalidate()
+                transcriptPeople.invalidate()
                 current = current.copy(inboxPeople = emptyMap())
             }
             if (muted != null) mutes.apply(muted.ids)
@@ -743,7 +743,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         audience.show(null)
         moveCheck?.cancel()
         names?.cancel()
-        reactionPeople.show(emptySet())
+        transcriptPeople.show(emptySet())
         searchSuggestions.show(null)
         quotes.close()
         links.cancel()
@@ -1207,8 +1207,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     Detail.Readers -> MessageInfo.Readers(client.readers(id))
                     Detail.History -> {
                         val revisions = client.revisions(id)
-                        MessageInfo.History(if (current.messageRules.history == HistoryAccess.All) revisions
-                            else revisions.map { it.copy(source = null) })
+                        MessageInfo.History(revisions.visibleHistory(current.messageRules.history))
                     }
                     else -> selection ?: MessageInfo.Source(client.source(id), message.conversation.key)
                 }

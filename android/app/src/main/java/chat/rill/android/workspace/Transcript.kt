@@ -60,22 +60,24 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     val inlineNames = preferences.reactionNames == true
     val inspected = state.inspection?.takeIf { it.detail == Detail.Reactions }
     val selected = inspected?.let { view -> messages.find { it.id == view.id && !it.collapsed } }
-    val names by store.reactionPeople.state.collectAsStateWithLifecycle()
-    LaunchedEffect(list, messages, state.mutedUsers, inlineNames, inspected, expanded) {
+    val history = state.inspection?.info as? MessageInfo.History
+    val names by store.transcriptPeople.state.collectAsStateWithLifecycle()
+    LaunchedEffect(list, messages, state.mutedUsers, inlineNames, inspected, expanded, history) {
         if (expanded) {
-            store.reactionPeople.show(emptySet())
+            store.transcriptPeople.show(emptySet())
             return@LaunchedEffect
         }
         val rows = if (inlineNames) messages.filter { it.inlineReactions() && it.sender.id !in state.mutedUsers }.associateBy { it.id } else emptyMap()
         snapshotFlow {
             buildSet {
                 selected?.reactions?.mapTo(this) { it.userId }
+                history?.revisions?.mapNotNullTo(this) { it.author }
                 if (rows.isNotEmpty()) for (item in list.layoutInfo.visibleItemsInfo) {
                     rows[item.key as? Long]?.reactions?.mapTo(this) { it.userId }
                 }
                 removeAll(state.mutedUsers)
             }
-        }.collect(store.reactionPeople::show)
+        }.collect(store.transcriptPeople::show)
     }
     val typists = remember(screen?.chat?.key, active, messages, state.mutedUsers) {
         if (screen == null) return@remember emptyMap()
@@ -192,7 +194,11 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
             }
         }
     }
-    if (inspected != null) ReactionDialog(selected, names, client.me, store.reactionPeople::resolve, dispatch)
+    if (inspected != null) ReactionDialog(selected, names, client.me, store.transcriptPeople::resolve, dispatch)
+    else if (history != null) {
+        val message = state.messages.find { it.id == state.inspection?.id }
+        RevisionHistory(history.revisions, message, state, client.me, names.people) { dispatch(Action.CloseInspection) }
+    }
     else state.inspection?.let { view ->
         if (view.edit != null) EditMessageDialog(view, state, store, preferences)
         else InspectionDialog(view, state, dispatch, client.me)
@@ -262,10 +268,22 @@ private fun MessageRow(message: Message, client: ChatClient, inFeed: Boolean, bu
             }
             MessageMenu(message, client.me, inFeed, busy, dispatch, report, canHideLinkPreviews, rules, permissionVersion, checkAccess)
         }
-        if (message.edited || message.moved) Text(listOfNotNull(
-            if (message.edited) stringResource(R.string.edited) else null,
-            if (message.moved) stringResource(R.string.moved) else null,
-        ).joinToString(" · "), Modifier.padding(bottom = 6.dp), style = type.labelSmall, color = palette.onSurfaceVariant)
+        if (message.edited || message.moved) {
+            val label = listOfNotNull(
+                if (message.edited) stringResource(R.string.edited) else null,
+                if (message.moved) stringResource(R.string.moved) else null,
+            ).joinToString(" · ")
+            val available = rules.canInspect(message, client.me.id, Detail.History) && (rules.history == HistoryAccess.All || message.moved)
+            if (available) {
+                val action = stringResource(if (rules.history == HistoryAccess.Moves) R.string.move_history else R.string.history)
+                Row(Modifier.heightIn(min = 48.dp).clickable(enabled = !busy, onClickLabel = action) {
+                    dispatch(Action.Inspect(message.id, Detail.History))
+                }, verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, style = type.labelMedium, color = palette.onSurfaceVariant)
+                    Symbol(R.drawable.ms_chevron_right, Modifier.size(16.dp), palette.onSurfaceVariant)
+                }
+            } else Text(label, Modifier.padding(bottom = 6.dp), style = type.labelSmall, color = palette.onSurfaceVariant)
+        }
         if (message.collapsed) {
             TextButton({ dispatch(Action.ChangeMessage(message.id, MessageChange.Collapse(false))) }, enabled = !busy) {
                 Text(stringResource(R.string.expand_message))

@@ -2232,7 +2232,7 @@ class WorkspaceTest {
                 return ids.filterNot { it == 9L }.map { Person(it, "User $it") }
             }
         }
-        val names = ReactionPeople(client, this)
+        val names = TranscriptPeople(client, this)
         names.show(setOf(1, 2, 3))
         advanceTimeBy(300)
         names.show(setOf(1, 4, 9))
