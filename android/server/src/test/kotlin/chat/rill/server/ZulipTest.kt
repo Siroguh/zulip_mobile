@@ -2861,6 +2861,16 @@ class ZulipTest {
         assertEquals(listOf(original, "**Updated** @*Mobile*"), demo.revisions(106).map { it.source })
     }
 
+    @Test fun `demo renders nested lists and lets the first item determine numbering`() {
+        val body = MessageBody(demoMarkdown("17. One\n  - **A**\n  + B\n  * C\n1. Two\nDone"))
+        assertEquals("One A B C Two Done", body.preview)
+        val items = body.blocks.filterIsInstance<Block.Item>()
+        assertEquals(listOf("17.", "18."), items.map { it.marker })
+        val nested = items.first().body.filterIsInstance<Block.Item>()
+        assertEquals(listOf("•", "•", "•"), nested.map { it.marker })
+        assertTrue((nested.first().body.first() as Block.Paragraph).spans.first().bold)
+    }
+
     @Test fun `demo previews escape HTML and keep formatted spoiler text out of summaries`() {
         val body = MessageBody(demoMarkdown("**Hello** <time:2027-01-15T18:00:00+01:00>\n```spoiler Details\n*Secret*\n```\n`**plain**` <div>"))
         assertTrue((body.blocks.first() as Block.Paragraph).spans.first().bold)

@@ -90,7 +90,33 @@ private fun inlineDemo(line: String, directory: List<UserGroup>, custom: Map<Str
     append(plain(line.substring(cursor)))
 }
 
-private val numbered = Regex("^\\d+\\. ")
+private val listItem = Regex("""^([ \t]*)(?:[-+*]|([0-9]+)\.) """)
+
+/** Consecutive items share an HTML list, so its first number sets the offset
+ * and nested lists do not renumber the surrounding items. */
+private fun StringBuilder.demoList(lines: List<String>, start: Int, inline: (String) -> String): Int {
+    val levels = mutableListOf<String>()
+    fun close() { append("</li></${levels.removeAt(levels.lastIndex)}>") }
+    var i = start
+    while (i < lines.size) {
+        val line = lines[i]
+        val match = listItem.find(line) ?: break
+        val (indent, number) = match.destructured
+        val depth = minOf(indent.replace("\t", "  ").length / 2, levels.size, 6)
+        val tag = if (number.isEmpty()) "ul" else "ol"
+        while (levels.size > depth + 1) close()
+        if (levels.size > depth && levels.last() != tag) close()
+        if (levels.size == depth) {
+            levels.add(tag)
+            append(if (tag == "ol") "<ol start=\"$number\">" else "<ul>")
+        } else append("</li>")
+        append("<li>${inline(line.drop(match.value.length))}")
+        i++
+    }
+    while (levels.isNotEmpty()) close()
+    return i
+}
+
 internal fun demoMarkdown(text: String, groups: List<UserGroup> = emptyList(), custom: Map<String, CustomEmoji> = emptyMap(),
                           shortcuts: LinkShortcuts = LinkShortcuts(emptyList()), emoticons: Boolean = false,
                           channelLink: (String, String?) -> String? = { _, _ -> null }): String = buildString {
@@ -121,8 +147,7 @@ internal fun demoMarkdown(text: String, groups: List<UserGroup> = emptyList(), c
             }
             line == "---" -> append("<hr>")
             line.startsWith("> ") -> append("<blockquote><p>${inlineDemo(line.drop(2))}</p></blockquote>")
-            line.startsWith("* ") -> append("<ul><li>${inlineDemo(line.drop(2))}</li></ul>")
-            numbered.containsMatchIn(line) -> append("<ol start=\"${line.substringBefore('.')}\"><li>${inlineDemo(line.substringAfter(". "))}</li></ol>")
+            listItem.containsMatchIn(line) -> i = demoList(lines, i - 1, ::inlineDemo)
             line.isNotBlank() -> append("<p>${inlineDemo(line)}</p>")
         }
     }

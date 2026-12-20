@@ -971,6 +971,8 @@
     <string name="md_strike">Strikethrough</string>
     <string name="md_link">Link</string>
     <string name="md_bullets">Bullets</string>
+    <string name="indent">Indent</string>
+    <string name="outdent">Outdent</string>
     <string name="md_numbers">Numbered list</string>
     <string name="md_quote">Quote</string>
     <string name="md_block">Code block</string>

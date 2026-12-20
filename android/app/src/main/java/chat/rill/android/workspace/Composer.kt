@@ -77,6 +77,10 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
             store.dispatch(Action.Typing())
         }
     }
+    fun input(next: TextFieldValue) {
+        val list = if (next.selection.collapsed) selection.continueList(next.text, next.selection.start) else null
+        change(if (list == null) next else TextFieldValue(list.text, TextRange(list.start)))
+    }
     fun transform(action: (Selection) -> Selection) {
         val result = action(selection)
         change(TextFieldValue(result.text, TextRange(result.start, result.end)))
@@ -112,13 +116,17 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
             Key.I -> apply(Format.Italic)
             Key.L if event.isShiftPressed -> apply(Format.Link)
             Key.C if event.isShiftPressed -> apply(Format.InlineCode)
+            Key.LeftBracket, Key.RightBracket -> {
+                val indented = selection.indentList(event.key == Key.RightBracket) ?: return@onPreviewKeyEvent false
+                transform { indented }
+            }
             else -> return@onPreviewKeyEvent false
         }
         true
     }
     if (expanded) {
         val hint = stringResource(R.string.message)
-        BasicTextField(value, ::change,
+        BasicTextField(value, ::input,
             field.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp)
                 .semantics { contentDescription = hint }.sendKeys(preferences.enterSends) { if (allowed && !busy) submit() },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -145,7 +153,17 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     } else if (formatting && active) {
         HorizontalDivider(color = palette.outlineVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 6.dp)) {
+            val indent = remember(selection) { selection.indentList(true) }
+            val outdent = remember(selection) { selection.indentList(false) }
+            val scroll = rememberScrollState()
+            LaunchedEffect(indent != null) { if (indent != null) scroll.scrollTo(0) }
+            Row(Modifier.weight(1f).horizontalScroll(scroll).padding(start = 6.dp)) {
+                if (indent != null && outdent != null) {
+                    TextButton({ transform { indent } }) { Text(stringResource(R.string.indent), style = type.labelMedium) }
+                    TextButton({ transform { outdent } }, enabled = outdent != selection) {
+                        Text(stringResource(R.string.outdent), style = type.labelMedium)
+                    }
+                }
                 Format.entries.forEach { style ->
                     TextButton({ apply(style) }) { Text(stringResource(style.label), style = type.labelMedium) }
                 }
@@ -182,9 +200,9 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
             SendButton(allowed && !busy, busy, submit)
             Spacer(Modifier.width(8.dp))
         } else if (view == null) {
-            MessageField(value, busy, allowed, preferences.enterSends, field.weight(1f), ::change, submit)
+            MessageField(value, busy, allowed, preferences.enterSends, field.weight(1f), ::input, submit)
         } else {
-            Field(value, ::change, stringResource(R.string.message), field.weight(1f).sendKeys(preferences.enterSends, submit),
+            Field(value, ::input, stringResource(R.string.message), field.weight(1f).sendKeys(preferences.enterSends, submit),
                 KeyboardOptions.Default, maxLines = 9, enabled = !busy) {}
         }
     }
