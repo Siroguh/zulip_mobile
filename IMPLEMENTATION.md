@@ -2,9 +2,9 @@
 
 **Android 13+ · 20 December 2026** · [Try the demo](android/README.md#first-run) · [Implementation](#how-it-works) · [Partial features](#partially-implemented) · [Remaining work](#still-to-build) · [Verification](#verification)
 
-Rill is a native Zulip client for Android. You can connect multiple accounts, read and send messages, manage conversations and administer parts of an organization. **The main gaps for daily use are background push delivery and persistent offline history.** A signed-in user can keep an encrypted reply across restarts but cannot reopen a cached transcript offline. The iOS client has not started.
+Rill is a native Zulip client for Android. You can connect multiple accounts, read and send messages, manage conversations and administer parts of an organization. Real accounts can keep an encrypted, read-only copy of Recent across restarts. **The biggest gap for daily use is background push delivery.** The iOS client has not started.
 
-The images below are captures of the **Northstar · Demo** workspace on the original Pixel 8 emulator running Android 15. They show separate test sessions. All people, messages and attachments are synthetic.
+The images below are captures of **Northstar · Demo** and a local HTTPS test organization on the original Pixel 8 emulator running Android 15. They show separate test sessions. All people, messages and attachments are synthetic.
 
 ![Light Recent list with four unreads, dark Inbox grouped by channel, and a search hit opened in context with automatic reading paused](android/docs/reading.png)
 
@@ -52,12 +52,22 @@ On servers at feature level 530 or later, open a channel’s topic list and choo
 
 *The draft in the middle image has no language after the opening backticks. The preview and sent message both use Python. Resetting the channel to **Organization default** affects subsequent renders.*
 
+### Read Recent without a connection
+
+Choose **Account → Offline messages → Save recent messages** for each account you want to use offline. The encrypted copy includes up to 75 recent messages for 24 hours. It excludes muted conversations, muted authors, collapsed messages, spoiler bodies and media. Use **Turn off and delete copy** to remove it.
+
+![Read offline after a failed connection, local search for heavier with the keyboard open, and the saved Inbox layout thread with two unread labels](android/docs/offline.png)
+
+*Left and right: I stopped the app, disconnected the test server and reopened the saved thread from **Read offline**. Center: searching `heavier` in the demo finds an earlier reply. Back preserves the search. Both unread replies stayed unread after exiting.*
+
+In the HTTPS test, reconnecting replaced an edited message and removed a deleted one. A second offline restart showed the revised copy. A rejected login invalidated it, even after disconnecting again. Two test organizations with the same user ID retained distinct messages when switching offline. The DataStore file contained none of the plaintext test markers; signing out removed the two copies one at a time and left the session file empty.
+
 ## Partially implemented
 
 | Area | Working boundary | What is missing or still needs verification |
 | --- | --- | --- |
 | Notifications | Account, channel and new-subscriber delivery settings sync with Zulip. Live events refresh the visible workspace. | Register this installation, receive notifications when Rill is closed, route taps to the right account and withdraw stale notifications. |
-| Offline use | Real accounts and local compositions survive process death. The demo runs without a server. | Store and reopen real history and unread state offline. Reconcile edits, moves, deletions, retention and access changes after reconnecting. |
+| Offline use | Accounts and local compositions survive process death. An opt-in copy of Recent preserves text and unread labels for 24 hours. | Older history, attachments and composing from a saved conversation. Edits, deletions and access changes made elsewhere can be missing until reconnection. |
 | Authentication | Native credential exchange and browser callback handling are implemented and tested against synthetic HTTPS. | Verify real configured providers and enterprise deployments. Browser-mediated passkeys depend on the provider; there is no native passkey flow. |
 | Search and navigation | Interactive results, saved views, native conversation links and supported search links work. | Cover remaining web filter combinations and saved-view fragments. Unsupported links must never silently lose filters or change the DM audience. |
 | Rich messages | Native paragraphs, quotes, lists, tables, spoilers, syntax highlighting, code defaults, playground links, emoji, timestamps, previews, files and media work. | Render math, integrate an animated GIF picker and verify code execution with configured external providers. |
@@ -74,7 +84,7 @@ On servers at feature level 530 or later, open a channel’s topic list and choo
 ## Still to build
 
 1. **Android push delivery.** Add registration, renewal, removal on sign-out, notification permission and channels, privacy-aware previews and account-bound deep links. Verify a locked device, two accounts and revoked access.
-2. **Persistent offline history.** Define encrypted per-account storage, bounded eviction and invalidation. Verify a cold start in airplane mode, reconnection after a remote edit or deletion, and complete removal on sign-out.
+2. **Deeper offline history.** Let people choose conversations for longer offline reading within storage and retention limits. Recheck access and the exact destination before handing an offline draft to the live composer.
 3. **Joining and creating accounts.** Support joining from invitations, account setup, organization creation and first-run guidance. Admin welcome settings are already available to existing users.
 4. **Account and organization management.** Add personal API-key rotation, organization profile and branding, domains, authentication methods, access restrictions, exports and consent, analytics and deactivation. Review server-only and hosting-specific actions for appropriate native or browser entry points.
 5. **Native iOS.** Implement SwiftUI screens, secure account storage, networking, notifications and platform sharing. Run the same synthetic scenarios and compare behavior with Android.
@@ -90,7 +100,7 @@ On servers at feature level 530 or later, open a channel’s topic list and choo
 
 ### Behavior worth preserving
 
-- **Identity:** verify the user at the entered HTTPS origin. [AccountVault](android/app/src/main/java/chat/rill/android/account/AccountVault.kt) stores encrypted account material and drafts using Android Keystore and DataStore. Never persist passwords, temporary download URLs or the demo session.
+- **Identity:** verify the user at the entered HTTPS origin. [AccountVault](android/app/src/main/java/chat/rill/android/account/AccountVault.kt) stores encrypted account material, drafts and optional [Recent snapshots](android/core/src/main/kotlin/chat/rill/core/OfflineHistory.kt) using Android Keystore and DataStore. Never persist passwords, temporary download URLs or the demo session.
 - **Reading:** [UnreadIndex](android/server/src/main/kotlin/chat/rill/server/UnreadIndex.kt) tracks a server queue, independently of loaded history pages. Filters and folds do not change totals. Search and paused context views do not mark messages read.
 - **Sending:** a send belongs to its destination. Never resend automatically. An unchanged manual retry can reuse its idempotency key. For uncertain delivery outside the server’s deduplication guarantee, require review. [Delivery details](android/README.md#delivery).
 - **Drafts:** local autosave and explicit server saves are separate. A sync-off event invalidates old server IDs even if sync returns in the same event batch. Preserve unsaved editor text and local replies.
@@ -99,7 +109,7 @@ On servers at feature level 530 or later, open a channel’s topic list and choo
 
 ## Verification
 
-The Android check at `d97ebd4` passed **484 tests** with zero failures, errors or skips, plus debug assembly and lint. Tests include [workspace behavior](android/core/src/test/kotlin/chat/rill/core/WorkspaceTest.kt), [Zulip requests and events](android/server/src/test/kotlin/chat/rill/server/ZulipTest.kt), [login](android/server/src/test/kotlin/chat/rill/server/LoginTest.kt) and [resumable transfers](android/server/src/test/kotlin/chat/rill/server/TusUploadTest.kt). Synthetic HTTPS and emulator tests complement these suites. Live provider and production-organization behavior still needs separate verification.
+The Android check at `cb95ac4` passed **490 tests** with zero failures, errors or skips, plus debug assembly and lint. Tests include [workspace behavior](android/core/src/test/kotlin/chat/rill/core/WorkspaceTest.kt), [Zulip requests and events](android/server/src/test/kotlin/chat/rill/server/ZulipTest.kt), [login](android/server/src/test/kotlin/chat/rill/server/LoginTest.kt) and [resumable transfers](android/server/src/test/kotlin/chat/rill/server/TusUploadTest.kt). Synthetic HTTPS and emulator tests complement these suites. Live provider and production-organization behavior still needs separate verification.
 
 | Reviewed inventory | Indexed | Covered | Partial | Unreviewed |
 | --- | ---: | ---: | ---: | ---: |
