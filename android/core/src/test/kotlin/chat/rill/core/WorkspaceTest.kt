@@ -10246,14 +10246,25 @@ class WorkspaceTest {
             runCurrent()
             val row = Message(4, client.me, first, 101, "Final", false)
             val echo = MessageUpdate.New(row, attempts.single().id.toString())
+            // A previous poll must not block later polls on the same history request.
+            val older = MessageUpdate.Flags(setOf(3), MessageUpdate.Flag.Starred, true)
+            source.updates.emit(setOf(Change.History, Change.MessageUpdates(listOf(older))))
+            runCurrent()
+            assertTrue(store.state.value.messages.last().starred)
             source.updates.emit(if (mixed) setOf(Change.NewMessage, Change.History, Change.Delivered(echo))
                 else setOf(Change.NewMessage, Change.MessageUpdates(listOf(echo))))
             runCurrent()
             assertEquals(2, attempts.size)
-            assertEquals(4L, store.state.value.outgoing.first().delivered)
+            fun assertDelivered() {
+                val state = store.state.value
+                if (mixed) assertEquals(4L, state.outgoing.first().delivered)
+                else assertSame(row, state.messages.last())
+                assertEquals(1, state.outgoing.count { it.delivered == 4L } + state.messages.count { it.id == 4L })
+            }
+            assertDelivered()
             advanceTimeBy(300); runCurrent()
             assertEquals("Second", store.localDrafts.value.single().text)
-            assertEquals(4L, store.state.value.outgoing.single().delivered)
+            assertDelivered()
             source.pageFor = { _, _ -> Page(listOf(row), true) }
             blocked.complete(Page(emptyList(), true)); advanceUntilIdle()
             assertTrue(store.state.value.outgoing.isEmpty())
@@ -10261,6 +10272,38 @@ class WorkspaceTest {
             assertEquals("Second", store.state.value.draft)
             sync.cancelAndJoin()
         }
+    }
+
+    @Test fun `ordered live messages and flags survive an older page and mixed batches share one follow up`() = runTest {
+        val source = Client()
+        val store = WorkspaceStore(source, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel)))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        val before = store.state.value.messages
+        val arrival = Message(4, source.me, first, 101, "New", true)
+        var fetches = 0
+        source.pageFor = { _, _ -> fetches++; delay(500); Page(before, true) }
+        store.dispatch(Action.Refresh); runCurrent()
+        suspend fun poll(vararg changes: MessageUpdate) {
+            source.updates.emit(setOf(Change.History, Change.MessageUpdates(changes.toList())))
+            runCurrent()
+        }
+        poll(MessageUpdate.New(arrival), MessageUpdate.Flags(setOf(4), MessageUpdate.Flag.Read, true))
+        poll(MessageUpdate.New(arrival), MessageUpdate.Flags(setOf(4), MessageUpdate.Flag.Starred, true))
+        val visible = store.state.value.messages
+        assertEquals(listOf(2L, 3L, 4L), visible.map { it.id })
+        assertFalse(visible.last().unread)
+        assertTrue(visible.last().starred)
+        advanceUntilIdle()
+        assertEquals(visible, store.state.value.messages)
+        assertEquals(1, fetches)
+        store.dispatch(Action.Refresh); runCurrent()
+        repeat(3) { source.updates.emit(setOf(Change.History)); runCurrent() }
+        advanceUntilIdle()
+        assertEquals(3, fetches)
+        sync.cancelAndJoin()
     }
 
     @Test fun `a deletion in the delivery batch removes the preview even if history is unavailable`() = runTest {

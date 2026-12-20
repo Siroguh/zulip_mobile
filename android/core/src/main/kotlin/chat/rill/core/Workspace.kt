@@ -227,14 +227,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         } else dispatch(Action.Open(target))
     }
     private var request: Job? = null
-    // A GET started before a write can return the old flags after the write succeeds.
+    // Replay live changes and successful writes over an older GET, in arrival order.
     private class PageChanges {
-        val flags = mutableListOf<MessageUpdate>()
+        val updates = mutableListOf<MessageUpdate>()
         val content = mutableListOf<ContentChange>()
 
-        fun apply(page: Page, feed: Feed): Page {
-            if (flags.isEmpty() && content.isEmpty()) return page
-            var rows = page.messages.updated(feed, flags, false)
+        fun apply(page: Page, feed: Feed, position: Position): Page {
+            if (updates.isEmpty() && content.isEmpty()) return page
+            var rows = page.messages.updated(feed, updates, page.newest && position !is Position.Before)
             for (change in content) rows = rows.mapNotNull(change::apply)
             return page.copy(messages = rows)
         }
@@ -242,7 +242,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private var pageChanges: PageChanges? = null
 
     private fun confirm(update: MessageUpdate, stars: Int? = current.starCount, unread: UnreadMark? = null) {
-        pageChanges?.flags?.add(update)
+        pageChanges?.updates?.add(update)
         cache.update(listOf(update))
         val counts = if (update is MessageUpdate.Flags && update.flag == MessageUpdate.Flag.Read)
             current.unreads?.let { pending.confirmedReads.confirm(it, update.ids, unread) } else current.unreads
@@ -887,9 +887,36 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     fun startRefreshing() = scope.launch {
         val generation = ++refreshGeneration
+        var deferredRefresh: Job? = null
+        var waitingFor: Job? = null
+        var replace = false
+        fun refreshHistory(reconcile: Boolean) {
+            // A search or mixed batch needs another snapshot. Coalesce those reads
+            // behind the current page without suspending the event queue itself.
+            val page = request?.takeIf { it.isActive }
+            if (page == null) {
+                load(silent = true, reconcile = reconcile)
+                return
+            }
+            if (waitingFor === page && deferredRefresh?.isActive == true) {
+                replace = replace || reconcile
+                return
+            }
+            deferredRefresh?.cancel()
+            waitingFor = page
+            replace = reconcile
+            val visit = current.visit
+            deferredRefresh = launch {
+                page.join()
+                waitingFor = null
+                if (request === page && current.visit == visit && generation == refreshGeneration && !page.isCancelled)
+                    load(silent = true, reconcile = replace)
+            }
+        }
         typing.reset()
         availability.reset()
         client.changes().onCompletion {
+            deferredRefresh?.cancel()
             if (refreshGeneration == generation) {
                 cache.clear()
                 groups.disconnect()
@@ -979,13 +1006,12 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if (moderation != null || Change.Registered in changes) reports.configure(moderation?.types.orEmpty())
             val muted = changes.filterIsInstance<Change.MutedUsers>().singleOrNull()
             val unreads = changes.filterIsInstance<Change.Unreads>().singleOrNull()
-            // Settle read actions before waiting on a page. Otherwise a late HTTP success
-            // can overwrite a newer unread event while this collector is suspended.
+            // Settle read actions before a late HTTP success can overwrite a newer event.
             val readFlags = updates?.filterIsInstance<MessageUpdate.Flags>()?.filter { it.flag == MessageUpdate.Flag.Read }
                 ?: changes.filterIsInstance<Change.ReadFlags>().singleOrNull()?.items.orEmpty()
             if (readFlags.isNotEmpty()) {
                 pending.receive(readFlags)
-                pageChanges?.flags?.addAll(readFlags)
+                if (updates == null) pageChanges?.updates?.addAll(readFlags)
             }
             if (Change.Registered in changes || unreads != null || readFlags.isNotEmpty()) {
                 val counts = if (unreads != null) pending.confirmedReads.reconcile(unreads) else current.unreads.takeUnless { Change.Registered in changes }
@@ -1010,6 +1036,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             organization.apply(changes)
             offline.value = Change.Disconnected in changes
             if (offline.value) {
+                deferredRefresh?.cancel()
                 offlineHistory.apply(changes, current)
                 return@collect
             }
@@ -1027,12 +1054,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 current = current.copy(topicSettings = base.apply(updates))
             }
             offlineHistory.apply(changes, current)
-            // Let an in-flight page finish. A snapshot started before registration can
-            // miss messages, so always reconcile again after acquiring a new queue.
-            while (request?.isActive == true) request?.join()
             val feed = current.feed
             val incremental = updates != null && feed != null && feed !is Feed.Results && current.problem == null
             if (updates != null) {
+                pageChanges?.updates?.addAll(updates)
                 pending.receive(updates.filterNot { it is MessageUpdate.Flags && it.flag == MessageUpdate.Flag.Read })
                 cache.update(updates)
                 if (!current.newer && current.problem == null) outbox.rendered(arrivals)
@@ -1069,7 +1094,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 else -> if (current.feed == null) Change.Channels in changes else changed || Change.Channels in changes
             }
             if (Change.Registered in changes || relevant) {
-                load(silent = true, reconcile = Change.Registered in changes || Change.History in changes || Change.Channels in changes || visibilityChanged || topicUrlsChanged)
+                refreshHistory(Change.Registered in changes || Change.History in changes || Change.Channels in changes || visibilityChanged || topicUrlsChanged)
             }
         }
     }
@@ -1196,7 +1221,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                         } finally {
                             if (pageChanges === writes) pageChanges = null
                         }
-                        val page = writes.apply(snapshot, feed)
+                        val page = writes.apply(snapshot, feed, position)
                         if (position == Position.Latest && page.newest) outbox.reconcile(receipts, page)
                         receive?.invoke(page)
                         val jump = searchPosition != null || position is Position.Date || position == Position.FirstUnread ||
