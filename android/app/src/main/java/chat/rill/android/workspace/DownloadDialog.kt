@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -20,6 +21,16 @@ import chat.rill.core.*
 import java.io.FileNotFoundException
 
 internal val LocalDownloads = staticCompositionLocalOf<Downloads> { error("No workspace") }
+
+@Composable
+internal fun ShareAttachment(downloads: Downloads, file: Attachment, original: MediaOriginal? = null) {
+    key(downloads, file) {
+        val export = Export(R.string.share_file, file.name) {
+            if (original != null) original.write(it) else downloads.temporaryCopy(file, it)
+        }
+        ShareFiles(listOf(export), R.string.share_file)
+    }
+}
 
 @Composable
 internal fun DownloadDialog(downloads: Downloads, uploads: MyUploads, workspace: Workspace, organization: String, demo: Boolean, lookup: LookupPage?) {
@@ -48,7 +59,10 @@ internal fun DownloadDialog(downloads: Downloads, uploads: MyUploads, workspace:
         return
     }
     AlertDialog(onDismissRequest = downloads::close, containerColor = palette.surface,
-        title = { Text(stringResource(if (panel.saved) R.string.file_saved else R.string.save_file), style = type.titleLarge) },
+        title = { Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(if (panel.saved) R.string.file_saved else R.string.save_file), Modifier.weight(1f), style = type.titleLarge)
+            if (!panel.saving && !panel.saved) ShareAttachment(downloads, file)
+        } },
         text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(panel.attachment.name, style = type.bodyLarge)
             if (panel.saving) {

@@ -65,14 +65,17 @@ internal fun MessageImage(image: InlineImage, organization: String) {
     val file = thumbnail.file
     val open = stringResource(R.string.open_image, file.name)
     val ratio = (image.ratio ?: 1.6f).coerceIn(1f, 3f)
-    Box(Modifier.widthIn(max = 320.dp).fillMaxWidth().aspectRatio(ratio).clip(control)
-        .background(palette.surfaceContainer).border(1.dp, palette.outlineVariant, control)
-        .clickable(onClickLabel = open) { downloads.open(file) }, contentAlignment = Alignment.Center) {
-        val ready = bitmap
-        when {
-            ready != null -> Image(ready, file.name, Modifier.fillMaxSize())
-            failed -> Text(open, Modifier.padding(12.dp), style = type.labelLarge, color = palette.secondary)
-            else -> CircularProgressIndicator(Modifier.size(24.dp))
+    Row(Modifier.widthIn(max = 368.dp).fillMaxWidth()) {
+        Box(Modifier.weight(1f).aspectRatio(ratio).clip(control)
+            .background(palette.surfaceContainer).border(1.dp, palette.outlineVariant, control)
+            .clickable(onClickLabel = open) { downloads.open(file) }, contentAlignment = Alignment.Center) {
+            val ready = bitmap
+            when {
+                ready != null -> Image(ready, file.name, Modifier.fillMaxSize())
+                failed -> Text(open, Modifier.padding(12.dp), style = type.labelLarge, color = palette.secondary)
+                else -> CircularProgressIndicator(Modifier.size(24.dp))
+            }
         }
+        ShareAttachment(downloads, file)
     }
 }

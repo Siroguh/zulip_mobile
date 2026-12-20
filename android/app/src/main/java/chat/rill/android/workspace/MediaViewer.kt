@@ -2,6 +2,8 @@ package chat.rill.android.workspace
 
 import android.content.ClipData
 import android.graphics.ImageDecoder
+import android.os.ParcelFileDescriptor
+import android.system.Os
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -27,6 +29,7 @@ import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
 import kotlinx.coroutines.*
+import java.io.OutputStream
 import java.nio.ByteBuffer
 import kotlin.math.roundToInt
 
@@ -43,10 +46,40 @@ internal suspend fun decodeImage(source: ImageDecoder.Source, software: Boolean 
     }.asImageBitmap()
 }
 
+/** Keep the exact original for the current page, not the scaled preview or a storage URL. */
+internal class MediaOriginal(private val downloads: Downloads, private val file: Attachment) {
+    @Volatile var image: ByteArray? = null
+    private var playback: ParcelFileDescriptor? = null
+
+    @Synchronized fun replacePlayback(descriptor: ParcelFileDescriptor?) {
+        playback?.close()
+        playback = descriptor
+    }
+
+    suspend fun write(output: OutputStream) {
+        image?.let { return output.write(it) }
+        val descriptor = synchronized(this) { playback?.dup() } ?: return downloads.temporaryCopy(file, output)
+        descriptor.use {
+            val buffer = ByteArray(64 * 1024)
+            var offset = 0L
+            val length = it.statSize
+            while (offset < length) {
+                currentCoroutineContext().ensureActive()
+                val count = Os.pread(it.fileDescriptor, buffer, 0, buffer.size, offset)
+                check(count > 0)
+                output.write(buffer, 0, count)
+                offset += count
+            }
+        }
+    }
+}
+
 @Composable
 internal fun MediaViewer(downloads: Downloads, file: Attachment, gallery: List<Attachment>, origin: String, save: () -> Unit) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    val original = remember(downloads, file) { MediaOriginal(downloads, file) }
+    DisposableEffect(original) { onDispose { original.replacePlayback(null) } }
     val index = gallery.indexOfFirst { it.url == file.url }
     Dialog(downloads::close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize(), color = palette.surface) {
@@ -55,10 +88,11 @@ internal fun MediaViewer(downloads: Downloads, file: Attachment, gallery: List<A
                     Tool(R.drawable.ms_close, stringResource(R.string.close), downloads::close)
                     Text(file.name, Modifier.weight(1f), style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     TextButton(save) { Text(stringResource(R.string.save_file)) }
+                    ShareAttachment(downloads, file, original)
                 }
                 HorizontalDivider(color = palette.outlineVariant)
-                key(file.url) {
-                    if (file.isImage) Preview(downloads, file) else Playback(downloads, file)
+                key(original) {
+                    if (file.isImage) Preview(downloads, file, original) else Playback(downloads, file, original)
                 }
                 HorizontalDivider(color = palette.outlineVariant)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -84,14 +118,16 @@ internal fun MediaViewer(downloads: Downloads, file: Attachment, gallery: List<A
 }
 
 @Composable
-private fun ColumnScope.Preview(downloads: Downloads, file: Attachment) {
+private fun ColumnScope.Preview(downloads: Downloads, file: Attachment, original: MediaOriginal) {
     var bitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var error by remember { mutableStateOf<Int?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(attempt) {
         error = null
         try {
-            bitmap = decodeImage(ImageDecoder.createSource(ByteBuffer.wrap(downloads.preview(file))))
+            val bytes = downloads.preview(file)
+            original.image = bytes
+            bitmap = decodeImage(ImageDecoder.createSource(ByteBuffer.wrap(bytes)))
         } catch (_: PreviewLimitExceeded) {
             error = R.string.large_image
         } catch (_: Exception) {

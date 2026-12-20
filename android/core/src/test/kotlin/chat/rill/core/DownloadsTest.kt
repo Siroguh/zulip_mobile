@@ -44,7 +44,7 @@ class DownloadsTest {
         assertEquals("clip.mp4", Workspace(messages = listOf(message)).gallery("example.org").single().name)
     }
 
-    @Test fun `playback enforces a byte limit with and without a declared length`() = runTest {
+    @Test fun `temporary files enforce the same byte limit for playback and sharing with or without a declared length`() = runTest {
         var known = true
         val source = object : DownloadClient {
             override suspend fun thumbnail(thumbnail: Thumbnail, output: OutputStream) = error("not a thumbnail")
@@ -57,18 +57,21 @@ class DownloadsTest {
             }
         }
         val downloads = Downloads(source, this)
-        val file = Attachment("movie.mp4", "/user_uploads/1/a/movie.mp4")
-        for (size in listOf(true, false)) {
+        for (name in listOf("movie.mp4", "photo.png", "report.pdf")) for (size in listOf(true, false)) {
+            val file = Attachment(name, "/user_uploads/1/a/$name")
             known = size
             var written = 0
             val sink = object : OutputStream() {
                 override fun write(b: Int) { written++ }
                 override fun write(bytes: ByteArray, offset: Int, length: Int) { written += length }
             }
-            val error = runCatching { downloads.media(file, sink) { _, _ -> } }.exceptionOrNull()
+            val error = runCatching { downloads.temporaryCopy(file, sink) }.exceptionOrNull()
             assertTrue(error is PreviewLimitExceeded)
             assertEquals(if (known) 0 else playbackLimitMiB * 1024 * 1024, written)
         }
+        val external = Attachment("notes.txt", "https://elsewhere.example.org/user_uploads/1/a/notes.txt")
+        val error = runCatching { downloads.temporaryCopy(external, OutputStream.nullOutputStream()) }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
     }
 
     @Test fun `gallery deduplicates visible upload links and excludes hidden media`() {

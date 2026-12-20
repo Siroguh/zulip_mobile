@@ -27,6 +27,7 @@ Rill is a Zulip client for Android 13 and later. You can use several accounts, f
 - Keep multiple local drafts per conversation. Save drafts to Zulip separately. If a send is interrupted, **Check latest** lets you look for the message before sending again.
 - React, star, collapse or report messages. See read receipts and edit history where permitted. Edit, remove content, delete or move messages. Follow, mute, resolve or reopen topics.
 - Attach files from the camera, gallery, file picker, clipboard, drag and drop or Android’s share menu. Review the destination and file order before uploading. Resume eligible large uploads, browse **My uploads**, view images and play audio or video.
+- Share the original image, audio, video or other uploaded file from chat or the viewer. Files over 128 MiB must be saved first. On a website preview, the share icon sends the link.
 
 ![Mention suggestions, a photo and video ready for upload, and two local drafts for the same topic](android/docs/composing.png)
 

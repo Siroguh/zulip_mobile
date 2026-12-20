@@ -959,6 +959,8 @@
     <string name="share_svg">Share SVG</string>
     <string name="share_png">Share PNG</string>
     <string name="share_code">Share code</string>
+    <string name="share_file">Share file</string>
+    <string name="share_web_link">Share link</string>
     <string name="share_file_error">Couldn’t share this file. Try again.</string>
     <string name="share_media_large">Files over %1$d MiB need to be saved before sharing.</string>
     <string name="share_selection">Share selection</string>

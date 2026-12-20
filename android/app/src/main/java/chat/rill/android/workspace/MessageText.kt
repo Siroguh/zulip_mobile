@@ -116,8 +116,11 @@ private fun LinkCard(block: Block.LinkPreview, organization: String) {
     if (url.userInfo != null || url.scheme !in setOf("http", "https")) return
     Column(Modifier.fillMaxWidth().border(1.dp, palette.outlineVariant, control).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(if (block.video) stringResource(R.string.video_host, host) else host,
-            style = type.labelMedium, color = palette.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (block.video) stringResource(R.string.video_host, host) else host, Modifier.weight(1f),
+                style = type.labelMedium, color = palette.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            ShareFiles(emptyList(), R.string.share_web_link, block.href, R.string.share_web_link)
+        }
         val title = block.title.ifBlank { block.href }
         Text(styled(listOf(Run(title, href = block.href)), organization, emptyList()),
             style = type.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)

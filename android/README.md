@@ -393,6 +393,8 @@ Tap an uploaded file link in a message or preview, then **Choose location** to s
 
 Rill displays matching Zulip thumbnails inline, capped at 2 MiB each and held in memory for the current workspace. Tap a thumbnail or uploaded image link for a full-screen preview. Pinch or double-tap to zoom, drag to pan, and use the arrows to browse images in loaded messages. The gallery skips spoilers, collapsed messages and muted senders. **Copy link** copies the original upload address. Full-screen previews are loaded on demand, limited to 8 MiB and decoded at up to 2,048 pixels on the longest side. **Save file** downloads the original even if the image cannot be previewed.
 
+Use the share icon beside an image, in the media viewer or in the file dialog to send the original attachment through Android. Sharing uses a temporary read-only copy of up to 128 MiB. For larger files, choose **Save file** first. On an external website preview the icon shares the web address.
+
 If Zulip is still preparing an image, Rill shows a spinner and checks for a preview while the message is on screen (feature level 479+ with an advertised still format). After four checks, it offers **Open** instead. You can always tap the upload link to open the original. A live message update can replace the spinner or restore a preview later.
 
 Tap an uploaded audio or video link and choose **Play audio** or **Play video**. Rill downloads a private, temporary copy (up to 128 MiB), then uses Android’s player. Drag the playback position to seek. Playback pauses when the app loses focus or goes into the background. Videos also appear alongside images in the gallery. Use **Save file** for larger files or formats your device can’t play.

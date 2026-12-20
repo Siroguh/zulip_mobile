@@ -71,7 +71,7 @@ private class PlaybackSession(context: Context) : SurfaceHolder.Callback {
         }
     }
 
-    suspend fun prepare(directory: File, downloads: Downloads, file: Attachment, progress: (Long, Long?) -> Unit) {
+    suspend fun prepare(directory: File, downloads: Downloads, file: Attachment, original: MediaOriginal, progress: (Long, Long?) -> Unit) {
         startWhenReady = foreground
         withContext(Dispatchers.IO) {
             // Unlink before writing any private bytes. Only open descriptors keep it alive.
@@ -79,10 +79,11 @@ private class PlaybackSession(context: Context) : SurfaceHolder.Callback {
             val descriptor = ParcelFileDescriptor.open(path, ParcelFileDescriptor.MODE_READ_WRITE)
             ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { output ->
                 check(path.delete())
-                downloads.media(file, output, progress)
+                downloads.temporaryCopy(file, output, progress)
                 withContext(Dispatchers.Main.immediate) {
                     ensureActive()
                     player.setDataSource(descriptor.fileDescriptor, 0, descriptor.statSize)
+                    original.replacePlayback(descriptor.dup())
                     player.prepareAsync()
                 }
             }
@@ -127,17 +128,17 @@ private class PlaybackSession(context: Context) : SurfaceHolder.Callback {
 }
 
 @Composable
-internal fun ColumnScope.Playback(downloads: Downloads, file: Attachment) {
+internal fun ColumnScope.Playback(downloads: Downloads, file: Attachment, original: MediaOriginal) {
     var attempt by remember { mutableIntStateOf(0) }
     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
         if (attempt == 0) Button({ attempt++ }, shape = control) {
             Text(stringResource(if (file.isVideo) R.string.play_video else R.string.play_audio))
-        } else key(attempt) { Player(downloads, file) { attempt++ } }
+        } else key(attempt) { Player(downloads, file, original) { attempt++ } }
     }
 }
 
 @Composable
-private fun Player(downloads: Downloads, file: Attachment, retry: () -> Unit) {
+private fun Player(downloads: Downloads, file: Attachment, original: MediaOriginal, retry: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val session = remember { PlaybackSession(context) }
     var error by remember { mutableStateOf<Int?>(null) }
@@ -156,7 +157,7 @@ private fun Player(downloads: Downloads, file: Attachment, retry: () -> Unit) {
     }
     LaunchedEffect(session) {
         try {
-            session.prepare(context.cacheDir, downloads, file) { bytes, total -> progress = bytes to total }
+            session.prepare(context.cacheDir, downloads, file, original) { bytes, total -> progress = bytes to total }
         } catch (_: PreviewLimitExceeded) {
             error = R.string.media_large
         } catch (_: Exception) {

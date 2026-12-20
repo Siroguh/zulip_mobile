@@ -153,9 +153,9 @@ class Downloads(private val client: DownloadClient, private val scope: Coroutine
         if (mutable.value?.saving == false && (attachment.isImage || attachment.isVideo)) mutable.value = DownloadPanel(attachment)
     }
 
-    /** Playback is opt-in. Unlike Save file, the private seekable copy must fit a bounded budget. */
-    suspend fun media(attachment: Attachment, output: OutputStream, progress: (Long, Long?) -> Unit) {
-        require(attachment.isVideo || attachment.isAudio)
+    /** Unlike Save file, playback and sharing create a bounded private copy. */
+    suspend fun temporaryCopy(attachment: Attachment, output: OutputStream, progress: (Long, Long?) -> Unit = { _, _ -> }) {
+        require(uploadLink(attachment.url, "")?.url == attachment.url)
         val limit = playbackLimitMiB * 1024L * 1024L
         val context = currentCoroutineContext()
         val bounded = object : OutputStream() {
