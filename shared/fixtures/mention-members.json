@@ -1,0 +1,10 @@
+{
+  "result":"success","msg":"",
+  "members":[
+    {"user_id":2,"full_name":"Maya Chen","is_active":true,"delivery_email":"maya@example.org","email":"user2@demo.example.org",
+      "profile_data":{"1":{"value":"she/her"},"4":{"value":"Design systems"},"5":{"value":"Designer"},"6":{"value":"pixelmaya"}}},
+    {"user_id":3,"full_name":"Theo Costa","is_active":true,"email":"user3@demo.example.org","profile_data":null},
+    {"user_id":7,"full_name":"Build reports","is_active":true,"is_bot":true,"email":"build-bot@demo.example.org"},
+    {"user_id":8,"full_name":"Robin Fox","is_active":false,"email":"robin@example.org","profile_data":{"6":{"value":"pixelrobin"}}}
+  ]
+}

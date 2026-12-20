@@ -683,6 +683,15 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         }
     }
     override suspend fun people() = people
+    override suspend fun mentionPeople(): MentionPeople {
+        val people = people
+        val searchable = fields.filter { it.searchable }.map { it.id }.toSet()
+        return MentionPeople(people, people.associate { person ->
+            val profile = profile(person.id)
+            val aliases = profile.fields.filter { it.id in searchable && !it.empty }.map { it.value }
+            person.id to (listOfNotNull(profile.email) + aliases)
+        })
+    }
     override suspend fun topics(channel: Channel) = history.asReversed().mapNotNull { message ->
         val thread = message.conversation as? Conversation.Thread ?: return@mapNotNull null
         if (thread.channel.id == channel.id) Topic(thread.topic, message.id) else null

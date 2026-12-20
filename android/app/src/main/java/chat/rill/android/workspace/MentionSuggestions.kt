@@ -21,11 +21,12 @@ internal fun MentionSuggestions(groups: UserGroups, query: MentionQuery, me: Lon
                                 dismiss: () -> Unit, change: (Selection) -> Unit) {
     val state by groups.state.collectAsStateWithLifecycle()
     val hidden = LocalMutedUsers.current
-    LaunchedEffect(groups) {
-        if (state.directory == null && !state.loading) groups.load()
+    LaunchedEffect(groups, state.path, state.profile) {
+        if (state.mentionAliases == null && state.path == null && state.profile == null && !state.loading) groups.load()
     }
-    val matches = remember(state.directory, query, me, hidden, channel) {
-        state.directory?.let { query.matches(it, me, hidden, channel) }.orEmpty()
+    val matches = remember(state.directory, state.mentionAliases, query, me, hidden, channel) {
+        val aliases = state.mentionAliases
+        if (aliases == null) emptyList() else state.directory?.let { query.matches(it, me, hidden, channel, aliases) }.orEmpty()
     }
     if (matches.isEmpty() && !state.loading && query.query.contains(' ')) return
     BackHandler(onBack = dismiss)
@@ -47,7 +48,11 @@ internal fun MentionSuggestions(groups: UserGroups, query: MentionQuery, me: Lon
             items(matches, key = { "${it.kind}:${it.id}" }) { mention ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { change(query.complete(mention)) }
                     .padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(mention.name, Modifier.weight(1f), style = type.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(mention.name, style = type.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        mention.matchedAlias?.let { Text(it, style = type.bodySmall, color = palette.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    }
                     val label = when (mention.kind) {
                         MentionKind.Person -> "#${mention.id}"
                         MentionKind.Group -> stringResource(R.string.mention_group)

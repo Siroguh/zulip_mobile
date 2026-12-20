@@ -1,6 +1,8 @@
 package chat.rill.server
 
 import chat.rill.core.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
@@ -18,8 +20,10 @@ import okhttp3.Request
     val required: Boolean = false,
     @SerialName("editable_by_user") val editable: Boolean = true,
     @SerialName("field_data") val data: String = "",
+    @SerialName("use_for_user_matching") private val matching: Boolean = false,
 ) {
     val kind get() = FieldKind.entries.getOrNull(type - 1) ?: FieldKind.Unknown
+    val searchable get() = matching && (kind == FieldKind.ShortText || kind == FieldKind.External)
     fun options(): Map<String, String> {
         if (kind != FieldKind.Choice) return emptyMap()
         val choices = runCatching { json.parseToJsonElement(data).jsonObject }.getOrNull() ?: return emptyMap()
@@ -38,6 +42,7 @@ import okhttp3.Request
     @SerialName("profile_data") val values: Map<Long, JsonObject>? = null,
     val timezone: String = "", val role: Int = 0,
     @SerialName("avatar_url") val avatar: String? = null,
+    @SerialName("email") val apiAddress: String? = null,
 ) {
     fun profile(definitions: List<FieldDefinition>, people: Map<Long, Person>): Profile {
         val fields = definitions.sortedBy { it.order }.map { field ->
@@ -50,6 +55,27 @@ import okhttp3.Request
         }
         return Profile(Person(id, name), userRole(role, bot), active, email, timezone, joined, fields, avatar)
     }
+}
+
+@Serializable private class MentionMembers(val members: List<ProfileUser>)
+
+/** Only request custom data if this organization opted into matching on an eligible field.
+ * Don't keep the rest of the profile data or send the typed prefix to the server. */
+internal suspend fun Api.mentionPeople(): MentionPeople = withContext(Dispatchers.Default) {
+    val fields = if (featureLevel < 455) emptyList() else try {
+        get<ProfileFields>("realm/profile_fields").fields.filter { it.searchable }.map { it.id }
+    } catch (e: ChatFailure) {
+        // A missing or restricted profile schema must not take away name completion.
+        if (e.problem != Problem.Forbidden && e.problem != Problem.Server) throw e
+        emptyList()
+    }
+    val params = if (fields.isEmpty()) emptyMap() else mapOf("include_custom_profile_fields" to "true")
+    val users = get<MentionMembers>("users", params).members.filter { it.active }
+    MentionPeople(users.map { Person(it.id, it.name) }, users.associate { user ->
+        val address = user.email?.takeIf { it.isNotBlank() } ?: user.apiAddress
+        val values = fields.mapNotNull { id -> user.values?.get(id)?.string("value")?.takeIf { it.isNotBlank() } }
+        user.id to (listOfNotNull(address) + values)
+    })
 }
 
 internal fun profileData(changes: List<ProfileField>, idsOnly: Boolean = false) = buildJsonArray {

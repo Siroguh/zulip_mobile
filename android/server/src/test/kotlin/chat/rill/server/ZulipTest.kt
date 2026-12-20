@@ -1285,6 +1285,31 @@ class ZulipTest {
         }
     }
 
+    @Test fun `mention directory keeps active visible addresses and only opted in short text or external fields`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.registerLevel(client, 455)
+            server.reply(fixture("profile-fields").replace("\"type\":1,", "\"type\":1,\"use_for_user_matching\":true,")
+                .replace("\"type\":2,", "\"type\":2,\"use_for_user_matching\":true,"))
+            server.reply(fixture("mention-members"))
+            val matches = client.mentionPeople()
+            assertEquals("/api/v1/realm/profile_fields", server.takeRequest().url.encodedPath)
+            assertEquals("include_custom_profile_fields=true", server.takeRequest().url.query)
+            assertEquals(listOf(2L, 3L, 7L), matches.people.map { it.id })
+            assertEquals(mapOf(2L to listOf("maya@example.org", "Designer", "pixelmaya"),
+                3L to listOf("user3@demo.example.org"), 7L to listOf("build-bot@demo.example.org")), matches.aliases)
+            server.reply(fixture("profile-fields").replace("\"use_for_user_matching\":true", "\"use_for_user_matching\":false"))
+            server.reply(fixture("mention-members"))
+            assertEquals(listOf("maya@example.org"), client.mentionPeople().aliases[2L])
+            server.takeRequest()
+            assertNull(server.takeRequest().url.query)
+            server.registerLevel(client, 454)
+            server.reply(fixture("mention-members"))
+            assertEquals(listOf("maya@example.org"), client.mentionPeople().aliases[2L])
+            assertEquals("/api/v1/users", server.takeRequest().url.encodedPath)
+        }
+    }
+
     @Test fun `profile fields are ordered and resolve references without exposing a substitute API address`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
@@ -1300,7 +1325,7 @@ class ZulipTest {
             assertEquals(UserRole.Moderator, profile.role)
             assertEquals("/user_avatars/1/maya.png?v=1", profile.avatar)
             assertEquals("maya@example.org", profile.email)
-            assertEquals(listOf("she/her", "Design", "Lee Patel", "Design systems and accessibility.", ""), profile.fields.map { it.display })
+            assertEquals(listOf("she/her", "Design", "Lee Patel", "Design systems and accessibility.", "", "pixelmaya"), profile.fields.map { it.display })
             server.reply(fixture("user-card").replace("\"maya@example.org\"", "null"))
             server.reply(fixture("profile-fields"))
             server.reply(fixture("members"))

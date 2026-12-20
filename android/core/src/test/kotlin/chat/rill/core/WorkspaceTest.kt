@@ -708,6 +708,30 @@ class WorkspaceTest {
         job.cancel()
     }
 
+    @Test fun `mention lookup drops revoked profile aliases immediately and survives a restricted group directory`() = runTest {
+        val source = Client()
+        val person = Person(2, "Maya")
+        var addresses = mapOf(2L to listOf("pixelmaya"))
+        val groups = UserGroups(object : ChatClient by source {
+            override suspend fun mentionPeople(): MentionPeople {
+                delay(10)
+                return MentionPeople(listOf(person), addresses)
+            }
+            override suspend fun groups(): List<UserGroup> = throw ChatFailure(Problem.Forbidden)
+        }, this)
+        groups.load()
+        advanceUntilIdle()
+        assertEquals(addresses, groups.state.value.mentionAliases)
+        assertEquals(listOf(person), groups.state.value.directory?.people)
+        addresses = emptyMap()
+        groups.invalidate()
+        assertNull(groups.state.value.mentionAliases)
+        advanceUntilIdle()
+        assertEquals(addresses, groups.state.value.mentionAliases)
+        groups.close()
+        assertNull(groups.state.value.mentionAliases)
+    }
+
     @Test fun `profile membership preserves inherited paths and parent browser, rejects stale confirmations and duplicate saves`() = runTest {
         val client = Client()
         val target = Person(2, "Sam")

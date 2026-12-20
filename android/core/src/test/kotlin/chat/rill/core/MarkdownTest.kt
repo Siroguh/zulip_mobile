@@ -29,6 +29,23 @@ class MarkdownTest {
         assertNull(Selection("@Maya", 1, 5).mentionQuery())
     }
 
+    @Test fun `email and profile matches replace the full trigger without leaking aliases into markdown`() {
+        val directory = GroupDirectory(emptyMap(), listOf(Person(2, "Maya Chen"), Person(3, "Maya Chen")))
+        val aliases = mapOf(2L to listOf("maya@example.org", "PixelMaya"), 3L to listOf("maya@example.net"))
+        val text = "📎 @_maya@example.o, see this"
+        val query = Selection(text, text.indexOf(',')).mentionQuery()!!
+        fun MentionQuery.find(muted: Set<Long> = emptySet()) = matches(directory, 1, muted, false, aliases)
+        val match = query.find().single()
+        assertEquals("maya@example.org", match.matchedAlias)
+        assertEquals("📎 @_**Maya Chen|2**, see this", query.complete(match).text)
+        assertTrue(query.find(setOf(2)).isEmpty())
+        assertEquals("📎 @maya@example.o, see this", query.toggle().text)
+        assertEquals("PixelMaya", Selection("@pixel", 6).mentionQuery()!!.find().single().matchedAlias)
+        assertEquals(3L, Selection("@3", 2).mentionQuery()!!.find().single().id)
+        for (invalid in listOf("@first user@example.org", "a@maya@example", "@maya@a@b", "`see @maya", "```text\n@maya@example"))
+            assertNull(invalid, Selection(invalid, invalid.length).mentionQuery())
+    }
+
     @Test fun `channel broadcasts are suggested only for explicit non-silent channel queries`() {
         val directory = GroupDirectory(emptyMap(), listOf(Person(2, "Allison")))
         fun find(text: String, channel: Boolean) = Selection(text, text.length).mentionQuery()!!.matches(directory, 1, setOf(2), channel)

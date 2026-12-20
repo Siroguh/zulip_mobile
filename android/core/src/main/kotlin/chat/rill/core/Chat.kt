@@ -148,6 +148,7 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun editSource(id: Long) = MessageInfo.Source(source(id), messageConversation(id).key)
     suspend fun topics(channel: Channel): List<Topic>
     suspend fun people(): List<Person>
+    suspend fun mentionPeople() = MentionPeople(people())
     suspend fun peopleById(ids: Set<Long>) = people().filter { it.id in ids }
     suspend fun organizationUsers(): List<OrganizationUser>
     suspend fun organizationUsersById(ids: Set<Long>) = organizationUsers().filter { it.person.id in ids }

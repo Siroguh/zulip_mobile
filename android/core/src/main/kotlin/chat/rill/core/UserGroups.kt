@@ -72,6 +72,7 @@ data class GroupState(
     val loading: Boolean = false, val problem: Problem? = null,
     val settings: Change.GroupSettings? = null, val edit: GroupEdit? = null, val saving: Boolean = false,
     val profile: ProfileGroups? = null,
+    val mentionAliases: Map<Long, List<String>>? = null,
 ) {
     val selected get() = path?.lastOrNull()?.let { directory?.groups?.get(it) }
     fun can(action: GroupAction, me: Long): Boolean {
@@ -235,18 +236,22 @@ class UserGroups(private val client: ChatClient, private val scope: CoroutineSco
         }
         stale = false
         request?.cancel()
-        current = current.copy(loading = true, problem = null)
+        val mentions = current.path == null && current.profile == null
+        current = current.copy(loading = true, problem = null, mentionAliases = null)
         request = scope.launch {
             try {
-                val people = client.people().sortedBy { it.name.lowercase() }
+                val candidates = if (mentions) client.mentionPeople() else null
+                val people = (candidates?.people ?: client.people()).sortedBy { it.name.lowercase() }
                 val groups = try { client.groups() } catch (e: ChatFailure) {
                     // Guests can still mention people even when they cannot list groups.
                     ensureActive()
-                    current = current.copy(directory = GroupDirectory(emptyMap(), people), loading = false, problem = e.problem)
+                    current = current.copy(directory = GroupDirectory(emptyMap(), people), loading = false, problem = e.problem,
+                        mentionAliases = candidates?.aliases)
                     return@launch
                 }
                 ensureActive()
-                current = current.copy(directory = GroupDirectory(groups.associateBy { it.id }, people), loading = false)
+                current = current.copy(directory = GroupDirectory(groups.associateBy { it.id }, people), loading = false,
+                    mentionAliases = candidates?.aliases)
             } catch (e: Exception) {
                 ensureActive()
                 current = current.copy(loading = false, problem = (e as? ChatFailure)?.problem ?: Problem.Server)

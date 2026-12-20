@@ -5,6 +5,7 @@
     {"id":1,"name":"Pronouns","type":8,"order":1,"hint":"How people should refer to you"},
     {"id":3,"name":"Collaborators","type":6,"order":3},
     {"id":4,"name":"About","type":2,"order":4,"hint":"What you work on"},
-    {"id":5,"name":"Job title","type":1,"order":5,"hint":"Title in the organization","editable_by_user":false}
+    {"id":5,"name":"Job title","type":1,"order":5,"hint":"Title in the organization","editable_by_user":false},
+    {"id":6,"name":"GitHub","type":7,"order":6,"field_data":"{\"subtype\":\"github\"}","use_for_user_matching":true}
   ]
 }
