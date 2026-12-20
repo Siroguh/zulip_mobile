@@ -19,6 +19,50 @@ class TopicLinksTest {
     private val source = Message(10, maya, welcome, 1, "<p>${link("/$topic/with/30")} ${link("$topic/near/30")}</p>", false)
     private suspend fun load(vararg messages: Message) = links.load { Page(messages.toList(), true) }
 
+    private fun Selection.paste(value: String, level: Int = 525) = links.formatPaste(this, insert(value), state, level)
+
+    @Test fun `format a batch of pasted links at a UTF-16 caret without changing pasted code or other URLs`() = runTest {
+        load(Message(30, me, layout, 2, "", false))
+        val before = Selection("📌  after", 3)
+        val url = "$origin/$topic"
+        val code = "````\n$url\n```\n$url\n````"
+        val other = "https://elsewhere.example.org/$topic"
+        val pasted = "$origin/#topics/channel/10-general $url/with/30\n$code\n$other $url/near/30"
+        val expected = "#**general** #**design>Inbox layout**\n$code\n$other #**design>Inbox layout@30**"
+        assertEquals(before.insert(expected), before.paste(pasted))
+        assertEquals(before.insert("#**design>**"), before.paste(url.substringBefore("Inbox"), 346))
+        assertNull(before.paste(url.substringBefore("Inbox"), 345))
+        assertNull(before.paste("$url/near/30", 318))
+        assertNull(before.paste("$url/with/30", 346))
+        assertNull(before.paste("$url/with/31"))
+        links.apply(listOf(LinkUpdate(listOf(30), 10, "Moved")))
+        assertNull(before.paste("$url/with/30"))
+        assertNull(before.paste("$url/near/30"))
+    }
+
+    @Test fun `only format complete safe URLs and never reveal a private name from a numeric ID`() {
+        val url = "$origin/$topic"
+        val empty = Selection("", 0)
+        for (invalid in listOf("$origin/#narrow/channel/20", "$origin/#narrow/stream/20-other", "$origin/#narrow/dm/1,2-dm",
+            "$url.40%31", "$url.0A", "$url.2A.2A", "$url.26", "$url.3E", "$url.5B", "$url/is/unread", "$url!x/near/1",
+            "[read]($url)", "[read $url here](other)", "`$url`", "<$url>", "x$url", "http://chat.example.org/$topic"))
+            assertNull(invalid, empty.paste(invalid))
+        assertNull(Selection("[label]( )", 9).paste(url))
+        assertNull(Selection("`` ", 3).paste(url))
+        assertNull(links.formatPaste(Selection("A ", 2), Selection("B $url", 2 + url.length), state, 525))
+    }
+
+    @Test fun `pasting a single web URL over selected words names the link and leaves its neighbors intact`() {
+        val before = Selection("📌 Read this now", 3, 12)
+        val url = "https://example.org/review?a=b&c=1#item"
+        assertEquals(before.insert("[Read this]($url)"), before.paste(url))
+        for (invalid in listOf("$url more", "$url\n$url", "https://x@elsewhere.org/", "https://example.org/a)b", "file:///x", "javascript:alert(1)"))
+            assertNull(invalid, before.paste(invalid))
+        assertNull(Selection(url, 0, url.length).paste(url))
+        assertNull(Selection("`text`", 1, 5).paste(url))
+        assertNull(Selection("[text](link)", 1, 5).paste(url))
+    }
+
     @Test fun `preserve distinct message links but deduplicate topics and return the earliest linking message per topic`() = runTest {
         val later = source.copy(id = 15, html = "<p>${link("$origin$topic/with/33")} ${link("$topic/near/33")}</p>")
         load(later, source.copy(id = 20, conversation = welcome.copy(topic = "Other")))

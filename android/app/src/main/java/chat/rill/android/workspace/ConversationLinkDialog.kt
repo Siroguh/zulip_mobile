@@ -1,6 +1,7 @@
 package chat.rill.android.workspace
 
 import android.content.ClipData
+import android.text.Html
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -64,11 +65,35 @@ internal fun topicConnections(chat: Conversation.Thread?, state: Workspace, menu
 }
 
 @Composable
-internal fun rememberCopyLink(): (String) -> Unit {
+internal fun rememberCopyLink(): (String, Channel?, String?, Boolean) -> Unit {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    return remember(clipboard, scope) {
-        { url -> scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, url))) } }
+    val emptyTopic = LocalEmptyTopic.current
+    return remember(clipboard, scope, emptyTopic) {
+        { url, channel, topic, message ->
+            // Plain-text consumers always get the permanent URL. Don't put DM names in the clipboard.
+            val clip = if (channel == null) ClipData.newPlainText(null, url) else {
+                val label = buildString {
+                    append('#').append(channel.name)
+                    if (topic != null) append(" > ").append(topic.ifEmpty { emptyTopic })
+                    if (message) append(" @ 💬")
+                }
+                ClipData.newHtmlText(null, url, "<a href=\"${Html.escapeHtml(url)}\">${Html.escapeHtml(label)}</a>")
+            }
+            scope.launch { clipboard.setClipEntry(ClipEntry(clip)) }
+        }
+    }
+}
+
+@Composable
+internal fun rememberCopyMessageLink(): (Message) -> Unit {
+    val links = LocalConversationLinks.current
+    val copy = rememberCopyLink()
+    return remember(links, copy) {
+        { message ->
+            val thread = message.conversation as? Conversation.Thread
+            copy(links.url(message), thread?.channel, thread?.topic, true)
+        }
     }
 }
 

@@ -314,6 +314,8 @@
     <string name="linkifiers">Custom linkifiers</string>
     <string name="use_shortcut">Replace URL with %1$s</string>
     <string name="restore_original_url">Undo · Restore original URL</string>
+    <string name="paste_plain_text">Paste as plain text</string>
+    <string name="undo_link_format">Undo · Paste as plain text</string>
     <string name="add_linkifier">Add linkifier</string>
     <string name="edit_linkifier">Edit linkifier</string>
     <string name="delete_linkifier">Delete linkifier?</string>

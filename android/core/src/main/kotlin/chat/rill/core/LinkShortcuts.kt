@@ -85,7 +85,7 @@ class LinkShortcuts(items: List<Linkifier>) {
     }
 }
 
-private fun String.webUrl() = startsWith("https://", true) || startsWith("http://", true)
+internal fun String.webUrl() = startsWith("https://", true) || startsWith("http://", true)
 
 private fun String.indexOfLastSpaceBefore(offset: Int): Int {
     var i = offset - 1

@@ -111,8 +111,7 @@ internal class MessageFocus {
 internal fun messageKeys(focus: MessageFocus, message: Message, client: ChatClient, rules: MessagePolicy, subscribed: Boolean,
                          inFeed: Boolean, busy: Boolean, canHide: Boolean, dispatch: (Action) -> Unit,
                          reply: (Reply) -> Unit, show: (MessagePopup) -> Unit): Modifier {
-    val links = LocalConversationLinks.current
-    val copy = rememberCopyLink()
+    val copy = rememberCopyMessageLink()
     val downloads = LocalDownloads.current
     val catalog = LocalEmoji.current
     val me = client.me.id
@@ -138,7 +137,7 @@ internal fun messageKeys(focus: MessageFocus, message: Message, client: ChatClie
             MessageKey.Readers -> if (rules.receipts) inspect(Detail.Readers)
             MessageKey.History -> if (rules.canInspect(message, me, Detail.History)) inspect(Detail.History)
             MessageKey.Image -> if (!message.collapsed && message.widget == null) message.body.images(client.organization).firstOrNull()?.let(downloads::open)
-            MessageKey.Link -> copy(links.url(message))
+            MessageKey.Link -> copy(message)
             MessageKey.Quote -> inspect(Detail.Quote)
             MessageKey.Forward -> if (!message.collapsed) dispatch(Action.SelectMessages(message.id, forward = true))
             MessageKey.React -> show(MessagePopup.Reaction)

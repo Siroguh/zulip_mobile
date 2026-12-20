@@ -24,12 +24,20 @@ data class ChannelQuery(val range: Selection, val channel: Channel?, val query: 
 
 private val messageSuffix = Regex("@[0-9]+$")
 
+private fun String.safeLinkName() = none { it in "*>`\\&[]" || it.isISOControl() } && "$$" !in this && trim() == this
+
 /** A topic ending in @123 would otherwise turn into a link to a different message. */
+internal fun Channel.shortLink(topic: String?, message: Long?, level: Int): String? {
+    if (!name.safeLinkName()) return null
+    if (topic == null) return "#**$name**"
+    if (!topic.safeLinkName() || messageSuffix.containsMatchIn(topic) || topic.isEmpty() && level < 346) return null
+    if (message != null && level < 319) return null
+    return "#**$name>$topic${message?.let { "@$it" }.orEmpty()}**"
+}
+
 private fun Channel.markdownLink(topic: Topic?, level: Int): String {
     val value = topic?.name
-    val safe = name.none { it in "*>`\\" } && (value == null || value.none { it in "*`\\" } &&
-        !messageSuffix.containsMatchIn(value) && (value.isNotEmpty() || level >= 346))
-    if (safe) return if (value == null) "#**$name**" else "#**$name>$value**"
+    shortLink(value, null, level)?.let { return it }
     val anchor = topic?.lastMessageId?.takeIf { it > 0 && level >= 271 }
     val href = fragment() + if (value == null) "" else "/topic/${value.hashComponent()}" + (anchor?.let { "/with/$it" } ?: "")
     val label = (if (value == null) "#$name" else "#$name > $value").filterNot { it in "[]\\*`" || it.isISOControl() }

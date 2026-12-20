@@ -115,7 +115,10 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                     thread != null -> R.string.copy_topic_link
                     else -> R.string.copy_dm_link
                 }
-                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { menu = false; copy(url) })
+                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
+                    menu = false
+                    copy(url, screen.channelContext, thread?.topic, false)
+                })
             }
             if (screen is Screen.Thread || screen is Screen.Timeline || screen is Screen.Results && !screen.inbox && featureLevel >= 445) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.jump_to)) }, enabled = available && !state.sending,

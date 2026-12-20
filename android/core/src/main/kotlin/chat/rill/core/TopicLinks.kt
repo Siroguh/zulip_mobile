@@ -30,6 +30,23 @@ class TopicLinks internal constructor(private val origin: String) {
     val revision = mutable.asStateFlow()
     private var generation = 0L
 
+    /** Never substitute a moved or unverified anchor's hint for the actual destination. */
+    internal fun shortcut(href: String, state: Workspace, level: Int): String? {
+        val link = parseLink(href, origin) ?: return null
+        val base = link.base as? ConversationLink.ChannelLink ?: return null
+        val channel = state.subscriptions[base.id]?.channel ?: return null
+        // A numeric or misleading slug must not expose the name of a private channel.
+        if (channel.private && link.operand != "${channel.id}-${channel.name.replace(' ', '-')}") return null
+        val topic = base.topic
+        if (topic != null && (topic.codePointCount(0, topic.length) > state.topicRules.limit || state.topicRules.canonical(topic) != topic)) return null
+        val anchor = link.anchor
+        if (anchor != null) {
+            val row = rows[anchor.id] ?: return null
+            if (topic == null || row.deleted || row.location?.key != topicKey(base.id, topic) || !anchor.highlight && level < 347) return null
+        }
+        return channel.shortLink(topic, anchor?.takeIf { it.highlight }?.id, level)
+    }
+
     private fun targets(message: Message): List<Target> {
         if (message.collapsed || message.widget != null || "#narrow/" !in message.html) return emptyList()
         val body = if (message.match == null) message.body else MessageBody(message.html)

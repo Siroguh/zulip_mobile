@@ -2,6 +2,7 @@ package chat.rill.android.workspace
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -51,12 +52,16 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
         if (edit == null) TextRange(text.length) else TextRange(edit.start, edit.end))
     SideEffect { editing = value }
     val keyboard = LocalSoftwareKeyboardController.current
+    val context = LocalContext.current
+    var paste by remember(state.visit, view?.id) { mutableStateOf<Pair<Selection, Selection>?>(null) }
     var formatting by remember { mutableStateOf(false) }
     var timePicker by remember { mutableStateOf(false) }
     var emojiPicker by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     var dismissal by remember { mutableStateOf<Selection?>(null) }
     val selection = Selection(value.text, value.selection.min, value.selection.max)
+    val plain = paste?.takeIf { it.first == selection }?.second
+    if (paste != null && plain == null) SideEffect { paste = null }
     val dismissed = dismissal == selection
     var keys by remember(chat.key) { mutableStateOf(false) }
     if (keys) SendKeys(preferences, store.preferences::set) { keys = false }
@@ -78,6 +83,15 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
         }
     }
     fun input(next: TextFieldValue) {
+        if (next.composition == null && next.selection.collapsed && next.selection.start - selection.start >= 8) {
+            val inserted = Selection(next.text, next.selection.start)
+            val formatted = store.links.topics.formatPaste(selection, inserted, state, preferences.featureLevel)
+            if (formatted != null) {
+                paste = formatted to inserted
+                change(TextFieldValue(formatted.text, TextRange(formatted.start)))
+                return
+            }
+        }
         val list = if (next.selection.collapsed) selection.continueList(next.text, next.selection.start) else null
         change(if (list == null) next else TextFieldValue(list.text, TextRange(list.start)))
     }
@@ -120,6 +134,12 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     val field = Modifier.focusRequester(focus).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
         if (!event.isCtrlPressed || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
         when (event.key) {
+            Key.V if event.isShiftPressed && !event.isAltPressed -> {
+                if (active && event.nativeKeyEvent.repeatCount == 0) {
+                    val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip
+                    clip?.getItemAt(0)?.text?.let { pasted -> transform { it.insert(pasted.toString()) } }
+                }
+            }
             Key.Apostrophe if snippets && !event.isShiftPressed && !event.isAltPressed -> {
                 if (event.nativeKeyEvent.repeatCount == 0) openSnippets()
             }
@@ -182,7 +202,14 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
             if (!expanded) Tool(R.drawable.ms_close, stringResource(R.string.close_formatting)) { formatting = false }
         }
     }
-    if (mention == null && link == null && emoji == null && !formatting && focused && active) key(chat.key) {
+    if (plain != null && !formatting && focused && active) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton({ paste = null; transform { plain } }, Modifier.weight(1f).heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.undo_link_format), Modifier.fillMaxWidth(), style = type.labelMedium)
+            }
+            Tool(R.drawable.ms_close, stringResource(R.string.close)) { paste = null }
+        }
+    } else if (mention == null && link == null && emoji == null && !formatting && focused && active) key(chat.key) {
         val rules by store.composer.linkifiers.collectAsStateWithLifecycle()
         if (rules.isNotEmpty()) key(rules) {
             LinkSuggestion(value, rules) { result -> transform { result }; dismissal = result }

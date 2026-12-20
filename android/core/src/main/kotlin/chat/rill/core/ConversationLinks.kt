@@ -64,7 +64,7 @@ private fun String.positiveId() = takeIf { all { it in '0'..'9' } }?.toLongOrNul
 fun conversationLink(href: String, origin: String): ConversationLink? = parseLink(href, origin)?.target
 
 /** A URL's topic is only a display hint when an anchor can follow a moved message. */
-internal data class ParsedLink(val base: ConversationLink, val anchor: ConversationLink.Anchored? = null) {
+internal data class ParsedLink(val base: ConversationLink, val operand: String, val anchor: ConversationLink.Anchored? = null) {
     val target get() = anchor ?: base
 }
 
@@ -80,7 +80,7 @@ internal fun parseLink(href: String, origin: String): ParsedLink? {
     val link = when (parts[1]) {
         "stream", "channel" -> {
             val id = slug.positiveId() ?: return null
-            if (parts.size == 3) return ParsedLink(ConversationLink.ChannelLink(id, null))
+            if (parts.size == 3) return ParsedLink(ConversationLink.ChannelLink(id, null), operand)
             if (parts[3] != "topic") return null
             ConversationLink.ChannelLink(id, parts[4].unescape() ?: return null)
         }
@@ -93,10 +93,11 @@ internal fun parseLink(href: String, origin: String): ParsedLink? {
         }
         else -> return null
     }
-    if (parts.size == (if (link is ConversationLink.Direct) 3 else 5)) return ParsedLink(link)
+    if (parts.size == (if (link is ConversationLink.Direct) 3 else 5)) return ParsedLink(link, operand)
     val op = parts[parts.lastIndex - 1]
     if (op != "near" && op != "with") return null
-    return ParsedLink(link, ConversationLink.Anchored(parts.last().positiveId() ?: return null, op == "near", link as? ConversationLink.Direct))
+    val anchor = ConversationLink.Anchored(parts.last().positiveId() ?: return null, op == "near", link as? ConversationLink.Direct)
+    return ParsedLink(link, operand, anchor)
 }
 
 data class LinkRequest(val link: ConversationLink, val problem: Problem? = null)

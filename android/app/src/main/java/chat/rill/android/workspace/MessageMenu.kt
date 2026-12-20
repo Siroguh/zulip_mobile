@@ -74,8 +74,7 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
         try { permissions = checkAccess(message) } catch (_: ChatFailure) { failed = true }
     }
     val canDelete = rules.deletable(message, access ?: DeleteAccess.None, now)
-    val links = LocalConversationLinks.current
-    val copy = rememberCopyLink()
+    val copy = rememberCopyMessageLink()
     fun apply(change: MessageChange) {
         show(null)
         dispatch(Action.ChangeMessage(message.id, change))
@@ -115,7 +114,7 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
                 item(R.string.forward_message) { show(null); dispatch(Action.SelectMessages(message.id, forward = true)) }
                 item(R.string.select_messages) { show(null); dispatch(Action.SelectMessages(message.id)) }
             }
-            item(R.string.copy_message_link) { show(null); copy(links.url(message)) }
+            item(R.string.copy_message_link) { show(null); copy(message) }
             item(R.string.view_profile) { show(null); dispatch(Action.ViewProfile(message.sender)) }
             if (LocalSavedFeatures.current.reminders) item(R.string.remind_me) { show(null); dispatch(Action.Remind(message.id)) }
             item(if (message.collapsed) R.string.expand_message else R.string.collapse_message) {
