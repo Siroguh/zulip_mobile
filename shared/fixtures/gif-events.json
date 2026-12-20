@@ -1,0 +1,4 @@
+{
+  "result": "success", "msg": "",
+  "events": [{"id": 0, "type": "realm", "op": "update", "property": "gif_rating_policy", "value": 0}]
+}

@@ -101,6 +101,7 @@ class WorkspaceTest {
         override suspend fun welcomeTestBody(id: Long): MessageBody = throw ChatFailure(Problem.Forbidden)
         override suspend fun setOrganizationRetention(value: MessageRetention) = Unit
         override suspend fun setOrganizationLanguage(value: Setting.Language) = error("Unexpected language change")
+        override suspend fun setGifRating(policy: GifPolicy, rating: GifRating, level: Int) = error("Unexpected GIF rating change")
         override suspend fun setSignInMethods(enabled: Map<String, Boolean>) = error("Unexpected sign-in change")
         override suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission) = error("Unexpected permission change")
         override suspend fun customFields(): List<CustomField> = error("Unexpected profile field request")
@@ -4993,6 +4994,42 @@ class WorkspaceTest {
         assertTrue(preferences.accepts(Preference.Language, spanish.value))
         assertFalse(preferences.accepts(Preference.Language, Setting.Language("not-a-language")))
         assertNull(preferences.newUserSettings().language)
+    }
+
+    @Test fun `GIF rating reviews bind current options and administrator role and read back a lost reply`() = runTest {
+        var role = UserRole.Administrator
+        var policy = GifPolicy(GifRating.G, mapOf(GifRating.Disabled to 0, GifRating.G to 1, GifRating.PG to 2))
+        val writes = mutableListOf<Int>()
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = role
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false),
+                level = 530, gifs = policy)
+            override suspend fun setGifRating(policy: GifPolicy, rating: GifRating, level: Int) {
+                writes.add(policy.ids.getValue(rating))
+                update(rating)
+                throw ChatFailure(Problem.Network)
+            }
+            fun update(rating: GifRating) { policy = policy.copy(current = rating) }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        fun panel() = requireNotNull(settings.state.value)
+        settings.open(); advanceUntilIdle()
+        val initial = panel()
+        settings.changeGifRating(initial, GifRating.R)
+        policy = policy.copy(ids = policy.ids + (GifRating.PG to 9))
+        settings.changeGifRating(initial, GifRating.PG); advanceUntilIdle()
+        assertTrue(panel().changed)
+        role = UserRole.Member
+        settings.changeGifRating(panel(), GifRating.Disabled); advanceUntilIdle()
+        assertNull(panel().gifs)
+        role = UserRole.Owner
+        settings.apply(setOf(Change.GifSettings)); advanceUntilIdle()
+        settings.changeGifRating(initial, GifRating.Disabled); advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        settings.changeGifRating(panel(), GifRating.PG); advanceUntilIdle()
+        assertEquals(listOf(9), writes)
+        assertEquals(GifRating.PG, panel().gifs?.current)
+        assertNull(panel().failed)
     }
 
     @Test fun `organization language requires a current admin review and reconciles a lost reply once`() = runTest {

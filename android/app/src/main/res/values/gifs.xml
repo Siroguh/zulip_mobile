@@ -1,0 +1,9 @@
+<resources>
+    <string name="gif_policy">GIF picker</string>
+    <string name="gif_disabled">Disabled</string>
+    <string name="gif_g">G · General audiences</string>
+    <string name="gif_pg">PG · Parental guidance</string>
+    <string name="gif_pg13">PG-13 · Parents strongly cautioned</string>
+    <string name="gif_r">R · Restricted</string>
+    <string name="gif_scope">Set the highest rating everyone can find in the GIF picker. Disabling the picker still allows people to upload GIFs and share links. A server administrator must configure a provider for search to work.</string>
+</resources>

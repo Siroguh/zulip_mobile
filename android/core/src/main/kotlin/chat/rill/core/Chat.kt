@@ -122,6 +122,7 @@ sealed interface Change {
     data class Linkifiers(val items: List<Linkifier>) : Change
     data class Playgrounds(val items: List<Playground>) : Change
     data class CodeDefault(val tag: String) : Change
+    data object GifSettings : Change
     data class Topics(val rules: TopicRules) : Change
     data object DefaultChannels : Change
     data object Invitations : Change
@@ -191,6 +192,7 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun exportConsents(): List<ExportConsent>
     suspend fun setOrganizationRetention(value: MessageRetention)
     suspend fun setOrganizationLanguage(value: Setting.Language)
+    suspend fun setGifRating(policy: GifPolicy, rating: GifRating, level: Int)
     suspend fun setSignInMethods(enabled: Map<String, Boolean>)
     suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission)
     suspend fun customFields(): List<CustomField>

@@ -489,6 +489,8 @@ Rill displays matching Zulip thumbnails inline, capped at 2 MiB each and held in
 
 Animated GIF and WebP uploads start on the first frame. Tap **Play animation** to loop and **Stop animation** to return to the first frame. If Zulip sends a still thumbnail, Rill requests an advertised animated thumbnail only when playback starts. If there’s no playable thumbnail, tap the image to open the original. The gallery shows a cached thumbnail while the original loads. **Account → Appearance → Play animated images automatically** applies to all accounts on this device, independently of web and desktop playback. Playback stops while Rill is in the background. Sharing and saving use the original file.
 
+Owners and administrators can review the maximum rating or disable GIF searches under **Organization settings → GIF picker**. The server supplies the available ratings. This setting applies to everyone using the organization’s picker. Members can still paste GIF links or upload GIF files when the picker is disabled.
+
 Use the share icon beside an image, in the media viewer or in the file dialog to send the original attachment through Android. Sharing uses a temporary read-only copy of up to 128 MiB. For larger files, choose **Save file** first. On an external website preview the icon shares the web address.
 
 If Zulip is still preparing an image, Rill shows a spinner and checks for a preview while the message is on screen (feature level 479+ with an advertised still format). After four checks, it offers **Open** instead. You can always tap the upload link to open the original. A live message update can replace the spinner or restore a preview later.

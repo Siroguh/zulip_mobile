@@ -249,6 +249,10 @@ private class ZulipClient(
     }
     override suspend fun setOrganizationRetention(value: MessageRetention) = api.setOrganizationRetention(value)
     override suspend fun setOrganizationLanguage(value: Setting.Language) = api.setOrganizationLanguage(value)
+    override suspend fun setGifRating(policy: GifPolicy, rating: GifRating, level: Int) {
+        require(level >= 55 && rating != policy.current)
+        api.updateOrganization(mapOf(gifField(level) to policy.ids.getValue(rating).toString()))
+    }
     override suspend fun setSignInMethods(enabled: Map<String, Boolean>) = api.setSignInMethods(enabled)
     override suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission) =
         api.setOrganizationPermission(rule, old, value)

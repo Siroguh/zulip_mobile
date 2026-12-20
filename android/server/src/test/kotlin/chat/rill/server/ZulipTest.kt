@@ -2408,6 +2408,41 @@ class ZulipTest {
         assertEquals("<p>#123</p>", demo.render("#123"))
     }
 
+    @Test fun `GIF policies use the server rating IDs and feature specific names on registration update and write`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val current = fixture("gif-queue")
+            suspend fun load(data: String): GifPolicy? {
+                server.reply(data); server.reply("{}")
+                val policy = client.organizationDefaults().gifs
+                assertEquals("POST", server.takeRequest().method)
+                assertEquals("DELETE", server.takeRequest().method)
+                return policy
+            }
+            assertNull(load(current.replace("\"id\": 4", "\"id\": 1")))
+            assertNull(load(current.replace("\"id\": 1", "\"id\": \"1\"")))
+            assertNull(load(current.replace("disabled", "unknown")))
+            assertNull(load(current.replace("530", "452")))
+            for ((level, field, options) in listOf(Triple(55, "giphy_rating", "giphy_rating_options"),
+                Triple(442, "giphy_rating", "gif_rating_options"), Triple(453, "gif_rating_policy", "gif_rating_policy_options"))) {
+                val data = current.replace("530", level.toString()).replace("gif_rating_policy_options", options)
+                    .replace("realm_gif_rating_policy", "realm_$field").replace("\"id\": 3", "\"id\": 9")
+                val policy = requireNotNull(load(data))
+                assertEquals(GifRating.G, policy.current)
+                server.reply("""{"result":"success"}""")
+                client.setGifRating(policy, GifRating.PG13, level)
+                val update = server.takeRequest()
+                assertEquals("PATCH", update.method)
+                assertEquals("/api/v1/realm", update.url.encodedPath)
+                assertEquals("$field=9", update.body!!.utf8())
+                server.reply(data); server.reply(fixture("gif-events").replace("gif_rating_policy", field)); server.reply("{}")
+                val events = withTimeout(5_000) { client.changes().take(2).toList() }
+                assertTrue(Change.GifSettings in events.last())
+                repeat(3) { server.takeRequest() }
+            }
+        }
+    }
+
     @Test fun `organization code settings require complete snapshots and send only reviewed fields`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

@@ -57,7 +57,7 @@ internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
             language = zulipLanguage(data.string("realm_default_language")), code = code,
             fullContentAccess = level >= 438 && data["realm_owner_full_content_access"] == JsonPrimitive(true), joining = data.joinPolicy(),
             signIn = data.signInMethods(level), externalProviders = data.externalProviders(),
-            permissions = data.organizationRules(level, integer("realm_plan_type")))
+            permissions = data.organizationRules(level, integer("realm_plan_type")), gifs = data.gifPolicy(level))
     } finally {
         releaseQueue(queue)
     }

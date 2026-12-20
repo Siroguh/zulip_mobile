@@ -525,6 +525,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                     setting("message_retention_days")?.let { days = (it as? JsonPrimitive)?.intOrNull ?: 0 }
                     if (setting("send_welcome_emails") != null || setting("welcome_message_custom_text") != null) changes.add(Change.Onboarding)
                     if (setting("default_language") != null || setting("default_code_block_language") != null) changes.add(Change.UserDefaults)
+                    if (setting(gifField(queue.level)) != null) changes.add(Change.GifSettings)
                     if (setting("invite_required") != null || setting("emails_restricted_to_domains") != null ||
                         setting("disallow_disposable_email_addresses") != null) changes.add(Change.Joining)
                     setting("default_code_block_language")?.let { value ->

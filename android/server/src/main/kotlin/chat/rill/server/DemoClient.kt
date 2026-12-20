@@ -98,7 +98,13 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
 
     override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers, language,
-        code, joining = joinPolicy, signIn = signIn, externalProviders = providers, permissions = organizationRules)
+        code, joining = joinPolicy, signIn = signIn, externalProviders = providers, permissions = organizationRules, gifs = gifSettings)
+    override suspend fun setGifRating(policy: GifPolicy, rating: GifRating, level: Int) {
+        if (currentRole() !in setOf(UserRole.Administrator, UserRole.Owner) || policy != gifSettings || rating !in policy.ids ||
+            this.level != level) throw ChatFailure(Problem.Forbidden)
+        gifSettings = policy.copy(current = rating)
+        userUpdates.emit(setOf(Change.GifSettings))
+    }
     override suspend fun domains() = allowedDomains.toList()
     override suspend fun changeJoining(change: JoinChange) {
         val next = JoiningRules(joinPolicy, domains(), currentRole(), level).after(change) ?: throw ChatFailure(Problem.Forbidden)
@@ -594,6 +600,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         if (devices.none { it.id == deviceId && it.active }) throw ChatFailure(Problem.Rejected)
     }
     private val level = requireNotNull(settingsQueue.number("zulip_feature_level")).toInt()
+    private var gifSettings = requireNotNull(json.parseToJsonElement(load("gif-queue.json")).jsonObject.gifPolicy(level))
     private var organizationRules = requireNotNull(json.parseToJsonElement(load("organization-permissions.json")).jsonObject.organizationRules(level, 1))
     private fun grant(rule: OrganizationRule) = organizationRules.values.getValue(rule)
 

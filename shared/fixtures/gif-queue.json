@@ -1,0 +1,12 @@
+{
+  "result": "success", "msg": "", "queue_id": "gif-demo", "last_event_id": -1,
+  "zulip_feature_level": 530, "realm_plan_type": 3, "realm_message_retention_days": -1,
+  "realm_gif_rating_policy": 1,
+  "gif_rating_policy_options": {
+    "disabled": {"name": "Disabled", "id": 0},
+    "g": {"name": "General audience", "id": 1},
+    "pg": {"name": "Parental guidance", "id": 2},
+    "pg-13": {"name": "Parents strongly cautioned", "id": 3},
+    "r": {"name": "Restricted", "id": 4}
+  }
+}

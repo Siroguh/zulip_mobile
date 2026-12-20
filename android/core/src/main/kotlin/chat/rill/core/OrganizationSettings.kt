@@ -11,6 +11,11 @@ enum class OrganizationPrivacy(val level: Int, val default: Privacy? = null) {
 
 data class SignInMethod(val enabled: Boolean, val available: Boolean, val reason: String? = null)
 
+enum class GifRating(val key: String) { Disabled("disabled"), G("g"), PG("pg"), PG13("pg-13"), R("r") }
+
+/** IDs are assigned by the organization’s server. Only offer its advertised choices. */
+data class GifPolicy(val current: GifRating, val ids: Map<GifRating, Int>)
+
 data class SignInMethods(val providers: Map<String, SignInMethod>) {
     val enabled get() = providers.filterValues { it.enabled }.keys
 
@@ -30,7 +35,7 @@ data class OrganizationDefaults(val retention: RetentionPolicy, val welcome: Wel
                                 val newUsers: PreferenceState = PreferenceState(), val language: Setting.Language? = null,
                                 val code: CodeSettings? = null, val fullContentAccess: Boolean = false, val joining: JoinPolicy? = null,
                                 val signIn: SignInMethods? = null, val externalProviders: Map<String, ExternalProvider> = emptyMap(),
-                                val permissions: OrganizationRules? = null)
+                                val permissions: OrganizationRules? = null, val gifs: GifPolicy? = null)
 
 data class OrganizationPanel(
     val policy: RetentionPolicy? = null, val owner: Boolean = false, val loading: Boolean = false,
@@ -40,6 +45,7 @@ data class OrganizationPanel(
     val newUsers: PreferenceState = PreferenceState(),
     val language: Setting.Language? = null,
     val code: CodeSettings? = null,
+    val gifs: GifPolicy? = null,
     val canReviewExports: Boolean = false,
     val canManageExports: Boolean = false,
     val canViewJoining: Boolean = false,
@@ -112,7 +118,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         fields.apply(changes)
         permissions.apply(changes)
         if (Change.Registered !in changes && Change.AccountChanged !in changes && Change.Onboarding !in changes &&
-            Change.UserDefaults !in changes && Change.SignInMethods !in changes &&
+            Change.UserDefaults !in changes && Change.SignInMethods !in changes && Change.GifSettings !in changes &&
             changes.none { it is Change.Retention || it is Change.MessageRules || it is Change.Playgrounds }) return
         if (onboarding.state.value != null) {
             onboarding.refresh()
@@ -139,7 +145,8 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
             privacy = privacy, newUsers = newUsers, language = defaults.language.takeIf { admin },
             code = defaults.code.takeIf { admin && defaults.level >= 196 }, canReviewExports = admin && defaults.level >= 295,
             canManageExports = admin, canViewJoining = admin && defaults.joining != null, canManageFields = admin,
-            signIn = defaults.signIn.takeIf { admin }, canViewPermissions = admin && defaults.permissions != null)
+            signIn = defaults.signIn.takeIf { admin }, canViewPermissions = admin && defaults.permissions != null,
+            gifs = defaults.gifs.takeIf { admin && defaults.level >= 55 })
     }
 
     private suspend fun refresh(before: OrganizationPanel, applied: ((OrganizationPanel) -> Boolean)? = null,
@@ -150,7 +157,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
                 val latest = snapshot()
                 val changed = before.policy != null && (before.policy != latest.policy || before.owner != latest.owner ||
                     before.privacy != latest.privacy || before.newUsers != latest.newUsers || before.language != latest.language ||
-                    before.code != latest.code || before.signIn != latest.signIn)
+                    before.code != latest.code || before.signIn != latest.signIn || before.gifs != latest.gifs)
                 val confirmed = applied?.invoke(latest) == true
                 // A realm event echoing the write may arrive after reconciliation.
                 val saved = if (applied == null) before.signInSaved && !changed else savingSignIn && confirmed
@@ -190,6 +197,15 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         save(reviewed, allowed = { it.owner && it.level == reviewed.level && it.signIn == methods },
             applied = { it.signIn?.providers?.mapValues { row -> row.value.enabled } == next }, savingSignIn = true) {
             client.setSignInMethods(next)
+        }
+    }
+
+    fun changeGifRating(reviewed: OrganizationPanel, value: GifRating) {
+        val before = reviewed.gifs ?: return
+        if (value == before.current || value !in before.ids) return
+        save(reviewed, allowed = { it.level == reviewed.level && it.gifs == before },
+            applied = { it.gifs == before.copy(current = value) }) {
+            client.setGifRating(before, value, reviewed.level)
         }
     }
 
