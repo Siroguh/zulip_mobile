@@ -50,8 +50,9 @@ class ComposerTools(
         mutable.value = null
     }
 
-    fun preview(text: String) = run {
-        val widget = widgetCommand(text)
+    fun preview(text: String, editing: Boolean = false) = run {
+        // A PATCH changes the Markdown, it cannot turn an ordinary message into a widget.
+        val widget = if (editing) null else widgetCommand(text)
         ComposerPanel.Preview(if (widget == null) client.render(text) else "", widget)
     }
 

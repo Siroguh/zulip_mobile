@@ -187,7 +187,10 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
         }
     }
     if (inspected != null) ReactionDialog(selected, names, client.me, store.reactionPeople::resolve, dispatch)
-    else state.inspection?.let { InspectionDialog(it, state, dispatch, store.calls, client.me, preferences.enterSends) }
+    else state.inspection?.let { view ->
+        if (view.edit != null) EditMessageDialog(view, state, store, preferences)
+        else InspectionDialog(view, state, dispatch, client.me)
+    }
     report?.let { ReportDialog(it, reasons, store.reports) }
     if (screen == null || searching) return
     if (screen.chat.mutedDirect(state.mutedUsers)) {

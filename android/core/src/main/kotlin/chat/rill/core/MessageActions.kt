@@ -43,7 +43,8 @@ interface MessageClient {
     suspend fun change(id: Long, change: MessageChange)
 }
 
-data class Inspection(val id: Long, val detail: Detail, val info: MessageInfo? = null, val item: String? = null)
+data class Inspection(val id: Long, val detail: Detail, val info: MessageInfo? = null, val item: String? = null,
+                      val edit: Selection? = if (detail == Detail.Edit && info is MessageInfo.Source) Selection(info.text, info.text.length) else null)
 
 /** An edit belongs to the reviewed message, even when the screen contains many conversations. */
 fun Workspace.editTarget(me: Long, now: Long = messageRules.now()): Message? {

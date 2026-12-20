@@ -33,9 +33,14 @@ import kotlinx.coroutines.withContext
 import java.time.*
 
 @Composable
-internal fun Composer(state: Workspace, store: WorkspaceStore, preferences: PreferenceState, dispatch: (Action) -> Unit) {
-    var editing by remember { mutableStateOf(TextFieldValue(state.draft, TextRange(state.draft.length))) }
-    val value = if (editing.text == state.draft) editing else TextFieldValue(state.draft, TextRange(state.draft.length))
+internal fun MessageInput(state: Workspace, store: WorkspaceStore, preferences: PreferenceState, chat: Conversation,
+                          allowed: Boolean, view: Inspection? = null, submit: () -> Unit) {
+    val edit = view?.edit
+    val text = edit?.text ?: state.draft
+    val busy = if (view == null) state.sending else state.changing != null
+    var editing by remember { mutableStateOf<TextFieldValue?>(null) }
+    val value = editing?.takeIf { it.text == text } ?: TextFieldValue(text,
+        if (edit == null) TextRange(text.length) else TextRange(edit.start, edit.end))
     SideEffect { editing = value }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -46,10 +51,10 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, preferences: Pref
     var dismissal by remember { mutableStateOf<Selection?>(null) }
     val selection = Selection(value.text, value.selection.min, value.selection.max)
     val dismissed = dismissal == selection
-    val chat = (state.screen as Screen.Thread).chat
     var keys by remember(chat.key) { mutableStateOf(false) }
     if (keys) SendKeys(preferences, store.preferences::set) { keys = false }
-    val cursor = if (focused && !dismissed && !state.sending) selection else null
+    val active = !busy && (view != null || state.inspection == null)
+    val cursor = if (focused && !dismissed && active) selection else null
     val channels = remember(state.subscriptions) { state.channels }
     val mention = remember(cursor) { cursor?.mentionQuery() }
     val emoji = remember(cursor) { cursor?.emojiQuery() }
@@ -59,44 +64,45 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, preferences: Pref
     fun change(next: TextFieldValue) {
         if (next.text != value.text || next.selection != value.selection) dismissal = null
         editing = next
-        if (next.text != value.text) {
-            dispatch(Action.Edit(next.text))
-            dispatch(Action.Typing())
+        if (view != null) store.updateEdit(view, Selection(next.text, next.selection.min, next.selection.max))
+        else if (next.text != value.text) {
+            store.dispatch(Action.Edit(next.text))
+            store.dispatch(Action.Typing())
         }
     }
-    fun edit(transform: (Selection) -> Selection) {
-        val result = transform(Selection(value.text, value.selection.min, value.selection.max))
+    fun transform(action: (Selection) -> Selection) {
+        val result = action(selection)
         change(TextFieldValue(result.text, TextRange(result.start, result.end)))
         focus.requestFocus()
         keyboard?.show()
     }
-    fun apply(format: Format) = edit { it.format(format) }
-    fun trigger(prefix: String) = edit { selection ->
+    fun apply(format: Format) = transform { it.format(format) }
+    fun trigger(prefix: String) = transform { selection ->
         val previous = selection.text.getOrNull(selection.start - 1)
         selection.insert(if (previous == null || previous.isWhitespace()) prefix else " $prefix")
     }
     val calls by store.calls.options.collectAsStateWithLifecycle()
-    CallDialog(store.calls, null) { label, url -> edit { it.insertCall(label, url) } }
+    CallDialog(store.calls, view?.id) { label, url -> transform { it.insertCall(label, url) } }
     if (emojiPicker) EmojiPicker({ emojiPicker = false }) { choice ->
         emojiPicker = false
-        edit { selection ->
+        transform { selection ->
             val previous = selection.text.getOrNull(selection.start - 1)
             selection.insert(if (previous == null || previous.isWhitespace()) choice.text else " ${choice.text}")
         }
     }
     if (timePicker) GlobalTimePicker({ timePicker = false }) { instant ->
         timePicker = false
-        edit { it.time(instant) }
+        transform { it.time(instant) }
     }
     BackHandler(formatting) { formatting = false }
     if (emoji != null && (link == null || emoji.range.start > link.range.start)) {
-        EmojiSuggestions(emoji, dismiss = { dismissal = selection }, change = { next -> edit { next } })
+        EmojiSuggestions(emoji, dismiss = { dismissal = selection }, change = { next -> transform { next } })
     } else if (link != null && (mention == null || link.range.start > mention.range.start)) {
-        ChannelSuggestions(link, store, state, dismiss = { dismissal = selection }, change = { next -> edit { next } })
+        ChannelSuggestions(link, store, state, dismiss = { dismissal = selection }, change = { next -> transform { next } })
     } else if (mention != null) {
         MentionSuggestions(store.groups, mention, store.client.me.id, chat is Conversation.Thread,
-            dismiss = { dismissal = selection }, change = { next -> edit { next } })
-    } else if (formatting) {
+            dismiss = { dismissal = selection }, change = { next -> transform { next } })
+    } else if (formatting && active) {
         HorizontalDivider(color = palette.outlineVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 6.dp)) {
@@ -107,6 +113,42 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, preferences: Pref
             Tool(R.drawable.ms_close, stringResource(R.string.close_formatting)) { formatting = false }
         }
     }
+    if (mention == null && link == null && emoji == null && !formatting && focused && active) key(chat.key) {
+        val rules by store.composer.linkifiers.collectAsStateWithLifecycle()
+        if (rules.isNotEmpty()) key(rules) {
+            LinkSuggestion(value, rules) { result -> transform { result }; dismissal = result }
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (view == null || !busy) ComposerMenu(store, view != null, text,
+            uploadLimitMiB = state.uploadLimitMiB, emoji = { emojiPicker = true },
+            call = if (calls == null || busy) null else { { store.calls.open(chat, view?.id) } },
+            widget = { if (text.isBlank() && !busy) change(TextFieldValue(it, TextRange(it.length))) },
+            format = { dismissal = selection; formatting = true }, globalTime = { timePicker = true },
+            mention = { trigger("@") }, channelLink = { trigger("#") },
+            sendKeys = if (preferences.enterSends == null) null else { { keys = true } },
+            sendLater = if (!allowed || busy || view != null) null else { { store.dispatch(Action.SendLater) } })
+        val modifier = Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
+            if (!event.isCtrlPressed || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            when (event.key) {
+                Key.B -> apply(Format.Bold)
+                Key.I -> apply(Format.Italic)
+                Key.L if event.isShiftPressed -> apply(Format.Link)
+                Key.C if event.isShiftPressed -> apply(Format.InlineCode)
+                else -> return@onPreviewKeyEvent false
+            }
+            true
+        }
+        if (view == null) MessageField(value, busy, allowed, preferences.enterSends, modifier, ::change, submit)
+        else Field(value, ::change, stringResource(R.string.message), modifier.sendKeys(preferences.enterSends, submit),
+            KeyboardOptions.Default, maxLines = 9, enabled = !busy) {}
+    }
+}
+
+@Composable
+internal fun Composer(state: Workspace, store: WorkspaceStore, preferences: PreferenceState, dispatch: (Action) -> Unit) {
+    val chat = (state.screen as Screen.Thread).chat
+    val keyboard = LocalSoftwareKeyboardController.current
     var review by remember(chat, state.draft) { mutableStateOf<SendAttempt?>(null) }
     fun send() {
         val attempt = store.localDrafts.value.find { it.key == chat.key }?.retry
@@ -132,12 +174,6 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, preferences: Pref
             Tool(R.drawable.ms_close, stringResource(R.string.close)) { dispatch(Action.DismissSendProblem) }
         }
     }
-    if (mention == null && link == null && emoji == null && !formatting && focused && !state.sending) key(chat.key) {
-        val rules by store.composer.linkifiers.collectAsStateWithLifecycle()
-        if (rules.isNotEmpty()) key(rules) {
-            LinkSuggestion(value, rules) { result -> edit { result }; dismissal = result }
-        }
-    }
     val issue = state.topicIssue(chat)
     val moved = state.topicMoves[chat.key]
     val allowed = issue == null && moved == null && state.deletingTopic != chat.key
@@ -150,28 +186,7 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, preferences: Pref
             TextButton({ dispatch(Action.OpenChannel(chat.channel)) }) { Text(stringResource(R.string.channel_topics)) }
         }
     }
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        ComposerMenu(store.composer, store.library, store.client.organization, state.draft,
-            uploads = { store.uploads.open() }, uploadLimitMiB = state.uploadLimitMiB,
-            emoji = { emojiPicker = true },
-            call = if (calls == null || state.sending) null else { { store.calls.open(chat) } },
-            widget = { if (state.draft.isBlank() && !state.sending) change(TextFieldValue(it, TextRange(it.length))) },
-            format = { dismissal = selection; formatting = true }, globalTime = { timePicker = true },
-            mention = { trigger("@") }, channelLink = { trigger("#") },
-            sendKeys = if (preferences.enterSends == null) null else { { keys = true } },
-            sendLater = if (!allowed || state.sending) null else { { dispatch(Action.SendLater) } })
-        MessageField(value, state.sending, allowed, preferences.enterSends, Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
-            if (!event.isCtrlPressed || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-            when (event.key) {
-                Key.B -> apply(Format.Bold)
-                Key.I -> apply(Format.Italic)
-                Key.L if event.isShiftPressed -> apply(Format.Link)
-                Key.C if event.isShiftPressed -> apply(Format.InlineCode)
-                else -> return@onPreviewKeyEvent false
-            }
-            true
-        }, ::change, ::send)
-    }
+    MessageInput(state, store, preferences, chat, allowed, submit = ::send)
 }
 
 @Composable

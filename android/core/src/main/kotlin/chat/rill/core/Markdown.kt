@@ -9,8 +9,15 @@ enum class Format { Bold, Italic, Strike, InlineCode, Link, Bullets, Numbers, Qu
 data class Selection(val text: String, val start: Int, val end: Int = start) {
     init { require(start in 0..end && end <= text.length) }
     private val selected get() = text.substring(start, end)
+    override fun toString() = "Selection($start..$end)"
 
     fun insert(value: String): Selection = Selection(text.replaceRange(start, end, value), start + value.length)
+
+    fun insertBlock(markdown: String): Selection {
+        val before = if (end > 0 && text[end - 1] != '\n') "\n" else ""
+        val after = if (text.getOrNull(end) == '\n') "" else "\n"
+        return Selection(text, end).insert(before + markdown + after)
+    }
 
     fun time(value: ZonedDateTime) = insert("<time:${value.withNano(0).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)}>")
 

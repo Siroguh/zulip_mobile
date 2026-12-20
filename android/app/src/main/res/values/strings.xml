@@ -894,6 +894,9 @@
     <string name="readers">Read receipts</string>
     <string name="no_receipts">No read receipts available</string>
     <string name="edit_message">Edit message</string>
+    <string name="discard_edits">Discard your message edits?</string>
+    <string name="discard">Discard</string>
+    <string name="keep_editing">Keep editing</string>
     <string name="edited">Edited</string>
     <string name="moved">Moved</string>
     <string name="move_history">Move history</string>
@@ -953,6 +956,7 @@
     <string name="uploads_preview">Preview file</string>
     <string name="uploads_unlinked">No messages link to this file. Zulip may remove unused uploads after a few weeks.</string>
     <string name="attach">Attach to draft</string>
+    <string name="attach_edit">Insert into edit</string>
     <string name="preview_message">Preview message</string>
     <string name="add_call">Add call link</string>
     <string name="create_poll">Create poll</string>

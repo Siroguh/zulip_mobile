@@ -26,6 +26,7 @@ import java.net.URI
 import java.time.ZoneId
 
 internal val LocalProfiles = staticCompositionLocalOf<Profiles> { error("No workspace") }
+internal val LocalEditPreview = staticCompositionLocalOf { false }
 
 @Composable
 internal fun MessageText(body: MessageBody, organization: String, alerts: List<String> = emptyList()) {
@@ -154,9 +155,10 @@ private fun styled(spans: List<Run>, organization: String, alerts: List<String>)
     val groups = LocalUserGroups.current
     val downloads = LocalDownloads.current
     val conversations = LocalConversationLinks.current
+    val editing = LocalEditPreview.current
     val zone = ZoneId.systemDefault()
     val clock = LocalClock.current
-    return remember(spans, organization, alerts, colors, profiles, groups, downloads, conversations, zone, clock) {
+    return remember(spans, organization, alerts, colors, profiles, groups, downloads, conversations, zone, clock, editing) {
         val links = TextLinkStyles(SpanStyle(color = colors.secondary))
         buildAnnotatedString {
             for (run in spans) {
@@ -177,6 +179,11 @@ private fun styled(spans: List<Run>, organization: String, alerts: List<String>)
                 val id = run.mention
                 val group = run.group
                 val href = run.href
+                // Navigating to another conversation or a profile would discard the open edit.
+                if (editing && (id != null || group != null || href != null && conversationLink(href, conversations.origin) != null)) {
+                    addStyle(SpanStyle(color = colors.secondary), start, length)
+                    continue
+                }
                 if (id != null && id > 0) addLink(LinkAnnotation.Clickable("user:$id", links) { profiles.open(id) }, start, length)
                 else if (group != null && group > 0) addLink(LinkAnnotation.Clickable("group:$group", links) { groups.open(group) }, start, length)
                 else if (href != null) {

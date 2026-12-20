@@ -85,8 +85,4 @@ class CallLinks(private val client: ChatClient, private val scope: CoroutineScop
     }
 }
 
-fun Selection.insertCall(label: String, url: String): Selection {
-    val before = if (end > 0 && text[end - 1] != '\n') "\n" else ""
-    val after = if (text.getOrNull(end) == '\n') "" else "\n"
-    return Selection(text, end).insert(before + Attachment(label, url).markdown() + after)
-}
+fun Selection.insertCall(label: String, url: String) = insertBlock(Attachment(label, url).markdown())

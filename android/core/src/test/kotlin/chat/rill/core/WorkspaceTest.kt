@@ -419,6 +419,7 @@ class WorkspaceTest {
         advanceUntilIdle()
         store.dispatch(Action.Inspect(3, Detail.Edit))
         advanceUntilIdle()
+        store.updateEdit(store.state.value.inspection!!, Selection("new", 3))
         store.dispatch(Action.ChangeMessage(3, MessageChange.Edit("original", "new")))
         runCurrent()
         base.updates.emit(setOf(Change.MessageRules(full.copy(editing = false))))
@@ -455,11 +456,12 @@ class WorkspaceTest {
         store.dispatch(Action.Inspect(3, Detail.Edit))
         advanceUntilIdle()
         store.dispatch(Action.Typing(2))
-        store.dispatch(Action.Typing(3))
+        store.updateEdit(store.state.value.inspection!!, Selection("new", 3))
         runCurrent()
         val change = MessageChange.Edit("original", "new")
         store.dispatch(Action.ChangeMessage(2, change))
         store.dispatch(Action.ChangeMessage(3, change.copy(original = "stale")))
+        store.dispatch(Action.ChangeMessage(3, change.copy(replacement = "stale")))
         store.dispatch(Action.ChangeMessage(3, change))
         store.dispatch(Action.ChangeMessage(3, change))
         advanceUntilIdle()
@@ -496,6 +498,7 @@ class WorkspaceTest {
         base.linked = first
         open()
         advanceUntilIdle()
+        store.updateEdit(store.state.value.inspection!!, Selection("revision", 8))
         val editor = store.state.value.inspection!!
         text = "someone else's revision"
         save()
@@ -516,6 +519,55 @@ class WorkspaceTest {
         assertNull(store.state.value.problem)
         assertNull(store.state.value.inspection)
         assertEquals(0, writes)
+        job.cancel()
+    }
+
+    @Test fun `edit tools insert after the selection and never append a late upload to another editor or reply`() = runTest {
+        val base = Client().apply { linked = first }
+        val file = OwnedFile(1, Attachment("note.md", "/user_uploads/1/a/note.md"), 4, 100, emptyList())
+        val client = object : ChatClient by base {
+            override suspend fun files() = UploadSnapshot(listOf(file))
+            override suspend fun upload(file: Upload): Attachment {
+                withContext(NonCancellable) { delay(100) }
+                return Attachment(file.name, "/user_uploads/1/a/note.md")
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing()
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("unsent reply"))
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.MessageRules(MessagePolicy(525, editing = true))))
+        advanceUntilIdle()
+        fun open(): Inspection {
+            store.dispatch(Action.Inspect(3, Detail.Edit))
+            advanceUntilIdle()
+            return store.state.value.inspection!!
+        }
+        val view = open()
+        val selected = Selection("🚀 ok", 0, 2)
+        store.updateEdit(view, selected)
+        store.uploads.open(UploadView(selected = file.id))
+        advanceUntilIdle()
+        store.attachUpload(file)
+        assertNull(store.uploads.state.value)
+        val prefix = "🚀\n[note.md](/user_uploads/1/a/note.md)\n"
+        assertEquals(Selection(prefix + " ok", prefix.length), store.state.value.inspection?.edit)
+        val command = "/poll Updated?\nYes\nNo"
+        store.editTools.preview(command, editing = true)
+        advanceUntilIdle()
+        assertEquals(ComposerPanel.Preview(command), store.editTools.panel.value)
+        store.editTools.close()
+        store.editTools.upload { Upload("note.md", null, null) { error("unused") } }
+        runCurrent()
+        store.dispatch(Action.CloseInspection)
+        val reopened = open()
+        store.updateEdit(view, selected)
+        assertEquals(Selection("original", 8), reopened.edit)
+        assertSame(reopened, store.state.value.inspection)
+        assertNull(store.editTools.panel.value)
+        assertEquals("unsent reply", store.state.value.draft)
+        assertEquals(0, base.sends)
         job.cancel()
     }
 

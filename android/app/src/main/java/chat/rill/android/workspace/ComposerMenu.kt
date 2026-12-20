@@ -37,10 +37,11 @@ internal fun ContentResolver.document(uri: Uri): Upload {
 }
 
 @Composable
-internal fun ComposerMenu(tools: ComposerTools, library: Library, organization: String, draft: String, call: (() -> Unit)?,
-                          widget: (String) -> Unit, emoji: () -> Unit, uploads: () -> Unit, uploadLimitMiB: Int?,
+internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String, call: (() -> Unit)?,
+                          widget: (String) -> Unit, emoji: () -> Unit, uploadLimitMiB: Int?,
                           format: () -> Unit, globalTime: () -> Unit, mention: () -> Unit, channelLink: () -> Unit,
                           sendLater: (() -> Unit)?, sendKeys: (() -> Unit)?) {
+    val tools = if (editing) store.editTools else store.composer
     val panel by tools.panel.collectAsStateWithLifecycle()
     val resolver = LocalContext.current.applicationContext.contentResolver
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -62,7 +63,7 @@ internal fun ComposerMenu(tools: ComposerTools, library: Library, organization: 
                 menu = false
                 picker.launch(arrayOf("*/*"))
             })
-            DropdownMenuItem(text = { Text(stringResource(R.string.uploads)) }, onClick = { menu = false; uploads() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.uploads)) }, onClick = { menu = false; store.uploads.open() })
             DropdownMenuItem(text = { Text(stringResource(R.string.format_text)) }, onClick = { menu = false; format() })
             DropdownMenuItem(text = { Text(stringResource(R.string.mention_person_group)) }, onClick = { menu = false; mention() })
             DropdownMenuItem(text = { Text(stringResource(R.string.link_channel_topic)) }, onClick = { menu = false; channelLink() })
@@ -70,17 +71,21 @@ internal fun ComposerMenu(tools: ComposerTools, library: Library, organization: 
                 onClick = { menu = false; emoji() })
             DropdownMenuItem(text = { Text(stringResource(R.string.global_time)) }, onClick = { menu = false; globalTime() })
             if (call != null) DropdownMenuItem(text = { Text(stringResource(R.string.add_call)) }, onClick = { menu = false; call() })
-            if (draft.isBlank()) WidgetKind.entries.forEach { kind ->
+            if (!editing && draft.isBlank()) WidgetKind.entries.forEach { kind ->
                 DropdownMenuItem(text = { Text(stringResource(kind.createLabel)) }, onClick = { menu = false; building = kind })
             }
-            DropdownMenuItem(text = { Text(stringResource(R.string.preview_message)) }, enabled = draft.isNotBlank(),
-                onClick = { menu = false; tools.preview(draft) })
-            DropdownMenuItem(text = { Text(stringResource(R.string.send_later)) }, enabled = draft.isNotBlank() && sendLater != null,
-                onClick = { menu = false; sendLater?.invoke() })
+            if (!editing) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.preview_message)) }, enabled = draft.isNotBlank(),
+                    onClick = { menu = false; tools.preview(draft) })
+                DropdownMenuItem(text = { Text(stringResource(R.string.send_later)) }, enabled = draft.isNotBlank() && sendLater != null,
+                    onClick = { menu = false; sendLater?.invoke() })
+            }
             if (sendKeys != null) DropdownMenuItem(text = { Text(stringResource(R.string.send_keys)) }, onClick = { menu = false; sendKeys() })
-            HorizontalDivider(color = palette.outlineVariant)
-            CollectionKind.entries.filter(LocalSavedFeatures.current::available).forEach { kind ->
-                DropdownMenuItem(text = { Text(stringResource(kind.label)) }, onClick = { menu = false; library.open(kind) })
+            if (!editing) {
+                HorizontalDivider(color = palette.outlineVariant)
+                CollectionKind.entries.filter(LocalSavedFeatures.current::available).forEach { kind ->
+                    DropdownMenuItem(text = { Text(stringResource(kind.label)) }, onClick = { menu = false; store.library.open(kind) })
+                }
             }
         }
     }
@@ -94,7 +99,9 @@ internal fun ComposerMenu(tools: ComposerTools, library: Library, organization: 
                 is ComposerPanel.Preview -> Box(Modifier.verticalScroll(rememberScrollState())) {
                     val widget = active.widget
                     if (widget != null) WidgetCard(widget)
-                    else MessageText(remember(active.html) { MessageBody(active.html) }, organization)
+                    else CompositionLocalProvider(LocalEditPreview provides editing) {
+                        MessageText(remember(active.html) { MessageBody(active.html) }, store.client.organization)
+                    }
                 }
             }
         }, confirmButton = { TextButton(tools::close) {

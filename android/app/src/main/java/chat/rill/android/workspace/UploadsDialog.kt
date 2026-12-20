@@ -28,6 +28,7 @@ internal fun UploadsDialog(store: WorkspaceStore, state: Workspace) {
     val uploads = store.uploads
     val current by uploads.state.collectAsStateWithLifecycle()
     val panel = current ?: return
+    val editing = state.inspection?.detail == Detail.Edit
     val file = panel.selected
     val data = panel.snapshot
     val list = rememberLazyListState()
@@ -60,8 +61,8 @@ internal fun UploadsDialog(store: WorkspaceStore, state: Workspace) {
                 }), style = type.bodyMedium, color = if (notice == UploadNotice.Deleted) palette.onSurface else palette.error)
             }
             when {
-                file != null -> UploadDetails(file, panel.busy, state.mutesLoaded, uploads::message,
-                    if (state.screen is Screen.Thread) store::attachUpload else null, store.canAttachUpload()) { deleting = true }
+                file != null -> UploadDetails(file, panel.busy, state.mutesLoaded, uploads::message, editing,
+                    if (editing || state.screen is Screen.Thread) store::attachUpload else null, store.canAttachUpload()) { deleting = true }
                 data != null -> UploadList(data, panel.view, list, panel.busy, uploads::change)
                 !panel.busy -> TextButton(uploads::refresh) { Text(stringResource(R.string.retry)) }
             }
@@ -136,7 +137,7 @@ private val UploadView.sortLabel get() = when (order) {
 }
 
 @Composable
-private fun UploadDetails(file: OwnedFile, busy: Boolean, ready: Boolean, message: (Long) -> Unit,
+private fun UploadDetails(file: OwnedFile, busy: Boolean, ready: Boolean, message: (Long) -> Unit, editing: Boolean,
                           attach: ((OwnedFile) -> Unit)?, canAttach: Boolean, delete: () -> Unit) {
     val downloads = LocalDownloads.current
     val item = file.attachment
@@ -149,14 +150,15 @@ private fun UploadDetails(file: OwnedFile, busy: Boolean, ready: Boolean, messag
             ActionButton(stringResource(if (media) R.string.uploads_preview else R.string.save_file), enabled = !busy) { downloads.open(item) }
             if (attach != null) {
                 Spacer(Modifier.height(8.dp))
-                ActionButton(stringResource(R.string.attach), enabled = !busy && canAttach, secondary = true) { attach(file) }
+                ActionButton(stringResource(if (editing) R.string.attach_edit else R.string.attach), enabled = !busy && canAttach, secondary = true) { attach(file) }
             }
+            if (editing) return@item
             TextButton(delete, enabled = !busy) { Text(stringResource(R.string.delete_file), color = palette.error) }
             HorizontalDivider(color = palette.outlineVariant)
             Text(if (file.uses.isEmpty()) stringResource(R.string.uploads_unlinked) else
                 stringResource(R.string.uploads_references, file.uses.size), Modifier.padding(top = 12.dp), style = type.bodyMedium)
         }
-        items(file.uses, key = { it }) { id ->
+        if (!editing) items(file.uses, key = { it }) { id ->
             TextButton({ message(id) }, enabled = ready && !busy) { Text(stringResource(R.string.uploads_message, id)) }
         }
     }

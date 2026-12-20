@@ -202,6 +202,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
 
     fun canAttachUpload(): Boolean {
+        if (current.inspection?.detail == Detail.Edit) return current.changing == null && current.editTarget(client.me.id) != null
         val chat = (current.screen as? Screen.Thread)?.chat ?: return false
         return current.mutesLoaded && !chat.mutedDirect(current.mutedUsers) && canReply(chat) &&
             !drafts.sending(chat.key) && drafts[chat.key]?.movable != false
@@ -211,7 +212,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val panel = uploads.state.value ?: return
         if (panel.busy || file != panel.selected || !canAttachUpload()) return
         uploads.close()
-        composer.insert(file.attachment)
+        val tools = if (current.inspection?.detail == Detail.Edit) editTools else composer
+        tools.insert(file.attachment)
     }
     val calls = CallLinks(client, scope)
     val links = ConversationLinks(client, scope, { current.policies }) { screen ->
@@ -286,6 +288,17 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val composer = ComposerTools(client, scope) { link ->
         val prefix = current.draft.let { if (it.isBlank() || it.endsWith('\n')) it else "$it\n" }
         dispatch(Action.Edit("$prefix$link\n"))
+    }
+    val editTools = ComposerTools(client, scope) { link ->
+        val view = current.inspection
+        if (view?.edit != null) updateEdit(view, view.edit.insertBlock(link))
+    }
+
+    fun updateEdit(view: Inspection, selection: Selection) {
+        val active = current.inspection ?: return
+        if (active.edit == null || active.info !== view.info || current.changing != null || current.editTarget(client.me.id) == null) return
+        current = current.copy(inspection = active.copy(edit = selection))
+        if (selection.text != active.edit.text) dispatch(Action.Typing(active.id))
     }
 
     init { load() }
@@ -496,6 +509,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 else inspect(view.id, Detail.Quote, null, source)
             }
             Action.CloseInspection -> {
+                if (current.inspection?.detail == Detail.Edit) uploads.close()
+                editTools.close()
                 calls.close()
                 typing.stop()
                 inspection?.cancel()
@@ -626,7 +641,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
 
     private fun push(screen: Screen, returnReminder: Long? = null, returnUploads: UploadView? = null) {
-        history.addLast(current.copy(unreads = null, inboxPeople = emptyMap(), topicMoves = emptyMap(), moveReview = null,
+        history.addLast(current.copy(unreads = null, inboxPeople = emptyMap(), topicMoves = emptyMap(), moveReview = null, inspection = null,
             returnReminder = returnReminder, returnUploads = returnUploads))
         show(Workspace(screen = screen))
     }
@@ -654,6 +669,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         organization.close()
         invitations.close()
         composer.close()
+        editTools.close()
         library.close()
         schedule.close()
         val key = (next.screen as? Screen.Thread)?.chat?.key
@@ -1040,6 +1056,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     private fun stopInvalidEdit() {
         if (current.inspection?.detail == Detail.Edit && current.editTarget(client.me.id) == null) {
+            uploads.close()
+            editTools.close()
             typing.stop()
             calls.close()
         }
@@ -1063,6 +1081,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (detail == Detail.RenameWidget && message.sender.id != client.me.id) return
         if (detail in listOf(Detail.AddItem, Detail.RenameWidget, Detail.Voters) && (message.widget == null || message.collapsed)) return
         inspection?.cancel()
+        editTools.close()
         current = current.copy(inspection = Inspection(id, detail), problem = null)
         if (detail == Detail.Reactions) return // Names follow live reactions while the dialog is open.
         inspection = scope.launch {
@@ -1140,13 +1159,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     private fun changeMessage(id: Long, change: MessageChange) {
         if (change is MessageChange.HidePreviews && !current.canHideLinkPreviews) return
-        if (change is MessageChange.Edit) typing.stop()
         if (current.changing != null) return
         val message = current.messages.firstOrNull { it.id == id } ?: return
         val view = current.inspection
         if (change is MessageChange.Edit) {
             if (current.editTarget(client.me.id)?.id != id || (view?.info as? MessageInfo.Source)?.text != change.original ||
-                change.replacement.isBlank() || change.original == change.replacement) return
+                view.edit?.text != change.replacement || change.replacement.isBlank() || change.original == change.replacement ||
+                editTools.panel.value != null || uploads.state.value != null) return
+            typing.stop()
         }
         val updated = if (change is MessageChange.Interact) {
             val widget = message.widget ?: return
@@ -1182,6 +1202,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     if (updated != null) current = current.copy(messages = current.messages.map {
                         if (it.id == id && it.widget == message.widget) it.copy(widget = updated) else it
                     })
+                    if (change is MessageChange.Edit) editTools.close()
                     current = current.copy(inspection = null)
                     if (change == MessageChange.Unread && (screen is Screen.Thread || screen is Screen.Timeline)) leaveUnread()
                     else load(silent = true, reconcile = true)

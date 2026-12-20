@@ -2,7 +2,6 @@ package chat.rill.android.workspace
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -11,11 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
@@ -166,7 +162,7 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
 }
 
 @Composable
-internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Action) -> Unit, calls: CallLinks, me: Person, enterSends: Boolean?) {
+internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Action) -> Unit, me: Person) {
     val widget = state.messages.find { it.id == view.id && !it.collapsed }?.widget
     if (view.detail == Detail.RenameWidget || view.detail == Detail.AddItem) {
         WidgetEditor(view, widget, me, state, dispatch)
@@ -188,14 +184,6 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
             message != null && !message.collapsed && message.sender.id !in state.mutedUsers && !message.conversation.mutedDirect(state.mutedUsers), dispatch)
         return
     }
-    val target = if (view.detail == Detail.Edit && message != null)
-        state.editTarget(me.id, policyTime(state.messageRules, message.timestamp)) else null
-    val editable = target != null
-    var edit by remember(view.id, original) { mutableStateOf(TextFieldValue(original.orEmpty(), TextRange(original.orEmpty().length))) }
-    val canSave = editable && state.changing == null && edit.text.isNotBlank() && edit.text != original
-    fun save() {
-        if (canSave && original != null) dispatch(Action.ChangeMessage(view.id, MessageChange.Edit(original, edit.text)))
-    }
     fun close() { if (state.changing == null) dispatch(Action.CloseInspection) }
     AlertDialog(onDismissRequest = ::close, containerColor = palette.surface,
         title = { Text(stringResource(title), style = type.titleLarge) },
@@ -203,26 +191,7 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
             when (val info = view.info) {
                 null -> CircularProgressIndicator(Modifier.size(24.dp).align(Alignment.CenterHorizontally))
                 is MessageInfo.Widget -> Unit
-                is MessageInfo.Source -> if (view.detail == Detail.Edit) {
-                    if (target != null) Text(destinationLabel(target.conversation), style = type.titleSmall)
-                    if (editable) Field(edit, {
-                        if (edit.text != it.text) dispatch(Action.Typing(view.id))
-                        edit = it
-                    }, stringResource(R.string.message), Modifier.sendKeys(enterSends, ::save),
-                        KeyboardOptions.Default, maxLines = 9, enabled = state.changing == null) {}
-                    else {
-                        Text(stringResource(R.string.edit_expired), style = type.bodySmall, color = palette.error)
-                        SelectionContainer { Text(edit.text, style = type.bodyMedium) }
-                    }
-                    val options by calls.options.collectAsStateWithLifecycle()
-                    if (options != null && target != null) TextButton({ calls.open(target.conversation, view.id) },
-                        enabled = state.changing == null) { Text(stringResource(R.string.add_call)) }
-                    CallDialog(calls, view.id) { label, url ->
-                        val result = Selection(edit.text, edit.selection.max).insertCall(label, url)
-                        edit = TextFieldValue(result.text, TextRange(result.start))
-                        dispatch(Action.Typing(view.id))
-                    }
-                } else SelectionContainer { Text(info.text, style = type.bodyMedium, fontFamily = mono) }
+                is MessageInfo.Source -> SelectionContainer { Text(info.text, style = type.bodyMedium, fontFamily = mono) }
                 is MessageInfo.Readers -> {
                     val people = if (view.detail == Detail.Voters) {
                         val option = widget?.items?.find { it.key == view.item }
@@ -248,9 +217,5 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
             }
             state.problem?.let { ProblemText(it) }
         } },
-        confirmButton = {
-            if (view.detail == Detail.Edit && original != null) {
-                TextButton(::save, enabled = canSave) { Text(stringResource(R.string.save)) }
-            }
-        }, dismissButton = { TextButton(::close, enabled = state.changing == null) { Text(stringResource(R.string.close)) } })
+        confirmButton = { TextButton(::close, enabled = state.changing == null) { Text(stringResource(R.string.close)) } })
 }
