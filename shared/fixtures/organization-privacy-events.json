@@ -1,0 +1,4 @@
+{"events":[
+  {"id":4,"type":"realm_user_settings_defaults","op":"update","property":"send_read_receipts","value":true},
+  {"id":5,"type":"realm","op":"update","property":"enable_read_receipts","value":false}
+]}

@@ -9,7 +9,8 @@ internal fun retentionPolicy(days: Int, plan: Int, level: Int) = retention(days)
 
 /** Use a short-lived snapshot to recheck the effective default before an organization-wide change. */
 internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
-    val data = post("register", mapOf("event_types" to "[]", "fetch_event_types" to "[\"realm\"]", "include_subscribers" to "false"))
+    val data = post("register", mapOf("event_types" to "[]", "fetch_event_types" to "[\"realm\",\"realm_user_settings_defaults\"]",
+        "include_subscribers" to "false"))
     val queue = data.string("queue_id")?.takeIf { it.isNotBlank() } ?: throw ChatFailure(Problem.Server)
     try {
         fun integer(key: String) = (data[key] as? JsonPrimitive)?.intOrNull ?: throw ChatFailure(Problem.Server)
@@ -18,10 +19,27 @@ internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
             ?: throw ChatFailure(Problem.Server)
         val emails = (data["realm_send_welcome_emails"] as? JsonPrimitive)?.booleanOrNull
         val message = (data["realm_welcome_message_custom_text"] as? JsonPrimitive)?.takeIf { level >= 416 && it.isString }?.content
-        return OrganizationDefaults(retention, WelcomeSettings(emails, message), level)
+        val defaults = (data["realm_user_settings_defaults"] as? JsonObject)?.privacy().orEmpty()
+        val privacy = buildMap {
+            for (key in OrganizationPrivacy.entries) {
+                if (level < key.level) continue
+                val value = when (val setting = key.default) {
+                    null -> (data["realm_enable_read_receipts"] as? JsonPrimitive)?.booleanOrNull
+                    else -> defaults[setting]
+                }
+                if (value != null) put(key, value)
+            }
+        }
+        return OrganizationDefaults(retention, WelcomeSettings(emails, message), level, privacy)
     } finally {
         releaseQueue(queue)
     }
+}
+
+internal suspend fun Api.setOrganizationPrivacy(setting: OrganizationPrivacy, value: Boolean) {
+    val key = setting.default
+    if (key == null) updateOrganization(mapOf("enable_read_receipts" to value.toString()))
+    else form<JsonObject>("PATCH", "realm/user_settings_defaults", mapOf(key.property to value.toString())).requireApplied()
 }
 
 internal suspend fun Api.setOrganizationRetention(value: MessageRetention) {

@@ -91,6 +91,7 @@ class WorkspaceTest {
         override suspend fun sendWelcomeTest(text: String): Long = throw ChatFailure(Problem.Forbidden)
         override suspend fun welcomeTestBody(id: Long): MessageBody = throw ChatFailure(Problem.Forbidden)
         override suspend fun setOrganizationRetention(value: MessageRetention) = Unit
+        override suspend fun setOrganizationPrivacy(setting: OrganizationPrivacy, value: Boolean) = Unit
         override suspend fun updateUser(id: Long, change: UserMutation) = Unit
         override suspend fun botKey(id: Long, regenerate: Boolean) = BotKey("demo-only")
         override suspend fun createBot(input: NewBot) = 10L
@@ -3459,6 +3460,60 @@ class WorkspaceTest {
         assertEquals(1, tests)
         assertNull(store.state.value)
         assertNull(settings.state.value!!.welcome)
+    }
+
+    @Test fun `organization privacy rejects stale approvals and reconciles lost responses without updating personal settings`() = runTest {
+        val access = OrganizationPrivacy.ReceiptAccess
+        val sharing = OrganizationPrivacy.ShareReceipts
+        var defaults = mapOf(access to true, sharing to true)
+        var role = UserRole.Administrator
+        val writes = mutableListOf<Pair<OrganizationPrivacy, Boolean>>()
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = role
+            override suspend fun organizationDefaults(): OrganizationDefaults {
+                delay(10)
+                return OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false), level = 525, privacy = defaults)
+            }
+            override suspend fun setOrganizationPrivacy(setting: OrganizationPrivacy, value: Boolean) {
+                writes.add(setting to value)
+                if (writes.size == 2) defaults = defaults + (setting to value)
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        fun panel() = requireNotNull(settings.state.value)
+        settings.open()
+        advanceUntilIdle()
+        val review = panel()
+        defaults = defaults + (sharing to false)
+        settings.changePrivacy(review, access)
+        advanceUntilIdle()
+        assertTrue(panel().changed)
+        assertEquals(defaults, panel().privacy)
+        settings.changePrivacy(review, access)
+        assertFalse(panel().saving)
+        settings.changePrivacy(panel(), access)
+        runCurrent()
+        settings.apply(setOf(Change.UserDefaults))
+        advanceUntilIdle()
+        role = UserRole.Moderator
+        settings.changePrivacy(panel(), sharing)
+        advanceUntilIdle()
+        assertTrue(panel().privacy.isEmpty())
+        assertTrue(writes.isEmpty())
+        role = UserRole.Owner
+        settings.apply(setOf(Change.AccountChanged))
+        advanceUntilIdle()
+        settings.changePrivacy(panel(), sharing)
+        advanceUntilIdle()
+        assertEquals(Problem.Network, panel().failed)
+        assertEquals(false, panel().privacy[sharing])
+        settings.changePrivacy(panel(), access)
+        settings.changePrivacy(panel(), access)
+        advanceUntilIdle()
+        assertEquals(listOf(sharing to true, access to false), writes)
+        assertNull(panel().failed)
+        assertEquals(mapOf(access to false, sharing to false), panel().privacy)
     }
 
     @Test fun `organization retention rechecks stale reviews and reconciles failed responses without replay`() = runTest {

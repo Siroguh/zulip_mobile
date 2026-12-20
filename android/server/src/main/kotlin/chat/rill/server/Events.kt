@@ -197,6 +197,7 @@ private val interests = mapOf(
     "subscription" to Change.Channels,
     "stream" to Change.Channels,
     "default_streams" to Change.DefaultChannels,
+    "realm_user_settings_defaults" to Change.UserDefaults,
     "invites_changed" to Change.Invitations,
     "realm_user" to Change.People,
     "custom_profile_fields" to Change.People,

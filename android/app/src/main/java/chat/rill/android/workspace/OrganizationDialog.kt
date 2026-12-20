@@ -27,6 +27,11 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
     }
     val policy = panel.policy
     val ready = !panel.saving && !panel.loading
+    var privacy by remember { mutableStateOf(false) }
+    if (privacy && panel.privacy.isNotEmpty()) {
+        OrganizationPrivacyDialog(panel, settings, organization) { privacy = false }
+        return
+    }
     var editing by remember(policy, panel.canChangeRetention) { mutableStateOf(false) }
     if (editing && policy != null && panel.canChangeRetention) {
         RetentionEditor(policy.organization, policy, ready, panel.failed, null, { editing = false }, organization) {
@@ -49,6 +54,10 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
                 Text(stringResource(R.string.organization_retention_scope), style = type.bodySmall)
                 if (!panel.canChangeRetention) Text(stringResource(if (policy.customizable) R.string.retention_owner_only
                     else R.string.retention_unavailable), style = type.bodySmall, color = palette.onSurfaceVariant)
+            }
+            if (panel.privacy.isNotEmpty()) {
+                HorizontalDivider(color = palette.outlineVariant)
+                ActionButton(stringResource(R.string.organization_privacy), ready, secondary = true) { privacy = true }
             }
             panel.welcome?.let { welcome ->
                 HorizontalDivider(color = palette.outlineVariant)

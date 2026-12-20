@@ -3,12 +3,20 @@ package chat.rill.core
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
-data class OrganizationDefaults(val retention: RetentionPolicy, val welcome: WelcomeSettings = WelcomeSettings(), val level: Int = 0)
+/** Only ReceiptAccess applies to existing accounts. The other fields initialize new users. */
+enum class OrganizationPrivacy(val level: Int, val default: Privacy? = null) {
+    ReceiptAccess(137), ShareReceipts(105, Privacy.ReadReceipts), Presence(96, Privacy.Presence),
+    DirectTyping(105, Privacy.DirectTyping), ChannelTyping(105, Privacy.ChannelTyping), ReceiveTyping(253, Privacy.ReceiveTyping),
+}
+
+data class OrganizationDefaults(val retention: RetentionPolicy, val welcome: WelcomeSettings = WelcomeSettings(), val level: Int = 0,
+                                val privacy: Map<OrganizationPrivacy, Boolean> = emptyMap())
 
 data class OrganizationPanel(
     val policy: RetentionPolicy? = null, val owner: Boolean = false, val loading: Boolean = false,
     val saving: Boolean = false, val problem: Problem? = null, val failed: Problem? = null,
     val changed: Boolean = false, val welcome: WelcomeSettings? = null, val level: Int = 0,
+    val privacy: Map<OrganizationPrivacy, Boolean> = emptyMap(),
 ) {
     val canChangeRetention get() = owner && policy?.customizable == true && problem == null
 }
@@ -35,7 +43,8 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
     internal fun apply(changes: Set<Change>) {
         val panel = mutable.value ?: return
         linkifiers.apply(changes)
-        if (Change.Registered !in changes && Change.AccountChanged !in changes && Change.Onboarding !in changes && changes.none { it is Change.Retention }) return
+        if (Change.Registered !in changes && Change.AccountChanged !in changes && Change.Onboarding !in changes &&
+            Change.UserDefaults !in changes && changes.none { it is Change.Retention || it is Change.MessageRules }) return
         if (onboarding.state.value != null) {
             onboarding.refresh()
             return
@@ -53,18 +62,20 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
     private suspend fun snapshot(): OrganizationPanel {
         val defaults = client.organizationDefaults()
         val role = client.currentRole()
-        val welcome = defaults.welcome.takeIf { !it.empty && (role == UserRole.Owner || role == UserRole.Administrator) }
-        return OrganizationPanel(defaults.retention, role == UserRole.Owner, welcome = welcome, level = defaults.level)
+        val admin = role == UserRole.Owner || role == UserRole.Administrator
+        val welcome = defaults.welcome.takeIf { !it.empty && admin }
+        val privacy = defaults.privacy.filterKeys { admin && defaults.level >= it.level }
+        return OrganizationPanel(defaults.retention, role == UserRole.Owner, welcome = welcome, level = defaults.level, privacy = privacy)
     }
 
-    private suspend fun refresh(before: OrganizationPanel, requested: MessageRetention? = null, failure: Problem? = null) {
+    private suspend fun refresh(before: OrganizationPanel, applied: ((OrganizationPanel) -> Boolean)? = null, failure: Problem? = null) {
         do {
             stale = false
             val result = try {
                 val latest = snapshot()
-                val changed = before.policy != null && (before.policy != latest.policy || before.owner != latest.owner)
-                val applied = requested != null && latest.policy?.organization == requested
-                latest.copy(changed = changed && !applied, failed = if (requested == null || applied || changed) null else failure ?: Problem.Server)
+                val changed = before.policy != null && (before.policy != latest.policy || before.owner != latest.owner || before.privacy != latest.privacy)
+                val confirmed = applied?.invoke(latest) == true
+                latest.copy(changed = changed && !confirmed, failed = if (applied == null || confirmed || changed) null else failure ?: Problem.Server)
             } catch (e: ChatFailure) { OrganizationPanel(problem = e.problem) }
             currentCoroutineContext().ensureActive()
             if (!stale) {
@@ -75,18 +86,31 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
     }
 
     fun changeRetention(reviewed: OrganizationPanel, next: MessageRetention) {
-        if (reviewed !== mutable.value || !reviewed.canChangeRetention || reviewed.saving || reviewed.loading ||
-            next == MessageRetention.Inherit || next == reviewed.policy?.organization) return
+        if (!reviewed.canChangeRetention || next == MessageRetention.Inherit || next == reviewed.policy?.organization) return
+        save(reviewed, allowed = { it.canChangeRetention && it.policy == reviewed.policy },
+            applied = { it.policy?.organization == next }) { client.setOrganizationRetention(next) }
+    }
+
+    fun changePrivacy(reviewed: OrganizationPanel, setting: OrganizationPrivacy) {
+        val next = !(reviewed.privacy[setting] ?: return)
+        save(reviewed, allowed = { it.privacy == reviewed.privacy }, applied = { it.privacy[setting] == next }) {
+            client.setOrganizationPrivacy(setting, next)
+        }
+    }
+
+    private fun save(reviewed: OrganizationPanel, allowed: (OrganizationPanel) -> Boolean,
+                     applied: (OrganizationPanel) -> Boolean, write: suspend () -> Unit) {
+        if (reviewed !== mutable.value || reviewed.saving || reviewed.loading || reviewed.problem != null) return
         mutable.value = reviewed.copy(saving = true, failed = null)
         request = scope.launch {
             val failure = try {
                 val current = snapshot()
                 ensureActive()
-                if (!stale && current.canChangeRetention && current.policy == reviewed.policy) client.setOrganizationRetention(next)
+                if (!stale && allowed(current)) write()
                 null
             } catch (e: ChatFailure) { e.problem }
             ensureActive()
-            refresh(reviewed, next, failure)
+            refresh(reviewed, applied, failure)
         }
     }
 

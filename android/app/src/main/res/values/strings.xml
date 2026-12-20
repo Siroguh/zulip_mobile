@@ -296,6 +296,16 @@
     <string name="role_bot">Bot</string>
     <string name="organization_users">Organization users</string>
     <string name="organization_settings">Organization settings</string>
+    <string name="organization_privacy">Privacy and read receipts</string>
+    <string name="receipt_access">Enable read receipts</string>
+    <string name="receipt_access_on">Anyone who can see a message can see who marked it as read, except people who opted out of sharing receipts.</string>
+    <string name="receipt_access_off">Nobody can view read receipts in this organization. Individual sharing preferences are kept.</string>
+    <string name="new_user_defaults">New user defaults</string>
+    <string name="new_user_defaults_hint">Only people who join later start with these settings. They can change them in Account → Privacy.</string>
+    <string name="default_presence">Show online status</string>
+    <string name="default_channel_typing">Share typing in channels</string>
+    <string name="default_direct_typing">Share typing in direct messages</string>
+    <string name="privacy_review">%1$s: %2$s</string>
     <string name="linkifiers">Custom linkifiers</string>
     <string name="use_shortcut">Replace URL with %1$s</string>
     <string name="restore_original_url">Undo · Restore original URL</string>

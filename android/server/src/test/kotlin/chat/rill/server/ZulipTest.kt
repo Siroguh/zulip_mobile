@@ -2,6 +2,7 @@ package chat.rill.server
 
 import chat.rill.core.*
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.withTimeout
@@ -1738,7 +1739,7 @@ class ZulipTest {
                 else assertEquals(Problem.Server, (runCatching { client.organizationDefaults() }.exceptionOrNull() as ChatFailure).problem)
                 val request = server.takeRequest()
                 assertEquals("/api/v1/register", request.url.encodedPath)
-                assertTrue(request.body!!.utf8().contains("fetch_event_types=%5B%22realm%22%5D"))
+                assertTrue(request.body!!.utf8().contains("fetch_event_types=%5B%22realm%22%2C%22realm_user_settings_defaults%22%5D"))
                 val cleanup = server.takeRequest()
                 assertEquals("DELETE", cleanup.method)
                 assertEquals("queue_id=retention", cleanup.body!!.utf8())
@@ -1754,6 +1755,57 @@ class ZulipTest {
             assertEquals(Problem.Server, (failure as ChatFailure).problem)
             assertEquals("message_retention_days=%22unlimited%22", server.takeRequest().body!!.utf8())
         }
+    }
+
+    @Test fun `read receipt access and new user defaults use distinct snapshots events and sparse writes`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val queue = fixture("organization-privacy-queue")
+            for ((level, size) in listOf(95 to 0, 96 to 1, 105 to 4, 137 to 5, 253 to 6)) {
+                server.reply(queue.replace("525", level.toString()))
+                server.reply("""{"result":"success"}""")
+                val settings = client.organizationDefaults().privacy
+                assertEquals(size, settings.size)
+                assertEquals(true.takeIf { level >= 137 }, settings[OrganizationPrivacy.ReceiptAccess])
+                assertEquals(false.takeIf { level >= 105 }, settings[OrganizationPrivacy.ShareReceipts])
+                server.takeRequest()
+                assertEquals("DELETE", server.takeRequest().method)
+            }
+            server.reply(queue)
+            server.reply(fixture("organization-privacy-events"))
+            server.reply("""{"result":"success"}""")
+            val changes = withTimeout(5_000) { client.changes().take(2).toList().last() }
+            assertTrue(Change.UserDefaults in changes)
+            assertFalse(changes.filterIsInstance<Change.MessageRules>().single().policy.receipts)
+            assertTrue(changes.none { it is Change.PrivacySettings })
+            assertTrue(server.takeRequest().body!!.utf8().substringBefore("fetch_event_types").contains("realm_user_settings_defaults"))
+            repeat(2) { server.takeRequest() }
+            for ((key, property) in mapOf(OrganizationPrivacy.ShareReceipts to "send_read_receipts",
+                OrganizationPrivacy.ReceiptAccess to "enable_read_receipts", OrganizationPrivacy.DirectTyping to "send_private_typing_notifications",
+                OrganizationPrivacy.ChannelTyping to "send_stream_typing_notifications", OrganizationPrivacy.ReceiveTyping to "receives_typing_notifications",
+                OrganizationPrivacy.Presence to "presence_enabled")) {
+                server.reply("""{"result":"success"}""")
+                client.setOrganizationPrivacy(key, false)
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method)
+                assertEquals(if (key == OrganizationPrivacy.ReceiptAccess) "/api/v1/realm" else "/api/v1/realm/user_settings_defaults", request.url.encodedPath)
+                assertEquals("$property=false", request.body!!.utf8())
+            }
+            server.reply("""{"result":"success","ignored_parameters_unsupported":["send_read_receipts"]}""")
+            assertTrue(runCatching { client.setOrganizationPrivacy(OrganizationPrivacy.ShareReceipts, true) }.exceptionOrNull() is ChatFailure)
+        }
+    }
+
+    @Test fun `demo new user sharing defaults do not override existing accounts or global access`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        demo.setOrganizationPrivacy(OrganizationPrivacy.ShareReceipts, false)
+        assertTrue(1L in demo.readers(105))
+        demo.setOrganizationPrivacy(OrganizationPrivacy.ReceiptAccess, false)
+        assertTrue(runCatching { demo.readers(105) }.exceptionOrNull() is ChatFailure)
+        assertFalse(demo.changes().first().filterIsInstance<Change.MessageRules>().single().policy.receipts)
+        demo.setOrganizationPrivacy(OrganizationPrivacy.ReceiptAccess, true)
+        assertTrue(1L in demo.readers(105))
+        assertEquals(false, demo.organizationDefaults().privacy[OrganizationPrivacy.ShareReceipts])
     }
 
     @Test fun `retention snapshots and events distinguish missing, inherited, forever and fixed day periods`() = runBlocking {

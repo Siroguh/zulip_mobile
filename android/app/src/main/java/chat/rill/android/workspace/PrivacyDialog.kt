@@ -22,7 +22,8 @@ private val Setting.EmailAudience.label get() = when (this) {
 }
 
 @Composable
-internal fun PrivacyDialog(typing: Typing, preferences: PreferenceState, set: (Preference, Setting) -> Unit, close: () -> Unit) {
+internal fun PrivacyDialog(typing: Typing, preferences: PreferenceState, rules: MessagePolicy,
+                           set: (Preference, Setting) -> Unit, close: () -> Unit) {
     val state by typing.privacy.collectAsStateWithLifecycle()
     val audience = preferences.emailAudience
     val enabled = state.saving == null && preferences.saving == null
@@ -61,6 +62,8 @@ internal fun PrivacyDialog(typing: Typing, preferences: PreferenceState, set: (P
                     Privacy.Presence -> R.string.share_presence
                 }
                 Option(value, label, enabled) { typing.setPrivacy(setting, it) }
+                if (setting == Privacy.ReadReceipts && rules.level >= 137 && !rules.receipts)
+                    Text(stringResource(R.string.receipt_access_off), style = type.bodySmall, color = palette.onSurfaceVariant)
             }
         } }, confirmButton = { TextButton(close, enabled = enabled) { Text(stringResource(R.string.back)) } })
 }

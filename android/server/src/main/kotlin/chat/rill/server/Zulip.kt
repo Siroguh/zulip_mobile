@@ -212,6 +212,7 @@ private class ZulipClient(
     override suspend fun organizationUsers() = api.get<Members>("users").members.map(User::entry)
     override suspend fun organizationDefaults() = api.organizationDefaults()
     override suspend fun setOrganizationRetention(value: MessageRetention) = api.setOrganizationRetention(value)
+    override suspend fun setOrganizationPrivacy(setting: OrganizationPrivacy, value: Boolean) = api.setOrganizationPrivacy(setting, value)
     override suspend fun setWelcome(changes: WelcomeSettings) = api.setWelcome(changes)
     override suspend fun sendWelcomeTest(text: String) = api.sendWelcomeTest(text)
     override suspend fun welcomeTestBody(id: Long): MessageBody {

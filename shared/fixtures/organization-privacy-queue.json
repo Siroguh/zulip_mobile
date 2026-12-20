@@ -1,0 +1,10 @@
+{
+  "queue_id":"organization-privacy", "last_event_id":3, "zulip_feature_level":525,
+  "realm_plan_type":3, "realm_message_retention_days":-1,
+  "realm_enable_read_receipts":true,
+  "realm_user_settings_defaults":{
+    "send_read_receipts":false, "send_private_typing_notifications":true,
+    "send_stream_typing_notifications":false, "receives_typing_notifications":true,
+    "presence_enabled":true
+  }
+}

@@ -81,7 +81,13 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
     private var retention = RetentionPolicy(MessageRetention.Forever, true)
     private var welcome = WelcomeSettings(true, "")
-    override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level)
+    private var organizationPrivacy = OrganizationPrivacy.entries.associateWith { true }
+    override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy)
+    override suspend fun setOrganizationPrivacy(setting: OrganizationPrivacy, value: Boolean) {
+        if (currentRole() !in setOf(UserRole.Owner, UserRole.Administrator)) throw ChatFailure(Problem.Forbidden)
+        organizationPrivacy = organizationPrivacy + (setting to value)
+        userUpdates.emit(setOf(if (setting == OrganizationPrivacy.ReceiptAccess) messageRules() else Change.UserDefaults))
+    }
     private var rules = json.decodeFromString<LinkifierResponse>(load("linkifiers.json")).items()
     private var shortcuts = LinkShortcuts(rules)
     private var nextRule = rules.maxOf { it.id } + 1
@@ -458,6 +464,12 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var preferences = initialSettings.preferences()
     override suspend fun setPreference(key: Preference, value: Setting) { preferences = preferences + (key to value) }
     override suspend fun typing(target: TypingTarget, start: Boolean) = Unit
+    private fun messageRules() = Change.MessageRules(MessagePolicy(level, editing = true, history = HistoryAccess.All,
+        receipts = organizationPrivacy.getValue(OrganizationPrivacy.ReceiptAccess),
+        broadcast = GroupPermission(emptySet(), setOf(9L)),
+        move = MovePolicy(MoveGroups(resolve = GroupPermission(emptySet(), setOf(9L)))),
+        delete = DeleteGroups(GroupPermission(emptySet(), setOf(10L)), GroupPermission(emptySet(), setOf(9L)))))
+
     override fun changes() = flow {
         emit(setOf<Change>(Change.Registered, Change.Alerts(alerts), Change.MutedUsers(mutedUsers.toSet()), Change.PrivacySettings(privacy, TypingTiming(supportsEdits = true)),
             Change.Subscriptions(subscriptions()), Change.Visibility(policies.toMap()), Change.Statuses(statuses), Change.Moderation(reasons),
@@ -468,10 +480,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.EmojiList(custom),
             Change.EmojiPolicy(GroupPermission(emptySet(), setOf(10L))),
             Change.UserPolicy(level, GroupPermission(emptySet(), setOf(10L)), botPolicy),
-            Change.MessageRules(MessagePolicy(level, editing = true, history = HistoryAccess.All, receipts = true,
-                broadcast = GroupPermission(emptySet(), setOf(9L)),
-                move = MovePolicy(MoveGroups(resolve = GroupPermission(emptySet(), setOf(9L)))),
-                delete = DeleteGroups(GroupPermission(emptySet(), setOf(10L)), GroupPermission(emptySet(), setOf(9L))))),
+            messageRules(),
             Change.Topics(topicRules),
             Change.Retention(retention),
             Change.ChannelCreation(ChannelCreationPolicy(GroupPermission(emptySet(), setOf(9L)), GroupPermission(emptySet(), setOf(9L)),
@@ -787,6 +796,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun source(id: Long) = requireNotNull(versions.getValue(id).last().source)
     override suspend fun revisions(id: Long) = versions.getValue(id).toList()
     override suspend fun readers(id: Long): Set<Long> {
+        if (!organizationPrivacy.getValue(OrganizationPrivacy.ReceiptAccess)) throw ChatFailure(Problem.Forbidden)
         val message = history.singleOrNull { it.id == id } ?: throw ChatFailure(Problem.Server)
         val recipients = when (val chat = message.conversation) {
             is Conversation.Direct -> chat.people + me
