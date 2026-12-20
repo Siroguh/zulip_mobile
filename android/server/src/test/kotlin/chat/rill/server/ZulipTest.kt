@@ -2814,6 +2814,18 @@ class ZulipTest {
         }
     }
 
+    @Test fun `demo sources preserve Markdown without generated embeds or HTML in edits and quotes`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        assertTrue(demo.render(demo.source(101)).contains("href=\"/#narrow/channel/20-design/topic/Type.20scale/with/103\""))
+        assertEquals(3, Regex("/user_uploads/").findAll(demo.source(103)).count())
+        assertEquals("There’s a new place across from the station. [Here’s the menu.](https://example.org/cafe)", demo.source(104))
+        assertTrue(demo.source(107).contains("```spoiler Benchmark results"))
+        val original = "The build is ready for testing. @*Mobile*"
+        assertEquals(original, demo.editSource(106).text)
+        demo.change(106, MessageChange.Edit(original, "**Updated** @*Mobile*"))
+        assertEquals(listOf(original, "**Updated** @*Mobile*"), demo.revisions(106).map { it.source })
+    }
+
     @Test fun `demo previews escape HTML and keep formatted spoiler text out of summaries`() {
         val body = MessageBody(demoMarkdown("**Hello** <time:2027-01-15T18:00:00+01:00>\n```spoiler Details\n*Secret*\n```\n`**plain**` <div>"))
         assertTrue((body.blocks.first() as Block.Paragraph).spans.first().bold)

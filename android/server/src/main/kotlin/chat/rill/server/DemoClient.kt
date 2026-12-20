@@ -394,11 +394,11 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             if (previous != updated) userUpdates.tryEmit(setOf(updated))
         }
     private var nextId = history.last().id + 1
-    private val versions = history.associate { message ->
-        val source = message.html.removePrefix("<p>").removeSuffix("</p>")
-            .replace("<strong>", "**").replace("</strong>", "**").replace("<code>", "`").replace("</code>", "`")
-        message.id to mutableListOf(Revision(message.sender.id, message.timestamp, message.topic, source))
-    }.toMutableMap()
+    private val versions = json.decodeFromString<Map<Long, String>>(load("demo-sources.json")).let { sources ->
+        history.associateTo(mutableMapOf()) { message ->
+            message.id to mutableListOf(Revision(message.sender.id, message.timestamp, message.topic, sources.getValue(message.id)))
+        }
+    }
     private val Message.topic get() = (conversation as? Conversation.Thread)?.topic.orEmpty()
     private val documents = java.util.concurrent.ConcurrentHashMap<String, Upload>()
     private val uploads = mutableListOf<OwnedFile>()
