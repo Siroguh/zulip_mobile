@@ -91,6 +91,7 @@ internal fun ScheduleDialog(schedule: Schedule, workspace: Workspace) {
     val editing = state.editing
     val chat = (editing?.target as? DeliveryTarget.Message)?.chat
     val issue = workspace.topicIssue(chat)
+    val posting = workspace.postingIssue(chat)
     val moved = chat?.key in workspace.topicMoves
     val confirmed = state.confirmed
     var deleting by remember(state.kind, state.items, state.busy) { mutableStateOf<Delivery?>(null) }
@@ -139,6 +140,7 @@ internal fun ScheduleDialog(schedule: Schedule, workspace: Workspace) {
             }
             if (state.unavailable == null) state.problem?.let { ProblemText(it) }
             if (issue != null) Text(issue.label(workspace.topicRules), color = palette.error, style = type.bodySmall)
+            (posting ?: state.posting)?.let { PostingNotice(it) }
             if (moved) Text(stringResource(R.string.moved_schedule), color = palette.error, style = type.bodySmall)
             when {
                 confirmed != null -> Text("${confirmed.label()}\n${timeLabel(confirmed.at, true)}")
@@ -148,7 +150,7 @@ internal fun ScheduleDialog(schedule: Schedule, workspace: Workspace) {
             }
         } }, confirmButton = {
             when {
-                editing != null -> TextButton(schedule::save, enabled = features.canSchedule(editing) && issue == null && !moved && !state.busy && editing.at > Instant.now().epochSecond &&
+                editing != null -> TextButton(schedule::save, enabled = features.canSchedule(editing) && issue == null && posting == null && !moved && !state.busy && editing.at > Instant.now().epochSecond &&
                     (editing.kind == ScheduleKind.Reminders || editing.content.isNotBlank())) {
                     Text(stringResource(if (editing.id == null) R.string.schedule else R.string.save))
                 }

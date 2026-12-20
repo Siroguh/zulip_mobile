@@ -23,6 +23,7 @@ data class QuotePanel internal constructor(
     val uploading: Upload? = null,
     val channel: Channel? = null,
     val topics: List<Topic> = emptyList(),
+    val posting: PostingIssue? = null,
     val people: List<Person> = emptyList(),
     val recipients: List<Person> = emptyList(),
     val destination: Conversation? = null,
@@ -30,6 +31,7 @@ data class QuotePanel internal constructor(
     val problem: Problem? = null,
 ) {
     val reply get() = selected.firstOrNull()?.conversation?.takeIf { to -> selected.all { it.conversation.key == to.key } }
+    fun canPost(topic: String) = posting == null || posting == PostingIssue.RepliesOnly && topics.any { it.name.equals(topic, true) }
     fun matches(visible: List<Message>): Boolean {
         val latest = visible.associateBy { it.id }
         return selected.all { row ->
@@ -117,7 +119,7 @@ class MessageQuotes internal constructor(
     fun channel(channel: Channel) {
         val panel = at(QuoteStep.Channels) ?: return
         if (workspace().subscriptions[channel.id]?.channel != channel) return
-        load(panel.copy(step = QuoteStep.Topic, channel = channel, topics = emptyList()))
+        load(panel.copy(step = QuoteStep.Topic, channel = channel, topics = emptyList(), posting = PostingIssue.Checking))
     }
 
     fun direct() {
@@ -133,7 +135,13 @@ class MessageQuotes internal constructor(
 
     private fun load(panel: QuotePanel) = run(panel) {
         val result = if (panel.step == QuoteStep.People) panel.copy(people = client.people().sortedBy { it.name.lowercase() })
-            else panel.copy(topics = client.topics(requireNotNull(panel.channel)))
+            else {
+                val channel = requireNotNull(panel.channel)
+                val subscription = workspace().subscriptions[channel.id] ?: throw ChatFailure(Problem.QuoteUnavailable)
+                val posting = PostingCheck(client).issue(channel, subscription)
+                val topics = if (posting == null || posting == PostingIssue.RepliesOnly) client.topics(channel) else emptyList()
+                panel.copy(topics = topics, posting = posting)
+            }
         currentCoroutineContext().ensureActive()
         mutable.value = result.copy(problem = null)
     }
@@ -161,7 +169,7 @@ class MessageQuotes internal constructor(
         val channel = panel.channel ?: return
         val current = workspace()
         val chat = Conversation.Thread(channel, current.topicRules.canonical(input))
-        if (current.subscriptions[channel.id]?.channel != channel || current.topicIssue(chat) != null) return
+        if (current.subscriptions[channel.id]?.channel != channel || current.topicIssue(chat) != null || !panel.canPost(chat.topic)) return
         mutable.value = panel.copy(step = QuoteStep.Review, destination = chat, problem = null)
     }
 
@@ -236,9 +244,12 @@ class MessageQuotes internal constructor(
                 destination.people.all { it in active && it.id !in workspace().mutedUsers }
             }
             is Conversation.Thread -> {
+                val version = workspace().permissionVersion
                 val fresh = client.subscriptions().singleOrNull { it.channel.id == destination.channel.id }
+                if (fresh == null || PostingCheck(client).issue(destination, fresh) != null) throw ChatFailure(Problem.QuoteUnavailable)
                 val current = workspace()
-                fresh?.channel == destination.channel && current.subscriptions[destination.channel.id]?.channel == destination.channel &&
+                current.permissionVersion == version && fresh.channel == destination.channel &&
+                    current.subscriptions[destination.channel.id]?.channel == destination.channel &&
                     current.topicRules.canonical(destination.topic) == destination.topic && current.topicRules.issue(destination.topic, fresh.topics) == null
             }
             null -> true

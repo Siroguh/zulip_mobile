@@ -17,6 +17,7 @@ internal fun Delivery.matches(other: Delivery?): Boolean {
 internal class ScheduledDrafts(
     private val client: ChatClient,
     private val drafts: LocalDrafts,
+    private val postingIssue: suspend (Conversation) -> PostingIssue?,
     private val allowed: (Conversation) -> Boolean,
     private val open: (LocalDraft) -> Unit,
 ) {
@@ -33,7 +34,7 @@ internal class ScheduledDrafts(
             val fresh = client.pending(ScheduleKind.Messages).singleOrNull { it.id == id }
             currentCoroutineContext().ensureActive()
             if (!item.matches(fresh)) return ScheduleNotice.Changed
-            if (!allowed(chat) || drafts[copy.key] != copy) return ScheduleNotice.Blocked
+            if (postingIssue(chat) != null || !allowed(chat) || drafts[copy.key] != copy) return ScheduleNotice.Blocked
             attempted = true
             try {
                 client.unschedule(ScheduleKind.Messages, id)

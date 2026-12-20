@@ -115,11 +115,13 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                 }
                 QuoteStep.Topic -> if (channel != null) {
                     Text("#${channel.name}", style = type.titleSmall)
-                    if (policy != TopicPolicy.GeneralOnly) {
+                    if (panel.problem == null) panel.posting?.let { PostingNotice(it) }
+                    if (policy != TopicPolicy.GeneralOnly && (panel.posting == null || panel.posting == PostingIssue.RepliesOnly)) {
                         TopicField(topic, { topic = it }, enabled = enabled, search = true)
                         if (issue != null && topic.isNotEmpty()) Text(issue.label(state.topicRules), color = palette.error, style = type.bodySmall)
                         val rows = panel.topics.filter { it.name.ifEmpty { state.topicRules.emptyLabel.orEmpty() }.contains(topic.trim(), true) }
-                        if (rows.isEmpty() && !panel.busy && panel.problem == null) Text(stringResource(R.string.forward_no_topics), style = type.bodySmall)
+                        if (rows.isEmpty() && !panel.busy && panel.problem == null) Text(stringResource(
+                            if (panel.posting == PostingIssue.RepliesOnly) R.string.no_matches else R.string.forward_no_topics), style = type.bodySmall)
                         LazyColumn(Modifier.weight(1f, fill = false)) {
                             items(rows, key = Topic::name) { row ->
                                 QuoteChoice(row.name.ifEmpty { LocalEmptyTopic.current }, enabled) {
@@ -185,7 +187,7 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
             when (step) {
                 QuoteStep.Messages -> TextButton(quotes::compose, enabled = enabled && panel.reply != null) { Text(stringResource(R.string.quote)) }
                 QuoteStep.Channels -> Unit
-                QuoteStep.Topic -> TextButton({ quotes.reviewTopic(topic) }, enabled = enabled && issue == null &&
+                QuoteStep.Topic -> TextButton({ quotes.reviewTopic(topic) }, enabled = enabled && issue == null && panel.canPost(name) &&
                     (name.isNotEmpty() || policy != TopicPolicy.Inherit || state.topicRules.allowEmpty != null)) {
                     Text(if (name.isEmpty() && issue == null) stringResource(R.string.open_empty_topic, LocalEmptyTopic.current)
                         else stringResource(R.string.continue_label))

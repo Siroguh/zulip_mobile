@@ -53,6 +53,7 @@ data class ScheduleState(
     val unavailable: Long? = null,
     val reclaiming: Boolean = false,
     val notice: ScheduleNotice? = null,
+    val posting: PostingIssue? = null,
 )
 
 class Schedule(
@@ -61,6 +62,7 @@ class Schedule(
     private val features: () -> SavedFeatures,
     private val now: () -> Long = { System.currentTimeMillis() / 1000 },
     private val canSend: (Conversation) -> Boolean = { true },
+    private val postingIssue: suspend (Conversation) -> PostingIssue? = { null },
     private val reclaim: suspend (Delivery) -> ScheduleNotice?,
     private val navigate: (Conversation, ReminderMark) -> Unit,
     private val submitted: (Conversation, String) -> Unit,
@@ -141,13 +143,13 @@ class Schedule(
         val original = state.editing ?: state.items.find { it.id == item.id } ?: return
         if (original.target != item.target || original.id != item.id || item.kind != state.kind) return
         if (!features().editable(item)) return
-        if (!state.busy) mutable.value = state.copy(editing = item, problem = null)
+        if (!state.busy) mutable.value = state.copy(editing = item, problem = null, posting = null)
     }
 
     fun back() {
         val state = mutable.value ?: return
         if (state.reclaiming || state.busy && state.editing != null) return
-        if (state.editing?.id != null) mutable.value = state.copy(editing = null, problem = null) else close()
+        if (state.editing?.id != null) mutable.value = state.copy(editing = null, problem = null, posting = null) else close()
         refreshIfReady()
     }
 
@@ -156,6 +158,11 @@ class Schedule(
         if (!features().canSchedule(item)) return
         if (item.at <= now() || item.target is DeliveryTarget.Message && (item.content.isBlank() || !canSend(item.target.chat))) return
         run { state ->
+            if (item.target is DeliveryTarget.Message) {
+                val issue = postingIssue(item.target.chat)
+                currentCoroutineContext().ensureActive()
+                if (issue != null || !canSend(item.target.chat) || !features().canSchedule(item)) return@run state.copy(posting = issue)
+            }
             val before = revision
             val receipt = client.schedule(item)
             val saved = item.copy(id = receipt.id, failed = false, content = if (receipt.noteIgnored) "" else item.content)

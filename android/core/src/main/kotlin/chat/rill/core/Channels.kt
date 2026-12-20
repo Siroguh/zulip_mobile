@@ -18,7 +18,9 @@ data class ChannelInfo(
     val post: GroupPermission? = null,
     val createTopic: GroupPermission? = null,
     val legacyPost: Int? = null,
-)
+) {
+    val posting get() = PostingRules(post, createTopic, legacyPost)
+}
 
 interface ChannelClient {
     suspend fun subscriptions(): List<Subscription>
@@ -414,7 +416,7 @@ class Channels(
             currentCoroutineContext().ensureActive()
             if (panel is ChannelPanel.Members) panel.copy(people = panel.people - requireNotNull(person))
             else {
-                if (joining) optionsChanged(Subscription(channel, topics = details.info.topics, folder = details.info.folder))
+                if (joining) optionsChanged(Subscription(channel, topics = details.info.topics, folder = details.info.folder, posting = details.info.posting))
                 membershipChanged(channel.takeIf { joining })
                 null
             }

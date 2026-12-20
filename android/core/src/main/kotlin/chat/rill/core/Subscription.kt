@@ -29,7 +29,7 @@ data class ChannelOptions(
 }
 
 data class Subscription(val channel: Channel, val options: ChannelOptions = ChannelOptions(), val topics: TopicPolicy = TopicPolicy.Inherit,
-                        val folder: Long? = null)
+                        val folder: Long? = null, val posting: PostingRules = PostingRules())
 
 fun Conversation.visibility(policies: Map<String, TopicVisibility>, subscriptions: Map<Long, Subscription>): TopicVisibility {
     if (this !is Conversation.Thread) return TopicVisibility.Default

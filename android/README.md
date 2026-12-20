@@ -169,6 +169,8 @@ From a channel’s topic list, choose **View actions → Channel information** t
 
 **Topics → New topic** opens general chat when the topic name is blank and the channel permits it. The organization supplies the display name, the default rule and the topic length limit. A channel can override that rule or allow only general chat. Existing history and unsent text stay available when a rule changes. Sending, scheduling and moving messages respect the updated destination rules. Filter topics or Recent by the displayed name, or use `topic:""` in a server search.
 
+Channels can restrict posting and starting topics separately. The topic list explains restrictions and hides **New topic** when you can only reply or read. Existing drafts stay editable. If posting is blocked, Rill stops sending typing indicators and disables **Send** and **Send later**. **Retry** checks permissions again after a lookup fails. In the demo, try replying to **#random → Coffee spots**, then compare **#releases → Android beta**, where posting requires Design team membership. Sharing and forwarding check the destination before uploading files or adding a draft.
+
 ## Message actions
 
 Type `#` or choose **Message tools → Link to a channel or topic**. Tap a subscribed channel to insert its link, or **Topics** to pick a conversation. Type `#design>lay` to find “Inbox layout” in design, or `#>` to search topics in the current channel. Topic words can be in any order. **Channel only** skips topic selection. Rill inserts Zulip Markdown at the cursor and uses a permalink for ambiguous names such as `Build@123`. General chat links require feature level 346.

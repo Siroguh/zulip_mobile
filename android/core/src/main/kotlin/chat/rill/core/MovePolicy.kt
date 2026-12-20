@@ -1,5 +1,8 @@
 package chat.rill.core
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
 data class MoveGroups(val within: GroupPermission? = null, val across: GroupPermission? = null, val resolve: GroupPermission? = null)
 
 data class MovePolicy(
@@ -48,9 +51,15 @@ internal class MessageCheck(private val client: ChatClient, private val policy: 
     private var directory: GroupDirectory? = null
     private var role: UserRole? = null
     private var channel: ChannelInfo? = null
-    suspend fun role() = role ?: client.currentRole().also { role = it }
+    suspend fun role() = role ?: client.currentRole().also {
+        currentCoroutineContext().ensureActive()
+        role = it
+    }
     suspend fun channel(id: Long) = channel?.takeIf { it.channel.id == id } ?: client.channelInfo(id).also { channel = it }
-    suspend fun directory() = directory ?: GroupDirectory(client.groups().associateBy { it.id }, emptyList()).also { directory = it }
+    suspend fun directory() = directory ?: GroupDirectory(client.groups().associateBy { it.id }, emptyList()).also {
+        currentCoroutineContext().ensureActive()
+        directory = it
+    }
     suspend fun allows(group: GroupPermission?) = group != null && (client.me.id in group.users ||
         group.groups.isNotEmpty() && directory().allows(group, client.me.id))
 

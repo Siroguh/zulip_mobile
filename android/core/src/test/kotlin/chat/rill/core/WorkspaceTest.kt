@@ -4676,6 +4676,162 @@ class WorkspaceTest {
         assertEquals(0, client.sends)
     }
 
+    @Test fun `posting and topic creation are independent and live membership changes preserve drafts`() = runTest {
+        val client = Client()
+        val parent = UserGroup(11, "Team", "", emptySet(), setOf(12))
+        val child = UserGroup(12, "Writers", "", setOf(client.me.id), emptySet())
+        client.groups = listOf(parent, child)
+        val grants = PostingRules(GroupPermission(emptySet(), setOf(11)), GroupPermission(emptySet(), emptySet()))
+        val subscription = Subscription(channel, posting = grants)
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        suspend fun update(vararg changes: Change) {
+            client.updates.emit(changes.toSet())
+            advanceUntilIdle()
+        }
+        update(Change.Registered, Change.Subscriptions(listOf(subscription)),
+            Change.PrivacySettings(mapOf(Privacy.ChannelTyping to true), TypingTiming()))
+        store.dispatch(Action.Open(second))
+        advanceUntilIdle()
+        assertEquals(PostingIssue.RepliesOnly, store.state.value.postingIssue(second))
+        store.dispatch(Action.Edit("new topic"))
+        store.dispatch(Action.Typing())
+        store.dispatch(Action.Send)
+        runCurrent()
+        assertTrue(client.indicators.isEmpty())
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        assertNull(store.state.value.postingIssue(first))
+        store.dispatch(Action.Edit("reply"))
+        store.dispatch(Action.SendLater)
+        assertNotNull(store.schedule.state.value?.editing)
+        client.groups = listOf(parent, child.copy(members = emptySet()))
+        update(Change.Groups)
+        assertEquals(PostingIssue.ReadOnly, store.state.value.postingIssue(first))
+        store.schedule.save()
+        store.schedule.back()
+        store.dispatch(Action.Send)
+        advanceUntilIdle()
+        assertEquals(0, client.scheduled)
+        assertEquals(0, client.sends)
+        assertEquals("reply", store.state.value.draft)
+        update(Change.Channels)
+        store.dispatch(Action.Send)
+        advanceUntilIdle()
+        assertEquals(1, client.sends)
+        store.dispatch(Action.Back)
+        assertEquals("new topic", store.state.value.draft)
+        assertNull(store.state.value.postingIssue(second))
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `guest access private history and legacy posting policy do not imply an administrative bypass`() = runTest {
+        val base = Client()
+        var role = UserRole.Guest
+        val me = GroupPermission(setOf(base.me.id), emptySet())
+        var info = ChannelInfo(channel, post = me)
+        val client = object : ChatClient by base {
+            override suspend fun currentRole() = role
+            override suspend fun channelInfo(id: Long) = info
+        }
+        suspend fun issue() = PostingCheck(client).issue(info.channel, null)
+        assertEquals(PostingIssue.Join, issue())
+        info = info.copy(webPublic = true)
+        assertNull(issue())
+        role = UserRole.Member
+        info = info.copy(webPublic = false)
+        assertNull(issue())
+        info = info.copy(channel = channel.copy(private = true))
+        assertEquals(PostingIssue.Join, issue())
+        info = info.copy(permissions = SubscriberPermissions(subscribe = me))
+        assertNull(issue())
+        info = info.copy(sharedHistory = false)
+        assertEquals(PostingIssue.Join, issue())
+        info = ChannelInfo(channel, legacyPost = 4)
+        assertEquals(PostingIssue.ReadOnly, issue())
+        role = UserRole.Moderator
+        assertNull(issue())
+        role = UserRole.Owner
+        info = info.copy(post = GroupPermission(emptySet(), emptySet()))
+        assertEquals(PostingIssue.ReadOnly, issue())
+    }
+
+    @Test fun `a late posting lookup cannot disable another chat and failed checks can be retried`() = runTest {
+        val base = Client()
+        var fail = false
+        val client = object : ChatClient by base {
+            override suspend fun groups(): List<UserGroup> {
+                withContext(NonCancellable) { delay(100) }
+                if (fail) throw ChatFailure(Problem.Network)
+                return emptyList()
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        val restricted = Subscription(channel, posting = PostingRules(post = GroupPermission(emptySet(), setOf(8))))
+        base.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(restricted))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first))
+        assertEquals(PostingIssue.Checking, store.state.value.posting)
+        store.dispatch(Action.Open(Conversation.Direct.of(listOf(client.me), client.me)))
+        advanceUntilIdle()
+        assertNull(store.state.value.posting)
+        fail = true
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        assertEquals(PostingIssue.Retry, store.state.value.posting)
+        fail = false
+        store.dispatch(Action.Refresh)
+        advanceUntilIdle()
+        assertEquals(PostingIssue.ReadOnly, store.state.value.posting)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `offscreen posting checks prevent new topics during sharing rescheduling and send now`() = runTest {
+        val base = Client()
+        val item = Delivery(DeliveryTarget.Message(second), "scheduled", 3165826990, 7)
+        base.deliveries = listOf(item)
+        var cancels = 0
+        val subscription = Subscription(channel, posting = PostingRules(create = GroupPermission(emptySet(), emptySet())))
+        val client = object : ChatClient by base {
+            override suspend fun subscriptions() = listOf(subscription)
+            override suspend fun unschedule(kind: ScheduleKind, id: Long) { cancels++ }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(subscription))))
+        advanceUntilIdle()
+        store.share("share")
+        store.quotes.channel(channel)
+        advanceUntilIdle()
+        store.quotes.reviewTopic(second.topic)
+        assertEquals(QuoteStep.Topic, store.quotes.state.value?.step)
+        store.quotes.reviewTopic(first.topic.uppercase())
+        assertEquals(QuoteStep.Review, store.quotes.state.value?.step)
+        base.channelTopics = emptyList()
+        store.quotes.compose()
+        advanceUntilIdle()
+        assertEquals(Problem.QuoteUnavailable, store.quotes.state.value?.problem)
+        store.quotes.close()
+        store.schedule.open(ScheduleKind.Messages)
+        advanceUntilIdle()
+        store.schedule.edit(item)
+        store.schedule.save()
+        advanceUntilIdle()
+        assertEquals(PostingIssue.RepliesOnly, store.schedule.state.value?.posting)
+        assertEquals(0, base.scheduled)
+        store.schedule.back()
+        store.schedule.sendNow(item)
+        advanceUntilIdle()
+        assertEquals(ScheduleNotice.Blocked, store.schedule.state.value?.notice)
+        assertEquals(0, cancels)
+        assertTrue(store.localDrafts.value.isEmpty())
+        sync.cancelAndJoin()
+    }
+
     @Test fun `general chat keeps its empty key and draft when organization and channel rules change`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

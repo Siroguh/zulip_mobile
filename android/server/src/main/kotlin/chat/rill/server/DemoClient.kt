@@ -182,6 +182,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         groups = groups.filterNot { it.id == updated.id }.map {
             if (updated.inactive) it.copy(subgroups = it.subgroups - updated.id) else it
         } + updated
+        userUpdates.emit(setOf(Change.Groups))
         return updated.id
     }
     private val profileValues = mutableMapOf<Long, Map<Long, ProfileField>>()
@@ -496,6 +497,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun schedule(delivery: Delivery): ScheduleReceipt {
         deliverDue()
         if (!savedFeatures.canSchedule(delivery) || delivery.at <= now() || delivery.id != null && delivery.id !in outbox) throw ChatFailure(Problem.Server)
+        ((delivery.target as? DeliveryTarget.Message)?.chat as? Conversation.Thread)?.let { checkPost(it) }
         val id = delivery.id ?: nextDeliveryId++
         outbox[id] = delivery.copy(id = id, failed = false)
         if (delivery.kind == ScheduleKind.Reminders) reminderChanged(id)
@@ -597,6 +599,15 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private suspend fun checkTarget(thread: Conversation.Thread) {
         directory.checkActive(thread.channel.id)
         if (topicRules.issue(thread.topic, channelInfo(thread.channel.id).topics) != null) throw ChatFailure(Problem.Forbidden)
+    }
+
+    private suspend fun checkPost(thread: Conversation.Thread) {
+        checkTarget(thread)
+        val info = channelInfo(thread.channel.id)
+        val directory = GroupDirectory(groups.associateBy { it.id }, emptyList())
+        if (info.post?.let { directory.allows(it, me.id) } == false ||
+            info.createTopic?.let { directory.allows(it, me.id) } == false && history.none { it.conversation.key == thread.key })
+            throw ChatFailure(Problem.Forbidden)
     }
 
     override suspend fun move(move: Move) {
@@ -758,7 +769,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
 
     private suspend fun deliver(to: Conversation, text: String, unread: Boolean): Long {
         if (text.messageLength() !in 1..savedFeatures.messageLimit) throw ChatFailure(Problem.Rejected)
-        if (to is Conversation.Thread) checkTarget(to)
+        if (to is Conversation.Thread) checkPost(to)
         if (to is Conversation.Direct && to.people.none { accounts[it.id]?.active == true }) throw ChatFailure(Problem.Forbidden)
         val id = nextId++
         val message = Message(id, me, to, now(), render(text), unread, widget = widgetCommand(text))

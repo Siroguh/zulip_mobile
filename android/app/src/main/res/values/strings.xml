@@ -60,6 +60,12 @@
     <string name="send_rejected">Zulip rejected this message. Check the text and recipients.</string>
     <string name="message_count">%1$d / %2$d characters</string>
     <string name="message_too_long">Shorten your message · %1$d / %2$d characters</string>
+    <string name="checking_posting">Checking posting permissions…</string>
+    <string name="post_channel_unavailable">This channel is archived or no longer accessible.</string>
+    <string name="post_join_required">You need to join this channel to post.</string>
+    <string name="post_read_only">You don’t have permission to post in this channel.</string>
+    <string name="post_replies_only">You can reply to existing topics, but can’t start a new one.</string>
+    <string name="post_check_failed">Couldn’t check posting permissions.</string>
     <string name="send_broadcast_denied">Message not sent. Remove the channel or topic mention and try again.</string>
     <string name="send_missing_channel">Message not sent. This channel no longer exists or is inaccessible.</string>
     <string name="send_pending">Zulip is still processing this message. Check again in a moment.</string>

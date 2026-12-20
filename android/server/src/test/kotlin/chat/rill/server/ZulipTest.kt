@@ -1852,6 +1852,25 @@ class ZulipTest {
         }
     }
 
+    @Test fun `subscriptions preserve modern mixed posting grants and the demo enforces replies only`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("subscriptions"))
+            val rows = client.subscriptions().associateBy { it.channel.id }
+            assertEquals(PostingRules(post = GroupPermission(emptySet(), setOf(11))), rows.getValue(40).posting)
+            assertEquals(PostingRules(GroupPermission(setOf(2), setOf(12)), GroupPermission(emptySet(), setOf(11))), rows.getValue(50).posting)
+        }
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val existing = Conversation.Thread(client.channelInfo(50).channel, "Coffee spots")
+        val readOnly = Conversation.Thread(client.channelInfo(40).channel, "Android beta")
+        for (chat in listOf(readOnly, existing.copy(topic = "New"))) {
+            assertTrue(runCatching { client.send(chat, "blocked") }.exceptionOrNull() is ChatFailure)
+            val item = Delivery(DeliveryTarget.Message(chat), "blocked", 3165826990)
+            assertTrue(runCatching { client.schedule(item) }.exceptionOrNull() is ChatFailure)
+        }
+        assertEquals("reply", client.source(client.send(existing, "reply")))
+    }
+
     @Test fun `archiving preserves history and subscription but blocks scheduled sends until restored`() = runBlocking {
         var clock = 1767079000L
         val client = DemoClient({ fixture(it.removeSuffix(".json")) }) { clock }

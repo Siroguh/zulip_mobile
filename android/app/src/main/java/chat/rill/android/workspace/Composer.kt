@@ -158,6 +158,24 @@ internal fun MessageCounter(count: Int, limit: Int, modifier: Modifier = Modifie
 }
 
 @Composable
+internal fun PostingNotice(issue: PostingIssue, retry: (() -> Unit)? = null, topics: (() -> Unit)? = null) {
+    val message = when (issue) {
+        PostingIssue.Checking -> R.string.checking_posting
+        PostingIssue.Unavailable -> R.string.post_channel_unavailable
+        PostingIssue.Join -> R.string.post_join_required
+        PostingIssue.ReadOnly -> R.string.post_read_only
+        PostingIssue.RepliesOnly -> R.string.post_replies_only
+        PostingIssue.Retry -> R.string.post_check_failed
+    }
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(message), Modifier.weight(1f).padding(vertical = 8.dp), style = type.bodySmall,
+            color = if (issue == PostingIssue.Retry) palette.error else palette.onSurfaceVariant)
+        if (issue == PostingIssue.Retry && retry != null) TextButton(retry) { Text(stringResource(R.string.retry)) }
+        if (issue == PostingIssue.RepliesOnly && topics != null) TextButton(topics) { Text(stringResource(R.string.channel_topics)) }
+    }
+}
+
+@Composable
 internal fun Composer(state: Workspace, store: WorkspaceStore, preferences: PreferenceState, dispatch: (Action) -> Unit) {
     val chat = (state.screen as Screen.Thread).chat
     val keyboard = LocalSoftwareKeyboardController.current
@@ -188,11 +206,14 @@ internal fun Composer(state: Workspace, store: WorkspaceStore, preferences: Pref
     }
     val issue = state.topicIssue(chat)
     val moved = state.topicMoves[chat.key]
-    val allowed = issue == null && moved == null && state.deletingTopic != chat.key
+    val posting = state.postingIssue(chat)
+    val allowed = issue == null && moved == null && state.deletingTopic != chat.key && posting == null
     if (moved != null && chat is Conversation.Thread) {
         MoveNotice(chat, moved, state.moveReview, store)
     }
-    if (issue != null && chat is Conversation.Thread) {
+    if (posting != null && chat is Conversation.Thread && moved == null) {
+        PostingNotice(posting, { dispatch(Action.Refresh) }, { dispatch(Action.OpenChannel(chat.channel)) })
+    } else if (issue != null && chat is Conversation.Thread) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(issue.label(state.topicRules), Modifier.weight(1f), style = type.bodySmall, color = palette.error)
             TextButton({ dispatch(Action.OpenChannel(chat.channel)) }) { Text(stringResource(R.string.channel_topics)) }
@@ -289,7 +310,7 @@ private fun GlobalTimePicker(close: () -> Unit, insert: (ZonedDateTime) -> Unit)
 }
 
 @Composable
-internal fun NewTopic(channel: Channel, rules: TopicRules, policy: TopicPolicy, close: () -> Unit, open: (Conversation.Thread) -> Unit) {
+internal fun NewTopic(channel: Channel, rules: TopicRules, policy: TopicPolicy, posting: PostingIssue?, close: () -> Unit, open: (Conversation.Thread) -> Unit) {
     var title by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     val name = rules.canonical(title)
@@ -300,12 +321,13 @@ internal fun NewTopic(channel: Channel, rules: TopicRules, policy: TopicPolicy, 
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TopicField(title, { title = it }, focus = focus)
+                if (posting != null) PostingNotice(posting)
                 if (issue != null && title.isNotEmpty()) Text(issue.label(rules), color = palette.error, style = type.bodySmall)
             }
             LaunchedEffect(Unit) { focus.requestFocus() }
         },
         confirmButton = {
-            TextButton({ open(Conversation.Thread(channel, name)) }, enabled = known && issue == null) {
+            TextButton({ open(Conversation.Thread(channel, name)) }, enabled = known && issue == null && posting == null) {
                 Text(if (known && name.isEmpty() && issue == null) stringResource(R.string.open_empty_topic, LocalEmptyTopic.current)
                     else stringResource(R.string.continue_label))
             }

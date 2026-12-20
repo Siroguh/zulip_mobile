@@ -30,6 +30,7 @@ data class Workspace(
     val canHideLinkPreviews: Boolean = false,
     val uploadLimitMiB: Int? = null,
     val messageRules: MessagePolicy = MessagePolicy(),
+    val posting: PostingIssue? = null,
     val permissionVersion: Long = 0,
     val recipients: List<Person>? = null,
     val more: Boolean = false,
@@ -173,6 +174,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private var names: Job? = null
     private var inspection: Job? = null
     private var moveCheck: Job? = null
+    private var postingRequest: Job? = null
+    private var postingCheck: PostingCheck? = null
+    private var subscriptionsStale = false
     private val reads = mutableMapOf<Long, Job>()
     val typing = Typing(client, scope)
     val availability = Availability(client, scope)
@@ -249,28 +253,84 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private var refreshGeneration = 0L
     private var awaitingHome = true
     val channels = Channels(client, scope, muted = { current.mutedUsers }, defaults = { preferences.state.value.channelDefaults }, optionsChanged = { subscription ->
+        val before = current.subscriptions[subscription.channel.id]
         current = current.copy(subscriptions = current.subscriptions + (subscription.channel.id to subscription))
+        if (before?.posting != subscription.posting) checkPosting()
     }, channelChanged = { info ->
         if (info == null) {
-            if (current.screen is Screen.Topics) dispatch(Action.Back) else load()
+            subscriptionsStale = true
+            if (current.screen is Screen.Topics) dispatch(Action.Back) else dispatch(Action.Refresh)
         } else {
             val id = info.channel.id
-            val updated = Subscription(info.channel, current.subscriptions[id]?.options ?: ChannelOptions(), info.topics, info.folder)
+            val updated = Subscription(info.channel, current.subscriptions[id]?.options ?: ChannelOptions(), info.topics, info.folder, info.posting)
             current = current.copy(screen = Screen.Topics(info.channel), subscriptions = current.subscriptions + (id to updated))
+            checkPosting()
             load()
         }
     }) { joined ->
         when {
-            joined == null -> dispatch(Action.Back)
+            joined == null -> {
+                subscriptionsStale = true
+                dispatch(Action.Back)
+            }
             current.subscriptions[joined.id]?.topics == TopicPolicy.GeneralOnly -> dispatch(Action.Open(Conversation.Thread(joined, "")))
             else -> dispatch(Action.OpenChannel(joined))
         }
     }
     val organization = OrganizationSettings(client, scope) { channels.apply(setOf(Change.Retention(it))) }
-    private fun canReply(chat: Conversation) = current.topicIssue(chat) == null && chat.key !in current.topicMoves && current.deletingTopic != chat.key
+    private fun canReply(chat: Conversation) = current.topicIssue(chat) == null && current.postingIssue(chat) == null &&
+        chat.key !in current.topicMoves && current.deletingTopic != chat.key
+
+    private fun checkPosting() {
+        postingRequest?.cancel()
+        val channel = when (val screen = current.screen) {
+            is Screen.Topics -> screen.channel
+            is Screen.Thread -> (screen.chat as? Conversation.Thread)?.channel
+            else -> null
+        }
+        val check = postingCheck
+        if (check == null || channel == null && (!subscriptionsStale || current.screen == Screen.Home(Tab.Channels))) {
+            current = current.copy(posting = null)
+            return
+        }
+        current = current.copy(posting = channel?.let { PostingIssue.Checking })
+        postingRequest = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val issue = try {
+                if (subscriptionsStale) {
+                    val rows = client.subscriptions().associateBy { it.channel.id }
+                    ensureActive()
+                    subscriptionsStale = false
+                    current = current.copy(subscriptions = rows)
+                }
+                if (channel == null) return@launch
+                check.issue(channel, current.subscriptions[channel.id])
+            } catch (e: Exception) {
+                ensureActive()
+                val problem = (e as? ChatFailure)?.problem ?: Problem.Server
+                if (channel == null) {
+                    current = current.copy(problem = problem)
+                    return@launch
+                }
+                if (problem == Problem.Forbidden || problem == Problem.MissingChannel) PostingIssue.Unavailable else PostingIssue.Retry
+            }
+            ensureActive()
+            current = current.copy(posting = issue)
+            if (current.postingIssue((current.screen as? Screen.Thread)?.chat) != null && current.inspection?.detail != Detail.Edit) typing.stop()
+        }
+    }
+
+    private suspend fun postingIssue(chat: Conversation): PostingIssue? {
+        if (chat !is Conversation.Thread) return null
+        val check = postingCheck ?: return null
+        if ((current.screen as? Screen.Thread)?.chat?.key == chat.key) return current.postingIssue(chat)
+        if (subscriptionsStale) return PostingIssue.Retry
+        val issue = check.issue(chat, current.subscriptions[chat.channel.id])
+        currentCoroutineContext().ensureActive()
+        return if (postingCheck !== check) PostingIssue.Retry else issue
+    }
 
     private fun savedFeatures() = preferences.state.value.savedFeatures
-    private val scheduledDrafts = ScheduledDrafts(client, drafts, allowed = { chat ->
+    private val scheduledDrafts = ScheduledDrafts(client, drafts, ::postingIssue, allowed = { chat ->
         current.mutesLoaded && !drafts.sending(chat.key) && canReply(chat) && !chat.mutedDirect(current.mutedUsers)
     }) { draft ->
         if (drafts.activate(draft)) {
@@ -278,7 +338,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if ((current.screen as? Screen.Thread)?.chat?.key == draft.chat.key) show(Workspace(screen = screen)) else push(screen)
         }
     }
-    val schedule = Schedule(client, scope, ::savedFeatures, reclaim = scheduledDrafts::reclaim, canSend = ::canReply, navigate = { chat, mark ->
+    val schedule = Schedule(client, scope, ::savedFeatures, reclaim = scheduledDrafts::reclaim, canSend = ::canReply,
+        postingIssue = ::postingIssue, navigate = { chat, mark ->
         if (chat.mutedDirect(current.mutedUsers)) throw ChatFailure(Problem.Forbidden)
         push(Screen.Thread(chat, mark.messageId), returnReminder = mark.id)
     }) { chat, text ->
@@ -430,7 +491,11 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (current.screen is Screen.Results) show(Workspace(screen = results)) else push(results)
             }
             Action.Back -> history.removeLastOrNull()?.let(::show)
-            Action.Refresh -> load()
+            Action.Refresh -> {
+                if (postingCheck != null) postingCheck = PostingCheck(client)
+                checkPosting()
+                load()
+            }
             Action.Older -> if (current.more && request?.isActive != true) load(Position.Before(current.messages.first().id))
             Action.Newer -> if (current.newer && request?.isActive != true) load(Position.After(current.messages.last().id))
             Action.Latest -> if (current.screen is Screen.Thread || current.screen is Screen.Timeline || current.screen is Screen.Results)
@@ -551,8 +616,18 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             profiles.subscriptions.apply(changes)
             channels.apply(changes)
             val policy = changes.filterIsInstance<Change.MessageRules>().singleOrNull()?.policy
-            if (policy != null || Change.Registered in changes || Change.Groups in changes || Change.People in changes ||
-                Change.AccountChanged in changes || Change.Channels in changes) {
+            val subscriptions = changes.filterIsInstance<Change.Subscriptions>().singleOrNull()
+            val postingChanged = subscriptions != null || Change.Registered in changes || Change.Groups in changes ||
+                Change.AccountChanged in changes || Change.People in changes || Change.Channels in changes
+            if (postingChanged) {
+                if (subscriptions != null) {
+                    subscriptionsStale = false
+                    current = current.copy(subscriptions = subscriptions.items.associateBy { it.channel.id })
+                } else if (Change.Channels in changes) subscriptionsStale = true
+                if (subscriptions != null || postingCheck != null || Change.Channels in changes) postingCheck = PostingCheck(client)
+                checkPosting()
+            }
+            if (policy != null || postingChanged) {
                 val next = policy ?: if (Change.Registered in changes) MessagePolicy() else current.messageRules
                 val detail = current.inspection?.detail
                 if (detail == Detail.History && next.history != current.messageRules.history || detail == Detail.Readers && !next.receipts)
@@ -608,9 +683,6 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             // Let an in-flight page finish. A snapshot started before registration can
             // miss messages, so always reconcile again after acquiring a new queue.
             while (request?.isActive == true) request?.join()
-            changes.filterIsInstance<Change.Subscriptions>().singleOrNull()?.let { snapshot ->
-                current = current.copy(subscriptions = snapshot.items.associateBy { it.channel.id })
-            }
             // Only the first registration can choose the initial view. A delayed response must
             // never replace navigation or a search the user has already started.
             if (awaitingHome && Change.Registered in changes) {
@@ -618,15 +690,6 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (preferences.state.value.home?.view in listOf(BuiltInView.Inbox, BuiltInView.Feed)) {
                     goHome()
                     return@collect
-                }
-            }
-            if (Change.Channels in changes && current.screen != Screen.Home(Tab.Channels)) {
-                try {
-                    val subscriptions = client.subscriptions().associateBy { it.channel.id }
-                    ensureActive()
-                    current = current.copy(subscriptions = subscriptions)
-                } catch (e: ChatFailure) {
-                    current = current.copy(problem = e.problem)
                 }
             }
             if (current.topicIssue((current.screen as? Screen.Thread)?.chat) != null) typing.stop()
@@ -692,6 +755,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             recentFilter = current.recentFilter,
             unreads = current.unreads, inboxPeople = current.inboxPeople,
             mutedUsers = current.mutedUsers, mutesLoaded = current.mutesLoaded)
+        checkPosting()
         load()
         next.returnReminder?.let { schedule.open(ScheduleKind.Reminders, it) }
         next.returnUploads?.let(uploads::open)
@@ -750,6 +814,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                         val jump = searchPosition != null || position is Position.Date || position == Position.FirstUnread || pagePosition == Position.Latest
                         val updated = current.merge(page, position, reconcile || jump)
                         current = if (jump) updated.atAnchor(page, position) else updated
+                        if (current.postingIssue((screen as? Screen.Thread)?.chat) != null && current.inspection?.detail != Detail.Edit) typing.stop()
                         stopInvalidEdit()
                         if (screen is Screen.Results && screen.inbox) resolveInboxNames()
                     }
@@ -765,9 +830,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                         current = current.copy(people = people, recipients = current.recipients?.map { byId[it.id] ?: it })
                     }
                     else -> {
+                        val previous = postingCheck
                         val subscriptions = client.subscriptions().associateBy { it.channel.id }
                         ensureActive()
-                        current = current.copy(subscriptions = subscriptions)
+                        if (previous === postingCheck) {
+                            subscriptionsStale = false
+                            postingCheck = PostingCheck(client)
+                            current = current.copy(subscriptions = subscriptions)
+                        }
                     }
                 }
                 current = current.copy(loading = false)
@@ -814,11 +884,13 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (drafts.sending(chat.key) || text.messageLength() !in 1..savedFeatures().messageLimit || !canReply(chat)) return
         typing.stop()
         val attempt = drafts.begin(chat)
+        val grants = postingCheck
         current = current.copy(sending = true, sendProblem = null, problem = null)
         scope.launch {
             val sent = try {
                 flushDrafts()
-                if (chat.key in current.topicMoves || text.messageLength() > savedFeatures().messageLimit)
+                if (!canReply(chat) || chat is Conversation.Thread && grants !== postingCheck && postingIssue(chat) != null ||
+                    text.messageLength() > savedFeatures().messageLimit)
                     throw ChatFailure(if (attempt.uncertain) Problem.Send else Problem.Rejected)
                 client.send(chat, text, attempt.id).also {
                     ensureActive()

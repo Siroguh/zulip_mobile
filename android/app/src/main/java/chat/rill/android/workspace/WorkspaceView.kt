@@ -123,7 +123,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             if (screen is Screen.Thread || screen is Screen.Topics || screen is Screen.Timeline || screen is Screen.Results || screen == Screen.Home(Tab.Recent)) {
                 ConversationMenu(state, store.channels, store.views, views, preferences.featureLevel, inbox, store::topicAccess, dispatch)
             }
-            if (screen is Screen.Topics) {
+            if (screen is Screen.Topics && state.posting == null) {
                 val generalOnly = state.topicPolicy(screen.channel) == TopicPolicy.GeneralOnly
                 Tool(R.drawable.ms_edit_square, if (generalOnly) stringResource(R.string.open_empty_topic, LocalEmptyTopic.current)
                     else stringResource(R.string.new_topic)) {
@@ -241,6 +241,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             Text(stringResource(R.string.draft_save_failed), Modifier.weight(1f).padding(vertical = 8.dp), style = type.bodyMedium, color = palette.error)
             TextButton(store::retryDraftSave) { Text(stringResource(R.string.retry)) }
         }
+        if (screen is Screen.Topics) state.posting?.let { PostingNotice(it, retry = { dispatch(Action.Refresh) }) }
         if (screen is Screen.Thread && state.mutesLoaded) {
             val drafts by store.localDrafts.collectAsStateWithLifecycle()
             if (drafts.any { it.parked != null && !it.sending && it.chat.key == screen.chat.key && !it.chat.mutedDirect(state.mutedUsers) }) {
@@ -263,7 +264,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 folders, preferences, inbox, store.folders::open, store.defaults::open)
         }
     }
-    if (composing && screen is Screen.Topics) NewTopic(screen.channel, state.topicRules, state.topicPolicy(screen.channel),
+    if (composing && screen is Screen.Topics) NewTopic(screen.channel, state.topicRules, state.topicPolicy(screen.channel), state.posting,
         close = { composing = false }) { thread ->
         composing = false
         dispatch(Action.Open(thread))
