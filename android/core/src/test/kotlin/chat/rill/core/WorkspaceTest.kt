@@ -964,6 +964,58 @@ class WorkspaceTest {
         job.cancel()
     }
 
+    @Test fun `mention suggestions reuse one live directory across conversations and discard revoked aliases`() = runTest {
+        val source = Client()
+        var people = 0
+        var requests = 0
+        val client = object : ChatClient by source {
+            override suspend fun mentionPeople(): MentionPeople {
+                people++
+                delay(10)
+                return MentionPeople(listOf(Person(2, "Maya")), mapOf(2L to listOf("alias$people")))
+            }
+            override suspend fun groups(): List<UserGroup> {
+                requests++
+                return listOf(UserGroup(11, "Design team", "", setOf(2), emptySet()))
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel)))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        val groups = store.groups
+        groups.suggest(); advanceUntilIdle()
+        val directory = groups.state.value.directory!!
+        repeat(3) {
+            store.dispatch(Action.Back); advanceUntilIdle()
+            store.dispatch(Action.Open(first.copy(topic = "Review $it"))); advanceUntilIdle()
+            groups.suggest()
+            assertSame(directory, groups.state.value.directory)
+            assertEquals(listOf("alias1"), groups.state.value.mentionAliases?.get(2))
+            assertFalse(groups.state.value.loading)
+        }
+        assertEquals(1, people)
+        assertEquals(1, requests)
+        store.dispatch(Action.Back); advanceUntilIdle()
+        source.updates.emit(setOf(Change.People)); advanceUntilIdle()
+        assertEquals(1, people)
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        groups.suggest()
+        assertNull(groups.state.value.mentionAliases)
+        advanceUntilIdle()
+        assertEquals(listOf("alias2"), groups.state.value.mentionAliases?.get(2))
+        groups.open(11); advanceUntilIdle()
+        assertEquals(3, requests)
+        assertNull(groups.state.value.mentionAliases)
+        groups.close(); groups.suggest(); advanceUntilIdle()
+        assertEquals(3, people)
+        source.updates.emit(setOf(Change.Disconnected)); runCurrent()
+        assertNull(groups.state.value.mentionAliases)
+        assertNull(groups.state.value.directory)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `mention lookup drops revoked profile aliases immediately and survives a restricted group directory`() = runTest {
         val source = Client()
         val person = Person(2, "Maya")

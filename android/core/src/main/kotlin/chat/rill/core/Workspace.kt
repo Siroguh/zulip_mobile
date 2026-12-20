@@ -713,6 +713,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             Action.Back -> history.removeLastOrNull()?.let(::show)
             Action.Refresh -> {
                 cache.invalidateMessages()
+                groups.invalidate()
                 emptyThreadWindow = false
                 if (postingCheck != null) {
                     postingCheck = PostingCheck(client)
@@ -886,6 +887,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         client.changes().onCompletion {
             if (refreshGeneration == generation) {
                 cache.clear()
+                groups.disconnect()
                 playgrounds.apply(setOf(Change.Disconnected))
                 pushDevices.close()
                 offlineHistory.disconnect()
@@ -956,7 +958,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             val moderation = changes.filterIsInstance<Change.Moderation>().singleOrNull()
             val settings = changes.filterIsInstance<Change.GroupSettings>().singleOrNull()
             if (settings != null || Change.Registered in changes) groups.configure(settings)
-            if (Change.Registered in changes || Change.Groups in changes || Change.People in changes) groups.invalidate()
+            if (Change.Disconnected in changes || Change.AccessDenied in changes) groups.disconnect()
+            else if (Change.Registered in changes || Change.Groups in changes || Change.People in changes ||
+                Change.AccountChanged in changes || Change.ProfileFields in changes || Change.Channels in changes ||
+                subscriptions != null || settings != null || changes.any { it is Change.DeliveryEmails }) groups.invalidate()
             if (moderation != null || Change.Registered in changes) reports.configure(moderation?.types.orEmpty())
             val muted = changes.filterIsInstance<Change.MutedUsers>().singleOrNull()
             val unreads = changes.filterIsInstance<Change.Unreads>().singleOrNull()
@@ -1089,7 +1094,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         profiles.close()
         account.close()
         users.close()
-        groups.close()
+        groups.navigate(cache.queue != null)
         emoji.close()
         inspection?.cancel()
         channels.close()
@@ -1233,6 +1238,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 val problem = current.problem?.takeIf { it == Problem.TopicDeletion || it == Problem.Unstar } ?: (e as? ChatFailure)?.problem ?: Problem.Server
                 if (problem == Problem.Credentials || problem == Problem.Forbidden || problem == Problem.MissingChannel) {
                     cache.clear()
+                    groups.disconnect()
                     outbox.clearDelivered()
                 }
                 if (e is ChatFailure && (e.problem == Problem.Credentials || feed == Feed.Recent && e.problem == Problem.Forbidden))

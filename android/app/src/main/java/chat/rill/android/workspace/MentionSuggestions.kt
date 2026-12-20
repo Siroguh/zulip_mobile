@@ -22,7 +22,7 @@ internal fun MentionSuggestions(groups: UserGroups, query: MentionQuery, me: Lon
     val state by groups.state.collectAsStateWithLifecycle()
     val hidden = LocalMutedUsers.current
     LaunchedEffect(groups, state.path, state.profile) {
-        if (state.mentionAliases == null && state.path == null && state.profile == null && !state.loading) groups.load()
+        groups.suggest()
     }
     val matches = remember(state.directory, state.mentionAliases, query, me, hidden, channel) {
         val aliases = state.mentionAliases

@@ -108,6 +108,33 @@ class UserGroups(private val client: ChatClient, private val scope: CoroutineSco
     private var current by mutable::value
     private var request: Job? = null
     private var stale = false
+    private class Suggestions(val directory: GroupDirectory, val aliases: Map<Long, List<String>>)
+    private var suggestions: Suggestions? = null
+
+    /** Only a completed mention lookup can survive navigation on the same live queue.
+     * Group administration and membership checks always load their own directory. */
+    internal fun navigate(connected: Boolean) {
+        val directory = current.directory
+        val aliases = current.mentionAliases
+        if (!connected) suggestions = null
+        else if (directory != null && aliases != null && current.problem == null && !current.loading &&
+            current.path == null && current.profile == null) suggestions = Suggestions(directory, aliases)
+        close()
+    }
+
+    fun suggest() {
+        if (current.path != null || current.profile != null || current.loading || current.mentionAliases != null) return
+        val cached = suggestions ?: return load()
+        current = current.copy(directory = cached.directory, mentionAliases = cached.aliases, problem = null)
+    }
+
+    internal fun disconnect() {
+        suggestions = null
+        if (current.path == null && current.profile == null && (current.directory != null || current.loading)) {
+            request?.cancel()
+            current = GroupState(settings = current.settings, problem = Problem.Network)
+        }
+    }
 
     fun configure(settings: Change.GroupSettings?) { current = current.copy(settings = settings) }
 
@@ -228,10 +255,12 @@ class UserGroups(private val client: ChatClient, private val scope: CoroutineSco
     }
 
     fun invalidate() {
-        if (current.path != null || current.directory != null || current.loading || current.profile != null) load()
+        suggestions = null
+        if (current.path != null || current.directory != null || current.loading || current.profile != null || current.problem != null) load()
     }
 
     fun load() {
+        suggestions = null
         if (current.edit != null || current.saving) {
             stale = true
             return

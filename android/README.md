@@ -443,6 +443,8 @@ Choose **+ → Add call link** or **Add call link** while editing a message. The
 
 Type `@` and part of a name or choose **+ → Mention a person or group**. IDs distinguish people with the same name. Select **Silent** or start with `@_` to refer to someone without notifying them. Suggestions exclude muted users, inactive groups and groups you cannot mention. In channels, type `@topic` or `@all` for the topic and channel audiences. Your organization can restrict broadcast mentions. A profile also offers **Copy mention syntax** and, in a channel conversation, **Reply with mention**.
 
+After the first lookup, suggestions are available across conversations on the same live connection. Rill clears the saved names and aliases on disconnect, refresh or changes to people, profile fields or groups. Opening group management always checks current membership and permissions.
+
 You can also type a user ID, the start of an email address (e.g. `@maya@exam`) or a username from a searchable profile field (`@_pixel` in the demo). Organizations can enable matching for short text and external accounts on feature level 455+. Matches show the name, ID and matching address or username. Selecting one inserts only the name and ID, including when editing. Matching runs locally.
 
 When a channel has more than 15 subscribers, an active `@all`, `@everyone`, `@channel` or `@stream` mention requires confirmation before sending, saving an edit or scheduling delivery. Check the destination and current subscriber count. If the audience changes while you review it, Rill asks again. A restriction or failed check leaves the message editable. DMs, silent mentions, quotes and code examples skip channel-wide confirmation.
