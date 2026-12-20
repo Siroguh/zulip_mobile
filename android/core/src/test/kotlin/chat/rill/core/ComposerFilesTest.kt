@@ -27,6 +27,46 @@ class ComposerFilesTest {
     private fun file(name: String, size: Long? = null) = Upload(name, null, size) { error("unused") }
     private suspend fun ComposerTools.review() = panel.first { it != ComposerPanel.Working } as ComposerPanel.Files
 
+    @Test fun `stop retains the current checkpoint and an expired transfer needs fresh confirmation to restart`() = runTest {
+        val sessions = mutableListOf<Long>()
+        class Transfer(override val confirmed: Long) : UploadTransfer {
+            override suspend fun transfer(progress: suspend (UploadTransfer) -> Unit): Attachment {
+                sessions.add(confirmed)
+                if (confirmed == 4L) throw ChatFailure(Problem.UploadLost)
+                progress(Transfer(4))
+                delay(500)
+                return Attachment("file", "/user_uploads/1/complete")
+            }
+        }
+        val tools = ComposerTools(object : ComposerClient by client {
+            override fun resumable(file: Upload) = Transfer(0)
+        }, this, { allowed }, { limit }, insertions::add)
+        tools.selectFiles(1, reviewSingle = true) { file("file", 8) }
+        tools.upload(tools.review())
+        runCurrent()
+        tools.stop()
+        val paused = tools.review()
+        assertEquals(4L, paused.files.single().confirmed)
+        tools.upload(paused)
+        advanceUntilIdle()
+        assertEquals(listOf(0L), sessions)
+        tools.upload(paused, confirmed = true)
+        advanceUntilIdle()
+        val lost = tools.review()
+        assertEquals(Problem.UploadLost, lost.problem)
+        assertTrue(lost.files.single().uncertain)
+        assertNull(lost.files.single().confirmed)
+        tools.upload(paused, confirmed = true)
+        tools.upload(lost)
+        advanceUntilIdle()
+        assertEquals(listOf(0L, 4L), sessions)
+        assertTrue(insertions.isEmpty())
+        tools.upload(lost, confirmed = true)
+        advanceUntilIdle()
+        assertEquals(listOf(0L, 4L, 0L), sessions)
+        assertEquals(listOf("[file](/user_uploads/1/complete)"), insertions)
+    }
+
     @Test fun `selection checks the entire batch before opening streams and inserts only reviewed links in order`() = runTest {
         val tools = tools()
         tools.selectFiles(21) { error("too many files") }

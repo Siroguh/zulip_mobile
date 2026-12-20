@@ -28,18 +28,24 @@ internal suspend fun readSelection(count: Int, document: suspend (Int) -> Upload
     }
 }
 
-data class SharedFile internal constructor(val file: Upload, val result: Attachment? = null, val uncertain: Boolean = false) {
+data class SharedFile internal constructor(val file: Upload, val result: Attachment? = null, val uncertain: Boolean = false,
+                                           internal val checkpoint: UploadTransfer? = null) {
+    val confirmed get() = checkpoint?.confirmed
     fun oversized(limitMiB: Int?) = result == null && limitMiB != null &&
         (limitMiB == 0 || (file.size ?: 0) > limitMiB * 1024L * 1024)
     override fun toString() = "SharedFile(uploaded=${result != null})"
 }
 
 internal fun List<SharedFile>.interrupted(uploading: Upload?, problem: Problem?) = map { row ->
-    if (row.file === uploading && (problem == null || problem == Problem.Network || problem == Problem.Server))
-        row.copy(uncertain = true) else row
+    when {
+        row.file !== uploading -> row
+        problem == Problem.UploadLost -> row.copy(uncertain = true, checkpoint = null)
+        problem == null || problem == Problem.Network || problem == Problem.Server -> row.copy(uncertain = true)
+        else -> row
+    }
 }
 
-/** One multipart request per file. Keep completed links available for manual recovery,
+/** One transfer per file. Keep completed links available for manual recovery,
  * but don't touch the composition until the entire selection is ready. */
 internal suspend fun ComposerClient.uploadBatch(
     files: List<SharedFile>,
@@ -51,15 +57,23 @@ internal suspend fun ComposerClient.uploadBatch(
     val initialLimit = limit()
     if (files.any { it.oversized(initialLimit) }) throw ChatFailure(Problem.UploadSize)
     var completed = files
-    for (row in files) {
+    for ((index, row) in files.withIndex()) {
         if (row.result != null) continue
-        currentCoroutineContext().ensureActive()
-        checkDestination()
-        if (row.oversized(limit())) throw ChatFailure(Problem.UploadSize)
+        suspend fun check() {
+            currentCoroutineContext().ensureActive()
+            checkDestination()
+            if (row.oversized(limit())) throw ChatFailure(Problem.UploadSize)
+        }
+        check()
         progress(completed, row.file)
-        val result = upload(row.file)
+        val transfer = row.checkpoint ?: resumable(row.file)
+        val result = transfer?.transfer { next ->
+            check()
+            completed = completed.toMutableList().apply { set(index, row.copy(checkpoint = next, uncertain = false)) }
+            progress(completed, row.file)
+        } ?: upload(row.file)
         currentCoroutineContext().ensureActive()
-        completed = completed.map { if (it === row) row.copy(result = result, uncertain = false) else it }
+        completed = completed.toMutableList().apply { set(index, row.copy(result = result, uncertain = false, checkpoint = null)) }
         progress(completed, null)
     }
     return completed

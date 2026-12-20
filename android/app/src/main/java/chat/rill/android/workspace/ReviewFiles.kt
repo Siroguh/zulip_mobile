@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -19,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
+import java.text.NumberFormat
 import kotlinx.coroutines.ensureActive
 
 @Composable
@@ -37,12 +39,12 @@ internal fun ReviewFiles(review: ComposerPanel.Files, tools: ComposerTools, edit
         title = { Text(stringResource(R.string.upload_review), style = type.titleLarge) },
         text = { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             review.uploading?.let { file ->
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                UploadProgress(pending)
                 Text(stringResource(R.string.share_uploading, files.indexOfFirst { it.file === file } + 1, files.size, file.name),
                     style = type.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             val problem = review.problem
-            if (problem != null) ProblemText(problem)
+            if (problem != null) UploadProblem(problem, pending)
             else if (!canAttach) ProblemText(Problem.Forbidden)
             LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
@@ -57,6 +59,7 @@ internal fun ReviewFiles(review: ComposerPanel.Files, tools: ComposerTools, edit
             if (!busy) TextButton({ if (uncertain == null) tools.upload(review) else retry = true },
                 enabled = canAttach && files.none { it.oversized(limit) }) {
                 Text(stringResource(when {
+                    pending?.confirmed != null -> R.string.resume_upload
                     uncertain != null -> R.string.share_retry
                     pending == null -> R.string.insert
                     editing -> R.string.upload_to_edit
@@ -68,19 +71,44 @@ internal fun ReviewFiles(review: ComposerPanel.Files, tools: ComposerTools, edit
 
 @Composable
 internal fun RetryUpload(row: SharedFile, cancel: () -> Unit, confirm: () -> Unit) {
+    val resume = row.confirmed != null
     AlertDialog(onDismissRequest = cancel, containerColor = palette.surface,
-        title = { Text(stringResource(R.string.share_retry_title), style = type.titleLarge) },
-        text = { Text(stringResource(R.string.share_retry_warning, row.file.name)) },
-        confirmButton = { TextButton(confirm) { Text(stringResource(R.string.share_retry)) } },
+        title = { Text(stringResource(if (resume) R.string.resume_upload_title else R.string.share_retry_title), style = type.titleLarge) },
+        text = { Text(stringResource(if (resume) R.string.resume_upload_note else R.string.share_retry_warning, row.file.name)) },
+        confirmButton = { TextButton(confirm) { Text(stringResource(if (resume) R.string.resume_upload else R.string.share_retry)) } },
         dismissButton = { TextButton(cancel) { Text(stringResource(R.string.cancel)) } })
 }
 
 @Composable
+internal fun UploadProblem(problem: Problem, pending: SharedFile?) {
+    if (pending?.confirmed != null && (problem == Problem.Server || problem == Problem.Network)) {
+        Text(stringResource(R.string.upload_interrupted), color = palette.error, style = type.bodyMedium)
+    } else ProblemText(problem)
+}
+
+@Composable
+internal fun UploadProgress(row: SharedFile?) {
+    val total = row?.file?.size
+    val bytes = row?.confirmed
+    if (total == null || total <= 0 || bytes == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+    else LinearProgressIndicator(progress = { bytes.toFloat() / total }, Modifier.fillMaxWidth())
+}
+
+@Composable
+private fun uploadSize(bytes: Long): String {
+    if (bytes < 1024L * 1024) return Formatter.formatShortFileSize(LocalContext.current, bytes)
+    val locale = LocalConfiguration.current.locales[0]
+    val mib = remember(locale) { NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 } }
+    return stringResource(R.string.upload_mib, mib.format(bytes / 1048576.0))
+}
+
+@Composable
 internal fun SharedFileRow(row: SharedFile, limit: Int?, removable: Boolean, failed: Boolean, remove: () -> Unit) {
-    val size = row.file.size?.let { Formatter.formatShortFileSize(LocalContext.current, it) } ?: stringResource(R.string.share_unknown_size)
+    val size = row.file.size?.let { uploadSize(it) } ?: stringResource(R.string.share_unknown_size)
     val status = when {
         row.result != null -> R.string.share_uploaded
         row.oversized(limit) -> R.string.share_too_large
+        row.confirmed != null -> null
         row.uncertain -> R.string.share_uncertain
         failed -> R.string.share_incomplete
         else -> null
@@ -99,7 +127,12 @@ internal fun SharedFileRow(row: SharedFile, limit: Int?, removable: Boolean, fai
         }
         Column(Modifier.weight(1f)) {
             Text(row.file.name, style = type.titleSmall)
-            Text(if (status == null) size else "$size · ${stringResource(status)}", style = type.bodySmall,
+            val detail = when {
+                status != null -> "$size · ${stringResource(status)}"
+                row.confirmed != null -> stringResource(R.string.upload_progress, uploadSize(requireNotNull(row.confirmed)), size)
+                else -> size
+            }
+            Text(detail, style = type.bodySmall,
                 color = if (status != null && row.result == null) palette.error else palette.onSurfaceVariant)
         }
         if (removable) Tool(R.drawable.ms_close, stringResource(R.string.share_exclude, row.file.name), remove)

@@ -955,6 +955,12 @@
     <string name="share_retry_title">Retry upload?</string>
     <string name="share_retry_warning">%1$s may already be in My uploads. Uploading again could create a duplicate. Confirmed uploads will be reused.</string>
     <string name="share_retry">Retry upload</string>
+    <string name="upload_progress">%1$s of %2$s uploaded</string>
+    <string name="upload_mib">%1$s MiB</string>
+    <string name="upload_interrupted">Upload interrupted. Resume to continue from the last part the server received.</string>
+    <string name="resume_upload">Resume upload</string>
+    <string name="resume_upload_title">Resume upload?</string>
+    <string name="resume_upload_note">Rill will check how much of %1$s the server received and continue from there. Completed files will be reused.</string>
     <string name="share_choose_account">Choose the account to use for this draft.</string>
     <string name="share_sign_in">Sign in to choose where to share.</string>
     <string name="share_cancel">Cancel sharing</string>
@@ -1088,6 +1094,7 @@
     <string name="upload_limit">Up to %1$d MiB per file</string>
     <string name="upload_size_error">This file exceeds the organization’s upload limit. Choose a smaller file.</string>
     <string name="upload_access_error">Couldn’t read this file. Select it again from the original app.</string>
+    <string name="upload_lost_error">This transfer can’t resume. Check My uploads before starting over.</string>
     <string name="uploads">My uploads</string>
     <string name="uploads_search">File name or message ID</string>
     <string name="uploads_unused">Unused</string>

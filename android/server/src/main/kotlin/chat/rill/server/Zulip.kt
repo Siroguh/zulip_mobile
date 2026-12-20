@@ -89,15 +89,19 @@ internal class Api(val http: OkHttpClient, origin: String, account: Account?) {
         query.forEach { (key, value) -> url.addQueryParameter(key, value) }
         val form = FormBody.Builder()
         params.forEach { (key, value) -> form.add(key, value) }
-        val request = Request.Builder().url(url.build()).method(method, OneShotForm(form.build()))
+        val request = Request.Builder().url(url.build()).method(method, OneShotBody(form.build()))
         if (requestId != null) request.header("Idempotency-Key", requestId.toString())
         return execute(request)
     }
 
-    suspend inline fun <reified T> execute(builder: Request.Builder, client: OkHttpClient = http): T = withContext(Dispatchers.IO) {
+    suspend fun exchange(builder: Request.Builder, client: OkHttpClient): ApiResponse {
         if (auth != null) builder.header("Authorization", auth)
         val request = builder.header("User-Agent", "Rill-Android/0.1").build()
-        val text = client.newCall(request).awaitText()
+        return client.newCall(request).awaitReply()
+    }
+
+    suspend inline fun <reified T> execute(builder: Request.Builder, client: OkHttpClient = http): T = withContext(Dispatchers.IO) {
+        val text = exchange(builder, client).text
         try {
             json.decodeFromString<T>(text)
         } catch (_: IllegalArgumentException) {
@@ -107,14 +111,16 @@ internal class Api(val http: OkHttpClient, origin: String, account: Account?) {
 }
 
 // Even with connection retries off, OkHttp can replay a 503 with Retry-After: 0.
-internal class OneShotForm(private val form: FormBody) : RequestBody() {
+internal class OneShotBody(private val form: RequestBody) : RequestBody() {
     override fun isOneShot() = true
     override fun contentType() = form.contentType()
     override fun contentLength() = form.contentLength()
     override fun writeTo(sink: BufferedSink) = form.writeTo(sink)
 }
 
-internal suspend fun Call.awaitText(): String = suspendCancellableCoroutine { continuation ->
+internal class ApiResponse(val code: Int, val headers: Headers, val text: String)
+
+private suspend fun Call.awaitReply(): ApiResponse = suspendCancellableCoroutine { continuation ->
     continuation.invokeOnCancellation { cancel() }
     enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) = continuation.resumeWithException(ChatFailure(
@@ -170,7 +176,10 @@ internal suspend fun Call.awaitText(): String = suspendCancellableCoroutine { co
                         }
                         401 -> Problem.Credentials
                         403 -> if (call.request().url.encodedPath == "/api/v1/fetch_api_key") Problem.Credentials else Problem.Forbidden
-                        413 -> if (call.request().url.encodedPath == "/api/v1/user_uploads") Problem.UploadSize else Problem.Server
+                        404, 410 -> if (call.request().method != "POST" && call.request().url.encodedPath.startsWith("/api/v1/tus/"))
+                            Problem.UploadLost else Problem.Server
+                        413 -> if (call.request().url.encodedPath == "/api/v1/user_uploads" ||
+                            call.request().url.encodedPath.startsWith("/api/v1/tus/")) Problem.UploadSize else Problem.Server
                         429 -> Problem.RateLimit
                         else -> Problem.Server
                     }
@@ -178,7 +187,7 @@ internal suspend fun Call.awaitText(): String = suspendCancellableCoroutine { co
                     return
                 }
                 try {
-                    continuation.resume(it.body.string())
+                    continuation.resume(ApiResponse(it.code, it.headers, it.body.string()))
                 } catch (e: IOException) {
                     onFailure(call, e)
                 }

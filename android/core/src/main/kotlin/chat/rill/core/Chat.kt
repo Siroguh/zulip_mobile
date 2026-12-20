@@ -179,5 +179,5 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun unstar(scope: StarScope)
 }
 
-enum class Problem { Address, Credentials, BrowserLogin, NoBrowser, Forbidden, RateLimit, Network, Server, Storage, Send, Rejected, MissingChannel, BroadcastDenied, SendPending, Unsubscribed, LastOwner, LastUser, PartialDeactivation, QuoteUnavailable, EditChanged, TopicDeletion, Unstar, UploadSize, UploadAccess }
+enum class Problem { Address, Credentials, BrowserLogin, NoBrowser, Forbidden, RateLimit, Network, Server, Storage, Send, Rejected, MissingChannel, BroadcastDenied, SendPending, Unsubscribed, LastOwner, LastUser, PartialDeactivation, QuoteUnavailable, EditChanged, TopicDeletion, Unstar, UploadSize, UploadAccess, UploadLost }
 class ChatFailure(val problem: Problem) : Exception(problem.name)

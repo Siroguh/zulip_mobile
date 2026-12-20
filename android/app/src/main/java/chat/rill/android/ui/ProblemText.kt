@@ -24,6 +24,7 @@ fun ProblemText(problem: Problem, modifier: Modifier = Modifier) {
         Problem.Storage -> R.string.storage_error
         Problem.UploadSize -> R.string.upload_size_error
         Problem.UploadAccess -> R.string.upload_access_error
+        Problem.UploadLost -> R.string.upload_lost_error
         Problem.Send -> R.string.send_error
         Problem.Rejected -> R.string.send_rejected
         Problem.BroadcastDenied -> R.string.send_broadcast_denied

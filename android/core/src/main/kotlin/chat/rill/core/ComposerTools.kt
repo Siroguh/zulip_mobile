@@ -19,8 +19,16 @@ data class OwnedFile(val id: Long, val attachment: Attachment, val size: Long, v
 interface ComposerClient {
     suspend fun render(text: String): String
     suspend fun upload(file: Upload): Attachment
+    fun resumable(file: Upload): UploadTransfer? = null
     suspend fun files(): UploadSnapshot
     suspend fun removeFile(id: Long)
+}
+
+/** An immutable checkpoint owned by this file review. Report a replacement on
+ * the caller's dispatcher before each write so cancellation keeps the last safe offset. */
+interface UploadTransfer {
+    val confirmed: Long
+    suspend fun transfer(progress: suspend (UploadTransfer) -> Unit): Attachment
 }
 
 sealed interface ComposerPanel {

@@ -68,7 +68,7 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
         title = { Text(stringResource(title), style = type.titleLarge) },
         text = { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (shared != null) Text(account, style = type.labelMedium, color = palette.onSurfaceVariant)
-            if (panel.busy || waiting) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (panel.busy || waiting) UploadProgress(if (panel.uploading != null) pending.firstOrNull() else null)
             panel.uploading?.let { Text(stringResource(R.string.share_uploading, files.indexOfFirst { row -> row.file === it } + 1,
                 files.size, it.name), style = type.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             when {
@@ -79,7 +79,7 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                 shared != null && panel.problem == Problem.QuoteUnavailable -> Text(stringResource(R.string.share_unavailable),
                     color = palette.error, style = type.bodyMedium)
                 panel.problem != null -> {
-                    panel.problem?.let { ProblemText(it) }
+                    panel.problem?.let { UploadProblem(it, pending.firstOrNull()?.takeIf { step == QuoteStep.Review }) }
                     if (step == QuoteStep.People || step == QuoteStep.Topic) TextButton(quotes::retry) { Text(stringResource(R.string.retry)) }
                 }
             }
@@ -203,6 +203,7 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                     Text(stringResource(R.string.transfer_draft))
                 } else TextButton({ if (uncertain == null) quotes.compose() else retry = true }, enabled = enabled && !oversized) {
                     Text(stringResource(when {
+                        pending.firstOrNull()?.confirmed != null -> R.string.resume_upload
                         uncertain != null -> R.string.share_retry
                         pending.isNotEmpty() -> R.string.share_upload
                         else -> R.string.forward_compose

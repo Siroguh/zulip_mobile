@@ -63,7 +63,11 @@ internal class StreamBody(private val file: Upload, private val limit: Long? = n
 internal class ComposerApi(private val api: Api) : ComposerClient {
     override suspend fun render(text: String) = api.form<Rendered>("POST", "messages/render", mapOf("content" to text)).rendered
 
+    override fun resumable(file: Upload): UploadTransfer? =
+        if (api.featureLevel >= 296 && (file.size ?: 0) >= 25L * 1024 * 1024) TusUpload(api, file) else null
+
     override suspend fun upload(file: Upload): Attachment {
+        resumable(file)?.let { return it.transfer {} }
         val limit = api.uploadLimitMiB?.let { it * 1024L * 1024 }
         if (limit != null && (limit == 0L || (file.size ?: 0) > limit)) throw ChatFailure(Problem.UploadSize)
         val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
