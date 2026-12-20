@@ -2,11 +2,13 @@
 
 Rill is a native Android client for Zulip, inspired by [OpenCode Mobile](https://github.com/anomalyco/opencode-mobile). Browse recent conversations, start topics, and reply in channels or direct messages.
 
+**[Implementation status and screenshots](IMPLEMENTATION.md)** · What works, what’s partial, what’s left, and how to verify it.
+
 ![Sign-in, the demo inbox, and a topic in dark mode on Android 15](android/docs/demo.png)
 
 ## Try it
 
-Open `android/` in Android Studio or follow the [build instructions](android/README.md). Select **Try Demo Workspace** to explore the app offline. Demo messages stay in memory and reset when you leave. To use your organization, enter its HTTPS URL, your email, and a [personal Zulip API key](https://zulip.com/api/api-keys).
+Open `android/` in Android Studio or follow the [build instructions](android/README.md). Select **Try Demo Workspace** to explore the app offline. Demo messages stay in memory and reset when you leave. To use your organization, enter its HTTPS URL and choose an available sign-in method: password, browser sign-in, or a [personal Zulip API key](https://zulip.com/api/api-keys).
 
 ## Repository map
 
