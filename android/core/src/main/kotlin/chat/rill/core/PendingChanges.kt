@@ -6,11 +6,12 @@ internal class PendingChanges {
     private val reads = mutableSetOf<Long>()
     private class Mutation(var update: MessageUpdate?, val original: MessageWidget?, val widget: MessageWidget?, var stars: Int)
     private val mutations = mutableMapOf<Long, Mutation>()
+    private var content: ContentChange? = null
     operator fun contains(id: Long) = id in mutations
     val starring get() = mutations.values.any { (it.update as? MessageUpdate.Flags)?.flag == MessageUpdate.Flag.Starred }
     var topic: ConfiguredTopic? = null
 
-    fun start(message: Message, change: MessageChange, me: Long, updated: MessageWidget?) {
+    fun start(message: Message, change: MessageChange, me: Long, updated: MessageWidget?, replacement: ContentChange?) {
         fun flag(flag: MessageUpdate.Flag, enabled: Boolean) = MessageUpdate.Flags(setOf(message.id), flag, enabled)
         val update = when (change) {
             is MessageChange.Star -> flag(MessageUpdate.Flag.Starred, change.enabled)
@@ -22,9 +23,13 @@ internal class PendingChanges {
         }
         val delta = if (change !is MessageChange.Star || message.starred == change.enabled) 0 else if (change.enabled) 1 else -1
         mutations[message.id] = Mutation(update, message.widget, updated, delta)
+        if (replacement != null) content = replacement
     }
 
-    fun finish(id: Long) = mutations.remove(id)?.update
+    fun finish(id: Long): MessageUpdate? {
+        if (content?.id == id) content = null
+        return mutations.remove(id)?.update
+    }
     fun confirmedStars(id: Long, count: Int?) = count?.let { (it + (mutations[id]?.stars ?: 0)).coerceAtLeast(0) }
     fun receiveStars(updates: List<MessageUpdate>?) {
         // A standalone account total has no per-message attribution. Prefer that snapshot.
@@ -55,7 +60,8 @@ internal class PendingChanges {
     }
 
     fun display(state: Workspace): Workspace {
-        val base = topic?.let { state.copy(topicSettings = state.topicSettings.apply(listOf(it))) } ?: state
+        val projected = content?.apply(state) ?: state
+        val base = topic?.let { projected.copy(topicSettings = projected.topicSettings.apply(listOf(it))) } ?: projected
         if (reads.isEmpty() && mutations.isEmpty()) return base
         val rows = base.messages.map { original ->
             var row = if (original.unread && original.id in reads) original.copy(unread = false) else original

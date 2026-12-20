@@ -675,6 +675,67 @@ class WorkspaceTest {
         job.cancelAndJoin()
     }
 
+    @Test fun `edit and delete appear immediately and rollback preserves live reactions and a newer draft`() = runTest {
+        val base = Client().apply { linked = first }
+        val client = object : ChatClient by base {
+            override suspend fun change(id: Long, change: MessageChange) {
+                delay(500)
+                throw ChatFailure(Problem.Forbidden)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing()
+        runCurrent()
+        val rules = MessagePolicy(525, editing = true, delete = DeleteGroups(any = GroupPermission(setOf(1), emptySet())))
+        base.updates.emit(setOf(Change.Registered, Change.MessageRules(rules)))
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        store.dispatch(Action.Inspect(3, Detail.Edit)); advanceUntilIdle()
+        val selection = Selection("**revision**", 2, 10)
+        store.updateEdit(store.state.value.inspection!!, selection)
+        store.dispatch(Action.ChangeMessage(3, MessageChange.Edit("original", selection.text)))
+        assertNull(store.state.value.inspection)
+        assertEquals("revision", store.state.value.messages.last().preview)
+        assertTrue(store.state.value.messages.last().edited)
+        store.dispatch(Action.Edit("new reply"))
+        advanceUntilIdle()
+        assertEquals(selection, store.state.value.inspection?.edit)
+        assertEquals("hello", store.state.value.messages.last().preview)
+        assertEquals("new reply", store.state.value.draft)
+        store.dispatch(Action.CloseInspection)
+        store.dispatch(Action.ChangeMessage(3, MessageChange.Delete))
+        assertEquals(listOf(2L), store.state.value.messages.map { it.id })
+        val reaction = Reaction(Emoji("tada", "1f389"), 4)
+        base.updates.emit(setOf(Change.History, Change.MessageUpdates(listOf(MessageUpdate.React(3, reaction, true)))))
+        runCurrent()
+        assertEquals(listOf(2L), store.state.value.messages.map { it.id })
+        advanceUntilIdle()
+        assertEquals(listOf(reaction), store.state.value.messages.last().reactions)
+        assertEquals("new reply", store.state.value.draft)
+        job.cancelAndJoin()
+    }
+
+    @Test fun `accepted edits survive a failed reload and a concurrent edit wins over a preview`() = runTest {
+        val base = Client().apply { linked = first }
+        val store = WorkspaceStore(base, this)
+        val job = store.startRefreshing()
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.MessageRules(MessagePolicy(525, editing = true))))
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        val message = store.state.value.messages.last()
+        val changed = message.copy(html = "revised elsewhere")
+        assertSame(changed, ContentChange(message, "local").apply(changed))
+        assertSame(changed, ContentChange(message, null).apply(changed))
+        store.dispatch(Action.Inspect(3, Detail.Edit)); advanceUntilIdle()
+        store.updateEdit(store.state.value.inspection!!, Selection("revised", 7))
+        base.pageFor = { _, _ -> throw ChatFailure(Problem.Network) }
+        store.dispatch(Action.ChangeMessage(3, MessageChange.Edit("original", "revised")))
+        advanceUntilIdle()
+        assertEquals("revised", store.state.value.messages.last().preview)
+        assertNull(store.state.value.inspection)
+        assertEquals(Problem.Network, store.state.value.problem)
+        job.cancelAndJoin()
+    }
+
     @Test fun `search edits target the inspected conversation and leave a different reply draft untouched`() = runTest {
         val base = Client().apply { linked = first }
         val writes = mutableListOf<MessageChange>()
@@ -756,6 +817,9 @@ class WorkspaceTest {
         assertNull(store.state.value.problem)
         assertNull(store.state.value.inspection)
         assertEquals(0, writes)
+        open(); advanceUntilIdle()
+        assertSame(editor, store.state.value.inspection)
+        assertEquals(Problem.EditInterrupted, store.state.value.problem)
         job.cancel()
     }
 

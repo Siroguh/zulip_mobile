@@ -335,6 +335,8 @@ Tap **Send** to see your message immediately in the conversation, **Recent** and
 
 A rejected or unconfirmed reply returns to the composer. If you’ve already started another reply, use **Review other drafts in this conversation** to recover the earlier one. Check the latest messages before retrying an uncertain send. Rill never retries a send automatically.
 
+Saving an edit shows the revised message straight away. If the original changed or Zulip rejects the edit while you’re there, the editor reopens with your text and selection. If you left the conversation, choose **Edit message** again in the same session to recover an interrupted edit. Recovery requires edit access and the same destination. Confirming a deletion hides the message immediately; a failed deletion restores it with any reactions or other updates received in the meantime.
+
 Stars and their account total, reactions, read markers, collapsed messages, link preview visibility, polls and task lists update as soon as you act. You can react to one message while a vote or star on another is still saving. If Zulip rejects a change, Rill restores the previous value while keeping other updates that arrived in the meantime. Following and muting topics and most personal preferences work the same way. Permission changes, export consent, email visibility and server draft synchronization wait for confirmation.
 
 **Collapse message** hides the body, reactions and conversation preview for your account. Choose **Show more** under the sender’s name to restore it. Both changes sync with Zulip.

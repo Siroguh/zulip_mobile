@@ -227,10 +227,21 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
     private var request: Job? = null
     // A GET started before a write can return the old flags after the write succeeds.
-    private var pageChanges: MutableList<MessageUpdate>? = null
+    private class PageChanges {
+        val flags = mutableListOf<MessageUpdate>()
+        val content = mutableListOf<ContentChange>()
+
+        fun apply(page: Page, feed: Feed): Page {
+            if (flags.isEmpty() && content.isEmpty()) return page
+            var rows = page.messages.updated(feed, flags, false)
+            for (change in content) rows = rows.mapNotNull(change::apply)
+            return page.copy(messages = rows)
+        }
+    }
+    private var pageChanges: PageChanges? = null
 
     private fun confirm(update: MessageUpdate, stars: Int? = current.starCount) {
-        pageChanges?.add(update)
+        pageChanges?.flags?.add(update)
         cache.update(listOf(update))
         current = current.copy(messages = current.messages.map { it.apply(update) }, starCount = stars)
     }
@@ -1127,14 +1138,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                         val limit = if (reconcile || position is Position.Around) current.messages.size.coerceIn(75, 999) else 75
                         val receive = if (feed == Feed.Recent && position == Position.Latest) offlineHistory.receiver() else null
                         val receipts = outbox.snapshot(feed)
-                        val writes = mutableListOf<MessageUpdate>()
+                        val writes = PageChanges()
                         pageChanges = writes
                         val snapshot = try {
                             links.topics.load { client.messages(feed, position, limit) }
                         } finally {
                             if (pageChanges === writes) pageChanges = null
                         }
-                        val page = if (writes.isEmpty()) snapshot else snapshot.copy(messages = snapshot.messages.updated(feed, writes, false))
+                        val page = writes.apply(snapshot, feed)
                         if (position == Position.Latest && page.newest) outbox.retire(receipts)
                         receive?.invoke(page)
                         val jump = searchPosition != null || position is Position.Date || position == Position.FirstUnread ||
@@ -1574,6 +1585,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         return source
     }
 
+    // Keep failed edits separate from sendable drafts. Recover only after checking the
+    // user still has edit access to the same message in the same conversation.
+    private val interruptedEdits = mutableMapOf<Long, Inspection>()
+
     private fun inspect(id: Long, detail: Detail, item: String?, selection: MessageInfo.Source? = null) {
         val message = current.messages.firstOrNull { it.id == id } ?: return
         if (!current.messageRules.canInspect(message, client.me.id, detail)) return
@@ -1609,7 +1624,12 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 } else {
                     val next = current.copy(inspection = Inspection(id, detail, info, item))
                     if (detail == Detail.Edit && next.editTarget(client.me.id) == null) throw ChatFailure(Problem.Forbidden)
-                    current = next
+                    val interrupted = if (detail == Detail.Edit) interruptedEdits.remove(id) else null
+                    val source = interrupted?.info as? MessageInfo.Source
+                    current = if (source != null && source.destination == (info as? MessageInfo.Source)?.destination &&
+                        interrupted.edit?.text != info.text) {
+                        next.copy(inspection = interrupted, problem = if (source == info) Problem.EditInterrupted else Problem.EditChanged)
+                    } else next
                 }
             } catch (e: Exception) {
                 ensureActive()
@@ -1692,21 +1712,36 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         } else null
         val screen = current.screen
         val version = current.permissionVersion
-        val exclusive = change is MessageChange.Edit || change == MessageChange.Delete || change == MessageChange.Unread
-        pending.start(message, change, client.me.id, updated)
-        current = current.copy(changing = id.takeIf { exclusive }, problem = null)
+        val content = when (change) {
+            is MessageChange.Edit -> {
+                val text = change.replacement.ifEmpty { "(deleted)" }
+                ContentChange(message, localHtml(text), text.isActionMessage())
+            }
+            MessageChange.Delete -> ContentChange(message, null)
+            else -> null
+        }
+        val exclusive = content != null || change == MessageChange.Unread
+        val visit = current.visit
+        pending.start(message, change, client.me.id, updated, content)
+        current = current.copy(changing = id.takeIf { exclusive }, problem = null,
+            inspection = view.takeUnless { change is MessageChange.Edit })
         scope.launch {
             try {
                 if (change is MessageChange.Edit) {
                     val fresh = checkedSource(message)
-                    if (current.inspection !== view || change.replacement.messageLength() > savedFeatures().messageLimit) return@launch
+                    if (current.visit != visit) {
+                        interruptedEdits[id] = requireNotNull(view)
+                        return@launch
+                    }
+                    if (change.replacement.messageLength() > savedFeatures().messageLimit) throw ChatFailure(Problem.EditInterrupted)
                     if (fresh != view?.info) throw ChatFailure(Problem.EditChanged)
-                    if (current.permissionVersion != version || current.editTarget(client.me.id)?.id != id) throw ChatFailure(Problem.Forbidden)
+                    if (current.permissionVersion != version || current.copy(inspection = view).editTarget(client.me.id)?.id != id)
+                        throw ChatFailure(Problem.Forbidden)
                 }
                 if (change == MessageChange.Delete) {
                     val access = deleteAccess(message)
                     if (!current.messageRules.deletable(message, access) || client.messageConversation(id).key != message.conversation.key ||
-                        current.permissionVersion != version || current.screen != screen ||
+                        current.permissionVersion != version || current.visit != visit ||
                         current.messages.none { it.id == id && it.html == message.html && it.conversation.key == message.conversation.key } ||
                         !current.messageRules.deletable(message, access)) throw ChatFailure(Problem.Forbidden)
                 }
@@ -1716,9 +1751,15 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 ensureActive()
                 val stars = pending.confirmedStars(id, current.starCount)
                 val confirmed = pending.finish(id)
-                val reload = change == MessageChange.Delete || change is MessageChange.Edit || updated != null
+                val reload = content != null || updated != null
                 if (reload) cache.invalidateMessages()
                 if (confirmed != null) confirm(confirmed, stars)
+                if (content != null) {
+                    // Retain the accepted change if reloading the server's HTML fails.
+                    pageChanges?.content?.add(content)
+                    for (index in history.indices) history[index] = content.apply(history[index])
+                    current = content.apply(current)
+                }
                 if (reload || change is MessageChange.Collapse || change == MessageChange.Unread)
                     offlineHistory.apply(setOf(Change.History), current)
                 if (change == MessageChange.Delete || change is MessageChange.Edit || change is MessageChange.Collapse)
@@ -1727,16 +1768,20 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (updated != null) current = current.copy(messages = current.messages.map {
                     if (it.id == id && it.widget == message.widget) it.copy(widget = updated) else it
                 })
-                if (current.screen == screen && (change !is MessageChange.Edit || current.inspection === view)) {
-                    if (change is MessageChange.Edit) editTools.close()
+                if (current.screen == screen) {
+                    if (change is MessageChange.Edit && current.inspection == null) editTools.close()
                     if (view?.id == id && current.inspection === view) current = current.copy(inspection = null)
                     if (change == MessageChange.Unread && (screen is Screen.Thread || screen is Screen.Timeline)) leaveUnread()
                     else if (reload || current.feed is Feed.Results) load(silent = true, reconcile = true)
                 }
             } catch (e: Exception) {
                 ensureActive()
-                if (change !is MessageChange.Edit || current.inspection === view)
-                    current = current.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)
+                val problem = (e as? ChatFailure)?.problem ?: Problem.Server
+                if (change !is MessageChange.Edit) current = current.copy(problem = problem)
+                else if (current.visit == visit && current.inspection == null && !message.conversation.mutedDirect(current.mutedUsers)) {
+                    pending.finish(id)
+                    current = current.copy(inspection = view, problem = problem)
+                } else interruptedEdits[id] = requireNotNull(view)
             } finally {
                 pending.finish(id)
                 if (exclusive) current = current.copy(changing = null) else publish()

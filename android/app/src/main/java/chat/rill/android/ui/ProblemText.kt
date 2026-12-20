@@ -32,6 +32,7 @@ fun ProblemText(problem: Problem, modifier: Modifier = Modifier) {
         Problem.SendPending -> R.string.send_pending
         Problem.QuoteUnavailable -> R.string.quote_unavailable
         Problem.EditChanged -> R.string.edit_changed
+        Problem.EditInterrupted -> R.string.edit_interrupted
         Problem.TopicDeletion -> R.string.topic_deletion_uncertain
         Problem.Unstar -> R.string.unstar_uncertain
         Problem.Unsubscribed -> R.string.unsubscribed_error
