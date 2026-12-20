@@ -3,6 +3,7 @@
   "realm_plan_type":3, "realm_message_retention_days":-1,
   "realm_enable_read_receipts":true,
   "realm_owner_full_content_access":false,
+  "realm_invite_required":true, "realm_emails_restricted_to_domains":false, "realm_disallow_disposable_email_addresses":true,
   "realm_default_language":"pt-pt",
   "realm_push_notifications_enabled":true, "realm_digest_emails_enabled":false,
   "realm_user_settings_defaults":{

@@ -85,6 +85,8 @@ class WorkspaceTest {
         var directory = listOf(me)
         override suspend fun organizationUsers() = directory.map { OrganizationUser(it, UserRole.Member, true) }
         override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, true))
+        override suspend fun domains() = emptyList<AllowedDomain>()
+        override suspend fun changeJoining(change: JoinChange) = error("Unexpected joining change")
         override suspend fun exportConsents() = emptyList<ExportConsent>()
         override suspend fun exports() = emptyList<OrganizationExport>()
         override suspend fun startExport(type: ExportType) = error("Unexpected export")
@@ -4229,6 +4231,100 @@ class WorkspaceTest {
         assertEquals(listOf(german), writes)
         assertEquals(german, panel().language)
         assertNull(panel().failed)
+    }
+
+    @Test fun `joining validates domains and guards the active list and owner requirements`() {
+        assertEquals("team-1.example.org", emailDomain(" Team-1.Example.ORG "))
+        for (invalid in listOf("", "example", "-org.example", "example-.org", "one..org", ".org", "org.", "test.exam ple",
+                "admin@example.org", "https://example.org", "*.example.org", "example.org%2F", "a.org/../b", "a.org?x", "a.org#x", "a".repeat(254) + ".b")) {
+            assertNull(invalid, emailDomain(invalid))
+        }
+        val domain = AllowedDomain("example.org", true)
+        val empty = JoiningRules(JoinPolicy(true, EmailRule.AnyDomain), emptyList(), UserRole.Owner, 530)
+        val restrict = JoinChange.Emails(EmailRule.AnyDomain, EmailRule.Listed)
+        assertNull(empty.after(restrict))
+        val add = JoinChange.Add(domain)
+        val listed = empty.after(add)!!.after(restrict)!!
+        val fallback = listed.copy(policy = JoinPolicy(true, EmailRule.ListedWithFallback))
+        assertNull(fallback.after(JoinChange.Emails(EmailRule.ListedWithFallback, EmailRule.Listed)))
+        assertEquals(EmailRule.NoDisposable, fallback.after(JoinChange.Emails(EmailRule.ListedWithFallback, EmailRule.NoDisposable))?.policy?.emails)
+        assertNull(listed.after(add))
+        assertNull(listed.after(JoinChange.Remove(domain)))
+        assertNull(listed.after(JoinChange.Toggle(domain.copy(subdomains = false))))
+        assertEquals(listOf(domain.copy(subdomains = false)), listed.after(JoinChange.Toggle(domain))!!.domains)
+        val admin = empty.copy(role = UserRole.Administrator, level = 143)
+        assertNull(admin.after(add))
+        assertNotNull(admin.copy(level = 142).after(add))
+        assertNull(admin.copy(level = 142).after(JoinChange.Invitation(false)))
+        assertNull(admin.copy(level = 0).after(add))
+        assertNull(admin.copy(role = UserRole.Member, level = 142).after(add))
+    }
+
+    @Test fun `joining rejects changed permissions and stale reviews and reconciles a lost response just once`() = runTest {
+        val actor = Client()
+        var role = UserRole.Owner
+        var policy = JoinPolicy(true, EmailRule.NoDisposable)
+        val domain = AllowedDomain("example.org", false)
+        var rows = listOf(domain)
+        var writes = 0
+        var duringRead: (() -> Unit)? = null
+        val api = object : ChatClient by actor {
+            override suspend fun currentRole() = role
+            override suspend fun organizationDefaults() = actor.organizationDefaults().copy(level = 530, joining = policy)
+            override suspend fun domains(): List<AllowedDomain> {
+                val captured = rows
+                duringRead?.invoke()
+                return captured
+            }
+            override suspend fun changeJoining(change: JoinChange) {
+                writes++
+                if (change is JoinChange.Invitation) policy = policy.copy(invitation = change.required)
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val parent = OrganizationSettings(api, this) {}
+        val joining = parent.joining
+        fun rules() = joining.state.value!!.rules!!
+        parent.open()
+        advanceUntilIdle()
+        parent.openJoining()
+        advanceUntilIdle()
+        val reviewed = rules()
+        val open = JoinChange.Invitation(false)
+        role = UserRole.Administrator
+        joining.save(reviewed, open)
+        advanceUntilIdle()
+        assertEquals(JoinNotice.Changed, joining.state.value!!.notice)
+        assertFalse(rules().editDomains)
+        role = UserRole.Owner
+        duringRead = {
+            duringRead = null
+            rows = emptyList()
+            parent.apply(setOf(Change.Joining))
+        }
+        parent.apply(setOf(Change.Joining))
+        advanceUntilIdle()
+        assertTrue(rules().domains.isEmpty())
+        joining.save(reviewed, open)
+        rows = listOf(domain)
+        joining.save(rules(), open)
+        advanceUntilIdle()
+        assertEquals(0, writes)
+        joining.save(rules(), open)
+        joining.save(rules(), open)
+        advanceUntilIdle()
+        assertEquals(1, writes)
+        assertFalse(rules().policy.invitation)
+        assertEquals(JoinNotice.Saved, joining.state.value!!.notice)
+        joining.save(rules(), JoinChange.Remove(domain))
+        advanceUntilIdle()
+        assertEquals(2, writes)
+        assertEquals(JoinNotice.Unconfirmed, joining.state.value!!.notice)
+        assertEquals(listOf(domain), rules().domains)
+        parent.apply(setOf(Change.AccountChanged))
+        assertNull(joining.state.value)
+        advanceUntilIdle()
+        assertNull(joining.state.value)
     }
 
     @Test fun `exports recheck the owner grant and exact rows and never repeat an ambiguous write`() = runTest {

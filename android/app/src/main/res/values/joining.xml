@@ -1,0 +1,34 @@
+<resources>
+    <string name="joining_title">Joining the organization</string>
+    <string name="invitation_required">Require an invitation to join</string>
+    <string name="joining_invite_only">New members will need an invitation to sign up. Email restrictions still apply.</string>
+    <string name="joining_open">People with an eligible email address will be able to sign up without an invitation.</string>
+    <string name="joining_unrestricted">Anyone with an email address can join without an invitation.</string>
+    <string name="joining_owner_only">Only owners can change invitation and email requirements.</string>
+    <string name="joining_saved">Joining settings saved.</string>
+    <string name="joining_unconfirmed">Couldn’t confirm the change. Check the current settings before trying again.</string>
+    <string name="joining_review">Review</string>
+    <string name="joining_review_title">Review joining settings</string>
+    <string name="domain_policy">Email restrictions</string>
+    <string name="domain_any">Allow all email domains</string>
+    <string name="domain_no_disposable">Block disposable email addresses</string>
+    <string name="domain_listed">Allow only listed domains</string>
+    <string name="domain_plus">Zulip also rejects addresses with a + before the @ when this list is active.</string>
+    <string name="domain_effect">Applies to new accounts and email changes. Existing accounts keep their addresses.</string>
+    <string name="allowed_domains">Allowed domains</string>
+    <string name="domain_active">This list applies to new accounts and email changes as soon as you save.</string>
+    <string name="domain_inactive">This list takes effect only when you choose “Allow only listed domains”.</string>
+    <string name="no_domains">Add a domain before restricting email to this list.</string>
+    <string name="add_domain">Add domain</string>
+    <string name="remove_domain">Remove domain?</string>
+    <string name="domain_remove">Remove</string>
+    <string name="domain_last">To remove the last domain, add another one or change the email restriction first.</string>
+    <string name="email_domain">Email domain</string>
+    <string name="domain_hint">example.org</string>
+    <string name="domain_invalid">Enter a domain such as example.org, without an @, spaces or a URL.</string>
+    <string name="domain_duplicate">This domain is already listed.</string>
+    <string name="allow_subdomains">Allow subdomains</string>
+    <string name="domain_example">Subdomains include addresses ending in @team.%1$s.</string>
+    <string name="domain_exact">%1$s only</string>
+    <string name="domain_including_subdomains">%1$s and its subdomains</string>
+</resources>

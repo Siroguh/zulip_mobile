@@ -1,0 +1,5 @@
+{"result":"success", "msg":"", "events":[
+  {"id":7, "type":"realm_domains", "op":"add", "realm_domain":{"domain":"example.edu", "allow_subdomains":false}},
+  {"id":8, "type":"realm_domains", "op":"change", "realm_domain":{"domain":"example.edu", "allow_subdomains":true}},
+  {"id":9, "type":"realm_domains", "op":"remove", "domain":"example.edu"}
+]}

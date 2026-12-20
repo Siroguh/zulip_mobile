@@ -1,0 +1,7 @@
+{
+  "result":"success", "msg":"",
+  "domains":[
+    {"domain":"example.org", "allow_subdomains":true},
+    {"domain":"example.net", "allow_subdomains":false}
+  ]
+}

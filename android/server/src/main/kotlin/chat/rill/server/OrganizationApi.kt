@@ -55,7 +55,7 @@ internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
         val code = if (level >= 196 && tag != null) data["realm_playgrounds"].playgroundList()?.let { CodeSettings(tag, it) } else null
         return OrganizationDefaults(retention, WelcomeSettings(emails, message), level, privacy, newUsers,
             language = zulipLanguage(data.string("realm_default_language")), code = code,
-            fullContentAccess = level >= 438 && data["realm_owner_full_content_access"] == JsonPrimitive(true))
+            fullContentAccess = level >= 438 && data["realm_owner_full_content_access"] == JsonPrimitive(true), joining = data.joinPolicy())
     } finally {
         releaseQueue(queue)
     }
@@ -99,7 +99,7 @@ internal suspend fun Api.setWelcome(changes: WelcomeSettings) {
     })
 }
 
-private suspend fun Api.updateOrganization(fields: Map<String, String>) {
+internal suspend fun Api.updateOrganization(fields: Map<String, String>) {
     form<JsonObject>("PATCH", "realm", fields).requireApplied()
 }
 

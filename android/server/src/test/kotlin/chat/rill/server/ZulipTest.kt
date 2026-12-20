@@ -27,6 +27,57 @@ class ZulipTest {
         return client
     }
 
+    @Test fun `joining takes both domain and policy events and sends only reviewed changes`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue"))
+            server.reply(fixture("realm-domain-events"))
+            server.reply(fixture("joining-events"))
+            server.reply("{}")
+            val changes = withTimeout(5_000) { client.changes().take(3).toList() }
+            assertTrue(changes.drop(1).all { Change.Joining in it })
+            assertTrue(server.takeRequest().body!!.utf8().substringBefore("fetch_event_types").contains("realm_domains"))
+            repeat(3) { server.takeRequest() }
+            val queue = fixture("organization-privacy-queue")
+            server.reply(queue)
+            server.reply("{}")
+            assertEquals(JoinPolicy(true, EmailRule.NoDisposable), client.organizationDefaults().joining)
+            repeat(2) { server.takeRequest() }
+            server.reply(queue.replace("\"realm_invite_required\":true", "\"realm_invite_required\":null"))
+            server.reply("{}")
+            assertNull(client.organizationDefaults().joining)
+            repeat(2) { server.takeRequest() }
+            val list = fixture("realm-domains")
+            server.reply(list)
+            assertEquals(listOf(AllowedDomain("example.org", true), AllowedDomain("example.net", false)), client.domains())
+            assertEquals("/api/v1/realm/domains", server.takeRequest().url.encodedPath)
+            for (bad in listOf("example.net", "example.org/path", "Example.Org", "one..two")) {
+                server.reply(list.replace("example.org", bad))
+                assertTrue(runCatching { client.domains() }.exceptionOrNull() is ChatFailure)
+                server.takeRequest()
+            }
+            suspend fun verify(change: JoinChange, method: String, path: String, form: String) {
+                server.reply(if (change is JoinChange.Add) fixture("realm-domain-created") else """{"result":"success","msg":""}""")
+                client.changeJoining(change)
+                val request = server.takeRequest()
+                assertEquals(method, request.method)
+                assertEquals("/api/v1/realm$path", request.url.encodedPath)
+                assertEquals(form, request.body?.utf8().orEmpty())
+            }
+            val domain = AllowedDomain("example.edu", false)
+            verify(JoinChange.Add(domain), "POST", "/domains", "domain=example.edu&allow_subdomains=false")
+            verify(JoinChange.Toggle(domain), "PATCH", "/domains/example.edu", "allow_subdomains=true")
+            verify(JoinChange.Remove(domain), "DELETE", "/domains/example.edu", "")
+            verify(JoinChange.Emails(EmailRule.NoDisposable, EmailRule.Listed), "PATCH", "",
+                "emails_restricted_to_domains=true&disallow_disposable_email_addresses=false")
+            verify(JoinChange.Emails(EmailRule.Listed, EmailRule.AnyDomain), "PATCH", "", "emails_restricted_to_domains=false")
+            verify(JoinChange.Emails(EmailRule.ListedWithFallback, EmailRule.NoDisposable), "PATCH", "", "emails_restricted_to_domains=false")
+            verify(JoinChange.Invitation(false), "PATCH", "", "invite_required=false")
+            server.registerLevel(client, 62)
+            verify(JoinChange.Add(domain), "POST", "/domains", "domain=%22example.edu%22&allow_subdomains=false")
+        }
+    }
+
     @Test fun `organization export history preserves prior server records and uses versioned create and delete fields`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

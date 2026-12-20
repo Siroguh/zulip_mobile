@@ -1,0 +1,4 @@
+{"result":"success", "msg":"", "events":[
+  {"id":11, "type":"realm", "op":"update", "property":"invite_required", "value":false},
+  {"id":12, "type":"realm", "op":"update_dict", "property":"default", "data":{"emails_restricted_to_domains":true,"disallow_disposable_email_addresses":false}}
+]}

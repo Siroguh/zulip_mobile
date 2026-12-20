@@ -15,6 +15,11 @@ import chat.rill.core.*
 
 @Composable
 internal fun OrganizationDialog(panel: OrganizationPanel, settings: OrganizationSettings, organization: String, demo: Boolean) {
+    val joining by settings.joining.state.collectAsStateWithLifecycle()
+    joining?.let {
+        JoiningDialog(it, settings.joining, organization)
+        return
+    }
     val exports by settings.exports.state.collectAsStateWithLifecycle()
     exports?.let {
         ExportsDialog(it, settings.exports, organization, demo)
@@ -84,6 +89,9 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
             if (panel.privacy.isNotEmpty()) {
                 HorizontalDivider(color = palette.outlineVariant)
                 ActionButton(stringResource(R.string.organization_privacy), ready, secondary = true) { privacy = true }
+            }
+            if (panel.canViewJoining) {
+                ActionButton(stringResource(R.string.joining_title), ready, secondary = true, onClick = settings::openJoining)
             }
             if (panel.canManageExports) {
                 ActionButton(stringResource(R.string.data_exports), ready, secondary = true, onClick = settings::openExports)

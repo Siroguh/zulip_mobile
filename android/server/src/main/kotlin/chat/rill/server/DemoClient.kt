@@ -86,7 +86,16 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var welcome = WelcomeSettings(true, "")
     private var organizationPrivacy = OrganizationPrivacy.entries.associateWith { true }
     private var language = Setting.Language("en")
-    override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers, language, code)
+    private var joinPolicy = JoinPolicy(true, EmailRule.NoDisposable)
+    private val allowedDomains by lazy { json.decodeFromString<DomainResponse>(load("realm-domains.json")).snapshot().toMutableList() }
+    override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers, language, code, joining = joinPolicy)
+    override suspend fun domains() = allowedDomains.toList()
+    override suspend fun changeJoining(change: JoinChange) {
+        val next = JoiningRules(joinPolicy, domains(), currentRole(), level).after(change) ?: throw ChatFailure(Problem.Forbidden)
+        joinPolicy = next.policy
+        allowedDomains.clear()
+        allowedDomains.addAll(next.domains)
+    }
     private val consentRows = json.decodeFromString<ExportConsentResponse>(load("export-consents.json")).snapshot().associateBy { it.userId }
     private val archives by lazy { json.decodeFromString<ExportResponse>(load("realm-exports.json")).snapshot(level).toMutableList() }
     private val demoArchive by lazy { java.util.Base64.getDecoder().decode(json.parseToJsonElement(load("demo-archive.json")).jsonObject.string("tar_gz")) }

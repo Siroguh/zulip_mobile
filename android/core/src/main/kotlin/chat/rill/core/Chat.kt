@@ -99,6 +99,7 @@ sealed interface Change {
     data object UserDefaults : Change
     data object ExportConsents : Change
     data object Exports : Change
+    data object Joining : Change
     data class Linkifiers(val items: List<Linkifier>) : Change
     data class Playgrounds(val items: List<Playground>) : Change
     data class CodeDefault(val tag: String) : Change
@@ -159,6 +160,8 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun organizationUsers(): List<OrganizationUser>
     suspend fun organizationUsersById(ids: Set<Long>) = organizationUsers().filter { it.person.id in ids }
     suspend fun organizationDefaults(): OrganizationDefaults
+    suspend fun domains(): List<AllowedDomain>
+    suspend fun changeJoining(change: JoinChange)
     suspend fun exportConsents(): List<ExportConsent>
     suspend fun setOrganizationRetention(value: MessageRetention)
     suspend fun setOrganizationLanguage(value: Setting.Language)

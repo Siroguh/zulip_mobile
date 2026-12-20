@@ -214,6 +214,7 @@ private val interests = mapOf(
     "realm_user_settings_defaults" to Change.UserDefaults,
     "realm_export_consent" to Change.ExportConsents,
     "realm_export" to Change.Exports,
+    "realm_domains" to Change.Joining,
     "invites_changed" to Change.Invitations,
     "realm_user" to Change.People,
     "custom_profile_fields" to Change.People,
@@ -472,6 +473,8 @@ internal fun Api.eventChanges(me: Person) = flow {
                     setting("message_retention_days")?.let { days = (it as? JsonPrimitive)?.intOrNull ?: 0 }
                     if (setting("send_welcome_emails") != null || setting("welcome_message_custom_text") != null) changes.add(Change.Onboarding)
                     if (setting("default_language") != null || setting("default_code_block_language") != null) changes.add(Change.UserDefaults)
+                    if (setting("invite_required") != null || setting("emails_restricted_to_domains") != null ||
+                        setting("disallow_disposable_email_addresses") != null) changes.add(Change.Joining)
                     if (queue.level >= 530) (setting("default_code_block_language") as? JsonPrimitive)?.takeIf { it.isString }?.let { codeDefault = it.content }
                     setting("plan_type")?.let { plan = (it as? JsonPrimitive)?.intOrNull ?: 0 }
                     if (queue.level >= 392) {
