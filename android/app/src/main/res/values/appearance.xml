@@ -13,6 +13,11 @@
     <string name="spacing_default">%1$d%% · Default</string>
     <string name="web_full_width">Use full width on wide screens</string>
     <string name="animate_images">Play animated image previews</string>
+    <string name="autoplay_images">Play animated images automatically</string>
+    <string name="autoplay_images_hint">Applies to uploaded images in chats and the gallery across all accounts. When off, tap Play animation to start.</string>
+    <string name="play_animation">Play animation</string>
+    <string name="stop_animation">Stop animation</string>
+    <string name="animation_error">Retry animation</string>
     <string name="on_hover">On hover</string>
     <string name="user_list_style">User list style</string>
     <string name="list_compact">Compact</string>

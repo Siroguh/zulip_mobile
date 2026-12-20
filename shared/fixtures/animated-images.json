@@ -1,0 +1,15 @@
+{
+  "result": "success", "msg": "", "found_oldest": true, "found_newest": true,
+  "messages": [
+    {
+      "id": 201, "type": "stream", "stream_id": 20, "display_recipient": "design", "subject": "Motion",
+      "timestamp": 1767078180, "sender_id": 2, "sender_full_name": "Maya Chen", "flags": ["read"],
+      "content": "<div class=\"message_inline_image\"><a href=\"/user_uploads/1/demo/dot%20loop.gif\"><img data-animated=\"true\" data-original-dimensions=\"320x180\" data-original-content-type=\"image/gif\" src=\"/user_uploads/thumbnail/1/demo/dot%20loop.gif/840x560.webp\"></a></div>"
+    },
+    {
+      "id": 202, "type": "stream", "stream_id": 20, "display_recipient": "design", "subject": "Motion",
+      "timestamp": 1767078190, "sender_id": 2, "sender_full_name": "Maya Chen", "flags": ["read"],
+      "content": "<p><img class=\"inline-image\" alt=\"A moving dot\" data-original-src=\"/user_uploads/1/demo/dot.webp\" data-animated=\"true\" src=\"/user_uploads/thumbnail/1/demo/dot.webp/840x560.webp\"></p>"
+    }
+  ]
+}

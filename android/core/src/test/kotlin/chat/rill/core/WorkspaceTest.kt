@@ -10655,6 +10655,36 @@ class WorkspaceTest {
         assertNull(store.state.value.feedAnchor)
     }
 
+    @Test fun `uploaded image autoplay is opt in and independent of web animation preferences`() = runTest {
+        val disk = object : ReadPolicyStorage {
+            var value = ReadingOptions(inAppBrowser = true)
+            var fail = true
+            override suspend fun load() = value
+            override suspend fun save(options: ReadingOptions) {
+                if (fail) error("unavailable")
+                value = options
+            }
+        }
+        val reading = DeviceReading(this, disk)
+        val store = WorkspaceStore(Client(), this, reading)
+        store.preferences.apply(Change.Preferences(mapOf(Preference.AnimatedPreviews to Setting.Playback.Always)), false)
+        advanceUntilIdle()
+        assertEquals(false, reading.state.value.options?.autoplayImages)
+        reading.autoplayImages(true)
+        assertEquals(true, reading.state.value.options?.autoplayImages)
+        advanceUntilIdle()
+        assertEquals(false, reading.state.value.options?.autoplayImages)
+        assertEquals(Problem.Storage, reading.state.value.problem)
+        disk.fail = false
+        reading.autoplayImages(true)
+        advanceUntilIdle()
+        store.preferences.apply(Change.Preferences(mapOf(Preference.AnimatedPreviews to Setting.Playback.Never)), false)
+        val restored = DeviceReading(this, disk)
+        advanceUntilIdle()
+        assertEquals(ReadingOptions(inAppBrowser = true, autoplayImages = true), restored.state.value.options)
+        assertEquals(Setting.Playback.Never, store.preferences.state.value.values[Preference.AnimatedPreviews])
+    }
+
     @Test fun `website tabs preview immediately, roll back on failure and survive unrelated reading changes`() = runTest {
         val disk = object : ReadPolicyStorage {
             var value = ReadingOptions(Setting.Read.Never, Landing.Conversations, Setting.Theme.Dark)

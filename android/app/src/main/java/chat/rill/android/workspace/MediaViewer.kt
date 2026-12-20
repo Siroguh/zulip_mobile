@@ -14,7 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -30,15 +29,16 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 import kotlinx.coroutines.*
 import java.io.OutputStream
-import java.nio.ByteBuffer
 import kotlin.math.roundToInt
 
-internal suspend fun decodeImage(source: ImageDecoder.Source, software: Boolean = false, maxSide: Int = 2048) = withContext(Dispatchers.IO) {
+internal suspend fun decodeImage(source: ImageDecoder.Source, software: Boolean = false, maxSide: Int = 2048,
+                                 onAnimated: (() -> Unit)? = null) = withContext(Dispatchers.IO) {
     ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
         if (software) decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         val size = info.size
         val longest = maxOf(size.width, size.height)
         if (longest > 16384 || size.width.toLong() * size.height > 64_000_000) throw PreviewLimitExceeded()
+        if (info.isAnimated) onAnimated?.invoke()
         if (longest > maxSide) {
             val scale = maxSide.toFloat() / longest
             decoder.setTargetSize((size.width * scale).roundToInt().coerceAtLeast(1), (size.height * scale).roundToInt().coerceAtLeast(1))
@@ -119,7 +119,7 @@ internal fun MediaViewer(downloads: Downloads, file: Attachment, gallery: List<A
 
 @Composable
 private fun ColumnScope.Preview(downloads: Downloads, file: Attachment, original: MediaOriginal) {
-    var bitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var picture by remember { mutableStateOf<UploadImage?>(null) }
     var error by remember { mutableStateOf<Int?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(attempt) {
@@ -127,7 +127,7 @@ private fun ColumnScope.Preview(downloads: Downloads, file: Attachment, original
         try {
             val bytes = downloads.preview(file)
             original.image = bytes
-            bitmap = decodeImage(ImageDecoder.createSource(ByteBuffer.wrap(bytes)))
+            picture = decodeUpload(bytes, 2048)
         } catch (_: PreviewLimitExceeded) {
             error = R.string.large_image
         } catch (_: Exception) {
@@ -135,11 +135,16 @@ private fun ColumnScope.Preview(downloads: Downloads, file: Attachment, original
             error = R.string.image_error
         }
     }
-    val image = bitmap
+    val image = picture
     if (image != null) return ZoomableImage(image, file.name)
+    val cache = LocalThumbnails.current
+    val thumbnail = remember(cache, file) { cache.preview(file) }
     val problem = error
     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-        if (problem == null) CircularProgressIndicator()
+        if (problem == null && thumbnail != null) {
+            Image(thumbnail, file.name, Modifier.fillMaxSize())
+            LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+        } else if (problem == null) CircularProgressIndicator()
         else Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(stringResource(problem), style = type.bodyLarge)
             if (problem != R.string.large_image) TextButton({ attempt++ }) { Text(stringResource(R.string.retry)) }
@@ -148,7 +153,8 @@ private fun ColumnScope.Preview(downloads: Downloads, file: Attachment, original
 }
 
 @Composable
-internal fun ColumnScope.ZoomableImage(image: ImageBitmap, label: String) {
+private fun ColumnScope.ZoomableImage(picture: UploadImage, label: String) {
+    val image = picture.bitmap
     var zoom by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     fun toggleZoom() {
@@ -156,7 +162,7 @@ internal fun ColumnScope.ZoomableImage(image: ImageBitmap, label: String) {
         offset = Offset.Zero
     }
     Box(Modifier.weight(1f).fillMaxWidth().clipToBounds(), contentAlignment = Alignment.Center) {
-        Image(image, label, Modifier.fillMaxSize()
+        UploadPicture(picture, label, Modifier.fillMaxSize()
             .pointerInput(Unit) { detectTapGestures(onDoubleTap = { toggleZoom() }) }
             .pointerInput(image) {
                 detectTransformGestures { center, pan, scale, _ ->

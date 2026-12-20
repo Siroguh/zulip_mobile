@@ -19,15 +19,20 @@ import kotlin.coroutines.resumeWithException
 @Serializable private data class ThumbnailStatus(@SerialName("has_thumbnail") val ready: Boolean)
 
 @Serializable internal class ThumbnailFormat(
-    val name: String = "", val format: String = "", val animated: Boolean = true,
+    val name: String = "", val format: String = "", val animated: Boolean? = null,
     @SerialName("max_width") val width: Int = 0, @SerialName("max_height") val height: Int = 0,
 )
 
 // Every uploaded image has a still, even if the original is animated. Do not select a
 // high-resolution transcode or interpolate an arbitrary server-provided path component.
 internal fun List<ThumbnailFormat>.preferredStill() = asSequence().filter {
-    !it.animated && it.width in 1..1600 && it.height in 1..1600 && it.format in setOf("webp", "jpg", "png", "gif") &&
+    it.animated == false && it.width in 1..1600 && it.height in 1..1600 && it.format in setOf("webp", "jpg", "png", "gif") &&
         it.name == "${it.width}x${it.height}.${it.format}"
+}.minByOrNull { kotlin.math.abs(it.width - 840) }?.name
+
+internal fun List<ThumbnailFormat>.preferredAnimation() = asSequence().filter {
+    it.animated == true && it.width in 1..1600 && it.height in 1..1600 && it.format in setOf("webp", "gif") &&
+        it.name == "${it.width}x${it.height}-anim.${it.format}"
 }.minByOrNull { kotlin.math.abs(it.width - 840) }?.name
 
 internal class DownloadApi(private val api: Api) : DownloadClient {
@@ -36,6 +41,7 @@ internal class DownloadApi(private val api: Api) : DownloadClient {
         .callTimeout(0, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
 
     override val pendingThumbnailFormat = api.pendingThumbnailFormat.asStateFlow()
+    override val animatedThumbnailFormat = api.animatedThumbnailFormat.asStateFlow()
 
     override suspend fun thumbnailReady(thumbnail: Thumbnail): Boolean {
         if (!thumbnail.pending || api.featureLevel < 479 || thumbnail.path.substringAfterLast('/') != pendingThumbnailFormat.value)

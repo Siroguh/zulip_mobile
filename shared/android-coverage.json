@@ -67,7 +67,7 @@
       "manage-user-groups", "manage-user-group-membership", "combined-feed", "channel-feed", "left-sidebar",
       "channel-folders", "manage-channel-folders", "desktop-notifications", "email-notifications",
       "mobile-notifications", "digest-emails", "hide-message-content-in-emails", "change-your-profile-picture",
-      "linking-to-zulip", "image-video-and-website-previews", "start-a-call",
+      "linking-to-zulip", "image-video-and-website-previews", "animated-gifs", "start-a-call",
       "create-a-poll", "collaborative-to-do-lists", "custom-emoji", "change-your-timezone", "scroll-to-date", "configure-home-view",
       "configure-email-visibility", "change-your-email-address", "change-your-name", "change-your-password", "view-zulip-version",
       "view-all-bots-in-your-organization", "view-your-bots", "add-a-bot-or-integration", "outgoing-webhooks", "bots-overview",

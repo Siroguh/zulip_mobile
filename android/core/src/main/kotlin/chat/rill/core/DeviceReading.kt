@@ -14,7 +14,8 @@ enum class Landing(val code: Int) {
 }
 
 data class ReadingOptions(val policy: Setting.Read = Setting.Read.Always, val landing: Landing = Landing.Newest,
-                          val theme: Setting.Theme = Setting.Theme.System, val inAppBrowser: Boolean = false)
+                          val theme: Setting.Theme = Setting.Theme.System, val inAppBrowser: Boolean = false,
+                          val autoplayImages: Boolean = false)
 
 interface ReadPolicyStorage {
     suspend fun load(): ReadingOptions
@@ -44,6 +45,7 @@ class DeviceReading(private val scope: CoroutineScope, private val storage: Read
     fun landAt(landing: Landing) = save { copy(landing = landing) }
     fun theme(theme: Setting.Theme) = save { copy(theme = theme) }
     fun inAppBrowser(enabled: Boolean) = save { copy(inAppBrowser = enabled) }
+    fun autoplayImages(enabled: Boolean) = save { copy(autoplayImages = enabled) }
 
     private fun save(change: ReadingOptions.() -> ReadingOptions) {
         val current = mutable.value

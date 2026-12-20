@@ -18,6 +18,7 @@ internal class DevicePreferences(private val context: Context) : ReadPolicyStora
     private val landing = intPreferencesKey("feed_landing")
     private val theme = intPreferencesKey("color_theme")
     private val inAppBrowser = booleanPreferencesKey("in_app_browser")
+    private val autoplayImages = booleanPreferencesKey("autoplay_images")
 
     private fun guideKey(demo: Boolean) = booleanPreferencesKey(if (demo) "demo_guide_dismissed" else "guide_dismissed")
 
@@ -33,7 +34,7 @@ internal class DevicePreferences(private val context: Context) : ReadPolicyStora
         return ReadingOptions(Setting.Read.entries.find { it.code == code } ?: Setting.Read.Never,
             Landing.entries.find { it.code == values[landing] } ?: Landing.Newest,
             Setting.Theme.entries.find { it.code == values[theme] } ?: Setting.Theme.System,
-            inAppBrowser = values[inAppBrowser] == true)
+            inAppBrowser = values[inAppBrowser] == true, autoplayImages = values[autoplayImages] == true)
     }
 
     override suspend fun save(options: ReadingOptions) {
@@ -42,6 +43,7 @@ internal class DevicePreferences(private val context: Context) : ReadPolicyStora
             it[landing] = options.landing.code
             it[theme] = options.theme.code
             it[inAppBrowser] = options.inAppBrowser
+            it[autoplayImages] = options.autoplayImages
         }
     }
 }

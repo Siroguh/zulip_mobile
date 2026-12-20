@@ -36,6 +36,8 @@ internal fun AppearanceDialog(state: PreferenceState, set: (Preference, Setting)
             Text(stringResource(R.string.read_device), style = type.titleMedium, color = palette.onSurface)
             device.options?.let {
                 SelectSetting(R.string.color_theme, it.theme, Setting.Theme.entries, ready, { theme -> theme.description() }, reading::theme)
+                Option(it.autoplayImages, R.string.autoplay_images, ready, reading::autoplayImages)
+                Text(stringResource(R.string.autoplay_images_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
             }
             device.problem?.let {
                 ProblemText(it)

@@ -353,6 +353,7 @@ internal fun Api.eventChanges(me: Person) = flow {
             val queue = register()
             featureLevel = queue.level
             pendingThumbnailFormat.value = if (queue.level >= 479) queue.thumbnailFormats.preferredStill() else null
+            animatedThumbnailFormat.value = if (queue.level >= 273) queue.thumbnailFormats.preferredAnimation() else null
             reminderNoteLimit = queue.noteLimit
             messageLimit = queue.messageLength?.takeIf { it > 0 } ?: LEGACY_MESSAGE_LIMIT
             uploadLimitMiB = queue.uploadLimit?.coerceAtLeast(0)

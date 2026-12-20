@@ -75,6 +75,7 @@ internal class Api(val http: OkHttpClient, val origin: String, account: Account?
     var messageLimit: Int = LEGACY_MESSAGE_LIMIT
     var uploadLimitMiB: Int? = null
     val pendingThumbnailFormat = MutableStateFlow<String?>(null)
+    val animatedThumbnailFormat = MutableStateFlow<String?>(null)
     val echoQueue = MutableStateFlow<String?>(null)
     @Volatile var account = account
         private set

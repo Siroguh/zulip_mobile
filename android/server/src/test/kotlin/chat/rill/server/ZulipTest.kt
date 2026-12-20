@@ -4177,6 +4177,43 @@ class ZulipTest {
         assertEquals(108L, client.messages(query, Position.Before(109)).messages.single().id)
     }
 
+    @Test fun `animated thumbnails use the advertised variant only on verified images from level 273`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.registerLevel(client, 273)
+            val variant = client.animatedThumbnailFormat.value
+            assertEquals("840x560-anim.webp", variant)
+            assertNull(client.pendingThumbnailFormat.value)
+            server.reply(fixture("animated-images"))
+            val rows = client.messages(Feed.Recent).messages
+            server.takeRequest()
+            assertEquals(listOf(201L, 202L), rows.map { it.id })
+            for (row in rows) {
+                // Both a bare image link and an inline Markdown image carry the thumbnail on a run.
+                val image = (row.body.blocks.single() as Block.Paragraph).spans.single().image!!
+                val still = Thumbnail.from(image, client.organization)!!
+                val animated = Thumbnail.animation(image, client.organization, variant)!!
+                assertEquals(still.file, animated.file)
+                assertEquals(image.src.removeSuffix(".webp") + "-anim.webp", animated.path)
+                server.reply("synthetic bytes")
+                client.thumbnail(animated, java.io.ByteArrayOutputStream())
+                val request = server.takeRequest()
+                assertEquals(animated.path, request.url.encodedPath)
+                assertNotNull(request.headers["Authorization"])
+                for (bad in listOf(image.copy(animated = false), image.copy(pending = true), image.copy(src = ""),
+                    image.copy(src = "https://elsewhere.example.org${image.src}"), image.copy(original = "/user_uploads/1/other.gif"))) {
+                    assertNull(Thumbnail.animation(bad, client.organization, variant))
+                }
+                assertNull(Thumbnail.animation(image, client.organization, "../other.gif"))
+            }
+            assertNull(listOf(ThumbnailFormat("840x560-anim.webp", "webp", null, 840, 560),
+                ThumbnailFormat("../a.webp", "webp", true, 840, 560),
+                ThumbnailFormat("4096x4096-anim.webp", "webp", true, 4096, 4096)).preferredAnimation())
+            server.registerLevel(client, 272)
+            assertNull(client.animatedThumbnailFormat.value)
+        }
+    }
+
     @Test fun `placeholder status uses the authenticated encoded upload path and an advertised still from level 479`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

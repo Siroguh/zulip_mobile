@@ -16,6 +16,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 
 | Fixture | `/api/v1/…` (GET unless noted) | What it exercises |
 | --- | --- | --- |
+| `animated-images.json`, `preferences-queue.json` | `messages`, `POST register` | Both link previews and Markdown images can have `data-animated="true"` on a still thumbnail. Select an animated variant from `server_thumbnail_formats` (273+) only for a matching upload. |
 | `math-series.json` | `POST messages/render` | KaTeX inline exponential series with scripted sums, factorials, a definite integral, spacing and double-struck real numbers. Keep the original delimiters when the screen needs multiple lines. |
 | `rescate-orbital.mmd` | Mermaid source | 100 nodes in 10 subgraphs with 144 edges, including cycles, labels, accents and custom colors. Keep the entire diagram when sharing from a zoomed view. |
 | `preferences-queue.json`, `preferences-events.json` | `POST register`, `events`, `PATCH settings` | `allow_private_data_export` is personal consent (level 293+). Require an explicit review to grant it, accept live `user_settings` updates, and never write it as a new-user default. |

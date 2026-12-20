@@ -24,10 +24,11 @@ fun uploadLink(href: String, organization: String): Attachment? {
     return Attachment(parts.last(), path)
 }
 
-private val noPendingThumbnails = MutableStateFlow<String?>(null).asStateFlow()
+private val noThumbnailFormat = MutableStateFlow<String?>(null).asStateFlow()
 
 interface DownloadClient {
-    val pendingThumbnailFormat: StateFlow<String?> get() = noPendingThumbnails
+    val pendingThumbnailFormat: StateFlow<String?> get() = noThumbnailFormat
+    val animatedThumbnailFormat: StateFlow<String?> get() = noThumbnailFormat
     suspend fun thumbnailReady(thumbnail: Thumbnail): Boolean = false
     suspend fun thumbnail(thumbnail: Thumbnail, output: OutputStream)
     suspend fun download(path: String, output: OutputStream, progress: (Long, Long?) -> Unit)
@@ -55,6 +56,13 @@ const val playbackLimitMiB = 128
 class Thumbnail private constructor(val file: Attachment, val path: String, val pending: Boolean) {
     companion object {
         private val format = Regex("[a-zA-Z0-9_-]+\\.[a-zA-Z0-9]+")
+
+        fun animation(image: InlineImage, organization: String, variant: String?): Thumbnail? {
+            if (!image.animated || image.pending || variant == null || !format.matches(variant)) return null
+            val still = from(image, organization) ?: return null
+            val path = still.path.substringBeforeLast('/') + "/" + variant
+            return if (path == still.path) null else Thumbnail(still.file, path, false)
+        }
 
         fun from(image: InlineImage, organization: String, pendingFormat: String? = null): Thumbnail? {
             // MessageBody removes src beyond the per-message preview budget, including spinners.
@@ -108,6 +116,7 @@ data class DownloadPanel(
 class Downloads(private val client: DownloadClient, private val scope: CoroutineScope) {
     private val thumbnails = Semaphore(2)
     val pendingThumbnailFormat get() = client.pendingThumbnailFormat
+    val animatedThumbnailFormat get() = client.animatedThumbnailFormat
 
     suspend fun <T> smallImage(path: String, decode: suspend (ByteArray) -> T): T = thumbnails.withPermit {
         val output = PreviewBuffer(emojiByteLimit)

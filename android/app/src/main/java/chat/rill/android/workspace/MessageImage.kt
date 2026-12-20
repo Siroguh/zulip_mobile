@@ -1,6 +1,5 @@
 package chat.rill.android.workspace
 
-import android.graphics.ImageDecoder
 import android.util.LruCache
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -19,7 +18,6 @@ import androidx.lifecycle.compose.currentStateAsState
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
-import java.nio.ByteBuffer
 import kotlinx.coroutines.ensureActive
 
 internal open class CachedImage(val bitmap: ImageBitmap) {
@@ -31,6 +29,13 @@ internal class ThumbnailCache {
         override fun sizeOf(key: String, value: CachedImage) = value.bytes + key.length * 2
     }
     fun get(key: String) = cache.get(key)?.bitmap
+    fun upload(key: String) = cache.get(key) as? UploadImage
+    fun preview(file: Attachment): ImageBitmap? {
+        val directory = "/user_uploads/thumbnail/${file.url.removePrefix("/user_uploads/")}"
+        return cache.snapshot().entries.lastOrNull { (path, image) ->
+            image is UploadImage && path.substringBeforeLast('/') == directory
+        }?.value?.bitmap
+    }
     fun diagram(key: String) = cache.get(key) as? Drawing
     fun put(key: String, bitmap: ImageBitmap) = put(key, CachedImage(bitmap))
     fun put(key: String, image: CachedImage) { cache.put(key, image) }
@@ -44,19 +49,19 @@ internal fun MessageImage(image: InlineImage, organization: String) {
     // History can arrive before registration publishes the organization's formats.
     val format = if (image.pending) downloads.pendingThumbnailFormat.collectAsStateWithLifecycle().value else null
     val thumbnail = remember(image, organization, format) { Thumbnail.from(image, organization, format) } ?: return
+    val animated = if (image.animated) downloads.animatedThumbnailFormat.collectAsStateWithLifecycle().value else null
+    val variant = remember(image, organization, animated) { Thumbnail.animation(image, organization, animated) }
     val cache = LocalThumbnails.current
-    var bitmap by remember(cache, thumbnail.path) { mutableStateOf(cache.get(thumbnail.path)) }
+    var picture by remember(cache, thumbnail.path) { mutableStateOf(cache.upload(thumbnail.path)) }
     var failed by remember(cache, thumbnail.path, thumbnail.pending) { mutableStateOf(false) }
     val visible = !thumbnail.pending || LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
     LaunchedEffect(cache, thumbnail.path, thumbnail.pending, visible) {
-        if (!visible || failed || bitmap != null) return@LaunchedEffect
+        if (!visible || failed || picture != null) return@LaunchedEffect
         try {
-            val decoded = downloads.thumbnail(thumbnail) { bytes ->
-                decodeImage(ImageDecoder.createSource(ByteBuffer.wrap(bytes)), maxSide = 720)
-            }
+            val decoded = downloads.thumbnail(thumbnail) { bytes -> decodeUpload(bytes, 720) }
             ensureActive()
             cache.put(thumbnail.path, decoded)
-            bitmap = decoded
+            picture = decoded
         } catch (_: Exception) {
             ensureActive()
             failed = true
@@ -69,9 +74,9 @@ internal fun MessageImage(image: InlineImage, organization: String) {
         Box(Modifier.weight(1f).aspectRatio(ratio).clip(control)
             .background(palette.surfaceContainer).border(1.dp, palette.outlineVariant, control)
             .clickable(onClickLabel = open) { downloads.open(file) }, contentAlignment = Alignment.Center) {
-            val ready = bitmap
+            val ready = picture
             when {
-                ready != null -> Image(ready, file.name, Modifier.fillMaxSize())
+                ready != null -> UploadPicture(ready, file.name, Modifier.fillMaxSize(), variant)
                 failed -> Text(open, Modifier.padding(12.dp), style = type.labelLarge, color = palette.secondary)
                 else -> CircularProgressIndicator(Modifier.size(24.dp))
             }

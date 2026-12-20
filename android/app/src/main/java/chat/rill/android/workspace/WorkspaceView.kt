@@ -44,12 +44,14 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, switchAccount: () -> 
     val state by store.state.collectAsStateWithLifecycle()
     val emoji by store.emoji.catalog.collectAsStateWithLifecycle()
     val preferences by store.preferences.state.collectAsStateWithLifecycle()
+    val device by store.reading.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val website = remember(context, store) {
         { url: String -> runCatching { context.openBrowser(url, store.reading.state.value.options?.inAppBrowser == true) }.isSuccess }
     }
     CompositionLocalProvider(LocalMutedUsers provides state.mutedUsers, LocalDownloads provides store.downloads,
         LocalWebsite provides website,
+        LocalAutoplayImages provides (device.options?.autoplayImages == true),
         LocalEmoji provides emoji,
         LocalPlaygrounds provides store.playgrounds,
         LocalEmojiStyle provides rememberEmojiStyle(preferences.emojiSet),
