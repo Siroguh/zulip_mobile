@@ -32,6 +32,14 @@ These are specific working flows. Related web options that still need work are l
 
 *The alias finds the person but is not inserted into the message. Uploads add links to the draft. Opening another draft keeps the current text.*
 
+### Reading and writing code
+
+Open **#engineering → Faster local builds**. **Wrap** fits the Bash example to the screen. **Copy code** preserves the original four lines, including the indentation before `echo`. Search for `install` to see matches inside both a comment and a string.
+
+![Light theme with wrapped Bash copied into the composer, dark search results highlighting two matches, and Python language suggestions in the message editor](android/docs/code.png)
+
+*In a reply or edit, use **Format text → Code** or **Ctrl + Shift + C**. A single selected line becomes inline code. Multiple lines or an empty selection create a block. Choose **Code language** to search the [offline catalog](shared/code/pygments.tsv) of 600 languages and 925 tags. Choosing Python after typing `py3` keeps that exact alias.*
+
 ## Partially implemented
 
 | Area | Working boundary | What is missing or still needs verification |
@@ -40,7 +48,7 @@ These are specific working flows. Related web options that still need work are l
 | Offline use | Real accounts and local compositions survive process death. The demo runs without a server. | Store and reopen real history and unread state offline. Reconcile edits, moves, deletions, retention and access changes after reconnecting. |
 | Authentication | Native credential exchange and browser callback handling are implemented and tested against synthetic HTTPS. | Verify real configured providers and enterprise deployments. Browser-mediated passkeys depend on the provider; there is no native passkey flow. |
 | Search and navigation | Interactive results, saved views, native conversation links and supported search links work. | Cover remaining web filter combinations and saved-view fragments. Unsupported links must never silently lose filters or change the DM audience. |
-| Rich messages | Native paragraphs, quotes, lists, tables, spoilers, code, emoji, timestamps, previews, files and media work. | Syntax highlighting, code language defaults, playgrounds, rendered math and an integrated animated GIF picker. |
+| Rich messages | Native paragraphs, quotes, lists, tables, spoilers, syntax highlighting, emoji, timestamps, previews, files and media work. | Code language defaults, playgrounds, rendered math and an integrated animated GIF picker. |
 | Language and display | Personal language changes Zulip web, desktop and personal notifications. Admins can independently set automated notices and invitation language. Web font and spacing controls sync separately from device theme. | Translate Rill’s English menus. The server validates the offline language choices; availability can vary by version. Web typography settings do not resize native text. |
 | Channels and permissions | The client evaluates current role, group membership, policy, destination and deadlines for supported actions. | Expose the remaining channel and organization permission editors, including who may post, start topics, invite, move, edit and delete. |
 | Users and defaults | People can edit permitted profile values. Admins can configure many starting preferences, welcome messages and default channels. | Create, reorder and remove profile field definitions; finish default settings and reset existing users to defaults. |
