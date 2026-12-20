@@ -216,7 +216,15 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         tools.insert(file.attachment)
     }
     val calls = CallLinks(client, scope)
-    val links = ConversationLinks(client, scope, { current.policies }) { screen ->
+    val links = ConversationLinks(client, scope, { current.policies }, verifyExternal = { screen ->
+        val chat = (screen as? Screen.Thread)?.chat
+        if (chat is Conversation.Direct) {
+            // Account activation can finish before the first registration snapshot.
+            val ready = withTimeoutOrNull(15_000) { state.first { it.mutesLoaded } } ?: throw ChatFailure(Problem.Network)
+            if (chat.mutedDirect(ready.mutedUsers)) throw ChatFailure(Problem.Forbidden)
+        }
+        if (current.inspection?.detail == Detail.Edit) throw ChatFailure(Problem.Forbidden)
+    }) { screen ->
         if (folders.state.value.open) folders.back()
         composer.close()
         if (screen is Screen.Topics && screen.channel.id !in current.subscriptions) {

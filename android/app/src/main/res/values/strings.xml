@@ -1000,6 +1000,12 @@
     <string name="copy_dm_link">Copy link to conversation</string>
     <string name="opening_link">Opening conversation…</string>
     <string name="open_link">Open conversation</string>
+    <string name="invalid_conversation_link">Use a complete HTTPS link to a Zulip channel, topic, direct conversation or message.</string>
+    <string name="link_choose_account">Choose an account to open this conversation.</string>
+    <string name="link_no_account">None of your signed-in accounts match this organization and conversation.</string>
+    <string name="link_sign_in">Sign in to %1$s to open the conversation.</string>
+    <string name="link_cancel">Cancel opening link</string>
+    <string name="share_link_instead">Share link as text instead</string>
     <string name="link_failed">Couldn’t open this link</string>
     <string name="link_unavailable">The conversation may no longer be available, or you may not have access.</string>
     <string name="zoom_in">Zoom in</string>

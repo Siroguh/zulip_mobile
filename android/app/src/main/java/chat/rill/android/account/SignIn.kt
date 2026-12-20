@@ -3,7 +3,7 @@ package chat.rill.android.account
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -67,10 +67,12 @@ fun SignIn(session: Session, model: SessionModel) {
                 .padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) content@{
                 Icon(painterResource(R.drawable.rill_wordmark), stringResource(R.string.app_name), Modifier.size(126.dp, 36.dp))
                 val incoming by model.incoming.collectAsStateWithLifecycle()
-                incoming?.takeIf { it.text != null }?.let { share ->
+                incoming?.takeIf { it.text != null || it.conversation != null }?.let { share ->
+                    val link = share.conversation.takeIf { share.viewing }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.share_sign_in), Modifier.weight(1f), style = type.bodyMedium)
-                        Tool(R.drawable.ms_close, stringResource(R.string.share_cancel)) { model.dismiss(share) }
+                        Text(if (link == null) stringResource(R.string.share_sign_in) else stringResource(R.string.link_sign_in, link.origin),
+                            Modifier.weight(1f), style = type.bodyMedium)
+                        Tool(R.drawable.ms_close, stringResource(if (link == null) R.string.share_cancel else R.string.link_cancel)) { model.dismiss(share) }
                     }
                 }
                 if (session.savedOrigin != null) {
@@ -180,13 +182,13 @@ fun SignIn(session: Session, model: SessionModel) {
 /** Resolve a generic HTTPS browser first. An app handling this organization's links
  * specifically should never be given the browser flow's one-time pad. */
 private fun Context.openBrowser(url: String) {
-    val generic = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.invalid/"))
+    val generic = Intent(Intent.ACTION_VIEW, "https://example.invalid/".toUri())
         .addCategory(Intent.CATEGORY_BROWSABLE)
     val flags = PackageManager.ResolveInfoFlags.of((PackageManager.MATCH_DEFAULT_ONLY or PackageManager.GET_RESOLVED_FILTER).toLong())
     val preferred = packageManager.resolveActivity(generic, flags)?.activityInfo?.packageName
     val browsers = packageManager.queryIntentActivities(generic, flags)
         .filter { it.filter?.countDataAuthorities() == 0 }.map { it.activityInfo.packageName }.distinct()
-    val targets = browsers.map { Intent(generic).setPackage(it).setData(Uri.parse(url)) }
+    val targets = browsers.map { Intent(generic).setPackage(it).setData(url.toUri()) }
     val direct = targets.firstOrNull { it.`package` == preferred } ?: targets.singleOrNull()
     if (direct != null) startActivity(direct) else {
         check(targets.isNotEmpty())

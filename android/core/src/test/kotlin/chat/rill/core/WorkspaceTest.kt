@@ -3609,6 +3609,37 @@ class WorkspaceTest {
         assertNull(store.links.state.value)
     }
 
+    @Test fun `external DM links wait for muted accounts and check the active identity on every attempt`() = runTest {
+        val client = Client().apply { directory = listOf(me, Person(2, "Sam")) }
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing()
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("unsent"))
+        val link = ExternalConversation.parse("https://demo/#narrow/dm/1,2-dm")!!
+        store.links.open(link)
+        runCurrent()
+        assertSame(link, store.links.state.value?.link)
+        assertEquals(Screen.Thread(first), store.state.value.screen)
+        client.updates.emit(setOf(Change.Registered, Change.MutedUsers(setOf(2))))
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, store.links.state.value?.problem)
+        assertEquals("unsent", store.state.value.draft)
+        client.updates.emit(setOf(Change.MutedUsers(emptySet())))
+        advanceUntilIdle()
+        for (url in listOf("https://demo:8443/#narrow/channel/10", "https://demo/#narrow/dm/2,3-dm")) {
+            store.links.open(ExternalConversation.parse(url)!!)
+            advanceUntilIdle()
+            assertEquals(Problem.Forbidden, store.links.state.value?.problem)
+            assertEquals(Screen.Thread(first), store.state.value.screen)
+        }
+        store.links.open(link)
+        advanceUntilIdle()
+        assertEquals("dm:2", (store.state.value.screen as Screen.Thread).chat.key)
+        store.dispatch(Action.Back)
+        assertEquals("unsent", store.state.value.draft)
+        job.cancel()
+    }
+
     @Test fun `a forged link cannot switch audiences or omit an unavailable DM participant`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

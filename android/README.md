@@ -175,6 +175,8 @@ Type `#` or choose **Message tools → Link to a channel or topic**. Tap a subsc
 
 Use **Copy link to message** beside a message, or the top-right menu to copy a channel, topic or DM conversation link. Quotes include a link back to the original. Tap a conversation link from the current organization in a message or preview to open it here, or paste it into message search and choose **Open conversation**. Rill looks up the current destination of linked messages, including moved topics, and highlights the target of a message link. Back returns to the previous conversation and its draft. Copying a link does not grant access.
 
+From a browser or another app, share a single Zulip HTTPS conversation URL to Rill and choose **Open conversation**. You can also share the URL as plain text in a draft. Rill accepts explicit Android `ACTION_VIEW` intents addressed to `chat.rill.android/.MainActivity`; ordinary web links still use your browser. Choose a matching account or add one. Matching includes the HTTPS host, port and, for multi-person DM links, your participant ID. Signed-out links stay in memory while you sign in. The link never initiates sign-in or contacts its host by itself.
+
 Messages and composer previews render headings, nested lists, quotes, inline formatting, Unicode emoji, tables and code blocks. Scroll wide tables and code sideways, or use **Copy code**. Tap a mention to open that person’s profile. Global times use the device time zone. Tap a spoiler heading to reveal or hide its content; conversation previews and local filters only see the heading.
 
 Sending scrolls to the latest message once your post appears in the conversation. If you scroll up, **Jump to latest** returns to the bottom, even within a long message.

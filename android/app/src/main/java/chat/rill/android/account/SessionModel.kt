@@ -24,7 +24,13 @@ data class Session(
     val accounts: List<AccountLabel> = emptyList(),
     val choosing: Boolean = false,
     val adding: Boolean = false,
-)
+) {
+    internal fun matches(link: ExternalConversation, account: AccountLabel?): Boolean {
+        val client = workspace?.client ?: return false
+        val id = account?.id ?: if (demo) WorkspaceId(client.webOrigin, client.me.id) else return false
+        return link.matches(id)
+    }
+}
 
 class SessionModel(application: Application) : AndroidViewModel(application) {
     private val vault = AccountVault(application)
@@ -43,8 +49,14 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
 
     internal fun receive(intent: Intent) {
         readingShare?.cancel()
+        val links = mutable.value.workspace?.links
+        if (links?.state?.value?.link is ExternalConversation) links.cancel()
         val quotes = mutable.value.workspace?.quotes
         if (quotes?.state?.value?.sharedText != null) quotes.close()
+        if (intent.action == Intent.ACTION_VIEW) {
+            pending.value = IncomingShare(viewing = true, conversation = ExternalConversation.parse(intent.dataString.orEmpty()))
+            return
+        }
         val loading = IncomingShare(loading = true)
         pending.value = loading
         readingShare = viewModelScope.launch {
@@ -56,17 +68,25 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
         if (pending.compareAndSet(share, null)) readingShare?.cancel()
     }
 
-    internal fun shareTo(share: IncomingShare, account: AccountLabel?) {
-        val text = share.text ?: return
+    internal fun shareTo(share: IncomingShare, account: AccountLabel?, opening: Boolean) {
         val state = mutable.value
         if (state.busy || state.adding || state.choosing || pending.value !== share || state.workspace == null) return
         if (state.demo != (account == null) || account != null && account !in state.accounts) return
+        val link = share.conversation.takeIf { opening }
+        if (opening && (link == null || !state.matches(link, account)) || !opening && share.text == null) return
+        fun deliver(store: WorkspaceStore) {
+            if (!pending.compareAndSet(share, null)) return
+            if (link != null) {
+                store.interaction()
+                store.links.open(link)
+            } else store.share(requireNotNull(share.text), share.files)
+        }
         if (state.demo || state.accounts.firstOrNull() == account) {
-            if (pending.compareAndSet(share, null)) state.workspace.share(text, share.files)
+            deliver(state.workspace)
         } else attempt {
             val next = activate(saved.single { it.id == account?.id })
             // A newer intent or cancellation during login supersedes this review.
-            if (pending.compareAndSet(share, null)) requireNotNull(next.workspace).share(text, share.files)
+            deliver(requireNotNull(next.workspace))
             next
         }
     }

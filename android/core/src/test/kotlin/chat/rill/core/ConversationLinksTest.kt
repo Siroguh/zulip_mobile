@@ -8,6 +8,34 @@ class ConversationLinksTest {
     private val me = Person(3, "Alex")
     private fun parse(text: String) = conversationLink(text, origin)
 
+    @Test fun `external links select only the exact organization and included DM accounts`() {
+        val link = ExternalConversation.parse("https://CHAT.example.org:8443/app/#narrow/dm/1,3-dm/near/87")!!
+        assertEquals(origin, link.origin)
+        assertTrue(link.matches(WorkspaceId(origin, 1)))
+        assertTrue(link.matches(WorkspaceId(origin, 3)))
+        assertFalse(link.matches(WorkspaceId(origin, 2)))
+        assertFalse(link.matches(WorkspaceId("https://chat.example.org", 1)))
+        assertFalse(link.matches(WorkspaceId("https://elsewhere.example.org:8443", 3)))
+        val channel = ExternalConversation.parse("https://chat.example.org:443/#narrow/channel/20-design/topic/Inbox.20layout")!!
+        assertEquals(ConversationLink.ChannelLink(20, "Inbox layout"), channel.target)
+        assertTrue(channel.matches(WorkspaceId("https://chat.example.org", 100)))
+        val self = ExternalConversation.parse("$origin/#narrow/dm/3-dm")!!
+        assertTrue(self.matches(WorkspaceId(origin, 3)))
+        assertFalse(self.matches(WorkspaceId(origin, 4)))
+        assertTrue(ExternalConversation.parse("$origin/#narrow/dm/3-Alex")!!.matches(WorkspaceId(origin, 4)))
+        assertNull(ExternalConversation.parse("$origin/#narrow/dm/3,3-dm"))
+    }
+
+    @Test fun `external routes never guess a realm from relative or ambiguous addresses`() {
+        for (prefix in listOf("", "/", "//elsewhere/", "https:////chat.example.org/", "http://chat.example.org/",
+            "https://user@chat.example.org/", "https://chat.example.org:/", "https://chat.example.org:0/",
+            "https://chat.example.org:65536/", "https://chat.example.org/other/../", "$origin/?secret=1", "$origin/redirect/")) {
+            assertNull(prefix, ExternalConversation.parse("${prefix}#narrow/channel/42"))
+        }
+        assertNull(ExternalConversation.parse("$origin/#narrow/channel/42/is/unread"))
+        assertNull(ExternalConversation.parse("$origin/#narrow/channel/42/topic/" + "a".repeat(8192)))
+    }
+
     @Test fun `composer links replace only the current token and extend channels into topics`() {
         val channel = Channel(42, "Release notes")
         val channels = listOf(channel, Channel(50, "random"))

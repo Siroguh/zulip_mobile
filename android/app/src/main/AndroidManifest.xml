@@ -25,6 +25,17 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="zulip" android:host="login" />
             </intent-filter>
+            <!-- Explicit VIEW intents only: arbitrary self-hosted realms cannot be verified
+                 as Android App Links. Browser users can always choose Share → Rill. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="*" />
+                <data android:path="/" />
+                <data android:path="/app" />
+                <data android:path="/app/" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SEND_MULTIPLE" />

@@ -24,13 +24,39 @@ fun Message.fragment(me: Person) = conversation.fragment(me) + "/near/$id"
 
 sealed interface ConversationLink {
     data class ChannelLink(val id: Long, val topic: String?) : ConversationLink
-    data class Direct(val ids: Set<Long>) : ConversationLink
+    data class Direct(val ids: Set<Long>, val selfOnly: Boolean = false) : ConversationLink
     data class Anchored(val id: Long, val highlight: Boolean, val direct: Direct?) : ConversationLink
 }
 
 /** A Channels-tab selection has a configurable destination. Explicit topic and feed actions bypass it. */
 internal data class ChannelSelection(val channel: Channel, val unread: Boolean, val order: Setting.TopicOrder) : ConversationLink
 internal data class UnreadSelection(val row: UnreadRow) : ConversationLink
+
+/** External links have no implicit base URL. Keep the verified origin attached across account
+ * selection, retries and asynchronous lookups; never resolve a relative link in a guessed realm. */
+class ExternalConversation private constructor(val origin: String, internal val target: ConversationLink) : ConversationLink {
+    fun matches(account: WorkspaceId): Boolean {
+        if (!account.origin.equals(origin, ignoreCase = true)) return false
+        val direct = if (target is ConversationLink.Anchored) target.direct else target as? ConversationLink.Direct
+        // A multi-person permalink identifies all participants. A legacy single-ID DM
+        // operand identifies just the other person, relative to the selected account.
+        return direct == null || account.userId in direct.ids || direct.ids.size == 1 && !direct.selfOnly
+    }
+
+    companion object {
+        fun parse(url: String): ExternalConversation? {
+            if (url.length !in 1..8192) return null
+            val uri = runCatching { URI(url) }.getOrNull() ?: return null
+            if (!uri.scheme.equals("https", true) || uri.host == null || uri.rawUserInfo != null ||
+                uri.rawPath !in setOf("/", "/app", "/app/") || uri.rawQuery != null || uri.rawAuthority.endsWith(':') ||
+                '%' in uri.rawAuthority || uri.port != -1 && uri.port !in 1..65535) return null
+            val origin = "https://${uri.host.lowercase()}" + if (uri.port == -1 || uri.port == 443) "" else ":${uri.port}"
+            val fragment = uri.rawFragment ?: return null
+            val target = conversationLink("#$fragment", origin) ?: return null
+            return ExternalConversation(origin, target)
+        }
+    }
+}
 
 private fun String.positiveId() = takeIf { all { it in '0'..'9' } }?.toLongOrNull()?.takeIf { it > 0 }
 
@@ -42,7 +68,8 @@ fun conversationLink(href: String, origin: String): ConversationLink? {
     val parts = uri.rawFragment?.split('/') ?: return null
     val topics = parts.first() == "topics" && parts.size == 3 && parts[1] == "channel"
     if (!topics && (parts.first() != "narrow" || parts.size !in listOf(3, 5, 7))) return null
-    val slug = parts[2].unescape()?.substringBefore('-') ?: return null
+    val operand = parts[2].unescape() ?: return null
+    val slug = operand.substringBefore('-')
     val link = when (parts[1]) {
         "stream", "channel" -> {
             val id = slug.positiveId() ?: return null
@@ -52,8 +79,10 @@ fun conversationLink(href: String, origin: String): ConversationLink? {
         }
         "dm", "pm-with" -> {
             if (parts.size > 5) return null
-            val ids = slug.split(',').map { it.positiveId() ?: return null }.toSet()
-            ConversationLink.Direct(ids)
+            val ids = slug.split(',').map { it.positiveId() ?: return null }
+            if (ids.distinct().size != ids.size) return null
+            // A copied self-DM permalink is absolute, unlike a single recipient's name slug.
+            ConversationLink.Direct(ids.toSet(), ids.size == 1 && operand == "$slug-dm")
         }
         else -> return null
     }
@@ -67,6 +96,7 @@ data class LinkRequest(val link: ConversationLink, val problem: Problem? = null)
 
 class ConversationLinks(private val client: ChatClient, private val scope: CoroutineScope,
                         private val policies: () -> Map<String, TopicVisibility>,
+                        private val verifyExternal: suspend (Screen) -> Unit,
                         private val navigate: (Screen) -> Unit) {
     private val mutable = MutableStateFlow<LinkRequest?>(null)
     val state = mutable.asStateFlow()
@@ -102,6 +132,13 @@ class ConversationLinks(private val client: ChatClient, private val scope: Corou
     }
 
     private suspend fun resolve(link: ConversationLink): Screen = when (link) {
+        is ExternalConversation -> {
+            if (!link.matches(WorkspaceId(origin, client.me.id))) throw ChatFailure(Problem.Forbidden)
+            val screen = resolve(link.target)
+            currentCoroutineContext().ensureActive()
+            verifyExternal(screen)
+            screen
+        }
         is UnreadSelection -> {
             val chat = client.messageConversation(link.row.last)
             if (chat.key != link.row.chat.key) throw ChatFailure(Problem.Forbidden)
@@ -113,6 +150,7 @@ class ConversationLinks(private val client: ChatClient, private val scope: Corou
             if (link.topic == null) Screen.Topics(channel) else Screen.Thread(Conversation.Thread(channel, link.topic))
         }
         is ConversationLink.Direct -> {
+            if (link.selfOnly && client.me.id !in link.ids) throw ChatFailure(Problem.Forbidden)
             val people = client.people().associateBy { it.id } + (client.me.id to client.me)
             val participants = link.ids.map { people[it] ?: throw ChatFailure(Problem.Forbidden) }
             Screen.Thread(Conversation.Direct.of(participants, client.me))
@@ -122,7 +160,8 @@ class ConversationLinks(private val client: ChatClient, private val scope: Corou
             // or change DM participants based on a mismatched anchor in an untrusted link.
             val chat = client.messageConversation(link.id)
             if (chat is Conversation.Direct) {
-                if (link.direct == null || chat.people.map { it.id }.toSet() + client.me.id != link.direct.ids + client.me.id)
+                if (link.direct == null || link.direct.selfOnly && client.me.id !in link.direct.ids ||
+                    chat.people.map { it.id }.toSet() + client.me.id != link.direct.ids + client.me.id)
                     throw ChatFailure(Problem.Forbidden)
             } else if (link.direct != null) throw ChatFailure(Problem.Forbidden)
             Screen.Thread(chat, link.id.takeIf { link.highlight })

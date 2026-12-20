@@ -20,13 +20,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.android.workspace.document
+import chat.rill.core.ExternalConversation
 import chat.rill.core.Upload
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
 /** Identity matters: two shares with the same text are independent requests. */
 internal class IncomingShare(val text: String? = null, val files: List<Upload> = emptyList(),
-                             val loading: Boolean = false, val denied: Boolean = false)
+                             val loading: Boolean = false, val denied: Boolean = false,
+                             val viewing: Boolean = false, val conversation: ExternalConversation? = null)
 
 // Read metadata only after checking the whole batch. Never coerce a URI into text or
 // use general provider access in place of a read grant from the sharing app.
@@ -58,7 +60,7 @@ internal suspend fun Intent.readShare(context: Context): IncomingShare = try {
     require(text.length <= 65_536 && '\u0000' !in text)
     if (uris.isEmpty()) {
         require(!multiple && !hasExtra(Intent.EXTRA_STREAM) && type in setOf("text/plain", "text/markdown") && text.isNotBlank())
-        IncomingShare(text)
+        IncomingShare(text, conversation = ExternalConversation.parse(text.trim()))
     } else {
         require(uris.size <= 20 && uris.distinct().size == uris.size && clipped == uris && items.size == uris.size)
         require(uris.all { it.scheme == "content" && !it.authority.isNullOrBlank() })
@@ -80,27 +82,49 @@ internal fun ShareAccount(session: Session, model: SessionModel) {
     val pending by model.incoming.collectAsStateWithLifecycle()
     val share = pending ?: return
     val text = share.text
-    if (text != null && (session.workspace == null || session.adding || session.choosing)) return
+    val link = share.conversation
+    if ((text != null || link != null) && (session.workspace == null || session.adding || session.choosing)) return
+    var opening by remember(share) { mutableStateOf(share.viewing && link != null) }
+    val accounts = if (session.demo) listOf(null) else session.accounts
+    val choices = if (opening && link != null) accounts.filter { session.matches(link, it) } else accounts
     fun cancel() = model.dismiss(share)
     AlertDialog(onDismissRequest = ::cancel, containerColor = palette.surface,
-        title = { Text(stringResource(R.string.share_to_rill), style = type.titleLarge) },
+        title = { Text(stringResource(when {
+            opening -> R.string.open_link
+            share.viewing -> R.string.link_failed
+            else -> R.string.share_to_rill
+        }), style = type.titleLarge) },
         text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (share.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-            else if (text == null) Text(stringResource(if (share.denied) R.string.upload_access_error else R.string.share_invalid)) else {
-                if (share.files.isNotEmpty()) Text(stringResource(R.string.share_files_count, share.files.size), style = type.titleSmall)
-                if (text.isNotEmpty()) Text(text, style = type.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                Text(stringResource(R.string.share_choose_account), style = type.bodySmall, color = palette.onSurfaceVariant)
+            else if (text == null && link == null) Text(stringResource(when {
+                share.viewing -> R.string.invalid_conversation_link
+                share.denied -> R.string.upload_access_error
+                else -> R.string.share_invalid
+            })) else {
+                if (opening && link != null) {
+                    Text(link.origin, style = type.titleSmall)
+                    Text(stringResource(if (choices.isEmpty()) R.string.link_no_account else R.string.link_choose_account), style = type.bodyMedium)
+                    if (choices.isEmpty() && !session.demo) TextButton(model::addAccount, enabled = !session.busy) {
+                        Text(stringResource(R.string.add_account))
+                    }
+                } else {
+                    if (share.files.isNotEmpty()) Text(stringResource(R.string.share_files_count, share.files.size), style = type.titleSmall)
+                    if (!text.isNullOrEmpty()) Text(text, style = type.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.share_choose_account), style = type.bodySmall, color = palette.onSurfaceVariant)
+                }
+                if (text != null && link != null) TextButton({ opening = !opening }, enabled = !session.busy) {
+                    Text(stringResource(if (opening) R.string.share_link_instead else R.string.open_link))
+                }
                 if (session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 session.problem?.let { ProblemText(it) }
-                val accounts = if (session.demo) listOf(null) else session.accounts
-                for (account in accounts) {
+                for (account in choices) {
                     HorizontalDivider(color = palette.outlineVariant)
-                    Column(Modifier.fillMaxWidth().clickable(!session.busy) { model.shareTo(share, account) }
+                    Column(Modifier.fillMaxWidth().clickable(!session.busy) { model.shareTo(share, account, opening) }
                         .heightIn(min = 56.dp).padding(vertical = 8.dp)) {
                         Text(account?.id?.origin?.removePrefix("https://") ?: session.workspace?.client?.organization.orEmpty(), style = type.titleSmall)
                         Text(account?.email ?: session.workspace?.client?.me?.name.orEmpty(), style = type.bodyMedium)
                     }
                 }
             }
-        } }, confirmButton = { TextButton(::cancel) { Text(stringResource(if (text == null && !share.loading) R.string.close else R.string.cancel)) } })
+        } }, confirmButton = { TextButton(::cancel) { Text(stringResource(if (text == null && link == null && !share.loading) R.string.close else R.string.cancel)) } })
 }
