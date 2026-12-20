@@ -18,7 +18,8 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
-private fun NavigationView.title(): String {
+private fun NavigationView.title(stars: Int? = null): String {
+    if (builtIn == BuiltInView.Starred && stars != null) return stringResource(R.string.starred_total, stars)
     val label = when (builtIn) {
         BuiltInView.Inbox -> R.string.inbox
         BuiltInView.Recent -> R.string.recent
@@ -35,7 +36,7 @@ private fun NavigationView.title(): String {
 }
 
 @Composable
-internal fun ViewShortcuts(state: ViewState, store: WorkspaceStore, inbox: Inbox?, filter: @Composable () -> Unit) {
+internal fun ViewShortcuts(state: ViewState, store: WorkspaceStore, inbox: Inbox?, stars: Int?, filter: @Composable () -> Unit) {
     val reminders = LocalSavedFeatures.current.available(ScheduleKind.Reminders)
     val level = LocalSavedFeatures.current.level
     val pinned = remember(state.configured, reminders, level) { state.items.filter { it.pinned && it.available(level) && it.builtIn != BuiltInView.Recent &&
@@ -54,14 +55,14 @@ internal fun ViewShortcuts(state: ViewState, store: WorkspaceStore, inbox: Inbox
             AssistChip(onClick = { store.openView(view) }, trailingIcon = if (count != null && count > 0) {
                 { UnreadCount(count) }
             } else null, label = {
-                Text(view.title(), Modifier.widthIn(max = 200.dp), style = type.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(view.title(stars), Modifier.widthIn(max = 200.dp), style = type.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             })
         }
     }
 }
 
 @Composable
-internal fun ViewsDialog(state: ViewState, store: WorkspaceStore) {
+internal fun ViewsDialog(state: ViewState, store: WorkspaceStore, stars: Int?) {
     val views = store.views
     val editor = state.editor
     if (editor != null) {
@@ -90,7 +91,7 @@ internal fun ViewsDialog(state: ViewState, store: WorkspaceStore) {
                     item { Text(stringResource(if (pinned) R.string.pinned else R.string.more_views), Modifier.padding(vertical = 12.dp),
                         style = type.labelMedium, color = palette.onSurfaceVariant) }
                     items(section, key = { it.fragment }) { view ->
-                        val title = view.title()
+                        val title = view.title(stars)
                         val available = view.available(LocalSavedFeatures.current.level)
                         HorizontalDivider(color = palette.outlineVariant)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

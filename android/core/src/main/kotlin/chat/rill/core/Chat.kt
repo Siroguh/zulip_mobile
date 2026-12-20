@@ -82,6 +82,7 @@ sealed interface Change {
     data object Registered : Change
     data object Disconnected : Change
     data object NewMessage : Change
+    data class StarCount(val count: Int) : Change
     data class Unreads(val rows: List<UnreadRow>, val incomplete: Boolean = false) : Change {
         internal val byConversation by lazy { rows.associateBy { it.chat.key } }
     }
@@ -173,7 +174,8 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun send(to: Conversation, text: String, requestId: java.util.UUID = java.util.UUID.randomUUID()): Long
     suspend fun markRead(ids: List<Long>)
     suspend fun markRange(feed: Feed, read: Boolean, start: Long? = null)
+    suspend fun unstar(scope: StarScope)
 }
 
-enum class Problem { Address, Credentials, BrowserLogin, NoBrowser, Forbidden, RateLimit, Network, Server, Storage, Send, Rejected, MissingChannel, BroadcastDenied, SendPending, Unsubscribed, LastOwner, LastUser, PartialDeactivation, QuoteUnavailable, EditChanged, TopicDeletion, UploadSize, UploadAccess }
+enum class Problem { Address, Credentials, BrowserLogin, NoBrowser, Forbidden, RateLimit, Network, Server, Storage, Send, Rejected, MissingChannel, BroadcastDenied, SendPending, Unsubscribed, LastOwner, LastUser, PartialDeactivation, QuoteUnavailable, EditChanged, TopicDeletion, Unstar, UploadSize, UploadAccess }
 class ChatFailure(val problem: Problem) : Exception(problem.name)

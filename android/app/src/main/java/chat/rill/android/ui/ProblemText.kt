@@ -32,6 +32,7 @@ fun ProblemText(problem: Problem, modifier: Modifier = Modifier) {
         Problem.QuoteUnavailable -> R.string.quote_unavailable
         Problem.EditChanged -> R.string.edit_changed
         Problem.TopicDeletion -> R.string.topic_deletion_uncertain
+        Problem.Unstar -> R.string.unstar_uncertain
         Problem.Unsubscribed -> R.string.unsubscribed_error
         Problem.LastOwner -> R.string.last_owner_error
         Problem.LastUser -> R.string.last_user_error

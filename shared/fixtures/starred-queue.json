@@ -1,0 +1,4 @@
+{
+  "queue_id":"starred", "last_event_id":9, "zulip_feature_level":525,
+  "starred_messages":[101,105,110], "user_settings":{"starred_message_counts":true}
+}

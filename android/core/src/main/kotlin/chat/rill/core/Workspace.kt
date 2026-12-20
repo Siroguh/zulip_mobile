@@ -18,6 +18,7 @@ data class Workspace(
     val screen: Screen = Screen.Home(Tab.Recent),
     val messages: List<Message> = emptyList(),
     val unreads: Change.Unreads? = null,
+    val starCount: Int? = null,
     val inboxPeople: Map<Long, Person> = emptyMap(),
     val subscriptions: Map<Long, Subscription> = emptyMap(),
     val topics: List<Topic> = emptyList(),
@@ -119,6 +120,7 @@ sealed interface Action {
     data class Seen(val ids: List<Long>) : Action
     data class Read(val id: Long) : Action
     data class MarkRange(val read: Boolean, val start: Long? = null) : Action
+    data class Unstar(val review: StarReview) : Action
     data class Inspect(val id: Long, val detail: Detail, val item: String? = null) : Action
     data class QuoteSelection(val view: Inspection, val start: Int, val end: Int, val forward: Boolean = false) : Action
     data class SelectMessages(val id: Long, val forward: Boolean = false) : Action
@@ -589,6 +591,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             is Action.Seen -> if (reading.state.value.policy?.automatic(current.screen) == true) markRead(action.ids)
             is Action.Read -> markRead(listOf(action.id), manual = true)
             is Action.MarkRange -> markRange(action)
+            is Action.Unstar -> unstar(action.review)
             is Action.Inspect -> inspect(action.id, action.detail, action.item)
             is Action.SelectMessages -> quotes.open(action.id, action.forward)
             is Action.QuoteSelection -> {
@@ -679,6 +682,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             val muted = changes.filterIsInstance<Change.MutedUsers>().singleOrNull()
             val unreads = changes.filterIsInstance<Change.Unreads>().singleOrNull()
             if (Change.Registered in changes || unreads != null) current = current.copy(unreads = unreads)
+            val stars = changes.filterIsInstance<Change.StarCount>().singleOrNull()
+            if (Change.Registered in changes || stars != null) current = current.copy(starCount = stars?.count)
             if (Change.Registered in changes || Change.People in changes) {
                 names?.cancel()
                 transcriptPeople.invalidate()
@@ -775,7 +780,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             canHideLinkPreviews = current.canHideLinkPreviews, uploadLimitMiB = current.uploadLimitMiB,
             messageRules = current.messageRules, permissionVersion = current.permissionVersion,
             recentFilter = current.recentFilter,
-            unreads = current.unreads, inboxPeople = current.inboxPeople,
+            unreads = current.unreads, starCount = current.starCount, inboxPeople = current.inboxPeople,
             mutedUsers = current.mutedUsers, mutesLoaded = current.mutesLoaded)
         checkPosting()
         load()
@@ -814,7 +819,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val feed = current.feed
         val target = (screen as? Screen.Thread)?.target
         current = current.copy(loading = !silent, problem = current.problem?.takeIf { silent &&
-            (it == Problem.Unsubscribed || it == Problem.TopicDeletion || current.inspection?.detail == Detail.Edit) })
+            (it == Problem.Unsubscribed || it == Problem.TopicDeletion || it == Problem.Unstar || current.inspection?.detail == Detail.Edit) })
         request = scope.launch {
             try {
                 when {
@@ -872,7 +877,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 throw e
             } catch (e: Exception) {
                 ensureActive()
-                val problem = current.problem?.takeIf { it == Problem.TopicDeletion } ?: (e as? ChatFailure)?.problem ?: Problem.Server
+                val problem = current.problem?.takeIf { it == Problem.TopicDeletion || it == Problem.Unstar } ?: (e as? ChatFailure)?.problem ?: Problem.Server
                 current = current.copy(loading = false, problem = problem)
             }
         }
@@ -1274,6 +1279,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
 
     private fun changeMessage(id: Long, change: MessageChange, reviewed: Boolean = false) {
+        if (change is MessageChange.Star && current.markingRange) return
         if (change is MessageChange.HidePreviews && !current.canHideLinkPreviews) return
         if (current.changing != null) return
         val message = current.messages.firstOrNull { it.id == id } ?: return
@@ -1334,6 +1340,24 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             } finally {
                 current = current.copy(changing = null)
             }
+        }
+    }
+
+    private fun unstar(review: StarReview) {
+        if (current.markingRange || current.changing != null || current.starReview(preferences.state.value.featureLevel) != review) return
+        current = current.copy(markingRange = true, problem = null)
+        scope.launch {
+            var failure: Problem? = null
+            try {
+                client.unstar(review.scope)
+            } catch (e: ChatFailure) {
+                failure = Problem.Unstar
+            } finally {
+                current = current.copy(markingRange = false)
+            }
+            ensureActive()
+            load(silent = true, reconcile = true)
+            if (failure != null) current = current.copy(problem = failure)
         }
     }
 

@@ -9,6 +9,27 @@ private fun JsonObject.flag(name: String) = (get(name) as? JsonPrimitive)?.boole
 private fun JsonArray.mentions() = any { (it as? JsonPrimitive)?.content in mentionFlags }
 private val mentionFlags = setOf("mentioned", "wildcard_mentioned", "stream_wildcard_mentioned", "topic_wildcard_mentioned")
 
+/** A queue can repeat flags, remove an inaccessible message, or add and remove the same star in one batch. */
+internal fun MutableSet<Long>.updateStars(batch: List<JsonObject>): Change.StarCount? {
+    val previous = size
+    for (event in batch) when (event.string("type")) {
+        "message" -> if (JsonPrimitive("starred") in (event["flags"] as? JsonArray).orEmpty()) {
+            (event["message"] as? JsonObject)?.number("id")?.let(::add)
+        }
+        "delete_message" -> {
+            event.number("message_id")?.let(::remove)
+            event.ids("message_ids").forEach(::remove)
+        }
+        "update_message_flags" -> if (event.string("flag") == "starred") {
+            when (event.string("op") ?: event.string("operation")) {
+                "add" -> addAll(event.ids("messages"))
+                "remove" -> event.ids("messages").forEach(::remove)
+            }
+        }
+    }
+    return if (size == previous) null else Change.StarCount(size)
+}
+
 /** One mutable index per event queue. Publish only immutable per-conversation summaries. */
 internal class UnreadIndex(private val me: Person, initial: JsonObject) {
     private class Bucket(var chat: Conversation) {

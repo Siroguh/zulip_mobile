@@ -1,0 +1,8 @@
+{"events":[
+  {"id":9,"type":"update_message_flags","flag":"starred","op":"remove","messages":[101],"all":false},
+  {"id":10,"type":"update_message_flags","flag":"starred","op":"add","messages":[101,109,113],"all":false},
+  {"id":11,"type":"update_message_flags","flag":"read","op":"add","messages":[],"all":true},
+  {"id":12,"type":"update_message_flags","flag":"starred","op":"remove","messages":[113],"all":false},
+  {"id":13,"type":"delete_message","message_ids":[105,110],"message_type":"stream","stream_id":10,"topic":"Weekly planning"},
+  {"id":14,"type":"user_settings","op":"update","property":"starred_message_counts","value":false}
+]}

@@ -395,9 +395,12 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
         set(value) {
             val previous = field.unreads()
+            val before = field.count { it.starred }
             field = value
             val updated = value.unreads()
             if (previous != updated) userUpdates.tryEmit(setOf(updated))
+            val count = value.count { it.starred }
+            if (count != before) userUpdates.tryEmit(setOf(Change.StarCount(count)))
         }
     private var nextId = history.last().id + 1
     private val versions = json.decodeFromString<Map<Long, String>>(load("demo-sources.json")).let { sources ->
@@ -473,7 +476,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override fun changes() = flow {
         emit(setOf<Change>(Change.Registered, Change.Alerts(alerts), Change.MutedUsers(mutedUsers.toSet()), Change.PrivacySettings(privacy, TypingTiming(supportsEdits = true)),
             Change.Subscriptions(subscriptions()), Change.Visibility(policies.toMap()), Change.Statuses(statuses), Change.Moderation(reasons),
-            Change.Views(views()), history.unreads(),
+            Change.Views(views()), history.unreads(), Change.StarCount(history.count { it.starred }),
             Change.Reminders(outbox.values.mapNotNull(Delivery::reminderMark).associateBy(ReminderMark::id)),
             Change.Linkifiers(rules),
             Change.UploadLimit(uploadLimitMiB),
@@ -678,6 +681,11 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             if ("dm" !in scope && !("channel" in scope && "topic" in scope)) throw ChatFailure(Problem.Server)
         }
         return { row -> terms.all { matches(row, it) != it.negated } }
+    }
+
+    override suspend fun unstar(scope: StarScope) {
+        val matches = matcher(scope.feed)
+        history = history.map { if (matches(it)) it.copy(starred = false) else it }
     }
 
     override suspend fun markRange(feed: Feed, read: Boolean, start: Long?) {

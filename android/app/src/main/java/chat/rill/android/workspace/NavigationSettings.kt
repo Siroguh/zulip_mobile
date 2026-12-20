@@ -65,6 +65,11 @@ internal fun NavigationSettings(state: PreferenceState, set: (Preference, Settin
                 TextButton(home, enabled = enabled) { Text(stringResource(R.string.go_home)) }
                 HorizontalDivider(color = palette.outlineVariant)
             }
+            state.showStarCount?.let { show ->
+                Option(show, R.string.starred_count, enabled) { set(Preference.StarCount, Setting.Toggle(it)) }
+                if (state.failed == Preference.StarCount) state.problem?.let { ProblemText(it) }
+                HorizontalDivider(color = palette.outlineVariant)
+            }
             state.channelView?.takeIf { state.channelChoices.isNotEmpty() }?.let { view ->
                 SelectSetting(R.string.channel_opens, view, state.channelChoices, enabled,
                     { stringResource(it.label) }) { set(Preference.ChannelView, it) }

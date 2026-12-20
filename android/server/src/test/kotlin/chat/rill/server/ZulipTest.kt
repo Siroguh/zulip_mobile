@@ -337,6 +337,67 @@ class ZulipTest {
         }
     }
 
+    @Test fun `bulk unstar keeps empty topic scope across batches and never uses an unrestricted narrow`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            assertTrue(runCatching { client.unstar(StarScope.Account) }.exceptionOrNull() is ChatFailure)
+            server.reply(fixture("starred-queue"))
+            server.reply("{}")
+            withTimeout(5_000) { client.changes().first() }
+            repeat(2) { server.takeRequest() }
+            val first = fixture("flag-batch")
+            val last = first.replace("\"found_newest\":false", "\"found_newest\":true")
+            server.reply(first)
+            server.reply(last)
+            server.reply(last)
+            client.unstar(StarScope.Topic(Conversation.Thread(Channel(20, "design"), "")))
+            client.unstar(StarScope.Account)
+            val star = """{"operator":"is","operand":"starred"}"""
+            repeat(3) { index ->
+                val request = server.takeRequest()
+                assertEquals("/api/v1/messages/flags/narrow", request.url.encodedPath)
+                val body = java.net.URLDecoder.decode(request.body!!.utf8(), "UTF-8").split('&')
+                val narrow = if (index == 2) "[$star]" else """[{"operator":"channel","operand":20},{"operator":"topic","operand":""},$star]"""
+                assertTrue("narrow=$narrow" in body)
+                assertTrue("flag=starred" in body && "op=remove" in body)
+                assertTrue((if (index == 1) "anchor=111" else "anchor=oldest") in body)
+                assertTrue("include_anchor=${index != 1}" in body)
+            }
+        }
+    }
+
+    @Test fun `demo topic unstar preserves other stars DMs and unread state`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        for (id in listOf(109L, 112L, 113L)) client.change(id, MessageChange.Star(true))
+        val unread = client.messages(Feed.Recent).messages.filter { it.unread }
+        client.unstar(StarScope.Topic(Conversation.Thread(Channel(20, "design"), "Inbox layout")))
+        assertEquals(listOf(110L, 112L), client.messages(StarScope.Account.feed).messages.map { it.id })
+        client.unstar(StarScope.Account)
+        assertTrue(client.messages(StarScope.Account.feed).messages.isEmpty())
+        assertEquals(unread.map { it.id }, client.messages(Feed.Recent).messages.filter { it.unread }.map { it.id })
+    }
+
+    @Test fun `starred totals use all IDs and replay only new flags and deletions independently of the count preference`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("starred-queue"))
+            server.reply(fixture("starred-events"))
+            server.reply("""{"result":"success"}""")
+            val changes = withTimeout(5_000) { client.changes().take(2).toList() }
+            assertEquals(listOf(3, 2), changes.map { it.filterIsInstance<Change.StarCount>().single().count })
+            assertEquals(listOf(Setting.Toggle(true), Setting.Toggle(false)), changes.map {
+                it.filterIsInstance<Change.Preferences>().single().values[Preference.StarCount]
+            })
+            assertTrue(server.takeRequest().body!!.utf8().substringAfter("fetch_event_types").contains("starred_messages"))
+            repeat(2) { server.takeRequest() }
+            server.reply("""{"result":"success"}""")
+            client.setPreference(Preference.StarCount, Setting.Toggle(true))
+            val request = server.takeRequest()
+            assertEquals("/api/v1/settings", request.url.encodedPath)
+            assertEquals("starred_message_counts=true", request.body!!.utf8())
+        }
+    }
+
     @Test fun `notification choices use server sounds, live capabilities and typed account updates`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

@@ -34,6 +34,8 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
     var deleting by remember(screen, review) { mutableStateOf(false) }
     var jumping by remember(screen) { mutableStateOf(false) }
     var read by remember(screen) { mutableStateOf<Boolean?>(null) }
+    val stars = state.starReview(featureLevel)
+    var unstar by remember(stars) { mutableStateOf(false) }
     val anchor = state.messages.lastOrNull()?.id
     val links = LocalConversationLinks.current
     val copy = rememberCopyLink()
@@ -93,6 +95,9 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                 onClick = { menu = false; read = true })
             if (screen !is Screen.Home) DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_unread)) }, enabled = available,
                 onClick = { menu = false; read = false })
+            if (stars != null) DropdownMenuItem(text = { Text(stringResource(
+                if (stars.scope is StarScope.Topic) R.string.unstar_topic else R.string.unstar_all)) }, enabled = available,
+                onClick = { menu = false; unstar = true })
             if (thread == null) return@DropdownMenu
             HorizontalDivider(color = palette.outlineVariant)
             val policies = listOf(TopicVisibility.Followed to R.string.follow_topic, TopicVisibility.Muted to R.string.mute_topic,
@@ -129,6 +134,16 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
         }
     }
     if (jumping) JumpDialog(screen !is Screen.Results, featureLevel >= 445, { jumping = false }, dispatch)
+    if (unstar && stars != null) {
+        val topic = (stars.scope as? StarScope.Topic)?.chat
+        AlertDialog(onDismissRequest = { unstar = false }, containerColor = palette.surface,
+            title = { Text(stringResource(if (topic != null) R.string.unstar_topic else R.string.unstar_all), style = type.titleLarge) },
+            text = { Text(if (topic != null) stringResource(R.string.unstar_topic_review, destinationLabel(topic))
+                else stringResource(R.string.unstar_all_review)) },
+            confirmButton = { TextButton({ unstar = false; dispatch(Action.Unstar(stars)) }, enabled = available) {
+                Text(stringResource(R.string.remove_stars), color = palette.error)
+            } }, dismissButton = { TextButton({ unstar = false }) { Text(stringResource(R.string.cancel)) } })
+    }
     read?.let { value ->
         val scope = when (screen) {
             is Screen.Topics -> "#${screen.channel.name}"

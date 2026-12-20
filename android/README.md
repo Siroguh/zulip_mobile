@@ -53,6 +53,10 @@ Search shows full messages newest first, with matching words highlighted in topi
 
 **Recent → Views** lists pinned and additional destinations. Combined feed lists individual unmuted messages. On Zulip 11.0 feature level 390 or newer, choose **View actions → Save as view** from a search, give it a name and optionally pin it. Use IDs for people and IDs or subscribed names for channels. Edit a view in the list to rename, unpin, remove it or restore a built-in default. Changes sync with Zulip. Unsupported web filters are labeled rather than opened as broader searches.
 
+**Account → Navigation → Show counts for starred messages** syncs with Zulip. **Views → Starred** and its pinned shortcut show the account-wide total when enabled. The count follows live changes, including stars outside the loaded message history. Zero and unavailable counts are hidden.
+
+Use **Topic actions → Unstar all in this topic** or **Views → Starred → View actions → Unstar all messages** (feature level 155+). Review the scope before confirming: the change includes older messages and, for the full account only, DMs. More specific searches never offer an account-wide removal. If a batch fails, review the refreshed results before starting another removal.
+
 **Inbox** lists unread, unmuted conversations, even those outside the latest page of previews. Counts on Recent, Direct, Channels and topic lists come from the same account-wide unread snapshot. An @ beside a count indicates mentions. Tap an Inbox conversation to jump to its first unread message regardless of your usual landing preference. **Next unread conversation** in the Recent, Inbox or conversation menu opens the oldest outstanding unread outside the current conversation. Back returns to the previous view.
 
 If Zulip truncates its unread snapshot, Inbox warns that counts may be incomplete and offers **Search all unread messages** for paged results. If the server omits the snapshot entirely, Inbox groups paged unread search results instead.

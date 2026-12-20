@@ -121,6 +121,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         val job = store.startRefreshing()
         onPauseOrDispose { job.cancel() }
     }
+    val stars = state.starCount?.takeIf { it > 0 && preferences.showStarCount == true }
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -172,7 +173,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             }
         }
         if (screen is Screen.Home) Tabs(screen.tab, dispatch)
-        if (recent && !filtering) ViewShortcuts(views, store, inbox) { filters() }
+        if (recent && !filtering) ViewShortcuts(views, store, inbox, stars) { filters() }
         filter?.let { input ->
             val value = input.text
             val focus = remember { FocusRequester() }
@@ -290,7 +291,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     DownloadDialog(store.downloads, store.uploads, state, client.organization, session.demo)
     AlertWordsDialog(store.alerts)
     EmojiManagement(store.emoji, client.me.id)
-    if (views.open) ViewsDialog(views, store)
+    if (views.open) ViewsDialog(views, store, stars)
     if (folders.open) FolderDialog(store.folders, folders, client.organization, state.subscriptions.values, store.preferences)
     DefaultChannelsDialog(store.defaults)
     GroupsDialog(store.groups, client.me, dispatch)

@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.*
 
 enum class Preference {
     Clock24, ProfileZone, SuggestZone, EmailVisibility, ReactionNames, Emoticons, EnterSends,
-    HomeView, EscapeHome, ChannelView, TopicOrder, WebRead, ChannelFolders, InboxFolders,
+    HomeView, EscapeHome, ChannelView, TopicOrder, WebRead, ChannelFolders, InboxFolders, StarCount,
     DirectDesktop, DirectSound, DirectEmail, DirectPush, PushWhileOnline,
     ChannelDesktop, ChannelSound, ChannelEmail, ChannelPush, ChannelWildcard,
     FollowedDesktop, FollowedSound, FollowedEmail, FollowedPush, FollowedWildcard,
@@ -82,12 +82,13 @@ data class PreferenceState(
     val channelChoices get() = Setting.ChannelView.entries.filter { it.since <= featureLevel }
     val reactionNames get() = enabled(Preference.ReactionNames)?.takeIf { featureLevel >= 125 }
     val emoticons get() = enabled(Preference.Emoticons)?.takeIf { featureLevel >= 80 }
+    val showStarCount get() = enabled(Preference.StarCount)?.takeIf { featureLevel >= 80 }
     val enterSends get() = enabled(Preference.EnterSends)?.takeIf { featureLevel >= 81 }
     val emojiSettings get() = reactionNames != null || emoticons != null
     val savedFeatures get() = SavedFeatures(featureLevel, noteLimit, messageLimit)
     fun available(key: Preference) = key in values && notifications?.supports(key) != false &&
         (key != Preference.ReactionNames || reactionNames != null) && (key != Preference.Emoticons || emoticons != null) &&
-        (key != Preference.EnterSends || enterSends != null)
+        (key != Preference.EnterSends || enterSends != null) && (key != Preference.StarCount || showStarCount != null)
 }
 
 /** Use only settings actually returned by the organization. Live events supersede pending writes. */

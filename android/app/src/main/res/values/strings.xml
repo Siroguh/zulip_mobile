@@ -697,6 +697,8 @@
     <string name="search_no_dates">This server does not support searching by date.</string>
     <string name="search_scope_conflict">To specify a channel, topic or DM, choose Search all messages.</string>
     <string name="starred">Starred</string>
+    <string name="starred_total">Starred · %1$d</string>
+    <string name="starred_count">Show counts for starred messages</string>
     <string name="mentions">Mentions</string>
     <string name="sent_by_me">Sent by me</string>
     <string name="files">Files</string>
@@ -855,6 +857,12 @@
     <string name="remove_reaction">Remove reaction: %1$s</string>
     <string name="star">Star message</string>
     <string name="unstar">Unstar message</string>
+    <string name="unstar_all">Unstar all messages</string>
+    <string name="unstar_topic">Unstar all in this topic</string>
+    <string name="unstar_all_review">Remove your stars from every channel and direct message in this organization, including messages outside this view? This cannot be undone.</string>
+    <string name="unstar_topic_review">Remove your stars from all messages in %1$s, including older messages? This cannot be undone.</string>
+    <string name="remove_stars">Remove stars</string>
+    <string name="unstar_uncertain">Some stars may have been removed. Check Starred before trying again.</string>
     <string name="mark_unread">Mark as unread</string>
     <string name="mark_read">Mark as read</string>
     <string name="quote">Quote and reply</string>

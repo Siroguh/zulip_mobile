@@ -196,6 +196,7 @@ class WorkspaceTest {
             if (fail) throw ChatFailure(Problem.Network)
             read.addAll(ids)
         }
+        override suspend fun unstar(scope: StarScope) = Unit
         override suspend fun markRange(feed: Feed, read: Boolean, start: Long?) {
             if (!read) this.read.removeAll { start == null || it >= start }
         }
@@ -2258,6 +2259,75 @@ class WorkspaceTest {
         settings.set(key, Setting.Toggle(true))
         advanceUntilIdle()
         assertEquals(true, settings.state.value.enterSends)
+    }
+
+    @Test fun `unstar reviews bind the exact scope visit and total and reconcile an interrupted write only once`() = runTest {
+        val source = Client()
+        val attempts = mutableListOf<StarScope>()
+        val client = object : ChatClient by source {
+            override suspend fun unstar(scope: StarScope) {
+                attempts += scope
+                delay(50)
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing()
+        runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Preferences(emptyMap(), featureLevel = 155),
+            Change.MutedUsers(emptySet()), Change.StarCount(3)))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("preserve"))
+        advanceUntilIdle()
+        fun review() = requireNotNull(store.state.value.starReview(155))
+        val previous = review()
+        assertNull(store.state.value.starReview(154))
+        assertEquals(StarScope.Topic(first), previous.scope)
+        source.updates.emit(setOf(Change.StarCount(4)))
+        runCurrent()
+        store.dispatch(Action.Unstar(previous))
+        val before = review()
+        store.dispatch(Action.Find("is:starred sender:me"))
+        advanceUntilIdle()
+        assertNull(store.state.value.starReview(155))
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        store.dispatch(Action.Unstar(before))
+        assertTrue(attempts.isEmpty())
+        val action = Action.Unstar(review())
+        val fetches = source.fetches
+        repeat(2) { store.dispatch(action) }
+        advanceUntilIdle()
+        assertEquals(listOf(StarScope.Topic(first)), attempts)
+        assertEquals(fetches + 1, source.fetches)
+        assertEquals(Problem.Unstar, store.state.value.problem)
+        assertEquals("preserve", store.state.value.draft)
+        store.dispatch(Action.Find("is:starred"))
+        advanceUntilIdle()
+        assertEquals(StarScope.Account, review().scope)
+        job.cancel()
+    }
+
+    @Test fun `star count follows the active registration across navigation rather than loaded pages`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.StarCount(1042)))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        assertEquals(1042, store.state.value.starCount)
+        client.updates.emit(setOf(Change.StarCount(1041)))
+        advanceUntilIdle()
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        assertEquals(1041, store.state.value.starCount)
+        client.updates.emit(setOf(Change.Registered))
+        advanceUntilIdle()
+        assertNull(store.state.value.starCount)
+        job.cancel()
     }
 
     @Test fun `emoticon settings are available independently of reaction name support`() {
