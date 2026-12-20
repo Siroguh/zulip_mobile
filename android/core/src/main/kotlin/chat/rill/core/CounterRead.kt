@@ -4,6 +4,32 @@ package chat.rill.core
  * review to the original queue rows, including unshown topics and the first/last IDs. */
 data class CounterRead(val target: Feed, val visit: Long, val rows: List<UnreadRow>, val incomplete: Boolean)
 
+/** Review the server's whole narrow, not just messages visible at the bottom. in:home
+ * excludes muted topics, but server queries still include messages from muted people. */
+fun Workspace.endRead(level: Int): CounterRead? {
+    val snapshot = unreads ?: return null
+    if (level < 155 || !mutesLoaded || newer || loading || pausedForLink || inspection != null || moving != null) return null
+    val rows = when (screen) {
+        is Screen.Thread -> {
+            val chat = screen.chat
+            if (chat.key in topicMoves || chat.mutedDirect(mutedUsers)) return null
+            if (chat is Conversation.Thread && (subscriptions[chat.channel.id]?.channel != chat.channel ||
+                    chat.topic.isEmpty() && level < 334)) return null
+            listOf(snapshot.byConversation[chat.key] ?: return null)
+        }
+        is Screen.Timeline -> {
+            val channel = screen.channel
+            if (channel != null) {
+                if (subscriptions[channel.id]?.channel != channel) return null
+                snapshot.rows.filter { (it.chat as? Conversation.Thread)?.channel?.id == channel.id }
+            } else snapshot.rows.filter { it.chat.visibility(policies, subscriptions) != TopicVisibility.Muted }
+        }
+        else -> return null
+    }
+    if (rows.none { !it.chat.mutedDirect(mutedUsers) }) return null
+    return CounterRead(feed ?: return null, visit, rows, snapshot.incomplete)
+}
+
 /** Absence of a badge is not evidence that a topic or channel is fully read. Check the
  * complete index, including muted topics, and bind the review to the listed destination. */
 data class ListedUnread(val target: Feed, val visit: Long, val latest: Long?)

@@ -386,17 +386,19 @@ private fun ConversationSummary(modifier: Modifier, chat: Conversation, message:
 }
 
 @Composable
-private fun ReadCounterDialog(review: CounterRead, cancel: () -> Unit, confirm: () -> Unit) {
+internal fun ReadCounterDialog(review: CounterRead, cancel: () -> Unit, confirm: () -> Unit) {
     val explanation = when (val target = review.target) {
         is Feed.Chat -> stringResource(R.string.range_scope, destinationLabel(target.conversation))
         is Feed.ChannelHistory -> stringResource(R.string.mark_channel_review, target.channel.name)
+        is Feed.Results -> stringResource(R.string.mark_combined_review)
         else -> return
     }
     AlertDialog(onDismissRequest = cancel, containerColor = palette.surface,
         title = { Text(stringResource(R.string.mark_all_read), style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(explanation)
-            if (!review.incomplete) Text(stringResource(R.string.unread_count, review.rows.sumOf { it.count }),
+            Text(if (review.incomplete) stringResource(R.string.mark_incomplete_review)
+                else stringResource(R.string.unread_count, review.rows.sumOf { it.count }),
                 style = type.labelMedium, color = palette.onSurfaceVariant)
         } }, confirmButton = { TextButton(confirm) { Text(stringResource(R.string.mark_read)) } },
         dismissButton = { TextButton(cancel) { Text(stringResource(R.string.cancel)) } })

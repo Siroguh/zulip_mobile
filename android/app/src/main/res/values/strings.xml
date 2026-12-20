@@ -931,6 +931,8 @@
     <string name="resume_reading">Resume</string>
     <string name="mark_destination_read">Mark %1$s as read</string>
     <string name="mark_channel_review">Mark every message in #%1$s as read? This includes older messages, muted topics and topics hidden by your filters.</string>
+    <string name="mark_combined_review">Mark all messages in Combined feed as read? This includes older messages and all direct messages, even those from muted users. Muted topics stay unread.</string>
+    <string name="mark_incomplete_review">The unread count is incomplete. This also marks unread messages missing from the count.</string>
     <string name="quote">Quote and reply</string>
     <string name="source">View Markdown</string>
     <string name="markdown_select_hint">Long-press to select part of the message.</string>

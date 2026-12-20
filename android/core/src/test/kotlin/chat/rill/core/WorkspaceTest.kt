@@ -3115,6 +3115,69 @@ class WorkspaceTest {
         job.cancelAndJoin()
     }
 
+    @Test fun `bottom reviews include skipped history but respect the actual feed, stale revisions and paused visits`() = runTest {
+        val source = Client()
+        val writes = mutableListOf<Feed>()
+        val store = WorkspaceStore(object : ChatClient by source {
+            override suspend fun markRange(feed: Feed, read: Boolean, start: Long?) {
+                assertTrue(read)
+                assertNull(start)
+                writes += feed
+                delay(50)
+            }
+        }, this)
+        val job = store.startRefreshing()
+        runCurrent()
+        store.reading.set(Setting.Read.Never)
+        val dm = Conversation.Direct.of(listOf(Person(11, "Alba")), source.me)
+        val rows = listOf(first, second, dm).mapIndexed { i, chat -> UnreadRow(chat, 10L + i, 20L + i, 3, 0, UnreadRevision()) }
+        source.updates.emit(setOf(Change.Registered, Change.Preferences(emptyMap(), featureLevel = 525), Change.Unreads(rows),
+            Change.Subscriptions(listOf(Subscription(channel))), Change.Visibility(listOf(second.setting(TopicVisibility.Muted)))))
+        advanceUntilIdle()
+        fun review() = Action.ReadAtEnd(requireNotNull(store.state.value.endRead(525)))
+        store.openView(NavigationView("feed", true))
+        advanceUntilIdle()
+        val combined = review()
+        assertEquals(listOf(rows.first(), rows.last()), combined.review.rows)
+        val view = store.state.value
+        assertNull(view.copy(newer = true).endRead(525))
+        assertNull(view.copy(screen = Screen.Results(Search("in:home"))).endRead(525))
+        assertNull(view.copy(unreads = null).endRead(525))
+        assertNull(view.endRead(154))
+        store.dispatch(Action.JumpBoundary(oldest = false))
+        advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        store.dispatch(combined)
+        store.dispatch(combined)
+        advanceUntilIdle()
+        store.dispatch(Action.OpenFeed(channel))
+        advanceUntilIdle()
+        val old = review()
+        assertEquals(rows.take(2), old.review.rows)
+        source.updates.emit(setOf(Change.Unreads(rows.map { it.copy(revision = UnreadRevision()) })))
+        advanceUntilIdle()
+        store.dispatch(old)
+        store.dispatch(review())
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("stay"))
+        advanceUntilIdle()
+        val original = review()
+        assertNull(store.state.value.copy(pausedForLink = true).endRead(525))
+        store.dispatch(Action.Back)
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        store.dispatch(original)
+        advanceUntilIdle()
+        assertEquals(listOf(Feed.Results(Search("in:home")), Feed.ChannelHistory(channel)), writes)
+        store.dispatch(review())
+        advanceUntilIdle()
+        assertEquals(Feed.Chat(first), writes.last())
+        assertEquals("stay", store.state.value.draft)
+        assertTrue(source.read.isEmpty())
+        job.cancelAndJoin()
+    }
+
     @Test fun `listed unread changes require a complete empty counter and the same channel or latest topic message`() = runTest {
         val source = Client()
         val writes = mutableListOf<Feed>()

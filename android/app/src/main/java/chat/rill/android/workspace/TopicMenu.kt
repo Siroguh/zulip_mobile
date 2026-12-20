@@ -222,7 +222,11 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
     read?.let { value ->
         AlertDialog(onDismissRequest = { read = null }, containerColor = palette.surface,
             title = { Text(stringResource(if (value) R.string.mark_all_read else R.string.mark_all_unread), style = type.titleLarge) },
-            text = { Text(stringResource(R.string.range_scope, screen.rangeLabel())) },
+            text = { Text(when {
+                value && screen is Screen.Timeline && screen.channel == null -> stringResource(R.string.mark_combined_review)
+                value && (screen is Screen.Topics || screen is Screen.Timeline) -> stringResource(R.string.mark_channel_review, requireNotNull(screen.channelContext).name)
+                else -> stringResource(R.string.range_scope, screen.rangeLabel())
+            }) },
             confirmButton = { TextButton({ read = null; dispatch(Action.MarkRange(value)) }, enabled = available) {
                 Text(stringResource(R.string.continue_label))
             } }, dismissButton = { TextButton({ read = null }) { Text(stringResource(R.string.cancel)) } })

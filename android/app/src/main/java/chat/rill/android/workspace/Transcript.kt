@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -33,6 +34,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
+import kotlinx.coroutines.delay
 
 /** Reverse layouts align a row's bottom at zero offset. Show the start of tall posts instead. */
 internal suspend fun LazyListState.showAnchor(index: Int, id: Long?, reverse: Boolean) {
@@ -249,6 +251,12 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
             }
         }
     }
+    if (!hidden && !searching && positioned && !results && !state.pausedForLink) {
+        val bottom by remember(list) { derivedStateOf { !list.canScrollBackward && !list.isScrollInProgress } }
+        if (bottom && !state.newer && WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
+            ReadAtEnd(state, level, automatic, dispatch)
+        }
+    }
     if (inspected != null) ReactionDialog(selected, names, client.me, store.transcriptPeople::resolve, dispatch)
     else if (history != null) {
         val message = state.messages.find { it.id == state.inspection?.id }
@@ -271,6 +279,32 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     }
     if (!hidden) typists[null]?.let { Box(Modifier.padding(horizontal = 16.dp)) { TypingLabel(it, editing = false) } }
     Composer(state, store, preferences, dispatch, expanded, expand, replyFocus)
+}
+
+@Composable
+private fun ReadAtEnd(state: Workspace, level: Int, automatic: Boolean, dispatch: (Action) -> Unit) {
+    if (state.markingRange || state.changing != null || state.loading || state.inspection != null || state.moving != null ||
+        state.messages.isEmpty() && state.problem != null) return
+    val target = remember(state.visit, state.screen, level, state.unreads, state.subscriptions, state.policies,
+        state.mutesLoaded, state.mutedUsers, state.topicMoves) { state.endRead(level) } ?: return
+    // Let visible-message reads settle before allocating space for unread history.
+    var ready by remember(automatic, state.visit) { mutableStateOf(!automatic) }
+    if (!ready) {
+        LaunchedEffect(Unit) { delay(400); ready = true }
+        return
+    }
+    var reviewing by remember(target) { mutableStateOf(false) }
+    HorizontalDivider(color = palette.outlineVariant)
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(if (target.incomplete) stringResource(R.string.unread)
+            else stringResource(R.string.unread_count, target.rows.sumOf { it.count }),
+            Modifier.weight(1f), style = type.bodySmall, color = palette.onSurfaceVariant)
+        TextButton({ reviewing = true }) { Text(stringResource(R.string.mark_all_read)) }
+    }
+    if (reviewing) ReadCounterDialog(target, { reviewing = false }) {
+        reviewing = false
+        dispatch(Action.ReadAtEnd(target))
+    }
 }
 
 @Composable
