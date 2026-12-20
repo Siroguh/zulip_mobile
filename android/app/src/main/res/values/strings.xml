@@ -725,6 +725,7 @@
     <string name="find_configured_topics">Find a channel or topic</string>
     <string name="no_configured_topics">No topics in your joined channels have custom settings. Use the menu beside a topic to follow, mute or unmute it.</string>
     <string name="topic_options">Settings for %1$s</string>
+    <string name="channel_actions">Actions for #%1$s</string>
     <string name="in_muted_channel">Muted channel</string>
     <string name="sort_channel">By channel</string>
     <string name="sort_changed">Last changed</string>

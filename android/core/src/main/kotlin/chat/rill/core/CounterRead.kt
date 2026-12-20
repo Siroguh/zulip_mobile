@@ -4,6 +4,35 @@ package chat.rill.core
  * review to the original queue rows, including unshown topics and the first/last IDs. */
 data class CounterRead(val target: Feed, val visit: Long, val rows: List<UnreadRow>, val incomplete: Boolean)
 
+/** Absence of a badge is not evidence that a topic or channel is fully read. Check the
+ * complete index, including muted topics, and bind the review to the listed destination. */
+data class ListedUnread(val target: Feed, val visit: Long, val latest: Long?)
+
+fun Workspace.listedUnread(target: Feed, level: Int): ListedUnread? {
+    val snapshot = unreads ?: return null
+    if (level < 155 || !mutesLoaded || snapshot.incomplete || topicBrowser != null) return null
+    val latest = when (target) {
+        is Feed.ChannelHistory -> {
+            val channel = target.channel
+            if (screen != Screen.Home(Tab.Channels) || subscriptions[channel.id]?.channel != channel ||
+                snapshot.rows.any { (it.chat as? Conversation.Thread)?.channel?.id == channel.id }) return null
+            null
+        }
+        is Feed.Chat -> {
+            val thread = target.conversation as? Conversation.Thread ?: return null
+            if (subscriptions[thread.channel.id]?.channel != thread.channel || thread.topic.isEmpty() && level < 334 ||
+                thread.key in snapshot.byConversation || thread.key in topicMoves) return null
+            when (screen) {
+                is Screen.Topics -> if (screen.channel == thread.channel) topics.find { it.name == thread.topic }?.lastMessageId else null
+                Screen.Home(Tab.Recent) -> messages.lastOrNull { it.conversation.key == thread.key }?.takeIf { it.conversation == thread }?.id
+                else -> null
+            } ?: return null
+        }
+        else -> return null
+    }
+    return ListedUnread(target, visit, latest)
+}
+
 fun Workspace.counterRead(target: Feed, level: Int): CounterRead? {
     val snapshot = unreads ?: return null
     if (level < 155 || !mutesLoaded || markingRange || changing != null) return null

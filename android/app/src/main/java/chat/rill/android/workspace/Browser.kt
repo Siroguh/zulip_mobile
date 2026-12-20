@@ -65,6 +65,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
     val inInbox = (state.screen as? Screen.Results)?.inbox == true
     val level = preferences.featureLevel
     var review by remember(state.visit) { mutableStateOf<CounterRead?>(null) }
+    var unread by remember(state.visit) { mutableStateOf<ListedUnread?>(null) }
     val mark: ((Feed) -> Unit)? = if (level >= 155 && state.mutesLoaded && state.unreads != null && !state.markingRange && state.changing == null)
         { target -> review = state.counterRead(target, level) } else null
     fun markChat(chat: Conversation): (() -> Unit)? {
@@ -84,6 +85,31 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                 dispatch(Action.ReadCounter(request))
             }
         } else LaunchedEffect(request) { review = null }
+    }
+    @Composable fun RangeChoice(target: Feed, close: () -> Unit) {
+        if (mark == null) return
+        val read = state.counterRead(target, level)
+        val restore = if (read == null) state.listedUnread(target, level) else null
+        if (read == null && restore == null) return
+        DropdownMenuItem(text = { Text(stringResource(if (read != null) R.string.mark_all_read else R.string.mark_all_unread)) },
+            onClick = { close(); review = read; unread = restore })
+    }
+    @Composable fun Options(chat: Conversation.Thread) {
+        TopicOptions(chat, state, level, dispatch) { close -> RangeChoice(Feed.Chat(chat), close) }
+    }
+    unread?.let { request ->
+        if (state.listedUnread(request.target, level) == request && mark != null) {
+            val label = when (val target = request.target) {
+                is Feed.ChannelHistory -> stringResource(R.string.whole_channel, target.channel.name)
+                is Feed.Chat -> destinationLabel(target.conversation)
+                else -> return@let
+            }
+            AlertDialog(onDismissRequest = { unread = null }, containerColor = palette.surface,
+                title = { Text(stringResource(R.string.mark_all_unread), style = type.titleLarge) },
+                text = { Text(stringResource(R.string.range_scope, label)) },
+                confirmButton = { TextButton({ unread = null; dispatch(Action.MarkListedUnread(request)) }) { Text(stringResource(R.string.mark_unread)) } },
+                dismissButton = { TextButton({ unread = null }) { Text(stringResource(R.string.cancel)) } })
+        } else LaunchedEffect(request) { unread = null }
     }
     val filter = state.inboxFilter
     val entries = remember(inInbox, inbox, filter.topics, visible, state.mutedUsers) {
@@ -150,7 +176,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                     modifier = rowKeys(chat),
                     mentions = count?.mentions ?: 0, dot = policy == TopicVisibility.Muted,
                     mark = count?.let { markChat(chat) }, trailing = {
-                        TopicOptions(chat, state, preferences.featureLevel, dispatch)
+                        Options(chat)
                     }) { dispatch(Action.Open(chat)) }
             }
             Screen.Directory -> items(people, key = { it.id }) { person ->
@@ -175,6 +201,8 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                             options = state.subscriptions[channel.id]?.options, count = counter?.count,
                             dot = counter?.dot == true, mark = mark?.takeIf { counter != null }?.let { read ->
                                 { read(Feed.ChannelHistory(channel)) }
+                            }, trailing = {
+                                ChannelRowMenu(channel, dispatch) { close -> RangeChoice(Feed.ChannelHistory(channel), close) }
                             }) { dispatch(Action.SelectChannel(channel)) }
                     }
                 }
@@ -188,7 +216,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                     ConversationRow(row.latest, row.unread, me, availability = availability, count = row.count, visibility = row.visibility,
                         modifier = rowKeys(row.latest.conversation),
                         mark = row.count?.let { markChat(it.chat) },
-                        options = { TopicOptions(it, state, preferences.featureLevel, dispatch) }) {
+                        options = { Options(it) }) {
                         dispatch(Action.Open(row.latest.conversation))
                     }
                 }
@@ -275,6 +303,21 @@ private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null,
         if (trailing != null) trailing() else Symbol(R.drawable.ms_chevron_right, color = palette.onSurfaceVariant)
     }
     HorizontalDivider(Modifier.padding(start = 49.dp), color = palette.outlineVariant)
+}
+
+@Composable
+private fun ChannelRowMenu(channel: Channel, dispatch: (Action) -> Unit, range: @Composable (close: () -> Unit) -> Unit) {
+    var menu by remember(channel) { mutableStateOf(false) }
+    Box {
+        Tool(R.drawable.ms_more_vert, stringResource(R.string.channel_actions, channel.name)) { menu = true }
+        DropdownMenu(menu, { menu = false }, containerColor = palette.surface) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.channel_topics)) },
+                onClick = { menu = false; dispatch(Action.OpenChannel(channel)) })
+            DropdownMenuItem(text = { Text(stringResource(R.string.channel_feed)) },
+                onClick = { menu = false; dispatch(Action.OpenFeed(channel)) })
+            if (menu) range { menu = false }
+        }
+    }
 }
 
 @Composable

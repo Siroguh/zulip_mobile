@@ -35,7 +35,8 @@ internal fun TopicChoices(chat: Conversation.Thread, state: Workspace, level: In
 }
 
 @Composable
-internal fun TopicOptions(chat: Conversation.Thread, state: Workspace, level: Int, dispatch: (Action) -> Unit) {
+internal fun TopicOptions(chat: Conversation.Thread, state: Workspace, level: Int, dispatch: (Action) -> Unit,
+                          range: (@Composable (close: () -> Unit) -> Unit)? = null) {
     if (level < 134 || chat.topic.isEmpty() && level < 334 || state.subscriptions[chat.channel.id]?.channel != chat.channel) return
     val before = state.topicSettings.entries[chat.key]
     var menu by remember(chat, before, level) { mutableStateOf(false) }
@@ -49,6 +50,7 @@ internal fun TopicOptions(chat: Conversation.Thread, state: Workspace, level: In
                 menu = false
                 dispatch(Action.SetVisibility(value, chat, before))
             }
+            if (menu) range?.invoke { menu = false }
         }
     }
 }

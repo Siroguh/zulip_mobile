@@ -132,6 +132,7 @@ sealed interface Action {
     data class MarkRange(val read: Boolean) : Action
     data class MarkUnreadFrom(val review: UnreadFrom) : Action
     data class ReadCounter(val review: CounterRead) : Action
+    data class MarkListedUnread(val review: ListedUnread) : Action
     data class ReadTopics(val scope: TopicRead, val visit: Long) : Action
     data class Unstar(val review: StarReview) : Action
     data class Inspect(val id: Long, val detail: Detail, val item: String? = null) : Action
@@ -724,6 +725,11 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 val target = action.review.target
                 if (current.counterRead(target, preferences.state.value.featureLevel) == action.review)
                     updateReadRange(target, read = true, start = null)
+            }
+            is Action.MarkListedUnread -> {
+                val target = action.review.target
+                fun valid() = current.listedUnread(target, preferences.state.value.featureLevel) == action.review
+                if (valid()) updateReadRange(target, read = false, start = null, valid = ::valid)
             }
             is Action.ReadTopics -> {
                 if (action.visit != current.visit || action.scope !in current.topicReads(preferences.state.value.featureLevel)) return

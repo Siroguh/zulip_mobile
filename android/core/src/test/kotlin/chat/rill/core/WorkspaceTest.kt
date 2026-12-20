@@ -3093,6 +3093,68 @@ class WorkspaceTest {
         job.cancelAndJoin()
     }
 
+    @Test fun `listed unread changes require a complete empty counter and the same channel or latest topic message`() = runTest {
+        val source = Client()
+        val writes = mutableListOf<Feed>()
+        val client = object : ChatClient by source {
+            override suspend fun markRange(feed: Feed, read: Boolean, start: Long?) {
+                assertFalse(read)
+                assertNull(start)
+                writes += feed
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        val empty = Change.Unreads(emptyList())
+        val hidden = Change.Unreads(listOf(UnreadRow(second, 4, 4, 1, 0)))
+        source.updates.emit(setOf(Change.Registered, Change.Preferences(emptyMap(), featureLevel = 525), empty,
+            Change.Subscriptions(listOf(Subscription(channel))), Change.Visibility(listOf(second.setting(TopicVisibility.Muted)))))
+        advanceUntilIdle()
+        val whole = Feed.ChannelHistory(channel)
+        val topic = Feed.Chat(first)
+        fun review(target: Feed) = Action.MarkListedUnread(store.state.value.listedUnread(target, 525)!!)
+        val recent = review(topic)
+        val state = store.state.value
+        assertNull(state.listedUnread(whole, 525))
+        assertNull(state.listedUnread(topic, 154))
+        assertNull(state.copy(unreads = null).listedUnread(topic, 525))
+        assertNull(state.copy(unreads = empty.copy(incomplete = true)).listedUnread(topic, 525))
+        assertNull(state.copy(subscriptions = emptyMap()).listedUnread(topic, 525))
+        assertNull(state.listedUnread(Feed.Chat(first.copy(topic = first.topic.uppercase())), 525))
+        source.newest++
+        store.dispatch(Action.Refresh)
+        advanceUntilIdle()
+        store.dispatch(recent)
+        store.dispatch(review(topic))
+        store.dispatch(review(topic))
+        advanceUntilIdle()
+        assertEquals(listOf(topic), writes)
+        store.dispatch(Action.Select(Tab.Channels))
+        advanceUntilIdle()
+        val channelReview = review(whole)
+        source.updates.emit(setOf(hidden))
+        advanceUntilIdle()
+        assertTrue(store.state.value.inbox(client.me)!!.rows.isEmpty())
+        assertNull(store.state.value.listedUnread(whole, 525))
+        store.dispatch(channelReview)
+        store.dispatch(Action.OpenChannel(channel))
+        advanceUntilIdle()
+        store.dispatch(recent)
+        store.dispatch(review(topic))
+        advanceUntilIdle()
+        assertEquals(Screen.Topics(channel), store.state.value.screen)
+        store.dispatch(Action.Back)
+        source.updates.emit(setOf(empty))
+        advanceUntilIdle()
+        store.dispatch(channelReview)
+        store.dispatch(review(whole))
+        advanceUntilIdle()
+        assertEquals(listOf(topic, topic, whole), writes)
+        assertEquals(Screen.Home(Tab.Channels), store.state.value.screen)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `topic status reads reject changed views filters and unavailable operators instead of broadening the write`() = runTest {
         val source = Client()
         val writes = mutableListOf<Feed>()
