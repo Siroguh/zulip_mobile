@@ -145,6 +145,33 @@ class ComposerFilesTest {
         assertEquals(listOf("busy", "first", "invalid", "dismissed", "last"), released)
     }
 
+    @Test fun `late picker callbacks cannot attach to another draft or release a newer camera capture`() = runTest {
+        val tools = tools()
+        val removed = mutableListOf<String>()
+        fun capture(id: String) = tools.startPicker(id) { removed += id }
+        assertTrue(capture("old"))
+        tools.close()
+        assertTrue(capture("current"))
+        tools.picked("old", 1, false) { error("wrong composer") }
+        tools.cancelPicker("old")
+        tools.picked("current", 1, true) { file("photo.jpg") }
+        val current = tools.review()
+        tools.cancelPicker("current")
+        assertEquals(listOf("old"), removed)
+        assertTrue(writes.isEmpty())
+        tools.upload(current)
+        advanceUntilIdle()
+        assertEquals(listOf("photo.jpg"), writes)
+        assertTrue(capture("cancelled"))
+        tools.cancelPicker("cancelled")
+        assertTrue(capture("revoked"))
+        allowed = false
+        tools.picked("revoked", 1, true) { error("lost permission") }
+        advanceUntilIdle()
+        assertEquals(ComposerPanel.Failed(Problem.Forbidden), tools.panel.value)
+        assertEquals(listOf("old", "current", "cancelled", "revoked"), removed)
+    }
+
     @Test fun `single selection starts immediately but a lost response never silently creates another upload`() = runTest {
         val tools = tools()
         onUpload = { throw ChatFailure(Problem.Network) }

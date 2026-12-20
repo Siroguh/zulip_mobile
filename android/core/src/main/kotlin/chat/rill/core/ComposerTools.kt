@@ -53,11 +53,32 @@ class ComposerTools(
     }
     private var request: Job? = null
     private val access = FileAccess(scope)
+    private var picker: String? = null
 
     fun close() {
         request?.cancel()
+        picker = null
         mutable.value = null
         access.close()
+    }
+
+    /** A system picker can outlive the composer that launched it. The launch token
+     * survives a rotation, but not navigation, account removal or process death. */
+    fun startPicker(token: String, release: (() -> Unit)? = null): Boolean {
+        if (picker != null || mutable.value != null || !scope.isActive || !canUpload() || limit() == 0) return false
+        picker = token
+        if (release != null) access.hold(release)
+        return true
+    }
+
+    fun cancelPicker(token: String) {
+        if (picker == token) close()
+    }
+
+    fun picked(token: String, count: Int, reviewSingle: Boolean, document: suspend (Int) -> Upload) {
+        if (picker != token) return
+        picker = null
+        if (count == 0 || !scope.isActive) close() else run { selection(count, reviewSingle, document) }
     }
 
     fun preview(text: String, editing: Boolean = false) = run {
@@ -72,7 +93,7 @@ class ComposerTools(
     }
 
     fun selectFiles(count: Int, reviewSingle: Boolean = false, release: (() -> Unit)? = null, document: suspend (Int) -> Upload) {
-        if (mutable.value == ComposerPanel.Working || mutable.value is ComposerPanel.Files || !scope.isActive) {
+        if (picker != null || mutable.value == ComposerPanel.Working || mutable.value is ComposerPanel.Files || !scope.isActive) {
             release?.invoke()
             return
         }
@@ -128,7 +149,7 @@ class ComposerTools(
     }
 
     private fun run(block: suspend () -> ComposerPanel?) {
-        if (mutable.value == ComposerPanel.Working || (mutable.value as? ComposerPanel.Files)?.uploading != null) return
+        if (picker != null || mutable.value == ComposerPanel.Working || (mutable.value as? ComposerPanel.Files)?.uploading != null) return
         mutable.value = ComposerPanel.Working
         request = scope.launch {
             try {

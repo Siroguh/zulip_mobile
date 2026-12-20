@@ -3,8 +3,6 @@ package chat.rill.android.workspace
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -45,10 +43,9 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
     val tools = if (editing) store.editTools else store.composer
     val panel by tools.panel.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val resolver = context.applicationContext.contentResolver
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) tools.selectFiles(uris.size) { resolver.document(uris[it]) }
-    }
+    val pick = rememberAttachmentPicker(tools)
+    val camera = remember(context) { context.hasCameraApp() }
+    val uploadsAllowed = canAttach && uploadLimitMiB != 0
     var menu by remember { mutableStateOf(false) }
     var building by remember { mutableStateOf<WidgetKind?>(null) }
     building?.let { kind ->
@@ -77,11 +74,12 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
             DropdownMenuItem(text = { Column {
                 Text(stringResource(R.string.upload_files))
                 if (uploadLimitMiB != null) Text(stringResource(R.string.upload_limit, uploadLimitMiB), style = type.bodySmall)
-            } }, enabled = canAttach && uploadLimitMiB != 0, onClick = {
-                menu = false
-                picker.launch(arrayOf("*/*"))
-            })
-            DropdownMenuItem(text = { Text(stringResource(R.string.paste_files)) }, enabled = canAttach && uploadLimitMiB != 0,
+            } }, enabled = uploadsAllowed, onClick = { menu = false; pick(AttachmentSource.Files) })
+            DropdownMenuItem(text = { Text(stringResource(R.string.pick_media)) }, enabled = uploadsAllowed,
+                onClick = { menu = false; pick(AttachmentSource.Media) })
+            if (camera) DropdownMenuItem(text = { Text(stringResource(R.string.take_photo)) }, enabled = uploadsAllowed,
+                onClick = { menu = false; pick(AttachmentSource.Camera) })
+            DropdownMenuItem(text = { Text(stringResource(R.string.paste_files)) }, enabled = uploadsAllowed,
                 onClick = { menu = false; context.pasteFiles(tools) })
             DropdownMenuItem(text = { Text(stringResource(R.string.uploads)) }, onClick = { menu = false; store.uploads.open() })
             DropdownMenuItem(text = { Text(stringResource(R.string.format_text)) }, onClick = { menu = false; format() })
