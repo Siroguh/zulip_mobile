@@ -4025,6 +4025,35 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `complete bulk reads keep the current window and cached conversations without another fetch`() = runTest {
+        val source = Client()
+        val store = WorkspaceStore(source, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        val counts = Change.Unreads(listOf(UnreadRevision(listOf(1L, 3L)).row(first)))
+        source.updates.emit(setOf(Change.Registered, Change.Preferences(emptyMap(), featureLevel = 530),
+            Change.Subscriptions(listOf(Subscription(channel))), counts))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        val before = source.fetches
+        store.dispatch(Action.MarkRange(true)); advanceUntilIdle()
+        repeat(3) {
+            store.dispatch(Action.Back)
+            assertFalse(store.state.value.messages.last().unread)
+            store.dispatch(Action.Open(first))
+            assertFalse(store.state.value.loading)
+            assertFalse(store.state.value.messages.last().unread)
+            advanceUntilIdle()
+        }
+        assertEquals(before, source.fetches)
+        source.updates.emit(setOf(counts.copy(incomplete = true)))
+        advanceUntilIdle()
+        val previous = source.fetches
+        store.dispatch(Action.MarkRange(true)); advanceUntilIdle()
+        assertTrue(source.fetches > previous)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `bulk previews separate channel, muted, unfollowed, direct and home scopes and leave search to Zulip`() {
         val third = Conversation.Thread(Channel(20, "product"), "Launch")
         val dm = Conversation.Direct.of(listOf(Person(4, "Robin")), Person(1, "Alex"))
@@ -4033,13 +4062,16 @@ class WorkspaceTest {
         })
         val state = Workspace(unreads = snapshot, topicSettings = TopicSettings().apply(listOf(
             first.setting(TopicVisibility.Followed), second.setting(TopicVisibility.Muted))))
-        assertEquals(setOf(1L, 11L), state.rangeReads(Feed.Chat(first)))
-        assertEquals(setOf(1L, 2L, 11L, 12L), state.rangeReads(Feed.ChannelHistory(channel)))
-        assertEquals(setOf(4L, 14L), state.rangeReads(Feed.Directs))
-        assertEquals(setOf(1L, 3L, 4L, 11L, 13L, 14L), state.rangeReads(Feed.Results(Search("in:home"))))
-        assertEquals(setOf(2L, 12L), state.rangeReads(Feed.Results(TopicRead.Muted.query)))
-        assertEquals(setOf(2L, 3L, 12L, 13L), state.rangeReads(Feed.Results(TopicRead.Unfollowed.query)))
-        assertTrue(state.rangeReads(Feed.Results(Search("is:unread sender:me"))).isEmpty())
+        assertEquals(setOf(1L, 11L), state.rangeReads(Feed.Chat(first)).ids)
+        assertEquals(setOf(1L, 2L, 11L, 12L), state.rangeReads(Feed.ChannelHistory(channel)).ids)
+        assertEquals(setOf(4L, 14L), state.rangeReads(Feed.Directs).ids)
+        assertEquals(setOf(1L, 3L, 4L, 11L, 13L, 14L), state.rangeReads(Feed.Results(Search("in:home"))).ids)
+        assertEquals(setOf(2L, 12L), state.rangeReads(Feed.Results(TopicRead.Muted.query)).ids)
+        assertEquals(setOf(2L, 3L, 12L, 13L), state.rangeReads(Feed.Results(TopicRead.Unfollowed.query)).ids)
+        val search = state.rangeReads(Feed.Results(Search("is:unread sender:me")))
+        assertTrue(search.ids.isEmpty())
+        assertFalse(search.complete)
+        assertFalse(state.copy(unreads = Change.Unreads(listOf(UnreadRow(first, 1, 11, 2, 0)))).rangeReads(Feed.Recent).complete)
     }
 
     @Test fun `bottom reviews include skipped history but respect the actual feed, stale revisions and paused visits`() = runTest {

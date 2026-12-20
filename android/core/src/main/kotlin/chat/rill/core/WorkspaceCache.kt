@@ -56,7 +56,9 @@ internal class WorkspaceCache {
     private val pages = LinkedHashMap<String, Page>(16, .75f, true)
     private val topics = LinkedHashMap<Channel, List<Topic>>(16, .75f, true)
     private var people: List<Person>? = null
-    private var connected = false
+    var queue: Any? = null
+        private set
+    private val connected get() = queue != null
     private var channels = false
     var revision = 0L
         private set
@@ -70,7 +72,7 @@ internal class WorkspaceCache {
     }
 
     fun clear(registered: Boolean = false) {
-        connected = registered
+        queue = if (registered) Any() else null
         channels = false
         people = null
         invalidateMessages()

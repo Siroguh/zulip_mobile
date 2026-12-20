@@ -77,7 +77,7 @@ internal class PendingChanges {
     }
     fun read(ids: List<Long>) { reads.addAll(ids) }
     fun finishRead(ids: List<Long>): Set<Long> = ids.filterTo(mutableSetOf()) { reads.remove(it) }
-    fun readRange(base: Workspace, target: Feed) { range = base.rangeReads(target) }
+    fun readRange(selection: RangeReads) { range = selection.ids }
     fun finishRange(): Set<Long> = range.also { range = mutableSetOf() }
     private fun excludeFromRange(ids: Collection<Long>) {
         if (range.isNotEmpty() && range.removeAll(ids.toSet())) counters = null

@@ -6,9 +6,11 @@ data class CounterRead(val target: Feed, val visit: Long, val rows: List<UnreadR
 
 /** Freeze the known members of a reviewed scope. Later arrivals are left alone until
  * Zulip reports which messages its paged write actually reached. */
-internal fun Workspace.rangeReads(target: Feed): MutableSet<Long> {
+internal class RangeReads(val ids: MutableSet<Long> = mutableSetOf(), val complete: Boolean = false)
+
+internal fun Workspace.rangeReads(target: Feed): RangeReads {
     val ids = mutableSetOf<Long>()
-    val snapshot = unreads ?: return ids
+    val snapshot = unreads ?: return RangeReads()
     val matches: (Conversation) -> Boolean = when (target) {
         Feed.Recent -> { _ -> true }
         Feed.Directs -> { it -> it is Conversation.Direct }
@@ -19,13 +21,15 @@ internal fun Workspace.rangeReads(target: Feed): MutableSet<Long> {
             Search("in:home"), Search("is:unread in:home") -> { it -> it.visibility(policies, subscriptions) != TopicVisibility.Muted }
             TopicRead.Muted.query -> { it -> it.visibility(policies, subscriptions) == TopicVisibility.Muted }
             TopicRead.Unfollowed.query -> { it -> it is Conversation.Thread && policies[it.key] != TopicVisibility.Followed }
-            else -> return ids // Only Zulip knows membership in an arbitrary search.
+            else -> return RangeReads() // Only Zulip knows membership in an arbitrary search.
         }
     }
+    var expected = 0
     for (row in snapshot.rows) if (matches(row.chat)) {
+        expected += row.count
         if (row.count == 1) ids.add(row.first) else row.revision?.collectInto(ids)
     }
-    return ids
+    return RangeReads(ids, !snapshot.incomplete && ids.size == expected)
 }
 
 /** Review the server's whole narrow, not just messages visible at the bottom. in:home

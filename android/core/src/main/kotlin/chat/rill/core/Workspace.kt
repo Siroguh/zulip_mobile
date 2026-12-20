@@ -1869,14 +1869,22 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 ensureActive()
                 if (!read) reads.values.toSet().joinAll()
                 if (current.visit != visit || !valid()) return@launch
-                if (read) {
-                    pending.readRange(current, feed)
+                val queue = cache.queue
+                val selection = if (read) current.rangeReads(feed) else null
+                if (selection != null) {
+                    pending.readRange(selection)
                     publish()
                 }
                 client.markRange(feed, read, start)
                 ensureActive()
                 val confirmed = pending.finishRange()
                 if (confirmed.isNotEmpty()) confirm(MessageUpdate.Flags(confirmed, MessageUpdate.Flag.Read, true))
+                // confirm() already patched every cached window and any in-flight page.
+                // Search membership still needs a fresh result from Zulip.
+                if (selection?.complete == true && queue != null && cache.queue === queue) {
+                    if (current.feed is Feed.Results) load(silent = true, reconcile = true)
+                    return@launch
+                }
                 cache.invalidateMessages()
                 if (current.visit == visit && !read && (screen is Screen.Thread || screen is Screen.Timeline)) leaveUnread()
                 else load(silent = true, reconcile = true)

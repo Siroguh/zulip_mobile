@@ -105,6 +105,8 @@ Counts on Recent, Direct, Channels and topic lists use the same account-wide unr
 
 Reading a message or marking it unread immediately updates its conversation, channel, home and mention counts when Zulip supplies an unread index. You can go back to the list while the change is pending. Confirming **Mark all as read** also clears known counts in the chosen conversation, channel or view. New arrivals stay visible until Zulip reports their read status. If a request fails, the counts keep any changes already confirmed by Zulip. Custom searches and marking entire ranges unread rely on the server to identify matching messages.
 
+With a complete unread index and an uninterrupted connection, **Mark all as read** updates conversations in memory so you can reopen them without reloading. Rill refreshes search results and checks the server again after a partial or failed update.
+
 **Direct → View actions → Mark all as read** includes one-to-one and group conversations, older messages and messages from muted users. Channel messages keep their read status. To mark just one conversation, tap its unread count instead.
 
 In **Inbox**, the same action covers all direct messages and unmuted topics, including older history. Clear filters and expand folded sections to make it available. Use **Recent → View actions → Mark all as read** to include muted topics too.
