@@ -5,5 +5,6 @@
   {"id":9,"type":"realm","op":"update","property":"can_delete_any_message_group","value":{"direct_members":[2],"direct_subgroups":[]}},
   {"id":10,"type":"realm","op":"update_dict","data":{"move_messages_within_stream_limit_seconds":null,"move_messages_between_streams_limit_seconds":120}},
   {"id":11,"type":"realm","op":"update","property":"can_resolve_topics_group","value":8},
-  {"id":12,"type":"realm","op":"update","property":"can_move_messages_between_channels_group","value":{"direct_members":[1],"direct_subgroups":[]}}
+  {"id":12,"type":"realm","op":"update","property":"can_move_messages_between_channels_group","value":{"direct_members":[1],"direct_subgroups":[]}},
+  {"id":13,"type":"realm","op":"update","property":"can_mention_many_users_group","value":8}
 ]}

@@ -80,7 +80,8 @@ private fun inlineDemo(line: String, directory: List<UserGroup>, custom: Map<Str
                 val id = if (group) directory.find { it.name == name && !it.inactive }?.id else groups[10].toLongOrNull()
                 val kind = if (group) "user-group" else "user"
                 val prefix = if (groups[8].isEmpty()) "@" else ""
-                if (id == null && (group || name !in listOf("all", "topic", "everyone", "channel"))) append(match.value.escaped())
+                if (id == null && (group || name !in listOf("all", "topic", "everyone", "channel", "stream"))) append(match.value.escaped())
+                else if (id == null && name == "topic") append("<span class=\"topic-mention\">${prefix}topic</span>")
                 else append("<span class=\"$kind-mention\" data-$kind-id=\"${id ?: "*"}\">$prefix${name.escaped()}</span>")
             }
         }

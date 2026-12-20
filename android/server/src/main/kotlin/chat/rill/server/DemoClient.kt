@@ -469,6 +469,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.EmojiPolicy(GroupPermission(emptySet(), setOf(10L))),
             Change.UserPolicy(level, GroupPermission(emptySet(), setOf(10L)), botPolicy),
             Change.MessageRules(MessagePolicy(level, editing = true, history = HistoryAccess.All, receipts = true,
+                broadcast = GroupPermission(emptySet(), setOf(9L)),
                 move = MovePolicy(MoveGroups(resolve = GroupPermission(emptySet(), setOf(9L)))),
                 delete = DeleteGroups(GroupPermission(emptySet(), setOf(10L)), GroupPermission(emptySet(), setOf(9L))))),
             Change.Topics(topicRules),

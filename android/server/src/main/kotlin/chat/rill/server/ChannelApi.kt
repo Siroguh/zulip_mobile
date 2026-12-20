@@ -116,8 +116,10 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
         return stream.info()
     }
 
+    override suspend fun subscriberIds(id: Long) = api.get<Subscribers>("streams/$id/members").subscribers.toSet()
+
     override suspend fun subscribers(id: Long): List<Person> {
-        val ids = api.get<Subscribers>("streams/$id/members").subscribers
+        val ids = subscriberIds(id)
         if (ids.isEmpty()) return emptyList()
         val users = api.get<Members>("users").members.associateBy { it.id }
         return ids.map { users[it]?.person() ?: Person(it, "#$it") }

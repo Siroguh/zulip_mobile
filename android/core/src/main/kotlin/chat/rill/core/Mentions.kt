@@ -27,7 +27,7 @@ data class MentionQuery(val range: Selection, val query: String, val silent: Boo
         fun matches(name: String) = name.contains(query, ignoreCase = true)
         if (channel && !silent && query.isNotBlank()) {
             if ("topic".startsWith(query, true)) add(Mention("topic", MentionKind.Topic))
-            if (listOf("all", "everyone", "channel").any { it.startsWith(query, true) }) add(Mention("all", MentionKind.Channel))
+            if (listOf("all", "everyone", "channel", "stream").any { it.startsWith(query, true) }) add(Mention("all", MentionKind.Channel))
         }
         for (person in directory.people) {
             if (person.id !in muted && matches(person.name)) add(person.mention())

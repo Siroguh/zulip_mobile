@@ -60,6 +60,7 @@ class Schedule(
     private val client: ChatClient,
     private val scope: CoroutineScope,
     private val features: () -> SavedFeatures,
+    private val broadcasts: BroadcastChecks,
     private val now: () -> Long = { System.currentTimeMillis() / 1000 },
     private val canSend: (Conversation) -> Boolean = { true },
     private val postingIssue: suspend (Conversation) -> PostingIssue? = { null },
@@ -153,14 +154,20 @@ class Schedule(
         refreshIfReady()
     }
 
-    fun save() {
+    fun save() = save(reviewed = false)
+
+    private fun save(reviewed: Boolean) {
         val item = mutable.value?.editing ?: return
-        if (!features().canSchedule(item)) return
+        if (mutable.value?.busy == true || !features().canSchedule(item)) return
         if (item.at <= now() || item.target is DeliveryTarget.Message && (item.content.isBlank() || !canSend(item.target.chat))) return
+        if (!reviewed && item.target is DeliveryTarget.Message && broadcasts.review(item.target.chat, item.content,
+                BroadcastAction.Schedule, current = { mutable.value?.editing === item && canSend(item.target.chat) }) { save(reviewed = true) }) return
+        val version = broadcasts.permissionVersion
         run { state ->
             if (item.target is DeliveryTarget.Message) {
                 val issue = postingIssue(item.target.chat)
                 currentCoroutineContext().ensureActive()
+                if (reviewed && version != broadcasts.permissionVersion) return@run state.copy(posting = PostingIssue.Retry)
                 if (issue != null || !canSend(item.target.chat) || !features().canSchedule(item)) return@run state.copy(posting = issue)
             }
             val before = revision

@@ -184,6 +184,7 @@ private fun inline(node: Node, style: Run, output: MutableList<Run>, depth: Int)
         tag == "code" -> style.copy(code = true)
         tag == "time" -> style.copy(time = runCatching { Instant.parse(node.attr("datetime")) }.getOrNull())
         node.hasClass("user-mention") -> style.copy(mention = node.attr("data-user-id").toLongOrNull(), highlight = true)
+        node.hasClass("topic-mention") -> style.copy(highlight = true)
         node.hasClass("user-group-mention") -> style.copy(highlight = true, group = node.attr("data-user-group-id").toLongOrNull())
         node.hasClass("highlight") -> style.copy(highlight = true)
         else -> style

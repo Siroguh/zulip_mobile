@@ -31,6 +31,7 @@ interface ChannelClient {
     suspend fun setDefaultChannel(id: Long, selected: Boolean)
     suspend fun channelInfo(id: Long): ChannelInfo
     suspend fun subscribers(id: Long): List<Person>
+    suspend fun subscriberIds(id: Long): Set<Long> = subscribers(id).mapTo(mutableSetOf(), Person::id)
     suspend fun subscribe(channel: Channel, join: Boolean, user: Person? = null, notify: Boolean? = null)
     suspend fun createChannel(input: NewChannel): Channel
     suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo)

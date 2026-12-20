@@ -7,13 +7,16 @@ import java.time.format.DateTimeFormatter
  * without trimming indentation or changing the text stored in a draft. */
 const val LEGACY_MESSAGE_LIMIT = 10_000
 
-fun String.messageLength(): Int {
+private inline fun <T> String.normalizedBody(block: (start: Int, end: Int) -> T): T {
     var end = length
     while (end > 0 && (this[end - 1].isWhitespace() || this[end - 1] == '\u0085')) end--
     var start = 0
     while (start < end && this[start] == '\n') start++
-    return codePointCount(start, end)
+    return block(start, end)
 }
+
+fun String.messageLength(): Int = normalizedBody { start, end -> codePointCount(start, end) }
+internal fun String.messageBody(): String = normalizedBody { start, end -> substring(start, end) }
 
 enum class Format { Bold, Italic, Strike, InlineCode, Link, Bullets, Numbers, Quote, CodeBlock, Spoiler, Rule }
 

@@ -45,6 +45,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, switchAccount: () -> 
         LocalThumbnails provides remember(store) { ThumbnailCache() },
         LocalProfiles provides store.profiles, LocalUserGroups provides store.groups, LocalConversationLinks provides store.links) {
         WorkspaceContent(store, session, state, preferences, switchAccount, signOut)
+        BroadcastDialog(store.broadcasts)
         ConversationLinkDialog(store.links)
         val quotes by store.quotes.state.collectAsStateWithLifecycle()
         quotes?.let { panel ->

@@ -15,6 +15,8 @@ data class MessagePolicy(
     val legacyOwn: Int? = null,
     val clockOffset: Long = 0,
     val move: MovePolicy = MovePolicy(),
+    val broadcast: GroupPermission? = null,
+    val legacyBroadcast: Int? = null,
 ) {
     fun now() = System.currentTimeMillis() / 1000 + clockOffset
 

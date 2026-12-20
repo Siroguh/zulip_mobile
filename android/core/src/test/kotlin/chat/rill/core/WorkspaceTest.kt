@@ -4676,6 +4676,222 @@ class WorkspaceTest {
         assertEquals(0, client.sends)
     }
 
+    private val wildcard = """<span class="user-mention channel-wildcard-mention" data-user-id="*">@all</span>"""
+
+    @Test fun `wildcards only interrupt active large channel mentions and recheck even same size audience changes`() = runTest {
+        val base = Client()
+        var audience = (1L..15).toSet()
+        var renders = 0
+        var lists = 0
+        val client = object : ChatClient by base {
+            override suspend fun render(text: String): String {
+                renders++
+                return if ('`' in text) "<code>@**all**</code>" else wildcard
+            }
+            override suspend fun subscriberIds(id: Long): Set<Long> { lists++; return audience }
+        }
+        val store = WorkspaceStore(client, this)
+        val checks = store.broadcasts
+        fun send(text: String) {
+            store.dispatch(Action.Edit(text))
+            store.dispatch(Action.Send)
+            advanceUntilIdle()
+        }
+        store.dispatch(Action.Open(Conversation.Direct.of(listOf(client.me), client.me)))
+        send("@**all**")
+        store.dispatch(Action.Open(first))
+        send("@_**all** @_**topic** @**all|1**")
+        assertEquals(0, renders)
+        send("`@**all**`")
+        assertEquals(0, lists)
+        send("@**everyone**")
+        assertEquals(4, base.sends)
+        audience = audience + 16L
+        send("@**channel**")
+        val review = checks.state.value!!
+        assertEquals(16, review.subscribers)
+        assertEquals(BroadcastStep.Confirm, review.step)
+        assertNull(store.localDrafts.value.single().retry)
+        audience = audience - 16L + 17L
+        checks.confirm(review)
+        advanceUntilIdle()
+        val changed = checks.state.value!!
+        assertTrue(changed.changed)
+        checks.confirm(review)
+        advanceUntilIdle()
+        assertSame(changed, checks.state.value)
+        assertEquals(4, base.sends)
+        checks.confirm(changed)
+        checks.confirm(changed)
+        advanceUntilIdle()
+        assertEquals(5, base.sends)
+        assertEquals("", store.state.value.draft)
+        assertNull(checks.state.value)
+    }
+
+    @Test fun `rendered wildcard checks ignore quotes code silent spans and numeric mentions`() {
+        val topic = """<span class="topic-mention">@topic</span>"""
+        val examples = "<blockquote>$wildcard$topic</blockquote><pre>$wildcard</pre><code>$topic</code>" +
+            wildcard.replace("user-mention", "user-mention silent") + wildcard.replace("*", "10")
+        assertEquals(Wildcards(null, false), renderedBroadcast(examples))
+        assertEquals(Wildcards("@all", true), renderedBroadcast(examples + wildcard + topic))
+        assertEquals(Wildcards("@stream", false), renderedBroadcast(wildcard.replace(" channel-wildcard-mention", "").replace("@all", "@stream")))
+    }
+
+    @Test fun `topic mentions count distinct senders and reactors in the exact topic without warning the channel`() = runTest {
+        val base = Client()
+        var actors = 15L
+        val client = object : ChatClient by base {
+            override suspend fun render(text: String): String {
+                assertEquals("@**topic**", text)
+                return """<span class="topic-mention">@topic</span>"""
+            }
+            override suspend fun subscriberIds(id: Long): Set<Long> = error("not a channel mention")
+            override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
+                val reactions = (3L..actors).map { Reaction(Emoji("wave"), it) }
+                val post = Message(10, Person(2, "Sam"), first, 1, "", false, reactions = reactions + reactions)
+                return Page(listOf(post, post.copy(id = 11, conversation = second, sender = Person(30, "Pat"))), true)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        store.dispatch(Action.Open(first))
+        runCurrent()
+        val denied = Change.MessageRules(MessagePolicy(351, legacyBroadcast = 6))
+        base.updates.emit(setOf(Change.Registered, denied))
+        advanceUntilIdle()
+        fun send() {
+            store.dispatch(Action.Edit("\n@**topic**  "))
+            store.dispatch(Action.Send)
+            advanceUntilIdle()
+        }
+        send()
+        assertEquals(1, base.sends)
+        actors = 16L
+        base.updates.emit(setOf(Change.History))
+        advanceUntilIdle()
+        send()
+        assertEquals(BroadcastStep.Denied, store.broadcasts.state.value?.step)
+        assertEquals("@topic", store.broadcasts.state.value?.mention)
+        assertEquals("\n@**topic**  ", store.state.value.draft)
+        store.broadcasts.close()
+        base.updates.emit(setOf(Change.MessageRules(MessagePolicy(351, legacyBroadcast = 1))))
+        advanceUntilIdle()
+        send()
+        assertEquals(2, base.sends)
+        assertNull(store.broadcasts.state.value)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `broadcast review respects current recursive and legacy permissions and cancels without sending`() = runTest {
+        val base = Client()
+        var failed = false
+        val client = object : ChatClient by base {
+            override suspend fun render(text: String) = wildcard
+            override suspend fun subscriberIds(id: Long): Set<Long> {
+                withContext(NonCancellable) { delay(100) }
+                if (failed) throw ChatFailure(Problem.Network)
+                return (1L..20).toSet()
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        val checks = store.broadcasts
+        store.dispatch(Action.Open(first))
+        runCurrent()
+        val policy = MessagePolicy(352, broadcast = GroupPermission(emptySet(), setOf(11)))
+        base.updates.emit(setOf(Change.Registered, Change.MessageRules(policy)))
+        store.dispatch(Action.Edit("@**stream**"))
+        store.dispatch(Action.Send)
+        advanceUntilIdle()
+        assertEquals(BroadcastStep.Denied, checks.state.value?.step)
+        checks.close()
+        base.groups = listOf(UserGroup(11, "A", "", emptySet(), setOf(12)), UserGroup(12, "B", "", setOf(1), emptySet()))
+        store.dispatch(Action.Send)
+        advanceUntilIdle()
+        val permitted = checks.state.value!!
+        assertEquals(BroadcastStep.Confirm, permitted.step)
+        base.updates.emit(setOf(Change.Groups))
+        runCurrent()
+        checks.confirm(permitted)
+        advanceUntilIdle()
+        assertEquals(BroadcastStep.Changed, checks.state.value?.step)
+        checks.close()
+        failed = true
+        store.dispatch(Action.Send)
+        advanceUntilIdle()
+        assertEquals(BroadcastStep.Failed, checks.state.value?.step)
+        checks.close()
+        failed = false
+        store.dispatch(Action.Send)
+        runCurrent()
+        store.dispatch(Action.Open(second))
+        advanceUntilIdle()
+        assertNull(checks.state.value)
+        assertEquals(0, base.sends)
+        assertEquals("@**stream**", store.localDrafts.value.single().text)
+        assertFalse(client.mayBroadcast(MessagePolicy(351, legacyBroadcast = 5)))
+        base.admin = true
+        assertTrue(client.mayBroadcast(MessagePolicy(351, legacyBroadcast = 5)))
+        assertFalse(client.mayBroadcast(MessagePolicy(351, legacyBroadcast = 6)))
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `broadcast approval is specific to the exact edit or scheduled time and never applies to another action`() = runTest {
+        val base = Client().apply { linked = first }
+        var edits = 0
+        val client = object : ChatClient by base {
+            override suspend fun render(text: String) = wildcard
+            override suspend fun subscriberIds(id: Long) = (1L..16L).toSet()
+            override suspend fun change(id: Long, change: MessageChange) { edits++ }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        val checks = store.broadcasts
+        store.dispatch(Action.Open(first))
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.MessageRules(MessagePolicy(525, editing = true))))
+        advanceUntilIdle()
+        val text = "@**all** Demo update"
+        store.dispatch(Action.Edit(text))
+        store.dispatch(Action.SendLater)
+        store.schedule.save()
+        advanceUntilIdle()
+        val review = checks.state.value!!
+        assertEquals(BroadcastAction.Schedule, review.action)
+        val item = store.schedule.state.value!!.editing!!
+        store.schedule.edit(item.copy(at = item.at + 600))
+        checks.confirm(review)
+        advanceUntilIdle()
+        assertEquals(0, base.scheduled)
+        checks.close()
+        store.schedule.save()
+        advanceUntilIdle()
+        checks.confirm(checks.state.value!!)
+        advanceUntilIdle()
+        assertEquals(1, base.scheduled)
+        store.schedule.close()
+        store.dispatch(Action.Find("hello"))
+        advanceUntilIdle()
+        store.dispatch(Action.Inspect(3, Detail.Edit))
+        advanceUntilIdle()
+        store.updateEdit(store.state.value.inspection!!, Selection(text, 0))
+        val save = Action.ChangeMessage(3, MessageChange.Edit("original", text))
+        store.dispatch(save)
+        advanceUntilIdle()
+        assertEquals(BroadcastAction.Edit, checks.state.value?.action)
+        assertEquals(0, edits)
+        checks.close()
+        assertEquals(text, store.state.value.inspection?.edit?.text)
+        store.dispatch(save)
+        advanceUntilIdle()
+        checks.confirm(checks.state.value!!)
+        advanceUntilIdle()
+        assertEquals(1, edits)
+        assertEquals(0, base.sends)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `posting and topic creation are independent and live membership changes preserve drafts`() = runTest {
         val client = Client()
         val parent = UserGroup(11, "Team", "", emptySet(), setOf(12))

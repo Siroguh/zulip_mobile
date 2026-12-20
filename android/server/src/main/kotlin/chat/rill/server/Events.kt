@@ -114,6 +114,8 @@ private data class Registration(
     @SerialName("realm_can_add_custom_emoji_group") val addEmoji: JsonElement? = null,
     @SerialName("realm_can_delete_any_message_group") val deleteAny: JsonElement? = null,
     @SerialName("realm_can_delete_own_message_group") val deleteOwn: JsonElement? = null,
+    @SerialName("realm_can_mention_many_users_group") val broadcast: JsonElement? = null,
+    @SerialName("realm_wildcard_mention_policy") val legacyBroadcast: Int? = null,
     @SerialName("realm_delete_own_message_policy") val ownPolicy: Int? = null,
     @SerialName("realm_allow_message_deleting") val deleting: Boolean? = null,
     @SerialName("realm_allow_message_editing") val editing: Boolean? = null,
@@ -228,7 +230,8 @@ private fun Registration.messagePolicy() = MessagePolicy(level, editing == true,
     level >= 137 && receipts == true, DeleteGroups(deleteAny?.permission(), deleteOwn?.permission()),
     ownPolicy ?: deleting?.let { if (it) 5 else 2 }, timestamp?.let { it.toLong() - System.currentTimeMillis() / 1000 } ?: 0,
     MovePolicy(MoveGroups(moveWithin?.permission(), moveAcross?.permission(), resolve?.permission()),
-        legacyWithin, legacyAcross, withinLimit, acrossLimit))
+        legacyWithin, legacyAcross, withinLimit, acrossLimit),
+    broadcast = broadcast?.permission().takeIf { level >= 352 }, legacyBroadcast = legacyBroadcast.takeIf { level < 352 })
 
 private fun MessagePolicy.updated(setting: (String) -> JsonElement?): MessagePolicy {
     fun flag(name: String) = (setting(name) as? JsonPrimitive)?.booleanOrNull
@@ -239,6 +242,8 @@ private fun MessagePolicy.updated(setting: (String) -> JsonElement?): MessagePol
     val mode = (setting("message_edit_history_visibility_policy") as? JsonPrimitive)?.contentOrNull
     val legacy = flag("allow_edit_history").takeIf { level < 358 }
     return copy(editing = flag("allow_message_editing") ?: editing,
+        broadcast = if (level >= 352) setting("can_mention_many_users_group")?.permission() ?: broadcast else null,
+        legacyBroadcast = if (level < 352) (setting("wildcard_mention_policy") as? JsonPrimitive)?.intOrNull ?: legacyBroadcast else null,
         editLimit = limit("message_content_edit_limit_seconds", editLimit),
         deleteLimit = limit("message_content_delete_limit_seconds", deleteLimit),
         move = MovePolicy(MoveGroups(setting("can_move_messages_between_topics_group")?.permission() ?: move.groups.within,
@@ -329,6 +334,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 if (initialUnreads != null) add(initialUnreads)
                 if (queue.editing != null || queue.history != null || queue.legacyHistory != null || queue.receipts != null ||
                     queue.deleteAny != null || queue.deleteOwn != null || messagePolicy.legacyOwn != null ||
+                    messagePolicy.broadcast != null || messagePolicy.legacyBroadcast != null ||
                     messagePolicy.move != MovePolicy()) add(Change.MessageRules(messagePolicy))
                 if (queue.topicLength != null || queue.emptyTopic != null || queue.topicPolicy != null || queue.mandatory != null)
                     add(Change.Topics(topicRules))

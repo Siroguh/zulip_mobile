@@ -189,6 +189,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val defaults = DefaultChannels(client, scope)
     val invitations = Invitations(client, scope)
     val preferences = Preferences(client, scope)
+    val broadcasts = BroadcastChecks(client, scope) { current }
     val reactionPeople = ReactionPeople(client, scope)
     val searchSuggestions = SearchSuggestions(client, scope)
     val quotes = MessageQuotes(client, scope, { current }, ::canAppendQuote, ::appendQuote)
@@ -338,7 +339,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if ((current.screen as? Screen.Thread)?.chat?.key == draft.chat.key) show(Workspace(screen = screen)) else push(screen)
         }
     }
-    val schedule = Schedule(client, scope, ::savedFeatures, reclaim = scheduledDrafts::reclaim, canSend = ::canReply,
+    val schedule = Schedule(client, scope, ::savedFeatures, broadcasts, reclaim = scheduledDrafts::reclaim, canSend = ::canReply,
         postingIssue = ::postingIssue, navigate = { chat, mark ->
         if (chat.mutedDirect(current.mutedUsers)) throw ChatFailure(Problem.Forbidden)
         push(Screen.Thread(chat, mark.messageId), returnReminder = mark.id)
@@ -719,6 +720,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     private fun show(next: Workspace) {
         awaitingHome = false
+        broadcasts.close()
         moveCheck?.cancel()
         names?.cancel()
         reactionPeople.show(emptySet())
@@ -878,18 +880,24 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         return copy(messages = page.messages, more = before, newer = after, historyLimited = limited)
     }
 
-    private fun send() {
+    private fun send(reviewed: Boolean = false) {
         val chat = (current.screen as? Screen.Thread)?.chat ?: return
         val text = current.draft
         if (drafts.sending(chat.key) || text.messageLength() !in 1..savedFeatures().messageLimit || !canReply(chat)) return
         typing.stop()
+        val draft = drafts[chat.key]
+        if (!reviewed && broadcasts.review(chat, text, BroadcastAction.Send, current = {
+                drafts[chat.key] === draft && current.draft == text && current.inspection == null && canReply(chat)
+            }) { send(reviewed = true) }) return
+        val version = current.permissionVersion
         val attempt = drafts.begin(chat)
         val grants = postingCheck
         current = current.copy(sending = true, sendProblem = null, problem = null)
         scope.launch {
             val sent = try {
                 flushDrafts()
-                if (!canReply(chat) || chat is Conversation.Thread && grants !== postingCheck && postingIssue(chat) != null ||
+                if (!canReply(chat) || reviewed && version != current.permissionVersion ||
+                    chat is Conversation.Thread && grants !== postingCheck && postingIssue(chat) != null ||
                     text.messageLength() > savedFeatures().messageLimit)
                     throw ChatFailure(if (attempt.uncertain) Problem.Send else Problem.Rejected)
                 client.send(chat, text, attempt.id).also {
@@ -1238,7 +1246,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         return if (current.permissionVersion == version) access else DeleteAccess.None
     }
 
-    private fun changeMessage(id: Long, change: MessageChange) {
+    private fun changeMessage(id: Long, change: MessageChange, reviewed: Boolean = false) {
         if (change is MessageChange.HidePreviews && !current.canHideLinkPreviews) return
         if (current.changing != null) return
         val message = current.messages.firstOrNull { it.id == id } ?: return
@@ -1249,6 +1257,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 change.original == change.replacement ||
                 editTools.panel.value != null || uploads.state.value != null) return
             typing.stop()
+            if (!reviewed && broadcasts.review(message.conversation, change.replacement, BroadcastAction.Edit, current = {
+                    current.inspection === view && current.editTarget(client.me.id)?.id == id
+                }) { changeMessage(id, change, reviewed = true) }) return
         }
         val updated = if (change is MessageChange.Interact) {
             val widget = message.widget ?: return

@@ -2358,6 +2358,19 @@ class ZulipTest {
         }
     }
 
+    @Test fun `broadcast reviews can count active subscribers without downloading a directory`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("broadcast-subscribers"))
+            assertEquals(16, client.subscriberIds(20).size)
+            assertEquals("/api/v1/streams/20/members", server.takeRequest().url.encodedPath)
+            assertEquals(2, server.requestCount)
+            server.reply(fixture("broadcast-rendered"))
+            assertTrue(client.render("@**all** Demo update").contains("channel-wildcard-mention"))
+            assertEquals("/api/v1/messages/render", server.takeRequest().url.encodedPath)
+        }
+    }
+
     @Test fun `message permissions update independently and move history can omit all content`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
@@ -2368,9 +2381,11 @@ class ZulipTest {
                 .map { it.filterIsInstance<Change.MessageRules>().single().policy }
             fun group(id: Long) = GroupPermission(emptySet(), setOf(id))
             assertEquals(MessagePolicy(525, editing = true, editLimit = 120, deleteLimit = 600, history = HistoryAccess.Moves,
+                broadcast = GroupPermission(setOf(1), setOf(12)),
                 move = MovePolicy(MoveGroups(group(11), group(10), GroupPermission(setOf(2), setOf(12))), withinLimit = 3600, acrossLimit = 600),
                 delete = DeleteGroups(group(10), GroupPermission(setOf(1), setOf(11)))), initial)
             assertEquals(MessagePolicy(525, receipts = true, delete = DeleteGroups(GroupPermission(setOf(2), emptySet()), group(8)),
+                broadcast = group(8),
                 move = MovePolicy(MoveGroups(group(11), GroupPermission(setOf(1), emptySet()), group(8)), acrossLimit = 120)), updated)
             repeat(3) { server.takeRequest() }
             server.reply(fixture("move-history"))
