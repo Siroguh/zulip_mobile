@@ -29,7 +29,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
         if (recent) state.recentRows(me.id, emptyTopic) else emptyList()
     }
     val groups = remember(visible, query, state.screen, state.mutedUsers) {
-        if (recent) return@remember emptyList()
+        if (recent || state.screen is Screen.Results) return@remember emptyList()
         visible.asReversed().groupBy { it.conversation.key }.values.filter { messages ->
             val chat = messages.first().conversation
             query.isEmpty() || (chat is Conversation.Direct && chat.people.any { it.id !in state.mutedUsers && it.name.contains(query, true) }) ||
@@ -62,13 +62,17 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
     val list = rememberLazyListState()
     if (recent) LaunchedEffect(state.recentFilter) { list.scrollToItem(0) }
     val inInbox = (state.screen as? Screen.Results)?.inbox == true
-    val entries = remember(inInbox, inbox, groups) {
-        if (!inInbox) emptyList() else inbox?.rows ?: groups.map { messages ->
-            UnreadRow(messages.first().conversation, messages.last().id, messages.first().id, messages.size, messages.count { it.mentioned })
-        }
+    val filter = state.inboxFilter
+    val entries = remember(inInbox, inbox, filter.topics, visible, state.mutedUsers) {
+        val source = if (inInbox && filter.topics == RecentTopics.All) state.inbox(me, includeMutedTopics = true) else inbox
+        if (!inInbox) emptyList() else source?.rows ?: state.inboxPage()
+    }
+    val sections = remember(entries, filter, emptyTopic, state.subscriptions, state.policies, state.mutedUsers, preferences.topicOrder) {
+        if (entries.isEmpty()) InboxSections(emptyList(), emptyList()) else state.inboxSections(entries, preferences, emptyTopic)
     }
     val previews = remember(visible, inInbox) { if (inInbox) visible.associateBy { it.id } else emptyMap() }
     if (channel != null) LaunchedEffect(state.topicFilter, order) { list.scrollToItem(0) }
+    if (inInbox) LaunchedEffect(filter.topics, filter.query) { list.scrollToItem(0) }
     LazyColumn(Modifier.fillMaxSize(), state = list) {
         if (state.newer) item {
             TextButton({ dispatch(Action.Newer) }, Modifier.fillMaxWidth(), enabled = !state.loading) {
@@ -80,26 +84,37 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                 if (inbox?.incomplete == true) item {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                         Text(stringResource(R.string.unread_incomplete), style = type.bodySmall, color = palette.onSurfaceVariant)
-                        TextButton({ dispatch(Action.Find(screen.query.text)) }) { Text(stringResource(R.string.search_unreads)) }
+                        TextButton({ dispatch(Action.Find((state.feed as Feed.Results).query.text)) }) { Text(stringResource(R.string.search_unreads)) }
                     }
                 }
-                fun rows(rows: List<UnreadRow>) {
+                fun rows(rows: List<UnreadRow>, grouped: Boolean = false) {
                     items(rows, key = { it.chat.key }) { entry ->
                         val preview = previews[entry.last]?.takeIf { it.conversation.key == entry.chat.key && it.unread }
-                        ConversationRow(preview, true, me, availability = availability, count = entry) {
-                            if (inbox != null) dispatch(Action.OpenUnread(entry.chat.key))
-                            else dispatch(Action.Open(entry.chat, entry.first))
+                        ConversationRow(preview, true, me, availability = availability, count = entry,
+                            visibility = entry.chat.visibility(state.policies, state.subscriptions), grouped = grouped) {
+                            dispatch(Action.OpenUnread(entry.chat.key))
                         }
                     }
                 }
+                rows(sections.direct)
+                val foldable = filter.query.isBlank()
+                fun channels(list: List<InboxChannel>) {
+                    for ((source, threads) in list) {
+                        val folded = foldable && source.id in filter.foldedChannels
+                        item("inbox:${source.id}") {
+                            FolderHeading("#${source.name}", threads.sumOf { it.count }, folded, foldable, unread = true) {
+                                val ids = if (folded) filter.foldedChannels - source.id else filter.foldedChannels + source.id
+                                dispatch(Action.FilterInbox(filter.copy(foldedChannels = ids)))
+                            }
+                        }
+                        if (!folded) rows(threads, grouped = true)
+                    }
+                }
                 if (preferences.enabled(Preference.InboxFolders) == true && folders.active.isNotEmpty()) {
-                    val (direct, threads) = entries.partition { it.chat is Conversation.Direct }
-                    if (direct.isNotEmpty()) item { FolderHeading(stringResource(R.string.direct_messages), direct.size, false, false) {} }
-                    rows(direct)
-                    folderSections(threads, folders.active, collapsed, true, { collapsed = it }, {
-                        state.subscriptions[(it.chat as Conversation.Thread).channel.id]?.folder
-                    }, ::rows)
-                } else rows(entries)
+                    folderSections(sections.channels, folders.active, filter.foldedFolders, foldable,
+                        { dispatch(Action.FilterInbox(filter.copy(foldedFolders = it))) },
+                        { state.subscriptions[it.channel.id]?.folder }, ::channels)
+                } else channels(sections.channels)
             }
             is Screen.Topics -> items(topics, key = { it.lastMessageId }) { topic ->
                 val policy = policy(screen.channel, topic)
@@ -153,10 +168,11 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
             }
         }
         val lookingUpEmail = state.screen == Screen.Directory && state.recipients == null && '@' in query
-        val noMessages = if (inInbox) entries.isEmpty() && inbox?.incomplete != true else if (recent) rows.isEmpty() else groups.isEmpty()
+        val noMessages = if (inInbox) sections.empty && inbox?.incomplete != true else if (recent) rows.isEmpty() else groups.isEmpty()
         if (!lookingUpEmail && noMessages && channels.isEmpty() && topics.isEmpty() && people.isEmpty() && !state.loading && state.problem == null) {
             item { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
-                val filtered = query.isNotBlank() || channel != null && state.topicFilter != TopicFilter() || recent && state.recentFilter.active
+                val filtered = query.isNotBlank() || channel != null && state.topicFilter != TopicFilter() || recent && state.recentFilter.active ||
+                    inInbox && filter.filtered
                 Text(stringResource(if (filtered) R.string.no_matches else R.string.empty), color = palette.onSurfaceVariant)
             } }
         }
@@ -225,14 +241,15 @@ private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null,
 @Composable
 private fun ConversationRow(message: Message?, unread: Boolean, me: Person,
                             availability: AvailabilityState? = null, count: UnreadRow? = null,
-                            visibility: TopicVisibility? = null, onClick: () -> Unit) {
+                            visibility: TopicVisibility? = null, grouped: Boolean = false, onClick: () -> Unit) {
     val chat = count?.chat ?: requireNotNull(message).conversation
     val hidden = LocalMutedUsers.current
     val channel = (chat as? Conversation.Thread)?.channel
     val muted = palette.onSurfaceVariant
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 13.dp),
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp)
+        .padding(start = if (grouped) 48.dp else 16.dp, end = 16.dp, top = 13.dp, bottom = 13.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (!grouped) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             Symbol(when {
                 channel != null -> R.drawable.ms_tag
                 chat is Conversation.Direct && chat.people.size > 1 -> R.drawable.ms_group
@@ -249,6 +266,9 @@ private fun ConversationRow(message: Message?, unread: Boolean, me: Person,
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(chat.displayTitle(), Modifier.weight(1f), style = type.titleMedium,
                 fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (grouped && visibility != null && visibility != TopicVisibility.Default) {
+                Text(stringResource(visibility.label), Modifier.padding(horizontal = 6.dp), style = type.labelSmall, color = muted)
+            }
             if (count != null) UnreadCount(count.count, count.mentions)
             else if (unread) UnreadDot(Modifier.padding(start = 8.dp))
         }

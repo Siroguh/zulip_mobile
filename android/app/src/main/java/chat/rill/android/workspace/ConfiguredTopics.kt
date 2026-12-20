@@ -15,7 +15,7 @@ import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
 
-private val TopicVisibility.label get() = when (this) {
+internal val TopicVisibility.label get() = when (this) {
     TopicVisibility.Followed -> R.string.followed
     TopicVisibility.Muted -> R.string.muted
     TopicVisibility.Unmuted -> R.string.unmuted

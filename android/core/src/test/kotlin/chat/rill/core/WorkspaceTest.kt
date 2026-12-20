@@ -2870,6 +2870,108 @@ class WorkspaceTest {
         job.cancel()
     }
 
+    @Test fun `inbox filters retain DM participants and honor muted channel exceptions without exposing hidden names`() {
+        val me = Client().me
+        val support = Channel(20, "support")
+        val empty = Conversation.Thread(support, "")
+        val group = Conversation.Direct.of(listOf(Person(8, "Hidden"), Person(9, "Alba Mora")), me)
+        val dm = Conversation.Direct.of(listOf(Person(8, "Hidden")), me)
+        val done = first.copy(topic = "✔ Shipped")
+        val ordinary = first.copy(topic = "Notes")
+        val rows = listOf(first, second, empty, group, dm, done, ordinary).mapIndexed { i, chat ->
+            UnreadRow(chat, i + 1L, i + 1L, 1, 0)
+        }
+        val state = Workspace(unreads = Change.Unreads(rows), mutedUsers = setOf(8),
+            topicSettings = TopicSettings().apply(listOf(first.setting(TopicVisibility.Followed), second.setting(TopicVisibility.Unmuted),
+                done.setting(TopicVisibility.Followed))), subscriptions = mapOf(10L to Subscription(channel, ChannelOptions(muted = true,
+                topicOrder = Setting.TopicOrder.ResolvedLast)), 20L to Subscription(support)))
+        val preferences = PreferenceState(mapOf(Preference.TopicOrder to Setting.TopicOrder.Recent), featureLevel = 525)
+        fun filtered(topics: RecentTopics = RecentTopics.Standard, query: String = "") = state.copy(inboxFilter = InboxFilter(topics, query))
+            .inboxSections(state.inbox(me, true)!!.rows, preferences, "general chat")
+        assertEquals(5, state.inbox(me)!!.total)
+        assertEquals(listOf(support, channel), filtered().channels.map { it.channel })
+        assertEquals(listOf(second, first, done), filtered().channels.last().topics.map { it.chat })
+        assertEquals(listOf(first, done), filtered(RecentTopics.Followed).channels.single().topics.map { it.chat })
+        assertEquals(group.key, filtered(RecentTopics.Followed, "mora ALBA").direct.single().chat.key)
+        assertTrue(filtered(RecentTopics.All, "Hidden").empty)
+        assertEquals(empty, filtered(query = "chat #Supp").channels.single().topics.single().chat)
+        assertEquals(ordinary, filtered(RecentTopics.All, "NOTES des").channels.single().topics.single().chat)
+        assertTrue(filtered(query = "Notes").empty)
+    }
+
+    @Test fun `inbox filters are local and muted hits open at their first indexed message without broadening bulk reads`() = runTest {
+        val source = Client()
+        val requests = mutableListOf<Pair<Feed, Position>>()
+        source.pageFor = { feed, position -> requests += feed to position; Page(emptyList(), true) }
+        var marked = false
+        val client = object : ChatClient by source {
+            override suspend fun markRange(feed: Feed, read: Boolean, start: Long?) { marked = true }
+        }
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing()
+        runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel))),
+            Change.Unreads(listOf(UnreadRow(first, 9, 23, 3, 0), UnreadRow(second, 12, 12, 1, 0))),
+            Change.Visibility(listOf(first.setting(TopicVisibility.Muted), second.setting(TopicVisibility.Followed)))))
+        advanceUntilIdle()
+        store.openView(NavigationView("inbox", true))
+        advanceUntilIdle()
+        store.dispatch(Action.OpenUnread(first.key))
+        assertTrue((store.state.value.screen as Screen.Results).inbox)
+        store.dispatch(Action.FilterInbox(InboxFilter(RecentTopics.All)))
+        advanceUntilIdle()
+        assertEquals(Feed.Results(Search("is:unread")), requests.last().first)
+        val count = requests.size
+        val filter = InboxFilter(RecentTopics.All, "INBOX", foldedFolders = setOf(1L))
+        store.dispatch(Action.FilterInbox(filter))
+        store.dispatch(Action.MarkRange(true))
+        advanceUntilIdle()
+        assertFalse(marked)
+        assertEquals(count, requests.size)
+        store.dispatch(Action.OpenUnread(first.key))
+        advanceUntilIdle()
+        assertEquals(Feed.Chat(first) to Position.Around(9), requests.last())
+        store.dispatch(Action.NextFollowed)
+        advanceUntilIdle()
+        assertEquals(Feed.Chat(second) to Position.FirstUnread, requests.last())
+        store.dispatch(Action.Back)
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        assertEquals(filter, store.state.value.inboxFilter)
+        assertEquals(1, store.state.value.inbox(client.me)!!.total)
+        job.cancelAndJoin()
+    }
+
+    @Test fun `paged Inbox without an index excludes muted senders and opens beyond the first loaded unread`() = runTest {
+        val source = Client()
+        val requests = mutableListOf<Position>()
+        val hidden = Person(9, "Hidden")
+        source.pageFor = { feed, position ->
+            requests += position
+            if (feed is Feed.Chat) Page(listOf(Message(4, source.me, first, 0, "older", true)), true, anchor = 4)
+            else Page(listOf(Message(12, source.me, first, 0, "first", true), Message(13, hidden, second, 0, "hidden", true),
+                Message(14, source.me, first, 0, "second", true, mentioned = true)), false)
+        }
+        val store = WorkspaceStore(source, this)
+        val job = store.startRefreshing()
+        runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel))), Change.MutedUsers(setOf(hidden.id))))
+        store.openView(NavigationView("inbox", true))
+        advanceUntilIdle()
+        assertNull(store.state.value.inbox(source.me))
+        assertEquals(listOf(UnreadRow(first, 12, 14, 2, 1)), store.state.value.inboxPage())
+        assertTrue(store.state.value.more)
+        store.dispatch(Action.FilterInbox(InboxFilter(foldedChannels = setOf(channel.id))))
+        store.dispatch(Action.MarkRange(true))
+        assertFalse(store.state.value.markingRange)
+        store.dispatch(Action.FilterInbox(InboxFilter()))
+        store.dispatch(Action.OpenUnread(first.key))
+        advanceUntilIdle()
+        assertEquals(Position.FirstUnread, requests.last())
+        assertEquals(4L, store.state.value.feedAnchor)
+        job.cancelAndJoin()
+    }
+
     @Test fun `a late inbox response cannot replace the channel list`() = runTest {
         val store = WorkspaceStore(Client(), this)
         runCurrent()

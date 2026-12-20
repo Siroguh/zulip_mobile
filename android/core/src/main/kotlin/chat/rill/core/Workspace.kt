@@ -20,6 +20,7 @@ data class Workspace(
     val unreads: Change.Unreads? = null,
     val starCount: Int? = null,
     val inboxPeople: Map<Long, Person> = emptyMap(),
+    val inboxFilter: InboxFilter = InboxFilter(),
     val subscriptions: Map<Long, Subscription> = emptyMap(),
     val topics: List<Topic> = emptyList(),
     val topicFilter: TopicFilter = TopicFilter(),
@@ -73,7 +74,7 @@ data class Workspace(
         }
         is Screen.Thread -> Feed.Chat(screen.chat)
         is Screen.Timeline -> screen.channel?.let(Feed::ChannelHistory) ?: Feed.Results(Search("in:home"))
-        is Screen.Results -> Feed.Results(screen.query)
+        is Screen.Results -> Feed.Results(if (screen.inbox && inboxFilter.topics == RecentTopics.All) Search("is:unread") else screen.query)
         else -> null
     }
 
@@ -97,10 +98,12 @@ sealed interface Action {
     data class OpenChannel(val channel: Channel) : Action
     data class FilterTopics(val filter: TopicFilter) : Action
     data class FilterRecent(val filter: RecentFilter) : Action
+    data class FilterInbox(val filter: InboxFilter) : Action
     data class OpenFeed(val channel: Channel) : Action
     data class Open(val chat: Conversation, val target: Long? = null) : Action
     data class OpenUnread(val key: String) : Action
     data object NextUnread : Action
+    data object NextFollowed : Action
     data class Find(val text: String, val scope: Conversation? = null) : Action
     data class ViewProfile(val person: Person) : Action
     data class ReplyMention(val person: Person) : Action
@@ -445,6 +448,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             is Action.OpenChannel -> push(Screen.Topics(action.channel))
             is Action.FilterTopics -> if (current.screen is Screen.Topics) current = current.copy(topicFilter = action.filter)
             is Action.FilterRecent -> if (current.screen == Screen.Home(Tab.Recent)) current = current.copy(recentFilter = action.filter)
+            is Action.FilterInbox -> if ((current.screen as? Screen.Results)?.inbox == true) {
+                val previous = current.feed
+                current = current.copy(inboxFilter = action.filter)
+                if (current.feed != previous) {
+                    current = current.copy(messages = emptyList(), more = false, newer = false, historyLimited = false)
+                    load()
+                }
+            }
             is Action.OpenFeed -> push(Screen.Timeline(action.channel))
             is Action.ViewProfile -> profiles.open(action.person.id)
             is Action.ReplyMention -> {
@@ -489,13 +500,22 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if ((history.lastOrNull()?.screen as? Screen.Thread)?.chat?.key == chat.key) dispatch(Action.Back)
                 else dispatch(Action.Open(chat))
             }
-            is Action.OpenUnread, Action.NextUnread -> {
-                val inbox = current.inbox(client.me) ?: return
-                val row = if (action is Action.OpenUnread) inbox.conversations[action.key]
-                    else inbox.next((current.screen as? Screen.Thread)?.chat?.key)
+            is Action.OpenUnread, Action.NextUnread, Action.NextFollowed -> {
+                val includeMuted = action is Action.OpenUnread && (current.screen as? Screen.Results)?.inbox == true &&
+                    current.inboxFilter.topics == RecentTopics.All
+                val inbox = current.inbox(client.me, includeMuted)
+                val key = (current.screen as? Screen.Thread)?.chat?.key
+                val row = when (action) {
+                    is Action.OpenUnread -> inbox?.conversations?.get(action.key) ?: current.inboxPage().find { it.chat.key == action.key }
+                    Action.NextFollowed -> inbox?.nextFollowed(key, current.policies)
+                    else -> inbox?.next(key)
+                }
                 if (row != null) {
                     val chat = row.chat
+                    val muted = chat.visibility(current.policies, current.subscriptions) == TopicVisibility.Muted
+                    if (muted && !includeMuted) return
                     if (chat is Conversation.Direct && chat.people.any { it.name == "#${it.id}" }) links.open(UnreadSelection(row))
+                    else if (muted) push(Screen.Thread(chat, target = row.first))
                     else push(Screen.Thread(chat, firstUnread = true))
                 }
             }
@@ -1389,7 +1409,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private fun markRange(action: Action.MarkRange) {
         val screen = current.screen
         // A position-only search can have an empty narrow, covering the whole organization.
-        if (screen is Screen.Results && !screen.query.canMarkRange) return
+        if (screen is Screen.Results && (!screen.query.canMarkRange || screen.inbox && !current.inboxFilter.canMarkAll)) return
         val feed = if (screen is Screen.Topics) Feed.ChannelHistory(screen.channel) else current.feed ?: return
         if (current.markingRange || current.changing != null || !action.read && feed == Feed.Recent) return
         current = current.copy(markingRange = true, problem = null)

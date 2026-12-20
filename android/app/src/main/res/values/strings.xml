@@ -741,6 +741,9 @@
     <string name="unread_incomplete">Some older unread messages are missing from this list and its counts.</string>
     <string name="search_unreads">Search all unread messages</string>
     <string name="next_unread">Next unread conversation</string>
+    <string name="next_followed">Next unread followed topic</string>
+    <string name="filter_inbox">Filter conversations</string>
+    <string name="expand_inbox">Expand all channels and folders</string>
     <string name="you">You</string>
     <string name="preview">%1$s: %2$s</string>
     <string name="latest">Jump to latest</string>

@@ -3,6 +3,7 @@ package chat.rill.android.workspace
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.stringResource
@@ -28,6 +29,28 @@ internal fun TopicFilters(filter: TopicFilter, change: (TopicFilter) -> Unit) {
             TopicStatus.Unresolved -> R.string.unresolved_topics
             TopicStatus.Resolved -> R.string.resolved_topics
         } }) { change(filter.copy(status = it)) }
+    }
+}
+
+@Composable
+internal fun ConversationFilter(topics: RecentTopics, change: (RecentTopics) -> Unit) {
+    val level = LocalSavedFeatures.current.level
+    val choices = RecentTopics.entries.filter { it != RecentTopics.Followed || level >= 219 }
+    TopicChoice(topics, choices, { when (it) {
+        RecentTopics.Standard -> R.string.standard_topics
+        RecentTopics.All -> R.string.all_topics
+        RecentTopics.Followed -> R.string.followed_topics
+    } }, change)
+}
+
+@Composable
+internal fun InboxFilters(filter: InboxFilter, change: (InboxFilter) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        ConversationFilter(filter.topics) { change(filter.copy(topics = it)) }
+        Field(filter.query, { change(filter.copy(query = it)) }, stringResource(R.string.filter_inbox), Modifier.weight(1f)) {
+            if (filter.query.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { change(filter.copy(query = "")) }
+        }
     }
 }
 

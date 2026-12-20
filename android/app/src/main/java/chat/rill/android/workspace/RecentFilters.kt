@@ -38,11 +38,7 @@ internal fun RecentFilters(filter: RecentFilter, folders: List<ChannelFolder>, a
     AlertDialog(onDismissRequest = { open = false }, containerColor = palette.surface,
         title = { Text(stringResource(R.string.recent_filters), style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            TopicChoice(input.topics, RecentTopics.entries, { when (it) {
-                RecentTopics.Standard -> R.string.standard_topics
-                RecentTopics.All -> R.string.all_topics
-                RecentTopics.Followed -> R.string.followed_topics
-            } }) { input = input.copy(topics = it) }
+            ConversationFilter(input.topics) { input = input.copy(topics = it) }
             if (folders.isNotEmpty() || input.folder != null) {
                 var menu by remember { mutableStateOf(false) }
                 Box {

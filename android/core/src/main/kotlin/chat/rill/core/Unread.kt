@@ -11,14 +11,18 @@ class Inbox(val rows: List<UnreadRow>, val incomplete: Boolean) {
     val mentions = rows.sumOf { it.mentions }
 
     fun next(current: String?) = rows.asSequence().filterNot { it.chat.key == current }.minByOrNull { it.first }
+
+    fun nextFollowed(current: String?, policies: Map<String, TopicVisibility>) = rows.asSequence()
+        .filter { it.chat.key != current && policies[it.chat.key] == TopicVisibility.Followed }.minByOrNull { it.first }
 }
 
 /** Apply current mutes and subscriptions without throwing away unread state for hidden topics. */
-fun Workspace.inbox(me: Person): Inbox? {
+fun Workspace.inbox(me: Person, includeMutedTopics: Boolean = false): Inbox? {
     val snapshot = unreads ?: return null
     val rows = snapshot.rows.mapNotNull { row ->
         val chat = row.chat
-        if (chat.mutedDirect(mutedUsers) || chat.visibility(policies, subscriptions) == TopicVisibility.Muted) return@mapNotNull null
+        if (chat.mutedDirect(mutedUsers) || !includeMutedTopics && chat.visibility(policies, subscriptions) == TopicVisibility.Muted)
+            return@mapNotNull null
         when (chat) {
             is Conversation.Thread -> {
                 val channel = subscriptions[chat.channel.id]?.channel ?: return@mapNotNull null

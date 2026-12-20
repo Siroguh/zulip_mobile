@@ -160,7 +160,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                     else -> R.string.search_messages
                 })) {
                     val initial = when (screen) {
-                        is Screen.Results -> screen.query.text
+                        is Screen.Results -> if (screen.inbox) (state.feed as Feed.Results).query.text else screen.query.text
                         is Screen.Timeline -> screen.channel?.let { "channel:${it.id} " } ?: "in:home "
                         else -> ""
                     }
@@ -239,6 +239,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             }
         }
         if (screen is Screen.Topics) TopicFilters(state.topicFilter) { dispatch(Action.FilterTopics(it)) }
+        if (screen is Screen.Results && screen.inbox && !filtering) InboxFilters(state.inboxFilter) { dispatch(Action.FilterInbox(it)) }
         if (screen == Screen.Directory) {
             val email = filter?.text.orEmpty().trim()
             if (state.recipients == null && '@' in email) {

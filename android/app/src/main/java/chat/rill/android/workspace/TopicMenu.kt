@@ -49,9 +49,21 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                 (screen is Screen.Thread || screen is Screen.Home || screen is Screen.Results && screen.inbox)) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.next_unread)) },
                     onClick = { menu = false; dispatch(Action.NextUnread) })
+                if (inbox.nextFollowed((screen as? Screen.Thread)?.chat?.key, state.policies) != null) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.next_followed)) },
+                        onClick = { menu = false; dispatch(Action.NextFollowed) })
+                }
             }
             if (screen is Screen.Home || screen is Screen.Results || screen is Screen.Timeline) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.views)) }, onClick = { menu = false; views.open() })
+            }
+            if (screen is Screen.Results && screen.inbox) {
+                val filter = state.inboxFilter
+                if (filter.folded) DropdownMenuItem(text = { Text(stringResource(R.string.expand_inbox)) }, onClick = {
+                    menu = false
+                    dispatch(Action.FilterInbox(filter.copy(foldedChannels = emptySet(), foldedFolders = emptySet())))
+                })
+                if (!filter.canMarkAll) return@DropdownMenu
             }
             if (screen is Screen.Results && !screen.query.anchored && viewState.configured != null) {
                 val existing = viewState.items.firstOrNull { it.query == screen.query }
