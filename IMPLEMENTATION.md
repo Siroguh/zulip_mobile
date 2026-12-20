@@ -40,6 +40,18 @@ Open **#engineering → Faster local builds**. **Wrap** fits the Bash example to
 
 *In a reply or edit, use **Format text → Code** or **Ctrl + Shift + C**. A single selected line becomes inline code. Multiple lines or an empty selection create a block. Choose **Code language** to search the [offline catalog](shared/code/pygments.tsv) of 600 languages and 925 tags. Choosing Python after typing `py3` keeps that exact alias.*
 
+If the organization has configured a playground, open it from the block. When several sites support the language, choose one first. The review shows where the code will go. Cancelling leaves the code in Rill. On the Pixel 8, the browser received all four lines; the demo’s fictional host does not run code.
+
+![Review before opening Shell lab, the organization’s code language and playgrounds, and a removal warning that also resets the default](android/docs/playgrounds.png)
+
+*In **Account → Organization settings → Code blocks**, administrators can set or clear a default, add a provider and remove one. In the demo I added Sandbox for `northquery`, set that default and removed Sandbox. Zulip resets a matching organization default even when Query editor still supports the same language.*
+
+On servers at feature level 530 or later, open a channel’s topic list and choose **View actions → Channel information → Default code language**. Channel administrators can override the organization default or switch back to it. Explicit language tags still take priority. You can also choose the default when creating a channel.
+
+![Reviewing py3 for the design channel, previewing a code block with no tag, and the same block labeled Python after sending](android/docs/channel-code.png)
+
+*The draft in the middle image has no language after the opening backticks. The preview and sent message both use Python. Resetting the channel to **Organization default** affects subsequent renders.*
+
 ## Partially implemented
 
 | Area | Working boundary | What is missing or still needs verification |
@@ -48,7 +60,7 @@ Open **#engineering → Faster local builds**. **Wrap** fits the Bash example to
 | Offline use | Real accounts and local compositions survive process death. The demo runs without a server. | Store and reopen real history and unread state offline. Reconcile edits, moves, deletions, retention and access changes after reconnecting. |
 | Authentication | Native credential exchange and browser callback handling are implemented and tested against synthetic HTTPS. | Verify real configured providers and enterprise deployments. Browser-mediated passkeys depend on the provider; there is no native passkey flow. |
 | Search and navigation | Interactive results, saved views, native conversation links and supported search links work. | Cover remaining web filter combinations and saved-view fragments. Unsupported links must never silently lose filters or change the DM audience. |
-| Rich messages | Native paragraphs, quotes, lists, tables, spoilers, syntax highlighting, emoji, timestamps, previews, files and media work. | Code language defaults, playgrounds, rendered math and an integrated animated GIF picker. |
+| Rich messages | Native paragraphs, quotes, lists, tables, spoilers, syntax highlighting, code defaults, playground links, emoji, timestamps, previews, files and media work. | Render math, integrate an animated GIF picker and verify code execution with configured external providers. |
 | Language and display | Personal language changes Zulip web, desktop and personal notifications. Admins can independently set automated notices and invitation language. Web font and spacing controls sync separately from device theme. | Translate Rill’s English menus. The server validates the offline language choices; availability can vary by version. Web typography settings do not resize native text. |
 | Channels and permissions | The client evaluates current role, group membership, policy, destination and deadlines for supported actions. | Expose the remaining channel and organization permission editors, including who may post, start topics, invite, move, edit and delete. |
 | Users and defaults | People can edit permitted profile values. Admins can configure many starting preferences, welcome messages and default channels. | Create, reorder and remove profile field definitions; finish default settings and reset existing users to defaults. |
@@ -87,12 +99,12 @@ Open **#engineering → Faster local builds**. **Wrap** fits the Bash example to
 
 ## Verification
 
-The Android check at `353b438` passed **468 tests** with zero failures, errors or skips, plus debug assembly and lint. Tests include [workspace behavior](android/core/src/test/kotlin/chat/rill/core/WorkspaceTest.kt), [Zulip requests and events](android/server/src/test/kotlin/chat/rill/server/ZulipTest.kt), [login](android/server/src/test/kotlin/chat/rill/server/LoginTest.kt) and [resumable transfers](android/server/src/test/kotlin/chat/rill/server/TusUploadTest.kt). Synthetic HTTPS and emulator tests complement these suites. Live provider and production-organization behavior still needs separate verification.
+The Android check at `d97ebd4` passed **484 tests** with zero failures, errors or skips, plus debug assembly and lint. Tests include [workspace behavior](android/core/src/test/kotlin/chat/rill/core/WorkspaceTest.kt), [Zulip requests and events](android/server/src/test/kotlin/chat/rill/server/ZulipTest.kt), [login](android/server/src/test/kotlin/chat/rill/server/LoginTest.kt) and [resumable transfers](android/server/src/test/kotlin/chat/rill/server/TusUploadTest.kt). Synthetic HTTPS and emulator tests complement these suites. Live provider and production-organization behavior still needs separate verification.
 
 | Reviewed inventory | Indexed | Covered | Partial | Unreviewed |
 | --- | ---: | ---: | ---: | ---: |
-| Zulip API operations | 164 | 81 | 38 | 45 |
-| Zulip help articles | 256 | 51 | 106 | 99 |
+| Zulip API operations | 164 | 83 | 38 | 43 |
+| Zulip help articles | 256 | 52 | 105 | 99 |
 
 The [coverage file](shared/android-coverage.json) records individual operations and articles. **Unreviewed means no assessment yet.** The lists overlap, and some entries concern legacy APIs, hosting or other platforms. Adding the rows together would not measure overall product completion.
 
