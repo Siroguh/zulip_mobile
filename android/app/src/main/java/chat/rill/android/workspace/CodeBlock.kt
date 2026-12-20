@@ -9,7 +9,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
@@ -19,8 +18,6 @@ import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.Block
 import chat.rill.core.Syntax
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
 private fun Block.Code.styled(colors: ColorScheme) = buildAnnotatedString {
     append(text)
@@ -43,37 +40,28 @@ private fun Block.Code.styled(colors: ColorScheme) = buildAnnotatedString {
 
 @Composable
 internal fun CodeBlock(block: Block.Code) {
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
     val colors = palette
     val text = remember(block, colors) { block.styled(colors) }
     var wrap by remember(block) { mutableStateOf(false) }
     var diagram by remember(block) { mutableStateOf(block.showDiagram) }
+    val rendered = if (diagram) rememberDiagram(block) else null
     val label = if (block.mermaid) stringResource(R.string.mermaid) else block.language.ifBlank { stringResource(R.string.code) }
-    var failed by remember(block) { mutableStateOf(false) }
+    val showText = !diagram || rendered != null && rendered.drawing == null
     Column(Modifier.fillMaxWidth().background(colors.surfaceContainer, control).border(1.dp, colors.outlineVariant, control)) {
         DisableSelection {
             FlowRow(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), horizontalArrangement = Arrangement.End) {
                 Text(label, Modifier.weight(1f).align(Alignment.CenterVertically),
                     style = type.labelMedium, color = colors.onSurfaceVariant)
-                if (block.mermaid) TextButton({ diagram = !diagram }) {
-                    Text(stringResource(if (diagram) R.string.code else R.string.diagram), style = type.labelMedium)
+                if (block.mermaid && !block.showDiagram) TextButton({ diagram = !diagram }) {
+                    Text(stringResource(if (diagram) R.string.hide_diagram else R.string.diagram), style = type.labelMedium)
                 }
-                if (!diagram) TextButton({ wrap = !wrap }) {
+                if (showText) TextButton({ wrap = !wrap }) {
                     Text(stringResource(if (wrap) R.string.unwrap_code else R.string.wrap_code), style = type.labelMedium)
                 }
-                TextButton({
-                    scope.launch {
-                        failed = false
-                        try { clipboard.copySensitive(block.text) }
-                        catch (e: CancellationException) { throw e }
-                        catch (_: RuntimeException) { failed = true }
-                    }
-                }) { Text(stringResource(R.string.copy_code), style = type.labelMedium) }
                 PlaygroundButton(block)
+                val drawing = rendered?.drawing
+                ShareFiles(drawing?.exports.orEmpty(), if (drawing == null) R.string.share_code else R.string.share_diagram, block.text)
             }
-            if (failed) Text(stringResource(R.string.markdown_share_failed), Modifier.padding(horizontal = 12.dp),
-                color = colors.error, style = type.bodySmall)
         }
         HorizontalDivider(color = colors.outlineVariant)
         val source = @Composable {
@@ -81,6 +69,6 @@ internal fun CodeBlock(block: Block.Code) {
             Text(text, viewport.padding(12.dp), softWrap = wrap, color = colors.onSurface, fontFamily = mono,
                 style = type.bodyMedium.copy(textDirection = TextDirection.Ltr))
         }
-        if (diagram) Diagram(block, source) else source()
+        if (diagram) Diagram(block, rendered, source) else source()
     }
 }

@@ -32,7 +32,7 @@ Rill is a Zulip client for Android 13 and later. You can use several accounts, f
 
 ### Equations
 
-**Format text → Math (LaTeX)** wraps one selected line in `$$`. With multiple lines or no selection, it creates a `math` block. Tap an inline expression or **LaTeX** beside a block to copy the source alone or include the markers for pasting into Zulip.
+**Format text → Math (LaTeX)** wraps one selected line in `$$`. With multiple lines or no selection, it creates a `math` block. Tap an equation to copy its source with or without the Zulip markers. The share icon offers **SVG**, **PNG** and **LaTeX**. For inline equations, tap the expression first.
 
 For a single equation copied from a website, **Format text → Paste KaTeX** or **Ctrl + V** inserts the LaTeX if the browser includes it. **Undo · Paste as plain text** restores the original clipboard text.
 
@@ -42,13 +42,13 @@ For a single equation copied from a website, **Format text → Paste KaTeX** or 
 
 Choose **Format text → Mermaid diagram** to start with an editable flowchart or wrap selected text in a `mermaid` block. Use **Preview message** to check the drawing before sending. Other clients can read the original Mermaid code even if they don’t draw diagrams.
 
-Tap a diagram to zoom and pan. **Code** shows the source and **Copy code** preserves its line breaks. Rill draws diagrams on the device with [Pele](https://pele.run/). Links and external images inside the drawing are disabled. If a diagram is too large or contains a syntax error, the code stays visible.
+Tap a diagram to zoom and pan. Use the share icon in chat or full screen to send the entire **SVG**, **PNG** or **Mermaid code**. Rill draws diagrams on the device with [Pele](https://pele.run/). Links and external images inside the drawing are disabled. If a diagram is too large or contains a syntax error, the code stays visible.
 
 ![A support flowchart in chat, selected Mermaid code in the composer, and a preview of the sequence diagram](android/docs/diagrams.png)
 
 ### Reading and sharing code
 
-**Format text → Code** formats a single selected line inline. With multiple lines or no selection, it creates a code block. **Code language** offers language names and aliases. **Wrap** fits long lines to the screen; **Copy code** preserves indentation and line breaks.
+**Format text → Code** formats a single selected line inline. With multiple lines or no selection, it creates a code block. **Code language** offers language names and aliases. **Wrap** fits long lines to the screen. The share icon opens Android’s options for copying or sending the original code with its indentation and line breaks.
 
 ![Wrapped code, search matches inside a code block, and language suggestions while editing](android/docs/code.png)
 

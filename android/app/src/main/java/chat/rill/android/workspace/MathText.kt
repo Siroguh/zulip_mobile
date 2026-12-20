@@ -46,13 +46,19 @@ internal fun inlineMath(spans: List<Run>): Map<Int, InlineTextContent> {
 }
 
 @Composable
-private fun Equation(math: MathExpression, modifier: Modifier) {
+private fun equationLayout(math: MathExpression): MathLayout? {
     val layout = remember(math) { math.layout?.layout() }
+    val em = with(LocalDensity.current) { 20.sp.toPx() }
+    return layout?.takeIf { it.width * em in 1f..12000f && it.height * em in 1f..4000f }
+}
+
+@Composable
+private fun Equation(math: MathExpression, modifier: Modifier, layout: MathLayout?) {
     val color = LocalContentColor.current.toArgb()
     val density = LocalDensity.current
     val em = with(density) { 20.sp.toPx() }
     Box(modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-        if (layout == null || layout.width * em !in 1f..12000f || layout.height * em !in 1f..4000f) {
+        if (layout == null) {
             Text(math.source, style = type.bodyMedium, fontFamily = mono)
         } else {
             val size = with(density) { Modifier.size((layout.width * em).toDp(), (layout.height * em).toDp()) }
@@ -68,10 +74,17 @@ internal fun DisplayMath(math: MathExpression) {
     var review by remember(math) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().border(1.dp, palette.outlineVariant, control).padding(start = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Equation(math, Modifier.weight(1f))
-        TextButton({ review = true }) { Text(stringResource(R.string.latex), style = type.labelMedium) }
+        val layout = equationLayout(math)
+        Equation(math, Modifier.weight(1f).clickable(onClickLabel = stringResource(R.string.latex)) { review = true }, layout)
+        ShareEquation(math, layout)
     }
     if (review) MathSource(math) { review = false }
+}
+
+@Composable
+private fun ShareEquation(math: MathExpression, layout: MathLayout?) {
+    val picture = layout?.picture(palette.onSurface.toArgb(), palette.surface.toArgb())
+    ShareFiles(picture?.exports("equation").orEmpty(), R.string.share_equation, math.source, R.string.share_latex)
 }
 
 @Composable
@@ -88,10 +101,14 @@ internal fun MathSource(math: MathExpression, close: () -> Unit) {
             catch (_: RuntimeException) { failed = true }
         }
     }
+    val layout = equationLayout(math)
     AlertDialog(onDismissRequest = close, containerColor = palette.surface, shape = control,
-        title = { Text(stringResource(R.string.md_math), style = type.titleLarge) },
+        title = { Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.md_math), Modifier.weight(1f), style = type.titleLarge)
+            ShareEquation(math, layout)
+        } },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (math.layout != null) Equation(math, Modifier.fillMaxWidth())
+            if (layout != null) Equation(math, Modifier.fillMaxWidth(), layout)
             SelectionContainer { Text(math.source, fontFamily = mono, style = type.bodyMedium) }
             if (failed) Text(stringResource(R.string.copy_error), color = palette.error, style = type.bodySmall)
             ActionButton(stringResource(R.string.copy_for_zulip)) { copy(math.markdown) }

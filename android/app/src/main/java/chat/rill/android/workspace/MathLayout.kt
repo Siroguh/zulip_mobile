@@ -4,18 +4,24 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import chat.rill.core.MathNode
+import kotlin.math.ceil
 
 /** Local coordinates are relative to the baseline, in ems at the surrounding font size. */
 internal class MathLayout(val width: Float, val above: Float, val below: Float,
-                          val draw: Canvas.(Paint, Float, Float) -> Unit) {
+                          val draw: VectorCanvas.(Paint, Float, Float) -> Unit) {
     val height get() = above + below
 
     fun paint(canvas: Canvas, color: Int, em: Float) {
         val saved = canvas.save()
         canvas.scale(em / 100, em / 100)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).also { it.color = color }
-        draw(canvas, paint, 0f, above * 100)
+        draw(VectorCanvas(canvas), paint, 0f, above * 100)
         canvas.restoreToCount(saved)
+    }
+
+    fun picture(color: Int, background: Int) = VectorPicture(ceil(width * 100).toInt() + 100,
+        ceil(height * 100).toInt() + 100, background) {
+        draw(this, Paint(Paint.ANTI_ALIAS_FLAG).also { it.color = color }, 50f, 50f + above * 100)
     }
 }
 

@@ -22,8 +22,18 @@ import chat.rill.core.*
 import java.nio.ByteBuffer
 import kotlinx.coroutines.ensureActive
 
-internal class ThumbnailCache : LruCache<String, ImageBitmap>(8 * 1024 * 1024) {
-    override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+internal open class CachedImage(val bitmap: ImageBitmap) {
+    open val bytes get() = bitmap.width * bitmap.height * 4
+}
+
+internal class ThumbnailCache {
+    private val cache = object : LruCache<String, CachedImage>(8 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: CachedImage) = value.bytes + key.length * 2
+    }
+    fun get(key: String) = cache.get(key)?.bitmap
+    fun diagram(key: String) = cache.get(key) as? Drawing
+    fun put(key: String, bitmap: ImageBitmap) = put(key, CachedImage(bitmap))
+    fun put(key: String, image: CachedImage) { cache.put(key, image) }
 }
 
 internal val LocalThumbnails = staticCompositionLocalOf<ThumbnailCache> { error("No workspace") }

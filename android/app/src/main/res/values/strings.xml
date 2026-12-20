@@ -262,7 +262,7 @@
     <string name="diagram_line">Check the Mermaid syntax on line %1$d.</string>
     <string name="diagram_error">Couldn’t draw this diagram. Showing the code instead.</string>
     <string name="diagram_too_large">This diagram is too large to display.</string>
-    <string name="copy_code">Copy code</string>
+    <string name="hide_diagram">Hide diagram</string>
     <string name="wrap_code">Wrap</string>
     <string name="unwrap_code">Unwrap</string>
     <string name="collapsed_message">Message collapsed</string>
@@ -953,6 +953,14 @@
     <string name="copy_close">Copy and close</string>
     <string name="copy_selection_close">Copy selection and close</string>
     <string name="share_markdown">Share</string>
+    <string name="share_diagram">Share diagram</string>
+    <string name="share_equation">Share equation</string>
+    <string name="share_latex">Share LaTeX</string>
+    <string name="share_svg">Share SVG</string>
+    <string name="share_png">Share PNG</string>
+    <string name="share_code">Share code</string>
+    <string name="share_file_error">Couldn’t share this file. Try again.</string>
+    <string name="share_media_large">Files over %1$d MiB need to be saved before sharing.</string>
     <string name="share_selection">Share selection</string>
     <string name="share_to_rill">Share to Rill</string>
     <string name="share_invalid">Share text, a link or up to 20 files with an optional caption. If the text is long, select a shorter excerpt.</string>

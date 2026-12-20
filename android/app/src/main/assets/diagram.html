@@ -17,6 +17,22 @@ self.onmessage = ({data}) => {
 };
 </script>
 <script>
+// Some standalone SVG readers ignore CSS variables. Resolve Pele's palette only in
+// presentation attributes: labels and IDs may themselves contain literal var(...).
+function portableSvg(svg, dark) {
+  const overrides = dark ? {
+    bg: '#191919', fg: '#eeeeee', line: '#cccccc', muted: '#bbbbbb',
+    surface: '#272727', 'surface-alt': '#363636', border: '#999999', accent: '#88bcff',
+  } : {};
+  const values = new Map();
+  const bg = dark ? '#1c1c1c' : '#fafafa';
+  return svg.replace(/<[^>]+>/g, tag => tag.replace(/ (?:style|fill|stroke|font-family|font-weight|color)="[^"]*"/g,
+    attr => attr.replace(/var\(--pele-([\w-]+),([#\w.-]+)\)/g, (_, key, fallback) => overrides[key] ?? fallback)
+      .replace(/--_(\w+):([#\w.-]+);/g, (_, key, value) => { values.set(key, value); return ''; })
+      .replace(/var\(--_(\w+)\)/g, (token, key) => values.get(key) ?? token)))
+    .replace('>', `><rect width="100%" height="100%" fill="${bg}"/>`);
+}
+
 // Only the packaged renderer runs in the worker. Source arrives as data over a private port.
 window.addEventListener('message', event => {
   const port = event.ports[0];
@@ -35,9 +51,8 @@ window.addEventListener('message', event => {
   worker.onmessage = async ({data}) => {
     if (!data.svg) return finish(String(data.line || 0));
     worker.terminate();
-    const colors = dark ? '--pele-bg:#191919;--pele-fg:#eeeeee;--pele-line:#cccccc;--pele-muted:#bbbbbb;--pele-surface:#272727;--pele-surface-alt:#363636;--pele-border:#999999;--pele-accent:#88bcff;' : '';
     // SVG is decoded as an inert image, never inserted into the page.
-    const svg = data.svg.replace('style="', 'style="' + colors);
+    const svg = portableSvg(data.svg, dark);
     const url = URL.createObjectURL(new Blob([svg], {type:'image/svg+xml'}));
     try {
       const image = new Image();
@@ -49,7 +64,7 @@ window.addEventListener('message', event => {
       canvas.height = Math.ceil(data.height * factor);
       canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
       const result = canvas.toDataURL('image/png');
-      finish(result.length < 3000000 ? result : '0');
+      finish(result.length < 3000000 ? result + '\n' + svg : '0');
     } catch { finish('0'); } finally { URL.revokeObjectURL(url); }
   };
   worker.postMessage(source);

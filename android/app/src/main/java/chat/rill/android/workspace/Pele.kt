@@ -7,13 +7,22 @@ import android.net.Uri
 import android.util.Base64
 import android.webkit.*
 import androidx.compose.ui.graphics.ImageBitmap
+import chat.rill.android.R
 import java.nio.ByteBuffer
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
-internal data class DiagramResult(val image: ImageBitmap? = null, val line: Int = 0)
+internal class Drawing(bitmap: ImageBitmap, private val svg: ByteArray, private val png: ByteArray) : CachedImage(bitmap) {
+    override val bytes get() = super.bytes + svg.size + png.size
+    val exports = listOf(
+        Export(R.string.share_svg, "diagram.svg") { it.write(svg) },
+        Export(R.string.share_png, "diagram.png") { it.write(png) },
+    )
+}
+
+internal data class DiagramResult(val drawing: Drawing? = null, val line: Int = 0)
 
 /** A single off-screen renderer at a time. The page contains only bundled assets;
  * messages never become HTML, JS, URLs or browser history. No Android JS bridge. */
@@ -27,7 +36,7 @@ internal object Pele {
         if (source.isBlank() || source.length > MAX_SOURCE) return DiagramResult()
         val key = "mermaid:$dark:$source"
         return lock.withLock {
-            cache.get(key)?.let { return@withLock DiagramResult(it) }
+            cache.diagram(key)?.let { return@withLock DiagramResult(it) }
             try {
                 val page = withContext(Dispatchers.IO) {
                     fun asset(name: String) = context.assets.open(name).bufferedReader().use { it.readText() }
@@ -36,10 +45,16 @@ internal object Pele {
                 val request = JSONObject().put("source", source).put("dark", dark).toString()
                 val result = withContext(Dispatchers.Main.immediate) { rasterize(context, page, request) }
                 if (!result.startsWith(png)) return@withLock DiagramResult(line = result.toIntOrNull() ?: 0)
-                val bytes = withContext(Dispatchers.Default) { Base64.decode(result.substring(png.length), Base64.NO_WRAP) }
-                val image = decodeImage(ImageDecoder.createSource(ByteBuffer.wrap(bytes)), maxSide = 3072)
-                cache.put(key, image)
-                DiagramResult(image)
+                val drawing = withContext(Dispatchers.Default) {
+                    val split = result.indexOf('\n')
+                    require(split in png.length..3_000_000 && result.startsWith("<svg ", split + 1))
+                    val bytes = Base64.decode(result.substring(png.length, split), Base64.NO_WRAP)
+                    val svg = result.substring(split + 1).encodeToByteArray()
+                    val image = decodeImage(ImageDecoder.createSource(ByteBuffer.wrap(bytes)), maxSide = 3072)
+                    Drawing(image, svg, bytes)
+                }
+                cache.put(key, drawing)
+                DiagramResult(drawing)
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { DiagramResult() }
         }
