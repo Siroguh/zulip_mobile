@@ -1094,6 +1094,8 @@
     <string name="md_quote">Quote</string>
     <string name="md_block">Code block</string>
     <string name="md_math">Math (LaTeX)</string>
+    <string name="paste_formula">Paste KaTeX</string>
+    <string name="no_copied_formula">Copy a single formula from a website that includes its LaTeX source.</string>
     <string name="latex">LaTeX</string>
     <string name="copy_for_zulip">Copy for Zulip</string>
     <string name="copy_latex">Copy LaTeX source</string>

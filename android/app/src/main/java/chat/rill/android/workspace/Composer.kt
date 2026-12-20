@@ -2,7 +2,7 @@ package chat.rill.android.workspace
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
-import android.content.ClipboardManager
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -130,6 +130,12 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
         keyboard?.show()
     }
     fun apply(format: Format) = transform { it.format(format) }
+    fun insertFormula(result: LinkPaste) {
+        formatting = false
+        largePaste = null
+        paste = result
+        transform { result.current }
+    }
     val snippetTarget = SnippetTarget(state.visit, view?.id, selection)
     val snippets = LocalSavedFeatures.current.available(CollectionKind.Snippets)
     fun openSnippets() {
@@ -164,11 +170,17 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
         when (event.key) {
             Key.V if !event.isShiftPressed && !event.isAltPressed && !event.isMetaPressed -> {
                 if (!active || event.nativeKeyEvent.repeatCount != 0) return@onPreviewKeyEvent true
-                return@onPreviewKeyEvent context.pasteFiles(if (view == null) store.composer else store.editTools, keyboard = true)
+                val clip = context.readClip()
+                val formula = clip.formula(selection)
+                if (formula != null) {
+                    insertFormula(formula)
+                    return@onPreviewKeyEvent true
+                }
+                return@onPreviewKeyEvent context.pasteFiles(if (view == null) store.composer else store.editTools, keyboard = true, clip = clip)
             }
             Key.V if event.isShiftPressed && !event.isAltPressed -> {
                 if (active && event.nativeKeyEvent.repeatCount == 0) {
-                    val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip
+                    val clip = context.readClip()
                     clip?.getItemAt(0)?.text?.let { pasted ->
                         val inserted = selection.insert(pasted.toString())
                         largePaste = PastedText.from(selection, inserted)
@@ -245,6 +257,11 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
                 }
                 Format.entries.forEach { style ->
                     TextButton({ apply(style) }) { Text(stringResource(style.label), style = type.labelMedium) }
+                    if (style == Format.Mermaid) TextButton({
+                        val formula = context.readClip().formula(selection)
+                        if (formula != null) insertFormula(formula)
+                        else Toast.makeText(context, R.string.no_copied_formula, Toast.LENGTH_SHORT).show()
+                    }) { Text(stringResource(R.string.paste_formula), style = type.labelMedium) }
                 }
             }
             if (!expanded) Tool(R.drawable.ms_close, stringResource(R.string.close_formatting)) { formatting = false }

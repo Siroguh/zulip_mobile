@@ -9,8 +9,11 @@ import android.os.Process
 import android.widget.Toast
 import chat.rill.android.R
 import chat.rill.core.ComposerTools
+import chat.rill.core.LinkPaste
 import chat.rill.core.MAX_UPLOAD_FILES
+import chat.rill.core.Selection
 import chat.rill.core.Upload
+import chat.rill.core.pasteFormula
 
 /** Check the entire selection before querying even the first provider. */
 internal fun Context.requireFileGrants(uris: List<Uri>) {
@@ -19,10 +22,20 @@ internal fun Context.requireFileGrants(uris: List<Uri>) {
     for (uri in uris) enforceUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION, null)
 }
 
-/** Read only on a paste gesture. Return false for ordinary text so Android keeps its
- * native selection/undo behavior. Never coerce file URIs or embedded intents to text. */
-internal fun Context.pasteFiles(tools: ComposerTools, keyboard: Boolean = false): Boolean {
-    val clip = try { getSystemService(ClipboardManager::class.java)?.primaryClip } catch (_: SecurityException) { null }
+/** Read only on a paste gesture. Never coerce file URIs or embedded intents to text. */
+internal fun Context.readClip(): ClipData? = try {
+    getSystemService(ClipboardManager::class.java)?.primaryClip
+} catch (_: SecurityException) { null }
+
+internal fun ClipData?.formula(selection: Selection): LinkPaste? {
+    if (this == null || itemCount != 1) return null
+    val item = getItemAt(0)
+    if (item.uri != null || item.intent != null) return null
+    return selection.pasteFormula(item.htmlText ?: return null, item.text?.toString() ?: return null)
+}
+
+/** Return false for ordinary keyboard pastes so Android keeps native selection and undo. */
+internal fun Context.pasteFiles(tools: ComposerTools, keyboard: Boolean = false, clip: ClipData? = readClip()): Boolean {
     val count = clip?.itemCount ?: 0
     if (clip == null || count == 0 || (0 until count).none { clip.getItemAt(it).let { item -> item.uri != null || item.intent != null } }) {
         if (keyboard) return false

@@ -4,6 +4,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MathExpressionTest {
+    @Test fun `KaTeX paste uses a single annotation with reversible plain text and safe block fences`() {
+        val html = """<span class="katex"><span class="katex-mathml"><math><semantics><mi>x</mi><annotation encoding="application/x-tex">x^2</annotation></semantics></math></span><span class="katex-html" aria-hidden="true">x2</span></span>"""
+        val selection = Selection("See old!", 4, 7)
+        val paste = selection.pasteFormula("<meta charset=utf-8><p>$html</p>", "x2")!!
+        assertEquals(Selection("See \$\$x^2\$\$!", 11), paste.current)
+        assertEquals(Selection("See x2!", 6), paste.plain)
+        val block = selection.pasteFormula("<span class='katex-display'>$html</span>", "x2")!!
+        assertEquals("See \n```math\nx^2\n```\n!", block.current.text)
+        val ticks = html.replace("x^2", "x\n```\ny")
+        assertEquals("See \n````math\nx\n```\ny\n````\n!", selection.pasteFormula(ticks, "xy")!!.current.text)
+        for (mixed in listOf("also $html", "$html<img src='image'>", "$html$html", html.replace("x-tex", "xml"),
+            html.replace("x^2", "a".repeat(4097)), html.replace("x^2", " "))) assertNull(selection.pasteFormula(mixed, "x2"))
+        for (prefix in listOf("`", "```mermaid\n", "[label](", "\\")) assertNull(Selection(prefix, prefix.length).pasteFormula(html, "x2"))
+    }
+
     @Test fun `math toggles one line inline and keeps the selected body of a displayed formula`() {
         val inline = Selection("🚀 O(n^2)!", 3, 9)
         val wrapped = inline.format(Format.Math)

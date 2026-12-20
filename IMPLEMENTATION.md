@@ -34,6 +34,8 @@ Rill is a Zulip client for Android 13 and later. You can use several accounts, f
 
 **Format text → Math (LaTeX)** wraps one selected line in `$$`. With multiple lines or no selection, it creates a `math` block. Tap an inline expression or **LaTeX** beside a block to copy the source alone or include the markers for pasting into Zulip.
 
+For a single equation copied from a website, **Format text → Paste KaTeX** or **Ctrl + V** inserts the LaTeX if the browser includes it. **Undo · Paste as plain text** restores the original clipboard text.
+
 ![An inline square root and displayed fraction, the LaTeX source with two copy options, and the same fraction in a reply preview](android/docs/math.png)
 
 ### Mermaid diagrams
