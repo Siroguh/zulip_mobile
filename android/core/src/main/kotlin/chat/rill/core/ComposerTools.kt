@@ -26,8 +26,10 @@ interface ComposerClient {
 sealed interface ComposerPanel {
     data object Working : ComposerPanel
     data object TooManyFiles : ComposerPanel
-    class Files internal constructor(val files: List<SharedFile>, val uploading: Upload? = null, val problem: Problem? = null) : ComposerPanel {
-        internal fun stopped(reason: Problem? = null) = Files(files.interrupted(uploading, reason), problem = reason)
+    class Files internal constructor(val files: List<SharedFile>, val uploading: Upload? = null, val problem: Problem? = null,
+                                     internal val conversion: PasteConversion? = null) : ComposerPanel {
+        val replacesPaste get() = conversion != null
+        internal fun stopped(reason: Problem? = null) = Files(files.interrupted(uploading, reason), problem = reason, conversion = conversion)
     }
     data class Preview(val html: String, val widget: MessageWidget? = null, val action: Boolean = false) : ComposerPanel
     data class Failed(val problem: Problem) : ComposerPanel
@@ -82,6 +84,15 @@ class ComposerTools(
         if (count == 1) transfer(files) else ComposerPanel.Files(files)
     }
 
+    internal fun reviewPaste(conversion: PasteConversion) {
+        if (mutable.value != null || !conversion.valid() || !canUpload() || limit() == 0) return
+        run {
+            val file = withContext(Dispatchers.Default) { conversion.paste.file() }
+            if (!conversion.valid() || !canUpload()) throw ChatFailure(Problem.Forbidden)
+            ComposerPanel.Files(listOf(SharedFile(file)), conversion = conversion)
+        }
+    }
+
     fun exclude(row: SharedFile) {
         val review = mutable.value as? ComposerPanel.Files ?: return
         if (review.uploading == null && review.files.size > 1 && review.files.any { it === row })
@@ -90,7 +101,7 @@ class ComposerTools(
 
     fun upload(review: ComposerPanel.Files, confirmed: Boolean = false) {
         if (mutable.value !== review || review.uploading != null || !confirmed && review.files.any { it.uncertain }) return
-        run { transfer(review.files) }
+        run { transfer(review.files, review.conversion) }
     }
 
     fun stop() {
@@ -100,14 +111,14 @@ class ComposerTools(
         mutable.value = review.stopped()
     }
 
-    private suspend fun transfer(files: List<SharedFile>): ComposerPanel? {
-        fun check() { if (!canUpload()) throw ChatFailure(Problem.Forbidden) }
-        mutable.value = ComposerPanel.Files(files)
+    private suspend fun transfer(files: List<SharedFile>, conversion: PasteConversion? = null): ComposerPanel? {
+        fun check() { if (!canUpload() || conversion?.valid() == false) throw ChatFailure(Problem.Forbidden) }
+        mutable.value = ComposerPanel.Files(files, conversion = conversion)
         val completed = client.uploadBatch(files, limit, ::check) { rows, uploading ->
-            mutable.value = ComposerPanel.Files(rows, uploading)
+            mutable.value = ComposerPanel.Files(rows, uploading, conversion = conversion)
         }
         check()
-        append(completed.links())
+        if (conversion == null) append(completed.links()) else conversion.replace(conversion.paste.replace(completed.links()))
         return null
     }
 

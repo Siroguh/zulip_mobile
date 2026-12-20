@@ -33,9 +33,7 @@ fun TopicLinks.formatPaste(before: Selection, after: Selection, state: Workspace
     val start = before.start
     val end = after.start
     val text = after.text
-    val suffix = before.text.length - before.end
-    if (after.end != end || end - start !in 8..65_536 || text.length - end != suffix ||
-        !text.regionMatches(0, before.text, 0, start) || !text.regionMatches(end, before.text, before.end, suffix)) return null
+    if (end - start !in 8..65_536 || !after.replaces(before)) return null
     val pasted = text.substring(start, end)
     if ("://" !in pasted || text.inCode(start) || text.getOrNull(start - 1) == '\\') return null
     if (text.insideLink(start)) return null

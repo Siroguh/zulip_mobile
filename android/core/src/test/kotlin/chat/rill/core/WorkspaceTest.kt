@@ -5509,6 +5509,100 @@ class WorkspaceTest {
         assertEquals(1, deletes)
     }
 
+    @Test fun `converting pasted text reviews original bytes and replaces only the shortened insertion after upload`() = runTest {
+        val base = Client()
+        val uploads = mutableListOf<Upload>()
+        val store = WorkspaceStore(object : ChatClient by base {
+            override suspend fun upload(file: Upload): Attachment {
+                uploads.add(file)
+                if (uploads.size == 1) throw ChatFailure(Problem.Network)
+                return base.upload(file)
+            }
+        }, this)
+        store.mutes.apply(emptySet())
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        val before = Selection("📬  tail", 3)
+        assertNull(PastedText.from(before, before.insert("🚀".repeat(1999))))
+        assertNull(PastedText.from(before, Selection("abc" + "x".repeat(2000) + " tail", 2003)))
+        val url = "https://example.org/42"
+        val raw = "🚀".repeat(2000) + "\r\n$url\n"
+        val pasted = before.insert(raw)
+        val shortcuts = LinkShortcuts(listOf(Linkifier(1, LinkRule("#(?P<id>[0-9]+)", "https://example.org/{id}", "#1", "#{id}"))))
+        val links = store.links.topics.formatPaste(before, pasted, store.state.value, 525, shortcuts)!!.finish()
+        assertTrue("#42" in links.current.text)
+        val conversion = PastedText.from(before, pasted)!!.displayed(links.current, links)!!
+        store.dispatch(Action.Edit(links.current.text))
+        store.convertPaste(conversion, store.state.value.visit)
+        val review = store.composer.panel.first { it is ComposerPanel.Files } as ComposerPanel.Files
+        assertTrue(review.replacesPaste)
+        assertTrue(uploads.isEmpty())
+        store.composer.upload(review)
+        advanceUntilIdle()
+        val retry = store.composer.panel.value as ComposerPanel.Files
+        assertTrue(retry.files.single().uncertain)
+        assertEquals(links.current.text, store.state.value.draft)
+        store.composer.upload(review, confirmed = true)
+        store.composer.upload(retry)
+        advanceUntilIdle()
+        val file = uploads.single()
+        assertEquals("text/plain", file.mime)
+        assertEquals(raw.toByteArray().size.toLong(), file.size)
+        assertArrayEquals(raw.toByteArray(), file.open().use { it.readBytes() })
+        store.composer.upload(retry, confirmed = true)
+        advanceUntilIdle()
+        assertEquals("📬 [pasted-text.txt](/user_uploads/1/a/b/file) tail", store.state.value.draft)
+        assertEquals(2, uploads.size)
+        assertEquals(0, base.sends)
+    }
+
+    @Test fun `paste conversion cannot overwrite a changed draft or a different edit`() = runTest {
+        val base = Client().apply { linked = first }
+        val store = WorkspaceStore(object : ChatClient by base {
+            override suspend fun upload(file: Upload): Attachment {
+                withContext(NonCancellable) { delay(100) }
+                return base.upload(file)
+            }
+        }, this)
+        val job = store.startRefreshing()
+        store.dispatch(Action.Open(first))
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.MessageRules(MessagePolicy(525, editing = true))))
+        advanceUntilIdle()
+        val before = Selection("a b", 2)
+        val paste = PastedText.from(before, before.insert("x".repeat(2000)))!!
+        val visit = store.state.value.visit
+        store.dispatch(Action.Edit(paste.current.text))
+        store.convertPaste(paste, visit - 1)
+        assertNull(store.composer.panel.value)
+        store.convertPaste(paste, visit)
+        store.composer.upload(store.composer.panel.first { it is ComposerPanel.Files } as ComposerPanel.Files)
+        runCurrent()
+        store.dispatch(Action.Edit("new reply"))
+        advanceUntilIdle()
+        assertEquals("new reply", store.state.value.draft)
+        assertEquals(Problem.Forbidden, (store.composer.panel.value as ComposerPanel.Files).problem)
+        store.composer.close()
+        store.dispatch(Action.Inspect(3, Detail.Edit))
+        advanceUntilIdle()
+        store.updateEdit(store.state.value.inspection!!, paste.current)
+        store.convertPaste(paste, visit, 3)
+        store.editTools.upload(store.editTools.panel.first { it is ComposerPanel.Files } as ComposerPanel.Files)
+        advanceUntilIdle()
+        val inserted = before.insert("[pasted-text.txt](/user_uploads/1/a/b/file)")
+        assertEquals(inserted, store.state.value.inspection?.edit)
+        assertEquals("new reply", store.state.value.draft)
+        store.updateEdit(store.state.value.inspection!!, paste.current)
+        store.convertPaste(paste, visit, 3)
+        store.editTools.upload(store.editTools.panel.first { it is ComposerPanel.Files } as ComposerPanel.Files)
+        runCurrent()
+        store.dispatch(Action.CloseInspection)
+        store.dispatch(Action.Inspect(3, Detail.Edit))
+        advanceUntilIdle()
+        assertEquals("original", store.state.value.inspection?.edit?.text)
+        job.cancel()
+    }
+
     @Test fun `leaving a conversation cancels pending composer work without attaching to another draft`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

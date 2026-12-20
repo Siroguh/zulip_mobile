@@ -260,6 +260,21 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     fun canAttachUpload(editing: Long? = current.inspection?.takeIf { it.detail == Detail.Edit }?.id) = attachmentTarget(editing) != null
 
+    fun convertPaste(paste: PastedText, visit: Long, editing: Long? = null) {
+        val chat = attachmentTarget(editing) ?: return
+        val draft = drafts[chat.key]
+        val view = current.inspection
+        fun valid(): Boolean {
+            if (visit != current.visit || attachmentTarget(editing)?.key != chat.key) return false
+            return if (editing == null) drafts[chat.key] === draft && current.draft == paste.current.text
+            else current.inspection === view && view?.edit == paste.current
+        }
+        val tools = if (editing == null) composer else editTools
+        tools.reviewPaste(PasteConversion(paste, ::valid) { next ->
+            if (view == null) dispatch(Action.Edit(next.text)) else updateEdit(view, next)
+        })
+    }
+
     fun attachUpload(file: OwnedFile) {
         val panel = uploads.state.value ?: return
         if (panel.busy || file != panel.selected || !canAttachUpload()) return

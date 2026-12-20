@@ -41,7 +41,7 @@ internal fun ReviewFiles(review: ComposerPanel.Files, tools: ComposerTools, edit
             else if (!canAttach) ProblemText(Problem.Forbidden)
             LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
-                    Text(stringResource(R.string.upload_review_note), style = type.bodyMedium)
+                    Text(stringResource(if (review.replacesPaste) R.string.convert_paste_review else R.string.upload_review_note), style = type.bodyMedium)
                     if (limit != null) Text(stringResource(R.string.upload_limit, limit), style = type.bodySmall)
                 }
                 items(files) { row ->

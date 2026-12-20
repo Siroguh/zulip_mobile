@@ -56,6 +56,7 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     val rules = store.composer.linkifiers.collectAsStateWithLifecycle().value
     val shortcuts = remember(rules) { LinkShortcuts(rules) }
     var paste by remember(state.visit, view?.id) { mutableStateOf<LinkPaste?>(null) }
+    var largePaste by remember(state.visit, view?.id) { mutableStateOf<PastedText?>(null) }
     var formatting by remember { mutableStateOf(false) }
     var timePicker by remember { mutableStateOf(false) }
     var emojiPicker by remember { mutableStateOf(false) }
@@ -63,6 +64,8 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     var dismissal by remember { mutableStateOf<Selection?>(null) }
     val selection = Selection(value.text, value.selection.min, value.selection.max)
     val applied = paste?.takeIf { it.current == selection }
+    val conversion = largePaste?.displayed(selection, applied)
+    if (largePaste != null && conversion == null) SideEffect { largePaste = null }
     val plain = applied?.plain?.takeUnless { it == selection }
     if (paste != null && applied == null) SideEffect { paste = null }
     val dismissed = dismissal == selection
@@ -106,6 +109,7 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     fun input(next: TextFieldValue) {
         if (next.composition == null && next.selection.collapsed && next.selection.start - selection.start >= 8) {
             val inserted = Selection(next.text, next.selection.start)
+            largePaste = PastedText.from(selection, inserted)
             val formatted = store.links.topics.formatPaste(selection, inserted, state, preferences.featureLevel,
                 shortcuts.takeIf { rules.isNotEmpty() })
             if (formatted != null) {
@@ -159,7 +163,12 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
             Key.V if event.isShiftPressed && !event.isAltPressed -> {
                 if (active && event.nativeKeyEvent.repeatCount == 0) {
                     val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip
-                    clip?.getItemAt(0)?.text?.let { pasted -> transform { it.insert(pasted.toString()) } }
+                    clip?.getItemAt(0)?.text?.let { pasted ->
+                        val inserted = selection.insert(pasted.toString())
+                        largePaste = PastedText.from(selection, inserted)
+                        paste = null
+                        transform { inserted }
+                    }
                 }
             }
             Key.Apostrophe if snippets && !event.isShiftPressed && !event.isAltPressed -> {
@@ -222,6 +231,17 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
                 }
             }
             if (!expanded) Tool(R.drawable.ms_close, stringResource(R.string.close_formatting)) { formatting = false }
+        }
+    }
+    if (conversion != null && canAttach && state.uploadLimitMiB != 0) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton({
+                paste = applied?.stop()
+                store.convertPaste(conversion, state.visit, view?.id)
+            }, Modifier.weight(1f).heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.convert_paste), Modifier.fillMaxWidth(), style = type.labelMedium)
+            }
+            Tool(R.drawable.ms_close, stringResource(R.string.dismiss_conversion)) { largePaste = null }
         }
     }
     if (plain != null && !formatting && focused && active) {
