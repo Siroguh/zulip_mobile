@@ -28,8 +28,9 @@ private val sections = listOf(
     DefaultSection(R.string.default_messages, mapOf(
         EnterSends to R.string.enter_sends, EmojiSet to R.string.emoji_theme, Emoticons to R.string.translate_emoticons,
         ReactionNames to R.string.reaction_names, Clock24 to R.string.use_clock24, SuggestZone to R.string.suggest_zone,
-        EmailVisibility to R.string.default_email_audience,
+        EmailVisibility to R.string.default_email_audience, HideAI to R.string.hide_ai,
     )),
+    DefaultSection(R.string.web_appearance, webAppearance),
 ) + NotificationSection.entries.map {
     val rows = if (it == NotificationSection.Direct) it.rows + (PushWhileOnline to R.string.push_while_online) else it.rows
     DefaultSection(it.title, rows)

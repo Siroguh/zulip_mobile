@@ -40,7 +40,7 @@ internal fun PrivacyDialog(typing: Typing, preferences: PreferenceState, rules: 
     AlertDialog(onDismissRequest = { if (enabled) close() }, containerColor = palette.surface,
         title = { Text(stringResource(R.string.privacy), style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            if (state.settings.isEmpty() && audience == null) Text(stringResource(R.string.settings_unavailable))
+            if (state.settings.isEmpty() && audience == null && !preferences.available(Preference.HideAI)) Text(stringResource(R.string.settings_unavailable))
             else Text(stringResource(R.string.account_settings_hint), style = type.bodySmall,
                 modifier = Modifier.padding(bottom = 10.dp))
             if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -64,6 +64,12 @@ internal fun PrivacyDialog(typing: Typing, preferences: PreferenceState, rules: 
                 Option(value, label, enabled) { typing.setPrivacy(setting, it) }
                 if (setting == Privacy.ReadReceipts && rules.level >= 137 && !rules.receipts)
                     Text(stringResource(R.string.receipt_access_off), style = type.bodySmall, color = palette.onSurfaceVariant)
+            }
+            if (preferences.available(Preference.HideAI)) {
+                Option(preferences.enabled(Preference.HideAI) == true, R.string.hide_ai, enabled) {
+                    set(Preference.HideAI, Setting.Toggle(it))
+                }
+                if (preferences.failed == Preference.HideAI) preferences.problem?.let { ProblemText(it) }
             }
         } }, confirmButton = { TextButton(close, enabled = enabled) { Text(stringResource(R.string.back)) } })
 }

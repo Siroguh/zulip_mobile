@@ -33,7 +33,7 @@ internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
         }
         val newUsers = fields?.let {
             fun enabled(name: String) = (data[name] as? JsonPrimitive)?.booleanOrNull == true
-            PreferenceState(it.preferences(), NotificationOptions(it.sounds(), enabled("realm_push_notifications_enabled"),
+            PreferenceState(it.preferences(enabled("server_can_summarize_topics")), NotificationOptions(it.sounds(), enabled("realm_push_notifications_enabled"),
                 enabled("realm_digest_emails_enabled"), cloud = false), level, it.emojiChoices()).newUserSettings()
         } ?: PreferenceState()
         return OrganizationDefaults(retention, WelcomeSettings(emails, message), level, privacy, newUsers)

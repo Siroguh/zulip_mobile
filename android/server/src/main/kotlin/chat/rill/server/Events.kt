@@ -64,6 +64,7 @@ private data class Registration(
     val reminders: JsonArray? = null,
     val subscriptions: List<Stream>? = null,
     @SerialName("user_settings") val settings: JsonObject? = null,
+    @SerialName("server_can_summarize_topics") val canSummarize: Boolean = false,
     @SerialName("realm_push_notifications_enabled") val push: Boolean = false,
     @SerialName("realm_digest_emails_enabled") val digest: Boolean = false,
     @SerialName("realm_plan_type") val plan: Int = 0,
@@ -391,7 +392,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 queue.settings?.let { add(Change.PrivacySettings(it.privacy(), TypingTiming(queue.repeatMs.coerceAtLeast(250),
                     queue.stopMs.coerceAtLeast(250), queue.expiryMs.coerceAtLeast(250), queue.level >= 361))) }
                 if (queue.settings != null || queue.noteLimit != null || queue.messageLength != null)
-                    add(Change.Preferences(queue.settings?.preferences().orEmpty(), notifications, queue.level, queue.noteLimit,
+                    add(Change.Preferences(queue.settings?.preferences(queue.canSummarize).orEmpty(), notifications, queue.level, queue.noteLimit,
                         messageLimit, queue.settings?.emojiChoices().orEmpty()))
                 if (queue.topics.isNotEmpty()) add(Change.Visibility(queue.topics.visibility()))
                 queue.subscriptions?.let { add(Change.Subscriptions(it.filterNot(Stream::archived).map(Stream::subscription))) }
@@ -525,7 +526,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 changes.addAll(batch.availabilityUpdates(statuses))
                 val settings = batch.privacyUpdates()
                 if (settings.isNotEmpty()) changes.add(Change.PrivacySettings(settings))
-                val preferences = batch.preferenceUpdates()
+                val preferences = batch.preferenceUpdates(queue.canSummarize)
                 if (preferences.isNotEmpty() || notifications != previousOptions) changes.add(Change.Preferences(preferences, notifications))
                 val typing = batch.mapNotNull { it.typingUpdate(me) }.toMap()
                 if (typing.isNotEmpty()) changes.add(Change.Typing(typing))

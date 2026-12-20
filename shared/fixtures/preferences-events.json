@@ -25,5 +25,10 @@
   {"id":24,"type":"user_settings","op":"update","property":"web_stream_unreads_count_display_policy","value":3},
   {"id":25,"type":"user_settings","op":"update","property":"web_left_sidebar_unreads_count_summary","value":false},
   {"id":26,"type":"user_settings","op":"update","property":"web_navigate_to_sent_message","value":false},
-  {"id":27,"type":"user_settings","op":"update","property":"emojiset","value":"text"}
+  {"id":27,"type":"user_settings","op":"update","property":"emojiset","value":"text"},
+  {"id":28,"type":"user_settings","op":"update","property":"color_scheme","value":2},
+  {"id":29,"type":"user_settings","op":"update","property":"web_animate_image_previews","value":"never"},
+  {"id":30,"type":"user_settings","op":"update","property":"web_right_click_opens_message_actions_menu","value":true},
+  {"id":31,"type":"user_settings","op":"update","property":"web_font_size_px","value":18},
+  {"id":32,"type":"user_settings","op":"update","property":"hide_ai_features","value":true}
 ]}

@@ -1,0 +1,25 @@
+<resources>
+    <string name="appearance">Appearance</string>
+    <string name="web_appearance">Web and desktop appearance</string>
+    <string name="color_theme">Color theme</string>
+    <string name="follow_system">Follow system</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="web_font_size">Font size</string>
+    <string name="font_px">%1$d px</string>
+    <string name="font_default">%1$d px · Default</string>
+    <string name="web_line_spacing">Line spacing</string>
+    <string name="spacing_percent">%1$d%%</string>
+    <string name="spacing_default">%1$d%% · Default</string>
+    <string name="web_full_width">Use full width on wide screens</string>
+    <string name="animate_images">Play animated image previews</string>
+    <string name="on_hover">On hover</string>
+    <string name="user_list_style">User list style</string>
+    <string name="list_compact">Compact</string>
+    <string name="list_status">Show status</string>
+    <string name="list_avatar">Show avatar and status</string>
+    <string name="user_list_left">Show users on the left in narrow windows</string>
+    <string name="hide_inactive_channels">Hide inactive channels</string>
+    <string name="right_click_actions">Open message actions on right-click</string>
+    <string name="hide_ai">Hide AI features</string>
+</resources>

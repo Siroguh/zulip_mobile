@@ -1,0 +1,54 @@
+package chat.rill.android.workspace
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import chat.rill.android.R
+import chat.rill.android.ui.*
+import chat.rill.core.*
+
+internal val webAppearance = mapOf(
+    Preference.WebTheme to R.string.color_theme,
+    Preference.WebFont to R.string.web_font_size,
+    Preference.WebSpacing to R.string.web_line_spacing,
+    Preference.FullWidth to R.string.web_full_width,
+    Preference.AnimatedPreviews to R.string.animate_images,
+    Preference.UserList to R.string.user_list_style,
+    Preference.LeftUsers to R.string.user_list_left,
+    Preference.InactiveChannels to R.string.hide_inactive_channels,
+    Preference.RightClickActions to R.string.right_click_actions,
+)
+
+@Composable
+internal fun AppearanceDialog(state: PreferenceState, set: (Preference, Setting) -> Unit, reading: DeviceReading, close: () -> Unit) {
+    val device by reading.state.collectAsStateWithLifecycle()
+    val ready = state.saving == null && !device.saving
+    AlertDialog(onDismissRequest = { if (ready) close() }, containerColor = palette.surface,
+        title = { Text(stringResource(R.string.appearance), style = type.titleLarge) },
+        text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            if (!ready) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(stringResource(R.string.read_device), style = type.titleMedium, color = palette.onSurface)
+            device.options?.let {
+                SelectSetting(R.string.color_theme, it.theme, Setting.Theme.entries, ready, { theme -> theme.description() }, reading::theme)
+            }
+            device.problem?.let {
+                ProblemText(it)
+                if (device.options == null) TextButton(reading::restore, enabled = ready) { Text(stringResource(R.string.retry)) }
+            }
+            if (webAppearance.keys.any(state::available)) {
+                Text(stringResource(R.string.read_web), Modifier.padding(top = 12.dp, bottom = 8.dp),
+                    style = type.titleMedium, color = palette.onSurface)
+                for ((preference, label) in webAppearance) if (state.available(preference)) key(preference) {
+                    HorizontalDivider(color = palette.outlineVariant)
+                    PreferenceControl(state, preference, state.values.getValue(preference), label, ready) { set(preference, it) }
+                    if (state.failed == preference) state.problem?.let { ProblemText(it) }
+                }
+            }
+        } }, confirmButton = { TextButton(close, enabled = ready) { Text(stringResource(R.string.close)) } })
+}

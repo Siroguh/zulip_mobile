@@ -15,18 +15,21 @@ private val Context.device by preferencesDataStore("device")
 internal class DevicePreferences(private val context: Context) : ReadPolicyStorage {
     private val read = intPreferencesKey("read_on_scroll")
     private val landing = intPreferencesKey("feed_landing")
+    private val theme = intPreferencesKey("color_theme")
 
     override suspend fun load(): ReadingOptions {
         val values = context.device.data.first()
         val code = values[read] ?: Setting.Read.Always.code
         return ReadingOptions(Setting.Read.entries.find { it.code == code } ?: Setting.Read.Never,
-            Landing.entries.find { it.code == values[landing] } ?: Landing.Newest)
+            Landing.entries.find { it.code == values[landing] } ?: Landing.Newest,
+            Setting.Theme.entries.find { it.code == values[theme] } ?: Setting.Theme.System)
     }
 
     override suspend fun save(options: ReadingOptions) {
         context.device.edit {
             it[read] = options.policy.code
             it[landing] = options.landing.code
+            it[theme] = options.theme.code
         }
     }
 }

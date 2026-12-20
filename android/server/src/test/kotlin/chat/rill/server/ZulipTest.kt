@@ -463,7 +463,7 @@ class ZulipTest {
     @Test fun `topic notifications honor independent feature levels even with newer registration fields`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
-            server.reply(fixture("preferences-queue").replace("525", "214"))
+            server.reply(fixture("preferences-queue").replace("526", "214"))
             server.reply("""{"result":"success"}""")
             val initial = client.changes().first().filterIsInstance<Change.Preferences>().single()
             val state = PreferenceState(initial.values, initial.notifications, initial.featureLevel)
@@ -1032,7 +1032,7 @@ class ZulipTest {
             val home = if (level < 219) "default_view" else "web_home_view"
             val escape = if (level < 219) "escape_navigates_to_default_view" else "web_escape_navigates_to_home_view"
             val recent = if (level < 454) "recent_topics" else "recent"
-            fun settings(name: String) = fixture(name).replace("525", level.toString()).replace("web_home_view", home)
+            fun settings(name: String) = fixture(name).replace("526", level.toString()).replace("web_home_view", home)
                 .replace("web_escape_navigates_to_home_view", escape).replace("\"recent\"", "\"$recent\"")
             server.reply(settings("preferences-queue"))
             server.reply(settings("preferences-events"))
@@ -1119,12 +1119,63 @@ class ZulipTest {
             val (initial, updates) = withTimeout(5_000) { client.changes().take(2).toList() }
                 .map { it.filterIsInstance<Change.Preferences>().single() }
             repeat(3) { server.takeRequest() }
-            assertEquals(525, initial.featureLevel)
+            assertEquals(526, initial.featureLevel)
             assertEquals(Setting.ChannelView.Topics, initial.values[Preference.ChannelView])
             assertEquals(Setting.ChannelView.TopUnread, updates.values[Preference.ChannelView])
             server.reply("""{"result":"success"}""")
             client.setPreference(Preference.ChannelView, Setting.ChannelView.Feed)
             assertEquals("web_channel_default_view=2", server.takeRequest().body!!.utf8())
+        }
+    }
+
+    @Test fun `web appearance uses typed events plain strings and independent server capabilities`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue"))
+            server.reply(fixture("preferences-events"))
+            server.reply("{}")
+            val (initial, updates) = withTimeout(5_000) { client.changes().take(2).toList() }
+                .map { it.filterIsInstance<Change.Preferences>().single().values }
+            repeat(3) { server.takeRequest() }
+            assertEquals(Setting.Theme.System, initial[Preference.WebTheme])
+            assertEquals(Setting.UserList.Avatar, initial[Preference.UserList])
+            assertEquals(Setting.Playback.Hover, initial[Preference.AnimatedPreviews])
+            assertEquals(Setting.Theme.Dark, updates[Preference.WebTheme])
+            assertEquals(Setting.FontSize(18), updates[Preference.WebFont])
+            assertEquals(Setting.Playback.Never, updates[Preference.AnimatedPreviews])
+            assertEquals(Setting.Toggle(true), updates[Preference.RightClickActions])
+            assertEquals(Setting.Toggle(true), updates[Preference.HideAI])
+            server.reply(fixture("organization-privacy-queue"))
+            server.reply("{}")
+            val defaults = client.organizationDefaults().newUsers
+            repeat(2) { server.takeRequest() }
+            assertEquals(Setting.Theme.Light, defaults.values[Preference.WebTheme])
+            assertFalse(defaults.available(Preference.HideAI))
+            assertFalse(defaults.accepts(Preference.WebFont, Setting.FontSize(21)))
+            assertFalse(defaults.accepts(Preference.WebSpacing, Setting.LineSpacing(120)))
+            assertTrue(defaults.accepts(Preference.WebSpacing, Setting.LineSpacing(131)))
+            suspend fun change(key: Preference, value: Setting, expected: String) {
+                server.reply("""{"result":"success"}""")
+                client.setPreference(key, value)
+                assertEquals(expected, server.takeRequest().body!!.utf8())
+            }
+            change(Preference.WebTheme, Setting.Theme.Light, "color_scheme=3")
+            change(Preference.WebFont, Setting.FontSize(12), "web_font_size_px=12")
+            change(Preference.WebSpacing, Setting.LineSpacing(158), "web_line_height_percent=158")
+            change(Preference.AnimatedPreviews, Setting.Playback.Hover, "web_animate_image_previews=on_hover")
+            change(Preference.InactiveChannels, Setting.Policy.Never, "demote_inactive_streams=3")
+            change(Preference.UserList, Setting.UserList.Status, "user_list_style=2")
+            change(Preference.RightClickActions, Setting.Toggle(true), "web_right_click_opens_message_actions_menu=true")
+            server.reply("""{"result":"success"}""")
+            client.setUserDefault(Preference.WebTheme, Setting.Theme.Dark)
+            val request = server.takeRequest()
+            assertEquals("/api/v1/realm/user_settings_defaults", request.url.encodedPath)
+            assertEquals("color_scheme=2", request.body!!.utf8())
+            server.registerLevel(client, 525)
+            val before = server.requestCount
+            assertTrue(runCatching { client.setUserDefault(Preference.RightClickActions, Setting.Toggle(true)) }.exceptionOrNull() is ChatFailure)
+            assertTrue(runCatching { client.setPreference(Preference.RightClickActions, Setting.Toggle(true)) }.exceptionOrNull() is ChatFailure)
+            assertEquals(before, server.requestCount)
         }
     }
 
@@ -2853,7 +2904,7 @@ class ZulipTest {
     @Test fun `legacy search aliases are shared by reads and flag changes without broadening unsupported filters`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
-            server.reply(fixture("preferences-queue").replace("525", "176"))
+            server.reply(fixture("preferences-queue").replace("526", "176"))
             server.reply("""{"result":"success"}""")
             withTimeout(5_000) { client.changes().take(1).toList() }
             repeat(2) { server.takeRequest() }
@@ -3397,7 +3448,7 @@ class ZulipTest {
     }
 
     private suspend fun MockWebServer.registerLevel(client: ChatClient, level: Int): Change.Preferences {
-        reply(fixture("preferences-queue").replace("\"zulip_feature_level\":525", "\"zulip_feature_level\":$level"))
+        reply(fixture("preferences-queue").replace("\"zulip_feature_level\":526", "\"zulip_feature_level\":$level"))
         reply("{}")
         val changes = withTimeout(5_000) { client.changes().take(1).toList().single() }
         assertEquals("/api/v1/register", takeRequest().url.encodedPath)

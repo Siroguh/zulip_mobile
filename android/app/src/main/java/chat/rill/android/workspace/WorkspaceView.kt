@@ -96,6 +96,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     var notifications by remember(screen) { mutableStateOf(false) }
     var time by remember(screen) { mutableStateOf(false) }
     var navigation by remember(screen) { mutableStateOf(false) }
+    var appearance by remember(screen) { mutableStateOf(false) }
     var shortcuts by remember(screen) { mutableStateOf(false) }
     var emojiSettings by remember(screen) { mutableStateOf(false) }
     var sendKeys by remember(screen) { mutableStateOf(false) }
@@ -389,6 +390,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     else if (privacy) PrivacyDialog(store.typing, preferences, state.messageRules, store.preferences::set) { privacy = false }
     else if (notifications) NotificationDialog(preferences, store.preferences::set, state.subscriptions, store.channels::options) { notifications = false }
     else if (time) TimeSettings(preferences, store.preferences::set) { time = false }
+    else if (appearance) AppearanceDialog(preferences, store.preferences::set, store.reading) { appearance = false }
     else if (emojiSettings && preferences.emojiSettings) EmojiSettings(preferences, store.preferences::set) { emojiSettings = false }
     else if (sendKeys && preferences.enterSends != null) SendKeys(preferences, store.preferences::set) { sendKeys = false }
     else if (shortcuts) ShortcutDialog(preferences) { shortcuts = false }
@@ -425,6 +427,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             }
             TextButton({ time = true }) { Text(stringResource(R.string.time_settings)) }
             TextButton({ navigation = true }) { Text(stringResource(R.string.navigation_settings)) }
+            TextButton({ appearance = true }) { Text(stringResource(R.string.appearance)) }
             TextButton({ shortcuts = true }) { Text(stringResource(R.string.keyboard_shortcuts)) }
             if (preferences.emojiSettings) TextButton({ emojiSettings = true }) { Text(stringResource(R.string.emoji_settings)) }
             if (preferences.enterSends != null) TextButton({ sendKeys = true }) { Text(stringResource(R.string.send_keys)) }

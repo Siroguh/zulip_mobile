@@ -6,7 +6,8 @@
   "realm_user_settings_defaults":{
     "send_read_receipts":false, "send_private_typing_notifications":true,
     "send_stream_typing_notifications":false, "receives_typing_notifications":true,
-    "presence_enabled":true, "email_address_visibility":3,
+    "presence_enabled":true, "email_address_visibility":3, "hide_ai_features":false,
+    "color_scheme":3, "web_font_size_px":14, "web_line_height_percent":122, "web_animate_image_previews":"always",
     "web_home_view":"all_messages", "web_channel_default_view":3, "web_left_sidebar_topics_order":2,
     "emojiset":"twitter", "emojiset_choices":[{"key":"twitter","text":"Twitter"},{"key":"text","text":"Plain text"}],
     "enable_digest_emails":false, "enable_offline_push_notifications":true,

@@ -4,6 +4,16 @@ import chat.rill.core.*
 import kotlinx.serialization.json.*
 
 private val Preference.property get() = when (this) {
+    Preference.WebTheme -> "color_scheme"
+    Preference.WebFont -> "web_font_size_px"
+    Preference.WebSpacing -> "web_line_height_percent"
+    Preference.FullWidth -> "fluid_layout_width"
+    Preference.LeftUsers -> "left_side_userlist"
+    Preference.InactiveChannels -> "demote_inactive_streams"
+    Preference.UserList -> "user_list_style"
+    Preference.AnimatedPreviews -> "web_animate_image_previews"
+    Preference.HideAI -> "hide_ai_features"
+    Preference.RightClickActions -> "web_right_click_opens_message_actions_menu"
     Preference.Clock24 -> "twenty_four_hour_time"
     Preference.ReactionNames -> "display_emoji_reaction_users"
     Preference.Emoticons -> "translate_emoticons"
@@ -61,6 +71,11 @@ private val resolutionPolicies = mapOf("always" to Setting.Policy.Always, "excep
 private fun Preference.decode(value: JsonElement?): Setting? {
     val field = value as? JsonPrimitive ?: return null
     return when {
+        this == Preference.WebTheme -> Setting.Theme.entries.find { it.code == field.intOrNull }
+        this == Preference.WebFont -> field.intOrNull?.let(Setting::FontSize)
+        this == Preference.WebSpacing -> field.intOrNull?.let(Setting::LineSpacing)
+        this == Preference.UserList -> Setting.UserList.entries.find { it.code == field.intOrNull }
+        this == Preference.AnimatedPreviews -> Setting.Playback.entries.find { it.key == field.content }
         this == Preference.ProfileZone -> field.contentOrNull?.let(Setting::TimeZone)
         this == Preference.EmojiSet -> Setting.EmojiSet.entries.find { it.key == field.content }
         this == Preference.EmailVisibility -> Setting.EmailAudience.entries.find { it.code == field.intOrNull }
@@ -88,14 +103,16 @@ internal fun JsonObject.sounds() = (get("available_notification_sounds") as? Jso
 internal fun JsonObject.emojiChoices() = (get("emojiset_choices") as? JsonArray).orEmpty()
     .mapNotNull { Preference.EmojiSet.decode((it as? JsonObject)?.get("key")) as? Setting.EmojiSet }.distinct()
 
-internal fun JsonObject.preferences() = Preference.entries.mapNotNull { key ->
+internal fun JsonObject.preferences(canSummarize: Boolean) = Preference.entries.mapNotNull { key ->
+    if (key == Preference.HideAI && !canSummarize) return@mapNotNull null
     key.decode(get(key.property) ?: legacyNames[key]?.let(::get))?.let { key to it }
 }.toMap()
 
-internal fun List<JsonObject>.preferenceUpdates() = mapNotNull { event ->
+internal fun List<JsonObject>.preferenceUpdates(canSummarize: Boolean) = mapNotNull { event ->
     if (event.string("type") != "user_settings" || event.string("op") != "update") return@mapNotNull null
     val property = event.string("property") ?: return@mapNotNull null
     val key = Preference.entries.find { it.property == property || legacyNames[it] == property } ?: return@mapNotNull null
+    if (key == Preference.HideAI && !canSummarize) return@mapNotNull null
     key.decode(event["value"])?.let { key to it }
 }.toMap()
 
@@ -111,6 +128,11 @@ internal suspend fun Api.setUserDefault(key: Preference, value: Setting) {
 
 private fun Api.preferenceField(key: Preference, value: Setting): Map<String, String> {
     val encoded = when (value) {
+        is Setting.Theme -> value.code.toString()
+        is Setting.UserList -> value.code.toString()
+        is Setting.Playback -> value.key
+        is Setting.FontSize -> value.px.toString()
+        is Setting.LineSpacing -> value.percent.toString()
         is Setting.TimeZone -> value.id
         is Setting.EmojiSet -> value.key
         is Setting.EmailAudience -> value.code.toString()

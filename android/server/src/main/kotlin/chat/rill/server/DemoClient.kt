@@ -466,12 +466,12 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             3L to LastSeen(time - 300, time), 5L to LastSeen(time - 60, time)), time, cursor + 1)
     }
     override suspend fun setPrivacy(setting: Privacy, value: Boolean) { privacy = privacy + (setting to value) }
-    private val level = 525
     private val settingsQueue = json.parseToJsonElement(load("preferences-queue.json")).jsonObject
+    private val level = requireNotNull(settingsQueue.number("zulip_feature_level")).toInt()
     private val initialSettings = settingsQueue.getValue("user_settings").jsonObject
     private val savedFeatures = SavedFeatures(level, settingsQueue.number("max_reminder_note_length")?.toInt(),
         settingsQueue.number("max_message_length")?.toInt() ?: LEGACY_MESSAGE_LIMIT)
-    private var preferences = initialSettings.preferences()
+    private var preferences = initialSettings.preferences(canSummarize = true)
     private var newUsers = PreferenceState(preferences, NotificationOptions(initialSettings.sounds(), push = true, digest = true, cloud = false),
         level, initialSettings.emojiChoices()).newUserSettings()
     override suspend fun setPreference(key: Preference, value: Setting) { preferences = preferences + (key to value) }

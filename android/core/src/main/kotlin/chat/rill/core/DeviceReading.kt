@@ -13,7 +13,8 @@ enum class Landing(val code: Int) {
     }
 }
 
-data class ReadingOptions(val policy: Setting.Read = Setting.Read.Always, val landing: Landing = Landing.Newest)
+data class ReadingOptions(val policy: Setting.Read = Setting.Read.Always, val landing: Landing = Landing.Newest,
+                          val theme: Setting.Theme = Setting.Theme.System)
 
 interface ReadPolicyStorage {
     suspend fun load(): ReadingOptions
@@ -41,6 +42,7 @@ class DeviceReading(private val scope: CoroutineScope, private val storage: Read
 
     fun set(policy: Setting.Read) = save { copy(policy = policy) }
     fun landAt(landing: Landing) = save { copy(landing = landing) }
+    fun theme(theme: Setting.Theme) = save { copy(theme = theme) }
 
     private fun save(change: ReadingOptions.() -> ReadingOptions) {
         val current = mutable.value

@@ -3,13 +3,16 @@ package chat.rill.android
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.WindowInsetsController
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -20,6 +23,7 @@ import chat.rill.android.account.ShareAccount
 import chat.rill.android.ui.RillTheme
 import chat.rill.android.workspace.WorkspaceView
 import chat.rill.core.Preference
+import chat.rill.core.Setting
 
 class MainActivity : ComponentActivity() {
     private val model by viewModels<SessionModel>()
@@ -70,7 +74,17 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val session by model.session.collectAsStateWithLifecycle()
-            RillTheme {
+            val device by model.reading.state.collectAsStateWithLifecycle()
+            val dark = when (device.options?.theme) {
+                Setting.Theme.Dark -> true
+                Setting.Theme.Light -> false
+                Setting.Theme.System, null -> isSystemInDarkTheme()
+            }
+            SideEffect {
+                val bars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                window.insetsController?.setSystemBarsAppearance(if (dark) 0 else bars, bars)
+            }
+            RillTheme(dark) {
                 Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
                     val store = session.workspace
                     if (store == null || session.adding) SignIn(session, model)

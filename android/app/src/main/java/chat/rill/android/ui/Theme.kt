@@ -1,6 +1,5 @@
 package chat.rill.android.ui
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -62,8 +61,8 @@ val control @Composable get() = MaterialTheme.shapes.medium
 
 @Composable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-fun RillTheme(content: @Composable () -> Unit) {
-    MaterialExpressiveTheme(colorScheme = if (isSystemInDarkTheme()) dark else light, typography = typography, shapes = shapes) {
+fun RillTheme(useDark: Boolean, content: @Composable () -> Unit) {
+    MaterialExpressiveTheme(colorScheme = if (useDark) dark else light, typography = typography, shapes = shapes) {
         Surface(color = palette.surface) { ProvideTextStyle(type.bodyLarge, content) }
     }
 }

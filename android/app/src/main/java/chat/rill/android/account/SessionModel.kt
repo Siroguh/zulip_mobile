@@ -37,7 +37,8 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
     private val zulip = Zulip()
     private val mutable = MutableStateFlow(Session())
     val session = mutable.asStateFlow()
-    private val workspaces = Workspaces(viewModelScope, DeviceReading(viewModelScope, DevicePreferences(application)))
+    internal val reading = DeviceReading(viewModelScope, DevicePreferences(application))
+    private val workspaces = Workspaces(viewModelScope, reading)
     private var saved = emptyList<StoredAccount>()
     private val pending = MutableStateFlow<IncomingShare?>(null)
     private var readingShare: Job? = null

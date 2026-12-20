@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.*
 
 enum class Preference(val since: Int = 0) {
     Clock24, ProfileZone, SuggestZone, EmailVisibility, ReactionNames(125), Emoticons(80), EmojiSet(80), EnterSends(81),
+    WebTheme(80), FullWidth(80), LeftUsers(80), InactiveChannels(80), UserList(141), WebFont(245), WebSpacing(245),
+    AnimatedPreviews(275), HideAI(350), RightClickActions(526),
     HomeView, EscapeHome, GoToSent(268), ChannelView, TopicOrder, WebRead, ChannelFolders, InboxFolders, StarCount(80), ChannelCounts(210), HomeCount(398),
     DirectDesktop, DirectSound, DirectEmail, DirectPush, PushWhileOnline,
     ChannelDesktop, ChannelSound, ChannelEmail, ChannelPush, ChannelWildcard,
@@ -17,6 +19,15 @@ enum class Preference(val since: Int = 0) {
 sealed interface Setting {
     data class Toggle(val enabled: Boolean) : Setting
     data class TimeZone(val id: String) : Setting
+    enum class Theme(val code: Int) : Setting { System(1), Dark(2), Light(3) }
+    enum class UserList(val code: Int) : Setting { Compact(1), Status(2), Avatar(3) }
+    enum class Playback(val key: String) : Setting { Always("always"), Hover("on_hover"), Never("never") }
+    data class FontSize(val px: Int) : Setting {
+        companion object { val choices = (12..20).map(::FontSize) }
+    }
+    data class LineSpacing(val percent: Int) : Setting {
+        companion object { val choices = (122..158 step 9).map(::LineSpacing) }
+    }
     enum class EmojiSet(val key: String) : Setting { Google("google"), Twitter("twitter"), Text("text") }
     // Audience order differs from Zulip's wire codes.
     enum class EmailAudience(val code: Int) : Setting {
@@ -49,7 +60,7 @@ sealed interface Setting {
 
 val Preference.policies: List<Setting.Policy> get() = when (this) {
     Preference.AutoFollow, Preference.AutoUnmute -> listOf(Setting.Policy.Participate, Setting.Policy.Send, Setting.Policy.Start, Setting.Policy.Never)
-    Preference.EmailSubject -> listOf(Setting.Policy.Automatic, Setting.Policy.Always, Setting.Policy.Never)
+    Preference.InactiveChannels, Preference.EmailSubject -> listOf(Setting.Policy.Automatic, Setting.Policy.Always, Setting.Policy.Never)
     Preference.DesktopBadge -> listOf(Setting.Policy.AllUnread, Setting.Policy.DirectMentionsAndFollowed, Setting.Policy.DirectAndMentions, Setting.Policy.None)
     Preference.ResolutionNotices -> listOf(Setting.Policy.Always, Setting.Policy.ExceptFollowed, Setting.Policy.Never)
     else -> emptyList()
@@ -102,6 +113,11 @@ data class PreferenceState(
         if (saving != null || !available(key) || before == value || before::class != value::class) return false
         return when (value) {
             is Setting.Toggle -> true
+            is Setting.Theme -> key == Preference.WebTheme
+            is Setting.UserList -> key == Preference.UserList
+            is Setting.Playback -> key == Preference.AnimatedPreviews
+            is Setting.FontSize -> key == Preference.WebFont && value in Setting.FontSize.choices
+            is Setting.LineSpacing -> key == Preference.WebSpacing && value in Setting.LineSpacing.choices
             is Setting.EmojiSet -> key == Preference.EmojiSet && canChooseEmoji && value in emojiChoices
             is Setting.EmailAudience -> key == Preference.EmailVisibility && emailAudience != null
             is Setting.Home -> key == Preference.HomeView

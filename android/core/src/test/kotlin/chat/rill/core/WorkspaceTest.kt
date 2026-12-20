@@ -8363,6 +8363,13 @@ class WorkspaceTest {
         reading.landAt(Landing.Unread)
         advanceUntilIdle()
         assertEquals(ReadingOptions(Setting.Read.Conversations, Landing.Unread), disk.value)
+        reading.theme(Setting.Theme.Light)
+        advanceUntilIdle()
+        store.preferences.apply(Change.Preferences(mapOf(Preference.WebTheme to Setting.Theme.Dark)), false)
+        val restored = DeviceReading(this, disk)
+        advanceUntilIdle()
+        assertEquals(ReadingOptions(Setting.Read.Conversations, Landing.Unread, Setting.Theme.Light), restored.state.value.options)
+        assertEquals(Setting.Theme.Dark, store.preferences.state.value.values[Preference.WebTheme])
     }
 
     @Test fun `conversations only leaves channel and combined feeds unread and marks visible thread messages`() = runTest {
