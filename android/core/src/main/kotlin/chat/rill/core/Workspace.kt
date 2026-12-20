@@ -853,7 +853,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             val visibilityChanged = changes.any { it is Change.Visibility } && (current.feed as? Feed.Results)?.query?.terms?.any {
                 it.operator == "in" && it.operand == "home" || it.operator == "is" && it.operand in setOf("muted", "followed")
             } == true
-            val changed = Change.History in changes || Change.NewMessage in changes || visibilityChanged ||
+            val topicUrlsChanged = current.feed != null && changes.any { it is Change.Linkifiers }
+            val changed = Change.History in changes || Change.NewMessage in changes || visibilityChanged || topicUrlsChanged ||
                 (current.screen as? Screen.Results)?.inbox == true && (Change.People in changes || unreads != null)
             val relevant = when (current.screen) {
                 is Screen.Topics -> changed || Change.Channels in changes
@@ -861,7 +862,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 else -> if (current.feed == null) Change.Channels in changes else changed || Change.Channels in changes
             }
             if (Change.Registered in changes || relevant) {
-                load(silent = true, reconcile = Change.Registered in changes || Change.History in changes || Change.Channels in changes || visibilityChanged)
+                load(silent = true, reconcile = Change.Registered in changes || Change.History in changes || Change.Channels in changes || visibilityChanged || topicUrlsChanged)
             }
         }
     }

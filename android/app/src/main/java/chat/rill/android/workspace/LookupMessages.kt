@@ -46,6 +46,7 @@ internal fun LookupHeader(page: LookupPage, store: WorkspaceStore, state: Worksp
                     else -> stringResource(R.string.recent)
                 }, style = type.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
+            if (feed is Feed.Chat && state.mutesLoaded) key(feed) { TopicUrlButton(page.messages.topicUrls(feed.conversation)) }
             Tool(R.drawable.ms_search, stringResource(R.string.search_messages)) {
                 val text = (feed as? Feed.Results)?.query?.text.orEmpty()
                 search = TextFieldValue(text, TextRange(text.length))

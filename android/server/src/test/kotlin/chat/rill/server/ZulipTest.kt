@@ -2902,6 +2902,37 @@ class ZulipTest {
         assertEquals(113L, latest.messages.single().id)
     }
 
+    @Test fun `topic links retain server labels and order and accept legacy URL lists without trusting malformed targets`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("topic-links"))
+            val (review, older, plan) = client.messages(Feed.Recent).messages
+            assertEquals(listOf("#21", "DOC-3"), review.topicUrls.map { it.label })
+            assertEquals(listOf("https://issues.example.org/21", "https://docs.example.org/3"), review.topicUrls.map { it.url })
+            assertEquals("issues.example.org", older.topicUrls.single().label)
+            assertEquals("https://issues.example.org/9", plan.topicUrls.single().url)
+            assertEquals("Ready to review.", review.preview)
+            val invalid = fixture("topic-links").replace("https://issues.example.org/21", "javascript:alert(1)")
+                .replace("Review #21 and DOC-3", "Renamed").replace("https://issues.example.org/8", "https://example.org@bad.example.org/")
+                .replace("https://issues.example.org/9", "https://example.org:90000/")
+            server.reply(invalid)
+            assertTrue(client.messages(Feed.Recent).messages.all { it.topicUrls.isEmpty() })
+        }
+    }
+
+    @Test fun `demo recomputes topic name links after moves and linkifier changes`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val chat = Conversation.Thread(Channel(20, "design"), "Release #21 and DOC-3")
+        val id = demo.send(chat, "Details")
+        suspend fun links(to: Conversation.Thread) = demo.messages(Feed.Chat(to)).messages.topicUrls(to).map { it.label }
+        assertEquals(listOf("#21", "DOC-3"), links(chat))
+        demo.changeLinkifiers(LinkifierChange.Remove(8), 525)
+        assertEquals(listOf("DOC-3"), links(chat))
+        val next = chat.copy(topic = "Review DOC-7")
+        demo.move(Move(id, chat, next, MoveRange.One))
+        assertEquals(listOf("DOC-7"), links(next))
+    }
+
     @Test fun `only server flagged actions insert a native author across highlighted text runs`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

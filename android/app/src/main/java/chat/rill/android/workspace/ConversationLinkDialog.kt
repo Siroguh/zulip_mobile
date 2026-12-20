@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -22,6 +23,39 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal val LocalConversationLinks = staticCompositionLocalOf<ConversationLinks> { error("No workspace") }
+
+@Composable
+internal fun TopicUrlButton(urls: List<TopicUrl>) {
+    if (urls.isEmpty()) return
+    val title = stringResource(R.string.topic_name_links)
+    var open by remember(urls) { mutableStateOf(false) }
+    Tool(R.drawable.ms_open_in_new, title) { open = true }
+    if (!open) return
+    val browser = LocalUriHandler.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    var failed by remember { mutableStateOf<TopicUrl?>(null) }
+    AlertDialog(onDismissRequest = { open = false }, containerColor = palette.surface,
+        title = { Text(title, style = type.titleLarge) },
+        text = { LazyColumn(Modifier.fillMaxWidth()) {
+            itemsIndexed(urls) { index, item ->
+                if (index > 0) HorizontalDivider(color = palette.outlineVariant)
+                Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(item.label, style = type.titleSmall, color = palette.onSurface)
+                    Text(item.url, style = type.bodyMedium, color = palette.onSurfaceVariant)
+                    if (failed == item) Text(stringResource(R.string.link_failed), style = type.bodySmall, color = palette.error)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton({ scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, item.url))) } }) {
+                            Text(stringResource(R.string.copy_link))
+                        }
+                        TextButton({
+                            failed = if (runCatching { browser.openUri(item.url) }.isSuccess) null else item
+                        }) { Text(stringResource(R.string.open_topic_url)) }
+                    }
+                }
+            }
+        } }, confirmButton = { TextButton({ open = false }) { Text(stringResource(R.string.close)) } })
+}
 
 /** Only query the session index for an open menu or dialog, not for every topic in the list. */
 @Composable

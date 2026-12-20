@@ -139,6 +139,8 @@ internal data class WireMessage(
     @SerialName("display_recipient") val recipient: JsonElement,
     @SerialName("match_content") val matchContent: String? = null,
     @SerialName("match_subject") val matchSubject: String? = null,
+    @SerialName("topic_links") val topicLinks: JsonElement? = null,
+    @SerialName("subject_links") val subjectLinks: JsonElement? = null,
     @SerialName("is_me_message") val action: Boolean = false,
     @SerialName("avatar_url") val avatar: String? = null,
     @SerialName("content_type") val contentType: String? = null,
@@ -152,12 +154,24 @@ internal data class WireMessage(
         else -> throw ChatFailure(Problem.Server)
     }
 
+    private fun topicUrls(): List<TopicUrl> {
+        if (type != "stream") return emptyList()
+        val links = (topicLinks ?: subjectLinks) as? JsonArray ?: return emptyList()
+        fun JsonElement?.string() = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
+        return links.mapNotNull { item ->
+            if (item is JsonObject) {
+                val label = item["text"].string() ?: return@mapNotNull null
+                item["url"].string()?.let { TopicUrl.parse(subject, label, it) }
+            } else item.string()?.let { TopicUrl.parse(subject, null, it) }
+        }.distinctBy { it.url }
+    }
+
     fun message(me: Person, searching: Boolean = false): Message {
         return Message(id, Person(senderId, senderName), conversation(me), timestamp, content, "read" !in flags,
             starred = "starred" in flags, reactions = reactions.map(WireReaction::reaction), edited = lastEdit != null,
             mentioned = "mentioned" in flags, alerted = "has_alert_word" in flags, collapsed = "collapsed" in flags,
             previewsHidden = "hide_link_previews" in flags, widget = widget(), moved = lastMoved != null,
-            action = action, avatar = avatar.takeIf { action },
+            action = action, avatar = avatar.takeIf { action }, topicUrls = topicUrls(),
             match = if (searching && (matchContent != null || matchSubject != null)) SearchMatch(matchContent, matchSubject) else null)
     }
 }

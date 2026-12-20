@@ -50,6 +50,7 @@ data class Message(
     val match: SearchMatch? = null,
     val action: Boolean = false,
     val avatar: String? = null,
+    val topicUrls: List<TopicUrl> = emptyList(),
 ) {
     val body by lazy { MessageBody(match?.content ?: html, previewsHidden, sender.takeIf { action }) }
     val topicMatches by lazy { match?.topicRanges((conversation as? Conversation.Thread)?.topic.orEmpty()).orEmpty() }

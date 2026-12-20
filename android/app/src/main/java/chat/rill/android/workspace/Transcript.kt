@@ -264,6 +264,7 @@ internal fun FeedDestination(message: Message, open: () -> Unit) {
         } }
         Text(title, Modifier.weight(1f), style = type.titleSmall,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
+        TopicUrlButton(message.topicUrls)
         Symbol(R.drawable.ms_chevron_right, color = palette.onSurfaceVariant)
     }
     HorizontalDivider(color = palette.outlineVariant)

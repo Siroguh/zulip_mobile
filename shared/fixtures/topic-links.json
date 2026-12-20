@@ -1,0 +1,27 @@
+{
+  "result": "success", "msg": "", "found_oldest": true, "found_newest": true,
+  "messages": [
+    {
+      "id": 601, "type": "stream", "stream_id": 20, "display_recipient": "design",
+      "sender_id": 2, "sender_full_name": "Maya Chen", "timestamp": 1760900100,
+      "content": "<p>Ready to review.</p>", "subject": "Review #21 and DOC-3",
+      "topic_links": [
+        {"text": "#21", "url": "https://issues.example.org/21"},
+        {"text": "DOC-3", "url": "https://docs.example.org/3"},
+        {"text": "#21", "url": "https://issues.example.org/21"}
+      ]
+    },
+    {
+      "id": 602, "type": "stream", "stream_id": 20, "display_recipient": "design",
+      "sender_id": 2, "sender_full_name": "Maya Chen", "timestamp": 1760900200,
+      "content": "<p>Updated.</p>", "subject": "Older #8",
+      "subject_links": ["https://issues.example.org/8"]
+    },
+    {
+      "id": 603, "type": "stream", "stream_id": 20, "display_recipient": "design",
+      "sender_id": 2, "sender_full_name": "Maya Chen", "timestamp": 1760900300,
+      "content": "<p>See the new plan.</p>", "subject": "Plan #9",
+      "topic_links": ["https://issues.example.org/9"]
+    }
+  ]
+}

@@ -1129,6 +1129,8 @@
     <string name="copy_message_link">Copy link to message</string>
     <string name="copy_channel_link">Copy link to channel</string>
     <string name="copy_topic_link">Copy link to topic</string>
+    <string name="topic_name_links">Links in topic name</string>
+    <string name="open_topic_url">Open link</string>
     <string name="view_links">View links</string>
     <string name="links_to">Links to</string>
     <string name="linked_from">Linked from</string>

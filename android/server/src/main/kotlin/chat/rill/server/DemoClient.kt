@@ -752,7 +752,15 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Position.FirstUnread, is Position.Date, is Position.Around -> if (anchor == null) matches.takeLast(limit / 2)
                 else matches.filter { it.id < anchor }.takeLast(limit / 2) + matches.filter { it.id >= anchor }.take(limit / 2 + 1)
         }
-        val rows = if (phrase == null) page else page.map { it.copy(match = SearchMatch.literal(it.html, it.topic, phrase)) }
+        val urls = mutableMapOf<String, List<TopicUrl>>()
+        val rows = page.map { message ->
+            val topic = message.topic
+            val links = urls.getOrPut(topic) {
+                shortcuts.links(topic).mapNotNull { TopicUrl.parse(topic, topic.substring(it.start, it.end), it.url) }.distinctBy { it.url }
+            }
+            if (links.isEmpty() && phrase == null) message else message.copy(topicUrls = links,
+                match = phrase?.let { SearchMatch.literal(message.html, topic, it) })
+        }
         return Page(rows, page.firstOrNull() == matches.firstOrNull(), page.lastOrNull() == matches.lastOrNull(), anchor)
     }
 

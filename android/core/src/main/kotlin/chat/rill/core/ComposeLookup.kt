@@ -110,7 +110,7 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
     internal fun apply(changes: Set<Change>) {
         val page = current ?: return
         if (changes.none { it == Change.History || it == Change.Registered || it == Change.Channels || it == Change.NewMessage ||
-                it is Change.TopicMoves || it is Change.Visibility }) return
+                it is Change.TopicMoves || it is Change.Visibility || it is Change.Linkifiers }) return
         results = results?.let { saved ->
             // Return to the selected hit, even if it came from an older page that we invalidated.
             val position = if (saved.feed is Feed.Results) saved.anchor?.let(Position::Around) else null
