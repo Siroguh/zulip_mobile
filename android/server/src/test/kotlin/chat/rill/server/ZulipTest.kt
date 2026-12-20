@@ -4830,6 +4830,14 @@ class ZulipTest {
         assertEquals(listOf(112L), ids(unread))
     }
 
+    @Test fun `marking all direct messages read leaves channel mentions and topic counts intact`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        client.markRange(Feed.Directs, true)
+        val rows = client.messages(Feed.Results(Search("is:unread"))).messages
+        assertEquals(listOf(110L, 111L, 113L), rows.map { it.id })
+        assertTrue(rows.first().mentioned)
+    }
+
     @Test fun `a channel read does not clear unrelated conversations`() = runBlocking {
         val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
         val channel = Channel(20, "design")

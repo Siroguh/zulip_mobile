@@ -1730,7 +1730,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
 
     private fun changeMessage(id: Long, change: MessageChange, reviewed: Boolean = false, clearing: Boolean = false) {
-        if (change is MessageChange.Star && current.markingRange) return
+        if ((change is MessageChange.Star || change == MessageChange.Unread) && current.markingRange) return
         if (change is MessageChange.HidePreviews && !current.canHideLinkPreviews) return
         if (current.changing != null || id in pending) return
         val message = current.messages.firstOrNull { it.id == id } ?: return
@@ -1864,22 +1864,31 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val visit = current.visit
         if (current.markingRange || current.changing != null || !read && feed == Feed.Recent) return
         current = current.copy(markingRange = true, problem = null)
-        scope.launch {
+        scope.launch(start = if (read) CoroutineStart.UNDISPATCHED else CoroutineStart.DEFAULT) {
             try {
+                ensureActive()
                 if (!read) reads.values.toSet().joinAll()
                 if (current.visit != visit || !valid()) return@launch
+                if (read) {
+                    pending.readRange(current, feed)
+                    publish()
+                }
                 client.markRange(feed, read, start)
-                cache.invalidateMessages()
                 ensureActive()
+                val confirmed = pending.finishRange()
+                if (confirmed.isNotEmpty()) confirm(MessageUpdate.Flags(confirmed, MessageUpdate.Flag.Read, true))
+                cache.invalidateMessages()
                 if (current.visit == visit && !read && (screen is Screen.Thread || screen is Screen.Timeline)) leaveUnread()
                 else load(silent = true, reconcile = true)
             } catch (e: Exception) {
                 ensureActive()
                 val problem = (e as? ChatFailure)?.problem ?: Problem.Server
                 // Earlier batches may have succeeded even when the last response was lost.
+                cache.invalidateMessages()
                 load(silent = true, reconcile = true)
                 current = current.copy(problem = problem)
             } finally {
+                pending.finishRange()
                 current = current.copy(markingRange = false)
             }
         }

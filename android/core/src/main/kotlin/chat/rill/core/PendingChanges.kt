@@ -5,24 +5,29 @@ package chat.rill.core
 internal class PendingChanges {
     val confirmedReads = ConfirmedReads()
     private val reads = mutableSetOf<Long>()
+    private var range = mutableSetOf<Long>()
     private class Mutation(var update: MessageUpdate?, val original: MessageWidget?, val widget: MessageWidget?, var stars: Int)
     private val mutations = mutableMapOf<Long, Mutation>()
     private var content: ContentChange? = null
     private var unread: UnreadMark? = null
     private var earlierRead = false
     private var counters: CounterProjection? = null
-    private class CounterProjection(val base: Change.Unreads, val read: Set<Long>, val add: UnreadMark?) {
-        val result = base.adjust(read, add)
+    private class CounterProjection(val base: Change.Unreads, val read: Set<Long>, val range: Set<Long>, val add: UnreadMark?) {
+        val result = base.adjust(when {
+            range.isEmpty() -> read
+            read.isEmpty() -> range
+            else -> range + read
+        }, add)
     }
 
     // Keep review revisions stable while unrelated state (e.g. the draft) changes.
     private fun counters(base: Change.Unreads?): Change.Unreads? {
-        if (base == null || reads.isEmpty() && unread == null) {
+        if (base == null || reads.isEmpty() && range.isEmpty() && unread == null) {
             counters = null
             return base
         }
-        counters?.let { if (it.base === base && it.read == reads && it.add == unread) return it.result }
-        return CounterProjection(base, reads.toSet(), unread).also { counters = it }.result
+        counters?.let { if (it.base === base && it.range === range && it.read == reads && it.add == unread) return it.result }
+        return CounterProjection(base, reads.toSet(), range, unread).also { counters = it }.result
     }
     operator fun contains(id: Long) = id in mutations
     val starring get() = mutations.values.any { (it.update as? MessageUpdate.Flags)?.flag == MessageUpdate.Flag.Starred }
@@ -55,6 +60,9 @@ internal class PendingChanges {
 
     fun relocated(updates: List<LinkUpdate>) {
         updates.forEach(confirmedReads::relocated)
+        if (range.isNotEmpty()) for (update in updates) {
+            if (update.deleted || update.channel != null || update.topic != null) excludeFromRange(update.ids)
+        }
         val id = unread?.id ?: return
         if (updates.any { (it.deleted || it.channel != null || it.topic != null) && id in it.ids }) {
             unread = null
@@ -69,6 +77,11 @@ internal class PendingChanges {
     }
     fun read(ids: List<Long>) { reads.addAll(ids) }
     fun finishRead(ids: List<Long>): Set<Long> = ids.filterTo(mutableSetOf()) { reads.remove(it) }
+    fun readRange(base: Workspace, target: Feed) { range = base.rangeReads(target) }
+    fun finishRange(): Set<Long> = range.also { range = mutableSetOf() }
+    private fun excludeFromRange(ids: Collection<Long>) {
+        if (range.isNotEmpty() && range.removeAll(ids.toSet())) counters = null
+    }
 
     fun receive(updates: List<MessageUpdate>) {
         for (event in updates) {
@@ -76,6 +89,7 @@ internal class PendingChanges {
                 if (event.flag == MessageUpdate.Flag.Read) {
                     confirmedReads.receive(event)
                     if (event.all) reads.clear() else reads.removeAll(event.ids)
+                    if (event.all) finishRange() else excludeFromRange(event.ids)
                 }
                 for ((id, item) in mutations) {
                     if ((item.update as? MessageUpdate.Flags)?.flag != event.flag || !event.all && id !in event.ids) continue
@@ -102,10 +116,10 @@ internal class PendingChanges {
         val projected = content?.apply(state) ?: state
         val base = topic?.let { projected.copy(topicSettings = projected.topicSettings.apply(listOf(it))) } ?: projected
         val counts = counters(base.unreads)
-        if (reads.isEmpty() && mutations.isEmpty() && confirmedReads.awaitingUnread.isEmpty()) return base
+        if (reads.isEmpty() && range.isEmpty() && mutations.isEmpty() && confirmedReads.awaitingUnread.isEmpty()) return base
         val rows = base.messages.map { original ->
             var row = when {
-                original.id in reads -> if (original.unread) original.copy(unread = false) else original
+                original.id in reads || original.id in range -> if (original.unread) original.copy(unread = false) else original
                 !original.unread && original.id in confirmedReads.awaitingUnread -> original.copy(unread = true)
                 else -> original
             }

@@ -9,6 +9,7 @@ class UnreadRevision private constructor(private val ids: LongArray, private val
     fun row(chat: Conversation) = UnreadRow(chat, ids.first(), ids.last(), ids.size, mentions.size, this)
 
     internal operator fun contains(id: Long) = ids.binarySearch(id) >= 0
+    internal fun collectInto(target: MutableSet<Long>) { ids.forEach { target.add(it) } }
     internal fun collectMatching(read: Set<Long>, into: MutableSet<Long>) {
         if (ids.size < read.size) ids.filterTo(into) { it in read }
         else read.filterTo(into) { it in this }

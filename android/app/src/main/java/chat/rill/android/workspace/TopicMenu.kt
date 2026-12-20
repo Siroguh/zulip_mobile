@@ -72,10 +72,11 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
             shape = MaterialTheme.shapes.large) {
             if (menu && state.mutesLoaded && inbox != null &&
                 (screen is Screen.Thread || screen is Screen.Home || screen is Screen.Results && screen.inbox)) {
-                val choices = UnreadKind.entries.filter { inbox.next(state, it) != null }
+                val direct = screen == Screen.Home(Tab.Direct)
+                val choices = (if (direct) listOf(UnreadKind.Direct) else UnreadKind.entries).filter { inbox.next(state, it) != null }
                 for (kind in choices) {
                     // When only one type remains, the general action already opens it.
-                    if (kind == UnreadKind.Direct && UnreadKind.Topic !in choices ||
+                    if (!direct && kind == UnreadKind.Direct && UnreadKind.Topic !in choices ||
                         kind == UnreadKind.Topic && UnreadKind.Direct !in choices) continue
                     DropdownMenuItem(text = { Text(stringResource(kind.label)) },
                         onClick = { menu = false; dispatch(Action.NextUnread(kind)) })
@@ -214,6 +215,7 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
         AlertDialog(onDismissRequest = { read = null }, containerColor = palette.surface,
             title = { Text(stringResource(if (value) R.string.mark_all_read else R.string.mark_all_unread), style = type.titleLarge) },
             text = { Text(when {
+                screen == Screen.Home(Tab.Direct) -> stringResource(R.string.mark_direct_review)
                 value && screen is Screen.Timeline && screen.channel == null -> stringResource(R.string.mark_combined_review)
                 value && (screen is Screen.Topics || screen is Screen.Timeline) -> stringResource(R.string.mark_channel_review, requireNotNull(screen.channelContext).name)
                 else -> stringResource(R.string.range_scope, screen.rangeLabel())

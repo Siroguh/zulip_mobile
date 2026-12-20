@@ -4,6 +4,30 @@ package chat.rill.core
  * review to the original queue rows, including unshown topics and the first/last IDs. */
 data class CounterRead(val target: Feed, val visit: Long, val rows: List<UnreadRow>, val incomplete: Boolean)
 
+/** Freeze the known members of a reviewed scope. Later arrivals are left alone until
+ * Zulip reports which messages its paged write actually reached. */
+internal fun Workspace.rangeReads(target: Feed): MutableSet<Long> {
+    val ids = mutableSetOf<Long>()
+    val snapshot = unreads ?: return ids
+    val matches: (Conversation) -> Boolean = when (target) {
+        Feed.Recent -> { _ -> true }
+        Feed.Directs -> { it -> it is Conversation.Direct }
+        is Feed.Chat -> { it -> it.key == target.conversation.key }
+        is Feed.ChannelHistory -> { it -> (it as? Conversation.Thread)?.channel?.id == target.channel.id }
+        is Feed.Results -> when (target.query) {
+            Search("is:unread") -> { _ -> true }
+            Search("in:home"), Search("is:unread in:home") -> { it -> it.visibility(policies, subscriptions) != TopicVisibility.Muted }
+            TopicRead.Muted.query -> { it -> it.visibility(policies, subscriptions) == TopicVisibility.Muted }
+            TopicRead.Unfollowed.query -> { it -> it is Conversation.Thread && policies[it.key] != TopicVisibility.Followed }
+            else -> return ids // Only Zulip knows membership in an arbitrary search.
+        }
+    }
+    for (row in snapshot.rows) if (matches(row.chat)) {
+        if (row.count == 1) ids.add(row.first) else row.revision?.collectInto(ids)
+    }
+    return ids
+}
+
 /** Review the server's whole narrow, not just messages visible at the bottom. in:home
  * excludes muted topics, but server queries still include messages from muted people. */
 fun Workspace.endRead(level: Int): CounterRead? {
