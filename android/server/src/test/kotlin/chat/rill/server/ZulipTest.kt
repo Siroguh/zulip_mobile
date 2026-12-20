@@ -481,6 +481,24 @@ class ZulipTest {
         }
     }
 
+    @Test fun `emoji themes use advertised registration keys, live updates and a plain string patch`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue"))
+            server.reply(fixture("preferences-events"))
+            server.reply("""{"result":"success"}""")
+            val (initial, updates) = withTimeout(5_000) { client.changes().take(2).toList() }
+                .map { it.filterIsInstance<Change.Preferences>().single() }
+            repeat(3) { server.takeRequest() }
+            assertEquals(Setting.EmojiSet.entries.toList(), initial.emojiChoices)
+            assertEquals(Setting.EmojiSet.Google, initial.values[Preference.EmojiSet])
+            assertEquals(Setting.EmojiSet.Text, updates.values[Preference.EmojiSet])
+            server.reply("""{"result":"success"}""")
+            client.setPreference(Preference.EmojiSet, Setting.EmojiSet.Twitter)
+            assertEquals("emojiset=twitter", server.takeRequest().body!!.utf8())
+        }
+    }
+
     @Test fun `profile zones, clock and reaction preferences sync independently and use plain IANA names`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

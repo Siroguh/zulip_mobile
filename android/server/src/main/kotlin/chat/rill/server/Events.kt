@@ -389,7 +389,8 @@ internal fun Api.eventChanges(me: Person) = flow {
                 queue.settings?.let { add(Change.PrivacySettings(it.privacy(), TypingTiming(queue.repeatMs.coerceAtLeast(250),
                     queue.stopMs.coerceAtLeast(250), queue.expiryMs.coerceAtLeast(250), queue.level >= 361))) }
                 if (queue.settings != null || queue.noteLimit != null || queue.messageLength != null)
-                    add(Change.Preferences(queue.settings?.preferences().orEmpty(), notifications, queue.level, queue.noteLimit, messageLimit))
+                    add(Change.Preferences(queue.settings?.preferences().orEmpty(), notifications, queue.level, queue.noteLimit,
+                        messageLimit, queue.settings?.emojiChoices().orEmpty()))
                 if (queue.topics.isNotEmpty()) add(Change.Visibility(queue.topics.visibility()))
                 queue.subscriptions?.let { add(Change.Subscriptions(it.filterNot(Stream::archived).map(Stream::subscription))) }
             })

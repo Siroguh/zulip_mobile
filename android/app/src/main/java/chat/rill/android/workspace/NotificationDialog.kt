@@ -111,7 +111,7 @@ internal fun NotificationDialog(state: PreferenceState, set: (Preference, Settin
                                         { it }) { set(preference, Setting.Sound(it)) }
                                     is Setting.Delay -> EmailBatching(value, enabled) { set(preference, it) }
                                     is Setting.TimeZone, is Setting.ChannelView, is Setting.TopicOrder, is Setting.ChannelCounts,
-                                    is Setting.Read, is Setting.Home, is Setting.EmailAudience -> Unit
+                                    is Setting.Read, is Setting.Home, is Setting.EmailAudience, is Setting.EmojiSet -> Unit
                                 }
                                 if (state.failed == preference) state.problem?.let { ProblemText(it) }
                                 if (preference == FollowMentions && state.enabled(preference) == true) {

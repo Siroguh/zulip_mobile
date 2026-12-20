@@ -11,6 +11,8 @@
     "web_channel_default_view":3,
     "display_emoji_reaction_users":false,
     "translate_emoticons":false,
+    "emojiset":"google",
+    "emojiset_choices":[{"key":"google","text":"Google"},{"key":"twitter","text":"Twitter"},{"key":"text","text":"Plain text"}],
     "enter_sends":false,
     "web_navigate_to_sent_message":true,
     "starred_message_counts":true,

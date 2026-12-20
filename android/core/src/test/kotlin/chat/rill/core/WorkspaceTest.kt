@@ -2436,6 +2436,28 @@ class WorkspaceTest {
         assertEquals(Setting.Delay(604800), preferences.state.value.values[Preference.EmailDelay])
     }
 
+    @Test fun `emoji sets require advertised choices and a newer registration supersedes a pending write`() = runTest {
+        val preferences = Preferences(Client(), this)
+        val key = Preference.EmojiSet
+        val choices = listOf(Setting.EmojiSet.Google, Setting.EmojiSet.Text)
+        val initial = Change.Preferences(mapOf(key to Setting.EmojiSet.Google), featureLevel = 80, emojiChoices = choices)
+        preferences.apply(initial.copy(featureLevel = 79), replace = true)
+        assertFalse(preferences.state.value.emojiSettings)
+        preferences.apply(initial, replace = true)
+        preferences.set(key, Setting.EmojiSet.Twitter)
+        assertNull(preferences.state.value.saving)
+        preferences.set(key, Setting.EmojiSet.Text)
+        assertEquals(key, preferences.state.value.saving)
+        preferences.apply(initial.copy(emojiChoices = emptyList()), replace = true)
+        advanceUntilIdle()
+        assertEquals(Setting.EmojiSet.Google, preferences.state.value.emojiSet)
+        assertFalse(preferences.state.value.emojiSettings)
+        preferences.apply(initial, replace = true)
+        preferences.apply(Change.Preferences(mapOf(key to Setting.EmojiSet.Text)), replace = false)
+        assertEquals(choices, preferences.state.value.emojiChoices)
+        assertEquals(Setting.EmojiSet.Text, preferences.state.value.emojiSet)
+    }
+
     @Test fun `time zone writes require a supported zone and respect a concurrent profile change`() = runTest {
         val preferences = Preferences(Client(), this)
         val zone = Preference.ProfileZone

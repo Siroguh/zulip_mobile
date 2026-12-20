@@ -7,6 +7,7 @@ private val Preference.property get() = when (this) {
     Preference.Clock24 -> "twenty_four_hour_time"
     Preference.ReactionNames -> "display_emoji_reaction_users"
     Preference.Emoticons -> "translate_emoticons"
+    Preference.EmojiSet -> "emojiset"
     Preference.StarCount -> "starred_message_counts"
     Preference.ChannelCounts -> "web_stream_unreads_count_display_policy"
     Preference.HomeCount -> "web_left_sidebar_unreads_count_summary"
@@ -61,6 +62,7 @@ private fun Preference.decode(value: JsonElement?): Setting? {
     val field = value as? JsonPrimitive ?: return null
     return when {
         this == Preference.ProfileZone -> field.contentOrNull?.let(Setting::TimeZone)
+        this == Preference.EmojiSet -> Setting.EmojiSet.entries.find { it.key == field.content }
         this == Preference.EmailVisibility -> Setting.EmailAudience.entries.find { it.code == field.intOrNull }
         this == Preference.HomeView -> when (field.content) {
             "recent", "recent_topics" -> Setting.Home.Recent
@@ -83,6 +85,9 @@ private fun Preference.decode(value: JsonElement?): Setting? {
 internal fun JsonObject.sounds() = (get("available_notification_sounds") as? JsonArray).orEmpty()
     .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.distinct()
 
+internal fun JsonObject.emojiChoices() = (get("emojiset_choices") as? JsonArray).orEmpty()
+    .mapNotNull { Preference.EmojiSet.decode((it as? JsonObject)?.get("key")) as? Setting.EmojiSet }.distinct()
+
 internal fun JsonObject.preferences() = Preference.entries.mapNotNull { key ->
     key.decode(get(key.property) ?: legacyNames[key]?.let(::get))?.let { key to it }
 }.toMap()
@@ -98,6 +103,7 @@ internal suspend fun Api.setPreference(key: Preference, value: Setting) {
     if (featureLevel < key.since) throw ChatFailure(Problem.Forbidden)
     val encoded = when (value) {
         is Setting.TimeZone -> value.id
+        is Setting.EmojiSet -> value.key
         is Setting.EmailAudience -> value.code.toString()
         Setting.Home.Recent -> if (featureLevel in 1..453) "recent_topics" else "recent"
         Setting.Home.Inbox -> "inbox"

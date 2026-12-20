@@ -24,5 +24,6 @@
   {"id":23,"type":"user_settings","op":"update","property":"enter_sends","value":true},
   {"id":24,"type":"user_settings","op":"update","property":"web_stream_unreads_count_display_policy","value":3},
   {"id":25,"type":"user_settings","op":"update","property":"web_left_sidebar_unreads_count_summary","value":false},
-  {"id":26,"type":"user_settings","op":"update","property":"web_navigate_to_sent_message","value":false}
+  {"id":26,"type":"user_settings","op":"update","property":"web_navigate_to_sent_message","value":false},
+  {"id":27,"type":"user_settings","op":"update","property":"emojiset","value":"text"}
 ]}

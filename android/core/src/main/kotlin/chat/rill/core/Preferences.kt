@@ -4,7 +4,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 enum class Preference(val since: Int = 0) {
-    Clock24, ProfileZone, SuggestZone, EmailVisibility, ReactionNames(125), Emoticons(80), EnterSends(81),
+    Clock24, ProfileZone, SuggestZone, EmailVisibility, ReactionNames(125), Emoticons(80), EmojiSet(80), EnterSends(81),
     HomeView, EscapeHome, GoToSent(268), ChannelView, TopicOrder, WebRead, ChannelFolders, InboxFolders, StarCount(80), ChannelCounts(210), HomeCount(398),
     DirectDesktop, DirectSound, DirectEmail, DirectPush, PushWhileOnline,
     ChannelDesktop, ChannelSound, ChannelEmail, ChannelPush, ChannelWildcard,
@@ -17,6 +17,7 @@ enum class Preference(val since: Int = 0) {
 sealed interface Setting {
     data class Toggle(val enabled: Boolean) : Setting
     data class TimeZone(val id: String) : Setting
+    enum class EmojiSet(val key: String) : Setting { Google("google"), Twitter("twitter"), Text("text") }
     // Audience order differs from Zulip's wire codes.
     enum class EmailAudience(val code: Int) : Setting {
         Nobody(4), Admins(3), Moderators(5), Members(2), Everyone(1),
@@ -68,6 +69,7 @@ data class PreferenceState(
     val values: Map<Preference, Setting> = emptyMap(),
     val notifications: NotificationOptions? = null,
     val featureLevel: Int = 0,
+    val emojiChoices: List<Setting.EmojiSet> = emptyList(),
     val noteLimit: Int? = null,
     val messageLimit: Int = LEGACY_MESSAGE_LIMIT,
     val saving: Preference? = null,
@@ -89,7 +91,9 @@ data class PreferenceState(
     val showHomeCount get() = toggle(Preference.HomeCount)
     val enterSends get() = toggle(Preference.EnterSends)
     val goToSent get() = toggle(Preference.GoToSent)
-    val emojiSettings get() = reactionNames != null || emoticons != null
+    val emojiSet get() = values[Preference.EmojiSet] as? Setting.EmojiSet
+    val canChooseEmoji get() = available(Preference.EmojiSet) && emojiSet in emojiChoices && emojiChoices.size > 1
+    val emojiSettings get() = reactionNames != null || emoticons != null || canChooseEmoji
     val savedFeatures get() = SavedFeatures(featureLevel, noteLimit, messageLimit)
     fun available(key: Preference) = key in values && featureLevel >= key.since && notifications?.supports(key) != false
 }
@@ -104,6 +108,7 @@ class Preferences(private val client: ChatClient, private val scope: CoroutineSc
     internal fun apply(change: Change.Preferences, replace: Boolean) {
         if (replace || current.saving in change.values) received = true
         current = current.copy(values = if (replace) change.values else current.values + change.values,
+            emojiChoices = if (replace) change.emojiChoices else current.emojiChoices,
             featureLevel = if (replace) change.featureLevel else current.featureLevel,
             noteLimit = if (replace) change.noteLimit else current.noteLimit,
             messageLimit = if (replace) change.messageLimit else current.messageLimit,
@@ -115,6 +120,7 @@ class Preferences(private val client: ChatClient, private val scope: CoroutineSc
         if (current.saving != null || !current.available(key) || before == value || before::class != value::class) return
         when (value) {
             is Setting.Toggle -> Unit
+            is Setting.EmojiSet -> if (key != Preference.EmojiSet || !current.canChooseEmoji || value !in current.emojiChoices) return
             is Setting.EmailAudience -> if (key != Preference.EmailVisibility || current.emailAudience == null) return
             is Setting.Home -> if (key != Preference.HomeView) return
             is Setting.ChannelView -> if (value !in current.channelChoices) return
