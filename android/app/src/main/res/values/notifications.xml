@@ -25,6 +25,9 @@
     <string name="inherited_on">Default (On)</string>
     <string name="inherited_off">Default (Off)</string>
     <string name="followed_topics">Followed topics</string>
+    <string name="followed_note">These notifications are in addition to channel notifications. You can follow a topic even in a muted channel.</string>
+    <string name="topic_participation_note">Sending a message, adding a reaction or voting in a poll counts as participation. Following a topic also unmutes it.</string>
+    <string name="follow_mentions_note">Only personal mentions count. A mention won’t override a topic you muted yourself.</string>
     <string name="topic_automation">Automatic topic actions</string>
     <string name="automatically_follow">Automatically follow topics</string>
     <string name="automatically_unmute">Unmute topics in muted channels</string>

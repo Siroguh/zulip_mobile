@@ -3,13 +3,13 @@ package chat.rill.core
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
-enum class Preference {
-    Clock24, ProfileZone, SuggestZone, EmailVisibility, ReactionNames, Emoticons, EnterSends,
-    HomeView, EscapeHome, ChannelView, TopicOrder, WebRead, ChannelFolders, InboxFolders, StarCount, ChannelCounts, HomeCount,
+enum class Preference(val since: Int = 0) {
+    Clock24, ProfileZone, SuggestZone, EmailVisibility, ReactionNames(125), Emoticons(80), EnterSends(81),
+    HomeView, EscapeHome, ChannelView, TopicOrder, WebRead, ChannelFolders, InboxFolders, StarCount(80), ChannelCounts(210), HomeCount(398),
     DirectDesktop, DirectSound, DirectEmail, DirectPush, PushWhileOnline,
     ChannelDesktop, ChannelSound, ChannelEmail, ChannelPush, ChannelWildcard,
-    FollowedDesktop, FollowedSound, FollowedEmail, FollowedPush, FollowedWildcard,
-    AutoFollow, AutoUnmute, FollowMentions, ResolutionNotices,
+    FollowedDesktop(189), FollowedSound(189), FollowedEmail(189), FollowedPush(189), FollowedWildcard(189),
+    AutoFollow(214), AutoUnmute(214), FollowMentions(235), ResolutionNotices(385),
     DesktopSound, DesktopPreview, DesktopBadge,
     EmailDelay, EmailSubject, EmailPreview, Digest, LoginEmails, Marketing,
 }
@@ -81,18 +81,16 @@ data class PreferenceState(
     val channelView get() = values[Preference.ChannelView] as? Setting.ChannelView
     val topicOrder get() = (values[Preference.TopicOrder] as? Setting.TopicOrder)?.takeIf { featureLevel >= 525 }
     val channelChoices get() = Setting.ChannelView.entries.filter { it.since <= featureLevel }
-    val reactionNames get() = enabled(Preference.ReactionNames)?.takeIf { featureLevel >= 125 }
-    val emoticons get() = enabled(Preference.Emoticons)?.takeIf { featureLevel >= 80 }
-    val showStarCount get() = enabled(Preference.StarCount)?.takeIf { featureLevel >= 80 }
-    val channelCounts get() = (values[Preference.ChannelCounts] as? Setting.ChannelCounts)?.takeIf { featureLevel >= 210 }
-    val showHomeCount get() = enabled(Preference.HomeCount)?.takeIf { featureLevel >= 398 }
-    val enterSends get() = enabled(Preference.EnterSends)?.takeIf { featureLevel >= 81 }
+    private fun toggle(key: Preference) = enabled(key)?.takeIf { available(key) }
+    val reactionNames get() = toggle(Preference.ReactionNames)
+    val emoticons get() = toggle(Preference.Emoticons)
+    val showStarCount get() = toggle(Preference.StarCount)
+    val channelCounts get() = (values[Preference.ChannelCounts] as? Setting.ChannelCounts)?.takeIf { available(Preference.ChannelCounts) }
+    val showHomeCount get() = toggle(Preference.HomeCount)
+    val enterSends get() = toggle(Preference.EnterSends)
     val emojiSettings get() = reactionNames != null || emoticons != null
     val savedFeatures get() = SavedFeatures(featureLevel, noteLimit, messageLimit)
-    fun available(key: Preference) = key in values && notifications?.supports(key) != false &&
-        (key != Preference.ReactionNames || reactionNames != null) && (key != Preference.Emoticons || emoticons != null) &&
-        (key != Preference.EnterSends || enterSends != null) && (key != Preference.StarCount || showStarCount != null) &&
-        (key != Preference.ChannelCounts || channelCounts != null) && (key != Preference.HomeCount || showHomeCount != null)
+    fun available(key: Preference) = key in values && featureLevel >= key.since && notifications?.supports(key) != false
 }
 
 /** Use only settings actually returned by the organization. Live events supersede pending writes. */

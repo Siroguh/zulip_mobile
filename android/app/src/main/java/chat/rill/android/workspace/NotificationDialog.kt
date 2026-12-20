@@ -34,11 +34,11 @@ private enum class Section(val title: Int, val rows: Map<Preference, Int>, val h
         FollowedDesktop to R.string.desktop_notifications, FollowedSound to R.string.desktop_audio,
         FollowedPush to R.string.push_notifications, FollowedEmail to R.string.email_notifications,
         FollowedWildcard to R.string.notify_broadcasts,
-    )),
+    ), R.string.followed_note),
     Topics(R.string.topic_automation, mapOf(
         AutoFollow to R.string.automatically_follow, FollowMentions to R.string.follow_mentions,
         AutoUnmute to R.string.automatically_unmute, ResolutionNotices to R.string.resolution_notices,
-    )),
+    ), R.string.topic_participation_note),
     Desktop(R.string.desktop_options, mapOf(
         DesktopPreview to R.string.desktop_preview, DesktopSound to R.string.notification_sound,
         DesktopBadge to R.string.unread_badge,
@@ -114,6 +114,10 @@ internal fun NotificationDialog(state: PreferenceState, set: (Preference, Settin
                                     is Setting.Read, is Setting.Home, is Setting.EmailAudience -> Unit
                                 }
                                 if (state.failed == preference) state.problem?.let { ProblemText(it) }
+                                if (preference == FollowMentions && state.enabled(preference) == true) {
+                                    Text(stringResource(R.string.follow_mentions_note), style = type.bodySmall,
+                                        color = palette.onSurfaceVariant, modifier = Modifier.padding(bottom = 10.dp))
+                                }
                             }
                         }
                     }

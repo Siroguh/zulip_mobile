@@ -447,8 +447,31 @@ class ZulipTest {
             check(Preference.DesktopSound, Setting.Sound("ding"), "notification_sound=ding")
             check(Preference.ResolutionNotices, Setting.Policy.Never, "resolved_topic_notice_auto_read_policy=never")
             check(Preference.AutoFollow, Setting.Policy.Never, "automatically_follow_topics_policy=4")
+            check(Preference.AutoUnmute, Setting.Policy.Participate, "automatically_unmute_topics_in_muted_streams_policy=1")
+            check(Preference.FollowMentions, Setting.Toggle(false), "automatically_follow_topics_where_mentioned=false")
             check(Preference.FollowedSound, Setting.Toggle(false), "enable_followed_topic_audible_notifications=false")
             check(Preference.EmailDelay, Setting.Delay(600), "email_notifications_batching_period_seconds=600")
+        }
+    }
+
+    @Test fun `topic notifications honor independent feature levels even with newer registration fields`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue").replace("525", "214"))
+            server.reply("""{"result":"success"}""")
+            val initial = client.changes().first().filterIsInstance<Change.Preferences>().single()
+            val state = PreferenceState(initial.values, initial.notifications, initial.featureLevel)
+            assertFalse(state.copy(featureLevel = 188).available(Preference.FollowedSound))
+            assertTrue(state.available(Preference.FollowedPush))
+            assertTrue(state.available(Preference.AutoUnmute))
+            assertFalse(state.available(Preference.FollowMentions))
+            assertTrue(state.copy(featureLevel = 235).available(Preference.FollowMentions))
+            assertFalse(state.copy(featureLevel = 384).available(Preference.ResolutionNotices))
+            assertTrue(state.copy(featureLevel = 385).available(Preference.ResolutionNotices))
+            val requests = server.requestCount
+            val failure = runCatching { client.setPreference(Preference.FollowMentions, Setting.Toggle(true)) }.exceptionOrNull()
+            assertTrue(failure is ChatFailure && failure.problem == Problem.Forbidden)
+            assertEquals(requests, server.requestCount)
         }
     }
 

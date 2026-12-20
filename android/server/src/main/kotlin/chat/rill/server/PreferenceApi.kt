@@ -94,6 +94,7 @@ internal fun List<JsonObject>.preferenceUpdates() = mapNotNull { event ->
 }.toMap()
 
 internal suspend fun Api.setPreference(key: Preference, value: Setting) {
+    if (featureLevel < key.since) throw ChatFailure(Problem.Forbidden)
     val encoded = when (value) {
         is Setting.TimeZone -> value.id
         is Setting.EmailAudience -> value.code.toString()

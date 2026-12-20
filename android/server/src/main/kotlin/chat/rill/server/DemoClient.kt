@@ -604,6 +604,32 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         topicSettings = topicSettings.apply(changes)
         userUpdates.tryEmit(setOf(Change.Visibility(changes)))
     }
+
+    /** Real accounts receive these decisions from Zulip in user_topic events. */
+    private suspend fun participate(message: Message, sent: Boolean) {
+        val chat = message.conversation as? Conversation.Thread ?: return
+        val subscribed = directory.subscribed(chat.channel.id)
+        if (!sent && !subscribed) return
+        val current = policies[chat.key] ?: TopicVisibility.Default
+        if (current == TopicVisibility.Followed) return
+        fun matches(key: Preference) = when (preferences[key]) {
+            Setting.Policy.Participate -> true
+            Setting.Policy.Send -> sent
+            Setting.Policy.Start -> sent && current == TopicVisibility.Default &&
+                history.none { it.id != message.id && it.conversation.key == chat.key }
+            else -> false
+        }
+        val next = when {
+            matches(Preference.AutoFollow) -> TopicVisibility.Followed
+            subscribed && directory.options(chat.channel.id).muted && matches(Preference.AutoUnmute) -> TopicVisibility.Unmuted
+            else -> current
+        }
+        val followMention = sent && next != TopicVisibility.Followed && next != TopicVisibility.Muted &&
+            preferences[Preference.FollowMentions] == Setting.Toggle(true) && message.body.blocks.mentions(me.id)
+        if (followMention) visibility(chat, TopicVisibility.Followed)
+        else if (next != current) visibility(chat, next)
+    }
+
     override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) {
         if (updated.topics == TopicPolicy.GeneralOnly && topics(original.channel).any { it.name.isNotEmpty() })
             throw ChatFailure(Problem.Forbidden)
@@ -799,6 +825,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             avatar = avatar?.let { "/user_avatars/demo.png" })
         history = history + message
         versions[id] = mutableListOf(Revision(me.id, message.timestamp, message.topic, text))
+        participate(message, sent = true)
         return id
     }
 
@@ -855,5 +882,9 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             }
         }
         history = history.mapNotNull { if (it.id == id) updated else it }
+        if (change is MessageChange.Interact || change is MessageChange.React && change.add &&
+            message.reactions.none { it.userId == me.id && it.emoji.key == change.emoji.key }) {
+            participate(message, sent = false)
+        }
     }
 }
