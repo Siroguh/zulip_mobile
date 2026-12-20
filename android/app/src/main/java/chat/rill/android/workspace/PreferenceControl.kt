@@ -36,6 +36,7 @@ internal fun Setting.description(): String = when (this) {
     is Setting.Sound -> name
     is Setting.Delay -> delayLabel(seconds)
     is Setting.TimeZone -> id
+    is Setting.Language -> code
 }
 
 /** Use the same choices and wording in personal settings and the new-user editor. */
@@ -59,7 +60,7 @@ internal fun PreferenceControl(state: PreferenceState, key: Preference, value: S
         is Setting.Read -> Setting.Read.entries
         is Setting.Policy -> key.policies
         is Setting.Sound -> state.notifications?.sounds.orEmpty().map(Setting::Sound)
-        is Setting.TimeZone -> return // Profile-only picker in TimeSettings.
+        is Setting.TimeZone, is Setting.Language -> return // These have their own searchable pickers.
     }
     SelectSetting(label, value, choices, enabled, { it.description() }, change)
 }

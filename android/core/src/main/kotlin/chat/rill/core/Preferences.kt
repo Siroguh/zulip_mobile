@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.*
 enum class Preference(val since: Int = 0) {
     Clock24, ProfileZone, SuggestZone, EmailVisibility, ReactionNames(125), Emoticons(80), EmojiSet(80), EnterSends(81),
     WebTheme(80), FullWidth(80), LeftUsers(80), InactiveChannels(80), UserList(141), WebFont(245), WebSpacing(245),
-    AnimatedPreviews(275), HideAI(350), RightClickActions(526), DraftSync(87),
+    AnimatedPreviews(275), HideAI(350), RightClickActions(526), DraftSync(87), Language(80),
     HomeView, EscapeHome, GoToSent(268), ChannelView, TopicOrder, WebRead, ChannelFolders, InboxFolders, StarCount(80), ChannelCounts(210), HomeCount(398),
     DirectDesktop, DirectSound, DirectEmail, DirectPush, PushWhileOnline,
     ChannelDesktop, ChannelSound, ChannelEmail, ChannelPush, ChannelWildcard,
@@ -19,6 +19,7 @@ enum class Preference(val since: Int = 0) {
 sealed interface Setting {
     data class Toggle(val enabled: Boolean) : Setting
     data class TimeZone(val id: String) : Setting
+    data class Language(val code: String) : Setting
     enum class Theme(val code: Int) : Setting { System(1), Dark(2), Light(3) }
     enum class UserList(val code: Int) : Setting { Compact(1), Status(2), Avatar(3) }
     enum class Playback(val key: String) : Setting { Always("always"), Hover("on_hover"), Never("never") }
@@ -91,6 +92,7 @@ data class PreferenceState(
     internal fun afterDraftReset() = copy(draftRevision = draftRevision + 1)
     fun enabled(key: Preference) = (values[key] as? Setting.Toggle)?.enabled
     val profileZone get() = (values[Preference.ProfileZone] as? Setting.TimeZone)?.id
+    val language get() = (values[Preference.Language] as? Setting.Language)?.takeIf { available(Preference.Language) }
     val emailAudience get() = (values[Preference.EmailVisibility] as? Setting.EmailAudience)?.takeIf { featureLevel >= 163 }
     val home get() = values[Preference.HomeView] as? Setting.Home
     val channelView get() = values[Preference.ChannelView] as? Setting.ChannelView
@@ -129,6 +131,7 @@ data class PreferenceState(
             is Setting.ChannelCounts -> key == Preference.ChannelCounts
             is Setting.Read -> key == Preference.WebRead
             is Setting.TimeZone -> key == Preference.ProfileZone && value.id in java.time.ZoneId.getAvailableZoneIds()
+            is Setting.Language -> key == Preference.Language && value in zulipLanguages
             is Setting.Policy -> value in key.policies
             is Setting.Delay -> value.seconds in 1..604800
             is Setting.Sound -> value.name in notifications?.sounds.orEmpty()

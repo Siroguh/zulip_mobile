@@ -36,10 +36,16 @@ internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
             PreferenceState(it.preferences(enabled("server_can_summarize_topics")), NotificationOptions(it.sounds(), enabled("realm_push_notifications_enabled"),
                 enabled("realm_digest_emails_enabled"), cloud = false), level, it.emojiChoices()).newUserSettings()
         } ?: PreferenceState()
-        return OrganizationDefaults(retention, WelcomeSettings(emails, message), level, privacy, newUsers)
+        return OrganizationDefaults(retention, WelcomeSettings(emails, message), level, privacy, newUsers,
+            language = zulipLanguage(data.string("realm_default_language")))
     } finally {
         releaseQueue(queue)
     }
+}
+
+internal suspend fun Api.setOrganizationLanguage(value: Setting.Language) {
+    require(value in zulipLanguages)
+    updateOrganization(mapOf("default_language" to value.code))
 }
 
 internal suspend fun Api.setOrganizationPrivacy(setting: OrganizationPrivacy, value: Boolean) {

@@ -12,6 +12,7 @@
   "realm_push_notifications_enabled":true, "realm_digest_emails_enabled":true, "realm_plan_type":3,
   "max_avatar_file_size_mib":5, "realm_avatar_changes_disabled":false,
   "user_settings":{
+    "default_language":"en",
     "color_scheme":1, "web_font_size_px":16, "web_line_height_percent":140, "fluid_layout_width":false,
     "demote_inactive_streams":1, "user_list_style":3, "left_side_userlist":false, "web_animate_image_previews":"on_hover",
     "web_right_click_opens_message_actions_menu":false, "hide_ai_features":false,

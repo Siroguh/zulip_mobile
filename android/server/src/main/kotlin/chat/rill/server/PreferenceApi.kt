@@ -15,6 +15,7 @@ private val Preference.property get() = when (this) {
     Preference.HideAI -> "hide_ai_features"
     Preference.RightClickActions -> "web_right_click_opens_message_actions_menu"
     Preference.DraftSync -> "enable_drafts_synchronization"
+    Preference.Language -> "default_language"
     Preference.Clock24 -> "twenty_four_hour_time"
     Preference.ReactionNames -> "display_emoji_reaction_users"
     Preference.Emoticons -> "translate_emoticons"
@@ -78,6 +79,7 @@ private fun Preference.decode(value: JsonElement?): Setting? {
         this == Preference.UserList -> Setting.UserList.entries.find { it.code == field.intOrNull }
         this == Preference.AnimatedPreviews -> Setting.Playback.entries.find { it.key == field.content }
         this == Preference.ProfileZone -> field.contentOrNull?.let(Setting::TimeZone)
+        this == Preference.Language -> zulipLanguage(field.contentOrNull)
         this == Preference.EmojiSet -> Setting.EmojiSet.entries.find { it.key == field.content }
         this == Preference.EmailVisibility -> Setting.EmailAudience.entries.find { it.code == field.intOrNull }
         this == Preference.HomeView -> when (field.content) {
@@ -135,6 +137,7 @@ private fun Api.preferenceField(key: Preference, value: Setting): Map<String, St
         is Setting.FontSize -> value.px.toString()
         is Setting.LineSpacing -> value.percent.toString()
         is Setting.TimeZone -> value.id
+        is Setting.Language -> value.code
         is Setting.EmojiSet -> value.key
         is Setting.EmailAudience -> value.code.toString()
         Setting.Home.Recent -> if (featureLevel in 1..453) "recent_topics" else "recent"

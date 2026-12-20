@@ -85,7 +85,13 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var retention = RetentionPolicy(MessageRetention.Forever, true)
     private var welcome = WelcomeSettings(true, "")
     private var organizationPrivacy = OrganizationPrivacy.entries.associateWith { true }
-    override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers)
+    private var language = Setting.Language("en")
+    override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers, language)
+    override suspend fun setOrganizationLanguage(value: Setting.Language) {
+        if (currentRole() !in setOf(UserRole.Owner, UserRole.Administrator) || value !in zulipLanguages) throw ChatFailure(Problem.Forbidden)
+        language = value
+        userUpdates.emit(setOf(Change.UserDefaults))
+    }
     override suspend fun setUserDefault(key: Preference, value: Setting) {
         if (currentRole() !in setOf(UserRole.Owner, UserRole.Administrator) || !newUsers.accepts(key, value)) throw ChatFailure(Problem.Forbidden)
         newUsers = newUsers.copy(values = newUsers.values + (key to value))

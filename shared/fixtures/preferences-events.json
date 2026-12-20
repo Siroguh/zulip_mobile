@@ -31,5 +31,7 @@
   {"id":30,"type":"user_settings","op":"update","property":"web_right_click_opens_message_actions_menu","value":true},
   {"id":31,"type":"user_settings","op":"update","property":"web_font_size_px","value":18},
   {"id":32,"type":"user_settings","op":"update","property":"hide_ai_features","value":true},
-  {"id":33,"type":"user_settings","op":"update","property":"enable_drafts_synchronization","value":false}
+  {"id":33,"type":"user_settings","op":"update","property":"enable_drafts_synchronization","value":false},
+  {"id":34,"type":"user_settings","op":"update","property":"default_language","value":"es"},
+  {"id":35,"type":"realm","op":"update","property":"default_language","value":"en-gb"}
 ]}

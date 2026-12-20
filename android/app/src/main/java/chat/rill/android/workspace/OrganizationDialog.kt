@@ -27,6 +27,12 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
     }
     val policy = panel.policy
     val ready = !panel.saving && !panel.loading
+    var language by remember { mutableStateOf(false) }
+    if (language && panel.language != null) {
+        LanguageDialog(requireNotNull(panel.language), organization, organization = true, ready = ready,
+            problem = panel.failed, changed = panel.changed, close = { language = false }) { settings.changeLanguage(panel, it) }
+        return
+    }
     var defaults by remember { mutableStateOf(false) }
     if (defaults && panel.newUsers.values.isNotEmpty()) {
         NewUserDialog(panel, settings, organization) { defaults = false }
@@ -67,6 +73,10 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
             if (panel.newUsers.values.isNotEmpty()) {
                 HorizontalDivider(color = palette.outlineVariant)
                 ActionButton(stringResource(R.string.new_user_defaults), ready, secondary = true) { defaults = true }
+            }
+            if (panel.language != null) {
+                HorizontalDivider(color = palette.outlineVariant)
+                ActionButton(stringResource(R.string.organization_language), ready, secondary = true) { language = true }
             }
             panel.welcome?.let { welcome ->
                 HorizontalDivider(color = palette.outlineVariant)

@@ -91,6 +91,7 @@ class WorkspaceTest {
         override suspend fun sendWelcomeTest(text: String): Long = throw ChatFailure(Problem.Forbidden)
         override suspend fun welcomeTestBody(id: Long): MessageBody = throw ChatFailure(Problem.Forbidden)
         override suspend fun setOrganizationRetention(value: MessageRetention) = Unit
+        override suspend fun setOrganizationLanguage(value: Setting.Language) = error("Unexpected language change")
         override suspend fun setOrganizationPrivacy(setting: OrganizationPrivacy, value: Boolean) = Unit
         override suspend fun setUserDefault(key: Preference, value: Setting) = error("Unexpected new user default")
         override suspend fun updateUser(id: Long, change: UserMutation) = Unit
@@ -3992,6 +3993,63 @@ class WorkspaceTest {
         assertEquals(1, tests)
         assertNull(store.state.value)
         assertNull(settings.state.value!!.welcome)
+    }
+
+    @Test fun `language search accepts names and codes and preserves a server specific current language`() {
+        val spanish = Setting.Language("es").choice(java.util.Locale.FRENCH)
+        assertTrue(spanish.matches("espanol"))
+        assertTrue(spanish.matches("Spanish"))
+        assertTrue(spanish.matches("espagnol"))
+        assertTrue(Setting.Language("zh-hans").choice(java.util.Locale.ENGLISH).matches("ZH-Hans"))
+        assertNull(zulipLanguage("en\n"))
+        val current = Setting.Language("eo")
+        val preferences = PreferenceState(mapOf(Preference.Language to current), featureLevel = 526)
+        assertEquals(current, preferences.language)
+        assertTrue(preferences.accepts(Preference.Language, spanish.value))
+        assertFalse(preferences.accepts(Preference.Language, Setting.Language("not-a-language")))
+        assertNull(preferences.newUserSettings().language)
+    }
+
+    @Test fun `organization language requires a current admin review and reconciles a lost reply once`() = runTest {
+        var role = UserRole.Administrator
+        var language = Setting.Language("en")
+        val german = Setting.Language("de")
+        val writes = mutableListOf<Setting.Language>()
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = role
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false),
+                level = 526, language = language)
+            override suspend fun setOrganizationLanguage(value: Setting.Language) {
+                writes.add(value)
+                language = value
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        fun panel() = requireNotNull(settings.state.value)
+        settings.open()
+        advanceUntilIdle()
+        val original = panel()
+        language = Setting.Language("es")
+        settings.changeLanguage(original, german)
+        advanceUntilIdle()
+        assertTrue(panel().changed)
+        assertEquals(language, panel().language)
+        role = UserRole.Member
+        settings.changeLanguage(panel(), german)
+        advanceUntilIdle()
+        assertNull(panel().language)
+        role = UserRole.Owner
+        settings.apply(setOf(Change.UserDefaults))
+        advanceUntilIdle()
+        settings.changeLanguage(original, german)
+        advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        settings.changeLanguage(panel(), german)
+        advanceUntilIdle()
+        assertEquals(listOf(german), writes)
+        assertEquals(german, panel().language)
+        assertNull(panel().failed)
     }
 
     @Test fun `new user preferences recheck role choices and reviewed value then reconcile an uncertain save once`() = runTest {

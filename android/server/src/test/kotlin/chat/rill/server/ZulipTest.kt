@@ -1128,6 +1128,39 @@ class ZulipTest {
         }
     }
 
+    @Test fun `language settings use plain codes and separate personal and organization endpoints and events`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val key = Preference.Language
+            server.reply(fixture("preferences-queue"))
+            server.reply(fixture("preferences-events"))
+            server.reply("{}")
+            val (initial, updates) = withTimeout(5_000) { client.changes().take(2).toList() }
+            repeat(3) { server.takeRequest() }
+            assertEquals(Setting.Language("en"), initial.filterIsInstance<Change.Preferences>().single().values[key])
+            assertEquals(Setting.Language("es"), updates.filterIsInstance<Change.Preferences>().single().values[key])
+            assertTrue(Change.UserDefaults in updates)
+            server.reply(fixture("organization-privacy-queue"))
+            server.reply("{}")
+            assertEquals(Setting.Language("pt-pt"), client.organizationDefaults().language)
+            repeat(2) { server.takeRequest() }
+            server.reply("""{"result":"success"}""")
+            client.setPreference(key, Setting.Language("zh-hans"))
+            val personal = server.takeRequest()
+            assertEquals("/api/v1/settings", personal.url.encodedPath)
+            assertEquals("default_language=zh-hans", personal.body!!.utf8())
+            server.reply("""{"result":"success"}""")
+            client.setOrganizationLanguage(Setting.Language("en-gb"))
+            val request = server.takeRequest()
+            assertEquals("PATCH", request.method)
+            assertEquals("/api/v1/realm", request.url.encodedPath)
+            assertEquals("default_language=en-gb", request.body!!.utf8())
+            assertTrue(runCatching { client.setUserDefault(key, Setting.Language("fr")) }.exceptionOrNull() is ChatFailure)
+            server.registerLevel(client, 79)
+            assertTrue(runCatching { client.setPreference(key, Setting.Language("fr")) }.exceptionOrNull() is ChatFailure)
+        }
+    }
+
     @Test fun `web appearance uses typed events plain strings and independent server capabilities`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
