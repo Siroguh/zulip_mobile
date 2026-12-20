@@ -20,7 +20,7 @@ import chat.rill.core.*
 internal fun CodeSuggestions(query: CodeQuery, dismiss: () -> Unit, change: (Selection) -> Unit) {
     val playgrounds = LocalPlaygrounds.current?.items?.collectAsStateWithLifecycle()?.value.orEmpty()
     val results by key(query.query, playgrounds) {
-        produceState<List<CodeLanguage>>(emptyList()) { value = CodeLanguages.search(query.query, playgrounds) }
+        produceState<List<CodeLanguage>>(emptyList()) { value = CodeLanguages.fences(query.query, playgrounds) }
     }
     if (results.isNotEmpty() || query.query.isEmpty()) {
         BackHandler(onBack = dismiss)

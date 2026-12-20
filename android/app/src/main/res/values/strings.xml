@@ -255,6 +255,13 @@
     <string name="hide_spoiler">Hide spoiler</string>
     <string name="spoiler">Spoiler</string>
     <string name="code">Code</string>
+    <string name="diagram">Diagram</string>
+    <string name="mermaid" translatable="false">Mermaid</string>
+    <string name="mermaid_diagram">Mermaid diagram</string>
+    <string name="expand_diagram">Expand diagram</string>
+    <string name="diagram_line">Check the Mermaid syntax on line %1$d.</string>
+    <string name="diagram_error">Couldn’t draw this diagram. Showing the code instead.</string>
+    <string name="diagram_too_large">This diagram is too large to display.</string>
     <string name="copy_code">Copy code</string>
     <string name="wrap_code">Wrap</string>
     <string name="unwrap_code">Unwrap</string>

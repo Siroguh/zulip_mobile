@@ -25,6 +25,16 @@ object CodeLanguages {
     fun playable(name: String) = validTag.matches(name) && (name in byName || name == name.lowercase() && custom(name))
     fun knownTag(tag: String) = tag in byTag
 
+    // Zulip preserves custom fences verbatim. Offer Mermaid in the composer without
+    // treating it as a Pygments lexer in the organization's language settings.
+    suspend fun fences(query: String, playgrounds: List<Playground> = emptyList()): List<CodeLanguage> {
+        val choices = search(query, playgrounds)
+        if (!"mermaid".startsWith(query, ignoreCase = true)) return choices
+        val diagram = CodeLanguage("Mermaid", "mermaid")
+        val others = choices.filterNot { it.tag == diagram.tag }
+        return if (query.isEmpty()) others + diagram else listOf(diagram) + others
+    }
+
     suspend fun search(query: String, playgrounds: List<Playground> = emptyList()): List<CodeLanguage> = withContext(Dispatchers.Default) {
         val term = query.lowercase()
         val extra = playgrounds.map { it.language }.distinct().filter(::custom)

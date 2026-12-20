@@ -100,6 +100,16 @@ class MarkdownTest {
         assertNotNull(query("~~~py\npass\n~~~\n```js"))
     }
 
+    @Test fun `Mermaid wraps selected source or selects a replaceable flowchart in an empty block`() {
+        val source = "sequenceDiagram\n  A->>B: Hello"
+        val range = Selection("Intro\n$source\nEnd", 6, 6 + source.length)
+        val diagram = range.format(Format.Mermaid)
+        assertEquals("Intro\n```mermaid\n$source\n```\nEnd", diagram.text)
+        assertEquals(range, diagram.format(Format.Mermaid))
+        val template = Selection("Intro", 5).format(Format.Mermaid)
+        assertEquals("Intro\n```mermaid\n$source\n```\n", template.insert(source).text)
+    }
+
     @Test fun `block formatting protects nested fences and preserves unselected lines`() {
         val code = "```bash\nbuild\n```"
         val hidden = Selection("Q: $code Done", 3, 3 + code.length).format(Format.Spoiler)

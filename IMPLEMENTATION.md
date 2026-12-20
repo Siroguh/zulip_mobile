@@ -36,6 +36,14 @@ Rill is a Zulip client for Android 13 and later. You can use several accounts, f
 
 ![An inline square root and displayed fraction, the LaTeX source with two copy options, and the same fraction in a reply preview](android/docs/math.png)
 
+### Mermaid diagrams
+
+Choose **Format text → Mermaid diagram** to start with an editable flowchart or wrap selected text in a `mermaid` block. Use **Preview message** to check the drawing before sending. Other clients can read the original Mermaid code even if they don’t draw diagrams.
+
+Tap a diagram to zoom and pan. **Code** shows the source and **Copy code** preserves its line breaks. Rill draws diagrams on the device with [Pele](https://pele.run/). Links and external images inside the drawing are disabled. If a diagram is too large or contains a syntax error, the code stays visible.
+
+![A support flowchart in chat, selected Mermaid code in the composer, and a preview of the sequence diagram](android/docs/diagrams.png)
+
 ### Reading and sharing code
 
 **Format text → Code** formats a single selected line inline. With multiple lines or no selection, it creates a code block. **Code language** offers language names and aliases. **Wrap** fits long lines to the screen; **Copy code** preserves indentation and line breaks.

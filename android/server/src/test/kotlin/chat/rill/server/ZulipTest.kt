@@ -3550,6 +3550,17 @@ class ZulipTest {
         assertEquals(listOf(original, "**Updated** @*Mobile*"), demo.revisions(106).map { it.source })
     }
 
+    @Test fun `Mermaid preview preserves the original diagram and treats markup as source`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val stored = demo.messages(Feed.Recent, Position.Latest, 75).messages.single { it.id == 102L }.body
+        val code = stored.blocks.filterIsInstance<Block.Code>().single()
+        assertEquals("mermaid", code.language)
+        assertEquals(demo.source(102).substringAfter("```mermaid\n").substringBefore("\n```"), code.text)
+        assertEquals(code, MessageBody(demo.render(demo.source(102))).blocks.last())
+        val source = "flowchart LR\nA[\"</script><img src='https://example.org'>\"] --> B"
+        assertEquals(Block.Code("mermaid", source), MessageBody(demo.render("```mermaid\n$source\n```")).blocks.single())
+    }
+
     @Test fun `demo labels code by lexer and preserves whitespace and custom language tags`() {
         val body = MessageBody(demoMarkdown("~~~py3\n    a < b\n\n~~~\n```my-lang\n<&>\n```"))
         assertEquals(listOf(Block.Code("Python", "    a < b\n"), Block.Code("my-lang", "<&>")), body.blocks)

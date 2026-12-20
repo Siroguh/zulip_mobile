@@ -1,0 +1,57 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; img-src blob:; base-uri 'none'; form-action 'none'">
+<script type="text/plain" id="worker">
+/* BUNDLED_PELE */
+self.onmessage = ({data}) => {
+  try {
+    const {svg, width, height} = pele.render(data, {
+      links: false, images: false, responsive: false, autoDirection: false,
+      maxEdges: 160, limit: 12000, outputLimit: 512000, padding: 14,
+    });
+    if (!(width > 0 && height > 0 && width <= 8192 && height <= 8192)) throw Error();
+    self.postMessage({svg, width, height});
+  } catch (e) {
+    self.postMessage({line: e instanceof pele.PeleError && e.code === 'syntax' ? e.line : 0});
+  }
+};
+</script>
+<script>
+// Only the packaged renderer runs in the worker. Source arrives as data over a private port.
+window.addEventListener('message', event => {
+  const port = event.ports[0];
+  const {source, dark} = JSON.parse(event.data);
+  const script = URL.createObjectURL(new Blob([document.getElementById('worker').textContent], {type:'text/javascript'}));
+  const worker = new Worker(script);
+  function finish(data) {
+    worker.terminate();
+    URL.revokeObjectURL(script);
+    clearTimeout(timer);
+    port.postMessage(data);
+    port.close();
+  }
+  const timer = setTimeout(() => finish('0'), 3000);
+  worker.onerror = () => finish('0');
+  worker.onmessage = async ({data}) => {
+    if (!data.svg) return finish(String(data.line || 0));
+    worker.terminate();
+    const colors = dark ? '--pele-bg:#191919;--pele-fg:#eeeeee;--pele-line:#cccccc;--pele-muted:#bbbbbb;--pele-surface:#272727;--pele-surface-alt:#363636;--pele-border:#999999;--pele-accent:#88bcff;' : '';
+    // SVG is decoded as an inert image, never inserted into the page.
+    const svg = data.svg.replace('style="', 'style="' + colors);
+    const url = URL.createObjectURL(new Blob([svg], {type:'image/svg+xml'}));
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const factor = Math.min(3, 3072 / Math.max(data.width, data.height), Math.sqrt(1400000 / (data.width * data.height)));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(data.width * factor);
+      canvas.height = Math.ceil(data.height * factor);
+      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+      const result = canvas.toDataURL('image/png');
+      finish(result.length < 3000000 ? result : '0');
+    } catch { finish('0'); } finally { URL.revokeObjectURL(url); }
+  };
+  worker.postMessage(source);
+}, {once:true});
+</script>

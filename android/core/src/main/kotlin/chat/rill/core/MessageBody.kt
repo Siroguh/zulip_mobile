@@ -11,7 +11,11 @@ sealed interface Block {
     data class Paragraph(val spans: List<Run>, val heading: Int = 0) : Block
     data class Quote(val body: List<Block>) : Block
     data class Item(val marker: String, val body: List<Block>) : Block
-    data class Code(val language: String, val text: String, val spans: List<CodeSpan> = emptyList()) : Block
+    data class Code(val language: String, val text: String, val spans: List<CodeSpan> = emptyList(),
+                    val deferDiagram: Boolean = false) : Block {
+        val mermaid get() = language.equals("mermaid", ignoreCase = true)
+        val showDiagram get() = mermaid && !deferDiagram && spans.none { it.match }
+    }
     data class Spoiler(val header: String, val body: List<Block>) : Block
     data class Table(val rows: List<List<Cell>>) : Block
     data class LinkPreview(val href: String, val title: String, val description: String, val video: Boolean) : Block
@@ -64,6 +68,7 @@ class MessageBody(html: String, hidePreviews: Boolean = false, actionAuthor: Per
         root.select(".message_inline_image img, img.inline-image[data-original-src]").drop(6).forEach { it.removeAttr("src") }
         root.select("img.emoji").drop(32).forEach { it.removeClass("emoji") }
         root.select(".katex").drop(32).forEach { it.attr("data-rill-plain", "") }
+        root.select("[data-code-language=mermaid]").drop(2).forEach { it.attr("data-rill-defer", "") }
         val parsed = blocks(root, 0)
         val first = parsed.firstOrNull() as? Block.Paragraph
         val replacement = if (first != null && actionAuthor != null) first.action(actionAuthor) else null
@@ -166,7 +171,10 @@ private fun blocks(parent: Element, depth: Int): List<Block> = buildList {
                     content?.let { blocks(it, depth + 1) }.orEmpty()))
             }
             node.hasClass("spoiler-content") || node.attr("aria-hidden") == "true" -> Unit
-            node.hasClass("codehilite") || tag == "pre" -> add(node.codeBlock())
+            node.hasClass("codehilite") || tag == "pre" -> {
+                val code = node.codeBlock()
+                add(if (node.hasAttr("data-rill-defer")) code.copy(deferDiagram = true) else code)
+            }
             tag == "p" || tag in setOf("h1", "h2", "h3", "h4", "h5", "h6") -> {
                 val spans = spans(node)
                 if (spans.isNotEmpty()) add(Block.Paragraph(spans, tag.drop(1).toIntOrNull() ?: 0))

@@ -5,6 +5,19 @@ import org.junit.Test
 import java.time.Instant
 
 class MessageBodyTest {
+    @Test fun `Mermaid respects explicit tags and search matches and defers excess diagrams without losing source`() {
+        fun code(lang: String, text: String = "flowchart LR; A --&gt; B") =
+            """<div class="codehilite" data-code-language="$lang"><pre><code>$text</code></pre></div>"""
+        val blocks = MessageBody(code("text") + code("Mermaid") + code("mermaid") + code("mermaid")).blocks.filterIsInstance<Block.Code>()
+        assertEquals(listOf(false, true, true, false), blocks.map { it.showDiagram })
+        assertTrue(blocks.last().mermaid)
+        assertEquals("flowchart LR; A --> B", blocks.last().text)
+        val match = MessageBody(code("mermaid", "graph TD; A --&gt; <span class='highlight'>B</span>")).blocks.single() as Block.Code
+        assertFalse(match.showDiagram)
+        assertTrue(match.mermaid)
+        assertEquals("graph TD; A --> B", match.text)
+    }
+
     @Test fun `pending inline images ignore the spinner and share the six image render budget`() {
         val tag = """<img class="inline-image image-loading-placeholder" alt="Slide" src="https://elsewhere.org/spinner.svg"
             data-original-src="/user_uploads/1/a/slide%201.png" data-original-dimensions="960x600">"""

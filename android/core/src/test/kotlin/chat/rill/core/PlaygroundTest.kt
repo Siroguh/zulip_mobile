@@ -7,6 +7,15 @@ class PlaygroundTest {
     private val lab = Playground(1, "Lab", "Bash", "https://lab.example.org/run{?code}")
     private val block = Block.Code("Bash", "if x\n    echo 'a&b 🚀'\nfi")
 
+    @Test fun `Mermaid fence completion does not change the custom playground language`() = kotlinx.coroutines.runBlocking {
+        val sites = listOf(lab.copy(language = "mermaid"))
+        val choice = CodeLanguages.fences("MerM", sites).single()
+        assertEquals(Selection("```mermaid\n\n```\n", 11), Selection("```MerM", 7).codeQuery()!!.complete(choice))
+        assertEquals(1, CodeLanguages.fences("", sites).count { it.tag == "mermaid" })
+        assertEquals("mermaid", CodeLanguages.name(choice.tag))
+        assertFalse(CodeLanguages.knownTag(choice.tag))
+    }
+
     @Test fun `fence completion preserves custom language case and deduplicates multiple sites`() = kotlinx.coroutines.runBlocking {
         val custom = lab.copy(language = "queryDSL")
         val choices = listOf(lab, custom, custom.copy(id = 3), lab.copy(language = "quote"))

@@ -22,7 +22,7 @@ private const val actionPrefix = "/me "
 fun String.hasActionPrefix() = startsWith(actionPrefix, indexOfFirst { it != '\n' }.coerceAtLeast(0))
 fun String.isActionMessage() = hasActionPrefix() && messageLength() > actionPrefix.length
 
-enum class Format { Bold, Italic, Strike, InlineCode, Math, Link, Bullets, Numbers, Quote, CodeBlock, Spoiler, Rule }
+enum class Format { Bold, Italic, Strike, InlineCode, Math, Mermaid, Link, Bullets, Numbers, Quote, CodeBlock, Spoiler, Rule }
 
 /** UTF-16 offsets match the editor. Only the resulting text belongs in the conversation draft. */
 data class Selection(val text: String, val start: Int, val end: Int = start) {
@@ -64,6 +64,10 @@ data class Selection(val text: String, val start: Int, val end: Int = start) {
         Format.Strike -> wrap("~~")
         Format.InlineCode -> unformatCode() ?: if (start == end || '\n' in selected || '`' in selected) fence("") else wrap("`")
         Format.Math -> unformatCode(math = true) ?: if (start == end || '\n' in selected) fence("math") else wrap("\$\$")
+        Format.Mermaid -> if (start != end) fence("mermaid") else {
+            val template = "flowchart LR\n  A[Start] --> B[End]"
+            insert(template).copy(start = start).fence("mermaid")
+        }
         Format.Link -> {
             val label = selected.replace("[", "\\[").replace("]", "\\]")
             val url = start + label.length + 3

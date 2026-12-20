@@ -1,6 +1,6 @@
 {
   "101": "Welcome, Alex! We use a new topic for each conversation.\n\n#**design**\n\n[Type scale discussion](/#narrow/channel/20-design/topic/Type.20scale/with/103)\n\n[Maya’s design question](#narrow/channel/20-design/topic/Inbox.20layout/near/108)",
-  "102": "All caught up on the weekend queue.",
+  "102": "All caught up on the weekend queue. Here’s how we route new requests:\n\n```mermaid\nflowchart TD\n  A[New request] --> B{Urgent?}\n  B -->|Yes| C[On call]\n  B -->|No| D[Support queue]\n```",
   "103": "Inter is holding up nicely on a smaller screen. With $$r=\\sqrt{2}$$, the size doubles every two steps.\n\n```math\n\\frac{s_2}{s_0} = r^2 = 2\n```\n\n[inter.png](/user_uploads/1/demo/design/inter.png) · [mono.png](/user_uploads/1/demo/design/mono.png)\n\n[type-scale.txt](/user_uploads/1/demo/design/type-scale.txt)",
   "104": "There’s a new place across from the station. [Here’s the menu.](https://example.org/cafe)",
   "105": "Are we still on for lunch at twelve?",

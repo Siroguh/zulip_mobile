@@ -48,13 +48,18 @@ internal fun CodeBlock(block: Block.Code) {
     val colors = palette
     val text = remember(block, colors) { block.styled(colors) }
     var wrap by remember(block) { mutableStateOf(false) }
+    var diagram by remember(block) { mutableStateOf(block.showDiagram) }
+    val label = if (block.mermaid) stringResource(R.string.mermaid) else block.language.ifBlank { stringResource(R.string.code) }
     var failed by remember(block) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().background(colors.surfaceContainer, control).border(1.dp, colors.outlineVariant, control)) {
         DisableSelection {
             FlowRow(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), horizontalArrangement = Arrangement.End) {
-                Text(block.language.ifBlank { stringResource(R.string.code) }, Modifier.weight(1f).align(Alignment.CenterVertically),
+                Text(label, Modifier.weight(1f).align(Alignment.CenterVertically),
                     style = type.labelMedium, color = colors.onSurfaceVariant)
-                TextButton({ wrap = !wrap }) {
+                if (block.mermaid) TextButton({ diagram = !diagram }) {
+                    Text(stringResource(if (diagram) R.string.code else R.string.diagram), style = type.labelMedium)
+                }
+                if (!diagram) TextButton({ wrap = !wrap }) {
                     Text(stringResource(if (wrap) R.string.unwrap_code else R.string.wrap_code), style = type.labelMedium)
                 }
                 TextButton({
@@ -71,9 +76,11 @@ internal fun CodeBlock(block: Block.Code) {
                 color = colors.error, style = type.bodySmall)
         }
         HorizontalDivider(color = colors.outlineVariant)
-        val scroll = rememberScrollState()
-        val viewport = if (wrap) Modifier else Modifier.horizontalScroll(scroll)
-        Text(text, viewport.padding(12.dp), softWrap = wrap, color = colors.onSurface, fontFamily = mono,
-            style = type.bodyMedium.copy(textDirection = TextDirection.Ltr))
+        val source = @Composable {
+            val viewport = if (wrap) Modifier else Modifier.horizontalScroll(rememberScrollState())
+            Text(text, viewport.padding(12.dp), softWrap = wrap, color = colors.onSurface, fontFamily = mono,
+                style = type.bodyMedium.copy(textDirection = TextDirection.Ltr))
+        }
+        if (diagram) Diagram(block, source) else source()
     }
 }

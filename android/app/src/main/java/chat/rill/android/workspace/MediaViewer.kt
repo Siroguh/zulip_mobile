@@ -99,6 +99,20 @@ private fun ColumnScope.Preview(downloads: Downloads, file: Attachment) {
             error = R.string.image_error
         }
     }
+    val image = bitmap
+    if (image != null) return ZoomableImage(image, file.name)
+    val problem = error
+    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        if (problem == null) CircularProgressIndicator()
+        else Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(stringResource(problem), style = type.bodyLarge)
+            if (problem != R.string.large_image) TextButton({ attempt++ }) { Text(stringResource(R.string.retry)) }
+        }
+    }
+}
+
+@Composable
+internal fun ColumnScope.ZoomableImage(image: ImageBitmap, label: String) {
     var zoom by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     fun toggleZoom() {
@@ -106,30 +120,21 @@ private fun ColumnScope.Preview(downloads: Downloads, file: Attachment) {
         offset = Offset.Zero
     }
     Box(Modifier.weight(1f).fillMaxWidth().clipToBounds(), contentAlignment = Alignment.Center) {
-        val image = bitmap
-        val problem = error
-        when {
-            image != null -> Image(image, file.name, Modifier.fillMaxSize()
-                .pointerInput(Unit) { detectTapGestures(onDoubleTap = { toggleZoom() }) }
-                .pointerInput(image) {
-                    detectTransformGestures { center, pan, scale, _ ->
-                        val next = (zoom * scale).coerceIn(1f, 6f)
-                        val pivot = center - Offset(size.width / 2f, size.height / 2f)
-                        val moved = pivot + (offset - pivot) * (next / zoom) + pan
-                        val fit = minOf(size.width.toFloat() / image.width, size.height.toFloat() / image.height)
-                        val dx = ((image.width * fit * next - size.width) / 2).coerceAtLeast(0f)
-                        val dy = ((image.height * fit * next - size.height) / 2).coerceAtLeast(0f)
-                        offset = Offset(moved.x.coerceIn(-dx, dx), moved.y.coerceIn(-dy, dy))
-                        zoom = next
-                    }
-                }.graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = offset.x; translationY = offset.y })
-            problem != null -> Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(stringResource(problem), style = type.bodyLarge)
-                if (problem != R.string.large_image) TextButton({ attempt++ }) { Text(stringResource(R.string.retry)) }
-            }
-            else -> CircularProgressIndicator()
-        }
-        if (image != null) Button(::toggleZoom, Modifier.align(Alignment.BottomCenter).padding(10.dp), shape = control,
+        Image(image, label, Modifier.fillMaxSize()
+            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { toggleZoom() }) }
+            .pointerInput(image) {
+                detectTransformGestures { center, pan, scale, _ ->
+                    val next = (zoom * scale).coerceIn(1f, 6f)
+                    val pivot = center - Offset(size.width / 2f, size.height / 2f)
+                    val moved = pivot + (offset - pivot) * (next / zoom) + pan
+                    val fit = minOf(size.width.toFloat() / image.width, size.height.toFloat() / image.height)
+                    val dx = ((image.width * fit * next - size.width) / 2).coerceAtLeast(0f)
+                    val dy = ((image.height * fit * next - size.height) / 2).coerceAtLeast(0f)
+                    offset = Offset(moved.x.coerceIn(-dx, dx), moved.y.coerceIn(-dy, dy))
+                    zoom = next
+                }
+            }.graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = offset.x; translationY = offset.y })
+        Button(::toggleZoom, Modifier.align(Alignment.BottomCenter).padding(10.dp), shape = control,
             colors = ButtonDefaults.buttonColors(palette.surfaceContainerHigh, palette.onSurface)) {
             Text(stringResource(if (zoom == 1f) R.string.zoom_in else R.string.reset_zoom))
         }
