@@ -1208,6 +1208,11 @@
     <string name="view_needs_ids">Use channel and user IDs to save this search</string>
     <string name="unsupported_view">Open this view in Zulip on the web.</string>
     <string name="mark_all_read">Mark all as read</string>
+    <string name="mark_muted_read">Mark muted topics as read</string>
+    <string name="mark_unfollowed_read">Mark unfollowed topics as read</string>
+    <string name="mark_muted_review">Mark all unread messages in muted topics across this organization as read? This includes muted channels except for topics you follow or explicitly unmuted. Direct messages stay unread.</string>
+    <string name="mark_unfollowed_review">Mark all unread messages in topics you don’t follow across this organization as read? This includes muted topics. Followed topics and direct messages stay unread.</string>
+    <string name="view_matching_messages">View matching messages</string>
     <string name="mark_all_unread">Mark all as unread</string>
     <string name="unread_from">Mark as unread from here</string>
     <string name="range_scope">This affects all messages in %1$s, including older history.</string>

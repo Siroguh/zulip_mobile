@@ -3049,6 +3049,43 @@ class WorkspaceTest {
         job.cancelAndJoin()
     }
 
+    @Test fun `topic status reads reject changed views filters and unavailable operators instead of broadening the write`() = runTest {
+        val source = Client()
+        val writes = mutableListOf<Feed>()
+        val client = object : ChatClient by source {
+            override suspend fun markRange(feed: Feed, read: Boolean, start: Long?) {
+                assertTrue(read)
+                assertNull(start)
+                writes += feed
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Preferences(emptyMap(), featureLevel = 365)))
+        advanceUntilIdle()
+        val state = store.state.value
+        assertTrue(state.topicReads(264).isEmpty())
+        assertEquals(listOf(TopicRead.Unfollowed), state.topicReads(265))
+        assertEquals(TopicRead.entries, state.topicReads(366))
+        store.dispatch(Action.ReadTopics(TopicRead.Muted, state.visit))
+        store.openView(NavigationView("inbox", true))
+        val review = Action.ReadTopics(TopicRead.Unfollowed, store.state.value.visit)
+        store.dispatch(Action.FilterInbox(InboxFilter(RecentTopics.Followed)))
+        store.dispatch(review)
+        store.dispatch(Action.Back)
+        store.dispatch(review)
+        store.dispatch(Action.Find(TopicRead.Unfollowed.query.text))
+        store.dispatch(review.copy(visit = store.state.value.visit))
+        advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        store.dispatch(Action.Back)
+        store.dispatch(review.copy(visit = store.state.value.visit))
+        advanceUntilIdle()
+        assertEquals(listOf(Feed.Results(Search("is:unread -is:followed -is:dm"))), writes)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `paged Inbox without an index excludes muted senders and opens beyond the first loaded unread`() = runTest {
         val source = Client()
         val requests = mutableListOf<Position>()

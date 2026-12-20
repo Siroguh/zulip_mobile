@@ -17,6 +17,11 @@ import chat.rill.core.*
 
 internal val LocalEmptyTopic = compositionLocalOf { "" }
 
+private val TopicRead.label get() = when (this) {
+    TopicRead.Muted -> R.string.mark_muted_read
+    TopicRead.Unfollowed -> R.string.mark_unfollowed_read
+}
+
 @Composable
 internal fun TopicIssue.label(rules: TopicRules) = when (this) {
     TopicIssue.Required -> stringResource(R.string.channel_requires_topic)
@@ -36,6 +41,8 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
     var deleting by remember(screen, review) { mutableStateOf(false) }
     var jumping by remember(screen) { mutableStateOf(false) }
     var read by remember(screen) { mutableStateOf<Boolean?>(null) }
+    val topicReads = state.topicReads(featureLevel)
+    var reviewTopics by remember(state.visit, topicReads) { mutableStateOf<TopicRead?>(null) }
     val stars = state.starReview(featureLevel)
     var unstar by remember(stars) { mutableStateOf(false) }
     val anchor = state.messages.lastOrNull()?.id
@@ -112,6 +119,8 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
             if (screen is Screen.Results && !screen.query.canMarkRange) return@DropdownMenu
             DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_read)) }, enabled = available,
                 onClick = { menu = false; read = true })
+            for (scope in topicReads) DropdownMenuItem(text = { Text(stringResource(scope.label)) }, enabled = available,
+                onClick = { menu = false; reviewTopics = scope })
             if (screen !is Screen.Home) DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_unread)) }, enabled = available,
                 onClick = { menu = false; read = false })
             if (stars != null) DropdownMenuItem(text = { Text(stringResource(
@@ -151,6 +160,22 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
         }
     }
     if (jumping) JumpDialog(screen !is Screen.Results, featureLevel >= 445, { jumping = false }, dispatch)
+    reviewTopics?.let { scope ->
+        AlertDialog(onDismissRequest = { reviewTopics = null }, containerColor = palette.surface,
+            title = { Text(stringResource(scope.label), style = type.titleLarge) },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(when (scope) {
+                    TopicRead.Muted -> R.string.mark_muted_review
+                    TopicRead.Unfollowed -> R.string.mark_unfollowed_review
+                }))
+                TextButton({ reviewTopics = null; dispatch(Action.Find(scope.query.text)) }) {
+                    Text(stringResource(R.string.view_matching_messages))
+                }
+            } },
+            confirmButton = { TextButton({ reviewTopics = null; dispatch(Action.ReadTopics(scope, state.visit)) }, enabled = available) {
+                Text(stringResource(R.string.mark_read))
+            } }, dismissButton = { TextButton({ reviewTopics = null }) { Text(stringResource(R.string.cancel)) } })
+    }
     if (unstar && stars != null) {
         val topic = (stars.scope as? StarScope.Topic)?.chat
         AlertDialog(onDismissRequest = { unstar = false }, containerColor = palette.surface,

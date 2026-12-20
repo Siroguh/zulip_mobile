@@ -3468,6 +3468,29 @@ class ZulipTest {
         }
     }
 
+    @Test fun `topic status reads preserve DMs and followed exceptions inside muted channels`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val design = client.subscriptions().single { it.channel.id == 20L }
+        client.updateOptions(design, design.options.copy(muted = true))
+        val followed = Conversation.Thread(design.channel, "Inbox layout")
+        client.visibility(followed, TopicVisibility.Followed)
+        val planning = Conversation.Thread(Channel(10, "general"), "Weekly planning")
+        client.visibility(planning, TopicVisibility.Muted)
+        val muted = Feed.Results(TopicRead.Muted.query)
+        val unfollowed = Feed.Results(TopicRead.Unfollowed.query)
+        val unread = Feed.Results(Search("is:unread"))
+        suspend fun ids(feed: Feed) = client.messages(feed).messages.map { it.id }
+        assertEquals(listOf(110L), ids(muted))
+        assertEquals(listOf(110L), ids(unfollowed))
+        client.markRange(muted, true)
+        assertEquals(listOf(111L, 112L, 113L), ids(unread))
+        client.visibility(followed, TopicVisibility.Unmuted)
+        assertTrue(ids(muted).isEmpty())
+        assertEquals(listOf(111L, 113L), ids(unfollowed))
+        client.markRange(unfollowed, true)
+        assertEquals(listOf(112L), ids(unread))
+    }
+
     @Test fun `a channel read does not clear unrelated conversations`() = runBlocking {
         val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
         val channel = Channel(20, "design")

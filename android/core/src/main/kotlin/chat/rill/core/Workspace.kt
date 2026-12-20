@@ -126,6 +126,7 @@ sealed interface Action {
     data class Read(val id: Long) : Action
     data class MarkRange(val read: Boolean, val start: Long? = null) : Action
     data class ReadCounter(val review: CounterRead) : Action
+    data class ReadTopics(val scope: TopicRead, val visit: Long) : Action
     data class Unstar(val review: StarReview) : Action
     data class Inspect(val id: Long, val detail: Detail, val item: String? = null) : Action
     data class QuoteSelection(val view: Inspection, val start: Int, val end: Int, val forward: Boolean = false) : Action
@@ -629,6 +630,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 val target = action.review.target
                 if (current.counterRead(target, preferences.state.value.featureLevel) == action.review)
                     updateReadRange(target, read = true, start = null)
+            }
+            is Action.ReadTopics -> {
+                if (action.visit != current.visit || action.scope !in current.topicReads(preferences.state.value.featureLevel)) return
+                updateReadRange(Feed.Results(action.scope.query), read = true, start = null)
             }
             is Action.Unstar -> unstar(action.review)
             is Action.Inspect -> inspect(action.id, action.detail, action.item)

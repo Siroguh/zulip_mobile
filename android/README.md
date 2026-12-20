@@ -73,6 +73,8 @@ Counts on Recent, Direct, Channels and topic lists use the same account-wide unr
 
 Tap an unread count in **Inbox**, **Recent** or **Direct** to review marking that conversation as read without opening it (feature level 155+). Tapping the count beside a channel heading in Inbox covers the entire channel, including muted topics and those hidden by filters. Check the destination before confirming. A changed unread snapshot for the target closes the review. The change includes older messages outside the loaded page.
 
+In **Recent**, **Combined feed** or the unfiltered **Inbox**, open **View actions → Mark muted topics as read** (feature level 366+) or **Mark unfollowed topics as read** (265+). Both apply across the organization and leave DMs alone. The second includes muted topics but skips every followed topic. **View matching messages** opens the same search without marking anything read; go Back to review and confirm the action.
+
 If Zulip truncates its unread snapshot, Inbox warns that counts may be incomplete and offers **Search all unread messages** for paged results. If the server omits the snapshot entirely, Inbox groups paged unread search results instead. These page-only counts have no mark-as-read action.
 
 While the workspace is resumed, a Zulip event queue updates the visible feed, topics, channel list, or directory. The client reconciles the visible snapshot after registration and reconnects with backoff on network errors. Edits, deletions, flags and reactions refresh up to the latest 1,000 loaded messages; earlier pages can be loaded again. A banner indicates interrupted live updates. Use Refresh to request a snapshot manually. This build has no background notifications or persistent message cache.
