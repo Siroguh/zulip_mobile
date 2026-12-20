@@ -247,7 +247,9 @@ For topics with issue or document references, tap **Links in topic name** next t
 
 From a browser or another app, share a single Zulip HTTPS conversation URL to Rill and choose **Open conversation**. You can also share the URL as plain text in a draft. Rill accepts explicit Android `ACTION_VIEW` intents addressed to `chat.rill.android/.MainActivity`; ordinary web links still use your browser. Choose a matching account or add one. Matching includes the HTTPS host, port and, for multi-person DM links, your participant ID. Signed-out links stay in memory while you sign in. The link never initiates sign-in or contacts its host by itself.
 
-Messages and composer previews render headings, nested lists, quotes, inline formatting, Unicode emoji, tables and code blocks. Scroll wide tables and code sideways, or use **Copy code**. Tap a mention to open that person’s profile. Global times use the device time zone. Tap a spoiler heading to reveal or hide its content; conversation previews and local filters only see the heading.
+Messages and composer previews render headings, nested lists, quotes, inline formatting, Unicode emoji, tables and code blocks. Scroll wide tables and code sideways. **Wrap** fits long lines to the screen; **Unwrap** restores horizontal scrolling. Zulip’s syntax colors and search hits are shown together. **Copy code** puts the complete text on the sensitive clipboard with its original indentation and line breaks. Try **#engineering → Faster local builds** in the demo.
+
+Tap a mention to open that person’s profile. Global times use the device time zone. Tap a spoiler heading to reveal or hide its content; conversation previews and local filters only see the heading.
 
 Sending scrolls to the latest message once your post appears in the conversation. If you scroll up, **Jump to latest** returns to the bottom, even within a long message.
 

@@ -65,7 +65,31 @@ class MessageBodyTest {
         val spoiler = body.blocks[1] as Block.Spoiler
         val quote = spoiler.body.single() as Block.Quote
         assertEquals("Secret", (quote.body.single() as Block.Paragraph).spans.single().text)
-        assertEquals(Block.Code("Kotlin", "if (a < b)\n    return 1"), body.blocks.last())
+        val code = body.blocks.last() as Block.Code
+        assertEquals("Kotlin", code.language)
+        assertEquals("if (a < b)\n    return 1", code.text)
+        assertEquals(Syntax.Keyword, code.spans.single().syntax)
+        assertEquals("return", code.spans.single().run { code.text.substring(start, end) })
+    }
+
+    @Test fun `syntax survives nested search hits without changing code or exposing clickable links`() {
+        val html = """<pre><code>🔧<br><span class="nb">print</span>(<span class="s2">"a&amp;b"</span>)<a href="https://example.org">;</a>
+<span class="c1"># ok
+</span></code></pre>"""
+        val body = MessageBody(SearchMatch.literal(html, "", "a&b")!!.content!!)
+        val code = body.blocks.single() as Block.Code
+        assertEquals("🔧\nprint(\"a&b\");\n# ok", code.text)
+        assertEquals(listOf("print", "\"", "a&b", "\"", "# ok"), code.spans.map { code.text.substring(it.start, it.end) })
+        assertEquals(Syntax.Literal, code.spans.single { it.match }.syntax)
+        assertEquals(Syntax.Comment, code.spans.last().syntax)
+        assertTrue(body.visibleLinks().isEmpty())
+    }
+
+    @Test fun `excessive syntax markup falls back to complete copyable code`() {
+        val tokens = """<span class="k">if</span> <span class="mi">2</span> """.repeat(300)
+        val deep = "<span class=\"k\">".repeat(50) + "if" + "</span>".repeat(50)
+        val body = MessageBody("<pre>$tokens</pre><pre>$deep</pre>")
+        assertEquals(listOf(Block.Code("", "if 2 ".repeat(300)), Block.Code("", "if")), body.blocks)
     }
 
     @Test fun `inline styles preserve user IDs, link text, emoji, breaks and timestamps`() {

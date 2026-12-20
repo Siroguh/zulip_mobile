@@ -1,6 +1,5 @@
 package chat.rill.android.workspace
 
-import android.content.ClipData
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.appendInlineContent
@@ -9,8 +8,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontStyle
@@ -21,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
-import kotlinx.coroutines.launch
 import java.net.URI
 import java.time.ZoneId
 
@@ -118,22 +114,6 @@ private fun LinkCard(block: Block.LinkPreview, organization: String) {
         Text(styled(listOf(Run(title, href = block.href)), organization, emptyList()),
             style = type.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
         if (block.description.isNotBlank()) Text(block.description, style = type.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun CodeBlock(block: Block.Code) {
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxWidth().background(palette.surfaceContainer, control).border(1.dp, palette.outlineVariant, control)) {
-        Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(block.language.ifBlank { stringResource(R.string.code) }, Modifier.weight(1f), style = type.labelMedium, color = palette.onSurfaceVariant)
-            TextButton({ scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, block.text))) } }) {
-                Text(stringResource(R.string.copy_code), style = type.labelMedium)
-            }
-        }
-        HorizontalDivider(color = palette.outlineVariant)
-        Text(block.text, Modifier.horizontalScroll(rememberScrollState()).padding(12.dp), fontFamily = mono, style = type.bodyMedium)
     }
 }
 

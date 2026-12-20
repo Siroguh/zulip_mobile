@@ -11,7 +11,7 @@ sealed interface Block {
     data class Paragraph(val spans: List<Run>, val heading: Int = 0) : Block
     data class Quote(val body: List<Block>) : Block
     data class Item(val marker: String, val body: List<Block>) : Block
-    data class Code(val language: String, val text: String) : Block
+    data class Code(val language: String, val text: String, val spans: List<CodeSpan> = emptyList()) : Block
     data class Spoiler(val header: String, val body: List<Block>) : Block
     data class Table(val rows: List<List<Cell>>) : Block
     data class LinkPreview(val href: String, val title: String, val description: String, val video: Boolean) : Block
@@ -164,10 +164,7 @@ private fun blocks(parent: Element, depth: Int): List<Block> = buildList {
                     content?.let { blocks(it, depth + 1) }.orEmpty()))
             }
             node.hasClass("spoiler-content") || node.attr("aria-hidden") == "true" -> Unit
-            node.hasClass("codehilite") || tag == "pre" -> {
-                val pre = node.selectFirst("pre") ?: node
-                add(Block.Code(node.attr("data-code-language"), pre.wholeText().removeSuffix("\n")))
-            }
+            node.hasClass("codehilite") || tag == "pre" -> add(node.codeBlock())
             tag == "p" || tag in setOf("h1", "h2", "h3", "h4", "h5", "h6") -> {
                 val spans = spans(node)
                 if (spans.isNotEmpty()) add(Block.Paragraph(spans, tag.drop(1).toIntOrNull() ?: 0))

@@ -256,6 +256,8 @@
     <string name="spoiler">Spoiler</string>
     <string name="code">Code</string>
     <string name="copy_code">Copy code</string>
+    <string name="wrap_code">Wrap</string>
+    <string name="unwrap_code">Unwrap</string>
     <string name="collapsed_message">Message collapsed</string>
     <string name="expand_message">Show more</string>
     <string name="report_notice">Moderators will see this message and your report. Reporting doesn’t grant access to the rest of the conversation.</string>
