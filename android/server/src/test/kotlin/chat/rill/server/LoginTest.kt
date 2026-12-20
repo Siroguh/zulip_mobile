@@ -28,7 +28,11 @@ class LoginTest {
             val zulip = server.client()
             val org = zulip.discover("team.example.org")
             assertFalse(org.password)
+            assertNull(org.resetPassword)
+            assertEquals("https://team.example.org/register/", org.registration?.launchUrl())
             assertEquals(listOf("Team login", "GitHub"), org.providers.map { it.label })
+            assertEquals(listOf("https://team.example.org/accounts/register/social/saml/team",
+                "https://team.example.org/accounts/register/social/github"), org.providers.map { it.signup?.launchUrl() })
             val login = BrowserLogin(org, org.providers.first(), 100)
             val url = login.launchUrl().toHttpUrl()
             assertEquals("https://team.example.org/accounts/login/social/saml/team", url.newBuilder().query(null).build().toString())
@@ -50,6 +54,21 @@ class LoginTest {
             assertThrows(ChatFailure::class.java) { login.consume(callback, 102) }
             assertThrows(IllegalStateException::class.java) { login.launchUrl() }
             assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test fun `provider signup is independent of login and cannot change the organization or inject a login pad`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val zulip = server.client()
+            val signup = "/accounts/register/social/github"
+            for (url in listOf("//elsewhere.example.org$signup", "https://team.example.org:8443$signup", "/other",
+                    "$signup?mobile_flow_otp=old", "$signup#fragment", "$signup/..", "$signup/%2e%2e")) {
+                server.reply(fixture("server-settings-sso").replace(signup, url))
+                val org = zulip.discover("team.example.org")
+                assertNull(org.providers.single { it.name == "github" }.signup)
+                assertNotNull(org.registration)
+            }
         }
     }
 
@@ -100,6 +119,8 @@ class LoginTest {
             val org = zulip.discover("team.example.org/")
             assertEquals("Northstar", org.name)
             assertFalse(org.requiresEmail)
+            assertNull(org.resetPassword)
+            assertEquals("https://team.example.org/register/", org.registration?.launchUrl())
             assertTrue(org.password)
             val account = zulip.password(org, " alex ", " a&b+ ")
             assertEquals("https://team.example.org", account.origin)
@@ -133,6 +154,8 @@ class LoginTest {
             assertTrue(runCatching { zulip.password(sso, "alex@example.org", "test") }.exceptionOrNull() is ChatFailure)
             val email = discover()
             assertTrue(email.requiresEmail && email.password)
+            assertEquals("https://team.example.org/accounts/password/reset/", email.resetPassword?.launchUrl())
+            assertNull(LoginServer.manual("team.example.org").registration)
             assertTrue(runCatching { zulip.password(email, "alex", "test") }.exceptionOrNull() is ChatFailure)
             assertEquals(3, server.requestCount)
         }

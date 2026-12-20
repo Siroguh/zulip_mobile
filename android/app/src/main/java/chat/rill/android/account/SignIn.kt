@@ -12,6 +12,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,15 +22,22 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.Problem
+import chat.rill.server.AccountPage
 
 @Composable
 fun SignIn(session: Session, model: SessionModel) {
-    var address by rememberSaveable { mutableStateOf("") }
+    // Pasted invitation links may contain a private token. Never put raw input in saved state.
+    var address by rememberSaveable(stateSaver = Saver<String, String>(save = { AccountPage.join(it)?.origin.orEmpty() }, restore = { it })) {
+        mutableStateOf("")
+    }
     val server = session.server
+    var setup by remember(server) { mutableStateOf<SetupRequest?>(null) }
     val restoring = session.savedOrigin != null && !session.recovering
     val password = server?.password == true && !session.useKey
     val browser = session.browserProvider
@@ -48,12 +56,27 @@ fun SignIn(session: Session, model: SessionModel) {
         return
     }
     val focus = LocalFocusManager.current
+    val incompleteInvite = AccountPage.resemblesInvitation(address)
+    if (incompleteInvite) LifecycleEventEffect(Lifecycle.Event.ON_STOP) { address = "" }
+    fun enterAddress(value: String) {
+        val invite = AccountPage.invitation(value)
+        if (invite == null) address = value else {
+            focus.clearFocus()
+            address = AccountPage.join(address)?.origin.orEmpty()
+            setup = SetupRequest(Setup.Invite, invite)
+        }
+    }
+    fun beginSetup(action: Setup? = null) {
+        focus.clearFocus()
+        reveal = false
+        setup = SetupRequest(action)
+    }
     fun submit() {
         focus.clearFocus()
         reveal = false
         when {
             restoring -> model.restore()
-            server == null -> model.discover(address)
+            server == null -> if (!incompleteInvite) model.discover(address)
             else -> model.signIn(username, secret)
         }
     }
@@ -104,18 +127,30 @@ fun SignIn(session: Session, model: SessionModel) {
                     }
                 } else if (server == null) {
                     Text(stringResource(R.string.intro), Modifier.padding(bottom = 10.dp), color = palette.onSurfaceVariant)
-                    Field(address, { address = it }, stringResource(R.string.address_hint),
+                    Field(address, ::enterAddress, stringResource(R.string.address_hint),
                         label = stringResource(R.string.address), icon = R.drawable.ms_language, enabled = !session.busy,
+                        transformation = if (incompleteInvite) PasswordVisualTransformation() else VisualTransformation.None,
                         keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                         actions = KeyboardActions(onGo = { submit() }))
-                    TextButton({ focus.clearFocus(); model.discover(address, manual = true) }, enabled = !session.busy,
-                        contentPadding = PaddingValues(0.dp), shape = control) {
-                        Text(stringResource(R.string.use_key), color = palette.secondary)
+                    if (incompleteInvite) Text(stringResource(R.string.setup_link_error), style = type.bodyMedium, color = palette.error)
+                    Column {
+                        TextButton({ beginSetup() }, enabled = !session.busy, contentPadding = PaddingValues(0.dp), shape = control) {
+                            Text(stringResource(R.string.setup_menu))
+                        }
+                        TextButton({ focus.clearFocus(); model.discover(address, manual = true) }, enabled = !session.busy && !incompleteInvite,
+                            contentPadding = PaddingValues(0.dp), shape = control) {
+                            Text(stringResource(R.string.use_key), color = palette.secondary)
+                        }
                     }
                 } else {
                     Column {
                         server.name?.let { Text(it, style = type.titleMedium, maxLines = 2) }
                         Text(server.origin, color = palette.onSurfaceVariant, style = type.bodyMedium)
+                        if (!session.recovering && browser == null && server.registration != null) {
+                            TextButton({ beginSetup(Setup.Register) }, enabled = !session.busy, contentPadding = PaddingValues(0.dp)) {
+                                Text(stringResource(R.string.setup_signup))
+                            }
+                        }
                     }
                     if (browser != null) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -148,6 +183,8 @@ fun SignIn(session: Session, model: SessionModel) {
                             Tool(if (reveal) R.drawable.ms_visibility_off else R.drawable.ms_visibility,
                                 stringResource(label)) { reveal = !reveal }
                         }
+                        if (password && server.resetPassword != null) TextButton({ beginSetup(Setup.Reset) }, enabled = !session.busy,
+                            contentPadding = PaddingValues(0.dp), shape = control) { Text(stringResource(R.string.setup_reset)) }
                         if (!password) TextButton({ help = true }, contentPadding = PaddingValues(0.dp), shape = control) {
                             Text(stringResource(R.string.find_key), style = type.labelMedium, color = palette.secondary)
                         }
@@ -173,7 +210,7 @@ fun SignIn(session: Session, model: SessionModel) {
                     return@actions
                 }
                 if (server == null || password || session.useKey || session.busy)
-                    ActionButton(stringResource(label), enabled = !session.busy, onClick = ::submit)
+                    ActionButton(stringResource(label), enabled = !session.busy && !incompleteInvite, onClick = ::submit)
                 if (restoring) {
                     if (session.accounts.isNotEmpty()) ActionButton(stringResource(R.string.sign_in_again), !session.busy,
                         secondary = true, onClick = model::signInAgain)
@@ -193,6 +230,14 @@ fun SignIn(session: Session, model: SessionModel) {
                         secondary = true, onClick = { focus.clearFocus(); model.switchMethod() })
                 }
             }
+        }
+    }
+    setup?.let { request ->
+        AccountSetup(server, address, request, close = { setup = null }) { page, joining ->
+            context.openBrowser(page.launchUrl())
+            secret = ""
+            if (joining) address = page.origin
+            setup = null
         }
     }
     if (leaving) session.accounts.firstOrNull()?.let { target ->

@@ -7,7 +7,8 @@ import java.net.URLDecoder
 import java.security.SecureRandom
 import okhttp3.HttpUrl
 
-class LoginProvider internal constructor(val name: String, val label: String, internal val url: HttpUrl)
+class LoginProvider internal constructor(val name: String, val label: String, internal val url: HttpUrl,
+                                         val signup: AccountPage? = null)
 
 class BrowserAccount internal constructor(val account: Account, val userId: Long)
 

@@ -1,0 +1,24 @@
+<resources>
+    <string name="setup_menu">Find, join or create an organization</string>
+    <string name="setup_title">Account setup</string>
+    <string name="setup_invite">Use an invitation link</string>
+    <string name="setup_join">Join an organization</string>
+    <string name="setup_signup">Create an account</string>
+    <string name="setup_default">Organization sign-up page</string>
+    <string name="setup_provider">Sign up with %1$s</string>
+    <string name="setup_find">Find my accounts</string>
+    <string name="setup_create">Create an organization</string>
+    <string name="setup_reset">Forgot your password?</string>
+    <string name="setup_browser">Open in browser</string>
+    <string name="setup_cloud">Zulip Cloud</string>
+    <string name="setup_host">Self-hosted server</string>
+    <string name="setup_server">Zulip server URL</string>
+    <string name="setup_link">Invitation link</string>
+    <string name="setup_link_hint">Paste your Zulip invitation</string>
+    <string name="setup_link_error">Use the complete HTTPS link from your Zulip invitation.</string>
+    <string name="setup_invite_note">Check the organization’s address before opening this invitation. Finish joining in your browser, then return here to sign in.</string>
+    <string name="setup_join_note">Sign up in your browser, then return here to sign in. If the organization requires an invitation, use the link your administrator sent you.</string>
+    <string name="setup_find_note">Enter your email in the browser to receive a list of your accounts. Return here with the organization URL from the email.</string>
+    <string name="setup_create_note">Set up your organization in the browser, then return here with its new URL. Self-hosted servers may limit who can create organizations.</string>
+    <string name="setup_reset_note">Request a password reset email from this organization in your browser. After changing your password, return here to sign in.</string>
+</resources>

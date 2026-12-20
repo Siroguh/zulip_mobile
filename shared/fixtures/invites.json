@@ -1,5 +1,5 @@
 {"result":"success","msg":"","invites":[
   {"id":1,"is_multiuse":false,"email":"jo@example.org","invited_as":400,"invited_by_user_id":1,"invited":1781085600,"expiry_date":null,"notify_referrer_on_join":true},
-  {"id":1,"is_multiuse":true,"link_url":"https://demo.example.org/join/syntheticinvite/","invited_as":600,"invited_by_user_id":5,"invited":1781082000,"expiry_date":2051222400,"notify_referrer_on_join":false},
+  {"id":1,"is_multiuse":true,"link_url":"https://demo.example.org/join/syntheticinviteabcdefghi/","invited_as":600,"invited_by_user_id":5,"invited":1781082000,"expiry_date":2051222400,"notify_referrer_on_join":false},
   {"id":2,"is_multiuse":false,"email":"iman@example.org","invited_as":300,"invited_by_user_id":5,"invited":1781080200,"expiry_date":2051222400}
 ]}

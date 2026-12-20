@@ -6,6 +6,14 @@ Rill is a Zulip client for Android 13 and later. You can use several accounts, f
 
 ## Available
 
+### Getting an account
+
+On the sign-in screen, choose **Find, join or create an organization**. Find your accounts by email, join an existing organization or create one on Zulip Cloud or a self-hosted server. You can also paste an invitation into **Organization URL**. Check the address before opening it in your browser. After joining, return to Rill to sign in.
+
+If you already know the organization’s address, enter it and tap **Continue**. Choose **Create an account** to register or **Forgot your password?** to request a reset email when the organization offers password sign-in by email.
+
+![The sign-in screen, account setup options and the choice of Zulip Cloud or a self-hosted server for finding accounts](android/docs/account-setup.png)
+
 ### Accounts and conversations
 
 | To… | Use… |
@@ -143,7 +151,7 @@ The copy contains text and stays readable for 24 hours. Long messages can reduce
 
 ## Planned
 
-- **Account setup:** join from an invitation, create an account or organization and get first-run guidance.
+- **First-run guidance:** learn how to find channels, follow topics and start conversations.
 - **Animated GIFs:** search for and insert GIFs from the composer.
 - **Organization management:** edit branding and organization details, view analytics and deactivate an organization.
 - **iOS:** a native app for iPhone and iPad.

@@ -1951,7 +1951,9 @@ class ZulipTest {
             assertTrue(legacy.notify)
             assertFalse(link.notify)
             assertNull(pending.link(mail.key))
-            assertTrue(pending.link(link.key)!!.startsWith("https://demo.example.org/join/"))
+            val invitation = requireNotNull(AccountPage.invitation(pending.link(link.key)!!))
+            assertEquals("https://demo.example.org", invitation.origin)
+            assertEquals(pending.link(link.key), invitation.launchUrl())
             assertFalse(pending.toString().contains("syntheticinvite"))
             repeat(3) { server.reply("""{"result":"success"}""") }
             client.resendInvitation(mail.key.id)
