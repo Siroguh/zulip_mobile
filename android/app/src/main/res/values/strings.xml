@@ -1206,6 +1206,11 @@
     <string name="file_save_error">Couldn’t write this file. Check the location and available space.</string>
     <string name="file_warning">Permanently delete %1$s? Messages linking to this file will lose access. Linked messages: %2$d.</string>
     <string name="server_drafts">Server drafts</string>
+    <string name="draft_sync">Synchronize server drafts</string>
+    <string name="draft_sync_hint">Share server drafts across your Zulip clients. In Rill, only drafts you explicitly save to the server are shared.</string>
+    <string name="stop_draft_sync">Turn off draft synchronization?</string>
+    <string name="stop_draft_sync_detail">Zulip will permanently delete all server drafts for this account, including drafts saved from other devices. Turning synchronization back on cannot restore them. Local drafts in Rill and saved snippets will be kept.</string>
+    <string name="delete_server_drafts">Delete server drafts</string>
     <string name="local_drafts">Local drafts</string>
     <string name="local_drafts_count">Local drafts · %1$d</string>
     <string name="shortcut_draft_keys">Open or delete a focused draft</string>

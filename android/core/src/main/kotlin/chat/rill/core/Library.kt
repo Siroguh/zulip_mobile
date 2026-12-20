@@ -10,8 +10,12 @@ const val SNIPPET_TITLE_LIMIT = 60
 private fun String.trimmedLength() = trim().let { it.codePointCount(0, it.length) }
 
 /** Creation, editing and management shipped in separate server releases. */
-data class SavedFeatures(val level: Int, val noteLimit: Int? = null, val messageLimit: Int = LEGACY_MESSAGE_LIMIT) {
-    fun available(kind: CollectionKind) = kind == CollectionKind.Drafts || level >= 297
+data class SavedFeatures(val level: Int, val noteLimit: Int? = null, val messageLimit: Int = LEGACY_MESSAGE_LIMIT,
+                         val serverDrafts: Boolean = true) {
+    fun available(kind: CollectionKind) = when (kind) {
+        CollectionKind.Drafts -> serverDrafts
+        CollectionKind.Snippets -> level >= 297
+    }
     fun editable(entry: SavedText) = available(entry.kind) && (entry is SavedText.Draft || entry.id == null || level >= 368)
     fun canSave(entry: SavedText) = editable(entry) && when (entry) {
         is SavedText.Draft -> entry.text.isNotBlank()
@@ -83,6 +87,15 @@ class Library(private val client: LibraryClient, private val scope: CoroutineSco
         mutable.value = null
     }
 
+    /** Zulip deletes the server copies without sending individual draft deletion events. */
+    internal fun draftsDisabled() {
+        val state = mutable.value?.takeIf { it.kind == CollectionKind.Drafts } ?: return
+        val edit = state.editing as? SavedText.Draft
+        close()
+        // Preserve unsaved text for copying. The old server ID is no longer valid, even if sync returns.
+        if (edit != null) mutable.value = LibraryState(CollectionKind.Drafts, editing = edit.copy(id = null))
+    }
+
     fun open(kind: CollectionKind, target: SnippetTarget? = null) {
         if (target != null && kind != CollectionKind.Snippets) return
         if (!features().available(kind)) return
@@ -128,7 +141,7 @@ class Library(private val client: LibraryClient, private val scope: CoroutineSco
     }
 
     fun use(entry: SavedText.Draft) {
-        if (mutable.value?.target != null) return
+        if (!features().serverDrafts || mutable.value?.target != null) return
         close()
         insert(entry)
     }

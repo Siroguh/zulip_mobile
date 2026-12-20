@@ -385,6 +385,8 @@ To move unsent text, use **Message tools → Change destination** in a compact o
 
 Open **Server drafts** or **Saved snippets** from **+** or Account. New entries start with the current composition, if any. Saving creates an independent server copy. Edit or delete it from the list. Opening an addressed draft appends the text in its original conversation; inserting a snippet or an unaddressed draft uses the current conversation. Snippets require feature level 297, with editing from 368. If support changes while editing, copy your text before closing.
 
+**Account → Privacy → Synchronize server drafts** (level 87+) controls server draft access across clients. Turning it off requires confirmation: Zulip permanently deletes every server draft for that account. Local compositions and snippets are separate. If another client switches off sync during an edit, you can still copy unsaved text. Changing the organization’s **New user defaults → Messages and profile** setting only affects future accounts.
+
 Use **Message tools → Saved snippets** or **Ctrl + '** in the reply box, expanded composer or message editor. Filter locally by words in the title. **Insert** replaces the selection or inserts at the cursor with surrounding spaces as needed. **Insert into edit** only changes the open editor. Review before sending or saving. Titles allow 60 characters; snippet content uses the organization's message limit. Saving trims surrounding whitespace on the snippet copy only.
 
 Open lists of drafts, snippets, scheduled messages and reminders refresh on reconnect and when Zulip reports changes from another device. While editing, refresh waits for you to finish or cancel.

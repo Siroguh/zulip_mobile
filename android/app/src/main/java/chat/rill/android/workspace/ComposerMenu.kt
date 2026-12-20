@@ -103,7 +103,7 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
                     onClick = { menu = false; sendLater?.invoke() })
             }
             if (sendKeys != null) DropdownMenuItem(text = { Text(stringResource(R.string.send_keys)) }, onClick = { menu = false; sendKeys() })
-            if (!editing) {
+            if (!editing && LocalSavedFeatures.current.serverDrafts) {
                 HorizontalDivider(color = palette.outlineVariant)
                 DropdownMenuItem(text = { Text(stringResource(R.string.server_drafts)) },
                     onClick = { menu = false; store.library.open(CollectionKind.Drafts) })

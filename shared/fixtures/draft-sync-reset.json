@@ -1,0 +1,4 @@
+{"events":[
+  {"id":1,"type":"user_settings","op":"update","property":"enable_drafts_synchronization","value":false},
+  {"id":2,"type":"user_settings","op":"update","property":"enable_drafts_synchronization","value":true}
+]}

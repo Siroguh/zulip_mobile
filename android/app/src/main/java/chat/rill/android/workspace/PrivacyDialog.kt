@@ -23,11 +23,25 @@ internal val Setting.EmailAudience.label get() = when (this) {
 
 @Composable
 internal fun PrivacyDialog(typing: Typing, preferences: PreferenceState, rules: MessagePolicy,
-                           set: (Preference, Setting) -> Unit, close: () -> Unit) {
+                           account: String, settings: Preferences, close: () -> Unit) {
+    val set = settings::set
     val state by typing.privacy.collectAsStateWithLifecycle()
     val audience = preferences.emailAudience
     val enabled = state.saving == null && preferences.saving == null
     var pending by remember(audience) { mutableStateOf<Setting.EmailAudience?>(null) }
+    var disabling by remember(preferences) { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    if (disabling && preferences.draftSync == true) {
+        AlertDialog(onDismissRequest = { disabling = false }, containerColor = palette.surface,
+            title = { Text(stringResource(R.string.stop_draft_sync), style = type.titleLarge) },
+            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(account, style = type.titleMedium)
+                Text(stringResource(R.string.stop_draft_sync_detail))
+            } }, confirmButton = { TextButton({ disabling = false; settings.disableDraftSync(preferences) }, enabled = enabled) {
+                Text(stringResource(R.string.delete_server_drafts), color = palette.error)
+            } }, dismissButton = { TextButton({ disabling = false }) { Text(stringResource(R.string.cancel)) } })
+        return
+    }
     pending?.let { choice ->
         AlertDialog(onDismissRequest = { pending = null }, containerColor = palette.surface,
             title = { Text(stringResource(R.string.share_email), style = type.titleLarge) },
@@ -39,8 +53,9 @@ internal fun PrivacyDialog(typing: Typing, preferences: PreferenceState, rules: 
     }
     AlertDialog(onDismissRequest = { if (enabled) close() }, containerColor = palette.surface,
         title = { Text(stringResource(R.string.privacy), style = type.titleLarge) },
-        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            if (state.settings.isEmpty() && audience == null && !preferences.available(Preference.HideAI)) Text(stringResource(R.string.settings_unavailable))
+        text = { Column(Modifier.verticalScroll(scroll)) {
+            if (state.settings.isEmpty() && audience == null && preferences.draftSync == null && !preferences.available(Preference.HideAI))
+                Text(stringResource(R.string.settings_unavailable))
             else Text(stringResource(R.string.account_settings_hint), style = type.bodySmall,
                 modifier = Modifier.padding(bottom = 10.dp))
             if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -70,6 +85,14 @@ internal fun PrivacyDialog(typing: Typing, preferences: PreferenceState, rules: 
                     set(Preference.HideAI, Setting.Toggle(it))
                 }
                 if (preferences.failed == Preference.HideAI) preferences.problem?.let { ProblemText(it) }
+            }
+            preferences.draftSync?.let { sync ->
+                HorizontalDivider(color = palette.outlineVariant)
+                Option(sync, R.string.draft_sync, enabled) {
+                    if (it) set(Preference.DraftSync, Setting.Toggle(true)) else disabling = true
+                }
+                Text(stringResource(R.string.draft_sync_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
+                if (preferences.failed == Preference.DraftSync) preferences.problem?.let { ProblemText(it) }
             }
         } }, confirmButton = { TextButton(close, enabled = enabled) { Text(stringResource(R.string.back)) } })
 }

@@ -132,7 +132,8 @@ sealed interface Change {
     data class Folders(val snapshot: List<ChannelFolder>? = null, val limits: FolderLimits? = null) : Change
     data class Preferences(val values: Map<Preference, Setting>, val notifications: NotificationOptions? = null,
                            val featureLevel: Int = 0, val noteLimit: Int? = null,
-                           val messageLimit: Int = LEGACY_MESSAGE_LIMIT, val emojiChoices: List<Setting.EmojiSet> = emptyList()) : Change
+                           val messageLimit: Int = LEGACY_MESSAGE_LIMIT, val emojiChoices: List<Setting.EmojiSet> = emptyList(),
+                           val draftsCleared: Boolean = false) : Change
     data class AvatarSettings(val maxMiB: Int, val restricted: Boolean) : Change
     data class UploadLimit(val maxMiB: Int) : Change
     data class Calls(val options: CallOptions?) : Change

@@ -6026,6 +6026,59 @@ class WorkspaceTest {
         assertEquals(entry.copy(title = title, text = "Hi👋"), writes.single())
     }
 
+    @Test fun `disabling server drafts needs a current review and preserves local and in-progress text`() = runTest {
+        val key = Preference.DraftSync
+        val remote = SavedText.Draft(7, "Server", first, 123)
+        val client = Client().apply { savedItems = listOf(remote) }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("Local"))
+        runCurrent()
+        val preferences = store.preferences
+        val on = Change.Preferences(mapOf(key to Setting.Toggle(true)), featureLevel = 526)
+        client.updates.emit(setOf(Change.Registered, on))
+        advanceUntilIdle()
+        val stale = preferences.state.value
+        preferences.set(key, Setting.Toggle(false))
+        assertNull(preferences.state.value.saving)
+        client.updates.emit(setOf(Change.Preferences(mapOf(Preference.Clock24 to Setting.Toggle(true)))))
+        advanceUntilIdle()
+        preferences.disableDraftSync(stale)
+        assertNull(preferences.state.value.saving)
+        store.library.open(CollectionKind.Drafts)
+        advanceUntilIdle()
+        assertEquals(listOf(remote), store.library.state.value?.entries)
+        preferences.disableDraftSync(preferences.state.value)
+        advanceUntilIdle()
+        assertNull(store.library.state.value)
+        store.library.open(CollectionKind.Drafts)
+        store.library.use(remote)
+        assertNull(store.library.state.value)
+        assertEquals("Local", store.state.value.draft)
+        assertTrue(preferences.state.value.savedFeatures.available(CollectionKind.Snippets))
+        client.updates.emit(setOf(on))
+        advanceUntilIdle()
+        val edit = remote.copy(text = "Unsaved revision")
+        store.library.edit(edit)
+        val beforeReset = preferences.state.value
+        client.updates.emit(setOf(on.copy(draftsCleared = true)))
+        advanceUntilIdle()
+        assertTrue(preferences.state.value.savedFeatures.serverDrafts)
+        preferences.disableDraftSync(beforeReset)
+        assertNull(preferences.state.value.saving)
+        assertEquals(edit.copy(id = null), store.library.state.value?.editing)
+        client.updates.emit(setOf(Change.Preferences(mapOf(key to Setting.Toggle(false)))))
+        advanceUntilIdle()
+        store.library.save()
+        advanceUntilIdle()
+        assertEquals(edit.copy(id = null), store.library.state.value?.editing)
+        assertEquals("Local", store.state.value.draft)
+        store.library.back()
+        assertNull(store.library.state.value)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `opening an addressed draft preserves both local compositions and never sends`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

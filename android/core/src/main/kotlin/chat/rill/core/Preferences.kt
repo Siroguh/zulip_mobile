@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.*
 enum class Preference(val since: Int = 0) {
     Clock24, ProfileZone, SuggestZone, EmailVisibility, ReactionNames(125), Emoticons(80), EmojiSet(80), EnterSends(81),
     WebTheme(80), FullWidth(80), LeftUsers(80), InactiveChannels(80), UserList(141), WebFont(245), WebSpacing(245),
-    AnimatedPreviews(275), HideAI(350), RightClickActions(526),
+    AnimatedPreviews(275), HideAI(350), RightClickActions(526), DraftSync(87),
     HomeView, EscapeHome, GoToSent(268), ChannelView, TopicOrder, WebRead, ChannelFolders, InboxFolders, StarCount(80), ChannelCounts(210), HomeCount(398),
     DirectDesktop, DirectSound, DirectEmail, DirectPush, PushWhileOnline,
     ChannelDesktop, ChannelSound, ChannelEmail, ChannelPush, ChannelWildcard,
@@ -86,7 +86,9 @@ data class PreferenceState(
     val saving: Preference? = null,
     val failed: Preference? = null,
     val problem: Problem? = null,
+    private val draftRevision: Long = 0,
 ) {
+    internal fun afterDraftReset() = copy(draftRevision = draftRevision + 1)
     fun enabled(key: Preference) = (values[key] as? Setting.Toggle)?.enabled
     val profileZone get() = (values[Preference.ProfileZone] as? Setting.TimeZone)?.id
     val emailAudience get() = (values[Preference.EmailVisibility] as? Setting.EmailAudience)?.takeIf { featureLevel >= 163 }
@@ -105,7 +107,8 @@ data class PreferenceState(
     val emojiSet get() = values[Preference.EmojiSet] as? Setting.EmojiSet
     val canChooseEmoji get() = available(Preference.EmojiSet) && emojiSet in emojiChoices && emojiChoices.size > 1
     val emojiSettings get() = reactionNames != null || emoticons != null || canChooseEmoji
-    val savedFeatures get() = SavedFeatures(featureLevel, noteLimit, messageLimit)
+    val draftSync get() = toggle(Preference.DraftSync)
+    val savedFeatures get() = SavedFeatures(featureLevel, noteLimit, messageLimit, serverDrafts = draftSync != false)
     fun available(key: Preference) = key in values && featureLevel >= key.since && notifications?.supports(key) != false
 
     fun accepts(key: Preference, value: Setting): Boolean {
@@ -134,7 +137,7 @@ data class PreferenceState(
 }
 
 /** Use only settings actually returned by the organization. Live events supersede pending writes. */
-class Preferences(private val client: ChatClient, private val scope: CoroutineScope) {
+class Preferences(private val client: ChatClient, private val scope: CoroutineScope, private val draftsDisabled: () -> Unit = {}) {
     private val mutable = MutableStateFlow(PreferenceState())
     val state = mutable.asStateFlow()
     private var current by mutable::value
@@ -142,15 +145,28 @@ class Preferences(private val client: ChatClient, private val scope: CoroutineSc
 
     internal fun apply(change: Change.Preferences, replace: Boolean) {
         if (replace || current.saving in change.values) received = true
-        current = current.copy(values = if (replace) change.values else current.values + change.values,
+        val next = current.copy(values = if (replace) change.values else current.values + change.values,
             emojiChoices = if (replace) change.emojiChoices else current.emojiChoices,
             featureLevel = if (replace) change.featureLevel else current.featureLevel,
             noteLimit = if (replace) change.noteLimit else current.noteLimit,
             messageLimit = if (replace) change.messageLimit else current.messageLimit,
             notifications = change.notifications ?: current.notifications.takeUnless { replace })
+        // Off followed by on in a single poll still destroys all previously reviewed server copies.
+        current = if (change.draftsCleared) next.afterDraftReset() else next
+        if (change.draftsCleared || current.draftSync == false) draftsDisabled()
     }
 
     fun set(key: Preference, value: Setting) {
+        // Turning sync off permanently deletes every server draft. Require a separate review.
+        if (key == Preference.DraftSync && value == Setting.Toggle(false)) return
+        save(key, value)
+    }
+
+    fun disableDraftSync(reviewed: PreferenceState) {
+        if (reviewed === current && reviewed.draftSync == true) save(Preference.DraftSync, Setting.Toggle(false))
+    }
+
+    private fun save(key: Preference, value: Setting) {
         if (!current.accepts(key, value)) return
         received = false
         current = current.copy(saving = key, failed = null, problem = null)
@@ -158,7 +174,10 @@ class Preferences(private val client: ChatClient, private val scope: CoroutineSc
             try {
                 client.setPreference(key, value)
                 ensureActive()
-                if (!received) current = current.copy(values = current.values + (key to value))
+                if (!received) {
+                    current = current.copy(values = current.values + (key to value))
+                    if (key == Preference.DraftSync && current.draftSync == false) draftsDisabled()
+                }
             } catch (e: ChatFailure) {
                 ensureActive()
                 current = current.copy(failed = key, problem = e.problem)

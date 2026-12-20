@@ -2076,6 +2076,51 @@ class ZulipTest {
         }
     }
 
+    @Test fun `switching sync off and on in one poll still invalidates server draft ids`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue"))
+            server.reply(fixture("draft-sync-reset"))
+            server.reply("{}")
+            val update = withTimeout(5_000) { client.changes().take(2).toList().last() }.filterIsInstance<Change.Preferences>().single()
+            assertEquals(Setting.Toggle(true), update.values[Preference.DraftSync])
+            assertTrue(update.draftsCleared)
+        }
+    }
+
+    @Test fun `draft sync is a personal live setting and the new user default does not delete existing drafts`() = runBlocking {
+        val key = Preference.DraftSync
+        val off = Setting.Toggle(false)
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue"))
+            server.reply(fixture("preferences-events"))
+            server.reply("{}")
+            val (initial, updates) = withTimeout(5_000) { client.changes().take(2).toList() }
+                .map { it.filterIsInstance<Change.Preferences>().single().values }
+            repeat(3) { server.takeRequest() }
+            assertEquals(Setting.Toggle(true), initial[key])
+            assertEquals(off, updates[key])
+            server.reply("""{"result":"success"}""")
+            client.setPreference(key, off)
+            val request = server.takeRequest()
+            assertEquals("/api/v1/settings", request.url.encodedPath)
+            assertEquals("enable_drafts_synchronization=false", request.body!!.utf8())
+            server.registerLevel(client, 86)
+            assertTrue(runCatching { client.setPreference(key, off) }.exceptionOrNull() is ChatFailure)
+        }
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        demo.save(SavedText.Draft(null, "unsent", null, 123))
+        demo.save(SavedText.Snippet(null, "hello", "Greeting"))
+        demo.setUserDefault(key, off)
+        assertEquals("unsent", demo.saved(CollectionKind.Drafts).single().text)
+        demo.setPreference(key, off)
+        assertTrue(runCatching { demo.saved(CollectionKind.Drafts) }.exceptionOrNull() is ChatFailure)
+        demo.setPreference(key, Setting.Toggle(true))
+        assertTrue(demo.saved(CollectionKind.Drafts).isEmpty())
+        assertEquals("hello", demo.saved(CollectionKind.Snippets).single().text)
+    }
+
     @Test fun `demo personal and new account defaults diverge without overwriting each other`() = runBlocking {
         val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
         val home = Preference.HomeView

@@ -28,7 +28,7 @@ private val sections = listOf(
     DefaultSection(R.string.default_messages, mapOf(
         EnterSends to R.string.enter_sends, EmojiSet to R.string.emoji_theme, Emoticons to R.string.translate_emoticons,
         ReactionNames to R.string.reaction_names, Clock24 to R.string.use_clock24, SuggestZone to R.string.suggest_zone,
-        EmailVisibility to R.string.default_email_audience, HideAI to R.string.hide_ai,
+        EmailVisibility to R.string.default_email_audience, HideAI to R.string.hide_ai, DraftSync to R.string.draft_sync,
     )),
     DefaultSection(R.string.web_appearance, webAppearance),
 ) + NotificationSection.entries.map {

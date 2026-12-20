@@ -13,8 +13,9 @@ import kotlinx.serialization.json.jsonObject
 import java.io.OutputStream
 
 /** A fresh, memory-only workspace each time the demo is opened. */
-class DemoClient private constructor(load: (String) -> String, private val now: () -> Long, private val directory: DemoChannels) :
-    ChatClient, LibraryClient by DemoLibrary(), ChannelClient by directory, ViewClient by DemoViews(load), FolderClient by directory {
+class DemoClient private constructor(load: (String) -> String, private val now: () -> Long, private val directory: DemoChannels,
+                                     private val library: DemoLibrary = DemoLibrary()) :
+    ChatClient, LibraryClient by library, ChannelClient by directory, ViewClient by DemoViews(load), FolderClient by directory {
     constructor(load: (String) -> String, now: () -> Long = { System.currentTimeMillis() / 1000 }) : this(load, now, DemoChannels(load))
     override val organization = "Northstar · Demo"
     override val webOrigin = "https://demo.example.org"
@@ -474,7 +475,10 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var preferences = initialSettings.preferences(canSummarize = true)
     private var newUsers = PreferenceState(preferences, NotificationOptions(initialSettings.sounds(), push = true, digest = true, cloud = false),
         level, initialSettings.emojiChoices()).newUserSettings()
-    override suspend fun setPreference(key: Preference, value: Setting) { preferences = preferences + (key to value) }
+    override suspend fun setPreference(key: Preference, value: Setting) {
+        if (key == Preference.DraftSync && value is Setting.Toggle) library.sync(value.enabled)
+        preferences = preferences + (key to value)
+    }
     override suspend fun typing(target: TypingTarget, start: Boolean) = Unit
     private fun messageRules() = Change.MessageRules(MessagePolicy(level, editing = true, history = HistoryAccess.All,
         receipts = organizationPrivacy.getValue(OrganizationPrivacy.ReceiptAccess),

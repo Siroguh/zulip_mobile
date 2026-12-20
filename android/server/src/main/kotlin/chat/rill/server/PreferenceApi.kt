@@ -14,6 +14,7 @@ private val Preference.property get() = when (this) {
     Preference.AnimatedPreviews -> "web_animate_image_previews"
     Preference.HideAI -> "hide_ai_features"
     Preference.RightClickActions -> "web_right_click_opens_message_actions_menu"
+    Preference.DraftSync -> "enable_drafts_synchronization"
     Preference.Clock24 -> "twenty_four_hour_time"
     Preference.ReactionNames -> "display_emoji_reaction_users"
     Preference.Emoticons -> "translate_emoticons"
@@ -114,7 +115,7 @@ internal fun List<JsonObject>.preferenceUpdates(canSummarize: Boolean) = mapNotN
     val key = Preference.entries.find { it.property == property || legacyNames[it] == property } ?: return@mapNotNull null
     if (key == Preference.HideAI && !canSummarize) return@mapNotNull null
     key.decode(event["value"])?.let { key to it }
-}.toMap()
+}
 
 internal suspend fun Api.setPreference(key: Preference, value: Setting) {
     if (featureLevel < key.since) throw ChatFailure(Problem.Forbidden)

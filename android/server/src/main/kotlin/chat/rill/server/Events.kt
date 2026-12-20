@@ -11,6 +11,8 @@ import chat.rill.core.LEGACY_MESSAGE_LIMIT
 import chat.rill.core.MessagePolicy
 import chat.rill.core.DeleteGroups
 import chat.rill.core.NotificationOptions
+import chat.rill.core.Preference
+import chat.rill.core.Setting
 import chat.rill.core.CollectionKind
 import chat.rill.core.ScheduleKind
 import chat.rill.core.ChatFailure
@@ -527,7 +529,10 @@ internal fun Api.eventChanges(me: Person) = flow {
                 val settings = batch.privacyUpdates()
                 if (settings.isNotEmpty()) changes.add(Change.PrivacySettings(settings))
                 val preferences = batch.preferenceUpdates(queue.canSummarize)
-                if (preferences.isNotEmpty() || notifications != previousOptions) changes.add(Change.Preferences(preferences, notifications))
+                if (preferences.isNotEmpty() || notifications != previousOptions) {
+                    val cleared = preferences.any { (key, value) -> key == Preference.DraftSync && value == Setting.Toggle(false) }
+                    changes.add(Change.Preferences(preferences.toMap(), notifications, draftsCleared = cleared))
+                }
                 val typing = batch.mapNotNull { it.typingUpdate(me) }.toMap()
                 if (typing.isNotEmpty()) changes.add(Change.Typing(typing))
                 val topics = batch.mapNotNull { event ->
