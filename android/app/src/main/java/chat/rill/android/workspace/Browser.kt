@@ -21,7 +21,8 @@ import chat.rill.core.*
 
 @Composable
 internal fun Browser(state: Workspace, me: Person, availability: AvailabilityState, query: String, dispatch: (Action) -> Unit,
-                     folders: FolderState, preferences: PreferenceState, inbox: Inbox?, openFolders: () -> Unit, openDefaults: () -> Unit) {
+                     folders: FolderState, preferences: PreferenceState, inbox: Inbox?, counters: Map<Long, ChannelCounter>,
+                     openFolders: () -> Unit, openDefaults: () -> Unit) {
     val visible = remember(state.messages, state.screen, state.mutedUsers) { state.browsableMessages() }
     val emptyTopic = LocalEmptyTopic.current
     val recent = state.screen == Screen.Home(Tab.Recent)
@@ -142,8 +143,10 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                 }
                 fun rows(entries: List<Channel>) {
                     items(entries, key = { it.id }) { channel ->
+                        val counter = counters[channel.id]
                         SimpleRow(if (channel.private) R.drawable.ms_lock_fill else R.drawable.ms_tag, channel.name,
-                            options = state.subscriptions[channel.id]?.options, count = inbox?.channels?.get(channel.id)) { dispatch(Action.SelectChannel(channel)) }
+                            options = state.subscriptions[channel.id]?.options, count = counter?.count,
+                            dot = counter?.dot == true) { dispatch(Action.SelectChannel(channel)) }
                     }
                 }
                 val (pins, rest) = channels.partition { state.subscriptions[it.id]?.options?.pinned == true }
@@ -215,7 +218,7 @@ internal fun Older(loading: Boolean, dispatch: (Action) -> Unit) {
 
 @Composable
 private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null, options: ChannelOptions? = null,
-                      count: Int? = null, mentions: Int = 0,
+                      count: Int? = null, mentions: Int = 0, dot: Boolean = false,
                       detail: StatusLine? = null, profile: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null,
                       onClick: () -> Unit) {
     val muted = policy == TopicVisibility.Muted || options?.muted == true
@@ -232,7 +235,9 @@ private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null,
         if (policy == TopicVisibility.Followed) Text(stringResource(R.string.followed), style = type.labelSmall, color = palette.secondary)
         if (policy == TopicVisibility.Unmuted) Text(stringResource(R.string.unmuted), style = type.labelSmall, color = palette.secondary)
         if (muted) Text(stringResource(R.string.muted), style = type.labelSmall, color = palette.onSurfaceVariant)
-        if (count != null) UnreadCount(count, mentions)
+        if (count != null) {
+            if (dot) UnreadDot(label = stringResource(R.string.unread_count, count)) else UnreadCount(count, mentions)
+        }
         if (trailing != null) trailing() else Symbol(R.drawable.ms_chevron_right, color = palette.onSurfaceVariant)
     }
     HorizontalDivider(Modifier.padding(start = 49.dp), color = palette.outlineVariant)
@@ -294,7 +299,6 @@ internal fun UnreadCount(count: Int, mentions: Int = 0) {
 }
 
 @Composable
-internal fun UnreadDot(modifier: Modifier = Modifier) {
-    val label = stringResource(R.string.unread)
+internal fun UnreadDot(modifier: Modifier = Modifier, label: String = stringResource(R.string.unread)) {
     Box(modifier.size(8.dp).background(palette.secondary, CircleShape).semantics { contentDescription = label })
 }

@@ -8,6 +8,8 @@ private val Preference.property get() = when (this) {
     Preference.ReactionNames -> "display_emoji_reaction_users"
     Preference.Emoticons -> "translate_emoticons"
     Preference.StarCount -> "starred_message_counts"
+    Preference.ChannelCounts -> "web_stream_unreads_count_display_policy"
+    Preference.HomeCount -> "web_left_sidebar_unreads_count_summary"
     Preference.EnterSends -> "enter_sends"
     Preference.ProfileZone -> "timezone"
     Preference.SuggestZone -> "web_suggest_update_timezone"
@@ -67,6 +69,7 @@ private fun Preference.decode(value: JsonElement?): Setting? {
         }
         this == Preference.ChannelView -> Setting.ChannelView.entries.find { it.code == field.intOrNull }
         this == Preference.TopicOrder -> Setting.TopicOrder.entries.find { it.code == field.intOrNull }
+        this == Preference.ChannelCounts -> Setting.ChannelCounts.entries.find { it.code == field.intOrNull }
         this == Preference.WebRead -> Setting.Read.entries.find { it.code == field.intOrNull }
         this == Preference.DesktopSound -> field.contentOrNull?.let(Setting::Sound)
         this == Preference.EmailDelay -> field.intOrNull?.let(Setting::Delay)
@@ -99,6 +102,7 @@ internal suspend fun Api.setPreference(key: Preference, value: Setting) {
         Setting.Home.Combined -> "all_messages"
         is Setting.ChannelView -> value.code.toString()
         is Setting.TopicOrder -> value.code.toString()
+        is Setting.ChannelCounts -> value.code.toString()
         is Setting.Read -> value.code.toString()
         is Setting.Toggle -> value.enabled.toString()
         is Setting.Sound -> value.name

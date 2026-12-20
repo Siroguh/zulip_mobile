@@ -26,8 +26,10 @@ internal fun TopicIssue.label(rules: TopicRules) = when (this) {
 
 @Composable
 internal fun ConversationMenu(state: Workspace, channels: Channels, views: NavigationViews, viewState: ViewState,
-                              featureLevel: Int, inbox: Inbox?, check: suspend (TopicDeletion) -> MoveAccess?, dispatch: (Action) -> Unit) {
+                              preferences: PreferenceState, setHomeCount: (Boolean) -> Unit, inbox: Inbox?,
+                              check: suspend (TopicDeletion) -> MoveAccess?, dispatch: (Action) -> Unit) {
     val screen = state.screen
+    val featureLevel = preferences.featureLevel
     val thread = (screen as? Screen.Thread)?.chat as? Conversation.Thread
     var menu by remember(screen) { mutableStateOf(false) }
     val review = state.topicDeletion()
@@ -56,6 +58,10 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
             }
             if (screen is Screen.Home || screen is Screen.Results || screen is Screen.Timeline) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.views)) }, onClick = { menu = false; views.open() })
+            }
+            if (preferences.home != null && preferences.home?.view == screen.navigationView) preferences.showHomeCount?.let { enabled ->
+                DropdownMenuItem(text = { Text(stringResource(if (enabled) R.string.hide_home_count else R.string.show_home_count)) },
+                    enabled = preferences.saving == null, onClick = { menu = false; setHomeCount(!enabled) })
             }
             if (screen is Screen.Results && screen.inbox) {
                 val filter = state.inboxFilter

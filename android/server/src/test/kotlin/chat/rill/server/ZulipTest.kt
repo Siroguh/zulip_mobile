@@ -979,6 +979,32 @@ class ZulipTest {
         }
     }
 
+    @Test fun `channel counters and home summary use independent numeric and boolean settings`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue"))
+            server.reply(fixture("preferences-events"))
+            server.reply("""{"result":"success"}""")
+            val settings = withTimeout(5_000) { client.changes().take(2).toList() }.map {
+                it.filterIsInstance<Change.Preferences>().single().values
+            }
+            assertEquals(listOf(Setting.ChannelCounts.Unmuted, Setting.ChannelCounts.None), settings.map { it[Preference.ChannelCounts] })
+            assertEquals(listOf(Setting.Toggle(true), Setting.Toggle(false)), settings.map { it[Preference.HomeCount] })
+            repeat(3) { server.takeRequest() }
+            for ((key, value, expected) in listOf(
+                Triple(Preference.ChannelCounts, Setting.ChannelCounts.All, "web_stream_unreads_count_display_policy=1"),
+                Triple(Preference.HomeCount, Setting.Toggle(false), "web_left_sidebar_unreads_count_summary=false"),
+            )) {
+                server.reply("""{"result":"success"}""")
+                client.setPreference(key, value)
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method)
+                assertEquals("/api/v1/settings", request.url.encodedPath)
+                assertEquals(expected, request.body!!.utf8())
+            }
+        }
+    }
+
     @Test fun `topic order uses separate account and subscription settings with numeric inheritance`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

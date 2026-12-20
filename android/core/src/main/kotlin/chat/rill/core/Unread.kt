@@ -5,8 +5,12 @@ data class UnreadRow(val chat: Conversation, val first: Long, val last: Long, va
 
 class Inbox(val rows: List<UnreadRow>, val incomplete: Boolean) {
     val conversations = rows.associateBy { it.chat.key }
-    val channels = rows.groupBy { (it.chat as? Conversation.Thread)?.channel?.id }
-        .mapValues { (_, rows) -> rows.sumOf { it.count } }
+    val channels = buildMap<Long, Int> {
+        for (row in rows) {
+            val id = (row.chat as? Conversation.Thread)?.channel?.id ?: continue
+            put(id, getOrDefault(id, 0) + row.count)
+        }
+    }
     val total = rows.sumOf { it.count }
     val mentions = rows.sumOf { it.mentions }
 

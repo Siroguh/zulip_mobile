@@ -26,6 +26,12 @@ internal val Setting.TopicOrder.label get() = when (this) {
     Setting.TopicOrder.ResolvedLast -> R.string.topic_order_resolved_last
 }
 
+private val Setting.ChannelCounts.label get() = when (this) {
+    Setting.ChannelCounts.All -> R.string.count_all_channels
+    Setting.ChannelCounts.Unmuted -> R.string.count_unmuted_channels
+    Setting.ChannelCounts.None -> R.string.count_no_channels
+}
+
 private val Setting.Read.label get() = when (this) {
     Setting.Read.Always -> R.string.policy_always
     Setting.Read.Conversations -> R.string.conversations_only
@@ -64,6 +70,18 @@ internal fun NavigationSettings(state: PreferenceState, set: (Preference, Settin
                 if (state.failed == Preference.HomeView || state.failed == Preference.EscapeHome) state.problem?.let { ProblemText(it) }
                 TextButton(home, enabled = enabled) { Text(stringResource(R.string.go_home)) }
                 HorizontalDivider(color = palette.outlineVariant)
+            }
+            state.channelCounts?.let { policy ->
+                SelectSetting(R.string.channel_counts, policy, Setting.ChannelCounts.entries, enabled, { stringResource(it.label) }) {
+                    set(Preference.ChannelCounts, it)
+                }
+                Text(stringResource(R.string.channel_counts_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
+                if (state.failed == Preference.ChannelCounts) state.problem?.let { ProblemText(it) }
+            }
+            state.showHomeCount?.let { show ->
+                Option(show, R.string.show_home_count, enabled) { set(Preference.HomeCount, Setting.Toggle(it)) }
+                Text(stringResource(R.string.home_count_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
+                if (state.failed == Preference.HomeCount) state.problem?.let { ProblemText(it) }
             }
             state.showStarCount?.let { show ->
                 Option(show, R.string.starred_count, enabled) { set(Preference.StarCount, Setting.Toggle(it)) }

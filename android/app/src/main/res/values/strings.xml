@@ -699,6 +699,14 @@
     <string name="starred">Starred</string>
     <string name="starred_total">Starred · %1$d</string>
     <string name="starred_count">Show counts for starred messages</string>
+    <string name="channel_counts">Show unread counts for</string>
+    <string name="count_all_channels">All channels</string>
+    <string name="count_unmuted_channels">Unmuted channels and topics</string>
+    <string name="count_no_channels">No channels</string>
+    <string name="channel_counts_hint">Other channels show a dot. Open a channel’s topic list to see the count. This setting also applies to the web sidebar.</string>
+    <string name="show_home_count">Show unread total on home view</string>
+    <string name="hide_home_count">Hide unread total on home view</string>
+    <string name="home_count_hint">Show the total in Views, pinned shortcuts and the web sidebar. You’ll always see it when your home view is open.</string>
     <string name="mentions">Mentions</string>
     <string name="sent_by_me">Sent by me</string>
     <string name="files">Files</string>

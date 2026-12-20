@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.*
 
 enum class Preference {
     Clock24, ProfileZone, SuggestZone, EmailVisibility, ReactionNames, Emoticons, EnterSends,
-    HomeView, EscapeHome, ChannelView, TopicOrder, WebRead, ChannelFolders, InboxFolders, StarCount,
+    HomeView, EscapeHome, ChannelView, TopicOrder, WebRead, ChannelFolders, InboxFolders, StarCount, ChannelCounts, HomeCount,
     DirectDesktop, DirectSound, DirectEmail, DirectPush, PushWhileOnline,
     ChannelDesktop, ChannelSound, ChannelEmail, ChannelPush, ChannelWildcard,
     FollowedDesktop, FollowedSound, FollowedEmail, FollowedPush, FollowedWildcard,
@@ -28,6 +28,7 @@ sealed interface Setting {
         TopTopic(1, 269), Feed(2, 269), Topics(3, 383), TopUnread(4, 401),
     }
     enum class TopicOrder(val code: Int) : Setting { Recent(1), ResolvedLast(2) }
+    enum class ChannelCounts(val code: Int) : Setting { All(1), Unmuted(2), None(3) }
     enum class Read(val code: Int) : Setting {
         Always(1), Conversations(2), Never(3);
 
@@ -83,12 +84,15 @@ data class PreferenceState(
     val reactionNames get() = enabled(Preference.ReactionNames)?.takeIf { featureLevel >= 125 }
     val emoticons get() = enabled(Preference.Emoticons)?.takeIf { featureLevel >= 80 }
     val showStarCount get() = enabled(Preference.StarCount)?.takeIf { featureLevel >= 80 }
+    val channelCounts get() = (values[Preference.ChannelCounts] as? Setting.ChannelCounts)?.takeIf { featureLevel >= 210 }
+    val showHomeCount get() = enabled(Preference.HomeCount)?.takeIf { featureLevel >= 398 }
     val enterSends get() = enabled(Preference.EnterSends)?.takeIf { featureLevel >= 81 }
     val emojiSettings get() = reactionNames != null || emoticons != null
     val savedFeatures get() = SavedFeatures(featureLevel, noteLimit, messageLimit)
     fun available(key: Preference) = key in values && notifications?.supports(key) != false &&
         (key != Preference.ReactionNames || reactionNames != null) && (key != Preference.Emoticons || emoticons != null) &&
-        (key != Preference.EnterSends || enterSends != null) && (key != Preference.StarCount || showStarCount != null)
+        (key != Preference.EnterSends || enterSends != null) && (key != Preference.StarCount || showStarCount != null) &&
+        (key != Preference.ChannelCounts || channelCounts != null) && (key != Preference.HomeCount || showHomeCount != null)
 }
 
 /** Use only settings actually returned by the organization. Live events supersede pending writes. */
@@ -116,6 +120,7 @@ class Preferences(private val client: ChatClient, private val scope: CoroutineSc
             is Setting.Home -> if (key != Preference.HomeView) return
             is Setting.ChannelView -> if (value !in current.channelChoices) return
             is Setting.TopicOrder -> if (key != Preference.TopicOrder || current.topicOrder == null) return
+            is Setting.ChannelCounts -> if (key != Preference.ChannelCounts) return
             is Setting.Read -> if (key != Preference.WebRead) return
             is Setting.TimeZone -> if (key != Preference.ProfileZone || value.id !in java.time.ZoneId.getAvailableZoneIds()) return
             is Setting.Policy -> if (value !in key.policies) return

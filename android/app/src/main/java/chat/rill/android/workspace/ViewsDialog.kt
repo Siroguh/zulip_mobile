@@ -36,7 +36,7 @@ private fun NavigationView.title(stars: Int? = null): String {
 }
 
 @Composable
-internal fun ViewShortcuts(state: ViewState, store: WorkspaceStore, inbox: Inbox?, stars: Int?, filter: @Composable () -> Unit) {
+internal fun ViewShortcuts(state: ViewState, store: WorkspaceStore, counts: ViewCounters, stars: Int?, filter: @Composable () -> Unit) {
     val reminders = LocalSavedFeatures.current.available(ScheduleKind.Reminders)
     val level = LocalSavedFeatures.current.level
     val pinned = remember(state.configured, reminders, level) { state.items.filter { it.pinned && it.available(level) && it.builtIn != BuiltInView.Recent &&
@@ -47,12 +47,8 @@ internal fun ViewShortcuts(state: ViewState, store: WorkspaceStore, inbox: Inbox
             leadingIcon = { Symbol(R.drawable.ms_more_vert, Modifier.size(16.dp)) }) }
         item { filter() }
         items(pinned, key = { it.fragment }) { view ->
-            val count = when (view.builtIn) {
-                BuiltInView.Inbox -> inbox?.total
-                BuiltInView.Mentions -> inbox?.mentions
-                else -> null
-            }
-            AssistChip(onClick = { store.openView(view) }, trailingIcon = if (count != null && count > 0) {
+            val count = counts.count(view.builtIn)
+            AssistChip(onClick = { store.openView(view) }, trailingIcon = if (count != null) {
                 { UnreadCount(count) }
             } else null, label = {
                 Text(view.title(stars), Modifier.widthIn(max = 200.dp), style = type.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -62,7 +58,7 @@ internal fun ViewShortcuts(state: ViewState, store: WorkspaceStore, inbox: Inbox
 }
 
 @Composable
-internal fun ViewsDialog(state: ViewState, store: WorkspaceStore, stars: Int?) {
+internal fun ViewsDialog(state: ViewState, store: WorkspaceStore, counts: ViewCounters, stars: Int?) {
     val views = store.views
     val editor = state.editor
     if (editor != null) {
@@ -97,7 +93,10 @@ internal fun ViewsDialog(state: ViewState, store: WorkspaceStore, stars: Int?) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f).heightIn(min = 48.dp).clickable(enabled = available) { store.openView(view) }
                                 .padding(vertical = 10.dp), verticalArrangement = Arrangement.Center) {
-                                Text(title, style = type.titleSmall)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(title, Modifier.weight(1f, fill = false), style = type.titleSmall)
+                                    counts.count(view.builtIn)?.let { UnreadCount(it) }
+                                }
                                 if (view.builtIn == null) Text(view.query?.text ?: stringResource(R.string.unsupported_view),
                                     color = palette.onSurfaceVariant, style = type.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 if (!available && view.supported) Text(stringResource(R.string.search_unsupported_filter),

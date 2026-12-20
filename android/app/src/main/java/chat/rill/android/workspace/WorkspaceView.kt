@@ -75,6 +75,16 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         else activity
     }
     val screen = state.screen
+    val counts = ViewCounters(preferences.home?.view, screen.navigationView, preferences.showHomeCount, inbox)
+    val channelList = screen is Screen.Topics || screen == Screen.Home(Tab.Channels)
+    val counters = remember(channelList, inbox, preferences.channelCounts) {
+        if (channelList) state.channelCounters(inbox, preferences.channelCounts) else emptyMap()
+    }
+    val headerCount = when {
+        screen is Screen.Topics -> counters[screen.channel.id]?.count
+        counts.active == counts.home -> counts.count(counts.active)
+        else -> null
+    }
     var account by remember(screen) { mutableStateOf(state.topicBrowser != null) }
     var leaving by remember(screen) { mutableStateOf(false) }
     var localDrafts by remember(screen) { mutableStateOf(false) }
@@ -128,7 +138,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             if (screen is Screen.Home) {
                 Tool(R.drawable.ms_account_circle, stringResource(R.string.account)) { account = true }
             } else Tool(R.drawable.ms_chevron_left, stringResource(if (writing) R.string.collapse_composer else R.string.back), back)
-            Header(state, client.organization, availability, Modifier.weight(1f))
+            Header(state, client.organization, availability, headerCount, Modifier.weight(1f))
             if (writing) {
                 TextButton({ store.composer.preview(state.draft) }, enabled = state.draft.isNotBlank() && !state.sending) {
                     Text(stringResource(R.string.preview_message))
@@ -136,7 +146,8 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 return@Row
             }
             if (screen is Screen.Thread || screen is Screen.Topics || screen is Screen.Timeline || screen is Screen.Results || screen == Screen.Home(Tab.Recent)) {
-                ConversationMenu(state, store.channels, store.views, views, preferences.featureLevel, inbox, store::topicAccess, dispatch)
+                ConversationMenu(state, store.channels, store.views, views, preferences,
+                    { store.preferences.set(Preference.HomeCount, Setting.Toggle(it)) }, inbox, store::topicAccess, dispatch)
             }
             if (screen is Screen.Topics && state.posting == null) {
                 val generalOnly = state.topicPolicy(screen.channel) == TopicPolicy.GeneralOnly
@@ -173,7 +184,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             }
         }
         if (screen is Screen.Home) Tabs(screen.tab, dispatch)
-        if (recent && !filtering) ViewShortcuts(views, store, inbox, stars) { filters() }
+        if (recent && !filtering) ViewShortcuts(views, store, counts, stars) { filters() }
         filter?.let { input ->
             val value = input.text
             val focus = remember { FocusRequester() }
@@ -257,6 +268,9 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             Text(stringResource(R.string.draft_save_failed), Modifier.weight(1f).padding(vertical = 8.dp), style = type.bodyMedium, color = palette.error)
             TextButton(store::retryDraftSave) { Text(stringResource(R.string.retry)) }
         }
+        if (preferences.failed == Preference.HomeCount && counts.home == counts.active) {
+            preferences.problem?.let { ProblemText(it, Modifier.padding(horizontal = 16.dp)) }
+        }
         if (screen is Screen.Topics) state.posting?.let { PostingNotice(it, retry = { dispatch(Action.Refresh) }) }
         if (screen is Screen.Thread && state.mutesLoaded) {
             val drafts by store.localDrafts.collectAsStateWithLifecycle()
@@ -277,7 +291,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 Text(stringResource(R.string.search_run_filters), style = type.bodySmall, color = palette.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
             } else Browser(state, client.me, availability, if (screen is Screen.Results) "" else filter?.text.orEmpty().trim(), dispatch,
-                folders, preferences, inbox, store.folders::open, store.defaults::open)
+                folders, preferences, inbox, counters, store.folders::open, store.defaults::open)
         }
     }
     if (composing && screen is Screen.Topics) NewTopic(screen.channel, state.topicRules, state.topicPolicy(screen.channel), state.posting,
@@ -292,7 +306,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     DownloadDialog(store.downloads, store.uploads, state, client.organization, session.demo)
     AlertWordsDialog(store.alerts)
     EmojiManagement(store.emoji, client.me.id)
-    if (views.open) ViewsDialog(views, store, stars)
+    if (views.open) ViewsDialog(views, store, counts, stars)
     if (folders.open) FolderDialog(store.folders, folders, client.organization, state.subscriptions.values, store.preferences)
     DefaultChannelsDialog(store.defaults)
     GroupsDialog(store.groups, client.me, dispatch)
@@ -373,7 +387,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
 }
 
 @Composable
-private fun Header(state: Workspace, organization: String, availability: AvailabilityState, modifier: Modifier) {
+private fun Header(state: Workspace, organization: String, availability: AvailabilityState, count: Int?, modifier: Modifier) {
     val screen = state.screen
     val title = when (screen) {
         is Screen.Home -> organization
@@ -384,7 +398,10 @@ private fun Header(state: Workspace, organization: String, availability: Availab
         Screen.Directory -> stringResource(if (state.recipients == null) R.string.directory else R.string.new_group)
     }
     Column(modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
-        Text(title, style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, Modifier.weight(1f, fill = false), style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (count != null) UnreadCount(count)
+        }
         if (screen is Screen.Results) screen.query.scope?.let {
             Text(destinationLabel(it), style = type.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = palette.onSurfaceVariant)
         }
