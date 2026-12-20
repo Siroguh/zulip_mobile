@@ -6,12 +6,6 @@ import kotlinx.coroutines.flow.asStateFlow
 
 enum class QuoteStep { Messages, Channels, Topic, People, Review }
 
-data class SharedFile internal constructor(val file: Upload, val result: Attachment? = null, val uncertain: Boolean = false) {
-    fun oversized(limitMiB: Int?) = result == null && limitMiB != null &&
-        (limitMiB == 0 || (file.size ?: 0) > limitMiB * 1024L * 1024)
-    override fun toString() = "SharedFile(uploaded=${result != null})"
-}
-
 data class QuotePanel internal constructor(
     val anchor: Long?,
     val step: QuoteStep,
@@ -99,10 +93,7 @@ class MessageQuotes internal constructor(
     }
 
     private fun QuotePanel.stopped(problem: Problem? = null) = copy(busy = false, problem = problem, uploading = null,
-        files = files.map { row ->
-            if (row.file === uploading && (problem == null || problem == Problem.Network || problem == Problem.Server))
-                row.copy(uncertain = true) else row
-        })
+        files = files.interrupted(uploading, problem))
 
     fun toggle(id: Long) {
         val panel = at(QuoteStep.Messages) ?: return
@@ -214,25 +205,20 @@ class MessageQuotes internal constructor(
     }
 
     private suspend fun upload(panel: QuotePanel, to: Conversation, caption: String): String {
-        var files = panel.files
-        if (files.any { it.oversized(workspace().uploadLimitMiB) }) throw ChatFailure(Problem.UploadSize)
-        for (row in panel.files) {
-            if (row.result != null) continue
+        val version = workspace().permissionVersion
+        val files = client.uploadBatch(panel.files, { workspace().uploadLimitMiB }, checkDestination = {
             val current = workspace()
-            if (!canAppend(to) || !current.mutesLoaded || when (to) {
+            if (current.permissionVersion != version || !canAppend(to) || !current.mutesLoaded || when (to) {
                     is Conversation.Direct -> to.people.any { it.id in current.mutedUsers }
                     is Conversation.Thread -> current.subscriptions[to.channel.id]?.channel != to.channel
                 }) throw ChatFailure(Problem.QuoteUnavailable)
-            mutable.value = panel.copy(busy = true, problem = null, files = files, uploading = row.file)
-            val result = client.upload(row.file)
-            currentCoroutineContext().ensureActive()
-            files = files.map { if (it === row) row.copy(result = result, uncertain = false) else it }
-            mutable.value = panel.copy(busy = true, problem = null, files = files)
+        }) { completed, uploading ->
+            mutable.value = panel.copy(busy = true, problem = null, files = completed, uploading = uploading)
         }
         if (panel.files != files) validate(to)
         return buildString {
             if (caption.isNotEmpty()) append(caption).append("\n\n")
-            files.forEach { appendLine(requireNotNull(it.result).markdown()) }
+            appendLine(files.links())
         }
     }
 

@@ -21,6 +21,7 @@ import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.android.workspace.document
 import chat.rill.core.ExternalConversation
+import chat.rill.core.MAX_UPLOAD_FILES
 import chat.rill.core.Upload
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -36,7 +37,7 @@ internal suspend fun Intent.readShare(context: Context): IncomingShare = try {
     val multiple = action == Intent.ACTION_SEND_MULTIPLE
     val clip = clipData
     val count = clip?.itemCount ?: 0
-    require(count <= 20 && (multiple || count <= 1))
+    require(count <= MAX_UPLOAD_FILES && (multiple || count <= 1))
     val items = List(count) { requireNotNull(clip).getItemAt(it) }
     require(items.none { it.intent != null })
     val streams = when {
@@ -62,7 +63,7 @@ internal suspend fun Intent.readShare(context: Context): IncomingShare = try {
         require(!multiple && !hasExtra(Intent.EXTRA_STREAM) && type in setOf("text/plain", "text/markdown") && text.isNotBlank())
         IncomingShare(text, conversation = ExternalConversation.parse(text.trim()))
     } else {
-        require(uris.size <= 20 && uris.distinct().size == uris.size && clipped == uris && items.size == uris.size)
+        require(uris.size <= MAX_UPLOAD_FILES && uris.distinct().size == uris.size && clipped == uris && items.size == uris.size)
         require(uris.all { it.scheme == "content" && !it.authority.isNullOrBlank() })
         val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
         if (flags and read == 0 || uris.any {

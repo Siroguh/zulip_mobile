@@ -366,13 +366,13 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val prefix = current.draft.let { if (it.isEmpty() || it.last().isWhitespace()) it else "$it\n" }
         if (entry !is SavedText.Draft || current.draft != entry.text) dispatch(Action.Edit(prefix + entry.text))
     }
-    val composer = ComposerTools(client, scope, { current.uploadLimitMiB != 0 && canAttachUpload(null) }) { link ->
+    val composer = ComposerTools(client, scope, { canAttachUpload(null) }, { current.uploadLimitMiB }) { link ->
         val prefix = current.draft.let { if (it.isBlank() || it.endsWith('\n')) it else "$it\n" }
         dispatch(Action.Edit("$prefix$link\n"))
     }
     val editTools = ComposerTools(client, scope, {
-        current.uploadLimitMiB != 0 && current.inspection?.detail == Detail.Edit && canAttachUpload()
-    }) { link ->
+        current.inspection?.detail == Detail.Edit && canAttachUpload()
+    }, { current.uploadLimitMiB }) { link ->
         val view = current.inspection
         if (view?.edit != null) updateEdit(view, view.edit.insertBlock(link))
     }

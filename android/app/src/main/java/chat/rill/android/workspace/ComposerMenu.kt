@@ -44,8 +44,8 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
     val tools = if (editing) store.editTools else store.composer
     val panel by tools.panel.collectAsStateWithLifecycle()
     val resolver = LocalContext.current.applicationContext.contentResolver
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) tools.upload { resolver.document(uri) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) tools.selectFiles(uris.size) { resolver.document(uris[it]) }
     }
     var menu by remember { mutableStateOf(false) }
     var building by remember { mutableStateOf<WidgetKind?>(null) }
@@ -57,7 +57,7 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = palette.surface,
             shape = MaterialTheme.shapes.large) {
             DropdownMenuItem(text = { Column {
-                Text(stringResource(R.string.upload_file))
+                Text(stringResource(R.string.upload_files))
                 if (uploadLimitMiB != null) Text(stringResource(R.string.upload_limit, uploadLimitMiB), style = type.bodySmall)
             } }, enabled = canAttach && uploadLimitMiB != 0, onClick = {
                 menu = false
@@ -90,11 +90,16 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
         }
     }
     val active = panel ?: return
+    if (active is ComposerPanel.Files) {
+        ReviewFiles(active, tools, editing, uploadLimitMiB, canAttach)
+        return
+    }
     AlertDialog(onDismissRequest = tools::close, containerColor = palette.surface,
         title = { if (active is ComposerPanel.Preview) Text(stringResource(R.string.preview_message), style = type.titleLarge) },
         text = {
             when (active) {
                 ComposerPanel.Working -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                ComposerPanel.TooManyFiles -> Text(stringResource(R.string.upload_count_error, MAX_UPLOAD_FILES))
                 is ComposerPanel.Failed -> ProblemText(active.problem)
                 is ComposerPanel.Preview -> Box(Modifier.verticalScroll(rememberScrollState())) {
                     val widget = active.widget

@@ -558,7 +558,7 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(ComposerPanel.Preview(command), store.editTools.panel.value)
         store.editTools.close()
-        store.editTools.upload { Upload("note.md", null, null) { error("unused") } }
+        store.editTools.selectFiles(1) { Upload("note.md", null, null) { error("unused") } }
         runCurrent()
         store.dispatch(Action.CloseInspection)
         val reopened = open()
@@ -4522,7 +4522,7 @@ class WorkspaceTest {
         store.dispatch(Action.Open(first))
         store.dispatch(Action.Edit("Original"))
         val opened = CompletableDeferred<Unit>()
-        store.composer.upload {
+        store.composer.selectFiles(1) {
             opened.complete(Unit)
             awaitCancellation()
         }
@@ -4564,7 +4564,7 @@ class WorkspaceTest {
         assertNotNull(store.calls.editor.value)
         base.updates.emit(setOf(denied))
         store.calls.create()
-        store.composer.upload { error("must not query provider") }
+        store.composer.selectFiles(1) { error("must not query provider") }
         advanceUntilIdle()
         assertEquals(Problem.Forbidden, store.calls.editor.value?.problem)
         assertEquals(ComposerPanel.Failed(Problem.Forbidden), store.composer.panel.value)
@@ -4574,7 +4574,7 @@ class WorkspaceTest {
         base.updates.emit(setOf(allowed))
         val opened = CompletableDeferred<Unit>()
         val metadata = CompletableDeferred<Upload>()
-        store.composer.upload { opened.complete(Unit); metadata.await() }
+        store.composer.selectFiles(1) { opened.complete(Unit); metadata.await() }
         opened.await()
         base.updates.emit(setOf(denied))
         metadata.complete(document("file"))

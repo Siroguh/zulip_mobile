@@ -1,6 +1,5 @@
 package chat.rill.android.workspace
 
-import android.text.format.Formatter
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -9,7 +8,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,11 +26,7 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
     val uncertain = pending.firstOrNull { it.uncertain }
     var retry by remember(panel) { mutableStateOf(false) }
     if (retry && uncertain != null) {
-        AlertDialog(onDismissRequest = { retry = false }, containerColor = palette.surface,
-            title = { Text(stringResource(R.string.share_retry_title), style = type.titleLarge) },
-            text = { Text(stringResource(R.string.share_retry_warning, uncertain.file.name)) },
-            confirmButton = { TextButton({ retry = false; quotes.compose(panel) }) { Text(stringResource(R.string.share_retry)) } },
-            dismissButton = { TextButton({ retry = false }) { Text(stringResource(R.string.cancel)) } })
+        RetryUpload(uncertain, { retry = false }) { retry = false; quotes.compose(panel) }
         return
     }
     var channelFilter by remember { mutableStateOf("") }
@@ -206,27 +200,6 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
             step == QuoteStep.Review && panel.busy && files.isNotEmpty() -> R.string.share_stop
             else -> R.string.back
         })) } })
-}
-
-@Composable
-private fun SharedFileRow(row: SharedFile, limit: Int?, removable: Boolean, failed: Boolean, remove: () -> Unit) {
-    val size = row.file.size?.let { Formatter.formatShortFileSize(LocalContext.current, it) } ?: stringResource(R.string.share_unknown_size)
-    val status = when {
-        row.result != null -> R.string.share_uploaded
-        row.oversized(limit) -> R.string.share_too_large
-        row.uncertain -> R.string.share_uncertain
-        failed -> R.string.share_incomplete
-        else -> null
-    }
-    HorizontalDivider(color = palette.outlineVariant)
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(row.file.name, style = type.titleSmall)
-            Text(if (status == null) size else "$size · ${stringResource(status)}", style = type.bodySmall,
-                color = if (status != null && row.result == null) palette.error else palette.onSurfaceVariant)
-        }
-        if (removable) Tool(R.drawable.ms_close, stringResource(R.string.share_exclude, row.file.name), remove)
-    }
 }
 
 @Composable

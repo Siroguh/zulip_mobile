@@ -1,0 +1,92 @@
+package chat.rill.android.workspace
+
+import android.text.format.Formatter
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import chat.rill.android.R
+import chat.rill.android.ui.*
+import chat.rill.core.*
+
+@Composable
+internal fun ReviewFiles(review: ComposerPanel.Files, tools: ComposerTools, editing: Boolean, limit: Int?, canAttach: Boolean) {
+    val files = review.files
+    val pending = files.firstOrNull { it.result == null }
+    val uncertain = files.firstOrNull { it.uncertain }
+    val busy = review.uploading != null
+    var retry by remember(review) { mutableStateOf(false) }
+    if (retry && uncertain != null) {
+        RetryUpload(uncertain, { retry = false }) { retry = false; tools.upload(review, confirmed = true) }
+        return
+    }
+    val close = if (busy) tools::stop else tools::close
+    AlertDialog(onDismissRequest = close, containerColor = palette.surface,
+        title = { Text(stringResource(R.string.upload_review), style = type.titleLarge) },
+        text = { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            review.uploading?.let { file ->
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text(stringResource(R.string.share_uploading, files.indexOfFirst { it.file === file } + 1, files.size, file.name),
+                    style = type.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            val problem = review.problem
+            if (problem != null) ProblemText(problem)
+            else if (!canAttach) ProblemText(Problem.Forbidden)
+            LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item {
+                    Text(stringResource(R.string.upload_review_note), style = type.bodyMedium)
+                    if (limit != null) Text(stringResource(R.string.upload_limit, limit), style = type.bodySmall)
+                }
+                items(files) { row ->
+                    SharedFileRow(row, limit, !busy && files.size > 1, problem != null && row == pending) { tools.exclude(row) }
+                }
+            }
+        } }, confirmButton = {
+            if (!busy) TextButton({ if (uncertain == null) tools.upload(review) else retry = true },
+                enabled = canAttach && files.none { it.oversized(limit) }) {
+                Text(stringResource(when {
+                    uncertain != null -> R.string.share_retry
+                    pending == null -> R.string.insert
+                    editing -> R.string.upload_to_edit
+                    else -> R.string.share_upload
+                }))
+            }
+        }, dismissButton = { TextButton(close) { Text(stringResource(if (busy) R.string.share_stop else R.string.cancel)) } })
+}
+
+@Composable
+internal fun RetryUpload(row: SharedFile, cancel: () -> Unit, confirm: () -> Unit) {
+    AlertDialog(onDismissRequest = cancel, containerColor = palette.surface,
+        title = { Text(stringResource(R.string.share_retry_title), style = type.titleLarge) },
+        text = { Text(stringResource(R.string.share_retry_warning, row.file.name)) },
+        confirmButton = { TextButton(confirm) { Text(stringResource(R.string.share_retry)) } },
+        dismissButton = { TextButton(cancel) { Text(stringResource(R.string.cancel)) } })
+}
+
+@Composable
+internal fun SharedFileRow(row: SharedFile, limit: Int?, removable: Boolean, failed: Boolean, remove: () -> Unit) {
+    val size = row.file.size?.let { Formatter.formatShortFileSize(LocalContext.current, it) } ?: stringResource(R.string.share_unknown_size)
+    val status = when {
+        row.result != null -> R.string.share_uploaded
+        row.oversized(limit) -> R.string.share_too_large
+        row.uncertain -> R.string.share_uncertain
+        failed -> R.string.share_incomplete
+        else -> null
+    }
+    HorizontalDivider(color = palette.outlineVariant)
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(row.file.name, style = type.titleSmall)
+            Text(if (status == null) size else "$size · ${stringResource(status)}", style = type.bodySmall,
+                color = if (status != null && row.result == null) palette.error else palette.onSurfaceVariant)
+        }
+        if (removable) Tool(R.drawable.ms_close, stringResource(R.string.share_exclude, row.file.name), remove)
+    }
+}

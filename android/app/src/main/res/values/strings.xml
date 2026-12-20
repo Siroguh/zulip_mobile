@@ -960,7 +960,11 @@
     <string name="md_quote">Quote</string>
     <string name="md_block">Code block</string>
     <string name="md_rule">Divider</string>
-    <string name="upload_file">Upload a file</string>
+    <string name="upload_files">Upload files</string>
+    <string name="upload_review">Review files</string>
+    <string name="upload_review_note">Files upload to this organization and stay in My uploads even if you cancel. Links are inserted together when all uploads finish.</string>
+    <string name="upload_to_edit">Upload to edit</string>
+    <string name="upload_count_error">Select up to %1$d files at a time.</string>
     <string name="upload_limit">Up to %1$d MiB per file</string>
     <string name="upload_size_error">This file exceeds the organization’s upload limit. Choose a smaller file.</string>
     <string name="upload_access_error">Couldn’t read this file. Select it again from the original app.</string>

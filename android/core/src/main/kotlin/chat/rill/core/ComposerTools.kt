@@ -25,6 +25,10 @@ interface ComposerClient {
 
 sealed interface ComposerPanel {
     data object Working : ComposerPanel
+    data object TooManyFiles : ComposerPanel
+    class Files internal constructor(val files: List<SharedFile>, val uploading: Upload? = null, val problem: Problem? = null) : ComposerPanel {
+        internal fun stopped(reason: Problem? = null) = Files(files.interrupted(uploading, reason), problem = reason)
+    }
     data class Preview(val html: String, val widget: MessageWidget? = null) : ComposerPanel
     data class Failed(val problem: Problem) : ComposerPanel
 }
@@ -34,6 +38,7 @@ class ComposerTools(
     private val client: ComposerClient,
     private val scope: CoroutineScope,
     private val canUpload: () -> Boolean,
+    private val limit: () -> Int?,
     private val append: (String) -> Unit,
 ) {
     private val mutable = MutableStateFlow<ComposerPanel?>(null)
@@ -62,19 +67,52 @@ class ComposerTools(
         append(attachment.markdown())
     }
 
-    fun upload(file: suspend () -> Upload) = run {
+    fun selectFiles(count: Int, document: suspend (Int) -> Upload) = run {
+        if (count !in 1..MAX_UPLOAD_FILES) return@run ComposerPanel.TooManyFiles
         if (!canUpload()) throw ChatFailure(Problem.Forbidden)
-        val document = withContext(Dispatchers.IO) { file() }
+        if (limit() == 0) throw ChatFailure(Problem.UploadSize)
+        val files = withContext(Dispatchers.IO) {
+            List(count) { index ->
+                ensureActive()
+                try { SharedFile(document(index)) }
+                catch (_: Exception) { ensureActive(); throw ChatFailure(Problem.UploadAccess) }
+            }
+        }
         if (!canUpload()) throw ChatFailure(Problem.Forbidden)
-        val result = client.upload(document)
-        currentCoroutineContext().ensureActive()
-        if (!canUpload()) throw ChatFailure(Problem.Forbidden)
-        append(result.markdown())
-        null
+        if (count == 1) transfer(files) else ComposerPanel.Files(files)
+    }
+
+    fun exclude(row: SharedFile) {
+        val review = mutable.value as? ComposerPanel.Files ?: return
+        if (review.uploading == null && review.files.size > 1 && review.files.any { it === row })
+            mutable.value = ComposerPanel.Files(review.files - row)
+    }
+
+    fun upload(review: ComposerPanel.Files, confirmed: Boolean = false) {
+        if (mutable.value !== review || review.uploading != null || !confirmed && review.files.any { it.uncertain }) return
+        run { transfer(review.files) }
+    }
+
+    fun stop() {
+        val review = mutable.value as? ComposerPanel.Files ?: return
+        if (review.uploading == null) return
+        request?.cancel()
+        mutable.value = review.stopped()
+    }
+
+    private suspend fun transfer(files: List<SharedFile>): ComposerPanel? {
+        fun check() { if (!canUpload()) throw ChatFailure(Problem.Forbidden) }
+        mutable.value = ComposerPanel.Files(files)
+        val completed = client.uploadBatch(files, limit, ::check) { rows, uploading ->
+            mutable.value = ComposerPanel.Files(rows, uploading)
+        }
+        check()
+        append(completed.links())
+        return null
     }
 
     private fun run(block: suspend () -> ComposerPanel?) {
-        if (mutable.value == ComposerPanel.Working) return
+        if (mutable.value == ComposerPanel.Working || (mutable.value as? ComposerPanel.Files)?.uploading != null) return
         mutable.value = ComposerPanel.Working
         request = scope.launch {
             try {
@@ -83,7 +121,8 @@ class ComposerTools(
                 mutable.value = panel
             } catch (e: Exception) {
                 ensureActive()
-                mutable.value = ComposerPanel.Failed((e as? ChatFailure)?.problem ?: Problem.Storage)
+                val problem = (e as? ChatFailure)?.problem ?: Problem.Storage
+                mutable.value = (mutable.value as? ComposerPanel.Files)?.stopped(problem) ?: ComposerPanel.Failed(problem)
             }
         }
     }
