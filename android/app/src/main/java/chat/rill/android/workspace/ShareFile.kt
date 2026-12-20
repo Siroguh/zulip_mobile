@@ -84,6 +84,8 @@ private suspend fun Context.share(export: Export) {
 internal fun ShareFiles(files: List<Export>, icon: Int, source: String? = null, sourceLabel: Int = R.string.share_code,
                         card: (@Composable ((Export) -> Unit) -> Unit)? = null) {
     val context = LocalContext.current
+    val tooLarge = stringResource(R.string.share_media_large, playbackLimitMiB)
+    val failed = stringResource(R.string.share_file_error)
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
@@ -101,8 +103,7 @@ internal fun ShareFiles(files: List<Export>, icon: Int, source: String? = null, 
                 }
             } catch (e: Exception) {
                 ensureActive()
-                val message = if (e is PreviewLimitExceeded) context.getString(R.string.share_media_large, playbackLimitMiB)
-                    else context.getString(R.string.share_file_error)
+                val message = if (e is PreviewLimitExceeded) tooLarge else failed
                 Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             } finally { job = null }
         }

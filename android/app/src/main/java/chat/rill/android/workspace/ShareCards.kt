@@ -13,7 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import chat.rill.android.R
@@ -65,9 +65,9 @@ private class CardPreview(val picture: VectorPicture, val image: ImageBitmap)
 
 @Composable
 private fun CardFormats(name: String, snapshot: Any, description: String, share: (Export) -> Unit, build: CardStyle.() -> VectorPicture) {
-    val resources = LocalContext.current.resources
+    val resources = LocalResources.current
     val colors = palette
-    val preview by key(snapshot, colors) {
+    val preview by key(snapshot, colors, description, resources) {
         produceState<Result<CardPreview>?>(null) {
             value = withContext(Dispatchers.Default) {
                 try {
