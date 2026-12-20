@@ -1,6 +1,7 @@
 package chat.rill.server
 
 import chat.rill.core.Change
+import chat.rill.core.OrganizationRule
 import chat.rill.core.AccountRules
 import chat.rill.core.BotPolicy
 import chat.rill.core.ChannelCreationPolicy
@@ -476,6 +477,8 @@ internal fun Api.eventChanges(me: Person) = flow {
                         else -> null
                     }
                     messagePolicy = messagePolicy.updated(::setting)
+                    if (setting("plan_type") != null || setting("workplace_users_group") != null || setting("enable_spectator_access") != null ||
+                        OrganizationRule.entries.any { setting(it.field) != null }) changes.add(Change.OrganizationPermissions)
                     (setting("video_chat_provider") as? JsonPrimitive)?.let { calls.provider = it.intOrNull }
                     setting("message_retention_days")?.let { days = (it as? JsonPrimitive)?.intOrNull ?: 0 }
                     if (setting("send_welcome_emails") != null || setting("welcome_message_custom_text") != null) changes.add(Change.Onboarding)

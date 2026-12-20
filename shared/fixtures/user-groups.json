@@ -1,5 +1,7 @@
 {
   "result":"success","msg":"","user_groups":[
+    {"id":5,"name":"role:members","description":"Members, excluding guests","members":[3,4],"direct_subgroup_ids":[6],"is_system_group":true},
+    {"id":6,"name":"role:moderators","description":"Moderators and administrators","members":[2],"direct_subgroup_ids":[7],"is_system_group":true},
     {"id":7,"name":"role:administrators","description":"Organization administrators","members":[5],"direct_subgroup_ids":[10],"is_system_group":true},
     {"id":8,"name":"role:nobody","description":"Nobody","members":[],"direct_subgroup_ids":[],"is_system_group":true},
     {"id":9,"name":"role:everyone","description":"Everyone, including guests","members":[1,2,3,4,5,6],"direct_subgroup_ids":[],"is_system_group":true},

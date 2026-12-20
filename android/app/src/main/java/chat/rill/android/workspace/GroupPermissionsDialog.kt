@@ -2,6 +2,8 @@ package chat.rill.android.workspace
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -50,6 +52,45 @@ internal fun GroupPermissionsDialog(input: UserGroup, directory: GroupDirectory,
                 GroupRow(stringResource(item.label), summary) { selected = item }
             }
         } }, confirmButton = { TextButton(close) { Text(stringResource(R.string.done)) } })
+}
+
+@Composable
+internal fun permissionLabels(directory: GroupDirectory): (GroupPermission, Boolean) -> String {
+    val hidden = LocalMutedUsers.current
+    val names = remember(directory, hidden) { directory.people.filterNot { it.id in hidden }.associate { it.id to it.name } }
+    return { value, review ->
+        val groups = value.groups.map { directory.groups[it]?.displayName ?: "#$it" }
+        val people = value.users.map { id -> names[id]?.let { if (review) "$it (#$id)" else it } ?: "#$id" }
+        (groups + people).joinToString(if (review) "\n" else ", ")
+    }
+}
+
+@Composable
+internal fun <R> PermissionEditor(title: Int, scope: String, rule: R, old: GroupPermission, choices: PermissionChoices<R>,
+                                  close: () -> Unit, hint: @Composable () -> Unit, save: (GroupPermission) -> Unit) {
+    var candidate by remember(rule, old) { mutableStateOf(old) }
+    var review by remember(rule, old) { mutableStateOf(false) }
+    if (!review) {
+        PermissionPicker(title, choices.editable.getValue(rule), candidate, choices.choices(rule), close, previous = old) {
+            candidate = it
+            review = true
+        }
+        return
+    }
+    val labels = permissionLabels(choices.directory)
+    AlertDialog(onDismissRequest = { review = false }, containerColor = palette.surface,
+        title = { Text(stringResource(title), style = type.titleLarge) },
+        text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(scope, style = type.titleMedium)
+            Text(stringResource(R.string.channel_rule_current), style = type.titleSmall)
+            Text(labels(old, true).ifBlank { stringResource(R.string.empty) })
+            HorizontalDivider(color = palette.outlineVariant)
+            Text(stringResource(R.string.channel_rule_new), style = type.titleSmall)
+            Text(labels(candidate, true), color = palette.onSurface)
+            hint()
+        } }, confirmButton = { TextButton({ close(); save(candidate) }, enabled = choices.valid(rule, candidate, old)) {
+            Text(stringResource(R.string.save))
+        } }, dismissButton = { TextButton({ review = false }) { Text(stringResource(R.string.back)) } })
 }
 
 @Composable

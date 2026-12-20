@@ -54,16 +54,17 @@ internal val ChannelRule.field get() = when (this) {
 internal fun JsonObject.groupRules() = rules("group", GroupRule.entries) { it.field }
 internal fun JsonObject.channelRules() = rules("stream", ChannelRule.entries) { it.field }
 
-private fun <T> JsonObject.rules(section: String, rules: List<T>, field: (T) -> String): Map<T, PermissionOptions> = buildMap {
+internal fun <T> JsonObject.rules(section: String, rules: List<T>, field: (T) -> String): Map<T, PermissionOptions> = buildMap {
     val options = this@rules[section] as? JsonObject ?: return@buildMap
     for (rule in rules) {
         val config = options[field(rule)] as? JsonObject ?: continue
         fun flag(name: String) = (config[name] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
         val roles = config["allowed_system_groups"] as? JsonArray ?: continue
         if (roles.any { it !is JsonPrimitive || !it.isString || it.content.isBlank() }) continue
+        val default = (config["default_group_name"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() } ?: continue
         put(rule, PermissionOptions(flag("require_system_group") ?: continue, flag("allow_everyone_group") ?: continue,
             flag("allow_internet_group") ?: continue, flag("allow_nobody_group") ?: continue,
-            roles.map { it.jsonPrimitive.content }.toSet(), config.string("default_group_name") ?: continue))
+            roles.map { it.jsonPrimitive.content }.toSet(), default.content))
     }
 }
 

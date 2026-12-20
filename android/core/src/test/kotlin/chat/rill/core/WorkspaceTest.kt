@@ -102,6 +102,7 @@ class WorkspaceTest {
         override suspend fun setOrganizationRetention(value: MessageRetention) = Unit
         override suspend fun setOrganizationLanguage(value: Setting.Language) = error("Unexpected language change")
         override suspend fun setSignInMethods(enabled: Map<String, Boolean>) = error("Unexpected sign-in change")
+        override suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission) = error("Unexpected permission change")
         override suspend fun customFields(): List<CustomField> = error("Unexpected profile field request")
         override suspend fun changeCustomFields(change: FieldChange, level: Int): Long? = error("Unexpected profile field change")
         override suspend fun changeCodeSettings(change: CodeChange) = error("Unexpected code settings change")
@@ -4424,6 +4425,129 @@ class WorkspaceTest {
         assertEquals(1, writes.size)
         parent.apply(setOf(Change.AccessDenied))
         assertNull(settings.state.value)
+    }
+
+    @Test fun `organization permissions recheck nested audiences and reconcile a single lost response`() = runTest {
+        val base = Client()
+        val team = UserGroup(11, "Team", "", setOf(2), emptySet())
+        val parent = UserGroup(12, "Mobile", "", emptySet(), setOf(11))
+        base.groups = listOf(team, parent)
+        val rule = OrganizationRule.PublicChannel
+        val original = GroupPermission(setOf(1), emptySet())
+        val value = GroupPermission(setOf(2), setOf(12))
+        val options = PermissionOptions(false, false, false, true, emptySet(), "role:members")
+        var current = original
+        var role = UserRole.Owner
+        var hidden = emptySet<Long>()
+        var writes = 0
+        val client = object : ChatClient by base {
+            override suspend fun currentRole() = role
+            override suspend fun organizationUsers() = listOf(OrganizationUser(me, role, true),
+                OrganizationUser(Person(2, "Theo"), UserRole.Member, true), OrganizationUser(Person(3, "Sam"), UserRole.Guest, true))
+            override suspend fun organizationDefaults() = base.organizationDefaults().copy(level = 530,
+                permissions = OrganizationRules(mapOf(rule to current), mapOf(rule to options)))
+            override suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission) {
+                assertEquals(OrganizationRule.PublicChannel, rule)
+                assertEquals(current, old)
+                writes++
+                current = value
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val settings = OrganizationSettings(client, this, { hidden }) {}
+        val editor = settings.permissions
+        fun panel() = requireNotNull(editor.state.value)
+        settings.open()
+        advanceUntilIdle()
+        settings.openPermissions()
+        advanceUntilIdle()
+        val initial = panel()
+        assertFalse(initial.grants!!.valid(rule, GroupPermission(setOf(3), emptySet())))
+        base.groups = listOf(team.copy(members = setOf(1, 2)), parent)
+        editor.save(initial, rule, value)
+        advanceUntilIdle()
+        assertTrue(panel().changed)
+        hidden = setOf(2L)
+        editor.save(panel(), rule, value)
+        advanceUntilIdle()
+        assertFalse(panel().grants!!.valid(rule, value))
+        hidden = emptySet()
+        settings.apply(setOf(Change.MutedUsers(hidden)))
+        advanceUntilIdle()
+        val stale = panel()
+        settings.apply(setOf(Change.OrganizationPermissions))
+        advanceUntilIdle()
+        editor.save(stale, rule, value)
+        assertEquals(0, writes)
+        val reviewed = panel()
+        editor.save(reviewed, rule, value)
+        editor.save(reviewed, rule, value)
+        advanceUntilIdle()
+        assertEquals(1, writes)
+        assertEquals(rule, panel().saved)
+        assertNull(panel().problem)
+        assertEquals(value, panel().grants!!.rules.values[rule])
+        role = UserRole.Member
+        editor.save(panel(), rule, original)
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, panel().problem)
+        assertNull(panel().grants)
+        assertEquals(1, writes)
+        settings.apply(setOf(Change.AccessDenied))
+        assertNull(editor.state.value)
+    }
+
+    @Test fun `organization permission choices respect owner plan and workplace restrictions`() = runTest {
+        val base = Client()
+        base.groups = listOf(UserGroup(10, "role:owners", "", setOf(1), emptySet(), system = true),
+            UserGroup(11, "Team", "", setOf(2), emptySet()))
+        var actor = UserRole.Owner
+        val owners = GroupPermission(emptySet(), setOf(10))
+        val team = GroupPermission(emptySet(), setOf(11))
+        val options = PermissionOptions(false, false, false, false, emptySet(), "role:owners")
+        val rules = OrganizationRules(OrganizationRule.entries.associateWith { owners }, OrganizationRule.entries.associateWith { options },
+            planLocked = setOf(OrganizationRule.Directory), workplace = team)
+        var writes = 0
+        var online = true
+        val client = object : ChatClient by base {
+            override suspend fun organizationUsers() = listOf(OrganizationUser(me, actor, true))
+            override suspend fun organizationDefaults(): OrganizationDefaults {
+                if (!online) throw ChatFailure(Problem.Network)
+                return base.organizationDefaults().copy(level = 530, permissions = rules)
+            }
+            override suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission) {
+                writes++
+                online = false
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val editor = OrganizationPermissions(client, this) { emptySet() }
+        editor.open()
+        advanceUntilIdle()
+        val reviewed = editor.state.value!!
+        val initial = reviewed.grants!!
+        assertFalse(initial.valid(OrganizationRule.Directory, team))
+        assertFalse(initial.valid(OrganizationRule.ManageGroups, team))
+        assertTrue(initial.valid(OrganizationRule.InviteLink, team))
+        actor = UserRole.Administrator
+        editor.save(reviewed, OrganizationRule.InviteLink, team)
+        advanceUntilIdle()
+        assertEquals(0, writes)
+        val admin = editor.state.value!!.grants!!
+        assertTrue(admin.valid(OrganizationRule.PrivateChannel, team))
+        assertTrue(OrganizationRule.entries.filter { it.ownerOnly }.none { admin.valid(it, team) })
+        editor.save(editor.state.value!!, OrganizationRule.PrivateChannel, team)
+        advanceUntilIdle()
+        assertTrue(editor.state.value!!.unconfirmed)
+        assertNull(editor.state.value!!.grants)
+        online = true
+        editor.refresh()
+        advanceUntilIdle()
+        assertFalse(editor.state.value!!.unconfirmed)
+        editor.close()
+        editor.save(reviewed, OrganizationRule.PrivateChannel, team)
+        advanceUntilIdle()
+        assertEquals(1, writes)
     }
 
     @Test fun `sign in changes require a current owner review with a usable remaining provider`() = runTest {

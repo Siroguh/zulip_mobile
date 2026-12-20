@@ -29,7 +29,8 @@ data class OrganizationDefaults(val retention: RetentionPolicy, val welcome: Wel
                                 val privacy: Map<OrganizationPrivacy, Boolean> = emptyMap(),
                                 val newUsers: PreferenceState = PreferenceState(), val language: Setting.Language? = null,
                                 val code: CodeSettings? = null, val fullContentAccess: Boolean = false, val joining: JoinPolicy? = null,
-                                val signIn: SignInMethods? = null, val externalProviders: Map<String, ExternalProvider> = emptyMap())
+                                val signIn: SignInMethods? = null, val externalProviders: Map<String, ExternalProvider> = emptyMap(),
+                                val permissions: OrganizationRules? = null)
 
 data class OrganizationPanel(
     val policy: RetentionPolicy? = null, val owner: Boolean = false, val loading: Boolean = false,
@@ -43,6 +44,7 @@ data class OrganizationPanel(
     val canManageExports: Boolean = false,
     val canViewJoining: Boolean = false,
     val canManageFields: Boolean = false,
+    val canViewPermissions: Boolean = false,
     val signIn: SignInMethods? = null,
     val signInSaved: Boolean = false,
     // Distinguish identical refreshes so a conflated UI collector gets the new review target.
@@ -51,7 +53,7 @@ data class OrganizationPanel(
     val canChangeRetention get() = owner && policy?.customizable == true && problem == null
 }
 
-class OrganizationSettings(private val client: ChatClient, private val scope: CoroutineScope,
+class OrganizationSettings(private val client: ChatClient, private val scope: CoroutineScope, muted: () -> Set<Long> = { emptySet() },
                            private val updated: (RetentionPolicy) -> Unit) {
     private val mutable = MutableStateFlow<OrganizationPanel?>(null)
     val state = mutable.asStateFlow()
@@ -64,6 +66,12 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
     val exports = OrganizationExports(client, scope)
     val joining = Joining(client, scope)
     val fields = ProfileFieldSettings(client, scope)
+    val permissions = OrganizationPermissions(client, scope, muted)
+
+    fun openPermissions() {
+        val panel = mutable.value ?: return
+        if (panel.canViewPermissions && !panel.loading && !panel.saving) permissions.open()
+    }
 
     fun openFields() {
         val panel = mutable.value ?: return
@@ -102,6 +110,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         exports.apply(changes)
         joining.apply(changes)
         fields.apply(changes)
+        permissions.apply(changes)
         if (Change.Registered !in changes && Change.AccountChanged !in changes && Change.Onboarding !in changes &&
             Change.UserDefaults !in changes && Change.SignInMethods !in changes &&
             changes.none { it is Change.Retention || it is Change.MessageRules || it is Change.Playgrounds }) return
@@ -130,7 +139,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
             privacy = privacy, newUsers = newUsers, language = defaults.language.takeIf { admin },
             code = defaults.code.takeIf { admin && defaults.level >= 196 }, canReviewExports = admin && defaults.level >= 295,
             canManageExports = admin, canViewJoining = admin && defaults.joining != null, canManageFields = admin,
-            signIn = defaults.signIn.takeIf { admin })
+            signIn = defaults.signIn.takeIf { admin }, canViewPermissions = admin && defaults.permissions != null)
     }
 
     private suspend fun refresh(before: OrganizationPanel, applied: ((OrganizationPanel) -> Boolean)? = null,
@@ -154,6 +163,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
                 if (!result.canManageExports) exports.close()
                 if (!result.canViewJoining) joining.close()
                 if (!result.canManageFields) fields.close()
+                if (!result.canViewPermissions) permissions.dismiss()
                 mutable.value = result
                 result.policy?.let(updated)
             }
@@ -228,6 +238,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
 
     fun close() {
         if (mutable.value?.saving == true) return
+        permissions.dismiss()
         onboarding.close()
         linkifiers.close()
         consents.close()

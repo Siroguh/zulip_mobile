@@ -111,6 +111,12 @@ If Zulip truncates its unread snapshot, Inbox warns that counts may be incomplet
 
 While Rill is open, messages, topics, channels and people update automatically. A banner appears if the connection drops. Rill reconnects automatically, or you can choose **Refresh**. Edits, deletions, flags and reactions refresh for the latest 1,000 loaded messages. Reload older pages to see earlier changes. For reading without a connection, use **Account → Offline messages**.
 
+## Organization permissions
+
+In **Account → Organization settings → Organization permissions**, owners and administrators can search by action, group or name on servers at feature level 326 or higher. Choose an action, select a role or combine eligible groups and people, then review the current and proposed access. **Back** from review returns to the selection. **Cancel** discards it.
+
+Only owners can change who may invite people, create reusable invitation links, create groups, manage all groups or manage billing. Some settings depend on the plan or server configuration. Workplace billing membership is read-only. A change to a permission, group membership or account can interrupt review. Check the latest list before saving again.
+
 ## Profiles
 
 **Account → Organization settings → Custom profile fields** lets owners and administrators add, edit, reorder and delete fields. Choose a type when adding a field; it can’t be changed later. For built-in external accounts, Zulip supplies the name and help text. For a custom account, leave the profile URL blank or include `%(username)s` once.

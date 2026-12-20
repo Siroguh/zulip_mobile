@@ -371,7 +371,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (current.subscriptions[joined.id]?.topics == TopicPolicy.GeneralOnly) dispatch(Action.Open(Conversation.Thread(joined, "")))
         else dispatch(Action.OpenChannel(joined))
     }
-    val organization = OrganizationSettings(client, scope) { channels.apply(setOf(Change.Retention(it))) }
+    val organization = OrganizationSettings(client, scope, { current.mutedUsers }) { channels.apply(setOf(Change.Retention(it))) }
     private fun canReply(chat: Conversation) = current.topicIssue(chat) == null && current.postingIssue(chat) == null &&
         chat.key !in current.topicMoves && current.deletingTopic != chat.key
 
@@ -848,7 +848,6 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             users.apply(changes)
             defaults.apply(changes)
             invitations.apply(changes)
-            organization.apply(changes)
             playgrounds.apply(changes)
             composer.apply(changes)
             profiles.subscriptions.apply(changes)
@@ -908,6 +907,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if (muted != null) mutes.apply(muted.ids)
             else if (Change.Registered in changes && !current.mutesLoaded) mutes.apply(emptySet())
             channels.apply(changes)
+            organization.apply(changes)
             offline.value = Change.Disconnected in changes
             if (offline.value) {
                 offlineHistory.apply(changes, current)

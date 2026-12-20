@@ -15,6 +15,11 @@ import chat.rill.core.*
 
 @Composable
 internal fun OrganizationDialog(panel: OrganizationPanel, settings: OrganizationSettings, organization: String, demo: Boolean) {
+    val permissions by settings.permissions.state.collectAsStateWithLifecycle()
+    permissions?.let {
+        OrganizationPermissionsDialog(it, settings.permissions, organization)
+        return
+    }
     val fields by settings.fields.state.collectAsStateWithLifecycle()
     fields?.let {
         ProfileFieldsDialog(it, settings.fields, organization)
@@ -99,6 +104,9 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
             if (panel.privacy.isNotEmpty()) {
                 HorizontalDivider(color = palette.outlineVariant)
                 ActionButton(stringResource(R.string.organization_privacy), ready, secondary = true) { privacy = true }
+            }
+            if (panel.canViewPermissions) {
+                ActionButton(stringResource(R.string.organization_permissions), ready, secondary = true, onClick = settings::openPermissions)
             }
             if (panel.canViewJoining) {
                 ActionButton(stringResource(R.string.joining_title), ready, secondary = true, onClick = settings::openJoining)

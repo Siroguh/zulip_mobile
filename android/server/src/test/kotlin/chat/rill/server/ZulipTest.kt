@@ -204,6 +204,75 @@ class ZulipTest {
         assertFalse(client.profile(2).fields.any { it.id == github.id })
     }
 
+    @Test fun `organization permissions require complete fields supported by this server and plan`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            suspend fun grants(text: String): OrganizationRules? {
+                server.reply(text)
+                server.reply("{}")
+                val rules = client.organizationDefaults().permissions
+                assertEquals("/api/v1/register", server.takeRequest().url.encodedPath)
+                assertEquals("DELETE", server.takeRequest().method)
+                return rules
+            }
+            val queue = fixture("organization-permissions")
+            val all = requireNotNull(grants(queue))
+            assertEquals(24, all.values.size)
+            assertEquals(OrganizationRule.entries.toSet(), all.options.keys)
+            assertEquals(GroupPermission(setOf(1), emptySet()), all.values[OrganizationRule.CreateGroups])
+            assertTrue(all.options.getValue(OrganizationRule.WebChannel).systemOnly)
+            assertNull(grants(queue.replace("530", "325")))
+            val limited = requireNotNull(grants(queue.replace("530", "350").replace("\"realm_plan_type\":1", "\"realm_plan_type\":2")
+                .replace("\"realm_enable_spectator_access\":true", "\"realm_enable_spectator_access\":false")
+                .replace("\"direct_members\":[1]", "\"direct_members\":[1,null]")
+                .replaceFirst("\"allowed_system_groups\":[]", "\"allowed_system_groups\":null")))
+            assertEquals(setOf(OrganizationRule.Directory, OrganizationRule.CreateGroups), limited.planLocked)
+            assertTrue(limited.values.keys.none { it.level > 350 })
+            assertFalse(OrganizationRule.WebChannel in limited.values)
+            assertFalse(OrganizationRule.PublicChannel in limited.values)
+            assertFalse(OrganizationRule.CreateGroups in limited.values)
+        }
+    }
+
+    @Test fun `organization permissions send one guarded field and invalidate on live changes`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val old = GroupPermission(emptySet(), setOf(5))
+            val next = GroupPermission(setOf(2), setOf(11))
+            val rule = OrganizationRule.PublicChannel
+            assertTrue(runCatching { client.setOrganizationPermission(rule, old, next) }.exceptionOrNull() is ChatFailure)
+            server.reply(fixture("organization-permissions"))
+            server.reply(fixture("channel-creation-events"))
+            server.reply("{}")
+            val updates = withTimeout(5000) { client.changes().take(2).toList().last() }
+            assertTrue(Change.OrganizationPermissions in updates)
+            repeat(3) { server.takeRequest() }
+            server.reply("""{"result":"success"}""")
+            client.setOrganizationPermission(rule, old, next)
+            val request = server.takeRequest()
+            assertEquals("PATCH", request.method)
+            assertEquals("/api/v1/realm", request.url.encodedPath)
+            assertEquals("""can_create_public_channel_group={"old":5,"new":{"direct_members":[2],"direct_subgroups":[11]}}""",
+                java.net.URLDecoder.decode(request.body!!.utf8(), "UTF-8"))
+            server.reply("""{"result":"success","ignored_parameters_unsupported":["can_create_public_channel_group"]}""")
+            assertTrue(runCatching { client.setOrganizationPermission(rule, next, old) }.exceptionOrNull() is ChatFailure)
+            assertTrue(java.net.URLDecoder.decode(server.takeRequest().body!!.utf8(), "UTF-8").endsWith("\"new\":5}"))
+        }
+    }
+
+    @Test fun `demo organization grants flow into channel creation and invite options`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val before = demo.organizationGrants(emptySet())
+        val next = GroupPermission(emptySet(), setOf(8))
+        for (rule in listOf(OrganizationRule.PublicChannel, OrganizationRule.InviteLink)) {
+            val old = before.rules.values.getValue(rule)
+            demo.setOrganizationPermission(rule, old, next)
+            assertTrue(runCatching { demo.setOrganizationPermission(rule, old, next) }.exceptionOrNull() is ChatFailure)
+        }
+        assertEquals(next, demo.changes().first().filterIsInstance<Change.ChannelCreation>().single().policy.public)
+        assertEquals(listOf(InviteMethod.Email), demo.inviteOptions().methods)
+    }
+
     @Test fun `organization sign in uses complete versioned maps and refreshes on external provider changes`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

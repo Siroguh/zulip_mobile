@@ -34,10 +34,10 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private val revoked = mutableSetOf<InviteKey>()
     private val newInvites = mutableMapOf<Invitation, String?>()
     override suspend fun inviteOptions(): InviteOptions {
-        val owners = GroupPermission(emptySet(), setOf(10L))
         return inviteOptions(me.id, currentRole(), level, GroupDirectory(groups.associateBy { it.id }, emptyList()),
-            owners, owners, owners, discover(), subscriptions().mapTo(mutableSetOf()) { it.channel.id },
-            defaultChannels().filter { it.selected }.mapTo(mutableSetOf()) { it.channel.id }, email = owners)
+            grant(OrganizationRule.InviteLink), grant(OrganizationRule.AddSubscribers), grant(OrganizationRule.ManageGroups),
+            discover(), subscriptions().mapTo(mutableSetOf()) { it.channel.id },
+            defaultChannels().filter { it.selected }.mapTo(mutableSetOf()) { it.channel.id }, email = grant(OrganizationRule.Invite))
     }
     private fun addInvite(input: NewInvite, email: String? = null, url: String? = null) {
         val reusable = email == null
@@ -98,7 +98,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
 
     override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers, language,
-        code, joining = joinPolicy, signIn = signIn, externalProviders = providers)
+        code, joining = joinPolicy, signIn = signIn, externalProviders = providers, permissions = organizationRules)
     override suspend fun domains() = allowedDomains.toList()
     override suspend fun changeJoining(change: JoinChange) {
         val next = JoiningRules(joinPolicy, domains(), currentRole(), level).after(change) ?: throw ChatFailure(Problem.Forbidden)
@@ -249,7 +249,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private val permissionSettings = json.decodeFromString<kotlinx.serialization.json.JsonObject>(load("group-rules.json"))
     private val groupRules = permissionSettings.groupRules()
     private var groups = json.decodeFromString<GroupList>(load("user-groups.json")).groups.map(GroupWire::group)
-    private val botPolicy = BotPolicy(GroupPermission(emptySet(), setOf(10L)), GroupPermission(emptySet(), setOf(12L)), domain = "demo.example.org")
+    private val botPolicy get() = BotPolicy(grant(OrganizationRule.Bots), grant(OrganizationRule.IncomingBots), domain = "demo.example.org")
     private val topicRules = TopicRules("general chat", allowEmpty = true, limit = 60, noTopicAlias = true)
     private val demoKeys = mutableMapOf<Long, BotKey>()
     private val webhooks = mutableMapOf<Long, WebhookService>()
@@ -370,9 +370,13 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
                 accounts[id] = user.copy(role = change.role.code)
                 val owners = accounts.values.filter { it.role == UserRole.Owner.code }.mapTo(mutableSetOf()) { it.id }
                 val admins = accounts.values.filter { it.role == UserRole.Administrator.code }.mapTo(mutableSetOf()) { it.id }
+                val moderators = accounts.values.filter { it.role == UserRole.Moderator.code }.mapTo(mutableSetOf()) { it.id }
+                val members = accounts.values.filter { !it.bot && it.active && it.role == UserRole.Member.code }.mapTo(mutableSetOf()) { it.id }
                 groups = groups.map { when (it.name.takeIf { _ -> it.system }) {
                     "role:owners" -> it.copy(members = owners)
                     "role:administrators" -> it.copy(members = admins)
+                    "role:moderators" -> it.copy(members = moderators)
+                    "role:members" -> it.copy(members = members)
                     else -> it
                 } }
             }
@@ -589,6 +593,35 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         if (devices.none { it.id == deviceId && it.active }) throw ChatFailure(Problem.Rejected)
     }
     private val level = requireNotNull(settingsQueue.number("zulip_feature_level")).toInt()
+    private var organizationRules = requireNotNull(json.parseToJsonElement(load("organization-permissions.json")).jsonObject.organizationRules(level, 1))
+    private fun grant(rule: OrganizationRule) = organizationRules.values.getValue(rule)
+
+    override suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission) {
+        if (grant(rule) != old || !organizationGrants(mutedUsers.toSet()).valid(rule, value)) throw ChatFailure(Problem.Forbidden)
+        organizationRules = organizationRules.copy(values = organizationRules.values + (rule to value))
+        userUpdates.emit(buildSet {
+            add(Change.OrganizationPermissions)
+            when (rule) {
+                OrganizationRule.PublicChannel, OrganizationRule.PrivateChannel, OrganizationRule.WebChannel,
+                OrganizationRule.TopicPolicy -> add(channelCreation())
+                OrganizationRule.CreateGroups, OrganizationRule.ManageGroups, OrganizationRule.DeletePolicy -> add(groupSettings())
+                OrganizationRule.Bots, OrganizationRule.IncomingBots, OrganizationRule.AddSubscribers, OrganizationRule.DeleteAny -> add(userPolicy())
+                OrganizationRule.Emoji -> add(Change.EmojiPolicy(value))
+                else -> Unit
+            }
+            if (rule in setOf(OrganizationRule.MoveWithin, OrganizationRule.MoveAcross, OrganizationRule.Resolve,
+                    OrganizationRule.DeleteAny, OrganizationRule.DeleteOwn, OrganizationRule.MentionMany)) add(messageRules())
+            if (rule in setOf(OrganizationRule.Invite, OrganizationRule.InviteLink, OrganizationRule.AddSubscribers,
+                    OrganizationRule.ManageGroups)) add(Change.InvitePermissions)
+        })
+    }
+
+    private fun channelCreation() = Change.ChannelCreation(ChannelCreationPolicy(grant(OrganizationRule.PublicChannel),
+        grant(OrganizationRule.PrivateChannel), grant(OrganizationRule.WebChannel), grant(OrganizationRule.TopicPolicy),
+        webEnabled = true, spectators = true, nameLimit = 60, descriptionLimit = 1024))
+    private fun groupSettings() = Change.GroupSettings(grant(OrganizationRule.CreateGroups), grant(OrganizationRule.ManageGroups),
+        groupRules, permissionSettings.channelRules(), grant(OrganizationRule.DeletePolicy))
+    private fun userPolicy() = Change.UserPolicy(level, grant(OrganizationRule.DeleteAny), botPolicy, grant(OrganizationRule.AddSubscribers))
     private val organizationQueue = json.parseToJsonElement(load("organization-privacy-queue.json")).jsonObject
     private var signIn = requireNotNull(organizationQueue.signInMethods(level))
     private val providers = organizationQueue.externalProviders()
@@ -605,9 +638,9 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun typing(target: TypingTarget, start: Boolean) = Unit
     private fun messageRules() = Change.MessageRules(MessagePolicy(level, editing = true, history = HistoryAccess.All,
         receipts = organizationPrivacy.getValue(OrganizationPrivacy.ReceiptAccess),
-        broadcast = GroupPermission(emptySet(), setOf(9L)),
-        move = MovePolicy(MoveGroups(resolve = GroupPermission(emptySet(), setOf(9L)))),
-        delete = DeleteGroups(GroupPermission(emptySet(), setOf(10L)), GroupPermission(emptySet(), setOf(9L)))))
+        broadcast = grant(OrganizationRule.MentionMany),
+        move = MovePolicy(MoveGroups(grant(OrganizationRule.MoveWithin), grant(OrganizationRule.MoveAcross), grant(OrganizationRule.Resolve))),
+        delete = DeleteGroups(grant(OrganizationRule.DeleteAny), grant(OrganizationRule.DeleteOwn))))
 
     override fun changes() = flow {
         emit(setOf<Change>(Change.Registered, Change.Alerts(alerts), Change.MutedUsers(mutedUsers.toSet()), Change.PrivacySettings(privacy, TypingTiming(supportsEdits = true)),
@@ -618,13 +651,12 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.Playgrounds(code.sites), Change.CodeDefault(code.defaultTag),
             Change.UploadLimit(uploadLimitMiB),
             Change.EmojiList(custom),
-            Change.EmojiPolicy(GroupPermission(emptySet(), setOf(10L))),
-            Change.UserPolicy(level, GroupPermission(emptySet(), setOf(10L)), botPolicy),
+            Change.EmojiPolicy(grant(OrganizationRule.Emoji)),
+            userPolicy(),
             messageRules(),
             Change.Topics(topicRules),
             Change.Retention(retention),
-            Change.ChannelCreation(ChannelCreationPolicy(GroupPermission(emptySet(), setOf(9L)), GroupPermission(emptySet(), setOf(9L)),
-                GroupPermission(emptySet(), setOf(10L)), null, webEnabled = true, spectators = true, nameLimit = 60, descriptionLimit = 1024)),
+            channelCreation(),
             Change.AvatarSettings(5, false),
             accountPolicy(),
             Change.CanHideLinkPreviews,
@@ -632,8 +664,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.Preferences(preferences, NotificationOptions(initialSettings.sounds(), push = true, digest = true, cloud = true),
                 level, savedFeatures.noteLimit, savedFeatures.messageLimit, initialSettings.emojiChoices()),
             Change.Folders(folders(), FolderLimits(60, 1024, true)),
-            Change.GroupSettings(GroupPermission(setOf(me.id), emptySet()), GroupPermission(setOf(me.id), emptySet()), groupRules,
-                permissionSettings.channelRules(), GroupPermission(emptySet(), setOf(10L))),
+            groupSettings(),
             Change.PresenceStart(PresenceConfig(presence(-1, false), 60, 140))))
         val inbox = topicKey(20, "Inbox layout")
         emit(setOf(Change.Typing(mapOf(Typist(inbox, 2) to true, Typist(inbox, 6, 111) to true))))

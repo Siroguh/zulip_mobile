@@ -36,41 +36,16 @@ fun ChannelInfo.withPermission(rule: ChannelRule, value: GroupPermission) = when
     ChannelRule.DeleteAny -> copy(delete = delete.copy(any = value))
 }
 
-data class ChannelPermissionChoices(
-    val directory: GroupDirectory, val editable: Map<ChannelRule, PermissionOptions>,
-    val guests: Set<Long>, val muted: Set<Long>, val me: Long,
-) {
-    fun initial(rule: ChannelRule): GroupPermission? {
-        val options = editable[rule] ?: return null
-        return if (options.default in setOf("channel_creator", "stream_creator_or_nobody")) GroupPermission(setOf(me), emptySet())
-        else options.initial(directory, me)
-    }
+typealias ChannelPermissionChoices = PermissionChoices<ChannelRule>
 
-    fun choices(rule: ChannelRule): GroupDirectory {
-        val allowGuests = editable[rule]?.everyone == true
-        return directory.copy(people = directory.people.filter { it.id !in muted && (allowGuests || it.id !in guests) })
-    }
+fun ChannelPermissionChoices.initial(rule: ChannelRule): GroupPermission? {
+    val options = editable[rule] ?: return null
+    return if (options.default in setOf("channel_creator", "stream_creator_or_nobody")) GroupPermission(setOf(me), emptySet())
+    else options.initial(directory, me)
+}
 
-    fun valid(rule: ChannelRule, value: GroupPermission, before: GroupPermission? = null): Boolean {
-        val options = editable[rule] ?: return false
-        if (value == before || !options.valid(value, directory)) return false
-        val people = choices(rule).people.mapTo(mutableSetOf()) { it.id }
-        return (value.users - before?.users.orEmpty()).all { it in people }
-    }
-
-    fun valid(input: NewChannel) = input.permissions.all { (rule, value) ->
-        !(rule == ChannelRule.CreateTopic && input.private && !input.sharedHistory) && valid(rule, value)
-    }
-
-    /** A confirmation describes a specific set of people and groups, including nested groups. */
-    internal fun sameAudience(before: ChannelPermissionChoices, rule: ChannelRule, value: GroupPermission): Boolean {
-        if (editable[rule] != before.editable[rule]) return false
-        val ids = value.users
-        val groups = value.groups.flatMapTo(mutableSetOf()) { directory.closure(it) }
-        return groups.all { directory.groups[it] == before.directory.groups[it] } &&
-            directory.people.filter { it.id in ids } == before.directory.people.filter { it.id in ids } &&
-            ids.none { (it in muted) != (it in before.muted) || (it in guests) != (it in before.guests) }
-    }
+fun ChannelPermissionChoices.valid(input: NewChannel) = input.permissions.all { (rule, value) ->
+    !(rule == ChannelRule.CreateTopic && input.private && !input.sharedHistory) && valid(rule, value)
 }
 
 data class ChannelPermissions(
@@ -99,14 +74,10 @@ internal suspend fun ChatClient.channelPermissions(id: Long, level: Int, setting
 
 internal suspend fun ChatClient.channelPermissionChoices(level: Int, settings: Change.GroupSettings?, muted: Set<Long>,
                                                       info: ChannelInfo? = null, joined: Boolean = false): ChannelPermissionChoices {
-    val groups = groups().associateBy { it.id }
-    val users = organizationUsers().filter { it.active && !it.deleted && !it.imported && !it.system && it.role != UserRole.Unknown }
-    val people = users.map { it.person }.sortedWith(compareBy({ it.name.lowercase() }, { it.id }))
-    val guests = users.filter { it.role == UserRole.Guest || it.botRole == UserRole.Guest }.mapTo(mutableSetOf()) { it.person.id }
-    val directory = GroupDirectory(groups, people)
-    val actor = users.singleOrNull { it.person.id == me.id }?.role
+    val choices = permissionChoices(settings?.channelRules.orEmpty(), muted)
+    val actor = choices.actor
     val admin = actor == UserRole.Owner || actor == UserRole.Administrator
-    fun allows(grant: GroupPermission?) = grant != null && directory.allows(grant, me.id)
+    fun allows(grant: GroupPermission?) = grant != null && choices.directory.allows(grant, me.id)
     val manage = admin || (actor == UserRole.Member || actor == UserRole.Moderator) && (info == null || allows(info.permissions.administer))
     val content = info == null || joined || !info.channel.private || allows(info.permissions.add) || allows(info.permissions.subscribe)
     val editable = settings?.channelRules.orEmpty().filterKeys { rule ->
@@ -119,5 +90,5 @@ internal suspend fun ChatClient.channelPermissionChoices(level: Int, settings: C
         }
     }
     currentCoroutineContext().ensureActive()
-    return ChannelPermissionChoices(directory, editable, guests, muted, me.id)
+    return choices.copy(editable = editable)
 }

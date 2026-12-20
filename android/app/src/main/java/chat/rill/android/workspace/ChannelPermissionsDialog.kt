@@ -3,8 +3,6 @@ package chat.rill.android.workspace
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -35,17 +33,6 @@ private val ChannelRule.hint get() = when (this) {
     ChannelRule.Remove -> R.string.channel_rule_remove_hint
     ChannelRule.Resolve, ChannelRule.DeleteOwn, ChannelRule.DeleteAny -> R.string.channel_rule_moderate_hint
     ChannelRule.MoveWithin, ChannelRule.MoveAcross -> R.string.channel_rule_move_hint
-}
-
-@Composable
-private fun permissionLabels(directory: GroupDirectory): (GroupPermission, Boolean) -> String {
-    val hidden = LocalMutedUsers.current
-    val names = remember(directory, hidden) { directory.people.filterNot { it.id in hidden }.associate { it.id to it.name } }
-    return { value, review ->
-        val groups = value.groups.map { directory.groups[it]?.displayName ?: "#$it" }
-        val people = value.users.map { id -> names[id]?.let { if (review) "$it (#$id)" else it } ?: "#$id" }
-        (groups + people).joinToString(if (review) "\n" else ", ")
-    }
 }
 
 @Composable
@@ -115,30 +102,11 @@ internal fun ChannelPermissionsDialog(panel: ChannelPanel.Permissions, state: Ch
     val channel = "#${access.info.channel.name}"
     val ready = !state.busy && state.problem == null
     var selected by remember(panel, ready) { mutableStateOf<ChannelRule?>(null) }
-    var candidate by remember(selected) { mutableStateOf<GroupPermission?>(null) }
-    var review by remember(selected) { mutableStateOf(false) }
     val rule = selected
     if (rule != null && ready) {
         val old = requireNotNull(access.info.permission(rule))
-        val next = candidate ?: old
-        if (!review) {
-            PermissionPicker(rule.label, access.editable.getValue(rule), next, access.options.choices(rule),
-                { selected = null }, previous = old) { candidate = it; review = true }
-        } else {
-            AlertDialog(onDismissRequest = { review = false }, containerColor = palette.surface,
-                title = { Text(stringResource(rule.label), style = type.titleLarge) },
-                text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(channel, style = type.titleMedium)
-                    Text(stringResource(R.string.channel_rule_current), style = type.titleSmall)
-                    Text(labels(old, true))
-                    HorizontalDivider(color = palette.outlineVariant)
-                    Text(stringResource(R.string.channel_rule_new), style = type.titleSmall)
-                    Text(labels(next, true), color = palette.onSurface)
-                    PermissionHint(rule, access.info.channel.private)
-                } }, confirmButton = { TextButton({ selected = null; channels.changePermission(panel, rule, next) }, enabled = access.valid(rule, next)) {
-                    Text(stringResource(R.string.save))
-                } }, dismissButton = { TextButton({ review = false }) { Text(stringResource(R.string.back)) } })
-        }
+        PermissionEditor(rule.label, channel, rule, old, access.options, { selected = null },
+            { PermissionHint(rule, access.info.channel.private) }) { channels.changePermission(panel, rule, it) }
         return
     }
     AlertDialog(onDismissRequest = channels::back, containerColor = palette.surface,

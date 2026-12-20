@@ -155,6 +155,14 @@ Renaming or moving a dropdown option preserves everyone’s selections. Removing
 
 ![Custom profile fields, editing Team options and reviewing the removal of Design](android/docs/profile-fields.png)
 
+### Organization permissions
+
+Owners and administrators can open **Account → Organization settings → Organization permissions** and search by permission, group or person. Choose who can create channels, invite people, send direct messages, move or delete messages, manage groups and bots, and more. The available choices depend on your server, plan and role.
+
+Compare the current and proposed access before saving. Changes apply to existing accounts. If someone changes a permission or its group membership during review, check the updated selection before saving.
+
+![Organization permissions, group and person selection, and review before saving](android/docs/organization-permissions.png)
+
 ### Organization exports
 
 In **Organization settings → Data exports**, administrators and owners can request an archive for importing into Zulip. Choose public data only or include private messages accessible to consenting members. Owners can include all private messages when the organization allows full content access.
@@ -173,7 +181,7 @@ The list shows who requested each export and whether it is ready, in progress, f
 | Search and links | Open conversation, message and supported search links. Save and reuse filters. | Some web filter combinations and direct links to saved views. |
 | Sign-in | Browser sign-in through providers offered by the organization. | Native passkey sign-in. |
 | Language | Set the language of Zulip web, desktop, personal notifications and organization notices. | Translations of Rill’s own menus, which are in English. |
-| Permissions | Review and change permissions on new and existing channels. Rill checks who can post, start topics, invite people, move, edit and delete messages. | Organization-wide permission editors. |
+| Permissions | Review and change organization and channel permissions. View the workplace billing group. | Change workplace billing membership and organization time limits for editing, deleting and moving messages. |
 | Organization defaults | Set preferences for new members. | Reset existing members’ settings to organization defaults. |
 | Integrations | Create call links and manage bots and webhooks. | Configure call providers and manage bot storage. |
 

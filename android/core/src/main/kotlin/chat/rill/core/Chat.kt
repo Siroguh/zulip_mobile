@@ -101,6 +101,7 @@ sealed interface Change {
     data object Exports : Change
     data object Joining : Change
     data object SignInMethods : Change
+    data object OrganizationPermissions : Change
     data object ProfileFields : Change
     data object PushDevices : Change
     data class Linkifiers(val items: List<Linkifier>) : Change
@@ -170,6 +171,7 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun setOrganizationRetention(value: MessageRetention)
     suspend fun setOrganizationLanguage(value: Setting.Language)
     suspend fun setSignInMethods(enabled: Map<String, Boolean>)
+    suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission)
     suspend fun customFields(): List<CustomField>
     suspend fun changeCustomFields(change: FieldChange, level: Int): Long?
     suspend fun changeCodeSettings(change: CodeChange): Long?
