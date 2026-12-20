@@ -3,6 +3,7 @@ package chat.rill.android.workspace
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -220,7 +221,12 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             if (screen is Screen.Home) {
                 Tool(R.drawable.ms_account_circle, stringResource(R.string.account)) { account = true }
             } else Tool(R.drawable.ms_chevron_left, stringResource(if (writing) R.string.collapse_composer else R.string.back), back)
-            Header(state, client.organization, availability, headerCount, Modifier.weight(1f))
+            val channel = screen.channelContext
+            val info = if (channel == null || writing) Modifier else Modifier.heightIn(min = 48.dp)
+                .clickable(onClickLabel = stringResource(R.string.channel_info), role = Role.Button) {
+                    store.channels.details(channel, channel.id in state.subscriptions)
+                }
+            Header(state, client.organization, availability, headerCount, Modifier.weight(1f).then(info))
             if (writing) {
                 TextButton({ store.composer.preview(state.draft, destination = (screen as? Screen.Thread)?.chat) }, enabled = state.draft.isNotBlank() && !state.sending) {
                     Text(stringResource(R.string.preview_message))
@@ -489,7 +495,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             Text(stringResource(if (session.demo) R.string.leave_demo else R.string.sign_out), color = palette.error)
         } },
         dismissButton = { TextButton({ account = false }) { Text(stringResource(R.string.close)) } })
-    ChannelDialog(store.channels, client.me, folders.active, preferences, notifications) { dispatch(Action.OpenFeed(it)) }
+    ChannelDialog(store.channels, client.me, client.organization, folders.active, preferences, notifications) { dispatch(Action.OpenFeed(it)) }
 }
 
 @Composable
@@ -503,7 +509,7 @@ private fun Header(state: Workspace, organization: String, availability: Availab
         is Screen.Thread -> screen.chat.displayTitle()
         Screen.Directory -> stringResource(if (state.recipients == null) R.string.directory else R.string.new_group)
     }
-    Column(modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
+    Column(modifier.padding(horizontal = 4.dp, vertical = 6.dp), verticalArrangement = Arrangement.Center) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, Modifier.weight(1f, fill = false), style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (count != null) UnreadCount(count)

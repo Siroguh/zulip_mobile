@@ -125,8 +125,10 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                 if (source.id in state.subscriptions) DropdownMenuItem(text = { Text(stringResource(R.string.channel_topics)) },
                     onClick = { menu = false; dispatch(Action.OpenChannel(source)) })
             }
-            if (screen is Screen.Topics) DropdownMenuItem(text = { Text(stringResource(R.string.channel_info)) },
-                onClick = { menu = false; channels.details(screen.channel, joined = true) })
+            screen.channelContext?.let { source ->
+                DropdownMenuItem(text = { Text(stringResource(R.string.channel_info)) },
+                    onClick = { menu = false; channels.details(source, source.id in state.subscriptions) })
+            }
             if (screen is Screen.Topics) DropdownMenuItem(text = { Text(stringResource(R.string.channel_preferences)) },
                 onClick = { menu = false; channels.options(screen.channel) })
             if (screen is Screen.Thread && screen.chat is Conversation.Direct) DropdownMenuItem(

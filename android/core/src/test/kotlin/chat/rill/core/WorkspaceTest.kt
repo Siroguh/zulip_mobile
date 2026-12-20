@@ -5047,6 +5047,114 @@ class WorkspaceTest {
         assertTrue(panel().choices!!.valid(input.copy(retention = MessageRetention.Inherit)))
     }
 
+    @Test fun `editing a description from browse cannot change privacy or join the channel`() = runTest {
+        val base = Client().apply { admin = true }
+        var target = ChannelInfo(Channel(20, "research"), "Original")
+        var writes = 0
+        val client = object : ChatClient by base {
+            override suspend fun channelInfo(id: Long) = target
+            override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) {
+                assertEquals(target.copy(description = "Notes"), updated)
+                target = updated
+                writes++
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val channels = store.channels
+        channels.apply(setOf(Change.UserPolicy(348)))
+        channels.browse()
+        advanceUntilIdle()
+        channels.details(target.channel, false)
+        advanceUntilIdle()
+        channels.editChannel(target)
+        assertTrue(channels.state.value!!.panel is ChannelPanel.Details)
+        channels.apply(setOf(Change.UserPolicy(349)))
+        channels.editChannel(target)
+        channels.editChannel(target.withAccess(ChannelAccess.Private))
+        assertFalse((channels.state.value!!.panel as ChannelPanel.Edit).valid)
+        channels.editChannel(target.copy(description = "Notes"))
+        channels.saveChannel()
+        advanceUntilIdle()
+        assertEquals(1, writes)
+        assertEquals("Notes", (channels.state.value!!.panel as ChannelPanel.Details).info.description)
+        assertFalse(20L in store.state.value.subscriptions)
+        channels.back()
+        advanceUntilIdle()
+        assertTrue(channels.state.value!!.panel is ChannelPanel.Browse)
+        channels.close()
+        channels.details(target.channel, false)
+        advanceUntilIdle()
+        channels.back()
+        assertNull(channels.state.value)
+    }
+
+    @Test fun `channel edits recheck grants and settings without losing the open topic or reply`() = runTest {
+        val base = Client()
+        val grants = listOf(UserGroup(11, "Team", "", emptySet(), setOf(12)), UserGroup(12, "Leads", "", setOf(1), emptySet()))
+        var target = ChannelInfo(channel, "Original", permissions = SubscriberPermissions(administer = GroupPermission(emptySet(), setOf(11))))
+        var writes = 0
+        val client = object : ChatClient by base {
+            override suspend fun channelInfo(id: Long) = target
+            override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) {
+                assertEquals(target, original)
+                writes++
+                target = updated
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val channels = store.channels
+        fun details() = channels.state.value!!.panel as ChannelPanel.Details
+        store.dispatch(Action.OpenChannel(channel))
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        store.dispatch(Action.Edit("Keep this reply"))
+        channels.details(channel, true)
+        advanceUntilIdle()
+        assertFalse(details().administer)
+        channels.editChannel(target)
+        assertFalse(details().administer)
+        base.groups = grants
+        channels.apply(setOf(Change.Groups))
+        advanceUntilIdle()
+        assertTrue(details().administer)
+        channels.editChannel(target.copy(description = "Mine"))
+        base.groups = emptyList()
+        channels.saveChannel()
+        advanceUntilIdle()
+        assertEquals(0, writes)
+        assertFalse(details().administer)
+        base.admin = true
+        channels.apply(setOf(Change.AccountChanged))
+        advanceUntilIdle()
+        channels.editChannel(target.copy(description = "Mine"))
+        target = target.copy(description = "Concurrent change")
+        channels.saveChannel()
+        advanceUntilIdle()
+        assertEquals(0, writes)
+        assertTrue(details().changed)
+        assertEquals("Mine", details().unsavedDescription)
+        channels.editChannel(target.copy(description = "Reviewed"))
+        target = target.copy(subscriberCount = 42)
+        channels.saveChannel()
+        channels.saveChannel()
+        advanceUntilIdle()
+        assertEquals(1, writes)
+        assertEquals("Reviewed", target.description)
+        assertEquals(42, target.subscriberCount)
+        assertEquals(Screen.Thread(first), store.state.value.screen)
+        assertEquals("Keep this reply", store.state.value.draft)
+        channels.details(channel, true)
+        advanceUntilIdle()
+        val renamed = channel.copy(name = "product-design")
+        channels.editChannel(target.copy(channel = renamed))
+        channels.saveChannel()
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(first.copy(channel = renamed)), store.state.value.screen)
+        assertEquals("Keep this reply", store.state.value.draft)
+        store.dispatch(Action.Back)
+        assertEquals(Screen.Topics(renamed), store.state.value.screen)
+    }
+
     @Test fun `channel code defaults follow nested grants and reject changed inheritance before a single reconciled write`() = runTest {
         val base = Client()
         val grants = listOf(UserGroup(11, "Team", "", emptySet(), setOf(12)), UserGroup(12, "Leads", "", setOf(1), emptySet()))

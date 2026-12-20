@@ -74,9 +74,13 @@ internal fun EditChannel(panel: ChannelPanel.Edit, state: ChannelState, channels
             state.problem?.let { ProblemText(it) }
             Field(input.channel.name, { channels.editChannel(input.copy(channel = input.channel.copy(name = it))) },
                 stringResource(R.string.channel_name), enabled = enabled)
+            if (panel.nameTooLong) LengthError(requireNotNull(panel.nameLimit))
             Field(input.description, { channels.editChannel(input.copy(description = it)) },
                 stringResource(R.string.channel_description), maxLines = 5, enabled = enabled)
+            if (panel.descriptionTooLong) LengthError(requireNotNull(panel.descriptionLimit))
+            Text(stringResource(R.string.channel_description_tip), style = type.bodySmall)
             FolderPicker(folders, input.folder, enabled) { channels.editChannel(input.copy(folder = it)) }
+            if (!panel.joined) return@Column
             Text(stringResource(R.string.channel_access), style = type.titleSmall)
             Choice(input.access, ChannelAccess.entries.associateWith { it.label }, enabled) {
                 if (input.access != it) channels.editChannel(input.withAccess(it))

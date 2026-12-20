@@ -19,8 +19,15 @@ data class ChannelInfo(
     val createTopic: GroupPermission? = null,
     val legacyPost: Int? = null,
     val codeTag: String? = null,
+    val renderedDescription: String = "",
+    val subscriberCount: Int? = null,
 ) {
     val posting get() = PostingRules(post, createTopic, legacyPost)
+    fun descriptionBody() = renderedDescription.takeIf { it.isNotBlank() }?.let {
+        MessageBody(it, hidePreviews = true, hideImages = true)
+    }
+    val descriptionPreview by lazy { descriptionBody()?.preview ?: description }
+    fun matches(query: String) = channel.name.contains(query, true) || descriptionPreview.contains(query, true)
 }
 
 interface ChannelClient {
@@ -50,10 +57,15 @@ sealed interface ChannelPanel {
     data class Details(val info: ChannelInfo, val joined: Boolean, val canSetPush: Boolean = false,
                        val policy: RetentionPolicy? = null, val canSetRetention: Boolean = false,
                        val retentionChanged: Boolean = false, val code: CodeSettings? = null,
-                       val canSetCode: Boolean = false, val codeChanged: Boolean = false) : ChannelPanel
-    data class Edit(val original: ChannelInfo, val input: ChannelInfo = original) : ChannelPanel {
+                       val canSetCode: Boolean = false, val codeChanged: Boolean = false,
+                       val administer: Boolean = false, val changed: Boolean = false,
+                       val unsavedDescription: String? = null) : ChannelPanel
+    data class Edit(val original: ChannelInfo, val input: ChannelInfo = original,
+                    val nameLimit: Int? = null, val descriptionLimit: Int? = null, val joined: Boolean = true) : ChannelPanel {
         val trimmed get() = input.copy(channel = input.channel.copy(name = input.channel.name.trim()))
-        val valid get() = input.channel.name.isNotBlank() && original != trimmed
+        val nameTooLong get() = nameLimit != null && input.channel.name.trim().let { it.codePointCount(0, it.length) > nameLimit }
+        val descriptionTooLong get() = descriptionLimit != null && input.description.let { it.codePointCount(0, it.length) > descriptionLimit }
+        val valid get() = input.channel.name.isNotBlank() && original != trimmed && !nameTooLong && !descriptionTooLong
     }
     data class Email(val details: Details, val address: String) : ChannelPanel
     data class Archived(val items: List<ChannelInfo> = emptyList()) : ChannelPanel
@@ -105,6 +117,7 @@ class Channels(
     private var sites = emptyList<Playground>()
     private val code get() = codeDefault?.takeIf { featureLevel >= 530 }?.let { CodeSettings(it, sites) }
     private var detailsChanged = false
+    private var returnToBrowse = false
 
     internal fun apply(changes: Set<Change>) {
         val level = changes.filterIsInstance<Change.UserPolicy>().singleOrNull()?.level
@@ -123,11 +136,11 @@ class Channels(
         val next = changes.filterIsInstance<Change.Retention>().singleOrNull()
         if (next != null || Change.Registered in changes) retention = next?.policy
         val refresh = next != null || before != pushSupported || Change.Registered in changes || Change.People in changes || Change.AccountChanged in changes ||
-            previousCode != code || code != null && Change.Groups in changes
+            previousCode != code || Change.Groups in changes
         if (refresh || Change.Channels in changes) {
             val panel = mutable.value?.panel
             if (panel is ChannelPanel.Details && mutable.value?.busy == false) details(panel.info.channel, panel.joined)
-            else if (panel is ChannelPanel.Details || panel is ChannelPanel.Loading && !panel.options) detailsChanged = true
+            else if (panel is ChannelPanel.Details || panel is ChannelPanel.Edit || panel is ChannelPanel.Loading && !panel.options) detailsChanged = true
         }
         val update = changes.filterIsInstance<Change.ChannelCreation>().singleOrNull()
         if (update != null || Change.Registered in changes) policy = update?.policy
@@ -142,6 +155,7 @@ class Channels(
         writing = false
         choicesChanged = false
         detailsChanged = false
+        returnToBrowse = false
         mutable.value = null
     }
 
@@ -154,16 +168,15 @@ class Channels(
             if (panel.choices == null) loadChoices()
             return
         }
-        close()
+        val browsing = returnToBrowse
         when (panel) {
             is ChannelPanel.Members -> details(panel.details.info.channel, panel.details.joined)
-            is ChannelPanel.Edit -> details(panel.original.channel, true)
+            is ChannelPanel.Edit -> details(panel.original.channel, panel.joined)
             is ChannelPanel.Email -> details(panel.details.info.channel, panel.details.joined)
             is ChannelPanel.Archived -> browse()
             is ChannelPanel.Create -> browse()
-            is ChannelPanel.Details -> if (!panel.joined) browse()
-            is ChannelPanel.Loading -> if (!panel.joined) browse()
-            else -> Unit
+            is ChannelPanel.Details, is ChannelPanel.Loading -> if (browsing) browse() else close()
+            else -> close()
         }
     }
 
@@ -177,7 +190,9 @@ class Channels(
     }
 
     fun details(channel: Channel, joined: Boolean) {
+        val browsing = mutable.value?.panel is ChannelPanel.Browse || returnToBrowse
         close()
+        returnToBrowse = browsing
         mutable.value = ChannelState(ChannelPanel.Loading(channel, joined))
         run { loadDetails(channel.id, joined) }
     }
@@ -189,13 +204,13 @@ class Channels(
             val push = pushSupported && info.defaultPush != null
             val editable = info.retention != null && retention?.customizable == true
             val languages = code.takeIf { info.codeTag != null }
-            val role = if (push || editable || languages != null) client.currentRole() else null
+            val role = try { client.currentRole() } catch (_: ChatFailure) { null }
             val admin = role == UserRole.Owner || role == UserRole.Administrator
-            val canSetCode = languages != null && (admin || (role == UserRole.Member || role == UserRole.Moderator) &&
-                canAdminister(info.permissions.administer))
+            val administer = admin || (role == UserRole.Member || role == UserRole.Moderator) &&
+                canAdminister(info.permissions.administer)
             currentCoroutineContext().ensureActive()
             if (!detailsChanged) return ChannelPanel.Details(info, joined, push && admin, retention, editable && role == UserRole.Owner,
-                code = languages, canSetCode = canSetCode)
+                code = languages, canSetCode = languages != null && administer, administer = administer)
         } while (true)
     }
 
@@ -305,21 +320,43 @@ class Channels(
     fun editChannel(input: ChannelInfo) {
         val panel = mutable.value?.takeUnless { it.busy }?.panel ?: return
         val original = when (panel) {
-            is ChannelPanel.Details -> panel.info.takeIf { panel.joined }
+            is ChannelPanel.Details -> panel.info.takeIf { panel.administer && (panel.joined || featureLevel >= 349) }
             is ChannelPanel.Edit -> panel.original
             else -> null
         } ?: return
-        if (input.channel.id == original.channel.id && input.defaultPush == original.defaultPush && input.retention == original.retention && input.codeTag == original.codeTag)
-            mutable.value = ChannelState(ChannelPanel.Edit(original, input))
+        val joined = if (panel is ChannelPanel.Details) panel.joined else (panel as ChannelPanel.Edit).joined
+        val metadata = original.copy(channel = original.channel.copy(name = input.channel.name),
+            description = input.description, folder = input.folder)
+        val allowed = if (!joined) metadata else metadata.copy(channel = metadata.channel.copy(private = input.channel.private),
+            webPublic = input.webPublic, sharedHistory = input.sharedHistory, topics = input.topics)
+        if (input == allowed) mutable.value = ChannelState(ChannelPanel.Edit(original, input, policy?.nameLimit, policy?.descriptionLimit, joined))
     }
 
     fun saveChannel() {
         val panel = mutable.value?.panel as? ChannelPanel.Edit ?: return
         if (!panel.valid) return
         run(write = true) {
-            client.editChannel(panel.original, panel.trimmed)
+            val id = panel.original.channel.id
+            val joined = client.subscriptions().any { it.channel.id == id }
+            val fresh = loadDetails(id, joined)
+            // Membership changes and re-rendered Markdown do not change the settings being edited.
+            fun ChannelInfo.comparable() = copy(subscriberCount = null, renderedDescription = "")
+            if (!fresh.administer || joined != panel.joined || !joined && featureLevel < 349 ||
+                fresh.info.comparable() != panel.original.comparable() ||
+                !panel.copy(nameLimit = policy?.nameLimit, descriptionLimit = policy?.descriptionLimit).valid)
+                return@run fresh.copy(changed = true, unsavedDescription = panel.input.description.takeIf { it != panel.original.description })
+            val updated = panel.trimmed.copy(subscriberCount = fresh.info.subscriberCount,
+                renderedDescription = if (panel.input.description == fresh.info.description) fresh.info.renderedDescription else "")
+            try {
+                client.editChannel(fresh.info, updated)
+            } catch (failure: ChatFailure) {
+                val latest = try { loadDetails(id, joined) } catch (_: ChatFailure) { throw failure }
+                if (latest.info.comparable() != updated.comparable()) throw failure
+                if (!joined) return@run latest
+            }
             currentCoroutineContext().ensureActive()
-            channelChanged(panel.trimmed)
+            if (!joined) return@run loadDetails(id, false)
+            channelChanged(updated)
             null
         }
     }
@@ -338,8 +375,12 @@ class Channels(
     fun archive(channel: Channel) {
         val panel = mutable.value?.panel
         val restoring = panel is ChannelPanel.Archived && panel.items.any { it.channel == channel }
-        if (!restoring && (panel !is ChannelPanel.Details || !panel.joined || panel.info.channel != channel)) return
+        if (!restoring && (panel !is ChannelPanel.Details || !panel.joined || !panel.administer || panel.info.channel != channel)) return
         run(write = true) {
+            if (!restoring) {
+                val fresh = loadDetails(channel.id, true)
+                if (!fresh.administer || fresh.info.channel != channel) return@run fresh.copy(changed = true)
+            }
             client.archive(channel.id, !restoring)
             currentCoroutineContext().ensureActive()
             channelChanged(null)

@@ -87,6 +87,14 @@ An explicit language on a block takes precedence over the channel default. Chann
 
 ![External site confirmation, organization code settings, and a removal warning about the default language](android/docs/playgrounds.png)
 
+### Channel information
+
+Tap the header of a topic, topic list or channel feed to read the description, see subscribers and follow pinned links. A link to a specific message opens with automatic reading paused. **Browse channels** searches channel names and visible description text.
+
+In **Edit channel**, use Markdown to pin a channel (`#**design**`), topic (`#**design>Inbox layout**`), message (`#**design>Inbox layout@109**`) or website (`[label](URL)`).
+
+![Finding a channel by description, pinned links in channel information and a pinned message with reading paused](android/docs/channels.png)
+
 ### People, channels and settings
 
 | Area | What you can do |

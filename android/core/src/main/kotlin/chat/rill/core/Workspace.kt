@@ -340,9 +340,20 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         } else {
             val id = info.channel.id
             val updated = Subscription(info.channel, current.subscriptions[id]?.options ?: ChannelOptions(), info.topics, info.folder, info.posting)
-            current = current.copy(screen = Screen.Topics(info.channel), subscriptions = current.subscriptions + (id to updated))
+            fun Screen.updatedChannel(): Screen = if (channelContext?.id != id) this else when (this) {
+                is Screen.Thread -> copy(chat = (chat as Conversation.Thread).copy(channel = info.channel))
+                is Screen.Timeline -> copy(channel = info.channel)
+                is Screen.Topics -> Screen.Topics(info.channel)
+                else -> this
+            }
+            for (index in history.indices) {
+                val prior = history[index]
+                if (prior.screen.channelContext?.id == id) history[index] = prior.copy(screen = prior.screen.updatedChannel())
+            }
+            val screen = current.screen.updatedChannel()
+            current = current.copy(screen = screen, subscriptions = current.subscriptions + (id to updated))
             checkPosting()
-            load()
+            load(silent = screen !is Screen.Topics, reconcile = true)
         }
     }) { joined ->
         offlineHistory.apply(setOf(Change.Channels), current)

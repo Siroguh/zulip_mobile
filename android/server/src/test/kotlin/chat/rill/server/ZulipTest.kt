@@ -2794,6 +2794,46 @@ class ZulipTest {
         assertEquals(before, client.subscriptions())
     }
 
+    @Test fun `channel information displays rendered links and keeps Markdown for editing`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("streams"))
+            val discovered = client.discover()
+            server.takeRequest()
+            val research = discovered.single { it.channel.id == 70L }
+            assertEquals("Discuss interviews and field notes with #design.", research.descriptionPreview)
+            assertTrue(research.matches("field notes with #DESIGN"))
+            assertEquals("Release announcements.", discovered.single { it.channel.id == 80L }.descriptionPreview)
+            server.reply(fixture("stream-info"))
+            val info = client.channelInfo(70)
+            server.takeRequest()
+            assertEquals(5, info.subscriberCount)
+            assertEquals(research.descriptionPreview, info.descriptionPreview)
+            assertEquals("Discuss **interviews** and field notes with #**design**.", info.description)
+            val spans = (info.descriptionBody()!!.blocks.single() as Block.Paragraph).spans
+            assertTrue(spans.single { it.text == "interviews" }.bold)
+            assertEquals("/#narrow/channel/20-design", spans.single { it.text == "#design" }.href)
+            server.reply("""{"result":"success"}""")
+            client.editChannel(info, info.copy(description = "**Notes**"))
+            assertEquals("description=**Notes**", java.net.URLDecoder.decode(server.takeRequest().body!!.utf8(), "UTF-8"))
+        }
+    }
+
+    @Test fun `demo refreshes pinned links after editing and creating channels`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val design = client.channelInfo(20)
+        val text = "#**design>Inbox layout@109**"
+        client.editChannel(design, design.copy(description = text))
+        val next = client.channelInfo(20)
+        assertEquals(text, next.description)
+        assertEquals("/#narrow/channel/20-design/topic/Inbox.20layout/near/109", next.descriptionBody()!!.previewRuns.single().href)
+        val channel = client.createChannel(NewChannel("Guides", description = "Read #**design**"))
+        assertEquals("Read #design", client.channelInfo(channel.id).descriptionPreview)
+        assertEquals(1, client.channelInfo(channel.id).subscriberCount)
+        client.editChannel(next, next.copy(description = ""))
+        assertNull(client.channelInfo(20).descriptionBody())
+    }
+
     @Test fun `channel edits send only changed settings and unarchive uses PATCH`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

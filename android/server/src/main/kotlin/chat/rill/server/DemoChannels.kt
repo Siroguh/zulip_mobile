@@ -87,16 +87,23 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
         if (id in archived) throw ChatFailure(Problem.Forbidden)
     }
     override suspend fun channelEmail(id: Long) = "channel-$id@example.org"
+    private fun renderDescription(text: String) = demoMarkdown(text) { name, topic ->
+        linked(name)?.let { channel ->
+            if (topic == null) channel.fragment() else Conversation.Thread(channel, topic).fragment(me)
+        }
+    }
     override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) {
         checkActive(original.channel.id)
         if (catalog.values.any { it.channel.id != original.channel.id && it.channel.name.equals(updated.channel.name, true) })
             throw ChatFailure(Problem.Server)
         if (updated.channel.private) defaults.remove(original.channel.id)
-        catalog[original.channel.id] = updated
+        catalog[original.channel.id] = if (original.description == updated.description) updated else
+            updated.copy(renderedDescription = renderDescription(updated.description))
     }
     override suspend fun channelInfo(id: Long): ChannelInfo {
         checkActive(id)
-        return catalog[id] ?: throw ChatFailure(Problem.MissingChannel)
+        val info = catalog[id] ?: throw ChatFailure(Problem.MissingChannel)
+        return info.copy(subscriberCount = members.getValue(id).size)
     }
     override suspend fun subscribers(id: Long) = members.getValue(id).toList()
 
@@ -117,7 +124,7 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
         val channel = Channel(catalog.keys.max() + 1, input.name, input.private)
         catalog[channel.id] = ChannelInfo(channel, input.description, input.access == ChannelAccess.Web,
             !input.private || input.sharedHistory, input.topics, input.folder, input.defaultPush, retention = input.retention,
-            post = everyone, createTopic = everyone, codeTag = input.codeTag)
+            post = everyone, createTopic = everyone, codeTag = input.codeTag, renderedDescription = renderDescription(input.description))
         if (input.defaultChannel && !input.private) defaults.add(channel.id)
         members[channel.id] = input.subscribers.others.mapTo(mutableSetOf()) { it.person }
         if (input.subscribers.includeMe) {

@@ -42,12 +42,22 @@ private fun Element.image(original: String): InlineImage {
         pending = hasClass("image-loading-placeholder"))
 }
 
-class MessageBody(html: String, hidePreviews: Boolean = false, actionAuthor: Person? = null) {
+class MessageBody(html: String, hidePreviews: Boolean = false, actionAuthor: Person? = null, hideImages: Boolean = false) {
     val blocks: List<Block>
     val action: Boolean
     val hasLinkPreviews: Boolean
     init {
         val root = Jsoup.parseBodyFragment(html).body()
+        // Channel descriptions keep links to files, but don't display inline image previews.
+        if (hideImages) {
+            for (image in root.select("img.inline-image")) {
+                val url = image.attr("data-original-src").ifBlank { image.attr("src") }
+                val label = image.attr("alt").ifBlank { url.substringAfterLast('/') }
+                if (image.closest("a") == null) image.replaceWith(Element("a").attr("href", url).text(label))
+                else image.removeClass("inline-image")
+            }
+            root.select(".message_inline_image img, .message_inline_ref img").remove()
+        }
         // Never load embed CSS, iframe markup or third-party thumbnails. Retain the original link.
         val previews = root.select(".message_embed, .embed-video, .youtube-video")
         hasLinkPreviews = previews.isNotEmpty()

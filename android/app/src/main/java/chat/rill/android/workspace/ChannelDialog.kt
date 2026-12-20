@@ -20,7 +20,7 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
-internal fun ChannelDialog(channels: Channels, me: Person, folders: List<ChannelFolder>, preferences: PreferenceState, alertsOnly: Boolean,
+internal fun ChannelDialog(channels: Channels, me: Person, organization: String, folders: List<ChannelFolder>, preferences: PreferenceState, alertsOnly: Boolean,
                            openFeed: (Channel) -> Unit) {
     val current by channels.state.collectAsStateWithLifecycle()
     val state = current ?: return
@@ -121,7 +121,16 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
                         info.channel.private -> R.string.private_channel
                         else -> R.string.public_channel
                     }), style = type.titleSmall)
-                    if (info.description.isNotBlank()) Text(info.description, style = type.bodyMedium)
+                    if (panel.changed) Text(stringResource(R.string.channel_settings_changed), color = palette.error)
+                    panel.unsavedDescription?.takeIf { it.isNotBlank() }?.let {
+                        Text(stringResource(R.string.channel_unsaved_description), style = type.titleSmall)
+                        SelectionContainer { Text(it, style = type.bodyMedium) }
+                        HorizontalDivider(color = palette.outlineVariant)
+                    }
+                    val body = remember(info.renderedDescription) { info.descriptionBody() }
+                    if (body != null) SelectionContainer { MessageText(body, organization) }
+                    else if (info.description.isNotBlank()) SelectionContainer { Text(info.description, style = type.bodyMedium) }
+                    info.subscriberCount?.let { Text(stringResource(R.string.channel_subscriber_count, it), style = type.bodySmall) }
                     folders.find { it.id == info.folder }?.let { Text(stringResource(R.string.folder_label, it.name), style = type.bodySmall) }
                     Text(stringResource(if (info.sharedHistory) R.string.shared_history else R.string.no_history), style = type.bodySmall)
                     if (panel.retentionChanged) Text(stringResource(R.string.retention_changed), color = palette.error)
@@ -139,7 +148,11 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
                     ActionButton(stringResource(R.string.subscribers), enabled, secondary = true) { channels.members() }
                     if (panel.joined) {
                         ActionButton(stringResource(R.string.channel_email), enabled, secondary = true, onClick = channels::email)
+                    }
+                    if (panel.administer && (panel.joined || preferences.featureLevel >= 349)) {
                         ActionButton(stringResource(R.string.edit_channel), enabled, secondary = true) { channels.editChannel(info) }
+                    }
+                    if (panel.joined && panel.administer) {
                         TextButton({ archive = info.channel }, enabled = enabled) {
                             Text(stringResource(R.string.archive_channel), color = palette.error)
                         }
@@ -152,7 +165,7 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
                         Text(stringResource(R.string.archived_channels))
                     }
                     Field(query, { query = it }, stringResource(R.string.filter_channels), icon = R.drawable.ms_search)
-                    val results = available.filter { it.channel.name.contains(query.trim(), true) || it.description.contains(query.trim(), true) }
+                    val results = remember(available, query) { available.filter { it.matches(query.trim()) } }
                     if (enabled && results.isEmpty() && state.problem == null) Text(stringResource(R.string.no_matches))
                     LazyColumn(Modifier.heightIn(max = 380.dp)) {
                         items(results, key = { it.channel.id }) { info ->
@@ -161,7 +174,7 @@ internal fun ChannelDialog(channels: Channels, me: Person, folders: List<Channel
                             }
                                 .heightIn(min = 48.dp).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("#${info.channel.name}", style = type.titleSmall, color = palette.onSurface)
-                                if (info.description.isNotBlank()) Text(info.description, style = type.bodySmall,
+                                if (info.descriptionPreview.isNotBlank()) Text(info.descriptionPreview, style = type.bodySmall,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                             HorizontalDivider(color = palette.outlineVariant)

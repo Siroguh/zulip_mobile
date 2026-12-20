@@ -213,6 +213,10 @@ On Zulip 11.0 (feature level 407) or later, administrators can use **Organizatio
 
 ## Channels
 
+Tap the header of a topic, channel feed or topic list to open **Channel information**. Read the full description, open a linked conversation or see the subscriber count when the server provides it. **Browse channels** searches the visible description, including link labels. Spoiler contents stay out of previews and search.
+
+Channel administrators can use **Edit channel** to pin references in the description. Use `#**design**`, `#**design>Inbox layout**`, `#**design>Inbox layout@109**` or `[label](URL)`. The editor keeps the Markdown source. Images appear as links. Saving from a topic keeps the topic and reply open. From feature level 349, administrators can also edit the name, description and folder of a channel they can browse without joining it.
+
 Choose **Channel feed** from a topic’s actions, its channel’s topic list or the information panel of an accessible public channel. The feed skips muted topics, even when you deliberately open a muted channel. **Recent → Combined feed** shows full messages across unmuted conversations. Tap a heading or choose **Open conversation** on an individual message to reply in context. Back returns to the selected message. Search starts with the feed filter, which you can edit.
 
 **Account → Navigation → Mark as read on scroll** has independent settings for this Android device (all accounts, retained across restarts) and the account’s web and desktop clients. **Always** marks visible messages read in foreground feeds and conversations. **Only in conversations** skips channel and combined feeds. **Never** leaves reading manual. A dot marks each unread message. Use **Mark as read** in its menu or **Mark all as read** in the header menu. Marking a message unread exits the open transcripts so it stays unread. Channel-wide actions include muted topics and older history; check the scope in the confirmation.

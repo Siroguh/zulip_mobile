@@ -209,6 +209,10 @@
     <string name="confirm_history_access">New subscribers will be able to read earlier messages in #%1$s.</string>
     <string name="channel_name">Channel name</string>
     <string name="channel_description">Description</string>
+    <string name="channel_description_tip">Pin links with Markdown: [label](URL), #**channel** or #**channel&gt;topic**.</string>
+    <string name="channel_subscriber_count">Subscribers: %1$d</string>
+    <string name="channel_settings_changed">Channel settings or your permissions changed. Nothing was saved.</string>
+    <string name="channel_unsaved_description">Your unsaved description</string>
     <string name="private_channel">Private channel</string>
     <string name="public_channel">Public channel</string>
     <string name="web_public_channel">Web-public channel</string>
