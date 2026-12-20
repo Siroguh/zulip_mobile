@@ -178,7 +178,9 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     val reading by store.reading.state.collectAsStateWithLifecycle()
     val enabled = reading.policy?.automatic(state.screen) == true
     val automatic = enabled && !state.pausedForLink
-    LaunchedEffect(owner, list, messages, automatic, state.jump, hidden) {
+    // A rejected automatic read restores its dot. Retry on the next visit or viewport
+    // change, never in a loop triggered by the rollback itself.
+    LaunchedEffect(owner, list, messages.map { it.id }, automatic, state.jump, hidden) {
         if (hidden) return@LaunchedEffect
         if (!positioned && state.messages.isNotEmpty()) {
             val index = messages.asReversed().indexOfFirst { it.id == target }

@@ -103,7 +103,10 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
         policies = workspace.policies
         emptyLabel = workspace.topicRules.emptyLabel
         val size = mutable.value.size ?: return
-        if (changes.any { it == Change.Registered || it == Change.History || it == Change.Channels || it == Change.AccountChanged ||
+        val updates = changes.filterIsInstance<Change.MessageUpdates>().singleOrNull()?.items
+        val affectsCopy = updates == null || updates.any { it is MessageUpdate.Flags &&
+            (it.flag == MessageUpdate.Flag.Read || it.flag == MessageUpdate.Flag.Collapsed) }
+        if (changes.any { it == Change.Registered || it == Change.History && affectsCopy || it == Change.Channels || it == Change.AccountChanged ||
                 it == Change.People || it == Change.Groups || it is Change.Retention || it is Change.MutedUsers || it is Change.TopicMoves ||
                 it is Change.Subscriptions || it is Change.Visibility }) {
             replace(size, fetch = true)

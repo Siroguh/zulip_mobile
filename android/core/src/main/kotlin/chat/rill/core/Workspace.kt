@@ -174,7 +174,12 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private val offline = MutableStateFlow(false)
     val disconnected = offline.asStateFlow()
     val offlineHistory = OfflineHistory(client, scope, offlineStorage)
-    private var current by mutable::value
+    private val pending = PendingChanges()
+    private var current = mutable.value
+        set(value) {
+            field = value
+            mutable.value = pending.display(value)
+        }
     private val history = ArrayDeque<Workspace>()
     private val cache = WorkspaceCache()
     val localDrafts = drafts.state
@@ -224,7 +229,6 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private var postingRequest: Job? = null
     private var postingCheck: PostingCheck? = null
     private var subscriptionsStale = false
-    private var pendingPolicy: String? = null
     private var emptyThreadWindow = false
     private var postingUsesTopicList = false
     private val reads = mutableMapOf<Long, Job>()
@@ -933,7 +937,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if (Change.Registered in changes || changes.any { it is Change.Visibility }) {
                 val base = if (Change.Registered in changes) TopicSettings() else current.topicSettings
                 val updates = changes.filterIsInstance<Change.Visibility>().flatMap { it.topics }
-                if (Change.Registered in changes || updates.any { it.key == pendingPolicy }) pendingPolicy = null
+                if (Change.Registered in changes || updates.any { it.key == pending.topic?.key }) pending.topic = null
                 current = current.copy(topicSettings = base.apply(updates))
             }
             offlineHistory.apply(changes, current)
@@ -945,6 +949,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             val feed = current.feed
             val incremental = updates != null && feed != null && feed !is Feed.Results && current.problem == null
             if (updates != null) {
+                pending.receive(updates)
                 cache.update(updates)
                 if (incremental) {
                     current = current.copy(messages = current.messages.updated(requireNotNull(feed), updates, !current.newer))
@@ -1266,26 +1271,28 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if (!listed) return
             if (action.before != before || current.subscriptions[thread.channel.id]?.channel != thread.channel) return
         }
-        pendingPolicy = thread.key
+        val next = thread.setting(value, System.currentTimeMillis() / 1000)
+        pending.topic = next
         current = current.copy(changing = current.messages.lastOrNull()?.id ?: 0L, problem = null, topicFailure = null)
         scope.launch {
             try {
                 client.visibility(thread, value)
                 ensureActive()
                 // A queue update or a fresh registration supersedes a delayed response.
-                if (pendingPolicy != null) {
-                    val next = thread.setting(value, System.currentTimeMillis() / 1000)
+                if (pending.topic != null) {
+                    pending.topic = null
                     current = current.copy(topicSettings = current.topicSettings.apply(listOf(next)))
                     offlineHistory.apply(setOf(Change.Visibility(listOf(next))), current)
                 }
             } catch (e: Exception) {
                 ensureActive()
-                if (pendingPolicy != null) {
+                if (pending.topic != null) {
                     val issue = (e as? ChatFailure)?.problem ?: Problem.Server
+                    pending.topic = null
                     current = if (current.topicBrowser == null) current.copy(problem = issue) else current.copy(topicFailure = issue)
                 }
             } finally {
-                pendingPolicy = null
+                pending.topic = null
                 current = current.copy(changing = null)
             }
         }
@@ -1644,6 +1651,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         } else null
         val screen = current.screen
         val version = current.permissionVersion
+        pending.start(message, change, client.me.id, updated)
         current = current.copy(changing = id, problem = null)
         scope.launch {
             try {
@@ -1664,8 +1672,15 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (change == MessageChange.Unread) reads[id]?.join()
                 client.change(id, change)
                 ensureActive()
-                cache.invalidateMessages()
-                offlineHistory.apply(setOf(Change.History), current)
+                val confirmed = pending.finish()
+                val reload = change == MessageChange.Delete || change is MessageChange.Edit || updated != null
+                if (reload) cache.invalidateMessages()
+                if (confirmed != null) {
+                    cache.update(listOf(confirmed))
+                    current = current.copy(messages = current.messages.map { it.apply(confirmed) })
+                }
+                if (reload || change is MessageChange.Collapse || change == MessageChange.Unread)
+                    offlineHistory.apply(setOf(Change.History), current)
                 if (change == MessageChange.Delete || change is MessageChange.Edit || change is MessageChange.Collapse)
                     links.topics.apply(listOf(LinkUpdate(listOf(id), edited = id, deleted = change == MessageChange.Delete)))
                 if (current.screen == screen && (change !is MessageChange.Edit || current.inspection === view)) {
@@ -1676,13 +1691,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     if (change is MessageChange.Edit) editTools.close()
                     current = current.copy(inspection = null)
                     if (change == MessageChange.Unread && (screen is Screen.Thread || screen is Screen.Timeline)) leaveUnread()
-                    else load(silent = true, reconcile = true)
+                    else if (reload || current.feed is Feed.Results) load(silent = true, reconcile = true)
                 }
             } catch (e: Exception) {
                 ensureActive()
                 if (change !is MessageChange.Edit || current.inspection === view)
                     current = current.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)
             } finally {
+                pending.finish()
                 current = current.copy(changing = null)
             }
         }
@@ -1754,11 +1770,16 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (current.markingRange || screen !is Screen.Thread && screen !is Screen.Timeline && !(manual && search)) return
         val ids = current.transcriptMessages().filter { it.unread && it.id in visible && it.id != current.changing && it.id !in reads }.map { it.id }
         if (ids.isEmpty()) return
+        pending.read(ids)
+        mutable.value = pending.display(current)
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 client.markRead(ids)
-                cache.update(listOf(MessageUpdate.Flags(ids.toSet(), MessageUpdate.Flag.Read, true)))
-                current = current.copy(messages = current.messages.map { if (it.id in ids) it.copy(unread = false) else it })
+                val confirmed = pending.finishRead(ids)
+                if (confirmed.isNotEmpty()) {
+                    cache.update(listOf(MessageUpdate.Flags(confirmed, MessageUpdate.Flag.Read, true)))
+                    current = current.copy(messages = current.messages.map { if (it.id in confirmed) it.copy(unread = false) else it })
+                }
                 if (screen is Screen.Results && current.screen == screen && screen.query.terms.any { it.operator == "is" && it.operand == "unread" })
                     load(silent = true, reconcile = true)
             } catch (e: CancellationException) {
@@ -1771,6 +1792,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 }
             } finally {
                 ids.forEach { reads.remove(it) }
+                pending.finishRead(ids)
+                mutable.value = pending.display(current)
             }
         }
         ids.forEach { reads[it] = job }

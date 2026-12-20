@@ -331,6 +331,8 @@ Tap **Send** to see your text immediately in the conversation. **Sending…** ma
 
 A rejected or unconfirmed reply returns to the composer. If you’ve already started another reply, use **Review other drafts in this conversation** to recover the earlier one. Check the latest messages before retrying an uncertain send. Rill never retries a send automatically.
 
+Stars, reactions, read markers, collapsed messages, link preview visibility, polls and task lists update as soon as you act. If Zulip rejects a change, Rill restores the previous value while keeping other updates that arrived in the meantime. Following and muting topics and most personal preferences work the same way. Permission changes, export consent, email visibility and server draft synchronization wait for confirmation.
+
 **Collapse message** hides the body, reactions and conversation preview for your account. Choose **Show more** under the sender’s name to restore it. Both changes sync with Zulip.
 
 Website and embedded video cards show the host and server-provided details. **Hide link previews** and **Show link previews** change just your view of that message on Zulip 13.0 (feature level 510) or newer. The original links and uploaded images stay available. Rill doesn’t fetch third-party previews.

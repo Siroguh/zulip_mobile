@@ -825,6 +825,7 @@ class WorkspaceTest {
         client.fail = true
         val task = WidgetAction.Add(WidgetKind.Tasks, 1, "Ship")
         change(task)
+        assertEquals(2, widget().items.size)
         change(task)
         advanceUntilIdle()
         assertEquals(1, client.interactions)
@@ -1170,6 +1171,76 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(status, availability.state.value.statuses[1])
         assertNull(availability.editor.value)
+    }
+
+    @Test fun `rejected actions roll back only local fields across navigation and live updates`() = runTest {
+        val source = Client()
+        var reject = true
+        val client = object : ChatClient by source {
+            override suspend fun change(id: Long, change: MessageChange) {
+                delay(500)
+                if (reject) throw ChatFailure(Problem.Forbidden)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel))), Change.CanHideLinkPreviews))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        val before = source.fetches
+        fun row() = store.state.value.messages.single { it.id == 3L }
+        fun change(value: MessageChange) = store.dispatch(Action.ChangeMessage(3, value))
+        suspend fun event(vararg updates: MessageUpdate) {
+            source.updates.emit(setOf(Change.History, Change.MessageUpdates(updates.toList())))
+            runCurrent()
+        }
+        val emoji = Emoji("tada", "1f389")
+        val remote = Reaction(emoji, 2)
+        change(MessageChange.React(emoji, true))
+        assertEquals(listOf(Reaction(emoji, 1)), row().reactions)
+        store.dispatch(Action.Back)
+        event(MessageUpdate.React(3, remote, true))
+        assertEquals(2, row().reactions.size)
+        advanceUntilIdle()
+        assertEquals(listOf(remote), row().reactions)
+        store.dispatch(Action.Open(first))
+        assertEquals(listOf(remote), row().reactions)
+        change(MessageChange.Star(true))
+        assertTrue(row().starred)
+        event(MessageUpdate.Flags(setOf(3), MessageUpdate.Flag.Starred, true))
+        advanceUntilIdle()
+        assertTrue(row().starred)
+        change(MessageChange.Collapse(true))
+        assertTrue(row().collapsed)
+        advanceUntilIdle()
+        assertFalse(row().collapsed)
+        reject = false
+        change(MessageChange.HidePreviews(true))
+        assertTrue(row().previewsHidden)
+        advanceUntilIdle()
+        store.dispatch(Action.Back)
+        assertTrue(row().previewsHidden)
+        assertEquals(before, source.fetches)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `a later unread event takes precedence over delayed read success`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel)))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        store.dispatch(Action.Read(3))
+        assertFalse(store.state.value.messages.last().unread)
+        val unread = MessageUpdate.Flags(setOf(3), MessageUpdate.Flag.Read, false)
+        client.updates.emit(setOf(Change.History, Change.MessageUpdates(listOf(unread))))
+        advanceUntilIdle()
+        assertTrue(store.state.value.messages.last().unread)
+        assertEquals(listOf(3L), client.read)
+        sync.cancelAndJoin()
     }
 
     @Test fun `a live queue serves repeated visits and updates cached and visible rows without new requests`() = runTest {
@@ -2689,7 +2760,7 @@ class WorkspaceTest {
         settings.set(key, Setting.Toggle(true))
         runCurrent()
         assertEquals(key, settings.state.value.saving)
-        assertEquals(false, settings.state.value.enterSends)
+        assertEquals(true, settings.state.value.enterSends)
         settings.apply(Change.Preferences(mapOf(key to Setting.Toggle(false))), false)
         advanceUntilIdle()
         assertEquals(false, settings.state.value.enterSends)
@@ -2879,6 +2950,7 @@ class WorkspaceTest {
         assertEquals(false, preferences.state.value.enabled(inbox))
         client.fail = true
         preferences.set(channels, off)
+        assertEquals(false, preferences.state.value.enabled(channels))
         advanceUntilIdle()
         assertEquals(Problem.Network, preferences.state.value.problem)
         assertEquals(true, preferences.state.value.enabled(channels))
@@ -8833,6 +8905,7 @@ class WorkspaceTest {
         assertEquals(browser, store.state.value.topicBrowser)
         val follow = Action.SetVisibility(TopicVisibility.Followed, first, initial)
         store.dispatch(follow)
+        assertEquals(TopicVisibility.Followed, store.state.value.policies[first.key])
         runCurrent()
         val remote = first.setting(TopicVisibility.Unmuted, 11)
         source.updates.emit(setOf(Change.Visibility(listOf(remote))))
@@ -8844,6 +8917,7 @@ class WorkspaceTest {
         source.fail = true
         val clear = Action.SetVisibility(TopicVisibility.Default, first, remote)
         store.dispatch(clear)
+        assertNull(store.state.value.policies[first.key])
         advanceUntilIdle()
         assertEquals(Problem.Network, store.state.value.topicFailure)
         assertEquals(remote, store.state.value.topicSettings.entries[first.key])
@@ -9940,15 +10014,21 @@ class WorkspaceTest {
         assertEquals(listOf(3L), client.read)
         disk.failure = true
         reading.set(Setting.Read.Always)
+        assertEquals(Setting.Read.Never, reading.state.value.policy)
         advanceUntilIdle()
         assertEquals(Setting.Read.Never, reading.state.value.policy)
         assertEquals(Problem.Storage, reading.state.value.problem)
+        reading.theme(Setting.Theme.Dark)
+        assertEquals(Setting.Theme.Dark, reading.state.value.options?.theme)
+        advanceUntilIdle()
+        assertEquals(Setting.Theme.System, reading.state.value.options?.theme)
         disk.failure = false
         reading.set(Setting.Read.Conversations)
         advanceUntilIdle()
         assertNull(reading.state.value.problem)
         assertEquals(Setting.Read.Conversations, disk.value.policy)
         reading.landAt(Landing.Unread)
+        assertEquals(Landing.Unread, reading.state.value.options?.landing)
         advanceUntilIdle()
         assertEquals(ReadingOptions(Setting.Read.Conversations, Landing.Unread), disk.value)
         reading.theme(Setting.Theme.Light)

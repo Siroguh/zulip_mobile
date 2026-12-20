@@ -178,7 +178,10 @@ class Preferences(private val client: ChatClient, private val scope: CoroutineSc
     private fun save(key: Preference, value: Setting) {
         if (!current.accepts(key, value)) return
         received = false
-        current = current.copy(saving = key, failed = null, problem = null)
+        val before = current.values.getValue(key)
+        val optimistic = key !in setOf(Preference.PrivateExport, Preference.DraftSync, Preference.EmailVisibility)
+        current = current.copy(saving = key, failed = null, problem = null,
+            values = if (optimistic) current.values + (key to value) else current.values)
         scope.launch {
             try {
                 client.setPreference(key, value)
@@ -187,9 +190,10 @@ class Preferences(private val client: ChatClient, private val scope: CoroutineSc
                     current = current.copy(values = current.values + (key to value))
                     if (key == Preference.DraftSync && current.draftSync == false) draftsDisabled()
                 }
-            } catch (e: ChatFailure) {
+            } catch (e: Exception) {
                 ensureActive()
-                current = current.copy(failed = key, problem = e.problem)
+                if (!received) current = current.copy(failed = key, problem = (e as? ChatFailure)?.problem ?: Problem.Server,
+                    values = current.values + (key to before))
             } finally {
                 current = current.copy(saving = null)
             }

@@ -48,12 +48,13 @@ class DeviceReading(private val scope: CoroutineScope, private val storage: Read
         val current = mutable.value
         val next = current.options?.change() ?: return
         if (current.saving || current.options == next) return
-        update { storage?.save(next); next }
+        // Never start sending read receipts until a change of policy is durable.
+        update(next.takeIf { it.policy == current.policy }) { storage?.save(next); next }
     }
 
-    private fun update(operation: suspend () -> ReadingOptions) {
+    private fun update(preview: ReadingOptions? = null, operation: suspend () -> ReadingOptions) {
         val before = mutable.value
-        mutable.value = before.copy(saving = true, problem = null)
+        mutable.value = before.copy(options = preview ?: before.options, saving = true, problem = null)
         scope.launch {
             try {
                 val value = operation()
