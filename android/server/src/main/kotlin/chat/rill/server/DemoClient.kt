@@ -512,8 +512,10 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         ?: throw ChatFailure(Problem.Server)
     override suspend fun isSubscribed(user: Long, channel: Long) = subscribers(channel).any { it.id == user }
     override suspend fun channelMemberships(id: Long) = discover().map { ChannelMembership(it, isSubscribed(id, it.channel.id)) }
+    private fun List<Message>.unreadIds() = filter { it.unread }.map { Triple(it.id, it.conversation.key, it.mentioned || it.wildcardMentioned) }
     private fun List<Message>.unreads() = Change.Unreads(filter { it.unread }.groupBy { it.conversation.key }.values.map { rows ->
-        UnreadRow(rows.last().conversation, rows.first().id, rows.last().id, rows.size, rows.count { it.mentioned })
+        val mentions = rows.filter { it.mentioned || it.wildcardMentioned }.mapTo(mutableSetOf()) { it.id }
+        UnreadRevision(rows.map { it.id }, mentions).row(rows.last().conversation)
     }.sortedByDescending { it.last })
 
     private var history = json.decodeFromString<Messages>(load("messages.json")).page(me).messages.let { messages ->
@@ -521,11 +523,10 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         messages.map { it.copy(timestamp = it.timestamp + offset) }
     }
         set(value) {
-            val previous = field.unreads()
+            val previous = field.unreadIds()
             val before = field.count { it.starred }
             field = value
-            val updated = value.unreads()
-            if (previous != updated) userUpdates.tryEmit(setOf(updated))
+            if (previous != value.unreadIds()) userUpdates.tryEmit(setOf(value.unreads()))
             val count = value.count { it.starred }
             if (count != before) userUpdates.tryEmit(setOf(Change.StarCount(count)))
         }

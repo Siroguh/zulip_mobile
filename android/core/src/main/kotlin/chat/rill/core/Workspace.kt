@@ -241,10 +241,12 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
     private var pageChanges: PageChanges? = null
 
-    private fun confirm(update: MessageUpdate, stars: Int? = current.starCount) {
+    private fun confirm(update: MessageUpdate, stars: Int? = current.starCount, unread: UnreadMark? = null) {
         pageChanges?.flags?.add(update)
         cache.update(listOf(update))
-        current = current.copy(messages = current.messages.map { it.apply(update) }, starCount = stars)
+        val counts = if (update is MessageUpdate.Flags && update.flag == MessageUpdate.Flag.Read)
+            current.unreads?.let { pending.confirmedReads.confirm(it, update.ids, unread) } else current.unreads
+        current = current.copy(messages = current.messages.map { it.apply(update) }, starCount = stars, unreads = counts)
     }
     private var names: Job? = null
     private var inspection: Job? = null
@@ -681,11 +683,11 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (!current.mutesLoaded) return
                 val includeMuted = action is Action.OpenUnread && (current.screen as? Screen.Results)?.inbox == true &&
                     current.inboxFilter.topics == RecentTopics.All
-                val inbox = current.inbox(client.me, includeMuted)
+                val visible = state.value
+                val inbox = visible.inbox(client.me, includeMuted)
                 val row = when (action) {
-                    is Action.OpenUnread -> inbox?.conversations?.get(action.key) ?: current.inboxPage().find { it.chat.key == action.key }
-                    is Action.NextUnread -> inbox?.next(current, action.kind)
-                    else -> return
+                    is Action.OpenUnread -> inbox?.conversations?.get(action.key) ?: visible.inboxPage().find { it.chat.key == action.key }
+                    is Action.NextUnread -> inbox?.next(visible, action.kind)
                 }
                 if (row != null) {
                     val chat = row.chat
@@ -828,16 +830,16 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             is Action.ReadCounter -> {
                 val target = action.review.target
-                if (current.counterRead(target, preferences.state.value.featureLevel) == action.review)
+                if (state.value.counterRead(target, preferences.state.value.featureLevel) == action.review)
                     updateReadRange(target, read = true, start = null)
             }
             is Action.ReadAtEnd -> {
-                fun valid() = lookup.state.value == null && current.endRead(preferences.state.value.featureLevel) == action.review
+                fun valid() = lookup.state.value == null && state.value.endRead(preferences.state.value.featureLevel) == action.review
                 if (valid()) updateReadRange(action.review.target, read = true, start = null, valid = ::valid)
             }
             is Action.MarkListedUnread -> {
                 val target = action.review.target
-                fun valid() = current.listedUnread(target, preferences.state.value.featureLevel) == action.review
+                fun valid() = state.value.listedUnread(target, preferences.state.value.featureLevel) == action.review
                 if (valid()) updateReadRange(target, read = false, start = null, valid = ::valid)
             }
             is Action.ReadTopics -> {
@@ -892,12 +894,16 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
         }.collect { changes ->
             cache.invalidate(changes)
+            if (Change.Registered in changes || Change.AccessDenied in changes) pending.confirmedReads.clear()
             if (Change.AccessDenied in changes || Change.Channels in changes || changes.any { it is Change.TopicMoves }) {
                 outbox.clearDelivered()
                 publish()
             }
             if (Change.Registered in changes) links.topics.clear()
-            changes.filterIsInstance<Change.MessageLinks>().forEach { links.topics.apply(it.updates) }
+            changes.filterIsInstance<Change.MessageLinks>().forEach {
+                pending.relocated(it.updates)
+                links.topics.apply(it.updates)
+            }
             changes.filterIsInstance<Change.TopicMoves>().forEach { applyMoves(it.moves) }
             typing.apply(changes)
             availability.apply(changes)
@@ -954,10 +960,25 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if (moderation != null || Change.Registered in changes) reports.configure(moderation?.types.orEmpty())
             val muted = changes.filterIsInstance<Change.MutedUsers>().singleOrNull()
             val unreads = changes.filterIsInstance<Change.Unreads>().singleOrNull()
-            if (Change.Registered in changes || unreads != null) current = current.copy(unreads = unreads)
+            val updates = changes.filterIsInstance<Change.MessageUpdates>().singleOrNull()?.items
+            // Settle read actions before waiting on a page. Otherwise a late HTTP success
+            // can overwrite a newer unread event while this collector is suspended.
+            val readFlags = updates?.filterIsInstance<MessageUpdate.Flags>()?.filter { it.flag == MessageUpdate.Flag.Read }
+                ?: changes.filterIsInstance<Change.ReadFlags>().singleOrNull()?.items.orEmpty()
+            if (readFlags.isNotEmpty()) {
+                pending.receive(readFlags)
+                pageChanges?.flags?.addAll(readFlags)
+            }
+            if (Change.Registered in changes || unreads != null || readFlags.isNotEmpty()) {
+                val counts = if (unreads != null) pending.confirmedReads.reconcile(unreads) else current.unreads.takeUnless { Change.Registered in changes }
+                val rows = if (readFlags.isEmpty()) current.messages else current.messages.map { row ->
+                    readFlags.fold(row) { value, flag -> value.apply(flag) }
+                }
+                current = current.copy(unreads = counts, messages = rows)
+            }
             val stars = changes.filterIsInstance<Change.StarCount>().singleOrNull()
             if (Change.Registered in changes || stars != null) {
-                pending.receiveStars(changes.filterIsInstance<Change.MessageUpdates>().singleOrNull()?.items)
+                pending.receiveStars(updates)
                 current = current.copy(starCount = stars?.count)
             }
             if (Change.Registered in changes || Change.People in changes) {
@@ -991,12 +1012,11 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             // Let an in-flight page finish. A snapshot started before registration can
             // miss messages, so always reconcile again after acquiring a new queue.
             while (request?.isActive == true) request?.join()
-            val updates = changes.filterIsInstance<Change.MessageUpdates>().singleOrNull()?.items
             val arrivals = updates.orEmpty().filterIsInstance<MessageUpdate.New>()
             val feed = current.feed
             val incremental = updates != null && feed != null && feed !is Feed.Results && current.problem == null
             if (updates != null) {
-                pending.receive(updates)
+                pending.receive(updates.filterNot { it is MessageUpdate.Flags && it.flag == MessageUpdate.Flag.Read })
                 cache.update(updates)
                 if (incremental) {
                     current = current.copy(messages = current.messages.updated(requireNotNull(feed), updates, !current.newer))
@@ -1775,7 +1795,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 val confirmed = pending.finish(id)
                 val reload = content != null || updated != null
                 if (reload) cache.invalidateMessages()
-                if (confirmed != null) confirm(confirmed, stars)
+                if (confirmed != null) confirm(confirmed, stars, if (change == MessageChange.Unread) UnreadMark(message) else null)
                 if (content != null) {
                     // Retain the accepted change if reloading the server's HTML fails.
                     pageChanges?.content?.add(content)

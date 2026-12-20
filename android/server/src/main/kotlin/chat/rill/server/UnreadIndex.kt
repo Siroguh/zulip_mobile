@@ -7,7 +7,8 @@ import java.util.TreeSet
 internal fun JsonObject.ids(name: String) = (get(name) as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.longOrNull }
 private fun JsonObject.flag(name: String) = (get(name) as? JsonPrimitive)?.booleanOrNull == true
 private fun JsonArray.mentions() = any { (it as? JsonPrimitive)?.content in mentionFlags }
-private val mentionFlags = setOf("mentioned", "wildcard_mentioned", "stream_wildcard_mentioned", "topic_wildcard_mentioned")
+internal val wildcardFlags = setOf("wildcard_mentioned", "stream_wildcard_mentioned", "topic_wildcard_mentioned")
+private val mentionFlags = wildcardFlags + "mentioned"
 
 /** A queue can repeat flags, remove an inaccessible message, or add and remove the same star in one batch. */
 internal fun MutableSet<Long>.updateStars(batch: List<JsonObject>): Change.StarCount? {
@@ -93,8 +94,8 @@ internal class UnreadIndex(private val me: Person, initial: JsonObject) {
     }
 
     fun snapshot() = Change.Unreads(buckets.values.map { bucket ->
-        val revision = bucket.revision ?: UnreadRevision().also { bucket.revision = it }
-        UnreadRow(bucket.chat, bucket.ids.first(), bucket.ids.last(), bucket.ids.size, bucket.mentions.size, revision)
+        val revision = bucket.revision ?: UnreadRevision(bucket.ids, bucket.mentions).also { bucket.revision = it }
+        revision.row(bucket.chat)
     }.sortedByDescending { it.last }, incomplete)
 
     fun apply(batch: List<JsonObject>): Change.Unreads? {
@@ -153,7 +154,10 @@ internal class UnreadIndex(private val me: Person, initial: JsonObject) {
                     val bucket = byId[edited]
                     if (flags != null && bucket != null) {
                         if (JsonPrimitive("read") in flags) remove(edited)
-                        else if (flags.mentions()) bucket.mentions.add(edited) else bucket.mentions.remove(edited)
+                        else if (flags.mentions() != (edited in bucket.mentions)) {
+                            if (edited in bucket.mentions) bucket.mentions.remove(edited) else bucket.mentions.add(edited)
+                            bucket.revision = null
+                        }
                     }
                 }
                 else -> continue

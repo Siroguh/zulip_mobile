@@ -445,9 +445,19 @@ internal fun Api.eventChanges(me: Person) = flow {
                 if (Change.History in changes || Change.NewMessage in changes) {
                     val updates = batch.messageUpdates(me)
                     if (updates != null) changes.add(updates)
-                    else for (item in batch) if (item.string("type") == "message" && item.string("local_message_id") != null) {
-                        val arrival = listOf(item).messageUpdates(me)?.items?.singleOrNull() as? MessageUpdate.New
-                        if (arrival?.localId != null) changes.add(Change.Delivered(arrival))
+                    else {
+                        val reads = mutableListOf<MessageUpdate.Flags>()
+                        for (item in batch) when (item.string("type")) {
+                            "message" -> if (item.string("local_message_id") != null) {
+                                val arrival = listOf(item).messageUpdates(me)?.items?.singleOrNull() as? MessageUpdate.New
+                                if (arrival?.localId != null) changes.add(Change.Delivered(arrival))
+                            }
+                            "update_message_flags" -> if (item.string("flag") == "read") {
+                                val flag = listOf(item).messageUpdates(me)?.items?.singleOrNull() as? MessageUpdate.Flags
+                                if (flag != null) reads.add(flag)
+                            }
+                        }
+                        if (reads.isNotEmpty()) changes.add(Change.ReadFlags(reads))
                     }
                 }
                 if (batch.any { it.string("type") == "custom_profile_fields" }) changes.add(Change.ProfileFields)

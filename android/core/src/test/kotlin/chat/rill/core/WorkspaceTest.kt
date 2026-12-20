@@ -1378,6 +1378,217 @@ class WorkspaceTest {
         assertEquals(previous, store.state.value.messages)
     }
 
+    @Test fun `unread totals and exact anchors change before HTTP and roll back over new arrivals after Back`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        val other = UnreadRevision(listOf(6L)).row(second)
+        fun snapshot(ids: List<Long>) = Change.Unreads(listOf(UnreadRevision(ids, setOf(3L)).row(first), other), incomplete = true)
+        val initial = snapshot(listOf(3, 5, 9))
+        client.updates.emit(setOf(Change.Registered, initial, Change.Subscriptions(listOf(Subscription(channel))),
+            Change.Preferences(emptyMap(), featureLevel = 530)))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        fun inbox() = requireNotNull(store.state.value.inbox(client.me))
+        client.fail = true
+        store.dispatch(Action.Read(3))
+        assertTrue(client.read.isEmpty())
+        assertEquals(3, inbox().total)
+        assertEquals(0, inbox().mentions)
+        assertEquals(5L, inbox().conversations.getValue(first.key).first)
+        val review = store.state.value.endRead(530)
+        store.dispatch(Action.Edit("draft"))
+        assertEquals(review, store.state.value.endRead(530))
+        store.dispatch(Action.Back)
+        assertEquals(3, store.state.value.channelCounters(inbox(), null).getValue(channel.id).count)
+        assertEquals(2, store.state.value.recentRows(1, "").single().count?.count)
+        val latest = snapshot(listOf(3, 5, 9, 14))
+        client.updates.emit(setOf(latest)); runCurrent()
+        assertEquals(4, inbox().total)
+        assertEquals(14L, inbox().conversations.getValue(first.key).last)
+        assertTrue(inbox().incomplete)
+        advanceUntilIdle()
+        assertEquals(5, inbox().total)
+        assertEquals(1, inbox().mentions)
+        assertEquals(3L, inbox().conversations.getValue(first.key).first)
+        assertSame(latest, store.state.value.unreads)
+        assertEquals(3, initial.rows.first().count)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `pending reads skip an empty conversation in next unread and confirmations never double count`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        val other = UnreadRevision(listOf(10L)).row(second)
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel))),
+            Change.Unreads(listOf(other, UnreadRevision(listOf(3L), setOf(3L)).row(first)))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        store.dispatch(Action.Read(3))
+        store.dispatch(Action.Back)
+        assertEquals(listOf(other), store.state.value.unreads?.rows)
+        store.dispatch(Action.NextUnread(UnreadKind.Any))
+        assertEquals(Screen.Thread(second, firstUnread = true), store.state.value.screen)
+        val incoming = UnreadRevision(listOf(11L)).row(first)
+        val flags = MessageUpdate.Flags(setOf(3), MessageUpdate.Flag.Read, true)
+        val updated = Change.Unreads(listOf(incoming, other))
+        client.updates.emit(setOf(updated, Change.History, Change.MessageUpdates(listOf(flags))))
+        advanceUntilIdle()
+        assertSame(updated, store.state.value.unreads)
+        assertEquals(2, store.state.value.inbox(client.me)?.total)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `mark unread restores wildcard mentions immediately and a failed request removes only its own count`() = runTest {
+        val source = Client()
+        source.pageFor = { _, _ -> Page(listOf(Message(7, source.me, first, 1, "hello", false, wildcardMentioned = true)), true) }
+        val store = WorkspaceStore(object : ChatClient by source {
+            override suspend fun change(id: Long, change: MessageChange) {
+                delay(100)
+                if (source.fail) throw ChatFailure(Problem.Forbidden)
+            }
+        }, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel))), Change.Unreads(emptyList())))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        fun row() = store.state.value.topicUnread(first)
+        source.fail = true
+        store.dispatch(Action.ChangeMessage(7, MessageChange.Unread))
+        assertEquals(1, row()?.mentions)
+        val other = UnreadRevision(listOf(12L)).row(first)
+        source.updates.emit(setOf(Change.Unreads(listOf(other))))
+        runCurrent()
+        assertEquals(2, row()?.count)
+        assertEquals(7L, row()?.first)
+        advanceUntilIdle()
+        assertSame(other, row())
+        source.fail = false
+        store.dispatch(Action.ChangeMessage(7, MessageChange.Unread)); advanceUntilIdle()
+        assertEquals(2, row()?.count)
+        assertEquals(1, row()?.mentions)
+        assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `read acknowledgements cannot erase an explicit unread waiting behind them`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel))),
+            Change.Unreads(listOf(UnreadRevision(listOf(3L)).row(first)))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        store.dispatch(Action.Read(3))
+        assertNull(store.state.value.topicUnread(first))
+        store.dispatch(Action.ChangeMessage(3, MessageChange.Unread))
+        val flag = MessageUpdate.Flags(setOf(3), MessageUpdate.Flag.Read, true)
+        client.updates.emit(setOf(Change.Unreads(emptyList()), Change.MessageUpdates(listOf(flag)), Change.History))
+        runCurrent()
+        assertEquals(1, store.state.value.topicUnread(first)?.count)
+        assertTrue(store.state.value.messages.last().unread)
+        advanceUntilIdle()
+        assertEquals(1, store.state.value.topicUnread(first)?.count)
+        assertTrue(client.read.isEmpty())
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `interior and endpoint reads preserve exact mention membership and ordering across delayed polls`() = runTest {
+        val source = Client()
+        source.pageFor = { _, _ -> Page(listOf(3L, 4L, 7L, 9L).map {
+            Message(it, source.me, first, it, "sample", true, mentioned = it == 7L)
+        }, true) }
+        val store = WorkspaceStore(source, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        val other = UnreadRevision(listOf(8L)).row(second)
+        val firstRow = UnreadRevision(listOf(3L, 7L, 9L), setOf(7L)).row(first)
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel))),
+            Change.Unreads(listOf(firstRow, other))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        store.dispatch(Action.Read(4)) // Not in the index, despite falling between its endpoints.
+        assertSame(firstRow, store.state.value.topicUnread(first))
+        store.dispatch(Action.Read(7))
+        val middle = requireNotNull(store.state.value.topicUnread(first))
+        assertEquals(2, middle.count)
+        assertEquals(0, middle.mentions)
+        assertNotSame(firstRow.revision, middle.revision)
+        store.dispatch(Action.Read(9))
+        assertEquals(listOf(8L, 3L), store.state.value.unreads?.rows?.map { it.last })
+        advanceUntilIdle()
+        val stale = UnreadRevision(listOf(3L, 7L, 9L, 11L), setOf(7L, 11L)).row(first)
+        source.updates.emit(setOf(Change.Unreads(listOf(stale, other))))
+        runCurrent()
+        assertEquals(2, store.state.value.topicUnread(first)?.count)
+        assertEquals(1, store.state.value.topicUnread(first)?.mentions)
+        val newest = UnreadRevision(listOf(3L, 7L, 11L), setOf(7L, 11L)).row(first)
+        source.updates.emit(setOf(Change.Unreads(listOf(newest, other)), Change.ReadFlags(listOf(
+            MessageUpdate.Flags(setOf(7, 9), MessageUpdate.Flag.Read, true),
+            MessageUpdate.Flags(setOf(7), MessageUpdate.Flag.Read, false)))))
+        runCurrent()
+        assertSame(newest, store.state.value.topicUnread(first))
+        assertTrue(store.state.value.messages.single { it.id == 7L }.unread)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `a mixed unread event supersedes a pending read even during an older page request`() = runTest {
+        val source = Client()
+        val store = WorkspaceStore(source, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        val snapshot = Change.Unreads(listOf(UnreadRevision(listOf(3L)).row(first)))
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel))), snapshot))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        store.dispatch(Action.Read(3))
+        source.pageFor = { _, _ -> delay(250); Page(listOf(Message(3, source.me, first, 3, "sample", false)), true) }
+        store.dispatch(Action.Refresh); runCurrent()
+        source.updates.emit(setOf(snapshot, Change.ReadFlags(listOf(MessageUpdate.Flags(setOf(3), MessageUpdate.Flag.Read, false)))))
+        advanceTimeBy(150)
+        assertEquals(listOf(3L), source.read)
+        assertEquals(1, store.state.value.topicUnread(first)?.count)
+        advanceUntilIdle()
+        assertTrue(store.state.value.messages.single().unread)
+        assertSame(snapshot, store.state.value.unreads)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `both HTTP confirmations can precede the echo of the first automatic read`() = runTest {
+        val source = Client()
+        val store = WorkspaceStore(source, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        val snapshot = Change.Unreads(listOf(UnreadRevision(listOf(3L)).row(first)))
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel))), snapshot))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        store.dispatch(Action.Read(3))
+        store.dispatch(Action.ChangeMessage(3, MessageChange.Unread))
+        advanceUntilIdle()
+        assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+        suspend fun event(read: Boolean) {
+            val flags = MessageUpdate.Flags(setOf(3), MessageUpdate.Flag.Read, read)
+            source.updates.emit(setOf(Change.History, Change.MessageUpdates(listOf(flags)),
+                if (read) Change.Unreads(emptyList()) else snapshot))
+            advanceUntilIdle()
+        }
+        event(true)
+        assertEquals(1, store.state.value.topicUnread(first)?.count)
+        assertTrue(store.state.value.messages.last().unread)
+        event(false)
+        assertSame(snapshot, store.state.value.unreads)
+        event(true)
+        assertNull(store.state.value.topicUnread(first))
+        assertFalse(store.state.value.messages.last().unread)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `a later unread event takes precedence over delayed read success`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

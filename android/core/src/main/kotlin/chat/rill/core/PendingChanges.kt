@@ -3,10 +3,27 @@ package chat.rill.core
 /** Project unconfirmed changes onto every view. The cache and navigation stack always
  * hold server rows, so dropping an operation reveals even updates received mid-write. */
 internal class PendingChanges {
+    val confirmedReads = ConfirmedReads()
     private val reads = mutableSetOf<Long>()
     private class Mutation(var update: MessageUpdate?, val original: MessageWidget?, val widget: MessageWidget?, var stars: Int)
     private val mutations = mutableMapOf<Long, Mutation>()
     private var content: ContentChange? = null
+    private var unread: UnreadMark? = null
+    private var earlierRead = false
+    private var counters: CounterProjection? = null
+    private class CounterProjection(val base: Change.Unreads, val read: Set<Long>, val add: UnreadMark?) {
+        val result = base.adjust(read, add)
+    }
+
+    // Keep review revisions stable while unrelated state (e.g. the draft) changes.
+    private fun counters(base: Change.Unreads?): Change.Unreads? {
+        if (base == null || reads.isEmpty() && unread == null) {
+            counters = null
+            return base
+        }
+        counters?.let { if (it.base === base && it.read == reads && it.add == unread) return it.result }
+        return CounterProjection(base, reads.toSet(), unread).also { counters = it }.result
+    }
     operator fun contains(id: Long) = id in mutations
     val starring get() = mutations.values.any { (it.update as? MessageUpdate.Flags)?.flag == MessageUpdate.Flag.Starred }
     var topic: ConfiguredTopic? = null
@@ -23,12 +40,26 @@ internal class PendingChanges {
         }
         val delta = if (change !is MessageChange.Star || message.starred == change.enabled) 0 else if (change.enabled) 1 else -1
         mutations[message.id] = Mutation(update, message.widget, updated, delta)
+        if (change == MessageChange.Unread) {
+            unread = UnreadMark(message)
+            earlierRead = message.id in reads || message.id in confirmedReads
+        }
         if (replacement != null) content = replacement
     }
 
     fun finish(id: Long): MessageUpdate? {
         if (content?.id == id) content = null
+        if (unread?.id == id) unread = null
         return mutations.remove(id)?.update
+    }
+
+    fun relocated(updates: List<LinkUpdate>) {
+        updates.forEach(confirmedReads::relocated)
+        val id = unread?.id ?: return
+        if (updates.any { (it.deleted || it.channel != null || it.topic != null) && id in it.ids }) {
+            unread = null
+            mutations[id]?.update = null
+        }
     }
     fun confirmedStars(id: Long, count: Int?) = count?.let { (it + (mutations[id]?.stars ?: 0)).coerceAtLeast(0) }
     fun receiveStars(updates: List<MessageUpdate>?) {
@@ -43,10 +74,18 @@ internal class PendingChanges {
         for (event in updates) {
             if (event is MessageUpdate.Flags) {
                 if (event.flag == MessageUpdate.Flag.Read) {
+                    confirmedReads.receive(event)
                     if (event.all) reads.clear() else reads.removeAll(event.ids)
                 }
                 for ((id, item) in mutations) {
                     if ((item.update as? MessageUpdate.Flags)?.flag != event.flag || !event.all && id !in event.ids) continue
+                    if (unread?.id == id) {
+                        if (earlierRead && event.enabled) {
+                            earlierRead = false
+                            continue
+                        }
+                        unread = null
+                    }
                     item.update = null
                     item.stars = 0
                 }
@@ -62,15 +101,20 @@ internal class PendingChanges {
     fun display(state: Workspace): Workspace {
         val projected = content?.apply(state) ?: state
         val base = topic?.let { projected.copy(topicSettings = projected.topicSettings.apply(listOf(it))) } ?: projected
-        if (reads.isEmpty() && mutations.isEmpty()) return base
+        val counts = counters(base.unreads)
+        if (reads.isEmpty() && mutations.isEmpty() && confirmedReads.awaitingUnread.isEmpty()) return base
         val rows = base.messages.map { original ->
-            var row = if (original.unread && original.id in reads) original.copy(unread = false) else original
+            var row = when {
+                original.id in reads -> if (original.unread) original.copy(unread = false) else original
+                !original.unread && original.id in confirmedReads.awaitingUnread -> original.copy(unread = true)
+                else -> original
+            }
             val item = mutations[row.id] ?: return@map row
             item.update?.let { row = row.apply(it) }
             if (item.widget != null && row.widget == item.original) row = row.copy(widget = item.widget)
             row
         }
         val stars = base.starCount?.let { (it + mutations.values.sumOf { item -> item.stars }).coerceAtLeast(0) }
-        return base.copy(messages = rows, updating = mutations.keys.toSet(), starCount = stars, starring = starring)
+        return base.copy(messages = rows, unreads = counts, updating = mutations.keys.toSet(), starCount = stars, starring = starring)
     }
 }

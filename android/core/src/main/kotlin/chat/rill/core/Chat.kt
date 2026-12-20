@@ -51,6 +51,7 @@ data class Message(
     val action: Boolean = false,
     val avatar: String? = null,
     val topicUrls: List<TopicUrl> = emptyList(),
+    val wildcardMentioned: Boolean = false,
 ) {
     val body by lazy { MessageBody(match?.content ?: html, previewsHidden, sender.takeIf { action }) }
     val topicMatches by lazy { match?.topicRanges((conversation as? Conversation.Thread)?.topic.orEmpty()).orEmpty() }
@@ -87,6 +88,8 @@ sealed interface Change {
     data class MessageUpdates(val items: List<MessageUpdate>) : Change
     /** A delivery receipt still counts when a mixed batch requires fresh history. */
     data class Delivered(val receipt: MessageUpdate.New) : Change
+    /** Read events still settle pending actions when edits require full history reconciliation. */
+    data class ReadFlags(val items: List<MessageUpdate.Flags>) : Change
     data class StarCount(val count: Int) : Change
     data class Unreads(val rows: List<UnreadRow>, val incomplete: Boolean = false) : Change {
         internal val byConversation by lazy { rows.associateBy { it.chat.key } }

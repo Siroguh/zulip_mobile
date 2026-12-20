@@ -510,6 +510,19 @@ class ZulipTest {
         }
     }
 
+    @Test fun `editing a mention replaces the affected unread revision without mutating earlier snapshots`() {
+        val initial = json.parseToJsonElement(fixture("unread-queue")) as kotlinx.serialization.json.JsonObject
+        val index = UnreadIndex(Person(1, "Alex"), initial.getValue("unread_msgs") as kotlinx.serialization.json.JsonObject)
+        val before = index.snapshot()
+        val event = json.parseToJsonElement("""{"type":"update_message","message_id":102,"flags":["topic_wildcard_mentioned"]}""")
+        val after = requireNotNull(index.apply(listOf(event as kotlinx.serialization.json.JsonObject)))
+        fun Change.Unreads.topic() = rows.single { it.first == 101L }
+        assertEquals(1, before.topic().mentions)
+        assertEquals(2, after.topic().mentions)
+        assertNotSame(before.topic().revision, after.topic().revision)
+        assertSame(before.rows.first { it.first == 99L }.revision, after.rows.first { it.first == 99L }.revision)
+    }
+
     @Test fun `unread queue indexes unpaged conversations and applies moves flags and deletions in order`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
@@ -520,6 +533,9 @@ class ZulipTest {
             server.reply("{}")
             val batches = withTimeout(5_000) { client.changes().take(3).toList() }
             val (initial, changed, reset) = batches.map { it.filterIsInstance<Change.Unreads>().single() }
+            assertEquals(listOf(MessageUpdate.Flags(setOf(99, 101), MessageUpdate.Flag.Read, true),
+                MessageUpdate.Flags(setOf(99, 107, 108), MessageUpdate.Flag.Read, false)),
+                batches[1].filterIsInstance<Change.ReadFlags>().single().items)
             assertEquals(listOf(LinkUpdate(listOf(102, 110), 30, "Review"), LinkUpdate(listOf(100, 104), deleted = true),
                 LinkUpdate(listOf(105), deleted = true)), batches[1].filterIsInstance<Change.MessageLinks>().single().updates)
             val registration = server.takeRequest().body!!.utf8().substringAfter("fetch_event_types=").substringBefore('&')

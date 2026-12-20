@@ -1,8 +1,38 @@
 package chat.rill.core
 
-/** Changing an interior ID need not change either endpoint or the count. Keep the IDs in
- * the queue and publish an opaque revision for invalidating counter reviews. */
-class UnreadRevision
+/** A new revision invalidates reviews even when just an interior ID changes. Only copy
+ * the IDs of a changed conversation; never retain its messages or the mutable queue. */
+class UnreadRevision private constructor(private val ids: LongArray, private val mentions: Set<Long>) {
+    constructor(ids: Collection<Long> = emptyList(), mentions: Set<Long> = emptySet()) :
+        this(ids.toLongArray().apply { sort() }, mentions.toSet())
+
+    fun row(chat: Conversation) = UnreadRow(chat, ids.first(), ids.last(), ids.size, mentions.size, this)
+
+    internal operator fun contains(id: Long) = ids.binarySearch(id) >= 0
+    internal fun collectMatching(read: Set<Long>, into: MutableSet<Long>) {
+        if (ids.size < read.size) ids.filterTo(into) { it in read }
+        else read.filterTo(into) { it in this }
+    }
+
+    internal fun adjust(row: UnreadRow, read: Set<Long>, add: UnreadMark?): UnreadRow? {
+        if (ids.size != row.count) return row
+        val insert = add?.takeIf { it.id !in this }
+        val removed = if (ids.size < read.size) ids.count { it != add?.id && it in read }
+            else read.count { it != add?.id && it in this }
+        if (removed == 0 && insert == null) return row
+        val next = LongArray(ids.size - removed + if (insert == null) 0 else 1)
+        if (next.isEmpty()) return null
+        var index = 0
+        for (id in ids) if (id == add?.id || id !in read) next[index++] = id
+        if (insert != null) {
+            next[index] = insert.id
+            next.sort()
+        }
+        val marked = mentions.filterTo(mutableSetOf()) { it == add?.id || it !in read }
+        if (insert?.mentioned == true) marked.add(insert.id)
+        return UnreadRevision(next, marked).row(row.chat)
+    }
+}
 
 data class UnreadRow(val chat: Conversation, val first: Long, val last: Long, val count: Int, val mentions: Int,
                      val revision: UnreadRevision? = null)

@@ -101,6 +101,8 @@ Use **Topic actions → Unstar all in this topic** or **Views → Starred → Vi
 
 Counts on Recent, Direct, Channels and topic lists use the same account-wide unread snapshot. An @ beside a count indicates mentions. Tap an Inbox conversation to jump to its first unread message regardless of your usual landing preference. **Next unread conversation** in the Recent, Inbox or conversation menu opens the oldest outstanding unread outside the current conversation. **Next unread followed topic** skips DMs and topics you don’t follow. Both shortcuts work across the account, independent of local filters.
 
+Reading a message or marking it unread immediately updates its conversation, channel, home and mention counts when Zulip supplies an unread index. You can go back to the list while the change is pending. If Zulip rejects it, the counts reflect the latest server state, including messages received in the meantime.
+
 Tap an unread count in **Inbox**, **Recent** or **Direct** to review marking that conversation as read without opening it (feature level 155+). Tapping the count beside a channel heading in Inbox covers the entire channel, including muted topics and those hidden by filters. Check the destination before confirming. A changed unread snapshot for the target closes the review. The change includes older messages outside the loaded page.
 
 In **Channels** and a channel’s **Topics** list, tap the unread count or dot for the same review, or press and hold the row and choose **Mark all as read**. A normal tap on the name opens the channel or topic. Channel reviews include muted topics even if the counter only shows unmuted messages.

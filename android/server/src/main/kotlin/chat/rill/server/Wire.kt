@@ -174,6 +174,7 @@ internal data class WireMessage(
         return Message(id, Person(senderId, senderName), conversation(me), timestamp, content, "read" !in flags,
             starred = "starred" in flags, reactions = reactions.map(WireReaction::reaction), edited = lastEdit != null,
             mentioned = "mentioned" in flags, alerted = "has_alert_word" in flags, collapsed = "collapsed" in flags,
+            wildcardMentioned = flags.any { it in wildcardFlags },
             previewsHidden = "hide_link_previews" in flags, widget = widget(), moved = lastMoved != null,
             action = action, avatar = avatar.takeIf { action }, topicUrls = topicUrls(),
             match = if (searching && (matchContent != null || matchSubject != null)) SearchMatch(matchContent, matchSubject) else null)
