@@ -92,6 +92,13 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         else -> null
     }
     var account by remember(screen) { mutableStateOf(state.topicBrowser != null) }
+    val dismissGuide = rememberGuidePrompt(session.demo)
+    var guide by remember(screen) { mutableStateOf(false) }
+    fun openGuide() {
+        store.interaction()
+        dismissGuide?.invoke()
+        guide = true
+    }
     var leaving by remember(screen) { mutableStateOf(false) }
     var offlineSettings by remember(screen) { mutableStateOf(false) }
     val draftSaveFailed by store.draftSaveFailed.collectAsStateWithLifecycle()
@@ -250,6 +257,9 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             }
         }
         if (screen is Screen.Home) Tabs(screen.tab, dispatch)
+        if (dismissGuide != null && !filtering && (recent || screen is Screen.Results && screen.inbox || screen == Screen.Timeline())) {
+            GuidePrompt(::openGuide, dismissGuide)
+        }
         if (recent && !filtering) ViewShortcuts(views, store, counts, stars) { filters() }
         filter?.let { input ->
             val value = input.text
@@ -417,6 +427,18 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         leaving = false
         signOut()
     }
+    else if (guide) GettingStarted(session.demo, preferences, state.mutesLoaded, { guide = false }) { action ->
+        guide = false
+        account = false
+        when (action) {
+            GuideAction.Channels -> store.channels.browse()
+            GuideAction.Topics -> dispatch(Action.Select(Tab.Channels))
+            GuideAction.Inbox -> store.openView(NavigationView(BuiltInView.Inbox.fragment, true))
+            GuideAction.Direct -> dispatch(Action.NewDirect)
+            GuideAction.Profile -> store.profiles.open(client.me.id)
+            GuideAction.Alerts -> notifications = true
+        }
+    }
     else if (account) AlertDialog(onDismissRequest = { account = false }, containerColor = palette.surface,
         title = { Text(name, style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -427,6 +449,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 Text(stringResource(R.string.switch_account))
             }
             TextButton({ account = false; store.profiles.open(client.me.id) }) { Text(stringResource(R.string.my_profile)) }
+            TextButton(::openGuide) { Text(stringResource(R.string.getting_started)) }
             TextButton({ account = false; store.browseDrafts(true) }, enabled = state.mutesLoaded) { Text(stringResource(R.string.local_drafts)) }
             TextButton({ offlineSettings = true }) { Text(stringResource(R.string.offline_messages)) }
             TextButton({ account = false; store.uploads.open() }) { Text(stringResource(R.string.uploads)) }

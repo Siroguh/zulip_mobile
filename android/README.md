@@ -21,6 +21,8 @@ Choose **Try Demo Workspace** for a local session using [the shared fixtures](..
 
 After **Continue**, **Create an account** opens the organization’s registration page or a sign-up provider it offers. **Forgot your password?** opens password recovery for organizations with email and password sign-in. LDAP-only and external sign-in accounts use their own providers for password recovery.
 
+**Getting started with Rill** opens channel discovery, the Channels tab, Inbox, a new direct message, your profile or notification settings. Open the guide or dismiss its prompt to hide the prompt on this device. The demo has a separate prompt. Reopen the guide from **Account**.
+
 **Sign in with …** opens the selected single sign-on provider in your browser. Finish there and choose Rill if Android asks which app to open. Back in Rill, **Cancel browser sign-in** lets you start over or switch methods. Rill holds the one-time pad for Zulip’s mobile flow in memory for up to 10 minutes. It starts the browser on the entered HTTPS origin, accepts one `zulip://login` callback for that organization, and checks the returned user ID with `users/me` before adding or replacing an account. Restart the flow if the app process was closed.
 
 Rill exchanges passwords for an API key only at the entered origin, without following redirects. It verifies the profile before encrypting the account email, server and key in DataStore with an Android Keystore key. Passwords are never saved. The session is excluded from backup and device transfer. Sign out from the account button at the top left.

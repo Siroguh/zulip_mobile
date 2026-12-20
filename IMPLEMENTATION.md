@@ -14,6 +14,12 @@ If you already know the organization’s address, enter it and tap **Continue**.
 
 ![The sign-in screen, account setup options and the choice of Zulip Cloud or a self-hosted server for finding accounts](android/docs/account-setup.png)
 
+### Getting started
+
+Tap **Getting started with Rill** to browse channels, find topics, catch up in Inbox or start a direct message. You can also open your profile and notification settings from the guide. Open or dismiss the prompt once, then find the guide in **Account** whenever you need it. Trying the demo leaves the prompt available for your first sign-in.
+
+![The getting started prompt in Recent, the guide and channel discovery](android/docs/getting-started.png)
+
 ### Accounts and conversations
 
 | To… | Use… |
@@ -151,7 +157,6 @@ The copy contains text and stays readable for 24 hours. Long messages can reduce
 
 ## Planned
 
-- **First-run guidance:** learn how to find channels, follow topics and start conversations.
 - **Animated GIFs:** search for and insert GIFs from the composer.
 - **Organization management:** edit branding and organization details, view analytics and deactivate an organization.
 - **iOS:** a native app for iPhone and iPad.

@@ -1,6 +1,7 @@
 package chat.rill.android.account
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -16,6 +17,14 @@ internal class DevicePreferences(private val context: Context) : ReadPolicyStora
     private val read = intPreferencesKey("read_on_scroll")
     private val landing = intPreferencesKey("feed_landing")
     private val theme = intPreferencesKey("color_theme")
+
+    private fun guideKey(demo: Boolean) = booleanPreferencesKey(if (demo) "demo_guide_dismissed" else "guide_dismissed")
+
+    suspend fun showGuide(demo: Boolean) = context.device.data.first()[guideKey(demo)] != true
+
+    suspend fun dismissGuide(demo: Boolean) {
+        context.device.edit { it[guideKey(demo)] = true }
+    }
 
     override suspend fun load(): ReadingOptions {
         val values = context.device.data.first()
