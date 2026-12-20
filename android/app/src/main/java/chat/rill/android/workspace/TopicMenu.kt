@@ -146,7 +146,8 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                 onClick = { menu = false; read = true })
             for (scope in topicReads) DropdownMenuItem(text = { Text(stringResource(scope.label)) }, enabled = available,
                 onClick = { menu = false; reviewTopics = scope })
-            if (featureLevel >= 155 && screen !is Screen.Home) DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_unread)) }, enabled = available,
+            if (featureLevel >= 155 && screen !is Screen.Home && !(screen is Screen.Results && screen.inbox))
+                DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_unread)) }, enabled = available,
                 onClick = { menu = false; read = false })
             if (stars != null) DropdownMenuItem(text = { Text(stringResource(
                 if (stars.scope is StarScope.Topic) R.string.unstar_topic else R.string.unstar_all)) }, enabled = available,
@@ -216,6 +217,7 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
             title = { Text(stringResource(if (value) R.string.mark_all_read else R.string.mark_all_unread), style = type.titleLarge) },
             text = { Text(when {
                 screen == Screen.Home(Tab.Direct) -> stringResource(R.string.mark_direct_review)
+                screen is Screen.Results && screen.inbox -> stringResource(R.string.mark_inbox_review)
                 value && screen is Screen.Timeline && screen.channel == null -> stringResource(R.string.mark_combined_review)
                 value && (screen is Screen.Topics || screen is Screen.Timeline) -> stringResource(R.string.mark_channel_review, requireNotNull(screen.channelContext).name)
                 else -> stringResource(R.string.range_scope, screen.rangeLabel())

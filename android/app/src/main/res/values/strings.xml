@@ -961,6 +961,7 @@
     <string name="mark_destination_read">Mark %1$s as read</string>
     <string name="mark_channel_review">Mark every message in #%1$s as read? This includes older messages, muted topics and topics hidden by your filters.</string>
     <string name="mark_direct_review">Mark all direct messages as read? This includes older messages, group conversations and messages from muted users. Channel messages stay unchanged.</string>
+    <string name="mark_inbox_review">Mark the entire Inbox as read? This includes older messages and all direct messages, even those from muted users. Muted topics stay unread.</string>
     <string name="mark_combined_review">Mark all messages in Combined feed as read? This includes older messages and all direct messages, even those from muted users. Muted topics stay unread.</string>
     <string name="mark_incomplete_review">The unread count is incomplete. This also marks unread messages missing from the count.</string>
     <string name="quote">Quote and reply</string>
