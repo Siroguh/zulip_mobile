@@ -256,6 +256,10 @@ private class ZulipClient(
         api.updateOrganization(mapOf(gifField(level) to policy.ids.getValue(rating).toString()))
     }
     override suspend fun setOrganizationProfile(before: OrganizationProfile, next: OrganizationProfile) = api.updateProfile(before, next)
+    override suspend fun setIdentityRule(rule: IdentityRule, enabled: Boolean, level: Int) {
+        require(level >= rule.level)
+        api.updateOrganization(mapOf(rule.property to enabled.toString()))
+    }
     override suspend fun setMessageSetting(before: MessageSettings, change: MessageSetting, level: Int) =
         api.setMessageSetting(before, change, level)
     override suspend fun setPreviews(before: PreviewSettings, next: PreviewSettings, level: Int) {

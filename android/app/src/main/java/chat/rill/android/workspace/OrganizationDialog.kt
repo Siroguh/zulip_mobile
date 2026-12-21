@@ -67,6 +67,11 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
         OrganizationProfileDialog(panel, settings, organization) { profile = false }
         return
     }
+    var identity by remember(panel.identity.isNotEmpty()) { mutableStateOf(false) }
+    if (identity && panel.identity.isNotEmpty()) {
+        IdentityDialog(panel, settings, organization) { identity = false }
+        return
+    }
     var messages by remember(panel.messages != null) { mutableStateOf(false) }
     if (messages && panel.messages != null) {
         MessageSettingsDialog(panel, settings, organization) { messages = false }
@@ -130,6 +135,9 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
             }
             if (panel.canViewPermissions) {
                 ActionButton(stringResource(R.string.organization_permissions), ready, secondary = true, onClick = settings::openPermissions)
+            }
+            if (panel.identity.isNotEmpty()) {
+                ActionButton(stringResource(R.string.identity_title), ready, secondary = true) { identity = true }
             }
             if (panel.messages != null) {
                 ActionButton(stringResource(R.string.message_rules_title), ready, secondary = true) { messages = true }

@@ -58,9 +58,35 @@ internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
             fullContentAccess = level >= 438 && data["realm_owner_full_content_access"] == JsonPrimitive(true), joining = data.joinPolicy(),
             signIn = data.signInMethods(level), externalProviders = data.externalProviders(),
             permissions = data.organizationRules(level, integer("realm_plan_type")), gifs = data.gifPolicy(level),
-            previews = data.previewSettings(level), messages = data.messageSettings(level), profile = data.organizationProfile(level))
+            previews = data.previewSettings(level), messages = data.messageSettings(level), profile = data.organizationProfile(level),
+            identity = data.identityRules(level))
     } finally {
         releaseQueue(queue)
+    }
+}
+
+internal val IdentityRule.property get() = when (this) {
+    IdentityRule.Name -> "name_changes_disabled"
+    IdentityRule.Email -> "email_changes_disabled"
+    IdentityRule.Picture -> "avatar_changes_disabled"
+    IdentityRule.UniqueNames -> "require_unique_names"
+}
+
+internal fun JsonObject.identityRules(level: Int) = buildMap {
+    for (rule in IdentityRule.entries) {
+        if (level < rule.level) continue
+        if (rule == IdentityRule.Name || rule == IdentityRule.Picture) {
+            when (this@identityRules["server_${rule.property}"]) {
+                JsonPrimitive(true) -> { put(rule, IdentityPolicy.ServerRequired); continue }
+                JsonPrimitive(false) -> Unit
+                else -> continue
+            }
+        }
+        when (this@identityRules["realm_${rule.property}"]) {
+            JsonPrimitive(true) -> put(rule, IdentityPolicy.On)
+            JsonPrimitive(false) -> put(rule, IdentityPolicy.Off)
+            else -> Unit
+        }
     }
 }
 

@@ -195,6 +195,10 @@ Owners and administrators can change the name and Markdown description shown bef
 
 On Zulip 6.0 (feature level 128) and later, **Organization type** lets you choose the category Zulip uses for onboarding and Welcome Bot messages. Review both the current and proposed type before saving. Once a type has been saved, you can choose another category but cannot return to **Unspecified**. If the server omits the type or reports a newer category Rill does not recognize, you can still edit the name and description.
 
+Under **Account → Organization settings → User identity**, owners and administrators can prevent people from changing their names, email addresses or profile pictures. Owners and administrators retain access to their own details. Restrictions enforced by the server appear as checked, disabled options. Choose an option to review the change, then **Save** or **Cancel**. Each save changes only that rule.
+
+On Zulip 9.0 (feature level 246) and later, **Require unique names** applies to new accounts and name changes. Zulip checks capitalization and equivalent Unicode spellings. Enabling this rule leaves existing duplicate names in place.
+
 **Account → Organization settings → Custom profile fields** lets owners and administrators add, edit, reorder and delete fields. Choose a type when adding a field; it can’t be changed later. For built-in external accounts, Zulip supplies the name and help text. For a custom account, leave the profile URL blank or include `%(username)s` once.
 
 Depending on the server and field type, you can require a value, restrict who can edit it, include it in profile summaries or use it for matching people in suggestions. At most two fields can appear in summaries. Changing a dropdown label or moving it preserves existing selections. Removing an option clears members’ selections of that option. Deleting a field removes its values from everyone’s profile. Review the affected field or the full new order before saving.

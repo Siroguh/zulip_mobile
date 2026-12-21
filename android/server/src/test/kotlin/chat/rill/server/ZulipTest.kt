@@ -2477,6 +2477,65 @@ class ZulipTest {
         }
     }
 
+    @Test fun `identity policies respect server locks strict booleans and the unique name feature level`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val queue = fixture("organization-privacy-queue")
+            suspend fun load(snapshot: String): Map<IdentityRule, IdentityPolicy> {
+                server.reply(snapshot); server.reply("{}")
+                val rules = client.organizationDefaults().identity
+                assertEquals("POST", server.takeRequest().method)
+                assertEquals("DELETE", server.takeRequest().method)
+                return rules
+            }
+            assertEquals(IdentityRule.entries.associateWith { IdentityPolicy.Off }, load(queue.replace("525", "246")))
+            val locked = load(queue.replace("525", "245").replace("server_name_changes_disabled\":false", "server_name_changes_disabled\":true")
+                .replace("realm_avatar_changes_disabled\":false", "realm_avatar_changes_disabled\":\"true\"")
+                .replace("realm_email_changes_disabled\":false", "realm_email_changes_disabled\":true"))
+            assertEquals(mapOf(IdentityRule.Name to IdentityPolicy.ServerRequired, IdentityRule.Email to IdentityPolicy.On), locked)
+            assertNull(load(queue.replace("server_avatar_changes_disabled", "other"))[IdentityRule.Picture])
+            assertTrue(runCatching { client.setIdentityRule(IdentityRule.UniqueNames, true, 245) }.exceptionOrNull() is IllegalArgumentException)
+            val fields = mapOf(IdentityRule.Name to "name_changes_disabled", IdentityRule.Email to "email_changes_disabled",
+                IdentityRule.Picture to "avatar_changes_disabled", IdentityRule.UniqueNames to "require_unique_names")
+            for ((rule, key) in fields) for (value in listOf(true, false)) {
+                server.reply("""{"result":"success"}""")
+                client.setIdentityRule(rule, value, 246)
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method)
+                assertEquals("/api/v1/realm", request.url.encodedPath)
+                assertEquals("$key=$value", request.body!!.utf8())
+            }
+            server.reply("""{"result":"success","ignored_parameters_unsupported":["require_unique_names"]}""")
+            assertTrue(runCatching { client.setIdentityRule(IdentityRule.UniqueNames, true, 246) }.exceptionOrNull() is ChatFailure)
+            server.reply(queue.replace("\"last_event_id\":3", "\"last_event_id\":3,\"max_avatar_file_size_mib\":5"))
+            server.reply(fixture("organization-identity-events")); server.reply("{}")
+            val changes = withTimeout(5_000) { client.changes().take(2).toList().last() }
+            assertTrue(Change.IdentityRules in changes)
+            assertTrue(Change.AvatarSettings(5, true) in changes)
+            val account = changes.filterIsInstance<Change.AccountPolicy>().single().rules
+            assertEquals(true, account.nameRestricted)
+            assertEquals(true, account.emailRestricted)
+        }
+    }
+
+    @Test fun `demo identity restrictions preserve admin access and reject duplicate names only while required`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val level = demo.organizationDefaults().level
+        for (rule in IdentityRule.entries) demo.setIdentityRule(rule, true, level)
+        assertEquals(IdentityRule.entries.associateWith { IdentityPolicy.On }, demo.organizationDefaults().identity)
+        val changes = demo.changes().first()
+        assertTrue(Change.AvatarSettings(5, true) in changes)
+        val rules = changes.filterIsInstance<Change.AccountPolicy>().single().rules
+        assertEquals(true, rules.nameRestricted)
+        assertTrue(rules.allows(demo.myAccount(), AccountField.Name))
+        assertEquals("New admin", demo.changeName("New admin").person.name)
+        val duplicate = "ＭAYA chen"
+        assertEquals(Problem.Rejected, (runCatching { demo.changeName(duplicate) }.exceptionOrNull() as ChatFailure).problem)
+        assertEquals("New admin", demo.myAccount().person.name)
+        demo.setIdentityRule(IdentityRule.UniqueNames, false, level)
+        assertEquals(duplicate, demo.changeName(duplicate).person.name)
+    }
+
     @Test fun `organization type requires a supported integer and refreshes the profile independently of its text`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

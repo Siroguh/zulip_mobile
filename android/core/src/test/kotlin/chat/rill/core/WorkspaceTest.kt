@@ -166,6 +166,7 @@ class WorkspaceTest {
         override suspend fun setPreviews(before: PreviewSettings, next: PreviewSettings, level: Int) = error("Unexpected preview policy change")
         override suspend fun setMessageSetting(before: MessageSettings, change: MessageSetting, level: Int) = error("Unexpected message policy change")
         override suspend fun setOrganizationProfile(before: OrganizationProfile, next: OrganizationProfile) = error("Unexpected profile change")
+        override suspend fun setIdentityRule(rule: IdentityRule, enabled: Boolean, level: Int) = error("Unexpected identity change")
         override suspend fun setSignInMethods(enabled: Map<String, Boolean>) = error("Unexpected sign-in change")
         override suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission) = error("Unexpected permission change")
         override suspend fun customFields(): List<CustomField> = error("Unexpected profile field request")
@@ -6696,6 +6697,51 @@ class WorkspaceTest {
         settings.changeProfile(panel(), proposed); advanceUntilIdle()
         assertNull(panel().profile)
         assertEquals(1, edits.size)
+    }
+
+    @Test fun `identity changes recheck administrator role policies and level and reconcile a dropped response`() = runTest {
+        var role = UserRole.Administrator
+        var serverLevel = 245
+        var rules = IdentityRule.entries.associateWith { IdentityPolicy.Off } + (IdentityRule.Picture to IdentityPolicy.ServerRequired)
+        val writes = mutableListOf<Pair<IdentityRule, Boolean>>()
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = role
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false),
+                level = serverLevel, identity = rules)
+            override suspend fun setIdentityRule(rule: IdentityRule, enabled: Boolean, level: Int) {
+                assertEquals(serverLevel, level)
+                writes += rule to enabled
+                rules = rules + (rule to if (enabled) IdentityPolicy.On else IdentityPolicy.Off)
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        fun panel() = requireNotNull(settings.state.value)
+        settings.open(); advanceUntilIdle()
+        val old = panel()
+        assertNull(old.identity[IdentityRule.UniqueNames])
+        settings.changeIdentity(old, IdentityRule.UniqueNames)
+        settings.changeIdentity(old, IdentityRule.Picture)
+        assertFalse(panel().saving)
+        serverLevel = 246
+        settings.changeIdentity(old, IdentityRule.Name); advanceUntilIdle()
+        assertEquals(IdentityPolicy.Off, panel().identity[IdentityRule.UniqueNames])
+        rules = rules + (IdentityRule.Name to IdentityPolicy.ServerRequired)
+        settings.changeIdentity(panel(), IdentityRule.Email); advanceUntilIdle()
+        assertTrue(panel().changed)
+        assertTrue(writes.isEmpty())
+        val reviewed = panel()
+        settings.apply(setOf(Change.IdentityRules)); advanceUntilIdle()
+        settings.changeIdentity(reviewed, IdentityRule.Email); advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        settings.changeIdentity(panel(), IdentityRule.UniqueNames); advanceUntilIdle()
+        assertEquals(IdentityPolicy.On, panel().identity[IdentityRule.UniqueNames])
+        assertNull(panel().failed)
+        assertFalse(panel().changed)
+        role = UserRole.Member
+        settings.changeIdentity(panel(), IdentityRule.UniqueNames); advanceUntilIdle()
+        assertTrue(panel().identity.isEmpty())
+        assertEquals(listOf(IdentityRule.UniqueNames to true), writes)
     }
 
     @Test fun `organization type edits recheck the reviewed classification server level and administrator role`() = runTest {

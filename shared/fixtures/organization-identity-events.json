@@ -1,0 +1,4 @@
+{"events":[
+  {"id":4,"type":"realm","op":"update","property":"require_unique_names","value":true},
+  {"id":5,"type":"realm","op":"update_dict","data":{"name_changes_disabled":true,"email_changes_disabled":true,"avatar_changes_disabled":true}}
+]}

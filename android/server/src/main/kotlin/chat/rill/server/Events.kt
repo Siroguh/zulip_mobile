@@ -9,6 +9,7 @@ import chat.rill.core.ChannelCreationPolicy
 import chat.rill.core.ConfiguredTopic
 import chat.rill.core.FolderLimits
 import chat.rill.core.HistoryAccess
+import chat.rill.core.IdentityRule
 import chat.rill.core.PreviewSize
 import chat.rill.core.LEGACY_MESSAGE_LIMIT
 import chat.rill.core.MessagePolicy
@@ -554,6 +555,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                     messagePolicy = messagePolicy.updated(::setting)
                     if (setting("name") != null || setting("description") != null || setting("org_type") != null)
                         changes.add(Change.OrganizationProfileChanged)
+                    if (IdentityRule.entries.any { setting(it.property) != null }) changes.add(Change.IdentityRules)
                     if (setting("plan_type") != null || setting("workplace_users_group") != null || setting("enable_spectator_access") != null ||
                         OrganizationRule.entries.any { setting(it.field) != null }) changes.add(Change.OrganizationPermissions)
                     (setting("video_chat_provider") as? JsonPrimitive)?.let { calls.provider = it.intOrNull }

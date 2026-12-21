@@ -1,0 +1,13 @@
+<resources>
+    <string name="identity_title">User identity</string>
+    <string name="identity_scope">Choose which account details people can change themselves. Owners and administrators can still edit their own details.</string>
+    <string name="identity_name">Prevent name changes</string>
+    <string name="identity_email">Prevent email address changes</string>
+    <string name="identity_picture">Prevent profile picture changes</string>
+    <string name="identity_locked">Required by this server.</string>
+    <string name="identity_prevent">Only owners and administrators will be able to change this detail on their own accounts. Existing details stay the same.</string>
+    <string name="identity_allow">People will be able to change this detail on their own accounts, subject to your other organization policies.</string>
+    <string name="identity_unique">Require unique names</string>
+    <string name="identity_unique_hint">Zulip checks for duplicate names when people join or change names, ignoring differences in capitalization. Existing duplicates can stay.</string>
+    <string name="identity_duplicates">People will be able to choose a name that someone else already uses.</string>
+</resources>

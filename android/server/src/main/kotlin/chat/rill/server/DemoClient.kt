@@ -11,6 +11,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.jsonObject
 import java.io.OutputStream
+import java.text.Normalizer
 
 /** A fresh, memory-only workspace each time the demo is opened. */
 class DemoClient private constructor(load: (String) -> String, private val now: () -> Long, private val directory: DemoChannels,
@@ -88,7 +89,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var language = Setting.Language("en")
     private var joinPolicy = JoinPolicy(true, EmailRule.NoDisposable)
     private val allowedDomains by lazy { json.decodeFromString<DomainResponse>(load("realm-domains.json")).snapshot().toMutableList() }
-    private fun accountPolicy() = Change.AccountPolicy(AccountRules(false, false, "Email" in signIn.enabled, 8, 128,
+    private fun restricted(rule: IdentityRule) = identity[rule]?.let { it != IdentityPolicy.Off } == true
+    private fun accountPolicy() = Change.AccountPolicy(AccountRules(restricted(IdentityRule.Name), restricted(IdentityRule.Email), "Email" in signIn.enabled, 8, 128,
         featureLevel = level, passwordLogin = "Email" in signIn.enabled || "LDAP" in signIn.enabled))
 
     override suspend fun setSignInMethods(enabled: Map<String, Boolean>) {
@@ -99,7 +101,20 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
 
     override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers, language,
         code, joining = joinPolicy, signIn = signIn, externalProviders = providers, permissions = organizationRules, gifs = gifSettings,
-        previews = previews, messages = messageSettings, profile = organizationProfile)
+        previews = previews, messages = messageSettings, profile = organizationProfile, identity = identity)
+    override suspend fun setIdentityRule(rule: IdentityRule, enabled: Boolean, level: Int) {
+        if (!isAdmin() || level != this.level || level < rule.level ||
+            rule !in identity || identity[rule] == IdentityPolicy.ServerRequired) throw ChatFailure(Problem.Forbidden)
+        identity = identity + (rule to if (enabled) IdentityPolicy.On else IdentityPolicy.Off)
+        userUpdates.emit(buildSet {
+            add(Change.IdentityRules)
+            when (rule) {
+                IdentityRule.Picture -> add(Change.AvatarSettings(5, enabled))
+                IdentityRule.Name, IdentityRule.Email -> add(accountPolicy())
+                IdentityRule.UniqueNames -> Unit
+            }
+        })
+    }
     override suspend fun setOrganizationProfile(before: OrganizationProfile, next: OrganizationProfile) {
         if (currentRole() !in setOf(UserRole.Administrator, UserRole.Owner) || before != organizationProfile)
             throw ChatFailure(Problem.Forbidden)
@@ -295,6 +310,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         val bot = input.normalized
         if (!bot.valid || !botPolicy.permits(accounts.getValue(me.id).entry(), bot.kind, ::groups)) throw ChatFailure(Problem.Forbidden)
         val email = bot.email(requireNotNull(botPolicy.domain))
+        checkUniqueName(bot.name)
         if (accounts.values.any { it.active && it.name == bot.name || it.email.equals(email, true) }) throw ChatFailure(Problem.Server)
         val id = accounts.keys.max() + 1
         accounts[id] = User(id, bot.name, role = UserRole.Member.code, bot = true, owner = me.id, botType = bot.kind.code, email = email)
@@ -328,7 +344,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var custom = json.parseToJsonElement(load("emoji-queue.json")).jsonObject.getValue("realm_emoji").jsonObject.customEmoji()
     override suspend fun customEmoji() = custom
     override suspend fun currentRole() = accounts.getValue(me.id).entry().role
-    override suspend fun folderAdmin() = currentRole() in listOf(UserRole.Owner, UserRole.Administrator)
+    private suspend fun isAdmin() = currentRole() in listOf(UserRole.Owner, UserRole.Administrator)
+    override suspend fun folderAdmin() = isAdmin()
     override suspend fun setDefaultChannel(id: Long, selected: Boolean) {
         if (currentRole() !in setOf(UserRole.Owner, UserRole.Administrator)) throw ChatFailure(Problem.Forbidden)
         directory.setDefaultChannel(id, selected)
@@ -336,11 +353,19 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
     override suspend fun myAccount() = profile(me.id)
     override suspend fun changeName(name: String): Profile {
+        if (restricted(IdentityRule.Name) && !isAdmin()) throw ChatFailure(Problem.Forbidden)
         if (!validFullName(name)) throw ChatFailure(Problem.Server)
         rename(me.id, name.trim())
         return myAccount()
     }
+    private fun checkUniqueName(name: String, except: Long? = null) {
+        if (!restricted(IdentityRule.UniqueNames)) return
+        fun normalized(value: String) = Normalizer.normalize(value, Normalizer.Form.NFKC).uppercase().lowercase()
+        val target = normalized(name)
+        if (accounts.values.any { it.id != except && normalized(it.name) == target }) throw ChatFailure(Problem.Rejected)
+    }
     private fun rename(id: Long, name: String) {
+        checkUniqueName(name, id)
         val before = accounts.getValue(id)
         val updated = before.copy(name = name)
         accounts[id] = updated
@@ -464,6 +489,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         })
     }
     override suspend fun requestEmail(email: String) {
+        if (restricted(IdentityRule.Email) && !isAdmin()) throw ChatFailure(Problem.Forbidden)
         if (people.any { profile(it.id).email.equals(email, true) }) throw ChatFailure(Problem.Server)
     }
     override suspend fun changePassword(current: String, replacement: String) {
@@ -494,6 +520,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var avatar: ByteArray? = null
     private val botPictures = mutableMapOf<String, ByteArray>()
     override suspend fun setAvatar(png: ByteArray?): String? {
+        if (restricted(IdentityRule.Picture) && !isAdmin()) throw ChatFailure(Problem.Forbidden)
         avatar = png?.copyOf()
         return avatar?.let { "/user_avatars/demo.png" }
     }
@@ -657,6 +684,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var previews = requireNotNull(organizationQueue.previewSettings(level))
     private var messageSettings = requireNotNull(organizationQueue.messageSettings(level))
     private var organizationProfile = requireNotNull(organizationQueue.organizationProfile(level))
+    private var identity = organizationQueue.identityRules(level)
     private fun previewChange() = Change.Previews(previews.images != false, previews.size ?: PreviewSize.Normal)
     private var signIn = requireNotNull(organizationQueue.signInMethods(level))
     private val providers = organizationQueue.externalProviders()
@@ -697,7 +725,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.Topics(topicRules),
             Change.Retention(retention),
             channelCreation(),
-            Change.AvatarSettings(5, false),
+            Change.AvatarSettings(5, restricted(IdentityRule.Picture)),
             accountPolicy(),
             Change.CanHideLinkPreviews,
             Change.Calls(CallOptions(CallProvider.Jitsi, voice = true, jitsi = "https://meet.example.org")),

@@ -34,6 +34,7 @@
       "change-the-time-format", "view-the-exact-time-a-message-was-sent", "configure-where-you-land", "deactivate-your-account", "find-administrators",
       "deactivate-or-reactivate-a-bot", "manage-a-bot", "generate-integration-url", "set-default-channels-for-new-users",
       "enable-mobile-notifications-by-default", "general-chat-topic", "message-retention-policy", "organization-type",
+      "restrict-name-and-email-changes", "restrict-profile-picture-changes",
       "configure-a-custom-welcome-message", "disable-welcome-emails", "manage-your-uploaded-files", "configure-send-message-keys",
       "resize-the-compose-box", "view-a-messages-edit-history", "me-action-messages",
       "bulleted-lists", "numbered-lists", "indent-a-list-item", "read-receipts", "star-a-message", "mute-a-topic",
