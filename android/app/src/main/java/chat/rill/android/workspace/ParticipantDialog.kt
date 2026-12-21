@@ -80,7 +80,7 @@ internal fun ParticipantRow(person: Person, me: Person, dispatch: (Action) -> Un
         dispatch(Action.CloseInspection)
         dispatch(Action.ViewProfile(person))
     }, verticalAlignment = Alignment.CenterVertically) {
-        Text(if (person.id == me.id) stringResource(R.string.you) else person.name, Modifier.weight(1f), style = type.bodyLarge)
+        Text(if (person.id == me.id) stringResource(R.string.you) else person.displayName(), Modifier.weight(1f), style = type.bodyLarge)
         Symbol(R.drawable.ms_chevron_right, color = palette.onSurfaceVariant)
     }
 }

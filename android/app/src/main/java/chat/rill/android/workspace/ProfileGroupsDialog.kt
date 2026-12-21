@@ -30,7 +30,7 @@ internal fun ProfileGroupsDialog(profile: ProfileGroups, state: GroupState, grou
         text = {
             LazyColumn(Modifier.fillMaxWidth(), state = if (pending == null) list else rememberLazyListState()) {
                 item {
-                    Text(stringResource(R.string.user_identity, profile.person.name, profile.person.id), style = type.titleSmall,
+                    Text(stringResource(R.string.user_identity, profile.person.displayName(), profile.person.id), style = type.titleSmall,
                         modifier = Modifier.padding(bottom = 12.dp))
                     if (state.loading || state.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
                     state.problem?.let {
@@ -45,7 +45,7 @@ internal fun ProfileGroupsDialog(profile: ProfileGroups, state: GroupState, grou
                         if (pending !in rows) Text(stringResource(R.string.membership_changed), color = palette.error)
                         else {
                             Text(stringResource(if (pending.direct) R.string.remove_from_group else R.string.add_to_group,
-                                profile.person.name, pending.group.name))
+                                profile.person.displayName(), pending.group.name))
                             if (pending.inherited.isNotEmpty()) Text(stringResource(R.string.retains_membership,
                                 pending.inherited.joinToString { it.displayName }), Modifier.padding(top = 12.dp))
                             profile.problem?.let { ProblemText(it) }

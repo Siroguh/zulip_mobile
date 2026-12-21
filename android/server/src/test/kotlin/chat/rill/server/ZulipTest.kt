@@ -310,6 +310,38 @@ class ZulipTest {
         }
     }
 
+    @Test fun `guest settings honor supported levels, live changes and sparse admin writes`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val labels = GuestSetting.Indicator
+            val warning = GuestSetting.DirectWarning
+            val queue = fixture("organization-permissions")
+            for (level in listOf(215, 216, 347, 348)) {
+                server.reply(queue.replace("530", level.toString())); server.reply("{}")
+                val policy = client.changes().first().filterIsInstance<Change.Guests>().singleOrNull()
+                assertEquals(GuestSetting.entries.filter { level >= it.level }.associateWith { true }, policy?.settings.orEmpty())
+                repeat(2) { server.takeRequest() }
+                if (level < 348) assertTrue(runCatching { client.setGuestSetting(warning, true) }.exceptionOrNull() is ChatFailure)
+            }
+            server.reply(queue); server.reply(fixture("guest-settings-events")); server.reply("{}")
+            val changes = withTimeout(5_000) { client.changes().take(2).toList() }
+            repeat(3) { server.takeRequest() }
+            assertEquals(mapOf(labels to true, warning to true), changes.first().filterIsInstance<Change.Guests>().single().settings)
+            assertEquals(mapOf(labels to false, warning to false), changes.last().filterIsInstance<Change.Guests>().single().settings)
+            assertTrue(Change.People in changes.last()); assertTrue(Change.OrganizationPermissions in changes.last())
+            server.reply(queue.replace("indicator\":true", "indicator\":\"true\"")); server.reply("{}")
+            assertEquals(mapOf(warning to true), client.organizationDefaults().permissions?.guests)
+            repeat(2) { server.takeRequest() }
+            for ((setting, key) in listOf(labels to "enable_guest_user_indicator", warning to "enable_guest_user_dm_warning")) {
+                server.reply("""{"result":"success"}""")
+                client.setGuestSetting(setting, false)
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method); assertEquals("/api/v1/realm", request.url.encodedPath)
+                assertEquals("$key=false", request.body!!.utf8())
+            }
+        }
+    }
+
     @Test fun `public web access requires an advertised server policy and eligible plan`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

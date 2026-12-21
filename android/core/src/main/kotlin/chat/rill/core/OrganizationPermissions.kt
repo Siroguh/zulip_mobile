@@ -17,6 +17,7 @@ data class OrganizationRules(
     val values: Map<OrganizationRule, GroupPermission>, val options: Map<OrganizationRule, PermissionOptions>,
     val planLocked: Set<OrganizationRule> = emptySet(), val workplace: GroupPermission? = null,
     val waitingDays: Int? = null, val webAccess: WebAccess? = null,
+    val guests: Map<GuestSetting, Boolean> = emptyMap(),
 )
 
 data class OrganizationGrants(val rules: OrganizationRules, val choices: PermissionChoices<OrganizationRule>, val level: Int,
@@ -69,7 +70,7 @@ suspend fun ChatClient.organizationGrants(muted: Set<Long>): OrganizationGrants 
 class OrganizationPermissionPanel(val grants: OrganizationGrants? = null, val busy: Boolean = false,
                                   val problem: Problem? = null, val changed: Boolean = false, val saved: OrganizationRule? = null,
                                   val unconfirmed: Boolean = false, val waitingSaved: Boolean = false,
-                                  val loadingWeb: Boolean = false, val webSaved: Boolean = false)
+                                  val loadingWeb: Boolean = false, val webSaved: Boolean = false, val guestSaved: GuestSetting? = null)
 
 class OrganizationPermissions(private val client: ChatClient, private val scope: CoroutineScope, private val muted: () -> Set<Long>) {
     private val mutable = MutableStateFlow<OrganizationPermissionPanel?>(null)
@@ -99,7 +100,8 @@ class OrganizationPermissions(private val client: ChatClient, private val scope:
                 val latest = snapshot()
                 val changed = previous?.grants != null && previous.grants != latest
                 mutable.value = OrganizationPermissionPanel(latest, changed = changed, saved = previous?.saved.takeUnless { changed },
-                    waitingSaved = !changed && previous?.waitingSaved == true, webSaved = !changed && previous?.webSaved == true)
+                    waitingSaved = !changed && previous?.waitingSaved == true, webSaved = !changed && previous?.webSaved == true,
+                    guestSaved = previous?.guestSaved.takeUnless { changed })
             } catch (e: ChatFailure) { ensureActive(); mutable.value = OrganizationPermissionPanel(problem = e.problem) }
         }
     }
@@ -174,6 +176,20 @@ class OrganizationPermissions(private val client: ChatClient, private val scope:
         change(reviewed, allowed = { it.matches(before, rule, value) }, write = { client.setOrganizationPermission(rule, old, value) }) { after, failure ->
             when (after.rules.values[rule]) {
                 value -> OrganizationPermissionPanel(after, saved = rule)
+                old -> OrganizationPermissionPanel(after, problem = failure ?: Problem.Server)
+                else -> OrganizationPermissionPanel(after, changed = true)
+            }
+        }
+    }
+
+    fun toggleGuestSetting(reviewed: OrganizationPermissionPanel, setting: GuestSetting) {
+        val before = reviewed.grants ?: return
+        val old = before.rules.guests[setting] ?: return
+        if (before.level < setting.level) return
+        change(reviewed, allowed = { it.level == before.level && it.choices.actor == before.choices.actor && it.rules.guests == before.rules.guests },
+            write = { client.setGuestSetting(setting, !old) }) { after, failure ->
+            when (after.rules.guests[setting]) {
+                !old -> OrganizationPermissionPanel(after, guestSaved = setting)
                 old -> OrganizationPermissionPanel(after, problem = failure ?: Problem.Server)
                 else -> OrganizationPermissionPanel(after, changed = true)
             }

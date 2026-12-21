@@ -20,6 +20,10 @@ import chat.rill.core.*
 
 @Composable
 internal fun AudienceNotice(store: WorkspaceStore, state: Workspace, chat: Conversation, text: String, visible: Boolean = true) {
+    if (chat is Conversation.Direct) {
+        GuestNotice(chat, store.client.me.id)
+        return
+    }
     val level = LocalSavedFeatures.current.level
     val query = remember(chat, text, state.permissionVersion, state.mutedUsers, state.mutesLoaded, state.subscriptions, level) {
         state.audienceQuery(chat, text, store.client.webOrigin, level)
@@ -37,7 +41,7 @@ internal fun AudienceNotice(store: WorkspaceStore, state: Workspace, chat: Conve
     val channel = query.chat.channel.name
     val summary = when {
         hints.count > 1 -> stringResource(R.string.audience_multiple, hints.count)
-        hints.people.isNotEmpty() -> stringResource(R.string.audience_person, hints.people.first().name, channel)
+        hints.people.isNotEmpty() -> stringResource(R.string.audience_person, hints.people.first().displayName(), channel)
         hints.groups.isNotEmpty() -> stringResource(R.string.audience_group, hints.groups.first(), channel)
         hints.privateLinks.isNotEmpty() -> stringResource(R.string.audience_private, hints.privateLinks.first().name)
         hints.expired -> stringResource(R.string.subscription_changed)
@@ -68,7 +72,7 @@ internal fun AudienceNotice(store: WorkspaceStore, state: Workspace, chat: Conve
             if (hints.people.isNotEmpty() || hints.groups.isNotEmpty()) Text(stringResource(R.string.audience_unsubscribed), style = type.bodySmall)
             hints.people.forEach { user ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.user_identity, user.name, user.id), Modifier.weight(1f), style = type.bodyMedium)
+                    Text(stringResource(R.string.user_identity, user.displayName(), user.id), Modifier.weight(1f), style = type.bodyMedium)
                     if (info != null) TextButton({ audience.review(user) }) { Text(stringResource(R.string.add_subscriber)) }
                 }
             }

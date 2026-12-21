@@ -18,10 +18,14 @@ internal suspend fun List<Person>.orderedPeople(exclude: Set<Long> = emptySet(),
 internal class ActivePeople(private val connected: () -> Boolean) {
     var cached: List<Person>? = null
         private set
+    var includeRoles = false
+    var guestRoles: Map<Long, Boolean>? = null
+        private set
     private var request = Mutex()
 
     fun clear() {
         cached = null
+        guestRoles = null
         // A new queue needn't wait for the previous queue's request to finish.
         request = Mutex()
     }
@@ -31,11 +35,17 @@ internal class ActivePeople(private val connected: () -> Boolean) {
         return started.withLock {
             if (started !== request) throw ChatFailure(Problem.Network)
             cached?.let { return@withLock it }
-            val rows = client.people()
+            // Both paths use GET users. Reuse its roles for labels as the user browses the picker.
+            val users = if (includeRoles) client.organizationUsers() else null
+            val rows = users?.filter { it.active }?.map { it.person } ?: client.people()
             currentCoroutineContext().ensureActive()
             val people = rows.orderedPeople()
+            val roles = users?.guestRoles()
             if (started !== request) throw ChatFailure(Problem.Network)
-            if (connected()) cached = people
+            if (connected()) {
+                cached = people
+                if (includeRoles) guestRoles = roles
+            }
             people
         }
     }

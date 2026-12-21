@@ -52,7 +52,7 @@ internal fun RevisionHistory(versions: List<Revision>, message: Message?, state:
                     null -> stringResource(R.string.revision_unknown)
                     in state.mutedUsers -> stringResource(R.string.muted_user)
                     me.id -> stringResource(R.string.you)
-                    else -> people[actor]?.name ?: message?.sender?.takeIf { it.id == actor }?.name ?: "#$actor"
+                    else -> (people[actor] ?: message?.sender?.takeIf { it.id == actor })?.displayName() ?: "#$actor"
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (position != 0) HorizontalDivider(color = palette.outlineVariant)

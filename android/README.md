@@ -117,6 +117,8 @@ Under **Direct → New direct message**, tap one person or choose **New group me
 
 New direct messages, search filters and **Choose DM recipients** share the active account’s list of names and IDs while connected. **Refresh** in New direct message reloads the list. Rill checks recipients again with Zulip before moving a draft, forwarding messages or inserting shared content. If someone is no longer available, return to the picker to review your selection.
 
+When your organization enables guest labels, Rill adds **(guest)** to guest names in conversations, lists and pickers. This label never changes a mention, saved draft or recipient. A separate setting shows a dismissible warning when you compose or schedule a direct message, including group messages, or review a forward, share or draft move to guests. If a recipient’s role is unavailable, check their profile before sending. The warning excludes your own account.
+
 When moving a draft, forwarding messages or sharing into Rill, select a channel to see the same topics as in the channel browser. While connected, new messages update this list. After you select a topic, the review keeps that exact destination. Back shows the latest list. Rill checks the subscription and posting rules again before adding anything to the destination.
 
 If the organization restricts direct messages, the composer explains whether you can reply or need someone else to start the conversation. From Zulip feature level 270, at least one participant, including you, must be allowed to authorize the conversation. Starting one requires a separate permission. Earlier messages with a different set of people don’t count. Messages to yourself or only to bots are exempt. A permission change keeps your draft and also affects scheduling, uploads, calls and forwarding. If history is incomplete, use **Retry** to check again.
@@ -202,6 +204,8 @@ In long conversations, typing reuses the message order for keyboard navigation a
 A banner appears if the connection drops. Rill keeps the current conversation and draft visible while it clears the navigation cache. When you reconnect or tap **Refresh** partway through a conversation, timeline or search, Rill asks Zulip for the messages around the one you’re reading. If that message is still available, the list keeps its position even after a burst of new replies. Use **Jump to latest** to catch up. For reading without a connection, use **Account → Offline messages**.
 
 ## Organization permissions
+
+Search for **Guest labels** or **Guest warning in direct messages** to review and change either organization-wide setting independently. The warning requires feature level 348 or later. Each review applies to one switch. Refresh to see changes made by another administrator.
 
 In **Account → Organization settings → Organization permissions**, owners and administrators can search by action, group or name on servers at feature level 326 or higher. Choose an action, select a role or combine eligible groups and people, then review the current and proposed access. In both organization and channel permissions, search by name or enter a person’s ID with `#` (for example `#42`). **Back** from review restores the filter, scroll position and selection. **Clear search** returns to the top without changing selections. **Cancel** discards the edit.
 

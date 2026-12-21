@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun LocalReading(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalReadOnly provides true, LocalPlaygrounds provides null, LocalReviewRenderer provides null,
+        LocalGuestLabels provides null, LocalGuestDirectory provides null,
         LocalClock provides rememberClock(remember { PreferenceState() }),
         LocalThumbnails provides remember { ThumbnailCache() }, LocalEmoji provides remember { EmojiCatalog() }, content = content)
 }

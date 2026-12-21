@@ -107,7 +107,7 @@ internal fun GroupEditor(groups: UserGroups, state: GroupState, edit: GroupEdit,
                     items(rows.people, key = { it.id }) { person ->
                         val selected = person.id in input.members
                         val original = person.id in edit.original?.members.orEmpty()
-                        MemberChoice(person.name, "#${person.id}", selected, if (original) remove else add) {
+                        MemberChoice(person.displayName(), "#${person.id}", selected, if (original) remove else add) {
                             groups.update(input.copy(members = if (selected) input.members - person.id else input.members + person.id))
                         }
                     }

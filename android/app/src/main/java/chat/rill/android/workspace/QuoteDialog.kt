@@ -96,7 +96,7 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                                 Checkbox(checked, null)
                                 Column(Modifier.weight(1f)) {
                                     if (state.screen !is Screen.Thread) Text(destinationLabel(message.conversation), style = type.labelSmall)
-                                    Text("${message.sender.name} · ${timeLabel(message.timestamp, true)}", style = type.titleSmall)
+                                    Text("${message.sender.displayName()} · ${timeLabel(message.timestamp, true)}", style = type.titleSmall)
                                     MessageSummary(message, 3)
                                 }
                             }
@@ -164,12 +164,13 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                     if (people.isEmpty() && !panel.busy && panel.problem == null) Text(stringResource(R.string.no_matches))
                     LazyColumn(Modifier.weight(1f, fill = false)) {
                         items(people, key = Person::id) { person ->
-                            val label = if (person.id == me.id) stringResource(R.string.forward_self, person.name) else person.name
+                            val label = if (person.id == me.id) stringResource(R.string.forward_self, person.name) else person.displayName()
                             MemberChoice(label, "#${person.id}", person in panel.recipients, enabled && panel.canChoose(person, me)) { quotes.toggleRecipient(person) }
                         }
                     }
                 }
                 QuoteStep.Review -> if (!changed) LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    (panel.destination as? Conversation.Direct)?.let { chat -> item { GuestNotice(chat, me.id) } }
                     if (moving != null) item {
                         DraftDestination(moving, panel)
                     } else item {
@@ -198,7 +199,7 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                     items(panel.selected, key = Message::id) { row ->
                         HorizontalDivider(color = palette.outlineVariant)
                         Text(destinationLabel(row.conversation), style = type.labelMedium)
-                        Text(row.sender.name, style = type.titleSmall)
+                        Text(row.sender.displayName(), style = type.titleSmall)
                         val excerpt = panel.excerpt
                         if (excerpt == null) MessageReview(row)
                         else MarkdownReview(excerpt.text, widgets = false)

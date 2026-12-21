@@ -459,6 +459,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val broadcasts = BroadcastChecks(client, scope) { current }
     val audience = ComposeAudience(client, scope, profiles.subscriptions) { current }
     val transcriptPeople = TranscriptPeople(client, scope)
+    val guests = GuestDirectory(client, scope, cache)
     val searchSuggestions = SearchSuggestions(client, scope, cache)
     val quotes = MessageQuotes(client, scope, { current }, drafts, cache, { push(Screen.Thread(it)) }, ::canAppendQuote, ::postingIssue, ::appendQuote)
     fun share(text: String, files: List<Upload> = emptyList()) {
@@ -986,6 +987,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             Action.Refresh -> {
                 previewRequest?.job?.cancel()
                 cache.clearDirectories()
+                guests.refresh()
                 if (current.screen != Screen.Directory) cache.invalidateMessages()
                 groups.invalidate()
                 emptyThreadWindow = false
@@ -1193,6 +1195,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if (refreshGeneration == generation) {
                 previewRequest?.job?.cancel()
                 cache.clear()
+                guests.apply(setOf(Change.Disconnected))
                 searchSuggestions.apply(setOf(Change.Disconnected))
                 groups.disconnect()
                 playgrounds.apply(setOf(Change.Disconnected))
@@ -1204,6 +1207,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
         }.collect { changes ->
             cache.invalidate(changes)
+            guests.apply(changes)
             previewRequest?.takeIf { it.revision != cache.revision }?.job?.cancel()
             if (Change.Disconnected in changes || Change.AccessDenied in changes) dismissPreview()
             if (Change.AccessDenied in changes) {
@@ -1637,6 +1641,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 val problem = current.problem?.takeIf { it == Problem.TopicDeletion || it == Problem.Unstar } ?: (e as? ChatFailure)?.problem ?: Problem.Server
                 if (problem == Problem.Credentials || problem == Problem.Forbidden || problem == Problem.MissingChannel) {
                     cache.clear()
+                    guests.apply(setOf(Change.AccessDenied))
                     groups.disconnect()
                     outbox.clearDelivered()
                 }

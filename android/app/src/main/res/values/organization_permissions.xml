@@ -7,6 +7,17 @@
     <string name="org_workplace">Workplace users</string>
     <string name="org_workplace_hint">Zulip uses this group for workplace billing. You can view this setting here and change it in the web app.</string>
     <string name="org_filter">Search permissions</string>
+    <string name="guest_indicator">Guest labels</string>
+    <string name="guest_warning">Guest warning in direct messages</string>
+    <string name="guest_indicator_hint">When on, Zulip adds “(guest)” after guest names. This does not change the direct message warning.</string>
+    <string name="guest_warning_hint">When on, Zulip warns people when they write a direct message to one or more guests. Guest labels stay the same.</string>
+    <string name="guest_enable">Turn on</string>
+    <string name="guest_disable">Turn off</string>
+    <string name="guest_label">%1$s (guest)</string>
+    <string name="guest_recipient">%1$s is a guest in this organization.</string>
+    <string name="guest_recipients">Guests in this conversation: %1$s.</string>
+    <string name="guest_unknown">Couldn’t verify every recipient’s role. Check their profiles before sending.</string>
+    <string name="guest_checking">Checking for guests…</string>
     <string name="waiting_period">New member waiting period</string>
     <string name="full_members">Full members</string>
     <string name="no_wait">No waiting period</string>

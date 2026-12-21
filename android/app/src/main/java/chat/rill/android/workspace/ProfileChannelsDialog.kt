@@ -34,7 +34,7 @@ internal fun ProfileChannelsDialog(panel: ProfileChannelPanel, subscriptions: Pr
         title = { Text(stringResource(R.string.profile_channels), style = type.titleLarge) },
         text = { LazyColumn(Modifier.fillMaxWidth(), state = list) {
             item {
-                Text(stringResource(R.string.user_identity, panel.person.name, panel.person.id), style = type.titleSmall)
+                Text(stringResource(R.string.user_identity, panel.person.displayName(), panel.person.id), style = type.titleSmall)
                 Text(stringResource(R.string.visible_channels), style = type.bodySmall, color = palette.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
                 if (panel.loading) LinearProgressIndicator(Modifier.fillMaxWidth())

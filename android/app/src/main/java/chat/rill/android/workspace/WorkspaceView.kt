@@ -63,12 +63,15 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, un
     val emoji by store.emoji.catalog.collectAsStateWithLifecycle()
     val linkifiers by store.composer.linkifiers.collectAsStateWithLifecycle()
     val preferences by store.preferences.state.collectAsStateWithLifecycle()
+    val guests = store.guests.state.collectAsStateWithLifecycle()
+    val guestLabels by remember(guests) { derivedStateOf { guests.value.guests.takeIf { guests.value.indicator } } }
     val device by store.reading.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val website = remember(context, store) {
         { url: String -> runCatching { context.openBrowser(url, store.reading.state.value.options?.inAppBrowser == true) }.isSuccess }
     }
     CompositionLocalProvider(LocalMutedUsers provides state.mutedUsers, LocalDownloads provides store.downloads,
+        LocalGuestDirectory provides store.guests, LocalGuestLabels provides guestLabels,
         LocalWebsite provides website,
         LocalReviewImages provides state.previews.images,
         LocalReviewRenderer provides remember(store, state.subscriptions, preferences.emoticons, emoji, linkifiers, state.permissionVersion) {

@@ -1,0 +1,8 @@
+{
+  "result": "success", "msg": "",
+  "events": [
+    {"id": 0, "type": "realm", "op": "update", "property": "enable_guest_user_indicator", "value": false},
+    {"id": 1, "type": "realm", "op": "update_dict", "data": {"enable_guest_user_dm_warning": false}},
+    {"id": 2, "type": "realm_user", "op": "update", "person": {"user_id": 6, "role": 400}}
+  ]
+}

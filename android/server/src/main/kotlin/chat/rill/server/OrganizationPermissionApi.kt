@@ -46,6 +46,13 @@ internal const val WAITING_PERIOD = "waiting_period_threshold"
 internal const val SPECTATOR_ACCESS = "enable_spectator_access"
 internal val webPublicPlans = setOf(1, 3, 4, 10)
 
+internal val GuestSetting.field get() = when (this) {
+    GuestSetting.Indicator -> "enable_guest_user_indicator"
+    GuestSetting.DirectWarning -> "enable_guest_user_dm_warning"
+}
+
+internal fun JsonElement?.guestFlag() = (this as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
+
 internal fun JsonObject.organizationRules(level: Int, plan: Int): OrganizationRules? {
     if (level < 326) return null
     val metadata = this["server_supported_permission_settings"] as? JsonObject ?: return null
@@ -70,7 +77,10 @@ internal fun JsonObject.organizationRules(level: Int, plan: Int): OrganizationRu
     val waiting = (this["realm_$WAITING_PERIOD"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it >= 0 }
     return OrganizationRules(values, options.filterKeys { it in values }, locked,
         if (level >= 477) this["realm_workplace_users_group"].grant() else null, waiting,
-        web?.takeIf { OrganizationRule.WebChannel in values }?.let { WebAccess(it, plan) })
+        web?.takeIf { OrganizationRule.WebChannel in values }?.let { WebAccess(it, plan) },
+        GuestSetting.entries.filter { level >= it.level }.mapNotNull { setting ->
+            this["realm_${setting.field}"].guestFlag()?.let { setting to it }
+        }.toMap())
 }
 
 // include_web_public alone omits archived channels. Review all public channel flags,

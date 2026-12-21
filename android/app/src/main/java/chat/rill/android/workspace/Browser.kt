@@ -263,7 +263,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
             Screen.Directory -> items(people, key = { it.id }) { person ->
                 if (state.recipients != null) RecipientRow(person, state.recipients.orEmpty().any { it.id == person.id },
                     availability.description(person), dispatch)
-                else SimpleRow(R.drawable.ms_account_circle, person.name, detail = availability.description(person),
+                else SimpleRow(R.drawable.ms_account_circle, person.displayName(), detail = availability.description(person),
                     profile = { dispatch(Action.ViewProfile(person)) }) {
                     dispatch(Action.Open(Conversation.Direct.of(listOf(person), me)))
                 }
@@ -472,14 +472,14 @@ private fun ConversationSummary(modifier: Modifier, chat: Conversation, message:
         }
         if (message == null) return@Column
         if (match != null && match.message.sender.id !in hidden) {
-            val name = if (match.message.sender.id == me.id) stringResource(R.string.you) else match.message.sender.name.substringBefore(' ')
+            val name = if (match.message.sender.id == me.id) stringResource(R.string.you) else match.message.sender.displayName(match.message.sender.name.substringBefore(' '))
             val prefix = if (match.sender) stringResource(R.string.local_match_sender, "") else stringResource(R.string.preview, name, "")
             SummaryText(match.runs, 2, prefix = prefix, query = match.excerpt.substring(match.range))
             Text(stringResource(R.string.local_view_match), style = type.labelMedium, color = muted)
         } else if (message.sender.id in hidden) Text(stringResource(R.string.muted_message), color = muted, style = type.bodyMedium)
         else if (message.collapsed) Text(stringResource(R.string.collapsed_message), color = muted, style = type.bodyMedium)
         else {
-            val from = if (message.sender.id == me.id) stringResource(R.string.you) else message.sender.name.substringBefore(' ')
+            val from = if (message.sender.id == me.id) stringResource(R.string.you) else message.sender.displayName(message.sender.name.substringBefore(' '))
             MessageSummary(message, 1, from = from, color = muted)
         }
     }

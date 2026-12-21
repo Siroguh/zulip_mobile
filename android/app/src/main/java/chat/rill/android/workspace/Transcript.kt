@@ -146,8 +146,8 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
         val here = active.filter { it.key == screen.chat.key && it.sender !in state.mutedUsers }
         val participants = (screen.chat as? Conversation.Direct)?.people.orEmpty()
         here.groupBy({ it.editing }) { actor ->
-            participants.find { it.id == actor.sender }?.name
-                ?: messages.find { it.sender.id == actor.sender }?.sender?.name ?: "#${actor.sender}"
+            participants.find { it.id == actor.sender }
+                ?: messages.find { it.sender.id == actor.sender }?.sender ?: Person(actor.sender, "#${actor.sender}")
         }
     }
     var positioned by remember(state.jump) { mutableStateOf(target == null && state.jump == 0L) }
@@ -379,14 +379,14 @@ internal fun FeedDestination(message: Message, open: () -> Unit) {
 }
 
 @Composable
-private fun TypingLabel(names: List<String>, editing: Boolean) {
+private fun TypingLabel(names: List<Person>, editing: Boolean) {
     val label = when {
         editing && names.size == 1 -> R.string.editing_message
         editing -> R.string.editing_together
         names.size == 1 -> R.string.typing_message
         else -> R.string.typing_together
     }
-    Text(stringResource(label, names.joinToString()), style = type.bodySmall, color = palette.onSurfaceVariant,
+    Text(stringResource(label, names.map { it.displayName() }.joinToString()), style = type.bodySmall, color = palette.onSurfaceVariant,
         maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
@@ -400,6 +400,7 @@ private fun MessageRow(message: Message, client: ChatClient, focus: MessageFocus
     val keys = if (reply == null) Modifier else messageKeys(focus, message, client, rules, subscribed, inFeed, busy, canHideLinkPreviews,
         dispatch, reply, unreadFrom, context) { popup = it }.onFocusChanged { focused = it.isFocused }
     val own = message.sender.id == client.me.id
+    val name = message.sender.displayName()
     val action = message.action && !message.collapsed && message.widget == null && message.body.action
     val fill = if (own) Modifier.background(palette.surfaceContainerHigh, MaterialTheme.shapes.large).padding(start = 12.dp, bottom = 12.dp) else Modifier
     val ring = palette.primary
@@ -413,13 +414,13 @@ private fun MessageRow(message: Message, client: ChatClient, focus: MessageFocus
             val header = Modifier.weight(1f).heightIn(min = 48.dp).then(keys)
             val author = if (local == null) header.combinedClickable(
                 onClickLabel = stringResource(R.string.view_profile), onClick = { dispatch(Action.ViewProfile(message.sender)) },
-                onLongClickLabel = stringResource(R.string.actions_for, message.sender.name), onLongClick = { popup = MessagePopup.Menu }
+                onLongClickLabel = stringResource(R.string.actions_for, name), onLongClick = { popup = MessagePopup.Menu }
             ) else {
                 val delivery = stringResource(if (local.delivered == null) R.string.sending_message else R.string.sent_message)
                 header.semantics { stateDescription = delivery }.clickable { dispatch(Action.ViewProfile(message.sender)) }
             }
             Row(author, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!action) Text(if (own) stringResource(R.string.you) else message.sender.name,
+                if (!action || name != message.sender.name) Text(if (own) stringResource(R.string.you) else name,
                     Modifier.weight(1f, fill = false), style = type.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(timeLabel(message.timestamp, full = true), style = type.labelSmall, color = palette.onSurfaceVariant)
                 if (message.unread) UnreadDot()

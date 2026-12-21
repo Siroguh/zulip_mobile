@@ -2,6 +2,7 @@
   "queue_id":"permissions", "last_event_id":-1, "zulip_feature_level":530,
   "realm_plan_type":1, "realm_message_retention_days":-1,
   "realm_waiting_period_threshold":0,
+  "realm_enable_guest_user_indicator":true, "realm_enable_guest_user_dm_warning":true,
   "server_web_public_streams_enabled":true, "realm_enable_spectator_access":true, "server_can_summarize_topics":true,
   "realm_can_create_public_channel_group":5,
   "realm_can_create_private_channel_group":5,

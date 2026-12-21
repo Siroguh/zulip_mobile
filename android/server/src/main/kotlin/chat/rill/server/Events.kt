@@ -9,6 +9,7 @@ import chat.rill.core.BotPolicy
 import chat.rill.core.ChannelCreationPolicy
 import chat.rill.core.ConfiguredTopic
 import chat.rill.core.FolderLimits
+import chat.rill.core.GuestSetting
 import chat.rill.core.HistoryAccess
 import chat.rill.core.IdentityRule
 import chat.rill.core.PreviewSize
@@ -75,6 +76,8 @@ private class Registration(
     @SerialName("user_settings") val settings: JsonObject? = null,
     @SerialName("server_can_summarize_topics") val canSummarize: Boolean = false,
     @SerialName("realm_can_summarize_topics_group") val summarize: JsonElement? = null,
+    @SerialName("realm_enable_guest_user_indicator") val guestIndicator: JsonElement? = null,
+    @SerialName("realm_enable_guest_user_dm_warning") val guestWarning: JsonElement? = null,
     @SerialName("realm_push_notifications_enabled") val push: Boolean = false,
     @SerialName("realm_digest_emails_enabled") val digest: Boolean = false,
     @SerialName("realm_message_content_allowed_in_email_notifications") val emailContent: Boolean = true,
@@ -401,6 +404,14 @@ internal fun Api.eventChanges(me: Person) = flow {
             var groupSettings = Change.GroupSettings(queue.create?.permission(), queue.manage?.permission(), rules,
                 channelRules, queue.setDeletePolicy?.permission())
             var topicRules = queue.topicRules()
+            val guestSettings = mutableMapOf<GuestSetting, Boolean>()
+            fun guestSetting(setting: GuestSetting, value: JsonElement?) {
+                if (queue.level < setting.level || value == null) return
+                val flag = value.guestFlag()
+                if (flag == null) guestSettings.remove(setting) else guestSettings[setting] = flag
+            }
+            guestSetting(GuestSetting.Indicator, queue.guestIndicator)
+            guestSetting(GuestSetting.DirectWarning, queue.guestWarning)
             var messagePolicy = queue.messagePolicy()
             var plan = queue.plan
             var days = queue.retentionDays ?: -1
@@ -447,6 +458,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 creation?.let { add(Change.ChannelCreation(it)) }
                 retentionPolicy()?.let { add(Change.Retention(it)) }
                 if (queue.level > 0) add(userPolicy)
+                if (guestSettings.isNotEmpty()) add(Change.Guests(queue.level, guestSettings.toMap()))
                 if (account.nameRestricted != null || account.emailRestricted != null || account.password || account.passwordLogin != null || account.version != null)
                     add(Change.AccountPolicy(account))
                 calls.options()?.let { add(Change.Calls(it)) }
@@ -546,6 +558,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 val previousCreation = creation
                 val previousRetention = retentionPolicy()
                 val previousTopics = topicRules
+                val previousGuests = guestSettings.toMap()
                 val previousMessages = messagePolicy
                 val previousOptions = notifications
                 val previousAvatar = avatar
@@ -564,6 +577,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                         else -> null
                     }
                     messagePolicy = messagePolicy.updated(::setting)
+                    for (key in GuestSetting.entries) guestSetting(key, setting(key.field))
                     if (setting("name") != null || setting("description") != null || setting("org_type") != null || setting(DIRECTORY_CONSENT) != null)
                         changes.add(Change.OrganizationProfileChanged)
                     if (IdentityRule.entries.any { setting(it.property) != null }) changes.add(Change.IdentityRules)
@@ -658,6 +672,10 @@ internal fun Api.eventChanges(me: Person) = flow {
                     changes.add(Change.Gifs(gifs(it)))
                 }
                 if (topicRules != previousTopics) changes.add(Change.Topics(topicRules))
+                if (previousGuests != guestSettings) {
+                    changes.add(Change.Guests(queue.level, guestSettings.toMap()))
+                    changes.add(Change.OrganizationPermissions)
+                }
                 if (messagePolicy != previousMessages) changes.add(Change.MessageRules(messagePolicy))
                 if (creation != previousCreation) creation?.let { changes.add(Change.ChannelCreation(it)) }
                 if (retentionPolicy() != previousRetention) changes.add(Change.Retention(retentionPolicy()))

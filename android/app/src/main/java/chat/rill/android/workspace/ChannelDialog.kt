@@ -233,12 +233,13 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
                     LazyColumn(Modifier.heightIn(max = 380.dp), state = search.list) {
                         items(results, key = { it.id }) { user ->
                             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(user.name, Modifier.weight(1f), style = type.bodyLarge)
+                                val name = user.displayName()
+                                Text(name, Modifier.weight(1f), style = type.bodyLarge)
                                 Text("#${user.id}", style = type.bodySmall, color = palette.onSurfaceVariant)
                                 if (panel.details.joined && user.id != me.id) Tool(
                                     if (panel.adding) R.drawable.ms_add else R.drawable.ms_close,
                                     stringResource(if (panel.adding) R.string.add_person else R.string.remove_person,
-                                        stringResource(R.string.user_identity, user.name, user.id))
+                                        stringResource(R.string.user_identity, name, user.id))
                                 ) { if (enabled) selected = user }
                             }
                             HorizontalDivider(color = palette.outlineVariant)
@@ -287,7 +288,7 @@ internal fun SubscriberReview(person: Person, info: ChannelInfo, adding: Boolean
             if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
             failure?.let { ProblemText(it) }
             Text(stringResource(if (adding) R.string.add_to_channel else R.string.remove_from_channel,
-                stringResource(R.string.user_identity, person.name, person.id), info.channel.name))
+                stringResource(R.string.user_identity, person.displayName(), person.id), info.channel.name))
             if (info.channel.private) Text(stringResource(when {
                 !adding -> R.string.loses_private_access
                 info.sharedHistory -> R.string.shared_history

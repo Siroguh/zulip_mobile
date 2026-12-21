@@ -48,7 +48,7 @@ internal fun RecipientBar(state: Workspace, dispatch: (Action) -> Unit) {
 
 @Composable
 internal fun RecipientChip(person: Person, muted: Boolean, missing: Boolean, enabled: Boolean = true, remove: () -> Unit) {
-    val name = if (muted) stringResource(R.string.muted_user) else person.name
+    val name = if (muted) stringResource(R.string.muted_user) else person.displayName()
     val label = stringResource(R.string.remove_recipient, name)
     InputChip(selected = true, onClick = remove, enabled = enabled,
         modifier = Modifier.semantics { contentDescription = label }, shape = control,
@@ -66,7 +66,7 @@ internal fun RecipientRow(person: Person, selected: Boolean, detail: StatusLine?
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Checkbox(selected, null)
         Column(Modifier.weight(1f)) {
-            Text(person.name, style = type.bodyLarge)
+            Text(person.displayName(), style = type.bodyLarge)
             StatusText(detail)
         }
     }

@@ -12,6 +12,11 @@ import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
 
+private val GuestSetting.label get() = when (this) {
+    GuestSetting.Indicator -> R.string.guest_indicator
+    GuestSetting.DirectWarning -> R.string.guest_warning
+}
+
 private val OrganizationRule.label get() = when (this) {
     OrganizationRule.PublicChannel -> R.string.org_public
     OrganizationRule.PrivateChannel -> R.string.org_private
@@ -75,6 +80,22 @@ internal fun OrganizationPermissionsDialog(panel: OrganizationPermissionPanel, s
     val list = key(filter.trim()) { rememberLazyListState() }
     var selection by remember(panel) { mutableStateOf<OrganizationRule?>(null) }
     var editingWait by remember(panel) { mutableStateOf(false) }
+    var guestSetting by remember(panel) { mutableStateOf<GuestSetting?>(null) }
+    val guest = guestSetting
+    if (guest != null && ready) {
+        val enabled = grants.rules.guests.getValue(guest)
+        val action = if (enabled) R.string.guest_disable else R.string.guest_enable
+        AlertDialog(onDismissRequest = { guestSetting = null }, containerColor = palette.surface,
+            title = { Text(stringResource(guest.label), style = type.titleLarge) },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(organization, style = type.titleMedium)
+                Text(stringResource(if (guest == GuestSetting.Indicator) R.string.guest_indicator_hint else R.string.guest_warning_hint))
+                Text(stringResource(R.string.org_permission_scope), style = type.bodySmall)
+            } },
+            confirmButton = { TextButton({ settings.toggleGuestSetting(panel, guest) }) { Text(stringResource(action)) } },
+            dismissButton = { TextButton({ guestSetting = null }) { Text(stringResource(R.string.cancel)) } })
+        return
+    }
     val days = grants?.waitingDays
     val web = grants?.rules?.webAccess
     if (web != null && (panel.loadingWeb || ready && grants.webChannels != null)) {
@@ -106,6 +127,7 @@ internal fun OrganizationPermissionsDialog(panel: OrganizationPermissionPanel, s
             panel.saved?.let { Text(stringResource(R.string.channel_rule_saved, stringResource(it.label))) }
             if (panel.waitingSaved) Text(stringResource(R.string.channel_rule_saved, stringResource(R.string.waiting_period)))
             if (panel.webSaved) Text(stringResource(R.string.channel_rule_saved, stringResource(R.string.web_access)))
+            panel.guestSaved?.let { Text(stringResource(R.string.channel_rule_saved, stringResource(it.label))) }
             if (grants != null) {
                 val labels = permissionLabels(grants.choices.directory)
                 val query = filter.trim()
@@ -122,14 +144,21 @@ internal fun OrganizationPermissionsDialog(panel: OrganizationPermissionPanel, s
                     stringResource(R.string.full_members).contains(query, true))
                 val webTitle = stringResource(R.string.web_access)
                 val showWeb = web != null && (webTitle.contains(query, true) || stringResource(R.string.org_web).contains(query, true))
+                val guestRows = grants.rules.guests.keys.filter { stringResource(it.label).contains(query, true) }
                 Field(filter, { filter = it }, stringResource(R.string.org_filter), icon = R.drawable.ms_search)
                 LazyColumn(state = list) {
-                    if (rows.isEmpty() && !showWorkplace && !showWait && !showWeb) item { Text(stringResource(R.string.no_matches)) }
+                    if (rows.isEmpty() && !showWorkplace && !showWait && !showWeb && guestRows.isEmpty()) item { Text(stringResource(R.string.no_matches)) }
                     if (showWait) item(key = "waiting") {
                         GroupRow(waitTitle, waitLabel.orEmpty(), enabled = ready) { editingWait = true }
                     }
                     if (showWeb) item(key = "web") {
                         GroupRow(webTitle, stringResource(if (web.enabled) R.string.enabled else R.string.disabled), ready, settings::reviewWebAccess)
+                    }
+                    items(guestRows, key = { "guest:${it.name}" }) { setting ->
+                        val on = grants.rules.guests.getValue(setting)
+                        GroupRow(stringResource(setting.label), stringResource(if (on) R.string.enabled else R.string.disabled), ready) {
+                            guestSetting = setting
+                        }
                     }
                     for ((section, entries) in rows) {
                         item(key = section) { Text(stringResource(section), Modifier.padding(vertical = 10.dp), style = type.titleMedium) }

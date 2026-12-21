@@ -149,7 +149,7 @@ private fun PermissionSelection(title: Int, options: PermissionOptions, picker: 
                     }
                 }
                 items(rows.people, key = { it.id }) { person ->
-                    MemberChoice(person.name, "#${person.id}", person.id in value.users, true) {
+                    MemberChoice(person.displayName(), "#${person.id}", person.id in value.users, true) {
                         picker.value = options.toggle(picker.value, person, directory)
                     }
                 }

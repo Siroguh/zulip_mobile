@@ -25,7 +25,6 @@
 - [ ] Support more combinations of web search filters.
 - [ ] Share saved views that follow moved messages.
 - [ ] Update link previews as website details arrive while composing.
-- [ ] Add guest indicators and warnings before messaging guests.
 - [ ] Reset existing users’ preferences to organization defaults, with an option to preserve personal choices.
 
 ## Lower priority

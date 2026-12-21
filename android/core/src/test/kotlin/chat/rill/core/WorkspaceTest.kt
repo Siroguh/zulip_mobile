@@ -14,6 +14,105 @@ class WorkspaceTest {
     private val first = Conversation.Thread(channel, "Inbox")
     private val second = Conversation.Thread(channel, "Typography")
 
+    @Test fun `guest lookups batch visible identities without changing DM targets and forget stale roles`() = runTest {
+        val source = Client()
+        val guest = Person(6, "Lee")
+        val member = Person(2, "Maya")
+        val chat = Conversation.Direct.of(listOf(guest, member, source.me), source.me)
+        val calls = mutableListOf<Set<Long>>()
+        var role = UserRole.Guest
+        val client = object : ChatClient by source {
+            override suspend fun organizationUsersById(ids: Set<Long>): List<OrganizationUser> {
+                calls += ids
+                val old = role
+                delay(120)
+                return listOf(OrganizationUser(member, UserRole.Member, true), OrganizationUser(guest, old, true),
+                    OrganizationUser(me, UserRole.Guest, true), OrganizationUser(Person(9, "Other"), UserRole.Guest, true))
+            }
+        }
+        val cache = WorkspaceCache().apply { clear(true) }
+        val directory = GuestDirectory(client, this, cache)
+        val settings = GuestSetting.entries.associateWith { true }
+        val visible = directory.watch(listOf(1, 2))
+        directory.apply(setOf(Change.Registered, Change.Guests(215, settings)))
+        advanceUntilIdle(); assertTrue(calls.isEmpty())
+        directory.apply(setOf(Change.Guests(530, settings)))
+        val disposed = directory.watch(listOf(6, 8))
+        directory.watch(listOf(9))()
+        advanceUntilIdle()
+        assertEquals(listOf(setOf(1L, 2L, 6L, 8L)), calls)
+        val state = directory.state.value
+        assertTrue(state.indicator); assertTrue(state.warning)
+        assertEquals(setOf(1L, 6L), state.guests); assertEquals(setOf(8L), state.unknown)
+        assertEquals(listOf(guest), state.recipients(chat, 1))
+        assertTrue(state.recipients(Conversation.Direct.of(listOf(source.me), source.me), 1).isEmpty())
+        assertEquals("Maya, Lee", chat.title); assertEquals("dm:2,6", chat.key)
+        disposed(); visible()
+        repeat(10) { directory.watch(listOf(6))(); advanceUntilIdle() }
+        assertEquals(1, calls.size)
+        directory.watch(listOf(6))
+        directory.apply(setOf(Change.People))
+        advanceTimeBy(100)
+        role = UserRole.Member
+        directory.apply(setOf(Change.People)); advanceUntilIdle()
+        assertTrue(directory.state.value.guests.isEmpty()); assertEquals(setOf(6L), directory.state.value.checked)
+        role = UserRole.Guest
+        directory.apply(setOf(Change.Guests(530, mapOf(GuestSetting.DirectWarning to true)), Change.People))
+        advanceUntilIdle()
+        assertFalse(directory.state.value.indicator); assertEquals(listOf(guest), directory.state.value.recipients(chat, 1))
+        directory.apply(setOf(Change.Disconnected)); advanceUntilIdle()
+        assertEquals(GuestState(), directory.state.value)
+    }
+
+    @Test fun `guest labels reuse complete directories on older servers and recover after errors`() = runTest {
+        val source = Client()
+        var calls = 0
+        val client = object : ChatClient by source {
+            override suspend fun organizationUsers(): List<OrganizationUser> {
+                if (++calls == 1) throw ChatFailure(Problem.Network)
+                return listOf(OrganizationUser(Person(2, "Guest"), UserRole.Guest, true), OrganizationUser(Person(3, "Bot"),
+                    UserRole.Bot, true, botRole = UserRole.Guest), OrganizationUser(Person(4, "Missing"), UserRole.Unknown, true))
+            }
+        }
+        val cache = WorkspaceCache().apply { clear(true) }
+        val directory = GuestDirectory(client, this, cache)
+        directory.apply(setOf(Change.Registered, Change.Guests(347, GuestSetting.entries.associateWith { true })))
+        directory.watch(listOf(2)); advanceUntilIdle()
+        assertFalse(directory.state.value.warning); assertEquals(setOf(2L), directory.state.value.unknown)
+        directory.refresh(); advanceUntilIdle()
+        directory.watch(listOf(3, 4, 5)); advanceUntilIdle()
+        assertEquals(2, calls)
+        assertEquals(setOf(2L, 3L), directory.state.value.guests)
+        assertEquals(setOf(4L, 5L), directory.state.value.unknown)
+        cache.users = UserIndex(listOf(OrganizationUser(Person(2, "Member"), UserRole.Member, true)))
+        directory.refresh(); advanceUntilIdle()
+        assertTrue(directory.state.value.guests.isEmpty()); assertEquals(2, calls)
+    }
+
+    @Test fun `scrolling the direct message directory uses roles from the original directory read`() = runTest {
+        val source = Client()
+        var calls = 0
+        val client = object : ChatClient by source {
+            override suspend fun organizationUsersById(ids: Set<Long>): List<OrganizationUser> = error("Duplicate user lookup")
+            override suspend fun organizationUsers(): List<OrganizationUser> {
+                calls++
+                return (1L..500).map { OrganizationUser(Person(it, "User $it"), if (it % 2 == 0L) UserRole.Guest else UserRole.Member, true) }
+            }
+        }
+        val cache = WorkspaceCache().apply { clear(true) }
+        val directory = GuestDirectory(client, this, cache)
+        directory.apply(setOf(Change.Registered, Change.Guests(530, GuestSetting.entries.associateWith { true })))
+        val people = cache.directory.load(client)
+        for (page in people.chunked(10)) {
+            val dispose = directory.watch(page.map { it.id })
+            runCurrent()
+            assertTrue(page.all { (it.id in directory.state.value.guests) == (it.id % 2 == 0L) })
+            dispose()
+        }
+        assertEquals(1, calls)
+        cache.clear(); assertNull(cache.directory.guestRoles)
+    }
+
     @Test fun `summary eligibility needs an existing channel topic and visible AI settings`() {
         val source = Client()
         val settings = PreferenceState(mapOf(Preference.HideAI to Setting.Toggle(false)), featureLevel = 350)
@@ -248,6 +347,7 @@ class WorkspaceTest {
         override suspend fun setSignInMethods(enabled: Map<String, Boolean>) = error("Unexpected sign-in change")
         override suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission) = error("Unexpected permission change")
         override suspend fun setWaitingPeriod(days: Int) = error("Unexpected change to the waiting period")
+        override suspend fun setGuestSetting(setting: GuestSetting, enabled: Boolean) = error("Unexpected guest setting change")
         override suspend fun webPublicChannels() = error("Unexpected web access lookup")
         override suspend fun setWebAccess(enabled: Boolean) = error("Unexpected change to public web access")
         override suspend fun customFields(): List<CustomField> = error("Unexpected profile field request")
@@ -8609,6 +8709,38 @@ class WorkspaceTest {
         editor.apply(setOf(Change.Channels)); advanceUntilIdle(); editor.saveWebAccess(old)
         assertNull(panel().grants?.webChannels); assertTrue(panel().changed)
         editor.reviewWebAccess(); editor.apply(setOf(Change.Disconnected)); advanceUntilIdle(); assertNull(editor.state.value)
+    }
+
+    @Test fun `guest setting reviews are independent and reject changed roles and policies`() = runTest {
+        val source = Client()
+        val setting = GuestSetting.DirectWarning
+        val labels = GuestSetting.Indicator
+        var role = UserRole.Administrator
+        var flags = mapOf(setting to true, labels to true)
+        val writes = mutableListOf<Pair<GuestSetting, Boolean>>()
+        val client = object : ChatClient by source {
+            override suspend fun organizationUsers() = listOf(OrganizationUser(me, role, true))
+            override suspend fun organizationDefaults() = source.organizationDefaults().copy(level = 530,
+                permissions = OrganizationRules(emptyMap(), emptyMap(), guests = flags))
+            override suspend fun setGuestSetting(setting: GuestSetting, enabled: Boolean) {
+                writes += setting to enabled
+                flags = flags + (setting to enabled)
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val editor = OrganizationPermissions(client, this) { emptySet() }
+        fun panel() = requireNotNull(editor.state.value)
+        editor.open(); advanceUntilIdle()
+        val stale = panel()
+        flags = flags + (labels to false)
+        editor.toggleGuestSetting(stale, setting); advanceUntilIdle()
+        assertTrue(panel().changed); assertTrue(writes.isEmpty())
+        editor.toggleGuestSetting(stale, setting); assertFalse(panel().busy)
+        editor.toggleGuestSetting(panel(), setting); advanceUntilIdle()
+        assertEquals(setting, panel().guestSaved); assertEquals(mapOf(setting to false, labels to false), flags)
+        role = UserRole.Member
+        editor.toggleGuestSetting(panel(), labels); advanceUntilIdle()
+        assertEquals(Problem.Forbidden, panel().problem); assertEquals(listOf(setting to false), writes)
     }
 
     @Test fun `waiting period requires an owner and an unchanged review and reconciles lost responses`() = runTest {

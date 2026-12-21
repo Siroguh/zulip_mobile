@@ -133,6 +133,7 @@ sealed interface Change {
     data object Joining : Change
     data object SignInMethods : Change
     data object OrganizationPermissions : Change
+    data class Guests(val level: Int, val settings: Map<GuestSetting, Boolean>) : Change
     data object OrganizationProfileChanged : Change
     data object IdentityRules : Change
     data object ProfileFields : Change
@@ -231,6 +232,7 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun setSignInMethods(enabled: Map<String, Boolean>)
     suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission)
     suspend fun setWaitingPeriod(days: Int)
+    suspend fun setGuestSetting(setting: GuestSetting, enabled: Boolean)
     suspend fun webPublicChannels(): List<WebPublicChannel>
     suspend fun setWebAccess(enabled: Boolean)
     suspend fun customFields(): List<CustomField>

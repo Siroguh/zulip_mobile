@@ -144,7 +144,8 @@ private fun LookupBody(message: Message, recent: Boolean, organization: String) 
         return
     }
     Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (!message.action || !message.body.action) Text(message.sender.name, Modifier.weight(1f, fill = false), style = type.titleSmall)
+        val name = message.sender.displayName()
+        if (!message.action || !message.body.action || name != message.sender.name) Text(name, Modifier.weight(1f, fill = false), style = type.titleSmall)
         Text(timeLabel(message.timestamp, full = true), style = type.labelSmall, color = palette.onSurfaceVariant)
     }
     val widget = message.widget

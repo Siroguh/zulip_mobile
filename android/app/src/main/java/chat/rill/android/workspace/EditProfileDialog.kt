@@ -116,7 +116,7 @@ private fun PeoplePicker(field: ProfileField, directory: List<Person>, change: (
                     }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Checkbox(selected, null)
-                        Text(person.name)
+                        Text(person.displayName())
                     }
                 }
             }

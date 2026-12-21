@@ -39,7 +39,7 @@ internal fun ReportDialog(report: MessageReport, reasons: Map<String, String>, r
                 Text(stringResource(R.string.report_notice), style = type.bodyMedium)
                 Surface(shape = control, color = palette.surfaceContainerHigh) {
                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                        Text(report.message.sender.name, style = type.titleSmall)
+                        Text(report.message.sender.displayName(), style = type.titleSmall)
                         MessageReview(report.message)
                     }
                 }

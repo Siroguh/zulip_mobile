@@ -113,7 +113,7 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
                     }
                     if (matching.people.isEmpty() && matching.groups.isEmpty()) item { Text(stringResource(R.string.empty)) }
                     items(matching.people, key = { it.id }) { person ->
-                        GroupRow(person.name, if (person.id in selected.members) "" else stringResource(R.string.inherited_member)) {
+                        GroupRow(person.displayName(), if (person.id in selected.members) "" else stringResource(R.string.inherited_member)) {
                             dispatch(Action.ViewProfile(person))
                         }
                     }

@@ -34,7 +34,7 @@ internal fun Reactions(message: Message, me: Person, busy: Boolean, names: Map<L
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     EmojiLabel(emoji)
                     val showNames = message.inlineReactions() && votes.all { it.userId !in muted && it.userId in names }
-                    val text = if (showNames) votes.joinToString { if (it.userId == me.id) you else names.getValue(it.userId).name }
+                    val text = if (showNames) votes.map { if (it.userId == me.id) you else names.getValue(it.userId).displayName() }.joinToString()
                         else votes.size.toString()
                     Text(text, style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -105,7 +105,7 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
         dispatch(Action.Inspect(message.id, detail))
     }
     Box {
-        Tool(R.drawable.ms_more_vert, stringResource(R.string.actions_for, message.sender.name)) { show(MessagePopup.Menu) }
+        Tool(R.drawable.ms_more_vert, stringResource(R.string.actions_for, message.sender.displayName())) { show(MessagePopup.Menu) }
         DropdownMenu(expanded = popup == MessagePopup.Menu, onDismissRequest = { show(null) },
             shape = MaterialTheme.shapes.large, containerColor = palette.surface) {
             @Composable fun item(label: Int, click: () -> Unit) {
@@ -181,7 +181,7 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
     if (popup == MessagePopup.Delete) AlertDialog(onDismissRequest = { show(null) }, containerColor = palette.surface,
         title = { Text(stringResource(R.string.confirm_delete), style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(message.sender.name, style = type.titleSmall)
+            Text(message.sender.displayName(), style = type.titleSmall)
             MessageReview(message)
             if (failed) Text(stringResource(R.string.delete_check_failed))
             else if (access == null) LinearProgressIndicator(Modifier.fillMaxWidth())

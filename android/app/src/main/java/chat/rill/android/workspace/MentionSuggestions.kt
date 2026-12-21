@@ -49,7 +49,8 @@ internal fun MentionSuggestions(groups: UserGroups, query: MentionQuery, me: Lon
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { change(query.complete(mention)) }
                     .padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text(mention.name, style = type.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val person = mention.id?.takeIf { mention.kind == MentionKind.Person }?.let { Person(it, mention.name) }
+                        Text(person?.displayName() ?: mention.name, style = type.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         mention.matchedAlias?.let { Text(it, style = type.bodySmall, color = palette.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }

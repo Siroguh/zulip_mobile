@@ -725,6 +725,13 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         userUpdates.emit(setOf(Change.OrganizationPermissions, channelCreation()))
     }
 
+    override suspend fun setGuestSetting(setting: GuestSetting, enabled: Boolean) {
+        if (currentRole() !in setOf(UserRole.Owner, UserRole.Administrator) || setting !in organizationRules.guests)
+            throw ChatFailure(Problem.Forbidden)
+        organizationRules = organizationRules.copy(guests = organizationRules.guests + (setting to enabled))
+        userUpdates.tryEmit(setOf(Change.OrganizationPermissions, Change.Guests(level, organizationRules.guests)))
+    }
+
     override suspend fun setWaitingPeriod(days: Int) {
         if (currentRole() != UserRole.Owner || days < 0 || organizationRules.waitingDays == null) throw ChatFailure(Problem.Forbidden)
         organizationRules = organizationRules.copy(waitingDays = days)
@@ -809,6 +816,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.EmojiList(custom),
             Change.EmojiPolicy(grant(OrganizationRule.Emoji)),
             userPolicy(),
+            Change.Guests(level, organizationRules.guests),
             messageRules(),
             topicPolicy(),
             Change.Retention(retention),

@@ -326,6 +326,10 @@ private class ZulipClient(
     override suspend fun webPublicChannels() = api.get<PublicChannels>("streams", mapOf(
         "include_public" to "true", "include_subscribed" to "false", "exclude_archived" to "false")).webPublic()
     override suspend fun setWebAccess(enabled: Boolean) = api.updateOrganization(mapOf(SPECTATOR_ACCESS to enabled.toString()))
+    override suspend fun setGuestSetting(setting: GuestSetting, enabled: Boolean) {
+        if (api.featureLevel < setting.level) throw ChatFailure(Problem.Forbidden)
+        api.updateOrganization(mapOf(setting.field to enabled.toString()))
+    }
     override suspend fun customFields() = api.customFields()
     override suspend fun changeCustomFields(change: FieldChange, level: Int) = api.changeCustomFields(change, level)
     override suspend fun changeCodeSettings(change: CodeChange) = api.changeCodeSettings(change)
