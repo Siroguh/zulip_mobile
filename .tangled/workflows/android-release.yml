@@ -1,9 +1,11 @@
 when:
   - event: push
     tag: "v*"
+  - event: push
+    branch: "release/v*"
 
 engine: microvm
-image: nixos-large
+image: nixos
 dependencies:
   - jdk17
   - jq
@@ -22,5 +24,5 @@ steps:
           includeCmake = false;
         }).androidsdk')
       export ANDROID_HOME="$sdk/libexec/android-sdk"
-      android/scripts/release.sh "$TANGLED_REF_NAME" --no-daemon --max-workers=2 \
+      android/scripts/release.sh "${TANGLED_REF_NAME#release/}" --no-daemon --max-workers=1 \
         "-Pandroid.aapt2FromMavenOverride=$ANDROID_HOME/build-tools/36.0.0/aapt2"
