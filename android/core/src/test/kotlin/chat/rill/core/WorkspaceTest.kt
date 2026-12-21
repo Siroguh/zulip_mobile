@@ -8009,6 +8009,170 @@ class WorkspaceTest {
         job.cancel()
     }
 
+    @Test fun `lookup shares live pages both ways and keeps Recent current while reading a DM`() = runTest {
+        val client = Client()
+        val sam = Person(2, "Sam")
+        val dm = Conversation.Direct.of(listOf(sam), client.me)
+        val hit = Message(10, sam, dm, 101, "reference", true)
+        val topic = hit.copy(id = 9, conversation = first)
+        val calls = mutableListOf<Feed>()
+        client.pageFor = { feed, position ->
+            calls += feed
+            assertEquals(Position.Latest, position)
+            delay(100)
+            when (feed) {
+                Feed.Recent -> Page(listOf(topic, hit), false)
+                Feed.Chat(first) -> Page(listOf(topic), false)
+                Feed.Chat(dm) -> Page(listOf(hit.copy(id = 1), hit), true, historyLimited = true)
+                else -> error("unexpected feed")
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(client.subscriptions())))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); store.dispatch(Action.Edit("reply")); advanceUntilIdle()
+        val lookup = store.lookup
+        fun page() = requireNotNull(lookup.state.value)
+        fun ids() = page().messages.map { it.id }
+        calls.clear()
+        lookup.open()
+        assertFalse(page().loading)
+        assertTrue(page().more)
+        lookup.read(hit)
+        assertEquals(listOf(10L), ids())
+        assertTrue(page().loading)
+        runCurrent()
+        val arrival = MessageUpdate.New(hit.copy(id = 11))
+        val collapse = MessageUpdate.Flags(setOf(1, 10), MessageUpdate.Flag.Collapsed, true)
+        val batch = setOf(Change.NewMessage, Change.History, Change.MessageUpdates(listOf(arrival, collapse)))
+        client.updates.emit(batch); runCurrent()
+        assertEquals(listOf(10L, 11L), ids())
+        advanceUntilIdle()
+        assertEquals(listOf(1L, 10L, 11L), ids())
+        assertTrue(page().messages.take(2).all { it.collapsed })
+        assertTrue(page().limited)
+        client.updates.emit(batch); advanceUntilIdle()
+        lookup.back()
+        assertFalse(page().loading)
+        assertEquals(listOf(9L, 10L, 11L), ids())
+        assertTrue(page().messages[1].collapsed)
+        repeat(3) {
+            lookup.read(page().messages.last())
+            assertFalse(page().loading)
+            assertTrue(page().limited)
+            assertEquals(listOf(1L, 10L, 11L), ids())
+            lookup.close(); lookup.open()
+            assertFalse(page().loading)
+        }
+        assertEquals("reply", store.state.value.draft)
+        assertTrue(client.read.isEmpty())
+        lookup.close()
+        store.dispatch(Action.Open(dm)); advanceUntilIdle()
+        assertEquals(listOf(1L, 10L, 11L), store.state.value.messages.map { it.id })
+        assertTrue(store.state.value.historyLimited)
+        assertEquals(listOf<Feed>(Feed.Chat(dm)), calls)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `lookup bypasses latest pages for searches anchors refresh and disconnected reads`() = runTest {
+        val client = Client()
+        val hit = Message(10, client.me, first, 101, "reference", true)
+        val calls = mutableListOf<Pair<Feed, Position>>()
+        val query = Search("reference")
+        var deny = false
+        client.pageFor = { feed, position ->
+            calls += feed to position
+            if (deny) throw ChatFailure(Problem.Forbidden)
+            Page(listOf(if (position is Position.Around) hit.copy(html = "context") else hit), true)
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(client.subscriptions())))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        val lookup = store.lookup
+        fun page() = requireNotNull(lookup.state.value)
+        calls.clear()
+        lookup.open(); lookup.read(hit)
+        assertFalse(page().loading)
+        lookup.search(query); advanceUntilIdle()
+        lookup.read(page().messages.single()); advanceUntilIdle()
+        assertEquals("context", page().messages.single().html)
+        lookup.back(); lookup.back()
+        assertFalse(page().loading)
+        lookup.read(page().messages.single())
+        assertEquals("reference", page().messages.single().html)
+        lookup.refresh(); advanceUntilIdle()
+        assertEquals(listOf(Feed.Results(query) to Position.Latest, Feed.Chat(first) to Position.Around(10),
+            Feed.Chat(first) to Position.Latest), calls)
+        deny = true
+        lookup.refresh(); advanceUntilIdle()
+        assertEquals(Problem.Forbidden, page().problem)
+        assertTrue(page().messages.isEmpty())
+        lookup.back()
+        assertNull(lookup.state.value)
+        deny = false
+        lookup.open()
+        assertTrue(page().loading)
+        advanceUntilIdle()
+        lookup.close(); lookup.open()
+        assertFalse(page().loading)
+        client.updates.emit(setOf(Change.Disconnected)); advanceUntilIdle()
+        lookup.close(); lookup.open()
+        assertTrue(page().messages.isEmpty())
+        assertTrue(page().loading)
+        advanceUntilIdle()
+        assertEquals(2, calls.count { it.first == Feed.Recent })
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `lookup waits for an anchor and rejects late pages after access changes`() = runTest {
+        val client = Client()
+        val hit = Message(10, client.me, second, 101, "reference", false)
+        val query = Search("reference")
+        var fetches = 0
+        client.pageFor = { feed, position -> when (feed) {
+            Feed.Chat(first) -> Page(listOf(hit.copy(conversation = first)), true)
+            Feed.Chat(second) -> {
+                val generation = ++fetches
+                withContext(NonCancellable) { delay(300) }
+                Page(listOf(hit.copy(html = "generation $generation")), false, newest = position == Position.Latest)
+            }
+            else -> Page(listOf(hit), true)
+        } }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        val registered = setOf(Change.Registered, Change.Subscriptions(client.subscriptions()))
+        client.updates.emit(registered); advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        val lookup = store.lookup
+        fun page() = requireNotNull(lookup.state.value)
+        lookup.open(); lookup.search(query); advanceUntilIdle()
+        lookup.read(hit); runCurrent()
+        val arrival = MessageUpdate.New(hit.copy(id = 100))
+        client.updates.emit(setOf(Change.NewMessage, Change.MessageUpdates(listOf(arrival)))); runCurrent()
+        assertTrue(page().messages.isEmpty())
+        advanceUntilIdle()
+        assertTrue(page().newer)
+        assertEquals(10L, page().anchor)
+        assertEquals(10L, page().messages.single().id)
+        lookup.close(); lookup.open(); lookup.read(page().messages.last()); runCurrent()
+        assertTrue(page().loading)
+        client.updates.emit(registered); runCurrent()
+        assertTrue(page().messages.isEmpty())
+        advanceUntilIdle()
+        assertEquals("generation 3", page().messages.single().html)
+        lookup.back(); advanceUntilIdle()
+        lookup.read(page().messages.single())
+        assertFalse(page().loading)
+        assertEquals("generation 3", page().messages.single().html)
+        lookup.refresh(); runCurrent()
+        client.updates.emit(setOf(Change.Disconnected, Change.AccessDenied)); advanceUntilIdle()
+        assertNull(lookup.state.value)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `reading another DM while writing preserves both drafts and only sends to the displayed destination`() = runTest {
         val source = Client()
         val person = Person(2, "Sam")

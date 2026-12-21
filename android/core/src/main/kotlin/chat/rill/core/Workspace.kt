@@ -281,6 +281,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private fun confirm(update: MessageUpdate, stars: Int? = current.starCount, unread: UnreadMark? = null) {
         pageChanges?.updates?.add(update)
         cache.update(listOf(update))
+        lookup.confirm(update)
         if (update is MessageUpdate.Flags) offlineHistory.confirmed(update)
         val counts = if (update is MessageUpdate.Flags && update.flag == MessageUpdate.Flag.Read)
             current.unreads?.let { pending.confirmedReads.confirm(it, update.ids, unread) } else current.unreads
@@ -402,7 +403,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         } else if (screen != current.screen) push(screen, pausedForLink = messageLink)
         else show(Workspace(screen = screen, pausedForLink = messageLink))
     }
-    val lookup = ComposeLookup(client, scope, links.topics, { current }, { preferences.state.value.featureLevel })
+    val lookup = ComposeLookup(client, scope, links.topics, { current }, { preferences.state.value.featureLevel }, cache) {
+        outbox.snapshot(it).isEmpty()
+    }
     val mutes = UserMutes(client, scope) { ids ->
         val chat = (current.screen as? Screen.Thread)?.chat
         if (chat?.mutedDirect(ids) == true) typing.stop()
@@ -1101,6 +1104,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             else if (Change.Registered in changes && !current.mutesLoaded) mutes.apply(emptySet())
             channels.apply(changes)
             organization.apply(changes)
+            lookup.apply(changes)
             offline.value = Change.Disconnected in changes
             if (offline.value) {
                 deferredRefresh?.cancel()
@@ -1113,7 +1117,6 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (Change.Registered in changes || Change.Saved(it.kind) in changes) library.invalidate()
             }
             schedule.apply(changes)
-            lookup.apply(changes)
             if (Change.Registered in changes || changes.any { it is Change.Visibility }) {
                 val base = if (Change.Registered in changes) TopicSettings() else current.topicSettings
                 val updates = changes.filterIsInstance<Change.Visibility>().flatMap { it.topics }

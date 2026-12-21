@@ -29,13 +29,15 @@ data class LookupPage(
 }
 
 class ComposeLookup internal constructor(private val client: ChatClient, private val scope: CoroutineScope, private val topics: TopicLinks,
-                                         private val workspace: () -> Workspace, private val level: () -> Int) {
+                                         private val workspace: () -> Workspace, private val level: () -> Int,
+                                         private val cache: WorkspaceCache, private val caughtUp: (Feed) -> Boolean) {
     private val mutable = MutableStateFlow<LookupPage?>(null)
     val state = mutable.asStateFlow()
     private var current by mutable::value
     private var request: Job? = null
     private var results: LookupPage? = null
     private var refreshPending = false
+    private val pending = mutableListOf<MessageUpdate>()
     internal var session = 0L
         private set
 
@@ -45,7 +47,7 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
         if (!state.mutesLoaded || thread.chat.mutedDirect(state.mutedUsers) || state.inspection != null || state.moving != null) return
         if (current == null) session++
         results = null
-        load(LookupPage(Feed.Recent))
+        latest(Feed.Recent)
     }
 
     fun search(query: Search) {
@@ -58,8 +60,20 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
         val page = current ?: return
         if (page.feed is Feed.Chat || page.visible(workspace()).none { it === message }) return
         results = page.copy(anchor = message.id)
-        val position = if (page.feed == Feed.Recent) Position.Latest else Position.Around(message.id)
-        load(LookupPage(Feed.Chat(message.conversation), position))
+        val feed = Feed.Chat(message.conversation)
+        if (page.feed == Feed.Recent) latest(feed) else load(LookupPage(feed, Position.Around(message.id)))
+    }
+
+    private fun latest(feed: Feed) {
+        val cached = cache.latest(feed)?.takeIf { caughtUp(feed) }
+        if (cached != null) {
+            cancelRequest()
+            current = LookupPage(feed, messages = cached.messages, more = !cached.oldest && cached.messages.isNotEmpty(),
+                limited = cached.historyLimited, loading = false)
+        } else {
+            val preview = if (feed is Feed.Chat) cache.preview(feed) else emptyList()
+            load(LookupPage(feed, messages = preview))
+        }
     }
 
     fun back() {
@@ -75,11 +89,17 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
         }
     }
 
-    fun close() {
+    private fun cancelRequest() {
         request?.cancel()
+        request = null
+        pending.clear()
+        refreshPending = false
+    }
+
+    fun close() {
+        cancelRequest()
         results = null
         current = null
-        refreshPending = false
     }
 
     fun older() {
@@ -107,21 +127,52 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
         if ((page.feed as? Feed.Chat)?.conversation?.mutedDirect(state.mutedUsers) == true) return back()
     }
 
+    private fun LookupPage.live(updates: List<MessageUpdate>) = copy(messages = messages.updated(feed, updates, !newer))
+
+    private fun receive(page: LookupPage, updates: List<MessageUpdate>) {
+        if (page.loading && !refreshPending) {
+            if (pending.size + updates.size > 1000) refreshPending = true else pending.addAll(updates)
+        }
+        // Until an anchored page arrives we don't know whether its window reaches
+        // the live tail. Position the list on the hit before showing newer arrivals.
+        if (page.loading && page.position != Position.Latest && page.messages.isEmpty()) return
+        current = page.live(updates)
+    }
+
+    internal fun confirm(update: MessageUpdate) {
+        val page = current ?: return
+        val updates = listOf(update)
+        results = results?.live(updates)
+        receive(page, updates)
+    }
+
     internal fun apply(changes: Set<Change>) {
         val page = current ?: return
-        if (changes.none { it == Change.History || it == Change.Registered || it == Change.Channels || it == Change.NewMessage ||
-                it is Change.TopicMoves || it is Change.Visibility || it is Change.Linkifiers }) return
+        if (Change.AccessDenied in changes) return close()
+        val invalidate = changes.any { it == Change.Registered || it == Change.Channels || it is Change.Subscriptions ||
+            it == Change.People || it == Change.AccountChanged || it == Change.Groups || it is Change.Retention ||
+            it is Change.TopicMoves || it is Change.Linkifiers }
+        val updates = changes.filterIsInstance<Change.MessageUpdates>().singleOrNull()?.items
+        val visibility = changes.any { it is Change.Visibility }
+        if (!invalidate && updates == null && !visibility && Change.History !in changes && Change.NewMessage !in changes) return
+        // A search's membership and highlights are server-defined. Recent is filtered
+        // locally, so it can also stay live behind an open conversation.
+        fun incremental(feed: Feed) = !invalidate && feed !is Feed.Results &&
+            (updates != null || Change.History !in changes && Change.NewMessage !in changes)
         results = results?.let { saved ->
+            if (incremental(saved.feed)) return@let saved.live(updates.orEmpty())
             // Return to the selected hit, even if it came from an older page that we invalidated.
             val position = if (saved.feed is Feed.Results) saved.anchor?.let(Position::Around) else null
             LookupPage(saved.feed, position ?: saved.position, anchor = saved.anchor)
         }
+        if (incremental(page.feed) && page.problem == null) return receive(page, updates.orEmpty())
+        if (invalidate) return load(LookupPage(page.feed, page.position, anchor = page.anchor))
         if (page.loading) refreshPending = true else refresh()
     }
 
     private fun load(page: LookupPage, position: Position = page.position) {
-        request?.cancel()
-        refreshPending = false
+        cancelRequest()
+        val started = cache.revision
         current = page.copy(loading = true, problem = null, failedPosition = null)
         request = scope.launch {
             val older = position is Position.Before
@@ -134,12 +185,14 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
                     older -> (rows + page.messages).distinctBy { it.id }
                     newer -> (page.messages + rows).distinctBy { it.id }
                     else -> rows
-                }
+                }.updated(page.feed, pending, if (older) !page.newer else response.newest)
                 val anchor = when (position) {
                     is Position.Around -> position.id
                     is Position.Date -> response.anchor ?: rows.firstOrNull { it.timestamp >= position.at }?.id
                     else -> page.anchor
                 }
+                if (!refreshPending && position == Position.Latest && page.feed !is Feed.Results && caughtUp(page.feed))
+                    cache.rememberLatest(page.feed, response.copy(messages = messages), started)
                 current = page.copy(messages = messages, loading = false, problem = null, failedPosition = null, anchor = anchor,
                     more = if (newer) page.more else !response.oldest && rows.isNotEmpty(),
                     newer = if (older) page.newer else !response.newest && rows.isNotEmpty(),
@@ -147,9 +200,15 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
             } catch (e: Exception) {
                 ensureActive()
                 val problem = (e as? ChatFailure)?.problem ?: Problem.Server
-                current = if (older || newer) page.copy(loading = false, problem = problem, failedPosition = position)
+                if (problem == Problem.Credentials || problem == Problem.Forbidden || problem == Problem.MissingChannel) {
+                    cache.invalidateMessages()
+                    results = null
+                    refreshPending = false
+                    current = LookupPage(page.feed, page.position, loading = false, problem = problem)
+                } else current = if (older || newer) page.live(pending).copy(loading = false, problem = problem, failedPosition = position)
                     else LookupPage(page.feed, page.position, loading = false, problem = problem)
             }
+            pending.clear()
             if (refreshPending) refresh()
         }
     }

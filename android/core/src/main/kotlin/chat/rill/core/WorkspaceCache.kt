@@ -68,7 +68,8 @@ internal class WorkspaceCache {
     var queue: Any? = null
         private set
     private val connected get() = queue != null
-    val recent: Page? get() = if (connected) pages[key(Feed.Recent)] else null
+    val recent: Page? get() = latest(Feed.Recent)
+    fun latest(feed: Feed): Page? = if (connected && feed !is Feed.Results) pages[key(feed)] else null
 
     /** Only an exact conversation window can satisfy a previous-page request. */
     fun before(chat: Conversation, anchor: Long, limit: Int): Page? {
@@ -144,21 +145,24 @@ internal class WorkspaceCache {
         if (!connected || state.newer || state.jump != 0L || state.feedAnchor != null) return emptyList()
         val screen = state.screen
         val feed = state.feed ?: return emptyList()
-        val parent = when (screen) {
+        when (screen) {
             is Screen.Thread -> {
                 if (landing != Landing.Newest || screen.target != null || screen.firstUnread) return emptyList()
-                screen.chat.parentFeed()
             }
             is Screen.Timeline -> {
                 if (screen.channel == null || landing?.position(screen) != Position.Latest) return emptyList()
-                null
             }
             is Screen.Home -> {
                 if (screen.tab != Tab.Direct) return emptyList()
-                null
             }
             else -> return emptyList()
         }
+        return preview(feed)
+    }
+
+    fun preview(feed: Feed): List<Message> {
+        if (!connected) return emptyList()
+        val parent = (feed as? Feed.Chat)?.conversation?.parentFeed()
         val recent = pages[key(Feed.Recent)]?.messages.orEmpty().filter(feed::includes)
         val specific = parent?.let { pages[key(it)] }?.messages.orEmpty().filter(feed::includes)
         if (specific.isEmpty()) return recent
@@ -201,12 +205,18 @@ internal class WorkspaceCache {
                 val feed = state.feed ?: return
                 if (screen is Screen.Thread && screen.chat is Conversation.Direct && state.messages.isEmpty() && !state.verifiedEmptyDirect) return
                 if (feed is Feed.Results || state.newer || state.jump != 0L || state.messages.size > 150 && state.feedAnchor != null) return
-                val rows = state.messages.takeLast(150)
-                pages[key(feed)] = Page(rows, !state.more && rows.size == state.messages.size,
-                    historyLimited = state.historyLimited && rows.size == state.messages.size)
-                trim()
+                rememberLatest(feed, Page(state.messages, !state.more, historyLimited = state.historyLimited), started)
             }
         }
+    }
+
+    fun rememberLatest(feed: Feed, page: Page, started: Long) {
+        if (!connected || revision != started || feed is Feed.Results || !page.newest) return
+        if (feed is Feed.Chat && feed.conversation is Conversation.Direct && page.messages.isEmpty() && !page.provesEmpty()) return
+        val rows = page.messages.takeLast(150)
+        val oldest = page.oldest && rows.size == page.messages.size
+        pages[key(feed)] = Page(rows, oldest, historyLimited = oldest && page.historyLimited)
+        trim()
     }
 
     private fun trim() {

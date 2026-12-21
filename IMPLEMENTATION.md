@@ -39,7 +39,8 @@ Tap **Getting started with Rill** to browse channels, find topics, catch up in I
 ### Messages and drafts
 
 - Start a topic, a one-to-one conversation or a group DM. Reply privately, mention a sender, quote messages or forward several messages together.
-- Write in the compact or expanded composer. Look up another conversation without changing where the reply will go. Preview a message, schedule it or set a reminder.
+- Write in the compact or expanded composer. Preview a message, schedule it or set a reminder.
+- Open **Message tools → Look up messages** while writing. Recent and previously opened conversations reuse messages already in memory. The **To:** bar keeps the reply destination visible. Tap it to return to the draft.
 - [Write with OpenCode](android/README.md#message-tools) by scanning a QR code or pasting an HTTPS pairing link. Test the connection without starting a session. New sessions use `/home/writer/zulip-opencode` and can run tools without asking. The server must restrict writes to that directory. Once accepted, one request per account can finish while Rill is closed. Review the reply in its original conversation, append it to your draft and send it yourself.
 - Tap the message field to show formatting icons for text, lists, quotes, links, tables, spoilers and code. Hold an icon to see its name. Insert mentions, emoji, local times, saved snippets and call links. Create and participate in polls and shared to-do lists.
 - Keep multiple local drafts per conversation. Save drafts to Zulip separately. If a send is interrupted, **Check latest** lets you look for the message before sending again.
@@ -50,6 +51,8 @@ Tap **Getting started with Rill** to browse channels, find topics, catch up in I
 - Share the original image, audio, video or other uploaded file from chat or the viewer. Files over 128 MiB must be saved first. On a website preview, the share icon sends the link.
 
 ![Mention suggestions, a photo and video ready for upload, and two local drafts for the same topic](android/docs/composing.png)
+
+![Looking up Recent, a DM and a search result while the reply stays addressed to Inbox layout](android/docs/lookup.png)
 
 ![Reviewing a sample OpenCode reply in the demo and appending it below an existing draft](android/docs/opencode.png)
 
