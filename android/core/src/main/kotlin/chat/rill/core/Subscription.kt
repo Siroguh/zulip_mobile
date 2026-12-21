@@ -33,7 +33,8 @@ data class Subscription(val channel: Channel, val options: ChannelOptions = Chan
 
 fun Conversation.visibility(policies: Map<String, TopicVisibility>, subscriptions: Map<Long, Subscription>): TopicVisibility {
     if (this !is Conversation.Thread) return TopicVisibility.Default
-    val policy = policies[key] ?: TopicVisibility.Default
-    return if (policy == TopicVisibility.Default && subscriptions[channel.id]?.options?.muted == true)
-        TopicVisibility.Muted else policy
+    return (policies[key] ?: TopicVisibility.Default).effective(subscriptions[channel.id]?.options?.muted == true)
 }
+
+internal fun TopicVisibility.effective(channelMuted: Boolean) =
+    if (this == TopicVisibility.Default && channelMuted) TopicVisibility.Muted else this

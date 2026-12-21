@@ -118,6 +118,25 @@ fun Workspace.topicOrder(channel: Channel, preferences: PreferenceState): Settin
 }
 
 /** Use the same activity ranking in the list and when selecting the first eligible (unread) topic. */
-fun List<Topic>.orderedBy(order: Setting.TopicOrder) = sortedWith(
-    compareBy<Topic> { order == Setting.TopicOrder.ResolvedLast && it.resolved }.thenByDescending { it.lastMessageId }
-)
+fun List<Topic>.orderedBy(order: Setting.TopicOrder): List<Topic> {
+    // The server and incremental topic merges normally already use descending activity.
+    var active = Long.MAX_VALUE
+    var resolved: Long? = null
+    var split = false
+    for (topic in this) {
+        val done = order == Setting.TopicOrder.ResolvedLast && topic.resolved
+        val previous = if (done) resolved ?: Long.MAX_VALUE else active
+        if (topic.lastMessageId > previous) return sortedWith(
+            compareBy<Topic> { order == Setting.TopicOrder.ResolvedLast && it.resolved }.thenByDescending { it.lastMessageId }
+        )
+        if (done) resolved = topic.lastMessageId else {
+            active = topic.lastMessageId
+            if (resolved != null) split = true
+        }
+    }
+    if (!split) return this
+    return buildList(size) {
+        this@orderedBy.filterNotTo(this) { it.resolved }
+        this@orderedBy.filterTo(this) { it.resolved }
+    }
+}

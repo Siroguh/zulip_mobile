@@ -61,17 +61,14 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
     }
     var collapsed by remember { mutableStateOf(emptySet<Long>()) }
     val channel = (state.screen as? Screen.Topics)?.channel
-    fun policy(channel: Channel, topic: Topic) = Conversation.Thread(channel, topic.name).visibility(state.policies, state.subscriptions)
     val order = channel?.let { state.topicOrder(it, preferences) }
-    val ranked = remember(state.topics, state.policies, state.subscriptions, channel, order) {
-        if (channel == null || order == null) emptyList() else state.topics.orderedBy(order)
-            .sortedBy { policy(channel, it) == TopicVisibility.Muted }
+    val ranked = remember(state.topics, order) { order?.let { state.topics.orderedBy(it) } }
+    val muted = channel?.let { state.subscriptions[it.id]?.options?.muted == true }
+    val topicList = remember(ranked, channel, muted, state.policies) {
+        if (ranked == null || channel == null) null else TopicList(ranked, channel.id, muted == true, state.policies)
     }
-    val topics = remember(ranked, state.topicFilter, state.policies, channel, emptyTopic) {
-        if (channel == null) emptyList() else ranked.filter {
-            val explicit = state.policies[topicKey(channel.id, it.name)] ?: TopicVisibility.Default
-            state.topicFilter.matches(it, explicit, emptyTopic)
-        }
+    val topics = remember(topicList, state.topicFilter, emptyTopic) {
+        topicList?.matching(state.topicFilter, emptyTopic).orEmpty()
     }
     val people = remember(state.people, query, state.recipients != null, state.mutedUsers) {
         state.people.filter { it.id !in state.mutedUsers && (state.recipients == null || it.id != me.id) && it.name.contains(query, true) }
@@ -191,8 +188,9 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                         { state.subscriptions[it.channel.id]?.folder }, ::channels)
                 } else channels(sections.channels)
             }
-            is Screen.Topics -> items(topics, key = { it.lastMessageId }) { topic ->
-                val policy = policy(screen.channel, topic)
+            is Screen.Topics -> items(topics, key = { it.topic.lastMessageId }) { row ->
+                val topic = row.topic
+                val policy = row.visibility
                 val chat = Conversation.Thread(screen.channel, topic.name)
                 val count = state.topicUnread(chat)
                 SimpleRow(R.drawable.ms_chat_bubble, topic.name.ifEmpty { emptyTopic }, policy, count = count?.count,
