@@ -13,6 +13,66 @@ class WorkspaceTest {
     private val first = Conversation.Thread(channel, "Inbox")
     private val second = Conversation.Thread(channel, "Typography")
 
+    @Test fun `writing survives restart and insertion checks destination visit and latest unsent text`() = runTest {
+        val client = Client()
+        val connection = WriterConnection("https://writer.example.org", "test")
+        var saved: WritingRequest? = null
+        var submissions = 0
+        var polls = 0
+        val service = object : WritingService {
+            override suspend fun pair(link: String) = connection
+            override suspend fun submit(connection: WriterConnection, request: WritingRequest) {
+                assertEquals(saved?.id, request.id)
+                submissions++
+            }
+            override suspend fun answer(connection: WriterConnection, request: WritingRequest): String? {
+                polls++
+                return if (polls == 1) null else "Reply"
+            }
+        }
+        fun storage() = WriterStorage(service, connection, saved) { _, request -> saved = request }
+        val accounts = Workspaces(this)
+        val initial = accounts.open("one", client, writer = storage())
+        val other = accounts.open("two", client, writer = WriterStorage(service, connection) { _, _ -> })
+        val writer = initial.writer!!
+        writer.visible(true)
+        writer.compose(first, "Private")
+        writer.compose(second, "Another")
+        runCurrent()
+        assertTrue(saved!!.queued)
+        assertEquals("Private", saved!!.instruction)
+        assertNull(other.writer!!.state.value.request)
+        assertTrue(initial.localDrafts.value.isEmpty())
+        writer.visible(false)
+        advanceTimeBy(60000)
+        assertEquals(1, polls)
+        accounts.remove(WorkspaceId("one", client.me.id))
+        val store = accounts.open("one", client, writer = storage())
+        store.writer!!.visible(true)
+        store.dispatch(Action.Open(second))
+        advanceUntilIdle()
+        assertEquals(1, submissions)
+        val answer = saved!!
+        assertEquals("Reply", answer.result)
+        val previous = store.state.value.visit
+        assertFalse(store.insertAnswer(answer, previous))
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        store.dispatch(Action.Edit("New draft"))
+        assertFalse(store.insertAnswer(answer, previous))
+        assertTrue(store.insertAnswer(answer, store.state.value.visit))
+        assertFalse(store.insertAnswer(answer, store.state.value.visit))
+        advanceUntilIdle()
+        assertEquals("New draft\n\nReply", store.state.value.draft)
+        assertEquals(0, client.sends)
+        assertNull(saved)
+        store.dispatch(Action.Send)
+        advanceUntilIdle()
+        assertEquals(1, client.sends)
+        accounts.remove(WorkspaceId("one", client.me.id))
+        accounts.remove(WorkspaceId("two", client.me.id))
+    }
+
     private inner class Client : ChatClient {
         override val me = Person(1, "Alex")
         override val organization = "Demo"

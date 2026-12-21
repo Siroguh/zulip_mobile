@@ -13,11 +13,12 @@ class Workspaces(private val parent: CoroutineScope, private val reading: Device
 
     operator fun get(id: WorkspaceId): WorkspaceStore? = entries[id]?.store
 
-    fun open(origin: String, client: ChatClient, storage: DraftStorage? = null, offline: OfflineStorage? = null): WorkspaceStore {
+    fun open(origin: String, client: ChatClient, storage: DraftStorage? = null, offline: OfflineStorage? = null,
+             writer: WriterStorage? = null): WorkspaceStore {
         val id = WorkspaceId(origin, client.me.id)
         return entries.getOrPut(id) {
             val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext.job))
-            Entry(scope, WorkspaceStore(client, scope, reading, storage, offline, keys))
+            Entry(scope, WorkspaceStore(client, scope, reading, storage, offline, keys, writer))
         }.store
     }
 

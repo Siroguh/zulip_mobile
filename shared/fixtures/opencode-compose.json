@@ -1,0 +1,13 @@
+{
+  "pair": {"token":"synthetic-only"},
+  "created": {"data":{"id":"ses_11111111-2222-4333-8444-555555555555"}},
+  "queued": {"data":{"id":"msg_11111111-2222-4333-8444-555555555555","sessionID":"ses_11111111-2222-4333-8444-555555555555","type":"user","time":{"created":1},"payload":{"text":"Confirm receipt"},"delivery":"steer"}},
+  "running": {"data":[
+    {"id":"msg_11111111-2222-4333-8444-555555555555","type":"user","text":"Confirm receipt","time":{"created":1}},
+    {"id":"msg_early","type":"assistant","time":{"created":2},"agent":"build","model":{"providerID":"sample","id":"demo"},"content":[{"type":"text","text":"Partial"}]}
+  ],"cursor":{}},
+  "completed": {"data":[
+    {"id":"msg_final","type":"assistant","time":{"created":3,"completed":4},"agent":"build","model":{"providerID":"sample","id":"demo"},"finish":"stop","content":[{"type":"reasoning","text":"Hidden"},{"type":"text","text":"Received, thanks!"}]},
+    {"id":"msg_end","type":"idle","outcome":"succeeded","time":{"created":5}}
+  ],"cursor":{"next":null}}
+}

@@ -169,7 +169,28 @@ sealed interface Action {
 
 /** Serialized on the UI dispatcher. Each workspace owns its requests and unsent drafts. */
 class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, val reading: DeviceReading = DeviceReading(scope),
-                     storage: DraftStorage? = null, offlineStorage: OfflineStorage? = null, keyStorage: KeyStorage? = null) {
+                     storage: DraftStorage? = null, offlineStorage: OfflineStorage? = null, keyStorage: KeyStorage? = null,
+                     writerStorage: WriterStorage? = null) {
+    val writer = writerStorage?.let { MessageWriter(scope, it) }
+    private var inserting: WritingRequest? = null
+
+    fun insertAnswer(request: WritingRequest, visit: Long): Boolean {
+        val writer = writer ?: return false
+        val chat = (current.screen as? Screen.Thread)?.chat ?: return false
+        val answer = request.result ?: return false
+        val writing = writer.state.value
+        if (writing.request !== request || inserting === request || writing.saving || current.visit != visit || chat.key != request.destination ||
+            current.inspection != null || current.sending || !canReply(chat)) return false
+        inserting = request
+        val draft = current.draft
+        dispatch(Action.Edit(if (draft.isEmpty()) answer else "$draft\n\n$answer"))
+        scope.launch {
+            flushDrafts()
+            if (!draftSaveFailed.value) writer.discard(request)
+            inserting = null
+        }
+        return true
+    }
     private val drafts = LocalDrafts(scope, storage)
     private val outbox = Outbox(drafts)
     private val mutable = MutableStateFlow(Workspace(topicMoves = drafts.routes))
