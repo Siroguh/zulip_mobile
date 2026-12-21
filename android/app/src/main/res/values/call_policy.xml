@@ -9,6 +9,7 @@
     <string name="call_default">Server default: %1$s</string>
     <string name="call_custom_address">Custom server: %1$s</string>
     <string name="call_missing">This server has no default Jitsi address. Enter a custom address to use Jitsi Meet.</string>
+    <string name="call_unavailable">Ask the server administrator to configure a Jitsi address.</string>
     <string name="call_invalid">Enter an HTTPS address of up to 200 characters, without credentials or a # fragment.</string>
     <string name="call_discard">Discard call provider changes?</string>
     <string name="call_review_title">Review call provider</string>

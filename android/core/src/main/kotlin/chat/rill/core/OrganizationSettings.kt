@@ -237,7 +237,8 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
             canViewUsage = admin || role == UserRole.Member || role == UserRole.Moderator,
             deletion = defaults.deletion?.takeIf { role == UserRole.Owner && defaults.level >= DeletionPolicy.LEVEL && it.valid },
             gifs = defaults.gifs.takeIf { admin && defaults.level >= 55 }, previews = defaults.previews.takeIf { admin },
-            calls = defaults.calls.takeIf { admin && defaults.level >= CallPolicy.LEVEL },
+            calls = defaults.calls?.takeIf { admin && defaults.level >= CallPolicy.LEVEL &&
+                (defaults.level >= CallPolicy.CUSTOM_JITSI_LEVEL || !it.canCustomize && it.customJitsi == null) },
             defaultAvatar = defaults.defaultAvatar.takeIf { admin && defaults.level >= DefaultAvatar.LEVEL },
             moderation = moderation, notices = notices,
             images = if (admin) defaults.images else emptyMap(),

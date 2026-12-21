@@ -34,6 +34,11 @@ internal fun JsonObject.callPolicy(level: Int): CallPolicy? {
         available.add(service.provider)
     }
     if (selected.provider !in available || CallProvider.Zoom in available && CallProvider.ZoomServer in available) return null
+    if (level < CallPolicy.CUSTOM_JITSI_LEVEL) {
+        val legacy = this["jitsi_server_url"] ?: return null
+        return CallPolicy(selected.provider, available, if (legacy == JsonNull) null else legacy.url() ?: return null,
+            customJitsi = null, canCustomize = false)
+    }
     val default = this["server_jitsi_server_url"] ?: return null
     val custom = this["realm_jitsi_server_url"] ?: return null
     return CallPolicy(selected.provider, available, if (default == JsonNull) null else default.url() ?: return null,

@@ -1088,6 +1088,30 @@ class ZulipTest {
         assertNull(requireNotNull(policy(source.replace("\"https://meet.example.org\"", "null"))).defaultJitsi)
     }
 
+    @Test fun `legacy Jitsi is read only and only a provider id is sent to older servers`() = runBlocking {
+        val source = fixture("call-policy-legacy")
+        fun policy(level: Int, body: String = source) = (json.parseToJsonElement(body) as kotlinx.serialization.json.JsonObject).callPolicy(level)
+        assertNull(policy(24)); assertNull(policy(212)); assertNull(policy(185, source.replace("https:", "http:")))
+        assertNull(policy(185, source.replace("jitsi_server_url", "server_jitsi_server_url")))
+        val initial = requireNotNull(policy(25))
+        assertEquals(initial, policy(211)); assertFalse(initial.canCustomize)
+        assertEquals("https://meet.example.org/legacy", initial.jitsi)
+        assertTrue(requireNotNull(policy(185, source.replace("\"${initial.jitsi}\"", "null"))).jitsiUnavailable)
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(source); server.reply("{}")
+            assertEquals(initial, client.organizationDefaults().calls)
+            repeat(2) { server.takeRequest() }
+            val off = initial.copy(provider = null)
+            assertTrue(runCatching { client.setCallPolicy(off, initial.copy(customJitsi = initial.defaultJitsi)) }.isFailure)
+            server.reply("""{"result":"success"}""")
+            client.setCallPolicy(off, initial)
+            val request = server.takeRequest()
+            assertEquals("PATCH", request.method); assertEquals("/api/v1/realm", request.url.encodedPath)
+            assertEquals("video_chat_provider=1", request.body!!.utf8())
+        }
+    }
+
     @Test fun `call settings write changed fields only and encode the Jitsi default as a JSON string`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

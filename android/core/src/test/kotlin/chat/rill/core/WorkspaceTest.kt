@@ -8954,6 +8954,37 @@ class WorkspaceTest {
         assertFalse(panel().changed)
     }
 
+    @Test fun `older organizations can change providers but only the server can set the Jitsi address`() = runTest {
+        var current = CallPolicy(null, setOf(null, CallProvider.Jitsi, CallProvider.Zoom), "https://meet.example.org", null, canCustomize = false)
+        var writes = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = UserRole.Administrator
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false),
+                level = 185, calls = current)
+            override suspend fun setCallPolicy(before: CallPolicy, next: CallPolicy) {
+                assertEquals(current, before)
+                writes++
+                current = next
+            }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        fun panel() = requireNotNull(settings.state.value)
+        settings.open(); advanceUntilIdle()
+        val jitsi = current.copy(provider = CallProvider.Jitsi)
+        assertEquals(current, panel().calls)
+        settings.changeCalls(panel(), jitsi.copy(customJitsi = "https://other.example.org"))
+        settings.changeCalls(panel(), jitsi.copy(canCustomize = true))
+        advanceUntilIdle(); assertEquals(0, writes)
+        settings.changeCalls(panel(), jitsi); advanceUntilIdle()
+        assertEquals(jitsi, panel().calls); assertEquals(1, writes)
+        current = jitsi.copy(defaultJitsi = null)
+        settings.changeCalls(panel(), jitsi.copy(provider = null)); advanceUntilIdle()
+        assertTrue(panel().changed); assertEquals(1, writes)
+        assertTrue(current.jitsiUnavailable)
+        val off = current.copy(provider = null)
+        assertTrue(current.allows(off)); assertFalse(off.allows(current))
+    }
+
     @Test fun `call provider changes keep inactive overrides and require a usable Jitsi address`() {
         val policy = CallPolicy(null, setOf(null, CallProvider.Jitsi, CallProvider.Zoom), null, null)
         val jitsi = policy.copy(provider = CallProvider.Jitsi)

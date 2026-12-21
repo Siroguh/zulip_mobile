@@ -747,7 +747,9 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
     private val level = requireNotNull(settingsQueue.number("zulip_feature_level")).toInt()
     private var gifSettings = requireNotNull(json.parseToJsonElement(load("gif-queue.json")).jsonObject.gifPolicy(level))
-    private var callPolicy = requireNotNull(json.parseToJsonElement(load("call-policy.json")).jsonObject.callPolicy(level))
+    private var callPolicy = json.parseToJsonElement(load("call-policy.json")).jsonObject.let {
+        requireNotNull(it.callPolicy(requireNotNull(it.number("zulip_feature_level")).toInt()))
+    }
     private var organizationRules = requireNotNull(json.parseToJsonElement(load("organization-permissions.json")).jsonObject.organizationRules(level, 1))
     private fun grant(rule: OrganizationRule) = organizationRules.values.getValue(rule)
 

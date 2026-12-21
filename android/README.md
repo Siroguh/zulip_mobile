@@ -648,7 +648,9 @@ Tap a choice to vote or withdraw your vote, and tap the vote count to see voters
 
 Choose **+ → Add call link** or **Add call link** while editing a message. The organization selects the provider. Jitsi Meet, Zoom and recent BigBlueButton servers offer voice and video. Constructor Groups, Nextcloud Talk, Webex and Google Meet offer video. For BigBlueButton and Nextcloud Talk, review the meeting name before creating the room. When prompted, connect the provider in your browser using the same Zulip account, then return to Rill. **Insert** creates a link without sending or saving the message. The demo simulates Jitsi and BigBlueButton links.
 
-On Zulip 8.0 and later, owners and administrators can open **Account → Organization settings → Call provider**. Choose a service offered by the server or **None** to hide **Add call link**. For Jitsi Meet, use the server default or enter an HTTPS address of up to 200 characters without credentials or a fragment. If the address is invalid, the dialog scrolls to the error above the keyboard. Turn off **Use a custom Jitsi server** to restore the default. Switching away from Jitsi preserves its saved address.
+On Zulip 3.0 and later, owners and administrators can open **Account → Organization settings → Call provider**. Choose a service offered by the server or **None** to hide **Add call link**. Before feature level 212, Jitsi Meet uses the server address shown in the review. If the server has no address, Jitsi stays disabled and you can choose another provider.
+
+From feature level 212, use the server default or enter a custom Jitsi HTTPS address of up to 200 characters without credentials or a fragment. If the address is invalid, the dialog scrolls to the error above the keyboard. Turn off **Use a custom Jitsi server** to restore the default. Switching away from Jitsi preserves its saved address.
 
 **Review changes** shows the organization, current choice and proposed choice. **Save** checks your role and the server’s options again and updates only the changed fields. A provider change closes an open call dialog and keeps your unsent text. Existing meeting links stay in messages.
 

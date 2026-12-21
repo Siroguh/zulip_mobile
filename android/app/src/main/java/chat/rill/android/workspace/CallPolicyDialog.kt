@@ -31,7 +31,7 @@ internal fun CallPolicyDialog(panel: OrganizationPanel, settings: OrganizationSe
     var discard by remember(current) { mutableStateOf(false) }
     val jitsi = provider == CallProvider.Jitsi
     val next = current.copy(provider = provider, customJitsi = when {
-        !jitsi -> current.customJitsi
+        !jitsi || !current.canCustomize -> current.customJitsi
         custom -> address.takeUnless { it.isEmpty() && current.defaultJitsi == null }
         else -> null
     })
@@ -69,16 +69,22 @@ internal fun CallPolicyDialog(panel: OrganizationPanel, settings: OrganizationSe
                     Column(Modifier.selectableGroup()) {
                         for (choice in current.available.sortedBy { it?.label.orEmpty() }) {
                             val selected = provider == choice
+                            val disabled = choice == CallProvider.Jitsi && current.jitsiUnavailable
                             HorizontalDivider(color = palette.outlineVariant)
-                            Row(Modifier.fillMaxWidth().selectable(selected, ready, Role.RadioButton) { provider = choice }
+                            Row(Modifier.fillMaxWidth().selectable(selected, ready && !disabled, Role.RadioButton) { provider = choice }
                                 .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                RadioButton(selected, onClick = null, enabled = ready)
-                                Text(choice?.label ?: stringResource(R.string.call_none), style = type.bodyLarge)
+                                RadioButton(selected, onClick = null, enabled = ready && !disabled)
+                                Column {
+                                    Text(choice?.label ?: stringResource(R.string.call_none), style = type.bodyLarge)
+                                    if (disabled) Text(stringResource(R.string.call_unavailable), style = type.bodySmall)
+                                }
                             }
                         }
                     }
-                    if (jitsi) {
+                    if (jitsi && !current.canCustomize) {
+                        current.defaultJitsi?.let { Text(stringResource(R.string.call_default, it), style = type.bodyMedium) }
+                    } else if (jitsi) {
                         HorizontalDivider(color = palette.outlineVariant)
                         val default = current.defaultJitsi
                         if (default == null) Text(stringResource(R.string.call_missing), style = type.bodyMedium)
@@ -117,7 +123,7 @@ private fun ProviderSummary(label: String, policy: CallPolicy) {
     Text(policy.provider?.label ?: stringResource(R.string.call_none), style = type.titleMedium)
     if (policy.provider == CallProvider.Jitsi) {
         val url = policy.jitsi
-        Text(if (url == null) stringResource(R.string.call_missing) else stringResource(
+        Text(if (url == null) stringResource(if (policy.canCustomize) R.string.call_missing else R.string.call_unavailable) else stringResource(
             if (policy.customJitsi == null) R.string.call_default else R.string.call_custom_address, url), style = type.bodyMedium)
     }
 }
