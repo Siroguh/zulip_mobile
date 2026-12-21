@@ -36,7 +36,7 @@ internal fun ContentResolver.document(uri: Uri): Upload {
 
 @Composable
 internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String, call: (() -> Unit)?,
-                          chat: Conversation, startAnother: ((LocalDraft) -> Unit)?,
+                          chat: Conversation, startAnother: ((LocalDraft) -> Unit)?, write: (() -> Unit)?,
                           widget: (String) -> Unit, emoji: () -> Unit, gif: (() -> Unit)?, uploadLimitMiB: Int?, canAttach: Boolean,
                           format: () -> Unit, action: () -> Unit, globalTime: () -> Unit, mention: () -> Unit, channelLink: () -> Unit,
                           sendLater: (() -> Unit)?, sendKeys: (() -> Unit)?, expand: (() -> Unit)?, snippets: (() -> Unit)?) {
@@ -57,6 +57,8 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
             shape = MaterialTheme.shapes.large) {
             if (expand != null) DropdownMenuItem(text = { Text(stringResource(R.string.expand_composer)) },
                 onClick = { menu = false; expand() })
+            if (write != null) DropdownMenuItem(text = { Text(stringResource(R.string.write_opencode)) },
+                onClick = { menu = false; write() })
             if (!editing && draft.isNotBlank()) DropdownMenuItem(text = { Text(stringResource(R.string.change_destination)) },
                 enabled = store.quotes.canMoveDraft, onClick = { menu = false; store.quotes.moveDraft() })
             if (!editing) {

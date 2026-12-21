@@ -9,10 +9,12 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import chat.rill.core.*
 import chat.rill.server.Account
+import chat.rill.server.OpenCode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
 import java.security.KeyStore
 import java.util.UUID
 import javax.crypto.Cipher
@@ -58,6 +60,7 @@ internal class AccountVault(private val context: Context) {
         val copies = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("recent:$it") }
         val sizes = accounts.mapNotNull { it.slot }.map { intPreferencesKey("recent-size:$it") }
         val alerts = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("alerts:$it") }
+        val writers = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("writer:$it") }
         context.session.edit { data ->
             data[encrypted] = sealed
             // Removing an account and its local drafts is one transaction. Each new login
@@ -66,6 +69,7 @@ internal class AccountVault(private val context: Context) {
             data.asMap().keys.filter { it.name.startsWith("recent:") && it !in copies }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("recent-size:") && it !in sizes }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("alerts:") && it !in alerts }.forEach { data.remove(it) }
+            data.asMap().keys.filter { it.name.startsWith("writer:") && it !in writers }.forEach { data.remove(it) }
             active.forEach { if (!data.contains(it)) data[it] = byteArrayOf() }
         }
         Unit
@@ -97,6 +101,34 @@ internal class AccountVault(private val context: Context) {
                     seal(key, DraftRecords.encode(snapshot), binding)
                 }
                 context.session.edit { if (it.contains(slot)) it[slot] = value }
+                Unit
+            }
+        }
+    }
+
+    suspend fun writer(entry: StoredAccount): WriterStorage = withContext(Dispatchers.IO) {
+        val slot = byteArrayPreferencesKey("writer:${requireNotNull(entry.slot)}")
+        val active = byteArrayPreferencesKey("drafts:${entry.slot}")
+        val binding = "${slot.name}\n${entry.account.origin}\n${requireNotNull(entry.userId)}".toByteArray()
+        val record = context.session.data.first()[slot]?.let { JSONObject(String(unseal(it, binding), Charsets.UTF_8)) }
+        val connection = record?.let { WriterConnection(it.getString("origin"), it.getString("token")) }
+        val request = record?.optJSONObject("request")?.let {
+            WritingRequest(it.getString("destination"), it.getString("label"), it.getString("instruction"),
+                UUID.fromString(it.getString("id")), it.getBoolean("queued"), it.opt("result") as? String)
+        }
+        WriterStorage(OpenCode(), connection, request) { server, pending ->
+            withContext(Dispatchers.IO) {
+                val value = server?.let {
+                    val row = JSONObject().put("origin", it.origin).put("token", it.token)
+                    if (pending != null) row.put("request", JSONObject().put("destination", pending.destination)
+                        .put("label", pending.label).put("instruction", pending.instruction).put("id", pending.id.toString())
+                        .put("queued", pending.queued).put("result", pending.result))
+                    seal(keyStore().getKey(ALIAS, null) as SecretKey, row.toString().toByteArray(), binding)
+                }
+                context.session.edit {
+                    check(it.contains(active))
+                    if (value == null) it.remove(slot) else it[slot] = value
+                }
                 Unit
             }
         }

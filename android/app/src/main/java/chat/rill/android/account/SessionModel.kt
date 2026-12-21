@@ -205,7 +205,8 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
             persist(listOf(verified) + saved.filterNot { it.id == null || it.id == verified.id })
             if (replace) workspaces.remove(id)
         }
-        val store = workspaces[id] ?: workspaces.open(id.origin, client, vault.drafts(saved.first(), client.me), vault.offline(saved.first()))
+        val store = workspaces[id] ?: workspaces.open(id.origin, client, vault.drafts(saved.first(), client.me),
+            vault.offline(saved.first()), vault.writer(saved.first()))
         val slot = requireNotNull(saved.first().slot)
         return Session(workspace = store, alerts = BackgroundAlerts(viewModelScope) { alerts.perform(slot, it) })
     }
@@ -327,7 +328,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
         val client = withContext(Dispatchers.IO) {
             DemoClient(load = { name -> getApplication<Application>().assets.open(name).bufferedReader().use { it.readText() } })
         }
-        Session(workspace = workspaces.open("demo", client), demo = true)
+        Session(workspace = workspaces.open("demo", client, writer = demoWriter()), demo = true)
     }
 
     fun signOut() = attempt {

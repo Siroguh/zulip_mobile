@@ -431,6 +431,12 @@ Your own sends start read even with automatic reading disabled. Scheduled messag
 
 ## Message tools
 
+**Message tools → Write with OpenCode** connects this account to a trusted [OpenCode V2 server](https://opencode.ai/docs/build/api/). Paste a one-time `https://…/auth/connect/…` link from `opencode pair` for a server reachable from the phone. The pairing token grants server access. Rill encrypts it with the account’s local request and removes it on disconnect or sign-out. The demo uses a fixed local reply.
+
+Enter an instruction and tap **Generate**. Rill starts a new session with tools denied and sends only the instruction and writing directions. OpenCode and its configured model process that text. Once accepted, OpenCode can finish while Rill is closed. Keep OpenCode running. Return to the same conversation and tap **Review OpenCode reply**. **Insert** or **Append to draft** lets you edit the result and send it as yourself with the usual Zulip controls.
+
+There is one request per account. **Retry** reuses its IDs after a connection problem. A failed generation needs a new session. **Discard** forgets the local request; the remote session remains in OpenCode. No Zulip changes or background service on the phone are required.
+
 Choose **Message tools → Look up messages** to read another conversation while writing. Open a Recent heading or search all messages and tap a result heading for context. Back retraces the lookup. The **To:** bar above the composer always shows where typing, Send and Send later go. Tap that bar or press **Ctrl + .** to return. Looking up messages leaves their unread flags alone.
 
 By default a successful send returns you to the sent message. Turn off **Account → Navigation → Automatically go to the conversation after sending** to keep reading instead. This setting syncs with Zulip web and desktop when available. Failed sends keep the draft and lookup open.

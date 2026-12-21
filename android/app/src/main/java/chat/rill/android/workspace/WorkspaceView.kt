@@ -219,7 +219,11 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     val credentials by store.account.keys.generation.collectAsStateWithLifecycle()
     LifecycleResumeEffect(store, reconnect, credentials) {
         val job = store.startRefreshing()
-        onPauseOrDispose { job.cancel() }
+        store.writer?.visible(true)
+        onPauseOrDispose {
+            store.writer?.visible(false)
+            job.cancel()
+        }
     }
     val stars = state.starCount?.takeIf { it > 0 && preferences.showStarCount == true }
     val canDrop = !session.busy && !session.choosing && state.mutesLoaded && state.inspection == null &&
