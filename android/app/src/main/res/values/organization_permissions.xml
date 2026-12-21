@@ -20,6 +20,15 @@
     <string name="org_public">Create public channels</string>
     <string name="org_private">Create private channels</string>
     <string name="org_web">Create web-public channels</string>
+    <string name="web_access">Public web access</string>
+    <string name="enable_web">Enable web access</string>
+    <string name="disable_web">Disable web access</string>
+    <string name="web_enable_scope">Anyone on the internet can read the message history and open shared files in web-public channels without signing in. People with permission to create both public and web-public channels can create more.</string>
+    <string name="web_metadata">With at least one web-public channel, Zulip’s API also exposes user names, group names and membership, channel names and descriptions, and organization settings.</string>
+    <string name="web_disable_scope">People will need to sign in to read these channels. This also stops people from creating web-public channels. Existing channels keep their web-public designation, so turning access back on can expose their history again.</string>
+    <string name="no_web_channels">No channels are currently marked web-public.</string>
+    <string name="web_archived">#%1$s · Archived</string>
+    <string name="web_confirm">I understand what will be public</string>
     <string name="org_web_hint">Anyone on the internet can read a web-public channel. Creating one also requires permission to create public channels.</string>
     <string name="org_topics">Set channel topic policies</string>
     <string name="org_delete_policy">Set channel deletion policies</string>

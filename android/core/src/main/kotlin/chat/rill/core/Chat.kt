@@ -229,6 +229,8 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun setSignInMethods(enabled: Map<String, Boolean>)
     suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission)
     suspend fun setWaitingPeriod(days: Int)
+    suspend fun webPublicChannels(): List<WebPublicChannel>
+    suspend fun setWebAccess(enabled: Boolean)
     suspend fun customFields(): List<CustomField>
     suspend fun changeCustomFields(change: FieldChange, level: Int): Long?
     suspend fun changeCodeSettings(change: CodeChange): Long?

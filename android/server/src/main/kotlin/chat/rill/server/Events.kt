@@ -105,8 +105,8 @@ private class Registration(
     @SerialName("realm_can_create_private_channel_group") val privateChannels: JsonElement? = null,
     @SerialName("realm_can_create_web_public_channel_group") val webChannels: JsonElement? = null,
     @SerialName("realm_can_set_topics_policy_group") val channelTopics: JsonElement? = null,
-    @SerialName("server_web_public_streams_enabled") val webEnabled: Boolean = false,
-    @SerialName("realm_enable_spectator_access") val spectators: Boolean = false,
+    @SerialName("server_web_public_streams_enabled") val webEnabled: JsonElement? = null,
+    @SerialName("realm_enable_spectator_access") val spectators: JsonElement? = null,
     @SerialName("realm_video_chat_provider") val callProvider: Int? = null,
     @SerialName("realm_jitsi_server_url") val jitsi: String? = null,
     @SerialName("server_jitsi_server_url") val defaultJitsi: String? = null,
@@ -403,7 +403,8 @@ internal fun Api.eventChanges(me: Person) = flow {
             fun retentionPolicy() = retentionPolicy(days, plan, queue.level)
             var creation = if (queue.level >= 417 && queue.channelName != null && queue.channelDescription != null)
                 ChannelCreationPolicy(queue.publicChannels?.permission(), queue.privateChannels?.permission(),
-                    queue.webChannels?.permission(), queue.channelTopics?.permission(), queue.webEnabled, queue.spectators,
+                    queue.webChannels?.permission(), queue.channelTopics?.permission(),
+                    queue.webEnabled == JsonPrimitive(true) && plan in webPublicPlans, queue.spectators == JsonPrimitive(true),
                     queue.channelName, queue.channelDescription, queue.announcementChannel.destinationId()?.takeIf { it > 0 }) else null
             var userPolicy = Change.UserPolicy(queue.level, queue.deleteAny?.permission(),
                 BotPolicy(queue.createBots?.permission(), queue.createIncoming?.permission(), queue.botCreation.takeIf { queue.level < 344 }, queue.botDomain),
@@ -564,7 +565,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                         changes.add(Change.OrganizationPermissions)
                         changes.add(Change.Groups)
                     }
-                    if (setting("plan_type") != null || setting("workplace_users_group") != null || setting("enable_spectator_access") != null ||
+                    if (setting("plan_type") != null || setting("workplace_users_group") != null || setting(SPECTATOR_ACCESS) != null ||
                         OrganizationRule.entries.any { setting(it.field) != null }) changes.add(Change.OrganizationPermissions)
                     if (setting("video_chat_provider") != null || setting("jitsi_server_url") != null) changes.add(Change.CallSettingsChanged)
                     (setting("video_chat_provider") as? JsonPrimitive)?.let { calls.provider = it.intOrNull }
@@ -617,7 +618,8 @@ internal fun Api.eventChanges(me: Person) = flow {
                         privateGroup = setting("can_create_private_channel_group")?.permission() ?: policy.privateGroup,
                         web = setting("can_create_web_public_channel_group")?.permission() ?: policy.web,
                         topics = setting("can_set_topics_policy_group")?.permission() ?: policy.topics,
-                        spectators = flag("enable_spectator_access") ?: policy.spectators,
+                        webEnabled = queue.webEnabled == JsonPrimitive(true) && plan in webPublicPlans,
+                        spectators = setting(SPECTATOR_ACCESS)?.let { it == JsonPrimitive(true) } ?: policy.spectators,
                     ) }
                     emojiPolicy(setting("can_add_custom_emoji_group"), (setting("add_custom_emoji_policy") as? JsonPrimitive)?.intOrNull,
                         flag("add_emoji_by_admins_only"))?.let { newPolicy = it }

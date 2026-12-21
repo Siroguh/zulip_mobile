@@ -81,6 +81,7 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
     override suspend fun discover() = catalog.values.filter { it.channel.id !in archived && (!it.channel.private || me in members.getValue(it.channel.id)) }
     fun moderationChannels() = catalog.values.filter { it.channel.private && !it.webPublic && it.channel.id !in archived }.map { it.channel }
     fun noticeChannels() = catalog.values.filterNot { it.channel.id in archived }.map { NoticeChannel(it.channel, it.webPublic) }
+    fun webPublicChannels() = catalog.values.filter { it.webPublic }.map { WebPublicChannel(it.channel.id, it.channel.name, it.channel.id in archived) }
     override suspend fun defaultChannels() = discover().filterNot { it.channel.private }.map {
         DefaultChannel(it.channel, it.webPublic, it.channel.id in defaults)
     }

@@ -76,6 +76,11 @@ internal fun OrganizationPermissionsDialog(panel: OrganizationPermissionPanel, s
     var selection by remember(panel) { mutableStateOf<OrganizationRule?>(null) }
     var editingWait by remember(panel) { mutableStateOf(false) }
     val days = grants?.waitingDays
+    val web = grants?.rules?.webAccess
+    if (web != null && (panel.loadingWeb || ready && grants.webChannels != null)) {
+        WebAccessDialog(organization, web.enabled, grants, settings::cancelWebAccess) { settings.saveWebAccess(panel) }
+        return
+    }
     if (editingWait && ready && days != null) {
         WaitingPeriodDialog(organization, days, { editingWait = false }) { settings.saveWaitingPeriod(panel, it) }
         return
@@ -100,10 +105,12 @@ internal fun OrganizationPermissionsDialog(panel: OrganizationPermissionPanel, s
             if (panel.changed) Text(stringResource(R.string.organization_changed), color = palette.error)
             panel.saved?.let { Text(stringResource(R.string.channel_rule_saved, stringResource(it.label))) }
             if (panel.waitingSaved) Text(stringResource(R.string.channel_rule_saved, stringResource(R.string.waiting_period)))
+            if (panel.webSaved) Text(stringResource(R.string.channel_rule_saved, stringResource(R.string.web_access)))
             if (grants != null) {
                 val labels = permissionLabels(grants.choices.directory)
                 val query = filter.trim()
-                val rows = grants.rules.values.map { (item, value) ->
+                val rows = grants.rules.values.mapNotNull { (item, value) ->
+                    if (item == OrganizationRule.WebChannel && web?.enabled != true) return@mapNotNull null
                     Triple(item, stringResource(item.label), labels(value, false).ifBlank { stringResource(R.string.empty) })
                 }.filter { (_, title, names) -> title.contains(query, true) || names.contains(query, true) }.groupBy { it.first.section }
                 val workplace = grants.rules.workplace?.let { labels(it, false).ifBlank { stringResource(R.string.empty) } }
@@ -113,11 +120,16 @@ internal fun OrganizationPermissionsDialog(panel: OrganizationPermissionPanel, s
                 val waitLabel = days?.let { waitingLabel(it) }
                 val showWait = waitLabel != null && (waitTitle.contains(query, true) || waitLabel.contains(query, true) ||
                     stringResource(R.string.full_members).contains(query, true))
+                val webTitle = stringResource(R.string.web_access)
+                val showWeb = web != null && (webTitle.contains(query, true) || stringResource(R.string.org_web).contains(query, true))
                 Field(filter, { filter = it }, stringResource(R.string.org_filter), icon = R.drawable.ms_search)
                 LazyColumn(state = list) {
-                    if (rows.isEmpty() && !showWorkplace && !showWait) item { Text(stringResource(R.string.no_matches)) }
+                    if (rows.isEmpty() && !showWorkplace && !showWait && !showWeb) item { Text(stringResource(R.string.no_matches)) }
                     if (showWait) item(key = "waiting") {
                         GroupRow(waitTitle, waitLabel.orEmpty(), enabled = ready) { editingWait = true }
+                    }
+                    if (showWeb) item(key = "web") {
+                        GroupRow(webTitle, stringResource(if (web.enabled) R.string.enabled else R.string.disabled), ready, settings::reviewWebAccess)
                     }
                     for ((section, entries) in rows) {
                         item(key = section) { Text(stringResource(section), Modifier.padding(vertical = 10.dp), style = type.titleMedium) }

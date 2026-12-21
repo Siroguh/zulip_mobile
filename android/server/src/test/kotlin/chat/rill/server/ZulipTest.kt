@@ -269,6 +269,80 @@ class ZulipTest {
         }
     }
 
+    @Test fun `public web access requires an advertised server policy and eligible plan`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val queue = fixture("organization-permissions")
+            suspend fun access(text: String): WebAccess? {
+                server.reply(text); server.reply("{}")
+                val rules = requireNotNull(client.organizationDefaults().permissions)
+                repeat(2) { server.takeRequest() }
+                assertEquals(rules.webAccess != null, OrganizationRule.WebChannel in rules.values)
+                return rules.webAccess
+            }
+            for (plan in listOf(1, 3, 4, 10)) assertEquals(WebAccess(true, plan), access(queue.replace("plan_type\":1", "plan_type\":$plan")))
+            assertEquals(WebAccess(false, 1), access(queue.replace("spectator_access\":true", "spectator_access\":false")))
+            for (bad in listOf("2", "0", "123", "\"1\"")) assertNull(access(queue.replace("plan_type\":1", "plan_type\":$bad")))
+            for (bad in listOf("null", "0", "\"true\"")) assertNull(access(queue.replace("spectator_access\":true", "spectator_access\":$bad")))
+            assertNull(access(queue.replace("public_streams_enabled\":true", "public_streams_enabled\":false")))
+            assertNull(access(queue.replace("web_public_channel_group\":10", "web_public_channel_group\":null")))
+        }
+    }
+
+    @Test fun `web access reviews archived designations without private subscriptions and changes just one boolean`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val rows = fixture("web-public-channels")
+            server.reply(rows)
+            assertEquals(listOf(WebPublicChannel(80, "changelog", false), WebPublicChannel(90, "archive", true)), client.webPublicChannels())
+            val url = server.takeRequest().url
+            assertEquals("/api/v1/streams", url.encodedPath)
+            assertEquals(mapOf("include_public" to "true", "include_subscribed" to "false", "exclude_archived" to "false"),
+                url.queryParameterNames.associateWith { url.queryParameter(it) })
+            for (bad in listOf(rows.replace("id\":90", "id\":80"), rows.replace("invite_only\":false", "invite_only\":true"),
+                rows.replace("\"is_archived\":true,", ""), rows.replace("subscribers\":true", "subscribers\":false"),
+                rows.replace("public\":true", "public\":\"false\""), rows.replace("id\":90", "id\":\"90\""))) {
+                server.reply(bad)
+                assertTrue(runCatching { client.webPublicChannels() }.exceptionOrNull() is ChatFailure)
+                server.takeRequest()
+            }
+            for (enabled in listOf(false, true)) {
+                server.reply("""{"result":"success"}""")
+                client.setWebAccess(enabled)
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method); assertEquals("/api/v1/realm", request.url.encodedPath)
+                assertEquals("enable_spectator_access=$enabled", request.body!!.utf8())
+            }
+            server.reply(fixture("channel-creation-queue")); server.reply(fixture("channel-creation-events"))
+            server.reply("""{"events":[{"id":3,"type":"realm","op":"update","property":"enable_spectator_access","value":true}]}""")
+            server.reply("""{"events":[{"id":4,"type":"realm","op":"update","property":"plan_type","value":2}]}""")
+            server.reply("{}")
+            val updates = withTimeout(5_000) { client.changes().take(4).toList().drop(1) }
+            assertTrue(updates.all { Change.OrganizationPermissions in it })
+            val policies = updates.map { it.filterIsInstance<Change.ChannelCreation>().single().policy }
+            assertEquals(listOf(false, true, true), policies.map { it.spectators })
+            assertEquals(listOf(true, true, false), policies.map { it.webEnabled })
+        }
+    }
+
+    @Test fun `demo retains web channel designations and the creator grant while access is disabled`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val before = demo.organizationGrants(emptySet())
+        val web = WebPublicChannel(80, "changelog", false)
+        assertEquals(listOf(web), demo.webPublicChannels())
+        demo.setWebAccess(false)
+        assertFalse(OrganizationRule.WebChannel in demo.organizationGrants(emptySet()).choices.editable)
+        assertFalse(demo.changes().first().filterIsInstance<Change.ChannelCreation>().single().policy.spectators)
+        val input = NewChannel("Public news", access = ChannelAccess.Web)
+        assertTrue(runCatching { demo.createChannel(input) }.exceptionOrNull() is ChatFailure)
+        demo.archive(web.id, true)
+        assertEquals(listOf(web.copy(archived = true)), demo.webPublicChannels())
+        demo.setWebAccess(true)
+        assertEquals(before, demo.organizationGrants(emptySet()))
+        val created = demo.createChannel(input)
+        assertTrue(demo.webPublicChannels().any { it.id == created.id })
+    }
+
     @Test fun `waiting period rejects malformed days and writes a single integer including zero`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

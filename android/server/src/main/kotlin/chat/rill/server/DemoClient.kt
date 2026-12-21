@@ -706,6 +706,17 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         (organizationRules.waitingDays ?: 0) <= (if (id == 3L) 1 else 30)
     }
 
+    override suspend fun webPublicChannels(): List<WebPublicChannel> {
+        if (!isAdmin()) throw ChatFailure(Problem.Forbidden)
+        return directory.webPublicChannels()
+    }
+    override suspend fun setWebAccess(enabled: Boolean) {
+        val web = organizationRules.webAccess ?: throw ChatFailure(Problem.Forbidden)
+        if (!isAdmin()) throw ChatFailure(Problem.Forbidden)
+        organizationRules = organizationRules.copy(webAccess = web.copy(enabled = enabled))
+        userUpdates.emit(setOf(Change.OrganizationPermissions, channelCreation()))
+    }
+
     override suspend fun setWaitingPeriod(days: Int) {
         if (currentRole() != UserRole.Owner || days < 0 || organizationRules.waitingDays == null) throw ChatFailure(Problem.Forbidden)
         organizationRules = organizationRules.copy(waitingDays = days)
@@ -737,7 +748,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
 
     private fun channelCreation() = Change.ChannelCreation(ChannelCreationPolicy(grant(OrganizationRule.PublicChannel),
         grant(OrganizationRule.PrivateChannel), grant(OrganizationRule.WebChannel), grant(OrganizationRule.TopicPolicy),
-        webEnabled = true, spectators = true, nameLimit = 60, descriptionLimit = 1024,
+        webEnabled = true, spectators = organizationRules.webAccess?.enabled == true, nameLimit = 60, descriptionLimit = 1024,
         announcementChannel = notices?.destinations?.get(Announcement.Channels)))
     private fun groupSettings() = Change.GroupSettings(grant(OrganizationRule.CreateGroups), grant(OrganizationRule.ManageGroups),
         groupRules, permissionSettings.channelRules(), grant(OrganizationRule.DeletePolicy))
@@ -955,7 +966,13 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         }
     }
 
+    override suspend fun createChannel(input: NewChannel): Channel {
+        if (input.access == ChannelAccess.Web && organizationRules.webAccess?.enabled != true) throw ChatFailure(Problem.Forbidden)
+        return directory.createChannel(input)
+    }
+
     override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) {
+        if (!original.webPublic && updated.webPublic && organizationRules.webAccess?.enabled != true) throw ChatFailure(Problem.Forbidden)
         if (original.channel.id == moderation?.channelId && (!updated.channel.private || updated.webPublic))
             throw ChatFailure(Problem.Forbidden)
         if (updated.topics == TopicPolicy.GeneralOnly && topics(original.channel).any { it.name.isNotEmpty() })

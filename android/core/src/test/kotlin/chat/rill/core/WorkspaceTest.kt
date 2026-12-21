@@ -177,6 +177,8 @@ class WorkspaceTest {
         override suspend fun setSignInMethods(enabled: Map<String, Boolean>) = error("Unexpected sign-in change")
         override suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission) = error("Unexpected permission change")
         override suspend fun setWaitingPeriod(days: Int) = error("Unexpected change to the waiting period")
+        override suspend fun webPublicChannels() = error("Unexpected web access lookup")
+        override suspend fun setWebAccess(enabled: Boolean) = error("Unexpected change to public web access")
         override suspend fun customFields(): List<CustomField> = error("Unexpected profile field request")
         override suspend fun changeCustomFields(change: FieldChange, level: Int): Long? = error("Unexpected profile field change")
         override suspend fun changeCodeSettings(change: CodeChange) = error("Unexpected code settings change")
@@ -7621,6 +7623,78 @@ class WorkspaceTest {
         val second = client.permissionChoices(mapOf(1 to options), emptySet())
         assertEquals(UserRole.Member, second.actor)
         assertFalse(second.sameAudience(first, 1, GroupPermission(setOf(2L), emptySet())))
+    }
+
+    @Test fun `web access checks the reviewed channels role and creator group before one reconciled write`() = runTest {
+        val base = Client()
+        val rule = OrganizationRule.WebChannel
+        val owners = UserGroup(10, "role:owners", "Owners", setOf(1), emptySet(), system = true)
+        base.groups = listOf(owners)
+        val grant = GroupPermission(emptySet(), setOf(owners.id))
+        val options = PermissionOptions(true, false, false, true, emptySet(), owners.name)
+        var role = UserRole.Administrator
+        var access: WebAccess? = WebAccess(false, 1)
+        var rows = listOf(WebPublicChannel(11, "Archive", true), WebPublicChannel(12, "Updates", false))
+        var reads = 0
+        val writes = mutableListOf<Boolean>()
+        val client = object : ChatClient by base {
+            override suspend fun organizationUsers() = listOf(OrganizationUser(me, role, true))
+            override suspend fun organizationDefaults() = base.organizationDefaults().copy(level = 530,
+                permissions = OrganizationRules(mapOf(rule to grant), mapOf(rule to options), webAccess = access))
+            override suspend fun webPublicChannels(): List<WebPublicChannel> { reads++; return rows }
+            override suspend fun setWebAccess(enabled: Boolean) {
+                writes += enabled
+                if (enabled) access = WebAccess(true, 1)
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val editor = OrganizationPermissions(client, this) { emptySet() }
+        fun panel() = requireNotNull(editor.state.value)
+        fun grants() = requireNotNull(panel().grants)
+        fun review() { editor.reviewWebAccess(); advanceUntilIdle() }
+        fun save() { editor.saveWebAccess(panel()); advanceUntilIdle() }
+        editor.open(); advanceUntilIdle(); save()
+        assertTrue(writes.isEmpty()); assertEquals(0, reads); assertFalse(rule in grants().choices.editable)
+        review(); assertEquals(rows.reversed(), grants().webChannels)
+        val cancelled = panel()
+        editor.cancelWebAccess(); editor.saveWebAccess(cancelled); advanceUntilIdle()
+        assertNull(grants().webChannels); assertEquals(1, reads)
+        review(); rows = rows.take(1); save()
+        assertTrue(panel().changed); assertNull(grants().webChannels)
+        review(); role = UserRole.Owner; save(); assertTrue(panel().changed)
+        review(); base.groups = listOf(owners.copy(members = setOf(1, 2))); save(); assertTrue(panel().changed)
+        review(); access = WebAccess(false, 3); save(); assertTrue(panel().changed); assertTrue(writes.isEmpty())
+        review(); save(); assertTrue(panel().webSaved); assertNull(panel().problem)
+        assertTrue(rule in grants().choices.editable); assertNull(grants().webChannels)
+        review(); save(); assertEquals(Problem.Network, panel().problem)
+        review(); role = UserRole.Member; save(); assertEquals(Problem.Forbidden, panel().problem)
+        assertEquals(listOf(true, false), writes)
+    }
+
+    @Test fun `web access cancels stale lookups and never reviews ambiguous channel lists`() = runTest {
+        val base = Client()
+        val grant = GroupPermission(setOf(1), emptySet())
+        val row = WebPublicChannel(10, "News", false)
+        var rows = listOf(row, row)
+        val first = CompletableDeferred<List<WebPublicChannel>>()
+        var reads = 0
+        val client = object : ChatClient by base {
+            override suspend fun organizationUsers() = listOf(OrganizationUser(me, UserRole.Owner, true))
+            override suspend fun organizationDefaults() = base.organizationDefaults().copy(level = 530,
+                permissions = OrganizationRules(mapOf(OrganizationRule.WebChannel to grant), emptyMap(), webAccess = WebAccess(true, 1)))
+            override suspend fun webPublicChannels() = if (++reads == 1) first.await() else rows
+        }
+        val editor = OrganizationPermissions(client, this) { emptySet() }
+        fun panel() = requireNotNull(editor.state.value)
+        editor.open(); advanceUntilIdle(); editor.reviewWebAccess(); runCurrent()
+        assertTrue(panel().loadingWeb); editor.cancelWebAccess(); first.complete(emptyList()); advanceUntilIdle()
+        assertFalse(panel().busy); assertNull(panel().grants?.webChannels)
+        editor.reviewWebAccess(); advanceUntilIdle(); assertEquals(Problem.Server, panel().problem)
+        rows = emptyList(); editor.reviewWebAccess(); advanceUntilIdle(); assertTrue(panel().grants?.webChannels?.isEmpty() == true)
+        val old = panel()
+        editor.apply(setOf(Change.Channels)); advanceUntilIdle(); editor.saveWebAccess(old)
+        assertNull(panel().grants?.webChannels); assertTrue(panel().changed)
+        editor.reviewWebAccess(); editor.apply(setOf(Change.Disconnected)); advanceUntilIdle(); assertNull(editor.state.value)
     }
 
     @Test fun `waiting period requires an owner and an unchanged review and reconciles lost responses`() = runTest {

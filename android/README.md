@@ -191,6 +191,8 @@ In **Account → Organization settings → Organization permissions**, owners an
 
 Owners can choose **New member waiting period → No waiting period**, **3 days** or **Custom period**. Enter a positive whole number of days for a custom wait. Review the change before saving. Zulip counts from the date each member joined and updates the **Full members** group, including existing members. To restrict an action, assign it to **Full members** and check for other grants. With no wait, this group stays visible in organization permissions that already use it. The demo treats Theo as having joined one day ago and Sam as having joined thirty days ago.
 
+**Public web access** appears for owners and administrators when the server supports web-public channels and the plan allows them. Review all channels marked web-public, including archived ones. Enabling access can expose existing history and files without sign-in, along with organization settings, user and group information and channel metadata. Acknowledge the warning before enabling. **Create web-public channels** controls who can create them while access is on; they also need permission to create public channels. Disabling access preserves the channel designations and the creation rule. The demo includes unjoined **#changelog**.
+
 Only owners can change who may invite people, create reusable invitation links, create groups, manage all groups or manage billing. Some settings depend on the plan or server configuration. Workplace billing membership is read-only. A change to a permission, group membership or account can interrupt review. Check the latest list before saving again.
 
 ### Editing, deletion and moves

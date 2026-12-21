@@ -43,14 +43,18 @@ internal fun JsonElement?.grant(): GroupPermission? {
 }
 
 internal const val WAITING_PERIOD = "waiting_period_threshold"
+internal const val SPECTATOR_ACCESS = "enable_spectator_access"
+internal val webPublicPlans = setOf(1, 3, 4, 10)
 
 internal fun JsonObject.organizationRules(level: Int, plan: Int): OrganizationRules? {
     if (level < 326) return null
     val metadata = this["server_supported_permission_settings"] as? JsonObject ?: return null
+    val web = (this["realm_$SPECTATOR_ACCESS"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull?.takeIf {
+        this["server_web_public_streams_enabled"] == JsonPrimitive(true) && this["realm_plan_type"] == JsonPrimitive(plan) && plan in webPublicPlans
+    }
     val options = metadata.rules("realm", OrganizationRule.entries) { it.field }.filterKeys { rule ->
         when (rule) {
-            OrganizationRule.WebChannel -> this["server_web_public_streams_enabled"] == JsonPrimitive(true) &&
-                this["realm_enable_spectator_access"] == JsonPrimitive(true)
+            OrganizationRule.WebChannel -> web != null
             OrganizationRule.Summarize -> this["server_can_summarize_topics"] == JsonPrimitive(true)
             else -> true
         }
@@ -65,7 +69,29 @@ internal fun JsonObject.organizationRules(level: Int, plan: Int): OrganizationRu
     }
     val waiting = (this["realm_$WAITING_PERIOD"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it >= 0 }
     return OrganizationRules(values, options.filterKeys { it in values }, locked,
-        if (level >= 477) this["realm_workplace_users_group"].grant() else null, waiting)
+        if (level >= 477) this["realm_workplace_users_group"].grant() else null, waiting,
+        web?.takeIf { OrganizationRule.WebChannel in values }?.let { WebAccess(it, plan) })
+}
+
+// include_web_public alone omits archived channels. Review all public channel flags,
+// without downloading metadata for private subscriptions.
+@kotlinx.serialization.Serializable
+internal class PublicChannels(private val streams: List<Row>) {
+    @kotlinx.serialization.Serializable
+    class Row(val stream_id: JsonElement, val name: String, val is_archived: JsonElement, val invite_only: JsonElement,
+              val is_web_public: JsonElement, val history_public_to_subscribers: JsonElement)
+
+    fun webPublic(): List<WebPublicChannel> {
+        val seen = mutableSetOf<Long>()
+        fun JsonElement.flag() = (this as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull ?: throw ChatFailure(Problem.Server)
+        return streams.mapNotNull {
+            val id = (it.stream_id as? JsonPrimitive)?.takeUnless { value -> value.isString }?.longOrNull
+            val web = it.is_web_public.flag()
+            if (id == null || id <= 0 || !seen.add(id) || it.invite_only.flag() || web && !it.history_public_to_subscribers.flag())
+                throw ChatFailure(Problem.Server)
+            if (web) WebPublicChannel(id, it.name, it.is_archived.flag()) else null
+        }
+    }
 }
 
 internal suspend fun Api.setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission) {

@@ -10,13 +10,17 @@ enum class OrganizationRule(val level: Int = 326, val ownerOnly: Boolean = false
     ManageGroups(ownerOnly = true), Emoji, Bots(344), IncomingBots(344), Billing(363, ownerOnly = true),
 }
 
+data class WebAccess(val enabled: Boolean, val plan: Int)
+data class WebPublicChannel(val id: Long, val name: String, val archived: Boolean)
+
 data class OrganizationRules(
     val values: Map<OrganizationRule, GroupPermission>, val options: Map<OrganizationRule, PermissionOptions>,
     val planLocked: Set<OrganizationRule> = emptySet(), val workplace: GroupPermission? = null,
-    val waitingDays: Int? = null,
+    val waitingDays: Int? = null, val webAccess: WebAccess? = null,
 )
 
-data class OrganizationGrants(val rules: OrganizationRules, val choices: PermissionChoices<OrganizationRule>, val level: Int) {
+data class OrganizationGrants(val rules: OrganizationRules, val choices: PermissionChoices<OrganizationRule>, val level: Int,
+                              val webChannels: List<WebPublicChannel>? = null) {
     val waitingDays get() = rules.waitingDays?.takeIf { it >= 0 && choices.actor == UserRole.Owner }
 
     fun valid(rule: OrganizationRule, value: GroupPermission): Boolean {
@@ -38,7 +42,8 @@ suspend fun ChatClient.organizationGrants(muted: Set<Long>): OrganizationGrants 
     val owner = choices.actor == UserRole.Owner
     if (!owner && choices.actor != UserRole.Administrator) throw ChatFailure(Problem.Forbidden)
     val options = rules.options.filterKeys { rule ->
-        rule in rules.values && snapshot.level >= rule.level && rule !in rules.planLocked && (owner || !rule.ownerOnly)
+        rule in rules.values && snapshot.level >= rule.level && rule !in rules.planLocked && (owner || !rule.ownerOnly) &&
+            (rule != OrganizationRule.WebChannel || rules.webAccess?.enabled == true)
     }.toMutableMap()
     // At zero days the roles are equivalent. Keep an existing full-members grant editable.
     if (rules.waitingDays == 0) {
@@ -63,7 +68,8 @@ suspend fun ChatClient.organizationGrants(muted: Set<Long>): OrganizationGrants 
 // Every refresh replaces the review target, even when the displayed names are unchanged.
 class OrganizationPermissionPanel(val grants: OrganizationGrants? = null, val busy: Boolean = false,
                                   val problem: Problem? = null, val changed: Boolean = false, val saved: OrganizationRule? = null,
-                                  val unconfirmed: Boolean = false, val waitingSaved: Boolean = false)
+                                  val unconfirmed: Boolean = false, val waitingSaved: Boolean = false,
+                                  val loadingWeb: Boolean = false, val webSaved: Boolean = false)
 
 class OrganizationPermissions(private val client: ChatClient, private val scope: CoroutineScope, private val muted: () -> Set<Long>) {
     private val mutable = MutableStateFlow<OrganizationPermissionPanel?>(null)
@@ -78,7 +84,8 @@ class OrganizationPermissions(private val client: ChatClient, private val scope:
             dismiss()
             return
         }
-        if (changes.none { it == Change.Registered || it == Change.OrganizationPermissions ||
+        val web = panel.loadingWeb || panel.grants?.webChannels != null
+        if (changes.none { it == Change.Registered || it == Change.OrganizationPermissions || web && it == Change.Channels ||
                 it == Change.Groups || it == Change.People || it is Change.MutedUsers }) return
         if (panel.busy) stale = true else open()
     }
@@ -92,20 +99,72 @@ class OrganizationPermissions(private val client: ChatClient, private val scope:
                 val latest = snapshot()
                 val changed = previous?.grants != null && previous.grants != latest
                 mutable.value = OrganizationPermissionPanel(latest, changed = changed, saved = previous?.saved.takeUnless { changed },
-                    waitingSaved = !changed && previous?.waitingSaved == true)
+                    waitingSaved = !changed && previous?.waitingSaved == true, webSaved = !changed && previous?.webSaved == true)
             } catch (e: ChatFailure) { ensureActive(); mutable.value = OrganizationPermissionPanel(problem = e.problem) }
         }
     }
 
     fun refresh() { if (mutable.value != null) open() }
 
-    private suspend fun snapshot(): OrganizationGrants {
+    private suspend fun snapshot(reviewWeb: Boolean = false): OrganizationGrants {
         do {
             stale = false
-            val current = client.organizationGrants(muted())
+            val grants = client.organizationGrants(muted())
+            val current = if (reviewWeb && grants.rules.webAccess != null) grants.copy(webChannels = channels()) else grants
             currentCoroutineContext().ensureActive()
             if (!stale && current.choices.muted == muted()) return current
         } while (true)
+    }
+
+    private suspend fun channels(): List<WebPublicChannel> {
+        val rows = client.webPublicChannels()
+        val ids = mutableSetOf<Long>()
+        if (rows.any { it.id <= 0 || it.name.isBlank() || !ids.add(it.id) }) throw ChatFailure(Problem.Server)
+        return rows.sortedWith(compareBy<WebPublicChannel> { it.archived }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }.thenBy { it.id })
+    }
+
+    fun reviewWebAccess() {
+        val panel = mutable.value ?: return
+        val before = panel.grants ?: return
+        if (panel.busy || before.rules.webAccess == null || before.webChannels != null) return
+        mutable.value = OrganizationPermissionPanel(before, busy = true, loadingWeb = true)
+        request = scope.launch {
+            try {
+                val rows = channels()
+                ensureActive()
+                mutable.value = OrganizationPermissionPanel(before.copy(webChannels = rows))
+            } catch (e: ChatFailure) {
+                ensureActive()
+                mutable.value = OrganizationPermissionPanel(before, problem = e.problem)
+            }
+            if (stale) open()
+        }
+    }
+
+    fun cancelWebAccess() {
+        val panel = mutable.value ?: return
+        val grants = panel.grants ?: return
+        if (writing || !panel.loadingWeb && grants.webChannels == null) return
+        request?.cancel()
+        mutable.value = OrganizationPermissionPanel(grants.copy(webChannels = null))
+        if (stale) open()
+    }
+
+    fun saveWebAccess(reviewed: OrganizationPermissionPanel) {
+        val before = reviewed.grants ?: return
+        val enabled = before.rules.webAccess?.enabled ?: return
+        val creators = before.rules.values[OrganizationRule.WebChannel] ?: return
+        if (before.webChannels == null) return
+        change(reviewed, allowed = { fresh ->
+            fresh.level == before.level && fresh.rules == before.rules && fresh.webChannels == before.webChannels &&
+                fresh.choices.sameAudience(before.choices, OrganizationRule.WebChannel, creators)
+        }, write = { client.setWebAccess(!enabled) }) { after, failure ->
+            when (after.rules.webAccess?.enabled) {
+                !enabled -> OrganizationPermissionPanel(after, webSaved = true)
+                enabled -> OrganizationPermissionPanel(after, problem = failure ?: Problem.Server)
+                else -> OrganizationPermissionPanel(after, changed = true)
+            }
+        }
     }
 
     fun save(reviewed: OrganizationPermissionPanel, rule: OrganizationRule, value: GroupPermission) {
@@ -144,9 +203,9 @@ class OrganizationPermissions(private val client: ChatClient, private val scope:
         request = scope.launch {
             var attempted = false
             try {
-                val fresh = snapshot()
+                val fresh = snapshot(reviewWeb = before.webChannels != null)
                 if (!allowed(fresh)) {
-                    mutable.value = OrganizationPermissionPanel(fresh, changed = true)
+                    mutable.value = OrganizationPermissionPanel(fresh.copy(webChannels = null), changed = true)
                     return@launch
                 }
                 attempted = true

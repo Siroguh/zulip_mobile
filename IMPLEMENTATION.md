@@ -252,6 +252,10 @@ Compare the current and proposed access before saving. Changes apply to existing
 
 ![Custom waiting period, effect on existing members and the Full members choice for creating public channels](android/docs/waiting-period.png)
 
+**Public web access** lets anyone read web-public channels and open their files without signing in. Review which channels carry that designation and what information Zulip’s API makes public. Turning access off keeps the channel settings, so turning it back on can expose earlier messages again.
+
+![Public web access, disabling anonymous reading and reviewing the channels before enabling access again](android/docs/web-access.png)
+
 ### Organization exports
 
 In **Organization settings → Data exports**, administrators and owners can request an archive for importing into Zulip. Choose public data only or include private messages accessible to consenting members. Owners can include all private messages when the organization allows full content access.
