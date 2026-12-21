@@ -35,7 +35,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         ?: throw ChatFailure(Problem.Server)
     override var me = json.decodeFromString<User>(load("profile.json")).person()
         private set
-    private val addresses = accounts.mapValues { "${it.value.name.substringBefore(' ').lowercase()}@example.org" }
+    private val addresses = accounts.mapValuesTo(mutableMapOf()) { "${it.value.name.substringBefore(' ').lowercase()}@example.org" }
     private val userUpdates = MutableSharedFlow<Set<Change>>(extraBufferCapacity = 32)
     private val websitePreviews = MutableSharedFlow<Boolean>(extraBufferCapacity = 1)
     private val exampleWebsite by lazy {
@@ -368,6 +368,18 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         val bot = accounts[id]?.entry() ?: throw ChatFailure(Problem.Server)
         if (UserAction.Webhook !in UsersPanel(organizationUsers()).actions(me.id, bot)) throw ChatFailure(Problem.Forbidden)
         return webhooks[id] ?: throw ChatFailure(Problem.Server)
+    }
+    override suspend fun createUser(input: NewMember, password: String): Long {
+        if (!isAdmin()) throw ChatFailure(Problem.Forbidden)
+        if (!input.valid || input != input.normalized || password.isBlank() || !accountPolicy().rules.validPassword(password) ||
+            addresses.values.any { it.equals(input.email, true) } || accounts.values.any { it.email.equals(input.email, true) })
+            throw ChatFailure(Problem.Rejected)
+        checkUniqueName(input.name)
+        val id = accounts.keys.max() + 1
+        accounts[id] = User(id, input.name, role = UserRole.Member.code)
+        addresses[id] = input.email
+        userUpdates.emit(setOf(Change.People))
+        return id
     }
     override suspend fun createBot(input: NewBot): Long {
         val bot = input.normalized

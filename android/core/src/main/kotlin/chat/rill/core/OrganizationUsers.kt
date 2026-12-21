@@ -104,6 +104,9 @@ data class UsersPanel(
 
     fun owner(bot: OrganizationUser) = byId[bot.botOwner]
     fun current(user: OrganizationUser) = byId[user.person.id] == user
+    internal fun creator(me: Long) = byId[me]?.takeIf {
+        it.active && !it.deleted && !it.system && (it.role == UserRole.Owner || it.role == UserRole.Administrator)
+    }
     fun canAddBot(me: Long): Boolean {
         val actor = byId[me] ?: return false
         return level >= 30 && !botDomain.isNullOrBlank() && actor.active && actor.role !in setOf(UserRole.Guest, UserRole.Bot, UserRole.Unknown)
@@ -177,10 +180,15 @@ class OrganizationUsers internal constructor(private val client: ChatClient, pri
     private var policy = Change.UserPolicy(0)
     private var avatarMiB = 0
     val bots = BotCreation(client, scope, { mutable.value }, ::invalidate)
+    val creation = UserCreation(client, scope, { mutable.value }) {
+        cache.clearDirectories()
+        invalidate()
+    }
     val exports = BotExports(client, scope) { mutable.value }
     val integrations = BotIntegrations(client, scope) { mutable.value }
 
     internal fun apply(changes: Set<Change>) {
+        creation.apply(changes)
         exports.apply(changes)
         if (Change.Registered in changes || Change.Channels in changes || Change.Groups in changes || Change.People in changes)
             integrations.reload()
@@ -288,7 +296,7 @@ class OrganizationUsers internal constructor(private val client: ChatClient, pri
 
     fun begin(target: OrganizationUser, action: UserAction) {
         val panel = mutable.value ?: return
-        if (panel.loading || panel.edit != null || bots.state.value != null || action !in panel.actions(client.me.id, target)) return
+        if (panel.loading || panel.edit != null || bots.state.value != null || creation.state.value != null || action !in panel.actions(client.me.id, target)) return
         mutable.value = panel.copy(edit = UserEdit(target, action))
         if (target.role == UserRole.Bot || action != UserAction.Rename && action != UserAction.ChangeRole) open()
     }
@@ -448,7 +456,8 @@ class OrganizationUsers internal constructor(private val client: ChatClient, pri
     }
 
     fun close() {
-        if (bots.state.value?.saving == true) return
+        if (bots.state.value?.saving == true || creation.state.value?.saving == true) return
+        creation.close()
         bots.close()
         exports.close()
         integrations.close()

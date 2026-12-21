@@ -16,7 +16,6 @@
 - [ ] Let administrators upload an organization icon and separate logos for light and dark themes.
 - [ ] Show organization usage statistics.
 - [ ] Let owners review and deactivate their organization.
-- [ ] Let administrators create accounts directly where permitted.
 
 **Partially implemented**
 

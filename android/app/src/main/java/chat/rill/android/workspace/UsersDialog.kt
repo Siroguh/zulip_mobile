@@ -49,7 +49,7 @@ internal fun botOwnerLabel(panel: UsersPanel, bot: OrganizationUser): String {
 }
 
 @Composable
-internal fun UsersDialog(users: OrganizationUsers, me: Long, dispatch: (Action) -> Unit) {
+internal fun UsersDialog(users: OrganizationUsers, me: Long, demo: Boolean, dispatch: (Action) -> Unit) {
     val state by users.state.collectAsStateWithLifecycle()
     val panel = state ?: return
     val muted = LocalMutedUsers.current
@@ -58,6 +58,16 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, dispatch: (Action) 
     var filter by remember { mutableStateOf(UserFilter.People) }
     val list = rememberLazyListState()
     LaunchedEffect(filter, inactive, search) { list.scrollToItem(0) }
+    val member by users.creation.state.collectAsStateWithLifecycle()
+    member?.let { state ->
+        CreateUserDialog(users.creation, state, panel, demo) { id ->
+            search = "#$id"
+            inactive = false
+            filter = UserFilter.People
+            users.creation.back()
+        }
+        return
+    }
     val setup by users.bots.state.collectAsStateWithLifecycle()
     val integration by users.integrations.state.collectAsStateWithLifecycle()
     integration?.let { editor ->
@@ -105,6 +115,9 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, dispatch: (Action) 
                         filter = it
                     }
                     Option(inactive, R.string.inactive_users, true) { focus.clearFocus(); inactive = it }
+                    if (!inactive && (filter == UserFilter.People || filter == UserFilter.Members) && users.creation.available(panel)) {
+                        TextButton({ focus.clearFocus(); users.creation.open() }) { Text(stringResource(R.string.create_user)) }
+                    }
                     if (botList && !inactive && panel.canAddBot(me)) TextButton({
                         focus.clearFocus()
                         users.bots.open()

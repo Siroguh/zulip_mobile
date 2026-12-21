@@ -17,7 +17,7 @@
       "get-realm-domains", "add-realm-domain", "patch-realm-domain", "delete-realm-domain",
       "get-custom-profile-fields", "create-custom-profile-field", "update-custom-profile-field", "delete-custom-profile-field", "reorder-custom-profile-fields",
       "get-channel-folders", "create-channel-folder", "update-channel-folder", "patch-channel-folders", "add-default-stream", "remove-default-stream",
-      "fetch-api-key", "regenerate-api-key", "deactivate-own-user", "deactivate-user", "reactivate-user", "upload-avatar", "delete-avatar", "create-big-blue-button-video-call",
+      "fetch-api-key", "regenerate-api-key", "create-user", "deactivate-own-user", "deactivate-user", "reactivate-user", "upload-avatar", "delete-avatar", "create-big-blue-button-video-call",
       "create-constructor-groups-video-call", "create-nextcloud-talk-video-call", "create-webex-video-call", "create-google-meet-video-call"
     ],
     "partial": [

@@ -246,6 +246,7 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun welcomeTestBody(id: Long): MessageBody
     suspend fun subscriptionUsers(id: Long) = organizationUsers().filter { it.person.id == id || it.person.id == me.id }
     suspend fun updateUser(id: Long, change: UserMutation)
+    suspend fun createUser(input: NewMember, password: String): Long?
     suspend fun botKey(id: Long, regenerate: Boolean): BotKey
     suspend fun createBot(input: NewBot): Long
     suspend fun webhook(id: Long): WebhookService

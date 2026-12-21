@@ -187,6 +187,7 @@ private suspend fun Call.awaitReply(): ApiResponse = suspendCancellableCoroutine
                         400 -> when (call.request().url.encodedPath) {
                             "/api/v1/server_settings" -> Problem.Address
                             "/api/v1/fetch_api_key" -> Problem.Credentials
+                            "/api/v1/users" -> if (call.request().method == "POST") Problem.Rejected else Problem.Server
                             "/api/v1/mobile_push/e2ee/test_notification" -> runCatching {
                                 val code = json.parseToJsonElement(it.body.string()).jsonObject.string("code")
                                 if (code == "NO_ACTIVE_PUSH_DEVICE") Problem.Rejected else Problem.Server
@@ -347,6 +348,7 @@ private class ZulipClient(
     override suspend fun updateUser(id: Long, change: UserMutation) = api.updateUser(id, change)
     override suspend fun botKey(id: Long, regenerate: Boolean) = api.botKey(id, regenerate)
     override suspend fun createBot(input: NewBot) = api.createBot(input)
+    override suspend fun createUser(input: NewMember, password: String) = api.createUser(input, password)
     override suspend fun webhook(id: Long) = api.webhooks(setOf(id)).getValue(id)
     override suspend fun webhooks(ids: Set<Long>) = api.webhooks(ids)
     override suspend fun integrations(bot: OrganizationUser) = api.integrations(me.id, bot)

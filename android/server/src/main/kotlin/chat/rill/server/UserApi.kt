@@ -42,6 +42,15 @@ internal suspend fun Api.webhooks(ids: Set<Long>): Map<Long, WebhookService> {
     }
 }
 
+internal suspend fun Api.createUser(input: NewMember, password: String): Long? {
+    if (!input.valid || input != input.normalized || password.isBlank()) throw ChatFailure(Problem.Rejected)
+    val result = post("users", mapOf("email" to input.email, "password" to password, "full_name" to input.name))
+    result.requireApplied()
+    if (featureLevel in 1..29 && "user_id" !in result) return null
+    return (result["user_id"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it > 0 }
+        ?: throw ChatFailure(Problem.Server)
+}
+
 internal suspend fun Api.createBot(input: NewBot): Long {
     if (!input.valid) throw ChatFailure(Problem.Server)
     val response = post("bots", buildMap {

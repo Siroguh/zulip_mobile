@@ -359,6 +359,7 @@ class WorkspaceTest {
         override suspend fun updateUser(id: Long, change: UserMutation) = Unit
         override suspend fun botKey(id: Long, regenerate: Boolean) = BotKey("demo-only")
         override suspend fun createBot(input: NewBot) = 10L
+        override suspend fun createUser(input: NewMember, password: String): Long = error("Unexpected account creation")
         override suspend fun webhook(id: Long): WebhookService = throw ChatFailure(Problem.Forbidden)
         override suspend fun integrations(bot: OrganizationUser): IntegrationCatalog = throw ChatFailure(Problem.Forbidden)
         override suspend fun integrationUrl(id: Long, form: IntegrationForm): String = throw ChatFailure(Problem.Forbidden)
@@ -6131,6 +6132,124 @@ class WorkspaceTest {
         folders.save()
         advanceUntilIdle()
         assertEquals(3, folders.state.value.active.size)
+    }
+
+    @Test fun `direct account creation needs the current administrator and exact review and never repeats an uncertain write`() = runTest {
+        val source = Client()
+        var actor = OrganizationUser(source.me, UserRole.Member, true)
+        var added: OrganizationUser? = null
+        var writes = 0
+        val member = NewMember("  Taylor Reed  ", "  taylor@example.org  ")
+        val secret = " testing 123 "
+        val client = object : ChatClient by source {
+            override suspend fun organizationUsers() = listOfNotNull(actor, added)
+            override suspend fun organizationUsersById(ids: Set<Long>): List<OrganizationUser> {
+                assertEquals(setOf(1L), ids)
+                delay(10)
+                return listOf(actor)
+            }
+            override suspend fun createUser(input: NewMember, password: String): Long {
+                writes++
+                assertEquals(member.normalized, input)
+                assertTrue(password == secret)
+                delay(20)
+                added = OrganizationUser(Person(12, input.name), UserRole.Member, true)
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val users = OrganizationUsers(client, this)
+        val creation = users.creation
+        val policy = Change.AccountPolicy(AccountRules(minimum = 8, maximum = 30, featureLevel = 530))
+        users.apply(setOf(Change.Registered, policy, Change.UserPolicy(530)))
+        users.open()
+        advanceUntilIdle()
+        creation.open()
+        assertNull(creation.state.value)
+        actor = actor.copy(role = UserRole.Owner)
+        users.apply(setOf(Change.People))
+        advanceUntilIdle()
+        creation.open()
+        creation.review(member.copy(email = "invalid"))
+        assertNull(creation.state.value!!.review)
+        creation.review(member)
+        val stale = creation.state.value!!
+        assertEquals(member.normalized, stale.review)
+        assertFalse(stale.toString().contains("taylor"))
+        creation.back()
+        creation.review(member)
+        creation.create(stale, secret)
+        creation.create(creation.state.value!!, "short")
+        assertFalse(creation.state.value!!.saving)
+        creation.create(creation.state.value!!, secret)
+        runCurrent()
+        actor = actor.copy(active = false)
+        advanceUntilIdle()
+        assertEquals(Problem.DirectoryChanged, creation.state.value?.problem)
+        assertEquals(0, writes)
+        actor = actor.copy(active = true)
+        users.apply(setOf(Change.People))
+        advanceUntilIdle()
+        creation.review(member)
+        val reviewed = creation.state.value!!
+        creation.create(reviewed, secret)
+        creation.create(reviewed, secret)
+        users.close()
+        advanceUntilIdle()
+        val result = creation.state.value!!
+        assertTrue(result.uncertain)
+        assertFalse(result.created)
+        assertFalse(result.toString().contains(secret))
+        assertTrue(added!! in users.state.value!!.users)
+        creation.create(result, secret)
+        creation.create(reviewed, secret)
+        advanceUntilIdle()
+        assertEquals(1, writes)
+        creation.back()
+        assertNull(creation.state.value)
+    }
+
+    @Test fun `creating members cancels a stale check and handles rejection and success without carrying passwords`() = runTest {
+        val source = Client()
+        val admin = OrganizationUser(source.me, UserRole.Administrator, true)
+        var attempts = 0
+        val client = object : ChatClient by source {
+            override suspend fun organizationUsers() = listOf(admin)
+            override suspend fun organizationUsersById(ids: Set<Long>): List<OrganizationUser> { delay(10); return listOf(admin) }
+            override suspend fun createUser(input: NewMember, password: String): Long {
+                if (++attempts == 1) throw ChatFailure(Problem.Rejected)
+                return 42
+            }
+        }
+        val users = OrganizationUsers(client, this)
+        val creation = users.creation
+        val member = NewMember("Taylor Reed", "taylor@example.org")
+        val registration = setOf(Change.Registered, Change.UserPolicy(530), Change.AccountPolicy(AccountRules(featureLevel = 530)))
+        fun submit() {
+            creation.review(member)
+            creation.create(creation.state.value!!, "test only")
+        }
+        users.apply(registration)
+        users.open()
+        advanceUntilIdle()
+        creation.open()
+        submit()
+        runCurrent()
+        users.apply(setOf(Change.Disconnected))
+        advanceUntilIdle()
+        assertNull(creation.state.value)
+        assertEquals(0, attempts)
+        users.apply(registration)
+        advanceUntilIdle()
+        creation.open()
+        submit()
+        advanceUntilIdle()
+        assertEquals(Problem.Rejected, creation.state.value?.problem)
+        assertNull(creation.state.value?.review)
+        submit()
+        advanceUntilIdle()
+        assertTrue(creation.state.value!!.created)
+        assertEquals(42L, creation.state.value?.id)
+        assertEquals(2, attempts)
     }
 
     @Test fun `web views preserve search semantics and never open a partial narrow`() {

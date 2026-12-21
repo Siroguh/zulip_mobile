@@ -245,6 +245,8 @@ Depending on the server and field type, you can require a value, restrict who ca
 
 **Account → Organization users** lists people visible to you. Search by name or user ID, filter by role, or choose **All bots** or **My bots**. **Administrators and owners** includes everyone with administrator access. **Show deactivated instead** switches to inactive accounts. Muted users are hidden. Open a row to see its profile; Back restores your filters.
 
+In **People** or **Members**, administrators can choose **Create account**. Review the organization, name and email before creating an active member. From feature level 36, Zulip also checks the administrator’s `can_create_users` permission on submission. Use an invitation if the member should choose their own password. Rill clears both password fields on submission or when the app goes into the background. **Show in directory** uses the returned ID (30+). If the result is uncertain, check the refreshed directory before creating another account.
+
 Large directories are sorted and grouped off the UI thread. Switching roles reuses the groups for the current directory. Enter an ID such as `#42` to distinguish people with the same name.
 
 While connected, reopening **Organization users** or **User groups** reuses the last complete list. **Refresh** checks it again without clearing your search. Changes to people or membership and reconnection invalidate both lists. Rill retains up to 20,000 people per directory and up to 5,000 groups with 200,000 membership links. Larger directories load on each visit. Editors, confirmations and bot credentials are never part of these lists.

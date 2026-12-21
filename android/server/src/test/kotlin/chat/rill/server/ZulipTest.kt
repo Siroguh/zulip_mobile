@@ -28,6 +28,48 @@ class ZulipTest {
         return client
     }
 
+    @Test fun `member creation posts only the reviewed identity and password and checks the assigned ID`() = runBlocking {
+        val member = NewMember("Taylor Reed", "taylor+demo@example.org")
+        val secret = " demo +&=123 "
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.registerLevel(client, 530)
+            server.reply(fixture("created-user"))
+            assertEquals(25L, client.createUser(member, secret))
+            val request = server.takeRequest()
+            assertEquals("POST", request.method)
+            assertEquals("/api/v1/users", request.url.encodedPath)
+            assertNull(request.url.query)
+            val form = request.body!!.utf8().split('&').map { java.net.URLDecoder.decode(it, "UTF-8") }
+            assertTrue(form == listOf("email=${member.email}", "password=$secret", "full_name=${member.name}"))
+            for (bad in listOf("""{"result":"success"}""", """{"result":"success","user_id":0}""",
+                """{"result":"success","user_id":"25"}""", """{"result":"success","user_id":25,"ignored_parameters_unsupported":["password"]}""")) {
+                server.reply(bad)
+                assertEquals(Problem.Server, (runCatching { client.createUser(member, secret) }.exceptionOrNull() as ChatFailure).problem)
+                server.takeRequest()
+            }
+            server.enqueue(MockResponse.Builder().code(400).body("""{"result":"error","code":"BAD_REQUEST"}""").build())
+            assertEquals(Problem.Rejected, (runCatching { client.createUser(member, secret) }.exceptionOrNull() as ChatFailure).problem)
+            server.takeRequest()
+            server.registerLevel(client, 29)
+            server.reply("""{"result":"success"}""")
+            assertNull(client.createUser(member, secret))
+        }
+    }
+
+    @Test fun `demo creates a member visible to the directory and rejects duplicate addresses`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val input = NewMember("Taylor Reed", "taylor@example.org")
+        val id = client.createUser(input, "Demo-only 123")
+        val created = client.organizationUsers().single { it.person.id == id }
+        assertEquals(UserRole.Member, created.role)
+        assertTrue(created.active)
+        assertEquals(input.name, client.people().single { it.id == id }.name)
+        assertEquals(Problem.Rejected, (runCatching { client.createUser(input.copy(email = input.email.uppercase()), "Demo-only 123") }
+            .exceptionOrNull() as ChatFailure).problem)
+        assertEquals(1, client.people().count { it.name == input.name })
+    }
+
     @Test fun `topic summaries use exact narrows and render the returned HTML only after explicit requests`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
