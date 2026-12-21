@@ -120,6 +120,31 @@ class ConversationLinksTest {
         assertFalse(link.matches(WorkspaceId("https://elsewhere", 3)))
     }
 
+    @Test fun `excluded filter suggestions and shared results preserve the documented channel query`() {
+        val text = "channel:design -is:resolved -has:ima"
+        val completion = Selection(text, text.length).searchCompletion(emptyList(), 530)!!
+        val image = completion.options(Workspace(), SearchData(), "", me.id).single()
+        assertEquals("-has:image", image.label)
+        val search = Search(completion.choose(image).text)
+        val hash = search.viewFragment(listOf(Channel(42, "design")), me.id)
+        assertEquals("narrow/channel/42/-is/resolved/-has/image", hash)
+        assertEquals(Search("channel:42 -is:resolved -has:image"), ExternalConversation.parse("$origin/#$hash")!!.search)
+    }
+
+    @Test fun `shared exclusions keep the exact DMs and require a common participant`() {
+        fun parse(hash: String) = ExternalConversation.parse("$origin/#narrow/$hash")
+        val query = Search("is:dm -dm:1 -dm:2,4")
+        val fragment = query.viewFragment(emptyList(), 3)
+        assertEquals("narrow/is/dm/-dm/1,3-dm/-dm/2,3,4-group", fragment)
+        val link = ExternalConversation.parse("$origin/#$fragment")!!
+        assertEquals(Search("is:dm -dm:1,3 -dm:2,3,4"), link.search)
+        for (id in 1L..4L) assertEquals(id == 3L, link.matches(WorkspaceId(origin, id)))
+        assertEquals(Search("-dm:1,2"), parse("-dm/1,2-dm")!!.search)
+        assertNull(parse("-dm/1,2-dm/-dm/3,4-dm"))
+        assertNull(parse("dm/1,2-dm/dm/1,3-dm"))
+        assertNull(parse("-dm/1,1-dm"))
+    }
+
     @Test fun `composer links replace only the current token and extend channels into topics`() {
         val channel = Channel(42, "Release notes")
         val channels = listOf(channel, Channel(50, "random"))

@@ -7,7 +7,7 @@ sealed interface SearchSource {
     data object People : SearchSource
     data object Channels : SearchSource
     data class Topics(val channel: Channel?) : SearchSource
-    data class Filters(val choices: List<SearchFilter>) : SearchSource
+    data class Filters(val choices: List<SearchFilter>, val excluded: Boolean = false) : SearchSource
 }
 
 data class SearchOption(val label: String, val operand: String, val id: Long? = null, val filter: SearchFilter? = null)
@@ -47,15 +47,16 @@ data class SearchCompletion(val range: Selection, val source: SearchSource, val 
         fun matches(label: String, id: Long? = null) = (id != null && id == numeric) || words.all { label.contains(it, true) }
         return when (source) {
             is SearchSource.Filters -> source.choices.filter { matches(it.operand) }.map {
-                SearchOption(it.syntax, it.operand, filter = it)
-            }.sortedBy { !it.label.startsWith(query, true) }.take(50)
+                SearchOption(if (source.excluded) "-${it.syntax}" else it.syntax, it.operand, filter = it)
+            }.sortedBy { !it.operand.startsWith(query, true) }.take(50)
             SearchSource.Channels -> channels.asSequence().suggestions({ it.name.startsWith(query, true) }, { matches(it.name, it.id) }).map {
                 val value = if (it.name.toLongOrNull() != null) it.id.toString() else it.name.searchOperand()
                 SearchOption("#${it.name}", value, it.id)
             }
             SearchSource.People -> {
                 if (!state.mutesLoaded || data.source != source) return emptyList()
-                data.people.asSequence().filterNot { it.id in state.mutedUsers || it.id in selected || selected.isNotEmpty() && it.id == me }
+                val grouped = direct && (range.text.getOrNull(range.start - 1) == ',' || range.text.getOrNull(range.end) == ',')
+                data.people.asSequence().filterNot { it.id in state.mutedUsers || it.id in selected || grouped && it.id == me }
                     .suggestions({ it.name.removePrefix("#").startsWith(query, true) }, { matches(it.name, it.id) || it.id == me && query.equals("me", true) })
                     .map { SearchOption(it.name, if (it.id == me) "me" else it.id.toString(), it.id) }
             }
@@ -75,7 +76,6 @@ data class SearchCompletion(val range: Selection, val source: SearchSource, val 
 /** Use the same token boundaries as Search, including inside an unfinished quoted operand.
  * Replace only the operand under the cursor, never a later filter or another DM participant. */
 fun Selection.searchCompletion(channels: List<Channel>, level: Int): SearchCompletion? {
-    if (start != end) return null
     val tokens = searchToken.findAll(text).takeWhile { it.range.first <= start }.toList()
     val current = tokens.lastOrNull()?.takeIf { start <= it.range.last + 1 } ?: return null
     // Let a typed name span words until a new operator. A chosen person is always an ID.
@@ -101,7 +101,7 @@ fun Selection.searchCompletion(channels: List<Channel>, level: Int): SearchCompl
         "mentions" -> if (level >= 446) SearchSource.People else return null
         else -> SearchSource.Filters(SearchFilter.choices(operator)?.filter {
             level >= it.since && !(prefix.startsWith('-') && it == SearchFilter.All)
-        } ?: return null)
+        } ?: return null, excluded = prefix.startsWith('-'))
     }
     var left = from
     var right = current.range.last + 1
@@ -110,8 +110,11 @@ fun Selection.searchCompletion(channels: List<Channel>, level: Int): SearchCompl
         left = text.lastIndexOf(',', start - 1).plus(1).coerceAtLeast(from)
         right = text.indexOf(',', start).takeIf { it in start until right } ?: right
         val others = text.substring(from, left) + text.substring(right, current.range.last + 1)
-        for (person in others.split(',')) if (person.isNotEmpty()) selected.add(person.toLongOrNull() ?: return null)
+        for (person in others.split(',')) if (person.isNotEmpty() && person != "me") selected.add(person.toLongOrNull() ?: return null)
     }
+    // Selecting a whole person offers replacements. A partial selection or one
+    // spanning multiple operands must never overwrite adjacent filters.
+    if (start != end && (!direct || start != left || end != right)) return null
     val query = text.substring(left, start).trim('"').decodeSearchOperand()
     return SearchCompletion(Selection(text, left, right), source, query, direct, selected, level)
 }

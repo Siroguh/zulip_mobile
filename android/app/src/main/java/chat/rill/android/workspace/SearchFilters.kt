@@ -57,20 +57,28 @@ internal fun SearchFilters(level: Int, scoped: Boolean, insert: (String) -> Unit
     Box {
         AssistChip(onClick = { open = true }, label = { Text(stringResource(R.string.search_filters), style = type.labelMedium) })
         DropdownMenu(open, { open = false }, containerColor = palette.surface) {
+            var exclude by remember { mutableStateOf(false) }
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                Option(exclude, R.string.search_exclude, true) { exclude = it }
+            }
+            HorizontalDivider()
             @Composable fun option(prefix: String, label: Int, example: String) {
+                val operator = if (exclude) "-$prefix" else prefix
                 DropdownMenuItem(text = { Column {
                     Text(stringResource(label), style = type.bodyMedium)
-                    Text(prefix + example, style = type.bodySmall, color = palette.onSurfaceVariant)
-                } }, onClick = { open = false; insert(prefix) })
+                    Text(operator + example, style = type.bodySmall, color = palette.onSurfaceVariant)
+                } }, onClick = { open = false; insert(operator) })
             }
             option("has:", R.string.search_contains, "image")
             option("is:", R.string.search_status, "unread")
             if (!scoped) option("channels:", R.string.search_channel_type, "public")
             option("in:", R.string.search_in_feed, "home")
-            option("id:", R.string.search_id, "12345")
-            if (!scoped && level >= 271) option("with:", R.string.search_with, "12345")
-            option("near:", R.string.search_near, "12345")
-            if (level >= 445) option("date:", R.string.search_date, "2025-01-31")
+            if (!exclude) {
+                option("id:", R.string.search_id, "12345")
+                if (!scoped && level >= 271) option("with:", R.string.search_with, "12345")
+                option("near:", R.string.search_near, "12345")
+                if (level >= 445) option("date:", R.string.search_date, "2025-01-31")
+            }
             option("sender:", R.string.search_sender, "me")
             if (level >= 446) option("mentions:", R.string.search_mentions, "42")
             if (!scoped) {

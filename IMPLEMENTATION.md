@@ -17,7 +17,6 @@
 
 **Partially implemented**
 
-- [ ] Support more combinations of web search filters.
 - [ ] Reset existing users’ preferences to organization defaults, with an option to preserve personal choices.
 
 ## Lower priority

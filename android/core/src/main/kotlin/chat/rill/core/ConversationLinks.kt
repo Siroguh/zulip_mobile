@@ -30,7 +30,10 @@ sealed interface ConversationLink {
     }
     data class Anchored(val id: Long, val highlight: Boolean, val direct: Direct?) : ConversationLink
     data class View(val destination: BuiltInView) : ConversationLink
-    class Results internal constructor(val query: Search, internal val participants: Set<Long>?) : ConversationLink
+    class Results internal constructor(val query: Search, internal val participants: Set<Long>?,
+                                       private val eligibleAccounts: Set<Long>? = participants) : ConversationLink {
+        internal fun includes(id: Long) = eligibleAccounts?.contains(id) != false
+    }
 }
 
 /** A Channels-tab selection has a configurable destination. Explicit topic and feed actions bypass it. */
@@ -60,7 +63,7 @@ class ExternalConversation private constructor(val origin: String, internal val 
     val view get() = (target as? ConversationLink.View)?.destination
     fun matches(account: WorkspaceId): Boolean {
         if (!account.origin.equals(origin, ignoreCase = true) || userId != null && userId != account.userId) return false
-        if (target is ConversationLink.Results) return target.participants?.contains(account.userId) != false
+        if (target is ConversationLink.Results) return target.includes(account.userId)
         val direct = if (target is ConversationLink.Anchored) target.direct else target as? ConversationLink.Direct
         return direct == null || direct.includes(account.userId)
     }
@@ -121,13 +124,23 @@ fun workspaceLink(href: String, origin: String): ConversationLink? {
         if (scope.any { it.negated } || scope.map { it.operator }.sorted() !in
             listOf(emptyList(), listOf("dm"), listOf("channel", "topic"))) return null
     }
-    val direct = query.terms.filter { it.operator == "dm" }
-    if (direct.size > 1 || direct.isNotEmpty() && query.fragmentTerms.size == 1) return null
-    val participants = direct.singleOrNull()?.let { term ->
+    // Adding the viewing account changes an exact DM, even when excluding it.
+    // Bind links to participants common to every exact DM, but only use a
+    // positive DM filter to decide whether the destination itself is muted.
+    var eligible: Set<Long>? = null
+    var participants: Set<Long>? = null
+    for (term in query.terms) {
+        if (term.operator != "dm") continue
         val ids = term.operand.split(',').map { it.positiveId() ?: return null }
-        ids.toSet().takeIf { it.size == ids.size } ?: return null
+        val group = ids.toSet().takeIf { it.size == ids.size } ?: return null
+        eligible = eligible?.intersect(group) ?: group
+        if (eligible.isEmpty()) return null
+        if (!term.negated) {
+            if (participants != null || query.fragmentTerms.size == 1) return null
+            participants = group
+        }
     }
-    return ConversationLink.Results(query, participants)
+    return ConversationLink.Results(query, participants, eligible)
 }
 
 internal fun parseLink(href: String, origin: String): ParsedLink? = fragment(href, origin)?.let(::parseConversation)
@@ -276,7 +289,7 @@ class ConversationLinks internal constructor(private val client: ChatClient, pri
         }
         is ChannelSelection -> selectTopic(link)
         is ConversationLink.Results -> {
-            if (link.participants?.contains(client.me.id) == false) throw ChatFailure(Problem.Forbidden)
+            if (!link.includes(client.me.id)) throw ChatFailure(Problem.Forbidden)
             // Account selection can activate a fresh workspace before the first registration.
             val ready = awaitRegistration()
             if (link.query.issue(featureLevel()) != null || ready.inspection?.detail == Detail.Edit ||

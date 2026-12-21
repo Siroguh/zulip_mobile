@@ -5199,6 +5199,13 @@ class ZulipTest {
         val extra = demo.send(group, "Lunch")
         assertEquals(listOf(105L, extra), demo.messages(feed).messages.map { it.id })
         assertEquals(listOf(105L), demo.messages(Feed.Results(Search("dm:4,5"))).messages.map { it.id })
+        val excluded = Search("dm-including:4,5 -dm:4,5 -dm:3")
+        val link = ExternalConversation.parse("https://demo.example.org/#${excluded.viewFragment(emptyList(), 1)}")!!
+        assertTrue(link.matches(WorkspaceId("https://demo.example.org", 1)))
+        val reopened = Feed.Results(link.search!!)
+        assertEquals(listOf(extra), demo.messages(reopened).messages.map { it.id })
+        assertEquals("""[{"operator":"dm-including","operand":4},{"operator":"dm-including","operand":5},{"operator":"dm","operand":[1,4,5],"negated":true},{"operator":"dm","operand":[1,3],"negated":true}]""",
+            reopened.narrow(demo.me, 530).toString())
     }
 
     @Test fun `people narrows use numeric identities and demo distinguishes DM audiences and direct mentions`() = runBlocking {

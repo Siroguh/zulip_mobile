@@ -723,6 +723,7 @@
     <string name="search_here">Search here</string>
     <string name="search_conversation">Search this conversation</string>
     <string name="search_filters">Add filter</string>
+    <string name="search_exclude">Exclude matches</string>
     <string name="search_id">Exact message ID</string>
     <string name="search_with">Conversation containing a message</string>
     <string name="search_no_with">This server does not support with: searches.</string>

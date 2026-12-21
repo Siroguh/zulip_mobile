@@ -10792,6 +10792,12 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(Problem.Forbidden, store.links.state.value?.problem)
         assertEquals(expected, store.state.value.screen)
+        store.links.open(ExternalConversation.parse("https://demo/#narrow/is/dm/-dm/1,2-dm")!!)
+        advanceUntilIdle()
+        assertEquals(Screen.Results(Search("is:dm -dm:1,2")), store.state.value.screen)
+        store.links.open(ExternalConversation.parse("https://demo/#narrow/dm/1,2-dm/-dm/1,3-dm")!!)
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, store.links.state.value?.problem)
         job.cancel()
     }
 
@@ -16078,6 +16084,26 @@ class WorkspaceTest {
         assertEquals(SearchIssue.MixedDestinations, Search("dm-including:2,4 channel:10").issue(530))
         assertEquals(SearchIssue.ChoosePerson, Search("dm-including:2,2").issue(530))
         assertEquals(SearchIssue.ChoosePerson, Search("sender:2,4").issue(530))
+    }
+
+    @Test fun `replacing a selected middle participant preserves both neighbors and the saved query`() {
+        val data = SearchData(SearchSource.People, listOf(Person(1, "Me"), Person(2, "Sam"), Person(3, "Lee"), Person(4, "Robin")))
+        val state = Workspace(mutesLoaded = true)
+        for (operator in listOf("dm", "dm-including", "-dm", "-dm-including")) {
+            val text = "is:dm $operator:2,57,4 -has:image"
+            val start = text.indexOf("57")
+            fun edit(length: Int) = Selection(text, start, start + length).searchCompletion(emptyList(), 530)
+            assertNull(edit(1))
+            assertNull(edit(4))
+            val completion = edit(2)!!
+            val option = completion.options(state, data, "", 1).single()
+            assertEquals(3L, option.id)
+            val selected = completion.choose(option)
+            assertEquals(Selection(text.replace("57", "3"), start + 1), selected)
+            val query = Search(selected.text)
+            val saved = NavigationView(query.viewFragment(emptyList())!!, true)
+            assertEquals(query, saved.query)
+        }
     }
 
     @Test fun `search people use exact IDs and group DMs exclude muted and already selected people`() {

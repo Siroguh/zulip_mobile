@@ -46,7 +46,7 @@
       "link-to-a-message-or-conversation", "configure-how-links-open", "mention-a-user-or-group", "marking-messages-as-read",
       "dark-theme", "line-spacing", "enable-full-width-display", "configure-organization-language", "configure-default-profile-pictures", "code-blocks", "restrict-direct-messages",
       "enable-moderation-requests", "configure-automated-notices", "restrict-permissions-of-new-members", "public-access-option",
-      "communities-directory", "view-group-members", "create-your-organization-profile"],
+      "communities-directory", "view-group-members", "create-your-organization-profile", "search-for-messages"],
     "partial": [
       "change-your-language", "font-size", "manage-inactive-channels", "direct-messages", "emoji-reactions", "finding-a-conversation-to-read", "list-of-topics",
       "logging-in", "logging-out", "join-a-zulip-organization", "create-an-organization", "protect-your-account", "switching-between-organizations", "reading-conversations", "recent-conversations",
@@ -54,7 +54,7 @@
       "configure-default-new-user-settings", "customize-settings-for-new-users", "export-your-organization", "configure-authentication-methods",
       "manage-permissions", "configure-who-can-create-channels", "restrict-bot-creation",
       "restrict-message-editing-and-deletion", "restrict-moving-messages", "restrict-resolving-topics", "restrict-wildcard-mentions",
-      "search-for-messages", "starting-a-new-direct-message", "open-the-compose-box",
+      "starting-a-new-direct-message", "open-the-compose-box",
       "preview-your-message-before-sending", "mastering-the-compose-box", "keyboard-shortcuts",
       "schedule-a-message", "schedule-a-reminder", "view-messages-sent-by-a-user",
       "delete-a-topic", "move-content-to-another-topic", "rename-a-topic", "resolve-a-topic",
