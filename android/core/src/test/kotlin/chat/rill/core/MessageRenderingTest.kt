@@ -77,6 +77,49 @@ class MessageRenderingTest {
         check(Screen.Results(Search("-dm:3")), 1, 2, 3, 4)
     }
 
+    @Test fun `composer lookup locates a search hit and restores the first visible message without scanning history`() {
+        val hit = row.copy(id = 10001)
+        var reads = 0
+        val window = object : AbstractList<Message>() {
+            override val size = 10_000
+            override fun get(index: Int): Message {
+                check(++reads <= 65)
+                return if (index == 5000) hit else row.copy(id = index * 2L + 1)
+            }
+        }
+        val page = LookupPage(Feed.Results(Search("word")), messages = window)
+        val state = Workspace(mutesLoaded = true)
+        val results = page.visible(state)
+        assertTrue(page.canOpen(hit, state))
+        assertFalse(page.canOpen(hit.copy(), state))
+        assertFalse(page.canOpen(hit, state.copy(mutesLoaded = false)))
+        val position = LookupPosition(10009, 42)
+        assertEquals(4995, position.indexIn(results))
+        assertTrue(position.copy(id = 10008).indexIn(results) < 0)
+    }
+
+    @Test fun `lookup opens only current Recent headings and keeps search hits distinct under new mutes`() {
+        val other = Person(2, "Sam")
+        val dm = row.copy(id = 11, conversation = Conversation.Direct.of(listOf(other), row.sender))
+        val latest = row.copy(id = 12)
+        val page = LookupPage(Feed.Recent, messages = listOf(row, dm, latest))
+        val state = Workspace(mutesLoaded = true)
+        assertEquals(listOf(latest, dm), page.visible(state))
+        assertTrue(page.canOpen(latest, state))
+        assertFalse(page.canOpen(row, state))
+        assertFalse(page.canOpen(latest.copy(), state))
+        assertTrue(page.canOpen(dm, state))
+        val muted = state.copy(mutedUsers = setOf(other.id), topicSettings = TopicSettings().apply(listOf(chat.setting(TopicVisibility.Muted))))
+        assertTrue(page.visible(muted).isEmpty())
+        assertFalse(page.canOpen(dm, muted))
+        assertFalse(page.canOpen(latest, muted))
+        val search = page.copy(feed = Feed.Results(Search("word")))
+        assertEquals(listOf(latest, row), search.visible(muted))
+        assertTrue(search.canOpen(row, muted))
+        assertFalse(search.canOpen(dm, muted))
+        assertFalse(page.copy(feed = Feed.Chat(chat)).canOpen(latest, state))
+    }
+
     @Test fun `single message events locate the row without rebuilding unrelated history`() {
         val reaction = Reaction(Emoji("wave"), 2)
         val pages = List(10_000) { row.copy(id = it * 2L + 1) }

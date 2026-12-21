@@ -538,6 +538,8 @@ There is one request per account. **Retry** reuses its IDs after a connection pr
 
 Choose **Message tools → Look up messages** to read another conversation while writing. Open a Recent heading or search all messages and tap a result heading for context. Back retraces the lookup. The **To:** bar above the composer always shows where typing, Send and Send later go. Tap that bar or press **Ctrl + .** to return. Looking up messages leaves their unread flags alone.
 
+When you return from a conversation, Rill restores the first visible message and its scroll offset in the lookup list. If the list changed and that row disappeared, Rill looks for the result you opened. A search that needs fresh results after a change asks Zulip for the area around that result.
+
 While connected, lookup and normal browsing share the latest Recent and conversation pages. When opening a conversation for the first time from Recent, matching messages can appear while the rest load. New messages and flag changes update the open conversation and the Recent list behind it. Search, opening a specific search result and **Refresh** still request the server’s current results.
 
 By default a successful send returns you to the sent message. Turn off **Account → Navigation → Automatically go to the conversation after sending** to keep reading instead. This setting syncs with Zulip web and desktop when available. Failed sends keep the draft and lookup open.

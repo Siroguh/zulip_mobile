@@ -3,6 +3,11 @@ package chat.rill.core
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
+/** The upper edge of a Recent or search list before opening a conversation. */
+data class LookupPosition(val id: Long, val offset: Int) {
+    fun indexIn(newestFirst: List<Message>) = newestFirst.binarySearch { id.compareTo(it.id) }
+}
+
 /** A read-only message window. Only the original conversation owns a draft, typing and sends. */
 data class LookupPage(
     val feed: Feed,
@@ -15,16 +20,31 @@ data class LookupPage(
     val loading: Boolean = true,
     val problem: Problem? = null,
     internal val failedPosition: Position? = null,
+    val returnTo: LookupPosition? = null,
 ) {
+    private fun includes(chat: Conversation, state: Workspace) = !chat.mutedDirect(state.mutedUsers) && when (feed) {
+        Feed.Recent -> chat.visibility(state.policies, state.subscriptions) != TopicVisibility.Muted
+        is Feed.Chat -> chat.key == feed.conversation.key
+        else -> true
+    }
+
     fun visible(state: Workspace): List<Message> {
         if (!state.mutesLoaded) return emptyList()
-        val rows = messages.filterNot { it.conversation.mutedDirect(state.mutedUsers) }
-        return when (feed) {
-            Feed.Recent -> rows.asReversed().filterNot { it.conversation.visibility(state.policies, state.subscriptions) == TopicVisibility.Muted }
-                .distinctBy { it.conversation.key }
-            is Feed.Chat -> rows.filter { it.conversation.key == feed.conversation.key }
-            else -> rows.asReversed()
+        if (feed is Feed.Results && state.mutedUsers.isEmpty()) return messages.asReversed()
+        val rows = if (feed is Feed.Chat) messages else messages.asReversed()
+        val seen = if (feed == Feed.Recent) mutableSetOf<String>() else null
+        return rows.filter { includes(it.conversation, state) && seen?.add(it.conversation.key) != false }
+    }
+
+    internal fun canOpen(message: Message, state: Workspace): Boolean {
+        if (!state.mutesLoaded || feed is Feed.Chat || !includes(message.conversation, state)) return false
+        val index = messages.binarySearchBy(message.id) { it.id }
+        if (index < 0 || messages[index] !== message) return false
+        // A live arrival may have replaced this conversation’s Recent heading since the tap.
+        if (feed == Feed.Recent) for (i in messages.lastIndex downTo index + 1) {
+            if (messages[i].conversation.key == message.conversation.key) return false
         }
+        return true
     }
 }
 
@@ -56,10 +76,10 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
         load(LookupPage(Feed.Results(query), query.initialPosition() ?: Position.Latest))
     }
 
-    fun read(message: Message) {
+    fun read(message: Message, returnTo: LookupPosition? = null) {
         val page = current ?: return
-        if (page.feed is Feed.Chat || page.visible(workspace()).none { it === message }) return
-        results = page.copy(anchor = message.id)
+        if (!page.canOpen(message, workspace())) return
+        results = page.copy(anchor = message.id, returnTo = returnTo)
         val feed = Feed.Chat(message.conversation)
         if (page.feed == Feed.Recent) latest(feed) else load(LookupPage(feed, Position.Around(message.id)))
     }

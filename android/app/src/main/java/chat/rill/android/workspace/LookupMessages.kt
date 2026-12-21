@@ -82,17 +82,21 @@ internal fun ColumnScope.LookupMessages(page: LookupPage, lookup: ComposeLookup,
             TextButton(lookup::retry) { Text(stringResource(R.string.retry)) }
         }
     }
-    val rows = remember(page, state.mutedUsers, state.subscriptions, state.policies) { page.visible(state) }
     val chat = page.feed is Feed.Chat
     val recent = page.feed == Feed.Recent
+    val messages = remember(page.feed, page.messages, state.mutesLoaded, state.mutedUsers, state.subscriptions, state.policies) {
+        val rows = page.visible(state)
+        if (chat) rows.asReversed() else rows
+    }
     key(page.feed, page.position) {
-        val list = rememberLazyListState()
-        val messages = if (chat) rows.asReversed() else rows
-        var positioned by remember { mutableStateOf(false) }
+        val restored = remember { page.returnTo?.indexIn(messages)?.takeIf { it >= 0 } }
+        val leading = if (page.newer) 1 else 0
+        val list = rememberLazyListState(if (restored == null) 0 else restored + leading, if (restored == null) 0 else page.returnTo?.offset ?: 0)
+        var positioned by remember { mutableStateOf(restored != null) }
         LaunchedEffect(page.anchor, messages) {
             if (!positioned && messages.isNotEmpty()) {
-                val index = messages.indexOfFirst { it.id == page.anchor }
-                if (index >= 0) list.showAnchor(index + if (page.newer) 1 else 0, page.anchor, chat)
+                val index = page.anchor?.let { id -> messages.binarySearch { id.compareTo(it.id) } } ?: -1
+                if (index >= 0) list.showAnchor(index + leading, page.anchor, chat)
                 positioned = true
             }
         }
@@ -105,7 +109,11 @@ internal fun ColumnScope.LookupMessages(page: LookupPage, lookup: ComposeLookup,
             items(messages, key = { it.id }) { message ->
                 val highlight = if (message.id == page.anchor) Modifier.background(palette.secondary.copy(alpha = .09f), control) else Modifier
                 Column(highlight.fillMaxWidth()) {
-                    if (!chat) FeedDestination(message) { lookup.read(message) }
+                    if (!chat) FeedDestination(message) {
+                        val first = list.firstVisibleItemIndex
+                        val id = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == first }?.key as? Long
+                        lookup.read(message, id?.let { LookupPosition(it, list.firstVisibleItemScrollOffset) })
+                    }
                     LookupBody(message, recent, organization)
                 }
             }

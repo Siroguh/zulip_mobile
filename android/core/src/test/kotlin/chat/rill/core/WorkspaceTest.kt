@@ -9662,7 +9662,8 @@ class WorkspaceTest {
         lookup.open()
         assertFalse(page().loading)
         assertTrue(page().more)
-        lookup.read(hit)
+        val position = LookupPosition(topic.id, 38)
+        lookup.read(hit, position)
         assertEquals(listOf(10L), ids())
         assertTrue(page().loading)
         runCurrent()
@@ -9686,6 +9687,8 @@ class WorkspaceTest {
         assertFalse(page().loading)
         assertEquals(listOf(9L, 10L, 11L), ids())
         assertTrue(page().messages[1].collapsed)
+        assertEquals(position, page().returnTo)
+        assertEquals(1, position.indexIn(page().visible(store.state.value)))
         repeat(3) {
             lookup.read(page().messages.last())
             assertFalse(page().loading)
@@ -9910,7 +9913,7 @@ class WorkspaceTest {
         lookup.retry()
         advanceUntilIdle()
         assertEquals(listOf(hit, recent), lookup.state.value?.messages)
-        lookup.read(hit)
+        lookup.read(hit, LookupPosition(recent.id, 42))
         runCurrent()
         repeat(3) { lookup.apply(setOf(Change.History)) }
         advanceUntilIdle()
@@ -9919,6 +9922,7 @@ class WorkspaceTest {
         assertTrue(lookup.state.value!!.messages.isEmpty())
         advanceUntilIdle()
         assertEquals(10L, lookup.state.value?.anchor)
+        assertNull(lookup.state.value?.returnTo)
         assertEquals("revised", lookup.state.value!!.messages.single().html)
     }
 
