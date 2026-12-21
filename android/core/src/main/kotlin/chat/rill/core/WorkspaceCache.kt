@@ -71,6 +71,36 @@ internal class WorkspaceCache {
     val recent: Page? get() = latest(Feed.Recent)
     fun latest(feed: Feed): Page? = if (connected && feed !is Feed.Results) pages[key(feed)] else null
 
+    /** Only the built-in Inbox has an independent membership index. Require every
+     * unread ID in its scope, even those before a conversation's last preview. */
+    fun inboxMessages(state: Workspace): List<Message>? {
+        val screen = state.screen as? Screen.Results ?: return null
+        if (!screen.inbox || !indexedUnreads || !state.mutesLoaded || state.newer || state.jump != 0L) return null
+        val index = state.unreads?.takeUnless { it.incomplete } ?: return null
+        val window = recent?.messages ?: return null
+        val all = state.inboxFilter.topics == RecentTopics.All
+        fun included(chat: Conversation) = all || chat.visibility(state.policies, state.subscriptions) != TopicVisibility.Muted
+        var expected = 0
+        for (row in index.rows) {
+            val chat = row.chat
+            if (chat is Conversation.Thread && chat.channel.id !in state.subscriptions) return null
+            if (!included(chat)) continue
+            if (row.count !in 1..(window.size - expected)) return null
+            expected += row.count
+        }
+        val matches = ArrayList<Message>(expected)
+        for (message in window) {
+            if (!message.unread || !included(message.conversation)) continue
+            val row = index.byConversation[message.conversation.key] ?: return null
+            if (row.count == 1) {
+                if (message.id != row.first || message.id != row.last) return null
+            } else if (row.revision == null || message.id !in row.revision) return null
+            if (message.id <= (matches.lastOrNull()?.id ?: 0L)) return null
+            matches.add(message)
+        }
+        return matches.takeIf { it.size == expected }
+    }
+
     /** A locally selected hit may use an exact, up-to-date chat page. Parent feeds
      * don't establish continuity, even if they happen to contain the same ID. */
     fun context(selected: Message): Page? {

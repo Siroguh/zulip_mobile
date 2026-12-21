@@ -715,7 +715,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 current = current.copy(inboxFilter = action.filter)
                 if (current.feed != previous) {
                     current = current.copy(messages = emptyList(), more = false, newer = false, historyLimited = false)
-                    load()
+                    if (!restoreInbox()) load()
                 }
             }
             is Action.OpenFeed -> push(Screen.Timeline(action.channel))
@@ -982,7 +982,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             // behind the current page without suspending the event queue itself.
             val page = request?.takeIf { it.isActive }
             if (page == null) {
-                load(silent = true, reconcile = reconcile)
+                if (!restoreInbox()) load(silent = true, reconcile = reconcile)
                 return
             }
             if (waitingFor === page && deferredRefresh?.isActive == true) {
@@ -1266,10 +1266,20 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         } else if (current.messages.isEmpty()) current = current.copy(messages = cache.preview(current, landing))
         checkPosting()
         if (restored == null || subscriptionsStale && current.screen == Screen.Home(Tab.Channels)) {
-            load(reconcile = next.messages.isEmpty() && current.messages.isNotEmpty())
+            if (!restoreInbox()) load(reconcile = next.messages.isEmpty() && current.messages.isNotEmpty())
         }
         next.returnReminder?.let { schedule.open(ScheduleKind.Reminders, it) }
         next.returnUploads?.let(uploads::open)
+    }
+
+    private fun restoreInbox(): Boolean {
+        val messages = cache.inboxMessages(current) ?: return false
+        // Switching All topics can supersede an in-flight request for the previous scope.
+        request?.cancel()
+        pageChanges = null
+        current = current.copy(messages = messages, more = false, historyLimited = false, loading = false, problem = null)
+        resolveInboxNames()
+        return true
     }
 
     /** Most names come from the preview page. Resolve only missing DM participants, independently

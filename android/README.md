@@ -137,6 +137,8 @@ Use **Topic actions → Unstar all in this topic** or **Views → Starred → Vi
 
 **Inbox** lists unread conversations, even those outside the latest page of previews. **Standard view** hides muted topics. **All topics** includes them without changing account counts. **Followed topics** narrows channel conversations to topics you follow. DMs remain visible in all three views.
 
+When Recent already contains every unread message in the current Inbox view, Rill checks the IDs and conversations against the live unread list and shows the messages directly. If coverage is incomplete, Rill asks Zulip for the unread page. **Refresh**, **Search all messages** and opening a conversation at its first unread still request messages from Zulip.
+
 Filter by channel and topic words or DM participants in any order. For example, `layout des` finds **Inbox layout** in **#design**. Each keystroke filters the existing list on the device, keeping the channel and topic order. Tap a channel heading to collapse its topics. A keyword temporarily expands matching sections. Back from a conversation restores your filters and collapsed sections. Clear filters and choose **View actions → Expand all channels and folders** to restore bulk read actions.
 
 Counts on Recent, Direct, Channels and topic lists use the same account-wide unread snapshot. An @ beside a count indicates mentions. Tap an Inbox conversation to jump to its first unread message regardless of your usual landing preference. **Next unread conversation** in the Recent, Inbox or conversation menu opens the oldest outstanding unread outside the current conversation. **Next unread followed topic** skips DMs and topics you don’t follow. Both shortcuts work across the account, independent of local filters.

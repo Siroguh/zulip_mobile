@@ -4869,6 +4869,127 @@ class WorkspaceTest {
         assertEquals("private", store.state.value.draft)
     }
 
+    @Test fun `Inbox reuses Recent for every indexed unread including DM names and live flags but explicit searches still fetch`() = runTest {
+        val client = Client()
+        val person = Person(8, "Alba")
+        val dm = Conversation.Direct.of(listOf(person), client.me)
+        val numeric = Conversation.Direct.of(listOf(Person(8, "#8")), client.me)
+        val messages = listOf(Message(1, person, first, 0, "read", false), Message(2, person, first, 0, "first", true),
+            Message(3, person, second, 0, "muted", true), Message(4, person, dm, 0, "direct", true))
+        val requests = mutableListOf<Feed>()
+        client.pageFor = { feed, _ ->
+            requests += feed
+            Page(if (feed == Feed.Recent) messages else emptyList(), true)
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        val unread = listOf(UnreadRow(numeric, 4, 4, 1, 0), UnreadRow(second, 3, 3, 1, 0), UnreadRow(first, 2, 2, 1, 0))
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel))), Change.Unreads(unread),
+            Change.Visibility(listOf(second.setting(TopicVisibility.Muted)))))
+        advanceUntilIdle()
+        requests.clear()
+        fun ids() = store.state.value.messages.map { it.id }
+        store.openView(NavigationView("inbox", true))
+        assertFalse(store.state.value.loading)
+        assertEquals(listOf(2L, 4L), ids())
+        assertEquals("Alba", store.state.value.inbox(client.me)!!.conversations.getValue(dm.key).chat.title)
+        store.dispatch(Action.FilterInbox(InboxFilter(RecentTopics.All)))
+        assertEquals(listOf(2L, 3L, 4L), ids())
+        store.dispatch(Action.FilterInbox(InboxFilter()))
+        val next = Message(5, person, first, 0, "next", true)
+        val index = Change.Unreads(listOf(UnreadRevision(listOf(2L, 5L)).row(first), unread[1]))
+        client.updates.emit(setOf(Change.NewMessage, Change.MessageUpdates(listOf(MessageUpdate.New(next),
+            MessageUpdate.Flags(setOf(4L), MessageUpdate.Flag.Read, true))), index))
+        advanceUntilIdle()
+        assertEquals(listOf(2L, 5L), ids())
+        store.dispatch(Action.Back)
+        store.openView(NavigationView("inbox", true))
+        advanceUntilIdle()
+        assertEquals(listOf(2L, 5L), ids())
+        assertTrue(requests.isEmpty())
+        store.dispatch(Action.Find("is:unread in:home"))
+        advanceUntilIdle()
+        assertEquals(listOf(Feed.Results(Search("is:unread in:home"))), requests)
+        store.dispatch(Action.Back)
+        store.openView(NavigationView("inbox", true))
+        store.dispatch(Action.Refresh)
+        advanceUntilIdle()
+        assertEquals(2, requests.size)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `Inbox requires a complete current index and exact unread membership in Recent`() {
+        val subscriptions = listOf(Subscription(channel))
+        val rows = listOf(UnreadRevision(listOf(1L, 3L, 5L)).row(first))
+        val index = Change.Unreads(rows)
+        val state = Workspace(screen = Screen.Results(Search("is:unread in:home"), inbox = true), mutesLoaded = true,
+            unreads = index, subscriptions = subscriptions.associateBy { it.channel.id })
+        val cache = WorkspaceCache()
+        cache.invalidate(setOf(Change.Registered, Change.Subscriptions(subscriptions), index))
+        fun recent(vararg ids: Long) = cache.rememberLatest(Feed.Recent,
+            Page(ids.map { Message(it, Person(2, "Sam"), first, 0, "hello", true) }, false), cache.revision)
+        recent(3, 5)
+        assertNull(cache.inboxMessages(state))
+        recent(1, 2, 5)
+        assertNull(cache.inboxMessages(state))
+        recent(1, 3, 5)
+        assertEquals(listOf(1L, 3L, 5L), cache.inboxMessages(state)!!.map { it.id })
+        assertNull(cache.inboxMessages(state.copy(mutesLoaded = false)))
+        assertNull(cache.inboxMessages(state.copy(unreads = index.copy(incomplete = true))))
+        assertNull(cache.inboxMessages(state.copy(unreads = Change.Unreads(listOf(rows.single().copy(chat = second))))))
+        assertNull(cache.inboxMessages(state.copy(subscriptions = emptyMap())))
+        cache.invalidate(setOf(Change.ReadFlags(listOf(MessageUpdate.Flags(setOf(1L), MessageUpdate.Flag.Read, true)))))
+        assertNull(cache.inboxMessages(state))
+        cache.invalidate(setOf(index))
+        assertNotNull(cache.inboxMessages(state))
+        cache.invalidate(setOf(Change.Disconnected))
+        assertNull(cache.inboxMessages(state))
+    }
+
+    @Test fun `a late All topics page cannot replace Standard after restoring Inbox from Recent`() = runTest {
+        val client = Client()
+        val muted = Message(1, client.me, first, 0, "muted", true)
+        val visible = Message(2, client.me, second, 0, "visible", true)
+        val calls = mutableListOf<Feed>()
+        client.pageFor = { feed, position ->
+            calls += feed
+            when (feed) {
+                Feed.Recent -> Page(listOf(visible), false)
+                is Feed.Chat -> {
+                    assertEquals(Position.FirstUnread, position)
+                    Page(listOf(visible), true, anchor = visible.id)
+                }
+                else -> {
+                    withContext(NonCancellable) { delay(100) }
+                    Page(listOf(muted, visible), true)
+                }
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        val index = Change.Unreads(listOf(UnreadRow(first, 1, 1, 1, 0), UnreadRow(second, 2, 2, 1, 0)))
+        client.updates.emit(setOf(Change.Registered, index, Change.Subscriptions(listOf(Subscription(channel))),
+            Change.Visibility(listOf(first.setting(TopicVisibility.Muted)))))
+        advanceUntilIdle()
+        calls.clear()
+        store.openView(NavigationView("inbox", true))
+        assertEquals(listOf(visible), store.state.value.messages)
+        store.dispatch(Action.FilterInbox(InboxFilter(RecentTopics.All)))
+        runCurrent()
+        assertTrue(store.state.value.loading)
+        store.dispatch(Action.FilterInbox(InboxFilter()))
+        assertFalse(store.state.value.loading)
+        advanceUntilIdle()
+        assertEquals(listOf(visible), store.state.value.messages)
+        assertEquals(listOf(Feed.Results(Search("is:unread"))), calls)
+        store.dispatch(Action.OpenUnread(second.key))
+        advanceUntilIdle()
+        assertEquals(Feed.Chat(second), calls.last())
+        sync.cancelAndJoin()
+    }
+
     @Test fun `Inbox discovers older conversations beyond a full preview page and asks the server for first unread`() = runTest {
         val client = Client()
         val dm = Conversation.Direct.of(listOf(Person(8, "#8")), client.me)
