@@ -6,10 +6,6 @@
 
 - [ ] Register Android devices for real-time, end-to-end encrypted push notifications and unregister them on sign-out.
 
-**Partially implemented**
-
-- [ ] Let users save selected attachments alongside offline messages.
-
 ## Medium priority
 
 **To do**

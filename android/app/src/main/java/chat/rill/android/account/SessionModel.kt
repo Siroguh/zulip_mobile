@@ -17,6 +17,7 @@ data class Session(
     val problem: Problem? = null,
     val savedOrigin: String? = null,
     val offline: OfflineCopy? = null,
+    val offlineFiles: OfflineFiles? = null,
     val preview: LaunchPreview? = null,
     val offlineReplies: OfflineReplies? = null,
     val server: LoginServer? = null,
@@ -181,7 +182,8 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
                 currentCoroutineContext().ensureActive()
                 null // A draft storage failure must leave saved history readable.
             }
-            Session(savedOrigin = entry.account.origin, problem = e.problem, offline = copy, offlineReplies = replies)
+            Session(savedOrigin = entry.account.origin, problem = e.problem, offline = copy, offlineReplies = replies,
+                offlineFiles = copy?.let { vault.offlineFiles(entry) })
         }
     }
 
@@ -225,6 +227,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
             if (entry.slot != null && (e.problem == Problem.Credentials || e.problem == Problem.Forbidden)) {
                 val storage = vault.offline(entry)
                 storage.size?.let { storage.save(it, null) }
+                storage.files.retain(emptySet())
             }
             throw e
         }

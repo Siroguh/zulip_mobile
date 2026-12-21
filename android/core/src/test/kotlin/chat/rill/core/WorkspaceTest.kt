@@ -381,6 +381,119 @@ class WorkspaceTest {
         assertEquals(70_000, bounded.rows.single().text.length)
     }
 
+    private suspend fun OfflineHistory.withUpload(message: Message): OfflineCopy {
+        apply(setOf(Change.Registered, Change.MutedUsers(emptySet())), Workspace())
+        receiver()!!(Page(listOf(message), true))
+        return state.first { !it.busy }.copy!!
+    }
+
+    private fun OfflineHistory.selectFile(copy: OfflineCopy) {
+        val row = copy.rows.single()
+        transfers.change(copy, row, row.files.single())
+    }
+
+    @Test fun `only explicit visible uploads can be saved and only the identical message can keep them`() = runTest {
+        val client = Client()
+        val message = Message(10, client.me, first, 100, """<p><a href="https://Demo/user_uploads/1/a/report.txt?key=x">Read</a>
+            <a href="/user_uploads/1/a/report.txt#page">Again</a><a href="https://elsewhere.example.org/user_uploads/1/a/other">Other</a></p>
+            <div class="spoiler-block"><div class="spoiler-header"><p>Secret</p></div>
+            <div class="spoiler-content"><p><a href="/user_uploads/1/a/hidden.txt">Hidden</a></p></div></div>""", true)
+        var stored: OfflineCopy? = null
+        val disk = OfflineStorage(OfflineSize.Small, restore = { stored }, hasFiles = true) { _, value -> stored = value }
+        val history = OfflineHistory(client, this, disk) { 500 }
+        val initial = history.withUpload(message)
+        val attachment = initial.rows.single().files.single()
+        assertEquals("/user_uploads/1/a/report.txt", attachment.path)
+        assertTrue(initial.savedFiles.isEmpty())
+        assertTrue(OfflineSearch(initial).find("report", false, true).isEmpty())
+        history.selectFile(initial)
+        history.transfers.state.first { it?.busy != true }
+        val saved = stored!!
+        val blob = saved.savedFiles.single()
+        assertEquals("demo", disk.files.read(blob).decodeToString())
+        assertEquals(10L, OfflineSearch(saved).find("REPORT.txt", true, true).single().latest.id)
+        val selection = FileSelection(saved)
+        for (different in listOf(message.copy(id = 12), message.copy(conversation = second), message.copy(collapsed = true),
+            message.copy(html = """<p><a href="/user_uploads/1/b/report.txt">Read</a></p>"""))) {
+            val fresh = OfflineCopy.capture(listOf(different), emptySet(), null, 501, mapOf(channel.id to Subscription(channel)), emptyMap())
+            assertTrue(selection.restore(fresh).savedFiles.isEmpty())
+        }
+        assertTrue(selection.restore(initial.copy(savedAt = 500 + OfflineCopy.lifetime)).savedFiles.isEmpty())
+        val resumed = OfflineHistory(client, this, disk) { 501 }
+        val fresh = resumed.withUpload(message.copy(unread = false))
+        assertEquals(listOf(blob), fresh.savedFiles)
+        resumed.selectFile(initial)
+        assertNull(resumed.transfers.state.value)
+        resumed.selectFile(fresh)
+        advanceUntilIdle()
+        assertTrue(stored!!.savedFiles.isEmpty())
+        assertTrue(runCatching { disk.files.read(blob) }.isFailure)
+    }
+
+    @Test fun `an offline file download does not block reads and is discarded on revoked access`() = runTest {
+        val source = Client()
+        var requests = 0
+        val client = object : ChatClient by source {
+            override suspend fun download(path: String, output: java.io.OutputStream, progress: (Long, Long?) -> Unit) {
+                requests++
+                withContext(NonCancellable) { delay(100) }
+                output.write(1)
+            }
+        }
+        val message = Message(10, client.me, first, 100, """<p><a href="/user_uploads/1/a/image.png">Image</a></p>""", true)
+        val history = OfflineHistory(client, this, OfflineStorage(OfflineSize.Small) { _, _ -> delay(10) }) { 500 }
+        val copy = history.withUpload(message)
+        history.selectFile(copy)
+        history.selectFile(copy)
+        runCurrent()
+        history.confirmed(MessageUpdate.Flags(setOf(10L), MessageUpdate.Flag.Read, true))
+        assertFalse(history.state.value.copy!!.rows.single().unread)
+        history.transfers.state.first { it?.busy != true }
+        val saved = history.state.value.copy!!
+        assertFalse(saved.rows.single().unread)
+        assertEquals(1, requests)
+        val blob = saved.savedFiles.single()
+        history.disconnect(denied = true)
+        advanceUntilIdle()
+        assertTrue(runCatching { history.files.read(blob) }.isFailure)
+        history.selectFile(history.withUpload(message))
+        runCurrent()
+        history.remove()
+        advanceUntilIdle()
+        assertEquals(2, requests)
+        assertNull(history.state.value.copy)
+        assertNull(history.transfers.state.value)
+    }
+
+    @Test fun `failed or oversized downloads leave the offline selection and message intact`() = runTest {
+        val source = Client()
+        var size = OfflineBlob.maxBytes + 1
+        val client = object : ChatClient by source {
+            override suspend fun download(path: String, output: java.io.OutputStream, progress: (Long, Long?) -> Unit) {
+                output.write(ByteArray(size))
+            }
+        }
+        val message = Message(10, client.me, first, 100, """<p><a href="/user_uploads/1/a/test.txt">Test</a></p>""", true)
+        var rejected: OfflineBlob? = null
+        val disk = OfflineStorage(OfflineSize.Small) { _, copy ->
+            copy?.savedFiles?.singleOrNull()?.let { rejected = it; error("disk full") }
+        }
+        val history = OfflineHistory(client, this, disk) { 500 }
+        val initial = history.withUpload(message)
+        history.selectFile(initial)
+        advanceUntilIdle()
+        assertTrue(history.transfers.state.value!!.tooLarge)
+        assertNull(rejected)
+        size = 10
+        history.selectFile(initial)
+        history.transfers.state.first { it?.busy != true }
+        assertEquals(Problem.Storage, history.transfers.state.value!!.problem)
+        assertNotNull(rejected)
+        assertTrue(runCatching { disk.files.read(rejected!!) }.isFailure)
+        assertSame(initial, history.state.value.copy)
+        assertFalse(history.state.value.busy)
+    }
+
     @Test fun `offline storage ignores old requests and clears removed history even when refresh fails`() = runTest {
         val client = Client()
         val writes = mutableListOf<Pair<OfflineSize?, OfflineCopy?>>()

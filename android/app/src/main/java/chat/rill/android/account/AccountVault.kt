@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.security.KeyStore
 import java.util.UUID
 import javax.crypto.Cipher
@@ -32,6 +33,7 @@ internal class StoredAccount(val account: Account, val userId: Long?, val slot: 
 
 internal class AccountVault(private val context: Context) {
     private val encrypted = byteArrayPreferencesKey("account")
+    private val offlineRoot get() = File(context.noBackupFilesDir, "offline-files")
 
     private fun keyStore() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
@@ -39,6 +41,7 @@ internal class AccountVault(private val context: Context) {
     suspend fun save(accounts: List<StoredAccount>) = withContext(Dispatchers.IO) {
         if (accounts.isEmpty()) {
             context.session.edit { it.clear() }
+            offlineRoot.deleteRecursively()
             keyStore().deleteEntry(ALIAS)
             return@withContext
         }
@@ -72,6 +75,8 @@ internal class AccountVault(private val context: Context) {
             data.asMap().keys.filter { it.name.startsWith("writer:") && it !in writers }.forEach { data.remove(it) }
             active.forEach { if (!data.contains(it)) data[it] = byteArrayOf() }
         }
+        val retained = accounts.mapNotNull { it.slot?.toString() }.toSet()
+        offlineRoot.listFiles()?.filter { it.name !in retained }?.forEach { it.deleteRecursively() }
         Unit
     }
 
@@ -137,6 +142,44 @@ internal class AccountVault(private val context: Context) {
     // Older copies had a fixed 75-message window and no separate size preference.
     private fun offlineSize(limit: Int?) = OfflineSize.entries.find { it.limit == limit } ?: OfflineSize.Small
 
+    /** Keep binary data out of DataStore: a bookmark or draft write must not rewrite megabytes. */
+    fun offlineFiles(entry: StoredAccount): OfflineFiles {
+        val slot = requireNotNull(entry.slot)
+        val active = byteArrayPreferencesKey("drafts:$slot")
+        val directory = File(offlineRoot, slot.toString())
+        fun binding(blob: OfflineBlob) = "file:$slot\n${entry.account.origin}\n${requireNotNull(entry.userId)}\n${blob.id}\n${blob.size}".toByteArray()
+        return object : OfflineFiles {
+            override suspend fun put(blob: OfflineBlob, bytes: ByteArray) = withContext(Dispatchers.IO) {
+                require(bytes.size == blob.size && context.session.data.first().contains(active))
+                val value = seal(keyStore().getKey(ALIAS, null) as SecretKey, bytes, binding(blob))
+                val file = File(directory, blob.id.toString())
+                directory.mkdirs()
+                // The new UUID is unreachable until the encrypted manifest commits.
+                check(file.createNewFile())
+                try {
+                    file.outputStream().use { it.write(value); it.fd.sync() }
+                    check(context.session.data.first().contains(active))
+                } catch (e: Exception) {
+                    file.delete()
+                    throw e
+                }
+            }
+
+            override suspend fun read(blob: OfflineBlob) = withContext(Dispatchers.IO) {
+                val file = File(directory, blob.id.toString())
+                require(file.length() == blob.size + 28L && context.session.data.first().contains(active))
+                unseal(file.readBytes(), binding(blob)).also { require(it.size == blob.size) }
+            }
+
+            override suspend fun retain(ids: Set<UUID>) = withContext(Dispatchers.IO) {
+                val names = ids.mapTo(mutableSetOf()) { it.toString() }
+                directory.listFiles()?.filter { it.name !in names }?.forEach { it.delete() }
+                if (ids.isEmpty()) directory.delete()
+                Unit
+            }
+        }
+    }
+
     // Absent: disabled. Empty: enabled but awaiting a fresh, authorized Recent page.
     suspend fun offline(entry: StoredAccount): OfflineStorage = withContext(Dispatchers.IO) {
         val slot = byteArrayPreferencesKey("recent:${requireNotNull(entry.slot)}")
@@ -144,7 +187,10 @@ internal class AccountVault(private val context: Context) {
         val binding = "${slot.name}\n${entry.account.origin}\n${requireNotNull(entry.userId)}".toByteArray()
         val sizeKey = intPreferencesKey("recent-size:${entry.slot}")
         val saved = context.session.data.first()
-        OfflineStorage(offlineSize(saved[sizeKey]).takeIf { saved.contains(slot) }, restore = { cached(entry) }) { size, copy ->
+        val files = offlineFiles(entry)
+        val hasFiles = File(offlineRoot, entry.slot.toString()).isDirectory
+        OfflineStorage(offlineSize(saved[sizeKey]).takeIf { saved.contains(slot) }, restore = { cached(entry) },
+            files = files, hasFiles = hasFiles) { size, copy ->
             withContext(Dispatchers.IO) {
                 val value = if (copy == null) byteArrayOf() else {
                     val key = keyStore().getKey(ALIAS, null) as SecretKey
@@ -175,7 +221,12 @@ internal class AccountVault(private val context: Context) {
         val copy = try { OfflineRecords.decode(unseal(bytes, binding), size, Person(requireNotNull(entry.userId), "")) }
             catch (_: Exception) { null }
         if (copy != null && copy.available(System.currentTimeMillis() / 1000)) return@withContext copy
-        context.session.edit { if (it[slot].contentEquals(bytes)) it[slot] = byteArrayOf() }
+        context.session.edit {
+            if (it[slot].contentEquals(bytes)) {
+                it[slot] = byteArrayOf()
+                File(offlineRoot, entry.slot.toString()).deleteRecursively()
+            }
+        }
         null
     }
 

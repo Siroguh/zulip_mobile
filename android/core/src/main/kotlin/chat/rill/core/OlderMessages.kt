@@ -114,7 +114,8 @@ internal class OlderMessages(private val client: ChatClient, private val scope: 
                     rows.zipWithNext().any { (a, b) -> a.id >= b.id }) throw ChatFailure(Problem.Server)
                 var full = false
                 val earlier = withContext(Dispatchers.Default) {
-                    OfflineCopy.capture(rows.filterNot { it.id in existing }, muted, label, copy.savedAt, joined, policies, onFull = { full = true })
+                    OfflineCopy.capture(rows.filterNot { it.id in existing }, muted, label, copy.savedAt, joined, policies,
+                        organization = client.webOrigin.removePrefix("https://"), onFull = { full = true })
                 }
                 // Live arrivals can keep advancing Recent during the GET. Merge into the
                 // newest copy, replay intervening read flags and keep its capture time.

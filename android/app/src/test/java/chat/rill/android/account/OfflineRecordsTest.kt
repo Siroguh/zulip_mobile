@@ -27,6 +27,34 @@ class OfflineRecordsTest {
         assertEquals(ReadingPlace(), OfflineRecords.decode(legacy.toString().toByteArray(), OfflineSize.Small, offline).place)
     }
 
+    @Test fun `only selected file references survive storage and version four still restores the last place`() {
+        val saved = OfflineAttachment("file.txt", "a".repeat(64), OfflineBlob(UUID.randomUUID(), 100))
+        val other = OfflineAttachment("skip.txt", "b".repeat(64))
+        val row = OfflineRow(12, topic.key, "title", "Sam", 4, "Download", true, listOf(saved, other))
+        val copy = OfflineCopy(10, listOf(row), mapOf(topic.key to topic), place = ReadingPlace(message = 12))
+        val bytes = OfflineRecords.encode(copy)
+        assertFalse(String(bytes).contains("skip.txt"))
+        val restored = OfflineRecords.decode(bytes, OfflineSize.Small, offline)
+        assertEquals(listOf(saved), restored.rows.single().files)
+        assertEquals(copy.place, restored.place)
+        val legacy = org.json.JSONArray(String(bytes)).put(0, 4)
+        legacy.getJSONArray(2).getJSONArray(0).remove(7)
+        val previous = OfflineRecords.decode(legacy.toString().toByteArray(), OfflineSize.Small, offline)
+        assertTrue(previous.savedFiles.isEmpty())
+        assertEquals(copy.place, previous.place)
+    }
+
+    @Test fun `reject duplicate files unsafe names and selections above either budget`() {
+        fun item(size: Int) = OfflineAttachment("file.txt", "c".repeat(64), OfflineBlob(UUID.randomUUID(), size))
+        val file = item(2)
+        for (files in listOf(listOf(file, file), listOf(file.copy(name = "../test")), List(9) { item(1) },
+            List(5) { item(OfflineBlob.maxBytes) })) {
+            val row = OfflineRow(12, topic.key, "title", "Sam", 4, "Download", true, files)
+            val bytes = OfflineRecords.encode(OfflineCopy(10, listOf(row), mapOf(topic.key to topic)))
+            assertThrows(IllegalArgumentException::class.java) { OfflineRecords.decode(bytes, OfflineSize.Small, offline) }
+        }
+    }
+
     @Test fun `preserve exact topics and DM participants even without a loaded profile`() {
         val chats = listOf(topic, topic.copy(topic = ""), group, self)
         val rows = chats.mapIndexed { i, chat -> OfflineRow(i + 1L, chat.key, "display", "Pat", 1, "Sample", true) }

@@ -81,17 +81,22 @@ internal fun OfflineSettings(history: OfflineHistory, replies: OfflineReplies, a
 internal fun savedTime(seconds: Long) = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(seconds * 1000))
 
 @Composable
-internal fun OfflineDialog(copy: OfflineCopy, replies: OfflineReplies?, account: String, history: OfflineHistory? = null, close: () -> Unit) {
+internal fun OfflineDialog(copy: OfflineCopy, replies: OfflineReplies?, account: String, history: OfflineHistory? = null,
+                           files: OfflineFiles? = history?.files, close: () -> Unit) {
     var selected by remember { mutableStateOf<String?>(null) }
     var editing by remember(selected) { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var unreadOnly by remember { mutableStateOf(false) }
+    var filesOnly by remember { mutableStateOf(false) }
+    val saved = remember(copy) { copy.savedFiles }
+    val hasFiles = saved.isNotEmpty()
+    LaunchedEffect(hasFiles) { if (!hasFiles) filesOnly = false }
     val search = remember(copy) { OfflineSearch(copy) }
-    val results = remember(search, query, unreadOnly) { search.find(query, unreadOnly) }
+    val results = remember(search, query, unreadOnly, filesOnly) { search.find(query, unreadOnly, filesOnly) }
     val thread = results.find { it.latest.key == selected }
-    val filtered = unreadOnly || query.isNotBlank()
+    val filtered = unreadOnly || filesOnly || query.isNotBlank()
     val list = rememberLazyListState()
-    LaunchedEffect(query, unreadOnly) { list.scrollToItem(0) }
+    LaunchedEffect(query, unreadOnly, filesOnly) { list.scrollToItem(0) }
     var expired by remember(copy) { mutableStateOf(!copy.available(System.currentTimeMillis() / 1000)) }
     LaunchedEffect(copy) {
         while (copy.available(System.currentTimeMillis() / 1000)) {
@@ -119,10 +124,14 @@ internal fun OfflineDialog(copy: OfflineCopy, replies: OfflineReplies?, account:
                         Field(query, { query = it }, stringResource(R.string.search_copy), icon = R.drawable.ms_search) {
                             if (query.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { query = "" }
                         }
-                        FilterChip(unreadOnly, { unreadOnly = !unreadOnly },
-                            label = { Text(stringResource(R.string.offline_unread_filter)) }, shape = control,
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = palette.primary,
-                                selectedLabelColor = palette.onPrimary))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val colors = FilterChipDefaults.filterChipColors(selectedContainerColor = palette.primary,
+                                selectedLabelColor = palette.onPrimary)
+                            FilterChip(unreadOnly, { unreadOnly = !unreadOnly },
+                                label = { Text(stringResource(R.string.offline_unread_filter)) }, shape = control, colors = colors)
+                            if (hasFiles) FilterChip(filesOnly, { filesOnly = !filesOnly }, shape = control, colors = colors,
+                                label = { Text(stringResource(R.string.offline_files, saved.size)) })
+                        }
                     }
                 }
                 if (expired) return@Column
@@ -135,8 +144,11 @@ internal fun OfflineDialog(copy: OfflineCopy, replies: OfflineReplies?, account:
                             Column(Modifier.fillMaxWidth().clickable { focus.clearFocus(); selected = row.key }.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(highlight(row.title, query), style = type.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text(highlight("${row.sender}: ${row.text}", query), style = type.bodyMedium, maxLines = 2,
-                                    color = palette.onSurfaceVariant, overflow = TextOverflow.Ellipsis)
+                                    Text(highlight("${row.sender}: ${row.text}", query), style = type.bodyMedium, maxLines = 2,
+                                        color = palette.onSurfaceVariant, overflow = TextOverflow.Ellipsis)
+                                    val names = row.files.filter { it.saved != null || query.isNotBlank() && it.name.contains(query.trim(), true) }
+                                    if (names.isNotEmpty()) Text(highlight(names.joinToString { it.name }, query),
+                                        style = type.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -181,6 +193,7 @@ internal fun OfflineDialog(copy: OfflineCopy, replies: OfflineReplies?, account:
                                     Text(if (row.unread) stringResource(R.string.offline_unread, savedTime(row.timestamp)) else savedTime(row.timestamp),
                                         style = type.bodySmall, color = palette.onSurfaceVariant)
                                     SelectionContainer { Text(highlight(row.text, query), style = type.bodyLarge) }
+                                    if (files != null && row.files.isNotEmpty()) OfflineFileActions(copy, row, saved, files, history)
                                 }
                             }
                         }

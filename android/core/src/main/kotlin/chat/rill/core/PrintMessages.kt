@@ -5,7 +5,7 @@ import kotlinx.coroutines.*
 /** Plain text for offline reading and printing. Never follow a link or reveal a spoiler. */
 internal fun Message.visibleText() = if (widget != null) preview else body.blocks.visibleText()
 
-private fun List<Block>.visibleText(): String = joinToString("\n") { block ->
+private fun List<Block>.visibleText(): String = asSequence().mapNotNull { block ->
     when (block) {
         is Block.Paragraph -> block.spans.joinToString("") { it.text }
         is Block.Item -> block.marker + " " + block.body.visibleText()
@@ -14,9 +14,9 @@ private fun List<Block>.visibleText(): String = joinToString("\n") { block ->
         is Block.Spoiler -> block.header.ifBlank { "…" }
         is Block.Table -> block.rows.joinToString("\n") { row -> row.joinToString(" | ") { cell -> cell.spans.joinToString("") { it.text } } }
         Block.Rule -> "———"
-        is Block.ImagePreview, is Block.LinkPreview -> ""
+        is Block.ImagePreview, is Block.LinkPreview -> null
     }
-}.trimEnd('\n')
+}.joinToString("\n").trimEnd('\n')
 
 class PrintMessage(val destination: String, val sender: String, val timestamp: Long, val text: String)
 
