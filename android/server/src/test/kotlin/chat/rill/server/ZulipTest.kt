@@ -3522,6 +3522,40 @@ class ZulipTest {
         assertEquals(demo.renderAt(edit, thread), edited)
     }
 
+    @Test fun `website previews opt in at 513 and only valid embed updates reach the composer`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val source = "https://example.com/"
+            for (level in listOf(512, 513)) {
+                server.registerLevel(client, level)
+                server.reply(fixture("rendered"))
+                client.renderPreview(source, null)
+                val request = server.takeRequest()
+                assertEquals("/api/v1/messages/render", request.url.encodedPath)
+                assertEquals("content=$source" + if (level == 513) "&populate_url_embed_data=true" else "",
+                    java.net.URLDecoder.decode(request.body!!.utf8(), "UTF-8"))
+            }
+            server.reply(fixture("rendered"))
+            client.render(source)
+            assertFalse(server.takeRequest().body!!.utf8().contains("populate_url_embed_data"))
+            server.reply(fixture("preferences-queue")); server.reply(fixture("url-embed-events")); server.reply("{}")
+            val batch = withTimeout(5_000) { client.changes().take(2).toList().last() }
+            assertTrue(server.takeRequest().body!!.utf8().contains("url_embed_data"))
+            repeat(2) { server.takeRequest() }
+            val update = batch.single() as Change.UrlEmbed
+            assertEquals(source, update.source)
+            val card = MessageBody(update.html).blocks.filterIsInstance<Block.LinkPreview>().single()
+            assertEquals("Example Domain", card.title)
+            assertEquals(source, card.href)
+            server.reply(fixture("channel-code")); server.reply(fixture("rendered"))
+            client.renderPreview("$source\n```\npass\n```", Conversation.Thread(Channel(70, "research"), "Query"))
+            server.takeRequest()
+            val fields = server.takeRequest().body!!.utf8()
+            assertTrue(fields.contains("populate_url_embed_data=true"))
+            assertTrue(fields.contains("default_code_block_language=py3"))
+        }
+    }
+
     @Test fun `channel creation and reset use plain code tags and only an override changes the preview request`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

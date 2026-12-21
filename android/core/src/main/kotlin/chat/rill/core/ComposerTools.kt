@@ -19,6 +19,7 @@ data class OwnedFile(val id: Long, val attachment: Attachment, val size: Long, v
 interface ComposerClient {
     suspend fun render(text: String): String
     suspend fun renderAt(text: String, destination: Conversation?): String = render(text)
+    suspend fun renderPreview(text: String, destination: Conversation?): String = renderAt(text, destination)
     suspend fun upload(file: Upload): Attachment
     fun resumable(file: Upload): UploadTransfer? = null
     suspend fun files(): UploadSnapshot
@@ -56,10 +57,25 @@ class ComposerTools(
     private val mutable = MutableStateFlow<ComposerPanel?>(null)
     val panel = mutable.asStateFlow()
     private val rules = MutableStateFlow(emptyList<Linkifier>())
+    private var previewSource: String? = null
+    private var earlyEmbed: String? = null
+    internal fun forgetPreview() {
+        previewSource = null
+        earlyEmbed = null
+    }
     val linkifiers = rules.asStateFlow()
     internal fun apply(changes: Set<Change>) {
         val snapshot = changes.filterIsInstance<Change.Linkifiers>().singleOrNull()
         if (snapshot != null || Change.Registered in changes) rules.value = snapshot?.items.orEmpty()
+        if (Change.Registered in changes || Change.Disconnected in changes || Change.AccessDenied in changes) return forgetPreview()
+        val source = previewSource ?: return
+        for (change in changes) if (change is Change.UrlEmbed && change.source == source) {
+            when (val panel = mutable.value) {
+                ComposerPanel.Working -> earlyEmbed = change.html
+                is ComposerPanel.Preview -> mutable.value = panel.copy(html = change.html)
+                else -> Unit
+            }
+        }
     }
     private var request: Job? = null
     private val access = FileAccess(scope)
@@ -67,6 +83,7 @@ class ComposerTools(
 
     fun close() {
         request?.cancel()
+        forgetPreview()
         picker = null
         mutable.value = null
         access.close()
@@ -96,7 +113,14 @@ class ComposerTools(
     fun preview(text: String, editing: Boolean = false, destination: Conversation? = null) = run {
         // A PATCH changes the Markdown, it cannot turn an ordinary message into a widget.
         val widget = if (editing) null else widgetCommand(text)
-        ComposerPanel.Preview(if (widget == null) client.renderAt(text, destination) else "", widget, text.isActionMessage())
+        if (widget != null) return@run ComposerPanel.Preview("", widget)
+        previewSource = text
+        val initial = client.renderPreview(text, destination)
+        currentCoroutineContext().ensureActive()
+        // The event queue and the render request are independent; the event can arrive first.
+        val html = earlyEmbed ?: initial
+        earlyEmbed = null
+        ComposerPanel.Preview(html, action = text.isActionMessage())
     }
 
     fun insert(attachment: Attachment) {
@@ -163,6 +187,7 @@ class ComposerTools(
 
     private fun run(block: suspend () -> ComposerPanel?) {
         if (picker != null || mutable.value == ComposerPanel.Working || (mutable.value as? ComposerPanel.Files)?.uploading != null) return
+        forgetPreview()
         mutable.value = ComposerPanel.Working
         request = scope.launch {
             try {
@@ -171,6 +196,7 @@ class ComposerTools(
                 mutable.value = panel
             } catch (e: Exception) {
                 ensureActive()
+                forgetPreview()
                 val problem = (e as? ChatFailure)?.problem ?: Problem.Storage
                 mutable.value = (mutable.value as? ComposerPanel.Files)?.stopped(problem) ?: ComposerPanel.Failed(problem)
             }

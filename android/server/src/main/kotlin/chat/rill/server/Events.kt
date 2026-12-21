@@ -232,6 +232,12 @@ private fun List<Policy>.visibility() = mapNotNull { row ->
 
 @Serializable private data class Events(val events: List<JsonObject>)
 
+internal fun JsonObject.urlEmbed(): Change.UrlEmbed? {
+    if (string("type") != "url_embed_data") return null
+    fun text(field: String) = (get(field) as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content
+    return Change.UrlEmbed(text("content") ?: return null, text("rendered_content") ?: return null)
+}
+
 private val interests = mapOf(
     "message" to Change.NewMessage,
     "update_message" to Change.History,
@@ -261,7 +267,7 @@ private val interests = mapOf(
 )
 
 private suspend fun Api.register() = form<Registration>("POST", "register", mapOf(
-    "event_types" to json.encodeToString(interests.keys.toList() + callEvents + listOf("realm", "realm_bot", "realm_emoji", "realm_linkifiers", "realm_playgrounds", "user_topic", "user_settings", "typing", "typing_edit_message", "presence", "user_status", "muted_users", "alert_words")),
+    "event_types" to json.encodeToString(interests.keys.toList() + callEvents + listOf("realm", "realm_bot", "realm_emoji", "realm_linkifiers", "realm_playgrounds", "user_topic", "user_settings", "typing", "typing_edit_message", "presence", "user_status", "muted_users", "alert_words", "url_embed_data")),
     "fetch_event_types" to json.encodeToString(listOf("message", "update_message_flags", "starred_messages", "realm", "realm_emoji", "realm_linkifiers", "realm_playgrounds", "video_calls", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views", "channel_folders", "reminders", "tenor", "klipy", "giphy")),
     "include_subscribers" to "false",
     "slim_presence" to "true",
@@ -500,6 +506,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 ), poller).events.filter { (it.number("id") ?: throw ChatFailure(Problem.Server)) > cursor }
                 backoff = 1_000L
                 val changes = batch.mapNotNull { interests[it.string("type")] }.toMutableSet<Change>()
+                if (queue.level >= 513) batch.mapNotNullTo(changes) { it.urlEmbed() }
                 if (Change.History in changes || Change.NewMessage in changes) {
                     val updates = batch.messageUpdates(me)
                     if (updates != null) changes.add(updates)

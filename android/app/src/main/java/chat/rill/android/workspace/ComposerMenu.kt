@@ -15,6 +15,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.FileNotFoundException
 
 internal fun ContentResolver.document(uri: Uri): Upload {
@@ -141,7 +143,10 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
                     if (widget != null) WidgetCard(widget)
                     else CompositionLocalProvider(LocalEditPreview provides editing) {
                         val author = store.client.me.takeIf { active.action }
-                        MessageText(remember(active.html, author) { MessageBody(active.html, actionAuthor = author) }, store.client.organization)
+                        val body by produceState<MessageBody?>(null, active.html, author) {
+                            value = withContext(Dispatchers.Default) { MessageBody(active.html, actionAuthor = author) }
+                        }
+                        body?.let { MessageText(it, store.client.organization) } ?: LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                 }
             }

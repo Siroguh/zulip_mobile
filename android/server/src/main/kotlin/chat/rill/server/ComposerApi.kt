@@ -63,15 +63,24 @@ internal class StreamBody(private val file: Upload, private val limit: Long? = n
 internal class ComposerApi(private val api: Api) : ComposerClient {
     override suspend fun render(text: String) = api.form<Rendered>("POST", "messages/render", mapOf("content" to text)).rendered
 
-    override suspend fun renderAt(text: String, destination: Conversation?): String {
+    override suspend fun renderAt(text: String, destination: Conversation?) = render(text, destination, false)
+    override suspend fun renderPreview(text: String, destination: Conversation?) = render(text, destination, true)
+
+    private suspend fun render(text: String, destination: Conversation?, preview: Boolean): String {
+        val fields = mutableMapOf("content" to text)
+        if (preview && api.featureLevel >= 513) fields["populate_url_embed_data"] = "true"
+        codeLanguage(text, destination)?.let { fields["default_code_block_language"] = it }
+        return api.form<Rendered>("POST", "messages/render", fields).rendered
+    }
+
+    private suspend fun codeLanguage(text: String, destination: Conversation?): String? {
         if (api.featureLevel < 530 || destination !is Conversation.Thread ||
-            ("```" !in text && "~~~" !in text && "    " !in text && '\t' !in text)) return render(text)
+            ("```" !in text && "~~~" !in text && "    " !in text && '\t' !in text)) return null
         val id = destination.channel.id
         val stream = api.get<StreamDetails>("streams/$id").stream
         if (stream.id != id || stream.archived) throw ChatFailure(Problem.MissingChannel)
         // An empty channel setting inherits; sending an empty render parameter would suppress the realm default.
-        val tag = stream.codeTag?.takeIf { it.isNotEmpty() } ?: return render(text)
-        return api.form<Rendered>("POST", "messages/render", mapOf("content" to text, "default_code_block_language" to tag)).rendered
+        return stream.codeTag?.takeIf { it.isNotEmpty() }
     }
 
     override fun resumable(file: Upload): UploadTransfer? =

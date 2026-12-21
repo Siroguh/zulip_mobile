@@ -4,12 +4,17 @@ import chat.rill.core.*
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonArray
 import java.io.OutputStream
 import java.text.Normalizer
 
@@ -32,6 +37,10 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         private set
     private val addresses = accounts.mapValues { "${it.value.name.substringBefore(' ').lowercase()}@example.org" }
     private val userUpdates = MutableSharedFlow<Set<Change>>(extraBufferCapacity = 32)
+    private val websitePreviews = MutableSharedFlow<Boolean>(extraBufferCapacity = 1)
+    private val exampleWebsite by lazy {
+        requireNotNull(json.parseToJsonElement(load("url-embed-events.json")).jsonObject.getValue("events").jsonArray.first().jsonObject.urlEmbed())
+    }
     private val deletedPictures = mutableSetOf<Long>()
     private val people get() = accounts.values.filter { it.active }.map(User::person)
     override suspend fun organizationUsers() = accounts.values.map(User::entry)
@@ -833,7 +842,17 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.PresenceStart(PresenceConfig(presence(-1, false), 60, 140))))
         val inbox = topicKey(20, "Inbox layout")
         emit(setOf(Change.Typing(mapOf(Typist(inbox, 2) to true, Typist(inbox, 6, 111) to true))))
-        emitAll(userUpdates)
+        coroutineScope {
+            launch {
+                websitePreviews.collectLatest { example ->
+                    if (example) {
+                        delay(1_500)
+                        if (previews.websites == true) userUpdates.emit(setOf(exampleWebsite))
+                    }
+                }
+            }
+            emitAll(userUpdates)
+        }
     }
 
     override suspend fun pending(kind: ScheduleKind): List<Delivery> {
@@ -876,6 +895,11 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             }
             if (delivery.kind == ScheduleKind.Reminders) reminderChanged(requireNotNull(delivery.id))
         }
+    }
+
+    override suspend fun renderPreview(text: String, destination: Conversation?): String {
+        websitePreviews.emit(previews.websites == true && text == exampleWebsite.source)
+        return renderAt(text, destination)
     }
 
     // Delivery also renders here. Keep it synchronous so a second refresh can't deliver the same due item twice.

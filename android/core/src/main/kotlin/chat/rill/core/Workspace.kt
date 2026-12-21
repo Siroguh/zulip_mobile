@@ -1196,6 +1196,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 previewRequest?.job?.cancel()
                 cache.clear()
                 guests.apply(setOf(Change.Disconnected))
+                composer.forgetPreview()
+                editTools.forgetPreview()
                 searchSuggestions.apply(setOf(Change.Disconnected))
                 groups.disconnect()
                 playgrounds.apply(setOf(Change.Disconnected))
@@ -1245,6 +1247,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             playgrounds.apply(changes)
             gifs.apply(changes)
             composer.apply(changes)
+            editTools.apply(changes)
             profiles.subscriptions.apply(changes)
             val policy = changes.filterIsInstance<Change.MessageRules>().singleOrNull()?.policy
             val subscriptions = changes.filterIsInstance<Change.Subscriptions>().singleOrNull()

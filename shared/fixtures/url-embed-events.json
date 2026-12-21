@@ -1,0 +1,8 @@
+{
+  "result": "success", "msg": "",
+  "events": [
+    {"id": 1, "type": "url_embed_data", "content": "https://example.com/", "rendered_content": "<p><a href=\"https://example.com/\">https://example.com/</a></p><div class=\"message_embed\"><a href=\"https://example.com/\"><span class=\"message_embed_title\">Example Domain</span></a><p class=\"message_embed_description\">A sample website for documentation.</p></div>"},
+    {"id": 2, "type": "url_embed_data", "content": "https://example.com/", "rendered_content": false},
+    {"id": 3, "type": "url_embed_data", "content": "https://example.com/", "rendered_content": ""}
+  ]
+}

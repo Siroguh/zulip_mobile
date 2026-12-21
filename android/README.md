@@ -508,6 +508,8 @@ Stars and their account total, reactions, read markers, collapsed messages, link
 
 Website and embedded video cards show the host and server-provided details. **Hide link previews** and **Show link previews** change just your view of that message on Zulip 13.0 (feature level 510) or newer. The original links and uploaded images stay available. Rill doesn’t fetch third-party previews.
 
+When you tap **Preview message** in a reply or message edit, Rill asks Zulip to render the Markdown. At feature level 513+, Zulip can fetch website details and update the open preview. Only the most recent request across your devices may receive an update. You can close the preview without waiting. In the demo, preview `https://example.com/` to see a sample card without contacting a website. Typing alone and local previews of saved text or OpenCode responses never request website details.
+
 Owners and administrators can open **Account → Organization settings → Message previews**. Turn website previews and linked image or video previews on or off separately for new messages. Each control appears only if supported by the server. Review the current and proposed setting before saving. Existing messages keep the previews Zulip sent with them.
 
 On Zulip 12.0 (feature level 469) or newer, set the organization’s thumbnail height to **100%**, **150%** or **200%**. The conversation updates without reloading the images. Rill fits thumbnails within the available width. This doesn’t change the original file, gallery zoom or autoplay preference.

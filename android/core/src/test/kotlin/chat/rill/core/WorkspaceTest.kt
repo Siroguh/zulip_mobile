@@ -2045,6 +2045,59 @@ class WorkspaceTest {
         job.cancel()
     }
 
+    @Test fun `website details update only the open reply or edit preview including races with the render response`() = runTest {
+        val base = Client()
+        val source = "https://example.com/"
+        var requests = 0
+        val client = object : ChatClient by base {
+            override suspend fun renderPreview(text: String, destination: Conversation?): String {
+                assertEquals(first, destination)
+                requests++
+                withContext(NonCancellable) { delay(100) }
+                return "initial"
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing()
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit(source))
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered))
+        advanceUntilIdle()
+        assertEquals(0, requests)
+        suspend fun update(vararg changes: Change) {
+            base.updates.emit(changes.toSet())
+            runCurrent()
+        }
+        val card = Change.UrlEmbed(source, "card")
+        store.composer.preview(source, destination = first)
+        runCurrent()
+        update(card)
+        advanceUntilIdle()
+        assertEquals(ComposerPanel.Preview("card"), store.composer.panel.value)
+        store.composer.close()
+        store.editTools.preview(source, editing = true, destination = first)
+        advanceUntilIdle()
+        update(Change.UrlEmbed("$source ", "different"))
+        assertEquals(ComposerPanel.Preview("initial"), store.editTools.panel.value)
+        update(card, Change.UrlEmbed(source, "newer"))
+        assertEquals(ComposerPanel.Preview("newer"), store.editTools.panel.value)
+        update(Change.Registered)
+        update(card)
+        assertEquals(ComposerPanel.Preview("newer"), store.editTools.panel.value)
+        assertNull(store.composer.panel.value)
+        store.editTools.close()
+        store.composer.preview(source, destination = first)
+        runCurrent()
+        store.composer.close()
+        update(card)
+        advanceUntilIdle()
+        assertNull(store.composer.panel.value)
+        assertEquals(source, store.state.value.draft)
+        assertEquals(3, requests)
+        job.cancel()
+    }
+
     @Test fun `edit tools insert after the selection and never append a late upload to another editor or reply`() = runTest {
         val base = Client().apply { linked = first }
         val file = OwnedFile(1, Attachment("note.md", "/user_uploads/1/a/note.md"), 4, 100, emptyList())

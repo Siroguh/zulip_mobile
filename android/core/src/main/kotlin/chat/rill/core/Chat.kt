@@ -146,6 +146,7 @@ sealed interface Change {
     data object AutomatedNoticesChanged : Change
     data class Gifs(val source: GifSource?) : Change
     data class Previews(val images: Boolean = true, val size: PreviewSize = PreviewSize.Normal) : Change
+    class UrlEmbed(val source: String, val html: String) : Change
     data class Topics(val rules: TopicRules) : Change
     data object DefaultChannels : Change
     data object Invitations : Change
