@@ -67,7 +67,8 @@ data class OrganizationDefaults(val retention: RetentionPolicy, val welcome: Wel
                                 val profile: OrganizationProfile? = null, val identity: Map<IdentityRule, IdentityPolicy> = emptyMap(),
                                 val calls: CallPolicy? = null, val defaultAvatar: DefaultAvatar? = null,
                                 val moderation: Moderation? = null, val notices: AutomatedNotices? = null,
-                                val notifications: NotificationPolicy? = null, val images: Map<OrganizationImage, ImageSetting> = emptyMap())
+                                val notifications: NotificationPolicy? = null, val images: Map<OrganizationImage, ImageSetting> = emptyMap(),
+                                val deletion: DeletionPolicy? = null)
 
 data class OrganizationPanel(
     val policy: RetentionPolicy? = null, val owner: Boolean = false, val loading: Boolean = false,
@@ -94,6 +95,7 @@ data class OrganizationPanel(
     val canManageFields: Boolean = false,
     val canViewPermissions: Boolean = false,
     val canViewUsage: Boolean = false,
+    val deletion: DeletionPolicy? = null,
     val signIn: SignInMethods? = null,
     val signInSaved: Boolean = false,
     // Distinguish identical refreshes so a conflated UI collector gets the new review target.
@@ -103,6 +105,7 @@ data class OrganizationPanel(
 }
 
 class OrganizationSettings(private val client: ChatClient, private val scope: CoroutineScope, muted: () -> Set<Long> = { emptySet() },
+                           now: () -> Long = { System.currentTimeMillis() / 1000 },
                            private val updated: (RetentionPolicy) -> Unit) {
     private val mutable = MutableStateFlow<OrganizationPanel?>(null)
     val state = mutable.asStateFlow()
@@ -117,6 +120,11 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
     val fields = ProfileFieldSettings(client, scope)
     val permissions = OrganizationPermissions(client, scope, muted)
     val usage = UsageStatistics(client, scope) { mutable.value?.let { it.canViewUsage && !it.loading && !it.saving } == true }
+    val deactivation = OrganizationDeactivation(client, scope, now) { open() }
+
+    fun openDeactivation(panel: OrganizationPanel) {
+        if (panel === mutable.value) deactivation.open(panel)
+    }
 
     fun openUsage() = usage.open()
 
@@ -164,6 +172,8 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         fields.apply(changes)
         permissions.apply(changes)
         if (changes.any { it == Change.AccountChanged || it == Change.Registered || it == Change.Disconnected || it == Change.AccessDenied }) usage.close()
+        if (Change.AccountChanged in changes || Change.Registered in changes || Change.Disconnected in changes ||
+            Change.AccessDenied in changes || Change.OrganizationProfileChanged in changes) deactivation.invalidate()
         if (Change.Registered !in changes && Change.AccountChanged !in changes && Change.Onboarding !in changes &&
             Change.UserDefaults !in changes && Change.SignInMethods !in changes && Change.GifSettings !in changes &&
             Change.OrganizationProfileChanged !in changes && Change.IdentityRules !in changes && Change.CallSettingsChanged !in changes &&
@@ -216,6 +226,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
             canManageExports = admin, canViewJoining = admin && defaults.joining != null, canManageFields = admin,
             signIn = defaults.signIn.takeIf { admin }, canViewPermissions = admin && defaults.permissions != null,
             canViewUsage = admin || role == UserRole.Member || role == UserRole.Moderator,
+            deletion = defaults.deletion?.takeIf { role == UserRole.Owner && defaults.level >= DeletionPolicy.LEVEL && it.valid },
             gifs = defaults.gifs.takeIf { admin && defaults.level >= 55 }, previews = defaults.previews.takeIf { admin },
             calls = defaults.calls.takeIf { admin && defaults.level >= CallPolicy.LEVEL },
             defaultAvatar = defaults.defaultAvatar.takeIf { admin && defaults.level >= DefaultAvatar.LEVEL },
@@ -484,7 +495,8 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
     }
 
     fun close() {
-        if (mutable.value?.saving == true) return
+        if (mutable.value?.saving == true || deactivation.state.value?.locked == true) return
+        deactivation.close()
         permissions.dismiss()
         usage.close()
         onboarding.close()

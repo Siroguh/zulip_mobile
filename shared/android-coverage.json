@@ -13,7 +13,7 @@
       "test-welcome-bot-custom-message", "get-navigation-views", "edit-navigation-view", "remove-navigation-view", "render-message",
       "get-linkifiers", "add-linkifier", "update-linkifier", "remove-linkifier", "reorder-linkifiers",
       "add-code-playground", "remove-code-playground", "get-realm-export-consents",
-      "get-realm-exports", "export-realm", "delete-realm-export",
+      "get-realm-exports", "export-realm", "delete-realm-export", "deactivate-realm",
       "get-realm-domains", "add-realm-domain", "patch-realm-domain", "delete-realm-domain",
       "get-custom-profile-fields", "create-custom-profile-field", "update-custom-profile-field", "delete-custom-profile-field", "reorder-custom-profile-fields",
       "get-channel-folders", "create-channel-folder", "update-channel-folder", "patch-channel-folders", "add-default-stream", "remove-default-stream",
@@ -31,7 +31,7 @@
   },
   "help": {
     "covered": ["view-the-markdown-source-of-a-message", "report-a-message", "collapse-a-message",
-      "change-the-time-format", "view-the-exact-time-a-message-was-sent", "configure-where-you-land", "deactivate-your-account", "find-administrators",
+      "change-the-time-format", "view-the-exact-time-a-message-was-sent", "configure-where-you-land", "deactivate-your-account", "deactivate-your-organization", "find-administrators",
       "deactivate-or-reactivate-a-bot", "manage-a-bot", "generate-integration-url", "set-default-channels-for-new-users",
       "enable-mobile-notifications-by-default", "digest-emails", "hide-message-content-in-emails",
       "general-chat-topic", "message-retention-policy", "organization-type",

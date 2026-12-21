@@ -456,7 +456,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     if (browser != null) ConfiguredTopics(browser, state, preferences.featureLevel, dispatch, store::rememberTopicPosition)
     else if (editor != null) StatusDialog(editor, store.availability::change, store.availability::save, store.availability::close)
     else if (details != null) AccountDetailsDialog(requireNotNull(details), store.account, client.organization, session, signOut, signInAgain)
-    else if (organization != null) OrganizationDialog(requireNotNull(organization), store.organization, client.organization, session.demo)
+    else if (organization != null) OrganizationDialog(requireNotNull(organization), store.organization, client.organization, session, signOut)
     else if (invitations != null) InvitationsDialog(requireNotNull(invitations), store.invitations, client.me.id, state.mutedUsers, session.demo)
     else if (privacy) PrivacyDialog(store.typing, preferences, state.messageRules, "$name · ${client.organization}", store.preferences) { privacy = false }
     else if (notifications) NotificationDialog(preferences, store.preferences::set, state.subscriptions, store.channels::options,

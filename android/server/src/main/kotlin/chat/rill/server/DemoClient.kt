@@ -120,7 +120,12 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers.newUserSettings(), language,
         code, joining = joinPolicy, signIn = signIn, externalProviders = providers, permissions = organizationRules, gifs = gifSettings,
         previews = previews, messages = messageSettings, profile = organizationProfile, identity = identity, calls = callPolicy,
-        defaultAvatar = defaultAvatar, moderation = moderation, notices = notices, notifications = notifications, images = images)
+        defaultAvatar = defaultAvatar, moderation = moderation, notices = notices, notifications = notifications, images = images,
+        deletion = DeletionPolicy(null, null))
+    override suspend fun deactivateOrganization(days: Int?) {
+        if (currentRole() != UserRole.Owner || days != null && days < 0) throw ChatFailure(Problem.Forbidden)
+        // Successful local sign-out discards the synthetic organization.
+    }
     override suspend fun setOrganizationImage(kind: OrganizationImage, png: ByteArray?) {
         val current = images[kind] ?: throw ChatFailure(Problem.Forbidden)
         if (!isAdmin() || !current.accepts(png)) throw ChatFailure(Problem.Forbidden)

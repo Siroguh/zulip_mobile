@@ -96,6 +96,13 @@ internal fun OrganizationProfileDialog(panel: OrganizationPanel, settings: Organ
                     if (conflict) TextButton({ before = current; draft = current }, enabled = ready) {
                         Text(stringResource(R.string.org_profile_reload))
                     }
+                    if (panel.deletion != null && panel.owner) {
+                        HorizontalDivider(color = palette.outlineVariant)
+                        TextButton({ settings.openDeactivation(panel) }, enabled = ready && !changed && panel.problem == null,
+                            colors = ButtonDefaults.textButtonColors(contentColor = palette.error)) {
+                            Text(stringResource(R.string.org_deactivate))
+                        }
+                    }
                 }
             }
         } }, confirmButton = {

@@ -1,0 +1,7 @@
+{
+  "result": "success", "msg": "", "queue_id": "deactivation-review", "last_event_id": -1,
+  "zulip_feature_level": 530, "realm_name": "Northstar", "realm_description": "Welcome.",
+  "realm_plan_type": 3, "realm_message_retention_days": -1,
+  "server_min_deactivated_realm_deletion_days": 14,
+  "server_max_deactivated_realm_deletion_days": null
+}

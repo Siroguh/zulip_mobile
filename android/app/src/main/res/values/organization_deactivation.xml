@@ -1,0 +1,23 @@
+<resources>
+    <string name="org_deactivate">Deactivate organization</string>
+    <string name="org_deactivated">Organization deactivated</string>
+    <string name="org_deactivate_warning">Everyone will be signed out immediately and won’t be able to sign in. This device will remove your account, local drafts and offline files.</string>
+    <string name="org_deletion_prompt">When should Zulip permanently delete all accounts, channels, messages and files?</string>
+    <string name="org_demo_deadline">This demo organization has a scheduled deletion date. Its data must be deleted by then.</string>
+    <string name="org_keep_data">Keep data indefinitely</string>
+    <string name="org_delete_later">Delete after a number of days</string>
+    <string name="org_delete_now">Delete immediately</string>
+    <string name="org_delete_days">Days before deletion</string>
+    <string name="org_delete_min">Minimum number of days: %1$d</string>
+    <string name="org_delete_range">Enter a whole number from %1$d to %2$d.</string>
+    <string name="org_review_keep">Zulip will keep the organization’s data indefinitely. Contact the server administrator to restore access.</string>
+    <string name="org_review_now">All data will be permanently deleted immediately. The organization cannot be restored.</string>
+    <plurals name="org_review_days">
+        <item quantity="one">Zulip will permanently delete all data in %1$d day. Only the server administrator can restore access before deletion.</item>
+        <item quantity="other">Zulip will permanently delete all data in %1$d days. Only the server administrator can restore access before deletion.</item>
+    </plurals>
+    <string name="org_confirm_host">Type %1$s to confirm</string>
+    <string name="org_host_mismatch">Enter the exact organization address shown above.</string>
+    <string name="org_delete_confirm">Deactivate and delete now</string>
+    <string name="org_deactivate_uncertain">Rill couldn’t confirm whether the organization was deactivated. Check with the server administrator before trying again.</string>
+</resources>

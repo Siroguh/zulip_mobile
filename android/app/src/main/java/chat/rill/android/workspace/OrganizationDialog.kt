@@ -10,11 +10,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
+import chat.rill.android.account.Session
 import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
-internal fun OrganizationDialog(panel: OrganizationPanel, settings: OrganizationSettings, organization: String, demo: Boolean) {
+internal fun OrganizationDialog(panel: OrganizationPanel, settings: OrganizationSettings, organization: String, session: Session, signOut: () -> Unit) {
+    val demo = session.demo
     val menuScroll = rememberScrollState()
     val usage by settings.usage.state.collectAsStateWithLifecycle()
     usage?.let {
@@ -82,6 +84,11 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
         return
     }
     var profile by remember(panel.profile != null) { mutableStateOf(false) }
+    val closure by settings.deactivation.state.collectAsStateWithLifecycle()
+    closure?.let {
+        OrganizationDeactivationDialog(it, settings.deactivation, session, signOut)
+        return
+    }
     if (profile && panel.profile != null) {
         OrganizationProfileDialog(panel, settings, organization) { profile = false }
         return

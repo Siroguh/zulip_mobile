@@ -5588,6 +5588,88 @@ class WorkspaceTest {
         assertNull(keys.notice.value)
     }
 
+    @Test fun `organization deletion choices enforce both bounds and the remaining demo lifetime`() {
+        val restricted = DeletionPolicy(14, 30)
+        assertFalse(restricted.allows(null)); assertFalse(restricted.allows(0)); assertFalse(restricted.allows(13))
+        assertTrue(restricted.allows(14)); assertTrue(restricted.allows(30)); assertFalse(restricted.allows(31))
+        assertTrue(DeletionPolicy(14, null).allows(null)); assertTrue(DeletionPolicy(null, 30).allows(0))
+        assertFalse(DeletionPolicy(0, null).valid); assertFalse(DeletionPolicy(20, 10).valid)
+        val demo = DeletionPolicy(null, null, 3 * 86400L)
+        val configured = demo.limits(1, true)!!
+        assertFalse(configured.allows(null)); assertTrue(configured.allows(0)); assertTrue(configured.allows(2)); assertFalse(configured.allows(3))
+        assertEquals(0, demo.limits(1, false)!!.maximum)
+        assertNull(demo.limits(3 * 86400L, true))
+    }
+
+    @Test fun `organization deactivation requires the reviewed host policy and fresh owner identity`() = runTest {
+        var actor = Profile(Person(1, "Alex"), UserRole.Owner)
+        var policy = DeletionPolicy(14, null)
+        val writes = mutableListOf<Int?>()
+        var exits = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = actor.role
+            override suspend fun myAccount() = actor
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, true),
+                level = 332, profile = OrganizationProfile("Office", ""), deletion = policy)
+            override suspend fun deactivateOrganization(days: Int?) { writes.add(days); delay(100) }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        val editor = settings.deactivation
+        fun panel() = editor.state.value!!
+        fun start() {
+            settings.open(); advanceUntilIdle()
+            settings.openDeactivation(settings.state.value!!); advanceUntilIdle()
+        }
+        fun submit() = editor.submit(panel()) { exits++ }
+        start()
+        assertEquals(ClosureStage.Choose, panel().stage)
+        editor.choose(DeletionChoice.Later, "13"); editor.review(); assertFalse(panel().valid)
+        editor.choose(DeletionChoice.Later, "0"); editor.review(); assertFalse(panel().valid)
+        editor.choose(DeletionChoice.Immediately); editor.review(); assertFalse(panel().valid)
+        editor.choose(DeletionChoice.Keep); editor.review(); editor.confirm("wrong"); submit()
+        assertFalse(panel().confirmed)
+        editor.confirm(panel().host); val stale = panel(); editor.back(); editor.review()
+        assertTrue(panel().confirmation.isEmpty()); editor.submit(stale) { exits++ }
+        editor.confirm(panel().host); policy = DeletionPolicy(14, 30); submit(); advanceUntilIdle()
+        assertEquals(ClosureStage.Changed, panel().stage)
+        editor.back(); start(); editor.choose(DeletionChoice.Later, "21"); editor.review(); editor.confirm(panel().host)
+        actor = actor.copy(person = Person(2, "Someone else")); submit(); advanceUntilIdle()
+        assertEquals(ClosureStage.Changed, panel().stage); assertTrue(writes.isEmpty())
+        actor = actor.copy(person = client.me, role = UserRole.Administrator); editor.back(); start()
+        assertNull(editor.state.value); assertNull(settings.state.value!!.deletion)
+        actor = actor.copy(role = UserRole.Owner); start()
+        editor.choose(DeletionChoice.Later, "21"); editor.review(); editor.confirm(panel().host)
+        submit(); submit(); runCurrent(); editor.back(); settings.close(); settings.apply(setOf(Change.AccessDenied))
+        assertEquals(ClosureStage.Submitting, panel().stage); assertEquals(0, exits)
+        advanceUntilIdle(); submit(); assertEquals(ClosureStage.Done, panel().stage)
+        assertEquals(listOf(21), writes); assertEquals(1, exits)
+    }
+
+    @Test fun `a changed review or lost organization deactivation response never resends`() = runTest {
+        val defaults = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, true), level = 530,
+            profile = OrganizationProfile("Office", ""), deletion = DeletionPolicy(null, null))
+        var calls = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun myAccount() = Profile(me, UserRole.Owner)
+            override suspend fun organizationDefaults() = defaults
+            override suspend fun deactivateOrganization(days: Int?) {
+                calls++; assertNull(days); throw ChatFailure(Problem.Network)
+            }
+        }
+        val editor = OrganizationDeactivation(client, this, { 100L }) {}
+        fun open(): ClosurePanel {
+            editor.open(OrganizationPanel(owner = true, profile = defaults.profile, deletion = defaults.deletion))
+            advanceUntilIdle(); editor.choose(DeletionChoice.Keep); editor.review(); editor.confirm(editor.state.value!!.host)
+            return editor.state.value!!
+        }
+        val first = open(); editor.invalidate(); editor.submit(first) { fail() }; advanceUntilIdle()
+        assertEquals(0, calls); editor.back()
+        val second = open(); editor.submit(second) { fail() }; advanceUntilIdle()
+        assertEquals(ClosureStage.Unconfirmed, editor.state.value!!.stage)
+        editor.submit(second) { fail() }; editor.submit(editor.state.value!!) { fail() }; advanceUntilIdle()
+        assertEquals(1, calls)
+    }
+
     @Test fun `self deactivation needs confirmation and signs out just once after a successful response`() = runTest {
         var requests = 0
         var exits = 0

@@ -63,10 +63,24 @@ internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
             previews = data.previewSettings(level), messages = data.messageSettings(level), profile = data.organizationProfile(level),
             identity = data.identityRules(level), calls = data.callPolicy(level), defaultAvatar = data.defaultAvatar(level),
             moderation = data.moderation(level), notices = data.notices(level), notifications = data.notificationPolicy(level),
-            images = data.organizationImages(level))
+            images = data.organizationImages(level), deletion = data.deletionPolicy(level))
     } finally {
         releaseQueue(queue)
     }
+}
+
+private fun JsonObject.deletionPolicy(level: Int): DeletionPolicy? {
+    if (level < DeletionPolicy.LEVEL) return null
+    val deadline = get("demo_organization_scheduled_deletion_date")
+    if (deadline != null) {
+        val seconds = (deadline as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull ?: return null
+        return DeletionPolicy(null, null, seconds).takeIf { it.valid }
+    }
+    val min = get("server_min_deactivated_realm_deletion_days") ?: return null
+    val max = get("server_max_deactivated_realm_deletion_days") ?: return null
+    fun days(value: JsonElement) = (value as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+    return DeletionPolicy(if (min == JsonNull) null else days(min) ?: return null,
+        if (max == JsonNull) null else days(max) ?: return null).takeIf { it.valid }
 }
 
 internal const val EMAIL_CONTENT = "message_content_allowed_in_email_notifications"

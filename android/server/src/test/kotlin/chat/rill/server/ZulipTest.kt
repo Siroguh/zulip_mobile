@@ -590,6 +590,38 @@ class ZulipTest {
         assertEquals(listOf(InviteMethod.Email), demo.inviteOptions().methods)
     }
 
+    @Test fun `deactivation distinguishes absent bounds from null and sends only the reviewed delay`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            suspend fun policy(queue: String): DeletionPolicy? {
+                server.reply(queue); server.reply("{}")
+                val data = client.organizationDefaults()
+                assertEquals("/api/v1/register", server.takeRequest().url.encodedPath)
+                assertEquals("DELETE", server.takeRequest().method)
+                return data.deletion
+            }
+            val queue = fixture("organization-deactivation")
+            assertEquals(DeletionPolicy(14, null), policy(queue))
+            assertNull(policy(queue.replace("530", "331")))
+            assertNull(policy(queue.replace("server_max", "missing")))
+            assertNull(policy(queue.replace("14", "\"14\"")))
+            assertNull(policy(queue.replace("null", "10")))
+            assertEquals(DeletionPolicy(null, 30), policy(queue.replace("null", "30").replace("14", "null")))
+            val demo = queue.replace("\"server_max_deactivated_realm_deletion_days\": null", "\"demo_organization_scheduled_deletion_date\": 1797656400")
+            assertEquals(DeletionPolicy(null, null, 1797656400L), policy(demo))
+            assertNull(policy(demo.replace("1797656400", "null")))
+            for (days in listOf(null, 0, 30)) {
+                server.reply("""{"result":"success","msg":""}""")
+                client.deactivateOrganization(days)
+                val request = server.takeRequest()
+                assertEquals("POST", request.method); assertEquals("/api/v1/realm/deactivate", request.url.encodedPath)
+                assertEquals("deletion_delay_days=$days", request.body!!.utf8())
+            }
+            server.reply("""{"result":"success","ignored_parameters_unsupported":["deletion_delay_days"]}""")
+            assertEquals(Problem.Server, (runCatching { client.deactivateOrganization(30) }.exceptionOrNull() as ChatFailure).problem)
+        }
+    }
+
     @Test fun `organization sign in uses complete versioned maps and refreshes on external provider changes`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
