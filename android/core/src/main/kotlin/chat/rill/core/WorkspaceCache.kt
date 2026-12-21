@@ -3,6 +3,8 @@ package chat.rill.core
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
+private const val combinedKey = "combined"
+
 /** Only operations with an explicit end state can safely be applied twice (HTTP + event). */
 sealed interface MessageUpdate {
     data class New(val message: Message, val localId: String? = null) : MessageUpdate {
@@ -91,16 +93,22 @@ internal class WorkspaceCache {
 
     private fun Page.fullWindow() = oldest || messages.size >= historyPageSize
 
-    // Both windows are ordered. Preserve older pages or newer server results on Back,
-    // even if some of those rows have since been muted.
-    private inline fun Page.subset(previous: List<Message>, include: (Message) -> Boolean): Page? {
-        if (previous.size > messages.size) return null
+    // Both windows are ordered. Preserve older pages or newer server results on Back.
+    private fun Page.covers(previous: List<Message>): Boolean {
+        if (previous.isEmpty()) return true
+        if (previous.size > messages.size) return false
         var covered = 0
-        val rows = messages.filter { message ->
-            if (previous.getOrNull(covered)?.id == message.id) covered++
-            include(message)
+        for (row in messages) {
+            if (previous[covered].id != row.id) continue
+            covered++
+            if (covered == previous.size) return true
         }
-        return if (covered == previous.size) copy(messages = rows) else null
+        return false
+    }
+
+    private inline fun Page.subset(previous: List<Message>, include: (Message) -> Boolean): Page? {
+        if (!covers(previous)) return null
+        return copy(messages = messages.filter(include))
     }
 
     /** Only the built-in Inbox has an independent membership index. Require every
@@ -133,18 +141,41 @@ internal class WorkspaceCache {
         return matches.takeIf { it.size == expected }
     }
 
-    /** Zulip's in:home excludes channel and topic mutes. Keep muted DMs in the raw
-     * page for pagination, just as on REST; transcriptMessages hides them locally. */
+    /** Keep muted DMs as raw pagination anchors. A missing or renamed channel
+     * means we can't determine membership until subscriptions catch up. */
+    private fun Workspace.inHome(message: Message): Boolean? {
+        val chat = message.conversation
+        if (chat is Conversation.Thread && subscriptions[chat.channel.id]?.channel?.name != chat.channel.name) return null
+        return chat.visibility(policies, subscriptions) != TopicVisibility.Muted
+    }
+
     private fun homePage(state: Workspace, landing: Landing?): Page? {
         val screen = state.screen
         if (screen !is Screen.Timeline || screen.channel != null || !channels || !state.mutesLoaded ||
-            state.newer || state.jump != 0L || state.feedAnchor != null || landing?.position(screen) != Position.Latest) return null
-        return recent?.subset(state.messages) { message ->
-            val chat = message.conversation
-            // Message payloads carry the channel ID and name; privacy is on the subscription.
-            if (chat is Conversation.Thread && state.subscriptions[chat.channel.id]?.channel?.name != chat.channel.name) return null
-            chat.visibility(state.policies, state.subscriptions) != TopicVisibility.Muted
-        }
+            state.newer || state.jump != 0L || landing?.position(screen) != Position.Latest) return null
+        val exact = pages[combinedKey]
+        // Back from a conversation targets a row in the previous timeline. Require
+        // the entire window, including that row, in the same live server narrow.
+        if (exact != null && exact.covers(state.messages) &&
+            (state.feedAnchor == null || state.messages.any { it.id == state.feedAnchor })) return exact
+        if (state.feedAnchor != null) return null
+        return recent?.subset(state.messages) { state.inHome(it) ?: return null }
+    }
+
+    fun invalidateCombined() {
+        pages.remove(combinedKey)
+    }
+
+    /** Only the built-in latest timeline can populate this entry. Its membership
+     * depends on mutes, independently of the unfiltered Recent window. */
+    fun rememberCombined(state: Workspace, page: Page, started: Long) {
+        if (revision != started || !channels || !state.mutesLoaded || state.screen != Screen.Timeline() ||
+            !page.newest || !page.fullWindow() || page.messages.any { state.inHome(it) != true }) return
+        // A lagging GET must not replace messages we already know belong here.
+        val start = if (page.oldest) 0L else page.messages.first().id
+        val known = recent?.messages?.filter { it.id >= start && (state.inHome(it) ?: return) }
+        if (known != null && !page.covers(known)) return
+        rememberPage(combinedKey, page)
     }
 
     fun combined(state: Workspace, landing: Landing?): Workspace? {
@@ -204,6 +235,7 @@ internal class WorkspaceCache {
 
     fun invalidateConversation(chat: Conversation) {
         revision++
+        invalidateCombined()
         pages.remove(key(Feed.Recent))
         pages.remove(chat.key)
         if (chat is Conversation.Thread) {
@@ -306,9 +338,14 @@ internal class WorkspaceCache {
     fun rememberLatest(feed: Feed, page: Page, started: Long) {
         if (!connected || revision != started || feed is Feed.Results || !page.newest) return
         if (feed is Feed.Chat && feed.conversation is Conversation.Direct && page.messages.isEmpty() && !page.provesEmpty()) return
+        if (feed == Feed.Recent) invalidateCombined()
+        rememberPage(key(feed), page)
+    }
+
+    private fun rememberPage(id: String, page: Page) {
         val rows = page.messages.takeLast(150)
         val oldest = page.oldest && rows.size == page.messages.size
-        pages[key(feed)] = Page(rows, oldest, historyLimited = oldest && page.historyLimited)
+        pages[id] = Page(rows, oldest, historyLimited = oldest && page.historyLimited)
         trim()
     }
 
@@ -356,13 +393,19 @@ internal class WorkspaceCache {
         return visible?.takeIf { it.id in activity }?.let(topics::get)
     }
 
-    fun update(updates: List<MessageUpdate>) {
+    fun update(updates: List<MessageUpdate>, state: Workspace? = null) {
         if (!connected) return
         for (update in updates) {
             if (update is MessageUpdate.New) {
                 val row = update.message
                 val chat = row.conversation
-                for (id in listOf(key(Feed.Recent), key(chat.parentFeed()), chat.key)) {
+                val targets = mutableListOf(key(Feed.Recent), key(chat.parentFeed()), chat.key)
+                if (pages.containsKey(combinedKey)) when (state?.inHome(row)) {
+                    true -> targets.add(combinedKey)
+                    false -> Unit
+                    null -> invalidateCombined()
+                }
+                for (id in targets) {
                     val page = pages[id] ?: continue
                     val rows = page.messages.updated(Feed.Recent, listOf(update), true)
                     pages[id] = page.copy(messages = rows.takeLast(150), oldest = page.oldest && rows.size <= 150,

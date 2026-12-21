@@ -211,6 +211,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private val pending = PendingChanges()
     private var current = mutable.value
         set(value) {
+            if (value.topicSettings !== field.topicSettings || value.subscriptions !== field.subscriptions) cache.invalidateCombined()
             field = value
             publish()
         }
@@ -984,7 +985,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             // behind the current page without suspending the event queue itself.
             val page = request?.takeIf { it.isActive }
             if (page == null) {
-                val combined = cache.combined(current, reading.state.value.options?.landing)
+                val combined = if (current.isCombined && !awaitingCombinedDelivery())
+                    cache.combined(current, reading.state.value.options?.landing) else null
                 if (combined != null) current = combined
                 else if (!restoreInbox()) load(silent = true, reconcile = reconcile)
                 return
@@ -1160,7 +1162,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if (updates != null) {
                 pageChanges?.updates?.addAll(updates)
                 pending.receive(updates.filterNot { it is MessageUpdate.Flags && it.flag == MessageUpdate.Flag.Read })
-                cache.update(updates)
+                cache.update(updates, current)
                 if (arrivals.isNotEmpty()) receiveTopics(arrivals)
                 if (!current.newer && current.problem == null) outbox.rendered(arrivals)
                 if (incremental) {
@@ -1215,6 +1217,12 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         show(Workspace(screen = screen, pausedForLink = pausedForLink), matchPage)
     }
 
+    private val Workspace.isCombined get() = screen is Screen.Timeline && screen.channel == null
+
+    // A filtered timeline cannot settle a send. Until the echo, require a fresh
+    // page here too, without using it to acknowledge an absent message.
+    private fun awaitingCombinedDelivery() = outbox.snapshot(Feed.Recent).isNotEmpty()
+
     private fun show(next: Workspace, matchPage: Page? = null) {
         request?.cancel()
         pageChanges = null
@@ -1265,6 +1273,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val restored = when {
             matchPage != null -> current.copy(messages = matchPage.messages, more = !matchPage.oldest,
                 historyLimited = matchPage.historyLimited, loading = false)
+            current.isCombined && awaitingCombinedDelivery() -> null
             current.feed?.let { outbox.snapshot(it).isNotEmpty() } == true -> null
             else -> cache.restore(current, landing)
         }
@@ -1318,6 +1327,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private fun load(pagePosition: Position? = null, silent: Boolean = false, reconcile: Boolean = false) {
         request?.cancel()
         val started = cache.revision
+        val membership = current.takeIf { it.isCombined && !awaitingCombinedDelivery() }
         val screen = current.screen
         val feed = current.feed
         val target = (screen as? Screen.Thread)?.target
@@ -1355,6 +1365,13 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                             pagePosition == Position.Latest || pagePosition == Position.Oldest
                         val updated = current.merge(page, position, reconcile || jump)
                         current = if (jump) updated.atAnchor(position, page.anchor) else updated
+                        // PageChanges cannot replay new rows into a server narrow. A
+                        // deferred refresh will supply a new snapshot after arrivals.
+                        if (membership != null && position == Position.Latest && current.jump == 0L && current.feedAnchor == null &&
+                            membership.topicSettings === current.topicSettings && membership.subscriptions === current.subscriptions &&
+                            writes.updates.none { it is MessageUpdate.New } && !awaitingCombinedDelivery()) {
+                            cache.rememberCombined(current, page, started)
+                        }
                         if (screen is Screen.Thread && screen.chat is Conversation.Direct) {
                             current = current.copy(verifiedEmptyDirect = page.provesEmpty())
                         }
