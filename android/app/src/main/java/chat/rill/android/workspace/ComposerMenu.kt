@@ -48,6 +48,8 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
     val camera = remember(context) { context.hasCameraApp() }
     val uploadsAllowed = canAttach && uploadLimitMiB != 0
     var menu by remember { mutableStateOf(false) }
+    val menuScroll = rememberScrollState()
+    LaunchedEffect(menu) { if (menu) menuScroll.scrollTo(0) }
     var moreFormatting by remember { mutableStateOf(false) }
     var building by remember { mutableStateOf<WidgetKind?>(null) }
     building?.let { kind ->
@@ -55,10 +57,16 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
     }
     Box {
         Tool(R.drawable.ms_add, stringResource(R.string.composer_tools)) { menu = true }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = palette.surface,
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, scrollState = menuScroll, containerColor = palette.surface,
             shape = MaterialTheme.shapes.large) {
             if (expand != null) DropdownMenuItem(text = { Text(stringResource(R.string.expand_composer)) },
                 onClick = { menu = false; expand() })
+            if (!editing && draft.isNotBlank()) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.preview_message)) },
+                    onClick = { menu = false; tools.preview(draft, editing, chat) })
+                DropdownMenuItem(text = { Text(stringResource(R.string.send_later)) }, enabled = sendLater != null,
+                    onClick = { menu = false; sendLater?.invoke() })
+            }
             if (write != null) DropdownMenuItem(text = { Text(stringResource(R.string.write_opencode)) },
                 onClick = { menu = false; write() })
             if (!editing && draft.isNotBlank()) DropdownMenuItem(text = { Text(stringResource(R.string.change_destination)) },
@@ -102,12 +110,6 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
             if (call != null) DropdownMenuItem(text = { Text(stringResource(R.string.add_call)) }, onClick = { menu = false; call() })
             if (!editing && draft.isBlank()) WidgetKind.entries.forEach { kind ->
                 DropdownMenuItem(text = { Text(stringResource(kind.createLabel)) }, onClick = { menu = false; building = kind })
-            }
-            if (!editing) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.preview_message)) }, enabled = draft.isNotBlank(),
-                    onClick = { menu = false; tools.preview(draft, editing, chat) })
-                DropdownMenuItem(text = { Text(stringResource(R.string.send_later)) }, enabled = draft.isNotBlank() && sendLater != null,
-                    onClick = { menu = false; sendLater?.invoke() })
             }
             if (sendKeys != null) DropdownMenuItem(text = { Text(stringResource(R.string.send_keys)) }, onClick = { menu = false; sendKeys() })
             if (!editing && LocalSavedFeatures.current.serverDrafts) {
