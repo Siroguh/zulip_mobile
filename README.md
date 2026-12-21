@@ -2,7 +2,7 @@
 
 Rill is a Zulip client for Android 13 and later. Follow topics, reply in channels and direct messages, and switch between organizations.
 
-**[Features and screenshots](IMPLEMENTATION.md)** · What’s available, what’s partially supported and what’s planned.
+**[Features and screenshots](FEATURES.md)** · [To-do list and priorities](IMPLEMENTATION.md)
 
 ![Sign-in, the demo inbox, and a topic in dark mode on Android 15](android/docs/demo.png)
 

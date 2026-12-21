@@ -1,6 +1,6 @@
 # Rill for Android
 
-[Features and screenshots](../IMPLEMENTATION.md) · [Sign in](#first-run) · [Profiles](#profiles) · [Channels](#channels) · [Message actions](#message-actions) · [Message tools](#message-tools)
+[Features and screenshots](../FEATURES.md) · [Sign in](#first-run) · [Profiles](#profiles) · [Channels](#channels) · [Message actions](#message-actions) · [Message tools](#message-tools)
 
 ## Build
 
