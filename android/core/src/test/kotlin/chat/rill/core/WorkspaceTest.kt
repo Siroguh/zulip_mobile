@@ -7980,7 +7980,7 @@ class WorkspaceTest {
         val again = summaries.search(filter.copy(query = "Plan", participated = true))
         assertFalse(again.searching)
         assertEquals(listOf(7L, 6L, 3L), again.rows.map { it.latest.id })
-        assertSame(all.first(), again.rows.first())
+        assertSame(all.first().latest, again.rows.first().latest)
         assertEquals(original.size, reads)
     }
 
@@ -8006,6 +8006,115 @@ class WorkspaceTest {
         assertEquals(3L, find("Details").rows.single().latest.id)
         assertEquals(5L, find("visible").rows.single().latest.id)
         assertEquals(listOf(3L, 5L), rows.filter { it.cachedPreview != null }.map { it.id })
+    }
+
+    @Test fun `the newest matching reply replaces an earlier warm hit without duplicating its conversation`() = runTest {
+        val sam = Person(2, "Sam")
+        val warm = Message(10, sam, first, 0, "warm plan", false)
+        warm.preview
+        val newer = warm.copy(id = 11, html = "<p>${"🚀".repeat(32)} new <b>PLAN</b> for review</p>")
+        val latest = warm.copy(id = 12, html = "unrelated")
+        val state = Workspace(messages = listOf(warm, newer, latest))
+        val summaries = ConversationSummaries(state, 1, "")
+        val search = summaries.search(RecentFilter(query = "plan"))
+        assertSame(warm, search.rows.single().match?.message)
+        val row = search.complete().single()
+        assertSame(latest, row.latest)
+        val match = row.match!!
+        assertSame(newer, match.message)
+        assertEquals("PLAN", match.excerpt.substring(match.range))
+        assertFalse(match.excerpt.contains('�'))
+        assertEquals(match.excerpt, match.excerpt.toByteArray().decodeToString())
+        assertTrue(match.excerpt.startsWith("…"))
+        assertTrue(match.excerpt.startsWith("…new PLAN"))
+        assertNull(summaries.search(RecentFilter(query = "Inbox")).rows.single().match)
+        assertSame(latest, summaries.search(RecentFilter(query = "sam")).rows.single().match?.message)
+    }
+
+    @Test fun `context requires a matching live chat page even when a parent feed contains the ID`() {
+        val cache = WorkspaceCache().apply { clear(registered = true) }
+        val selected = Message(10, Person(2, "Sam"), first, 0, "hello", true)
+        val page = Page(listOf(selected), true)
+        cache.rememberLatest(Feed.Recent, page, cache.revision)
+        assertNull(cache.context(selected))
+        cache.rememberLatest(Feed.Chat(first), page, cache.revision)
+        assertEquals(page, cache.context(selected.copy(unread = false)))
+        assertNull(cache.context(selected.copy(html = "edited")))
+        assertNull(cache.context(selected.copy(conversation = second)))
+        assertNull(cache.context(selected.copy(id = 9)))
+        cache.update(listOf(MessageUpdate.Flags(setOf(10), MessageUpdate.Flag.Collapsed, true)))
+        assertNull(cache.context(selected))
+        cache.clear()
+        assertNull(cache.context(selected))
+    }
+
+    @Test fun `a loaded match opens the exact live conversation without a request and protects unread state and drafts`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.MutedUsers(emptySet()), Change.Subscriptions(listOf(Subscription(channel)))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        store.dispatch(Action.Edit("keep"))
+        store.dispatch(Action.Back)
+        store.dispatch(Action.FilterRecent(RecentFilter(query = "hello")))
+        val before = store.state.value
+        val match = ConversationSummaries(before, client.me.id, "").search(before.recentFilter).complete().single().match!!
+        val fetches = client.fetches
+        val open = Action.OpenMatch(before.visit, match)
+        store.dispatch(open)
+        assertEquals(Screen.Thread(first, match.message.id), store.state.value.screen)
+        assertTrue(store.state.value.pausedForLink)
+        assertFalse(store.state.value.loading)
+        assertEquals("keep", store.state.value.draft)
+        store.dispatch(Action.Seen(listOf(match.message.id)))
+        advanceUntilIdle()
+        assertTrue(client.read.isEmpty())
+        store.dispatch(Action.Back)
+        assertEquals(before.recentFilter, store.state.value.recentFilter)
+        store.dispatch(open)
+        assertEquals(before.screen, store.state.value.screen)
+        store.dispatch(Action.FilterRecent(RecentFilter(query = "another")))
+        store.dispatch(open.copy(visit = store.state.value.visit))
+        assertEquals(before.screen, store.state.value.screen)
+        assertEquals(fetches, client.fetches)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `an uncached Direct hit requests its anchor once and Back restores the query without accepting hidden hits`() = runTest {
+        val client = Client()
+        val sam = Person(2, "Sam")
+        val chat = Conversation.Direct.of(listOf(sam), client.me)
+        val message = Message(8, sam, chat, 0, "review", true)
+        val calls = mutableListOf<Position>()
+        client.pageFor = { feed, position ->
+            if (feed is Feed.Chat) {
+                assertEquals(chat.key, feed.conversation.key)
+                calls.add(position)
+            }
+            Page(listOf(message), true)
+        }
+        val store = WorkspaceStore(client, this)
+        store.mutes.apply(emptySet())
+        store.dispatch(Action.Select(Tab.Direct))
+        advanceUntilIdle()
+        store.dispatch(Action.FilterDirect("review"))
+        val direct = store.state.value
+        val match = ConversationSummaries(direct, client.me.id, "").search(RecentFilter(query = direct.directFilter)).complete().single().match!!
+        store.dispatch(Action.OpenMatch(direct.visit, match))
+        advanceUntilIdle()
+        assertEquals(listOf(Position.Around(8)), calls)
+        assertTrue(store.state.value.pausedForLink)
+        store.dispatch(Action.Back)
+        advanceUntilIdle()
+        assertEquals("review", store.state.value.directFilter)
+        store.mutes.apply(setOf(sam.id))
+        store.dispatch(Action.OpenMatch(store.state.value.visit, match))
+        assertEquals(direct.screen, store.state.value.screen)
+        store.dispatch(Action.Select(Tab.Recent))
+        assertEquals("", store.state.value.directFilter)
     }
 
     @Test fun `Recent filter and keyword survive Back and tab switches in one workspace only`() = runTest {

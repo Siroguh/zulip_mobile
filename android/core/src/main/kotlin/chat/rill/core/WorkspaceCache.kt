@@ -71,6 +71,16 @@ internal class WorkspaceCache {
     val recent: Page? get() = latest(Feed.Recent)
     fun latest(feed: Feed): Page? = if (connected && feed !is Feed.Results) pages[key(feed)] else null
 
+    /** A locally selected hit may use an exact, up-to-date chat page. Parent feeds
+     * don't establish continuity, even if they happen to contain the same ID. */
+    fun context(selected: Message): Page? {
+        val page = latest(Feed.Chat(selected.conversation)) ?: return null
+        val row = page.messages.find { it.id == selected.id } ?: return null
+        return page.takeIf { !row.collapsed && row.conversation.key == selected.conversation.key && row.match == selected.match &&
+            row.sender == selected.sender && row.html == selected.html && row.widget == selected.widget &&
+            row.previewsHidden == selected.previewsHidden && row.action == selected.action }
+    }
+
     /** Only an exact conversation window can satisfy a previous-page request. */
     fun before(chat: Conversation, anchor: Long, limit: Int): Page? {
         if (!connected) return null

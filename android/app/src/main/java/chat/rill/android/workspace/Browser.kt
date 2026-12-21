@@ -12,6 +12,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -225,11 +227,12 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                     { state.subscriptions[it.id]?.folder }, ::rows)
             } else {
                 items(rows, key = { it.latest.conversation.key }) { row ->
+                    val match = row.match?.takeIf { it.message.id > 0 && !it.message.collapsed && it.message.conversation.key !in state.topicMoves }
                     ConversationRow(row.latest, row.unread, me, availability = availability, count = row.count, visibility = row.visibility,
-                        modifier = rowKeys(row.latest.conversation),
+                        modifier = rowKeys(row.latest.conversation), match = match,
                         mark = row.count?.let { markChat(it.chat) },
                         options = { chat, menu, show -> Options(chat, row.latest.id.takeIf { it > 0 }, menu, show) }) {
-                        dispatch(Action.Open(row.latest.conversation))
+                        if (match != null) dispatch(Action.OpenMatch(state.visit, match)) else dispatch(Action.Open(row.latest.conversation))
                     }
                 }
             }
@@ -338,7 +341,7 @@ private fun RowCounter(count: Int, mentions: Int, label: String, mark: (() -> Un
 
 @Composable
 private fun ConversationRow(message: Message?, unread: Boolean, me: Person,
-                            modifier: Modifier = Modifier,
+                            modifier: Modifier = Modifier, match: LocalMatch? = null,
                             availability: AvailabilityState? = null, count: UnreadRow? = null,
                             visibility: TopicVisibility? = null, grouped: Boolean = false,
                             mark: (() -> Unit)?, options: @Composable (Conversation.Thread, Boolean, (Boolean) -> Unit) -> Unit, onClick: () -> Unit) {
@@ -346,8 +349,9 @@ private fun ConversationRow(message: Message?, unread: Boolean, me: Person,
     var menu by remember(chat.key) { mutableStateOf(false) }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         val label = stringResource(if (chat is Conversation.Thread) R.string.topic_actions else R.string.conversation_actions)
-        ConversationSummary(Modifier.weight(1f).combinedClickable(onClick = onClick, onLongClickLabel = label, onLongClick = { menu = true }),
-            chat, message, unread, me, availability, count, visibility, grouped)
+        ConversationSummary(Modifier.weight(1f).combinedClickable(onClick = onClick, onLongClickLabel = label,
+            onClickLabel = if (match != null) stringResource(R.string.view_in_context) else null, onLongClick = { menu = true }),
+            chat, message, unread, me, availability, count, visibility, grouped, match)
         if (count != null) RowCounter(count.count, count.mentions,
             stringResource(R.string.mark_destination_read, destinationLabel(chat)), mark)
         if (chat is Conversation.Thread) options(chat, menu) { menu = it }
@@ -364,7 +368,8 @@ private fun ConversationRow(message: Message?, unread: Boolean, me: Person,
 
 @Composable
 private fun ConversationSummary(modifier: Modifier, chat: Conversation, message: Message?, unread: Boolean, me: Person,
-                                availability: AvailabilityState?, count: UnreadRow?, visibility: TopicVisibility?, grouped: Boolean) {
+                                availability: AvailabilityState?, count: UnreadRow?, visibility: TopicVisibility?, grouped: Boolean,
+                                match: LocalMatch?) {
     val hidden = LocalMutedUsers.current
     val channel = (chat as? Conversation.Thread)?.channel
     val muted = palette.onSurfaceVariant
@@ -383,7 +388,7 @@ private fun ConversationSummary(modifier: Modifier, chat: Conversation, message:
             if (visibility == TopicVisibility.Muted || visibility == TopicVisibility.Followed) {
                 Text(stringResource(if (visibility == TopicVisibility.Muted) R.string.muted else R.string.followed), color = muted, style = type.labelSmall)
             }
-            if (message != null) Text(timeLabel(message.timestamp), color = muted, style = type.labelSmall)
+            if (message != null) Text(timeLabel(match?.message?.timestamp ?: message.timestamp), color = muted, style = type.labelSmall)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(chat.displayTitle(), Modifier.weight(1f), style = type.titleMedium,
@@ -394,7 +399,20 @@ private fun ConversationSummary(modifier: Modifier, chat: Conversation, message:
             if (unread && count == null) UnreadDot(Modifier.padding(start = 8.dp))
         }
         if (message == null) return@Column
-        if (message.sender.id in hidden) Text(stringResource(R.string.muted_message), color = muted, style = type.bodyMedium)
+        if (match != null && match.message.sender.id !in hidden) {
+            val name = if (match.message.sender.id == me.id) stringResource(R.string.you) else match.message.sender.name.substringBefore(' ')
+            val prefix = if (match.sender) stringResource(R.string.local_match_sender, "") else stringResource(R.string.preview, name, "")
+            val highlight = palette.secondary.copy(alpha = .21f)
+            val text = remember(match, prefix, highlight) {
+                buildAnnotatedString {
+                    append(prefix)
+                    append(match.excerpt)
+                    addStyle(SpanStyle(background = highlight), prefix.length + match.range.first, prefix.length + match.range.last + 1)
+                }
+            }
+            Text(text, style = type.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.local_view_match), style = type.labelMedium, color = muted)
+        } else if (message.sender.id in hidden) Text(stringResource(R.string.muted_message), color = muted, style = type.bodyMedium)
         else if (message.collapsed) Text(stringResource(R.string.collapsed_message), color = muted, style = type.bodyMedium)
         else {
             val from = if (message.sender.id == me.id) stringResource(R.string.you) else message.sender.name.substringBefore(' ')

@@ -196,6 +196,11 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
         }
     }
     if (lookup != null && screen != null) LookupMessages(lookup, store.lookup, state, screen.chat, client.organization)
+    if (!hidden && !searching && state.jump == 0L && screen?.target != null && !state.loading && state.problem == null &&
+        messages.none { it.id == target }) {
+        Text(stringResource(R.string.anchor_missing), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            style = type.bodySmall, color = palette.onSurfaceVariant)
+    }
     if (!hidden && !searching && enabled && state.pausedForLink) {
         Row(Modifier.fillMaxWidth().background(palette.surfaceContainerHigh).padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {

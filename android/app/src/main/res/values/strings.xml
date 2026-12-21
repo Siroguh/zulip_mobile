@@ -820,6 +820,9 @@
     <string name="expand_inbox">Expand all channels and folders</string>
     <string name="you">You</string>
     <string name="preview">%1$s: %2$s</string>
+    <string name="local_match_sender">From: %1$s</string>
+    <string name="local_view_match">View matching message</string>
+    <string name="anchor_missing">The selected message isn’t in this conversation window.</string>
     <string name="latest">Jump to latest</string>
     <string name="jump_to">Jump to…</string>
     <string name="open_feeds">Open message feeds at</string>

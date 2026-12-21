@@ -19,7 +19,36 @@ data class RecentFilter(
     internal val words = query.suggestionWords().filter { it.isNotEmpty() }
 }
 
-data class RecentRow(val latest: Message, val unread: Boolean, val count: UnreadRow?, val visibility: TopicVisibility)
+data class RecentRow(val latest: Message, val unread: Boolean, val count: UnreadRow?, val visibility: TopicVisibility,
+                     val match: LocalMatch? = null)
+
+/** Use only the sender or the same spoiler-safe preview used by the list. */
+class LocalMatch private constructor(val message: Message, internal val keyword: String, val sender: Boolean,
+                                     val excerpt: String, val range: IntRange) {
+    companion object {
+        internal fun find(message: Message, keyword: String, preview: String?): LocalMatch? {
+            val name = message.sender.name
+            val nameStart = name.indexOf(keyword, ignoreCase = true)
+            val sender = nameStart >= 0
+            val text = if (sender) name else preview ?: return null
+            val start = if (sender) nameStart else text.indexOf(keyword, ignoreCase = true)
+            if (start < 0) return null
+            // Keep the hit near the start even for a long code block. Don't split surrogate pairs.
+            var from = if (start <= 32) 0 else start - 18
+            if (from > 0) {
+                val space = (from until start).firstOrNull { text[it].isWhitespace() }
+                if (space != null) from = space + 1
+            }
+            var to = (start + keyword.length + 96).coerceAtMost(text.length)
+            if (from > 0 && text[from].isLowSurrogate()) from--
+            if (to < text.length && text[to].isLowSurrogate()) to++
+            val prefix = if (from > 0) "…" else ""
+            val excerpt = prefix + text.substring(from, to) + if (to < text.length) "…" else ""
+            val offset = prefix.length + start - from
+            return LocalMatch(message, keyword, sender, excerpt, offset until offset + keyword.length)
+        }
+    }
+}
 
 /** Only conversation summaries can use an unconfirmed message as their last line. */
 fun Workspace.conversationPreviews(): List<Message> {
@@ -93,24 +122,23 @@ class ConversationSummaries(state: Workspace, me: Long, emptyTopic: String, dire
                 continue
             }
             val cold = mutableListOf<Message>()
-            val hit = entry.messages.any { message ->
-                if (message.sender.id in muted) return@any false
-                if (message.sender.name.contains(keyword, true)) return@any true
-                if (message.collapsed) return@any false
-                val text = message.cachedPreview
-                if (text == null) cold.add(message)
-                text?.contains(keyword, true) == true
+            val hit = entry.messages.firstNotNullOfOrNull { message ->
+                if (message.sender.id in muted) return@firstNotNullOfOrNull null
+                val text = if (message.collapsed) null else message.cachedPreview
+                val hit = LocalMatch.find(message, keyword, text)
+                if (hit == null && text == null && !message.collapsed) cold.add(message)
+                hit
             }
-            if (hit) matches.add(entry.row)
-            else if (cold.isNotEmpty()) pending.add(PendingPreview(matches.size, entry.row, cold))
+            if (cold.isNotEmpty()) pending.add(PendingPreview(matches.size, entry.row, cold, hit != null))
+            if (hit != null) matches.add(entry.row.copy(match = hit))
         }
         return ConversationMatches(matches, keyword, pending)
     }
 }
 
-internal class PendingPreview(val before: Int, val row: RecentRow, val messages: List<Message>)
+internal class PendingPreview(val before: Int, val row: RecentRow, val messages: List<Message>, val hasEarlierHit: Boolean)
 
-/** A cold preview can add a result, never displace a known match. Merge in activity order. */
+/** Merge in activity order, upgrading an existing excerpt when a newer reply matches. */
 class ConversationMatches internal constructor(val rows: List<RecentRow>, private val keyword: String,
                                                private val pending: List<PendingPreview>) {
     val searching get() = pending.isNotEmpty()
@@ -122,7 +150,14 @@ class ConversationMatches internal constructor(val rows: List<RecentRow>, privat
                 var index = 0
                 for (candidate in pending) {
                     while (index < candidate.before) add(rows[index++])
-                    if (candidate.messages.any { ensureActive(); it.preview.contains(keyword, true) }) add(candidate.row)
+                    val hit = candidate.messages.firstNotNullOfOrNull {
+                        ensureActive()
+                        LocalMatch.find(it, keyword, it.preview)
+                    }
+                    if (hit != null) {
+                        add(candidate.row.copy(match = hit))
+                        if (candidate.hasEarlierHit) index++
+                    }
                 }
                 while (index < rows.size) add(rows[index++])
             }

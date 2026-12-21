@@ -25,6 +25,7 @@ data class Workspace(
     val topics: List<Topic> = emptyList(),
     val topicFilter: TopicFilter = TopicFilter(),
     val recentFilter: RecentFilter = RecentFilter(),
+    val directFilter: String = "",
     val topicRules: TopicRules = TopicRules(),
     val people: List<Person> = emptyList(),
     val mutedUsers: Set<Long> = emptySet(),
@@ -106,6 +107,8 @@ sealed interface Action {
     data class OpenChannel(val channel: Channel) : Action
     data class FilterTopics(val filter: TopicFilter) : Action
     data class FilterRecent(val filter: RecentFilter) : Action
+    data class FilterDirect(val query: String) : Action
+    data class OpenMatch(val visit: Long, val match: LocalMatch) : Action
     data class FilterInbox(val filter: InboxFilter) : Action
     data class OpenFeed(val channel: Channel) : Action
     data class ToggleChannelFeed(val channel: Channel) : Action
@@ -689,6 +692,22 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             is Action.OpenChannel -> push(Screen.Topics(action.channel))
             is Action.FilterTopics -> if (current.screen is Screen.Topics) current = current.copy(topicFilter = action.filter)
             is Action.FilterRecent -> if (current.screen == Screen.Home(Tab.Recent)) current = current.copy(recentFilter = action.filter)
+            is Action.FilterDirect -> if (current.screen == Screen.Home(Tab.Direct)) current = current.copy(directFilter = action.query)
+            is Action.OpenMatch -> {
+                val visible = state.value
+                val message = action.match.message
+                val chat = message.conversation
+                val query = when (visible.screen) {
+                    Screen.Home(Tab.Recent) -> visible.recentFilter.query
+                    Screen.Home(Tab.Direct) -> visible.directFilter
+                    else -> return
+                }
+                if (action.visit != visible.visit || action.match.keyword != query.trim() || message.id <= 0 || message.collapsed ||
+                    !visible.mutesLoaded || message.sender.id in visible.mutedUsers || chat.mutedDirect(visible.mutedUsers) ||
+                    message !in visible.messages || chat.key in visible.topicMoves) return
+                val page = if (outbox.snapshot(Feed.Chat(chat)).isEmpty()) cache.context(message) else null
+                push(Screen.Thread(chat, message.id), pausedForLink = true, matchPage = page)
+            }
             is Action.FilterInbox -> if ((current.screen as? Screen.Results)?.inbox == true) {
                 val previous = current.feed
                 current = current.copy(inboxFilter = action.filter)
@@ -1182,14 +1201,15 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
     }
 
-    private fun push(screen: Screen, returnReminder: Long? = null, returnUploads: UploadView? = null, pausedForLink: Boolean = false) {
+    private fun push(screen: Screen, returnReminder: Long? = null, returnUploads: UploadView? = null, pausedForLink: Boolean = false,
+                     matchPage: Page? = null) {
         history.addLast(current.copy(unreads = null, inboxPeople = emptyMap(), topicSettings = TopicSettings(), topicFailure = null,
             topicMoves = emptyMap(), moveReview = null, inspection = null, outgoing = emptyList(), draft = "",
             returnReminder = returnReminder, returnUploads = returnUploads))
-        show(Workspace(screen = screen, pausedForLink = pausedForLink))
+        show(Workspace(screen = screen, pausedForLink = pausedForLink), matchPage)
     }
 
-    private fun show(next: Workspace) {
+    private fun show(next: Workspace, matchPage: Page? = null) {
         request?.cancel()
         pageChanges = null
         topicChanges = null
@@ -1236,7 +1256,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             unreads = current.unreads, starCount = current.starCount, inboxPeople = current.inboxPeople,
             mutedUsers = current.mutedUsers, mutesLoaded = current.mutesLoaded, verifiedEmptyDirect = false)
         val landing = reading.state.value.options?.landing
-        val restored = cache.restore(current, landing)
+        val restored = if (matchPage == null) cache.restore(current, landing) else current.copy(messages = matchPage.messages,
+            more = !matchPage.oldest, historyLimited = matchPage.historyLimited, loading = false)
         if (restored != null) {
             current = restored
             emptyThreadWindow = restored.screen is Screen.Thread && restored.messages.isEmpty()
