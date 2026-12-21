@@ -108,7 +108,11 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                 QuoteStep.Channels -> if (!panel.awaitingFiles) {
                     TextButton(quotes::direct, enabled = enabled) { Text(stringResource(R.string.forward_direct)) }
                     Field(channelFilter, { channelFilter = it }, stringResource(R.string.filter_channels), icon = R.drawable.ms_search)
-                    val channels = state.channels.filter { it.name.contains(channelFilter.trim().removePrefix("#"), true) }
+                    val available = remember(state.subscriptions) { state.channels }
+                    val channels = remember(available, channelFilter) {
+                        val query = channelFilter.trim().removePrefix("#")
+                        if (query.isEmpty()) available else available.filter { it.name.contains(query, true) }
+                    }
                     if (channels.isEmpty() && !waiting) Text(stringResource(R.string.no_matches), style = type.bodySmall)
                     LazyColumn(Modifier.weight(1f, fill = false)) {
                         items(channels, key = Channel::id) { row ->

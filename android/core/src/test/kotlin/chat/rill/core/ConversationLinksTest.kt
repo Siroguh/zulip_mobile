@@ -93,15 +93,47 @@ class ConversationLinksTest {
         val next = query.topics(channel).insert("layout in").channelQuery(channels, null)!!
         assertEquals(channel, next.channel)
         val rows = listOf(Topic("Inbox layout", 10), Topic("Layout", 12))
-        val hit = next.topics(rows, "general chat", Setting.TopicOrder.Recent, 525).single()
+        val hit = next.matchingTopics(rows.orderedBy(Setting.TopicOrder.Recent), "general chat", 525).single()
         assertEquals("🚀 See #**Release notes>Inbox layout**, ok?", next.complete(channel, hit, 525).text)
         for (text in listOf("#>", "#release notes>", "#**Release notes** >")) {
             val link = Selection(text, text.length).channelQuery(channels, channel)!!
             assertEquals(channel, link.channel)
             assertEquals("#**Release notes>** ", link.complete(channel, Topic("", 99), 346).text)
-            assertTrue(link.topics(listOf(Topic("", 99)), "general chat", Setting.TopicOrder.Recent, 345).isEmpty())
+            assertTrue(link.matchingTopics(listOf(Topic("", 99)), "general chat", 345).isEmpty())
         }
         assertNull(Selection("#>", 2).channelQuery(channels, null))
+    }
+
+    @Test fun `channel search and composer link suggestions keep prefix priority without reading the whole directory`() {
+        val channels = object : AbstractList<Channel>() {
+            override val size = 10000
+            override fun get(index: Int): Channel {
+                check(index < 150)
+                return Channel(index + 1L, if (index < 100) "Other team $index" else "Team $index")
+            }
+        }
+        val link = Selection("#team", 5).channelQuery(channels, null)!!
+        val search = Selection("channel:team", 12).searchCompletion(channels, 525)!!
+        val options = search.options(Workspace(), SearchData(), "", 1, channels)
+        assertEquals((101L..150L).toList(), options.map { it.id })
+        assertEquals(link.channels(channels).map { "#${it.name}" }, options.map { it.label })
+        assertEquals("channel:\"Team 100\" ", search.choose(options.first()).text)
+    }
+
+    @Test fun `composer topic suggestions filter the ranked list until fifty eligible matches`() {
+        val channel = Channel(10, "design")
+        val query = Selection("#>plan", 6).channelQuery(listOf(channel), channel)!!
+        val ranked = object : AbstractList<Topic>() {
+            override val size = 10000
+            override fun get(index: Int): Topic {
+                check(index < 52)
+                return Topic(when (index) { 0 -> ""; 1 -> "Design"; else -> "Plan $index" }, 10000L - index)
+            }
+        }
+        assertEquals((2..51).map { "Plan $it" }, query.matchingTopics(ranked, "Planning", 345).map { it.name })
+        val items = listOf(Topic("✔ Plan", 6), Topic("Plan B", 3), Topic("Plan A", 5))
+        val matches = query.matchingTopics(items.orderedBy(Setting.TopicOrder.ResolvedLast), "", 525)
+        assertEquals(listOf("Plan A", "Plan B", "✔ Plan"), matches.map { it.name })
     }
 
     @Test fun `channel completion ignores URLs and code and avoids accidental message links`() {

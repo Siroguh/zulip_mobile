@@ -83,6 +83,8 @@ At the bottom of a topic, DM, channel or Combined feed, **Mark all as read** app
 
 Channel navigation, topic search suggestions and topic links in drafts share the same live list. **Top unread topic** can jump directly to the first unread message using the account’s complete unread list, including read actions still awaiting confirmation. If the list is incomplete or out of date, Rill searches the channel for unread messages first.
 
+Search suggests up to 50 matching people, channels or topics. Names starting with what you typed come first. In a draft, type `#` to find a channel and choose **Topics** to see matching topics in that channel’s preferred order.
+
 **Account → Appearance** switches Rill between **Follow system**, **Light** and **Dark** across accounts and sign-in on this device. The separate web and desktop section controls the account’s theme, font size, line spacing, full width, image animation, user list, inactive channels and right-click actions. Admins can choose independent starting values in **New user defaults → Web and desktop appearance**. **Privacy → Hide AI features** is available when the server supports topic summaries.
 
 **Account → Language** (level 80+) sets the language of Zulip web and desktop, personal automated messages and email notifications. Rill's interface is currently English. Search by native name, device-language name, English name or code, then review and save. **Organization settings → Organization language** lets admins independently set the language for channel notices and invitation emails, also used as a fallback for new accounts. Zulip validates the available translations on save; the list can differ by server version.

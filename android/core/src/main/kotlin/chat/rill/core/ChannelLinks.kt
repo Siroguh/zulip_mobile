@@ -10,15 +10,15 @@ data class ChannelQuery(val range: Selection, val channel: Channel?, val query: 
         return range.insert(channel.markdownLink(topic, level) + space)
     }
 
-    fun channels(items: List<Channel>): List<Channel> = items.filter { it.name.contains(query, true) }
-        .sortedBy { !it.name.startsWith(query, true) }.take(50)
+    fun channels(items: List<Channel>): List<Channel> = items.asSequence()
+        .suggestions({ it.name.startsWith(query, true) }, { it.name.contains(query, true) })
 
-    fun topics(items: List<Topic>, empty: String, order: Setting.TopicOrder, level: Int): List<Topic> {
-        val words = query.trim().split(Regex("\\s+"))
-        return items.filter { row ->
+    fun matchingTopics(ranked: List<Topic>, empty: String, level: Int): List<Topic> {
+        val words = query.suggestionWords()
+        return ranked.asSequence().filter { row ->
             val label = row.name.ifEmpty { empty }
             (row.name.isNotEmpty() || level >= 346) && words.all { label.contains(it, true) }
-        }.orderedBy(order).take(50)
+        }.take(50).toList()
     }
 }
 

@@ -246,7 +246,7 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     } else if (emoji != null && (link == null || emoji.range.start > link.range.start)) {
         EmojiSuggestions(emoji, dismiss = { dismissal = selection }, change = { next -> transform { next } })
     } else if (link != null && (mention == null || link.range.start > mention.range.start)) {
-        ChannelSuggestions(link, store, state, dismiss = { dismissal = selection }, change = { next -> transform { next } })
+        ChannelSuggestions(link, store, state, channels, dismiss = { dismissal = selection }, change = { next -> transform { next } })
     } else if (mention != null) {
         MentionSuggestions(store.groups, mention, store.client.me.id, chat is Conversation.Thread,
             dismiss = { dismissal = selection }, change = { next -> transform { next } })

@@ -12,6 +12,23 @@ sealed interface SearchSource {
 
 data class SearchOption(val label: String, val operand: String, val id: Long? = null, val filter: SearchFilter? = null)
 
+private val whitespace = Regex("\\s+")
+internal fun String.suggestionWords() = trim().split(whitespace)
+
+/** Preserve source order within each group. Once the prefix group fills the list,
+ * later matches cannot affect the result. */
+internal inline fun <T> Sequence<T>.suggestions(prefix: (T) -> Boolean, matches: (T) -> Boolean): List<T> {
+    val first = mutableListOf<T>()
+    val other = mutableListOf<T>()
+    for (row in this) {
+        if (prefix(row)) {
+            first += row
+            if (first.size == 50) return first
+        } else if (other.size < 50 && matches(row)) other += row
+    }
+    return first + other.take(50 - first.size)
+}
+
 data class SearchCompletion(val range: Selection, val source: SearchSource, val query: String,
                             val direct: Boolean, val selected: Set<Long>, val level: Int) {
     fun choose(option: SearchOption, another: Boolean = false): Selection {
@@ -23,43 +40,35 @@ data class SearchCompletion(val range: Selection, val source: SearchSource, val 
         return range.insert(option.operand + suffix)
     }
 
-    fun options(state: Workspace, data: SearchData, emptyTopic: String, me: Long): List<SearchOption> {
-        val words = query.trim().split(Regex("\\s+"))
-        fun matches(label: String, id: Long? = null) = (id != null && id.toString() == query) || words.all { label.contains(it, true) }
-        val options = when (source) {
+    fun options(state: Workspace, data: SearchData, emptyTopic: String, me: Long,
+                channels: List<Channel> = if (source == SearchSource.Channels) state.channels else emptyList()): List<SearchOption> {
+        val words = query.suggestionWords()
+        val numeric = query.toLongOrNull()?.takeIf { it.toString() == query }
+        fun matches(label: String, id: Long? = null) = (id != null && id == numeric) || words.all { label.contains(it, true) }
+        return when (source) {
             is SearchSource.Filters -> source.choices.filter { matches(it.operand) }.map {
                 SearchOption(it.syntax, it.operand, filter = it)
-            }
-            SearchSource.Channels -> state.channels.filter { matches(it.name, it.id) }.map {
+            }.sortedBy { !it.label.startsWith(query, true) }.take(50)
+            SearchSource.Channels -> channels.asSequence().suggestions({ it.name.startsWith(query, true) }, { matches(it.name, it.id) }).map {
                 val value = if (it.name.toLongOrNull() != null) it.id.toString() else it.name.searchOperand()
                 SearchOption("#${it.name}", value, it.id)
             }
             SearchSource.People -> {
                 if (!state.mutesLoaded || data.source != source) return emptyList()
-                // Preserve prefix priority without sorting the whole organization on every keystroke.
-                val prefix = mutableListOf<Person>()
-                val other = mutableListOf<Person>()
-                for (person in data.people) {
-                    if (person.id in state.mutedUsers || person.id in selected || selected.isNotEmpty() && person.id == me) continue
-                    if (person.name.removePrefix("#").startsWith(query, true)) {
-                        prefix += person
-                        if (prefix.size == 50) break
-                    } else if (other.size < 50 && (matches(person.name, person.id) || person.id == me && query.equals("me", true))) other += person
-                }
-                return (prefix + other.take(50 - prefix.size)).map { SearchOption(it.name, if (it.id == me) "me" else it.id.toString(), it.id) }
+                data.people.asSequence().filterNot { it.id in state.mutedUsers || it.id in selected || selected.isNotEmpty() && it.id == me }
+                    .suggestions({ it.name.removePrefix("#").startsWith(query, true) }, { matches(it.name, it.id) || it.id == me && query.equals("me", true) })
+                    .map { SearchOption(it.name, if (it.id == me) "me" else it.id.toString(), it.id) }
             }
             is SearchSource.Topics -> {
-                val names = if (source.channel == null) state.messages.asReversed().mapNotNull {
+                val names = if (source.channel == null) state.messages.asReversed().asSequence().mapNotNull {
                     (it.conversation as? Conversation.Thread)?.topic
-                } else if (data.source == source) data.topics.map { it.name } else return emptyList()
-                names.distinctBy { it.lowercase() }.mapNotNull { name ->
-                    if (name.isEmpty() && level < 334) return@mapNotNull null
-                    val label = name.ifEmpty { emptyTopic }
-                    if (matches(label)) SearchOption(label, name.searchOperand()) else null
-                }
+                } else if (data.source == source) data.topics.asSequence().map { it.name } else return emptyList()
+                fun label(name: String) = name.ifEmpty { emptyTopic }
+                names.filter { it.isNotEmpty() || level >= 334 }.distinctBy { it.lowercase() }
+                    .suggestions({ label(it).removePrefix("#").startsWith(query, true) }, { matches(label(it)) })
+                    .map { SearchOption(label(it), it.searchOperand()) }
             }
         }
-        return options.sortedBy { !it.label.removePrefix("#").startsWith(query, true) }.take(50)
     }
 }
 

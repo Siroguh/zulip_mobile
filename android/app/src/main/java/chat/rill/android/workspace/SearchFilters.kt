@@ -85,7 +85,8 @@ internal fun SearchFilters(level: Int, scoped: Boolean, insert: (String) -> Unit
 
 @Composable
 internal fun SearchChoices(input: Selection, store: WorkspaceStore, state: Workspace, level: Int, change: (Selection) -> Unit) {
-    val completion = remember(input, state.subscriptions, level) { input.searchCompletion(state.channels, level) } ?: return
+    val channels = remember(state.subscriptions) { state.channels }
+    val completion = remember(input, channels, level) { input.searchCompletion(channels, level) } ?: return
     val suggestions = store.searchSuggestions
     val data by suggestions.state.collectAsStateWithLifecycle()
     val source = completion.source
@@ -95,8 +96,9 @@ internal fun SearchChoices(input: Selection, store: WorkspaceStore, state: Works
     }
     val me = store.client.me.id
     val empty = LocalEmptyTopic.current
-    val options = remember(completion, data, state.subscriptions, state.messages, state.mutedUsers, state.mutesLoaded, empty, me) {
-        completion.options(state, data, empty, me)
+    val recent = if (source is SearchSource.Topics && source.channel == null) state.messages else null
+    val options = remember(completion, data, channels, recent, state.mutedUsers, state.mutesLoaded, empty, me) {
+        completion.options(state, data, empty, me, channels)
     }
     val problem = data.problem
     if (data.source != source || data.loading) LinearProgressIndicator(Modifier.fillMaxWidth())

@@ -12453,6 +12453,33 @@ class WorkspaceTest {
         assertEquals((101L..151L).filterNot { it == 102L }, options.map { it.id })
     }
 
+    @Test fun `topic suggestions stop at fifty distinct prefixes and preserve casing empty topics and recent order`() {
+        val rows = object : AbstractList<Topic>() {
+            override val size = 10000
+            override fun get(index: Int): Topic {
+                check(index < 151)
+                val label = when (index) {
+                    in 0..99 -> "Other plan $index"
+                    100 -> ""
+                    101 -> "Plan A"
+                    102 -> "PLAN A"
+                    else -> "Plan $index"
+                }
+                return Topic(label, 10000L - index)
+            }
+        }
+        val text = "channel:design topic:plan"
+        val completion = Selection(text, text.length).searchCompletion(listOf(channel), 525)!!
+        val options = completion.options(Workspace(), SearchData(completion.source, topics = rows), "Planning", 1)
+        assertEquals(listOf("Planning", "Plan A") + (103..150).map { "Plan $it" }, options.map { it.label })
+        assertEquals("channel:design topic:\"\" ", completion.choose(options.first()).text)
+        val local = Workspace(messages = listOf("Done plan", "PLAN", "Plan", "Next plan").mapIndexed { i, name ->
+            Message(i.toLong(), Person(1, "Alex"), first.copy(topic = name), 0, "", false)
+        })
+        val recent = Selection("topic:plan", 10).searchCompletion(emptyList(), 525)!!
+        assertEquals(listOf("Plan", "Next plan", "Done plan"), recent.options(local, SearchData(), "", 1).map { it.label })
+    }
+
     @Test fun `search lookups are coalesced while typing and stale directories never replace topic suggestions`() = runTest {
         var loads = 0
         val client = object : ChatClient by Client() {

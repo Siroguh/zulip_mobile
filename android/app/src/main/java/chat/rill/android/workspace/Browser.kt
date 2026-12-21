@@ -40,11 +40,15 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                 messages.any { it.sender.id !in state.mutedUsers && (it.sender.name.contains(query, true) || !it.collapsed && it.preview.contains(query, true)) }
         }
     }
-    val channels = remember(state.subscriptions, query, state.screen, folders.items) {
+    val available = remember(state.subscriptions, state.screen) {
+        if (state.screen == Screen.Home(Tab.Channels)) state.channels else emptyList()
+    }
+    val channels = remember(available, state.subscriptions, query, folders.items) {
+        if (available.isEmpty() || query.isEmpty()) return@remember available
         val matching = folders.active.filter { it.name.contains(query, true) }.map { it.id }.toSet()
-        if (state.screen == Screen.Home(Tab.Channels)) state.channels.filter {
+        available.filter {
             it.name.contains(query, true) || state.subscriptions[it.id]?.folder in matching
-        } else emptyList()
+        }
     }
     var collapsed by remember { mutableStateOf(emptySet<Long>()) }
     val channel = (state.screen as? Screen.Topics)?.channel

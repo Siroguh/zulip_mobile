@@ -17,7 +17,7 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
-internal fun ChannelSuggestions(query: ChannelQuery, store: WorkspaceStore, state: Workspace,
+internal fun ChannelSuggestions(query: ChannelQuery, store: WorkspaceStore, state: Workspace, available: List<Channel>,
                                 dismiss: () -> Unit, change: (Selection) -> Unit) {
     val channel = query.channel
     val preferences by store.preferences.state.collectAsStateWithLifecycle()
@@ -30,11 +30,12 @@ internal fun ChannelSuggestions(query: ChannelQuery, store: WorkspaceStore, stat
         suggestions.show(source)
         onDispose { suggestions.show(null) }
     }
-    val channels = remember(query, state.subscriptions) { if (channel == null) query.channels(state.channels) else emptyList() }
+    val channels = remember(query, available) { if (channel == null) query.channels(available) else emptyList() }
     val order = channel?.let { state.topicOrder(it, preferences) }
-    val topics = remember(query, data, empty, order, level) {
-        if (data.source != source || order == null) emptyList() else query.topics(data.topics, empty, order, level)
+    val ranked = remember(data, source, order) {
+        if (data.source != source || order == null) emptyList() else data.topics.orderedBy(order)
     }
+    val topics = remember(query, ranked, empty, level) { query.matchingTopics(ranked, empty, level) }
     BackHandler(onBack = dismiss)
     HorizontalDivider(color = palette.outlineVariant)
     Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
