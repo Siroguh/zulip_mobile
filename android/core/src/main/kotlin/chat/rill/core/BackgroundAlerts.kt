@@ -4,7 +4,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 /** No message text, names or URLs are needed to open an authenticated message. */
-data class AlertTarget(val message: Long, val participants: Set<Long>?) {
+data class AlertTarget(val message: Long, val participants: Set<Long>?, val channel: Boolean = false) {
     fun link() = ConversationLink.Anchored(message, true, participants?.let { ConversationLink.Direct(it) })
 }
 
@@ -16,20 +16,25 @@ data class AlertCursor(val through: Long, val target: AlertTarget? = null) {
     }
 }
 
-enum class AlertAction { Load, Enable, Check, Disable }
-data class AlertSettings(val checked: Long? = null, val busy: Boolean = false, val problem: Problem? = null)
+sealed interface AlertAction {
+    data object Load : AlertAction
+    data class Configure(val channels: Boolean) : AlertAction
+    data object Check : AlertAction
+    data object Disable : AlertAction
+}
+data class AlertSettings(val checked: Long? = null, val channels: Boolean = false, val busy: Boolean = false, val problem: Problem? = null)
 
-class BackgroundAlerts(private val scope: CoroutineScope, private val perform: suspend (AlertAction) -> Long?) {
+class BackgroundAlerts(private val scope: CoroutineScope, private val perform: suspend (AlertAction) -> AlertSettings) {
     private val mutable = MutableStateFlow(AlertSettings())
     val state = mutable.asStateFlow()
 
     fun run(action: AlertAction) {
         val before = mutable.value
-        if (before.busy || action == AlertAction.Enable && before.checked != null ||
+        if (before.busy || action is AlertAction.Configure && before.checked != null && action.channels == before.channels ||
             action in listOf(AlertAction.Check, AlertAction.Disable) && before.checked == null) return
         mutable.value = before.copy(busy = true, problem = null)
         scope.launch {
-            mutable.value = try { AlertSettings(perform(action)) }
+            mutable.value = try { perform(action) }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { before.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Storage) }
         }

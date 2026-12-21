@@ -120,4 +120,53 @@ class BackgroundApiTest {
             assertNull(api.backgroundAlerts(1, before).target)
         }
     }
+
+    @Test fun `following a topic never replays seen messages when the server omits max message ID`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = server.api()
+            val channels = fixture("background-channels").replace("\"max_message_id\": 113,", "")
+            server.queue(channels.replace("visibility_policy\": 3", "visibility_policy\": 1"))
+            val muted = api.backgroundAlerts(1, AlertCursor(112), channels = true)
+            assertEquals(AlertCursor(113), muted)
+            server.queue(channels)
+            assertEquals(muted, api.backgroundAlerts(1, muted, channels = true))
+            assertEquals(6, server.requestCount)
+        }
+    }
+
+    @Test fun `channel checks are opt in and revalidate the destination and current flags`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = server.api()
+            val channels = fixture("background-channels")
+            val before = AlertCursor(109)
+            server.queue(channels); server.page(message(112))
+            assertEquals(112L, api.backgroundAlerts(1, before).target?.message)
+            server.takeRequest()
+            assertFalse(server.takeRequest().body!!.utf8().contains("subscription"))
+            server.takeRequest()
+            assertEquals("[112]", server.takeRequest().url.queryParameter("message_ids"))
+
+            server.queue(channels); server.page(message(111), message(112), message(113))
+            val next = api.backgroundAlerts(1, before, channels = true)
+            assertEquals(AlertCursor(113, AlertTarget(113, null, channel = true)), next)
+            server.takeRequest()
+            val form = server.takeRequest().body!!.utf8()
+            for (field in listOf("user_topic", "subscription", "user_settings", "notification_settings_null"))
+                assertTrue(field in form)
+            assertEquals("DELETE", server.takeRequest().method)
+            assertEquals("[110,111,112,113]", server.takeRequest().url.queryParameter("message_ids"))
+
+            server.queue(channels); server.page(message(113))
+            assertEquals(next, api.backgroundAlerts(1, next, channels = true))
+            for (row in listOf(message(113).replace("Inbox layout", "Elsewhere"),
+                message(113).replace("has_alert_word", "collapsed"), message(113).replace("has_alert_word", "read"))) {
+                server.queue(channels); server.page(row)
+                assertNull(api.backgroundAlerts(1, next, channels = true).target)
+            }
+            server.queue(channels.replace("topic_push_notifications\": true", "topic_push_notifications\": false"))
+            assertNull(api.backgroundAlerts(1, next, channels = true).target)
+        }
+    }
 }

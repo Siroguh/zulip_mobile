@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.android.workspace.LocalClock
+import chat.rill.android.workspace.Option
 import chat.rill.core.*
 import java.time.Instant
 import java.time.ZoneId
@@ -31,6 +32,9 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, sup
     val android = remember(context) { AndroidAlerts(context.applicationContext) }
     val state = alerts?.state?.collectAsStateWithLifecycle()?.value
     val checked = state?.checked
+    val savedChannels = state?.channels == true
+    var channels by remember(alerts, savedChannels, checked != null) { mutableStateOf(savedChannels) }
+    val changing = checked != null && channels != savedChannels
     val enabled = state?.busy != true
     var allowed by remember { mutableStateOf(false) }
     var denied by remember { mutableStateOf(false) }
@@ -48,9 +52,9 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, sup
         denied = !allowed
         if (!allowed) return
         if (sample) {
-            sent = runCatching { android.sample() }.isSuccess
+            sent = runCatching { android.sample(channels) }.isSuccess
             denied = !sent
-        } else alerts?.run(if (checked == null) AlertAction.Enable else AlertAction.Check)
+        } else alerts?.run(if (checked == null || changing) AlertAction.Configure(channels) else AlertAction.Check)
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { applyPermission() }
     fun request(test: Boolean) {
@@ -77,9 +81,19 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, sup
                 } else Text(stringResource(R.string.alert_unavailable))
                 state?.problem?.let { ProblemText(it) }
             }
+            if (supported || alerts == null) {
+                Option(channels, R.string.alert_channels, enabled) { channels = it; sent = false }
+                Text(stringResource(R.string.alert_channels_hint), style = type.bodySmall)
+                if (changing) Text(stringResource(R.string.alert_restart), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = type.bodySmall)
+            }
             if (denied || !allowed && checked != null) Text(stringResource(R.string.alert_denied), color = palette.error)
             if (sent) Text(stringResource(R.string.alert_sent), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-            if (alerts != null && supported) ActionButton(stringResource(if (checked == null) R.string.alert_enable else R.string.alert_now), enabled) { request(false) }
+            if (alerts != null && supported) ActionButton(stringResource(when {
+                checked == null -> R.string.alert_enable
+                changing -> R.string.alert_update
+                else -> R.string.alert_now
+            }), enabled) { request(false) }
             ActionButton(stringResource(R.string.alert_sample_action), enabled, secondary = alerts != null) { request(true) }
             if (alerts != null && checked != null) ActionButton(stringResource(R.string.alert_disable), enabled, secondary = true) {
                 sent = false

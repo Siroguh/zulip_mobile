@@ -1,6 +1,8 @@
 <resources>
     <string name="alert_settings">Alerts on this phone</string>
-    <string name="alert_channel">Direct messages and mentions</string>
+    <string name="alert_channel">Message alerts</string>
+    <string name="alert_activity">New channel message</string>
+    <string name="alert_channel_sample">Test notification · New channel message</string>
     <string name="alert_dm">New direct message</string>
     <string name="alert_mention">New mention</string>
     <string name="alert_open">Tap to open the latest message in Rill.</string>
@@ -10,7 +12,11 @@
     <string name="alert_sent">Check your notification shade for the test.</string>
     <string name="alert_demo">Try a local test notification. Background checks require a signed-in account.</string>
     <string name="alert_description">Check this account for new unread direct messages and @mentions. Tap an alert to open the latest message. Names and message text stay hidden.</string>
-    <string name="alert_interval">Android schedules checks about every 15 minutes. Battery limits and network access can delay alerts. These checks use data and run independently of Zulip push settings.</string>
+    <string name="alert_interval">Android checks about every 15 minutes. Battery limits and network access can delay alerts. Checks use data.</string>
+    <string name="alert_channels">Include followed topics and channels</string>
+    <string name="alert_channels_hint">Include messages where you’ve enabled mobile notifications for followed topics or channels in Zulip. Muted conversations stay quiet.</string>
+    <string name="alert_restart">Updating starts checks from now and clears the previous alert. Older unread messages won’t trigger alerts.</string>
+    <string name="alert_update">Update background checks</string>
     <string name="alert_unavailable">Background checks require Zulip feature level 366 or later.</string>
     <string name="alert_denied">Android notifications are off. Allow notifications in Android settings to receive alerts.</string>
     <string name="alert_android_settings">Android notification settings</string>

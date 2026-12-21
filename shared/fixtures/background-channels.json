@@ -1,0 +1,23 @@
+{
+  "result": "success", "msg": "", "queue_id": "channels", "last_event_id": -1,
+  "zulip_feature_level": 530, "max_message_id": 113, "muted_users": [],
+  "user_settings": {
+    "enable_stream_push_notifications": false,
+    "enable_followed_topic_push_notifications": true
+  },
+  "subscriptions": [
+    {"stream_id": 10, "is_muted": false, "push_notifications": true},
+    {"stream_id": 20, "is_muted": true, "push_notifications": null}
+  ],
+  "user_topics": [
+    {"stream_id": 20, "topic_name": "Inbox Layout", "visibility_policy": 3, "last_updated": 1735678000}
+  ],
+  "unread_msgs": {
+    "count": 4, "old_unreads_missing": false, "mentions": [],
+    "pms": [{"other_user_id": 3, "unread_message_ids": [112]}], "huddles": [],
+    "streams": [
+      {"stream_id": 10, "topic": "Weekly planning", "unread_message_ids": [110]},
+      {"stream_id": 20, "topic": "Inbox layout", "unread_message_ids": [111, 113]}
+    ]
+  }
+}

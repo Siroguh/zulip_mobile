@@ -45,13 +45,15 @@ internal class AndroidAlerts(private val context: Context) {
         check(jobs.schedule(job) == JobScheduler.RESULT_SUCCESS)
     }
 
-    private fun post(tag: String, record: AlertRecord?) {
+    private fun post(tag: String, record: AlertRecord?, sampleChannel: Boolean = false) {
         if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED || !allowed())
             throw ChatFailure(Problem.Forbidden)
         val intent = Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN)
         val title = when {
+            sampleChannel -> R.string.alert_channel_sample
             record == null -> R.string.alert_sample
             record.cursor.target?.participants != null -> R.string.alert_dm
+            record.cursor.target?.channel == true -> R.string.alert_activity
             else -> R.string.alert_mention
         }
         // Only a random, revocable reference leaves private storage. No account or message data in intents.
@@ -65,7 +67,7 @@ internal class AndroidAlerts(private val context: Context) {
         manager.notify(tag, MESSAGE, notification)
     }
 
-    fun sample() = post("sample", null)
+    fun sample(channel: Boolean) = post("sample", null, channel)
 
     suspend fun restore() = writes.withLock {
         if (vault.hasAlerts()) schedule() else if (jobs.getPendingJob(JOB) != null) jobs.cancel(JOB)
@@ -76,30 +78,35 @@ internal class AndroidAlerts(private val context: Context) {
         if (!vault.hasAlerts()) jobs.cancel(JOB)
     }
 
-    suspend fun perform(slot: UUID, action: AlertAction): Long? {
+    suspend fun perform(slot: UUID, action: AlertAction): AlertSettings {
         val entry = vault.load().singleOrNull { it.slot == slot } ?: throw ChatFailure(Problem.Credentials)
         if (action == AlertAction.Disable) return writes.withLock {
             vault.saveAlerts(entry, null)
             manager.cancel(slot.toString(), MESSAGE)
             if (!vault.hasAlerts()) jobs.cancel(JOB)
-            null
+            AlertSettings()
         }
         val before = vault.alerts(entry)
-        if (action == AlertAction.Load || action == AlertAction.Enable && before != null) return before?.checked
-        if (action == AlertAction.Check && before == null) return null
+        if (action == AlertAction.Load || action is AlertAction.Configure && before?.channels == action.channels)
+            return before?.settings() ?: AlertSettings()
+        if (action == AlertAction.Check && before == null) return AlertSettings()
         if (!allowed()) throw ChatFailure(Problem.Forbidden)
+        val channels = (action as? AlertAction.Configure)?.channels ?: requireNotNull(before).channels
+        // A scope change starts now, even on servers without max_message_id. Old unread
+        // channel messages must not become new notifications when the option is checked.
         val cursor = withContext(Dispatchers.IO) {
-            Zulip().backgroundAlerts(entry.account, requireNotNull(entry.userId), before?.cursor)
+            Zulip().backgroundAlerts(entry.account, requireNotNull(entry.userId), before?.cursor.takeIf { action == AlertAction.Check }, channels)
         }
         return writes.withLock {
             val current = vault.load().singleOrNull { it.slot == slot } ?: throw ChatFailure(Problem.Credentials)
             if (current.account.key != entry.account.key) throw ChatFailure(Problem.Credentials)
             val saved = vault.alerts(current)
-            if (saved != before) return@withLock saved?.checked
+            if (saved != before) return@withLock saved?.settings() ?: AlertSettings()
             if (!allowed()) throw ChatFailure(Problem.Forbidden)
             val changed = before?.cursor?.target != cursor.target
             val now = System.currentTimeMillis()
-            val next = if (before == null || changed) AlertRecord(cursor, now) else before.copy(cursor = cursor, checked = now)
+            val next = if (before == null || changed || before.channels != channels) AlertRecord(cursor, now, channels = channels)
+                else before.copy(cursor = cursor, checked = now)
             schedule()
             // Once the token is durable, finish publishing even if Android stops the job.
             withContext(NonCancellable) {
@@ -113,7 +120,7 @@ internal class AndroidAlerts(private val context: Context) {
                     throw e
                 }
             }
-            now
+            next.settings()
         }
     }
 
@@ -121,7 +128,7 @@ internal class AndroidAlerts(private val context: Context) {
         for (entry in vault.load()) {
             val record = vault.alerts(entry)?.takeIf { it.token == token } ?: continue
             val target = record.cursor.target ?: continue
-            vault.saveAlerts(entry, AlertRecord(record.cursor.copy(target = null), record.checked))
+            vault.saveAlerts(entry, record.consumed())
             return@withLock requireNotNull(entry.slot) to target
         }
         null

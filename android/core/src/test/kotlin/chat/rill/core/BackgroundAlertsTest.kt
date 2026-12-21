@@ -34,23 +34,32 @@ class BackgroundAlertsTest {
             actions += it
             delay(10)
             when (it) {
-                AlertAction.Enable -> 123L
+                is AlertAction.Configure -> AlertSettings(123L, it.channels)
                 AlertAction.Check -> throw ChatFailure(Problem.Network)
-                else -> null
+                else -> AlertSettings()
             }
         }
         alerts.run(AlertAction.Check)
-        alerts.run(AlertAction.Enable)
-        alerts.run(AlertAction.Enable)
+        val enable = AlertAction.Configure(false)
+        alerts.run(enable)
+        alerts.run(enable)
         advanceUntilIdle()
         assertEquals(123L, alerts.state.value.checked)
-        alerts.run(AlertAction.Enable)
+        alerts.run(enable)
         alerts.run(AlertAction.Check)
         advanceUntilIdle()
         assertEquals(AlertSettings(123L, problem = Problem.Network), alerts.state.value)
+        val expand = AlertAction.Configure(true)
+        alerts.run(expand)
+        advanceUntilIdle()
+        assertEquals(AlertSettings(123L, channels = true), alerts.state.value)
+        alerts.run(expand)
+        alerts.run(AlertAction.Check)
+        advanceUntilIdle()
+        assertEquals(AlertSettings(123L, channels = true, problem = Problem.Network), alerts.state.value)
         alerts.run(AlertAction.Disable)
         advanceUntilIdle()
         assertEquals(AlertSettings(), alerts.state.value)
-        assertEquals(listOf(AlertAction.Enable, AlertAction.Check, AlertAction.Disable), actions)
+        assertEquals(listOf(enable, AlertAction.Check, expand, AlertAction.Check, AlertAction.Disable), actions)
     }
 }

@@ -143,7 +143,9 @@ Turning off server draft synchronization deletes the account’s drafts on Zulip
 
 In **Account → Notifications → Alerts on this phone**, turn on background checks for an account. Android schedules a check about every 15 minutes. Battery limits and network access can delay it. **Check now** runs a check immediately.
 
-Rill shows one alert per account for the latest new unread DM or @mention. The alert hides names and message text. Tap it to open the message with automatic reading paused. **Show test notification** checks Android’s notification settings without contacting Zulip.
+Rill shows one alert per account for the latest new unread DM or @mention by default. Select **Include followed topics and channels** to also check messages covered by your Zulip mobile notification settings. Tap **Turn on background checks** or **Update background checks**. Changing this choice clears the previous alert and starts from now.
+
+The alert hides names and message text. Tap it to open the message with automatic reading paused. **Show test notification** checks Android’s notification settings without contacting Zulip.
 
 ![Background checks, a private Android notification and the unread direct message it opens](android/docs/background-alerts.png)
 
@@ -195,7 +197,7 @@ The list shows who requested each export and whether it is ready, in progress, f
 
 | Feature | Available | Missing |
 | --- | --- | --- |
-| Notifications | Live updates while Rill is open. Optional background checks for DMs and mentions on Zulip feature level 366 or later. | Real-time Android push delivery and background alerts for followed topics and channel subscriptions. |
+| Notifications | Live updates while Rill is open. Optional background checks for DMs, mentions, followed topics and channels on Zulip feature level 366 or later. | Real-time Android push delivery. |
 | Offline messages | Search an encrypted copy of Recent for each account and draft replies to saved topics and DMs. | Older history and offline attachments. |
 | LaTeX | Fractions, roots, scripts, limits and double-struck symbols such as ℝ appear in messages and previews. Long equations wrap at operators or scroll sideways. | More complex layouts such as matrices show the original TeX instead. |
 | Search and links | Open conversation, message, built-in view and saved search links. | Some web filter combinations. Searches that follow a message after it moves cannot be shared as saved views. |
