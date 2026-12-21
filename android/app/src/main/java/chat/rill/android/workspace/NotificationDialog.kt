@@ -61,7 +61,8 @@ internal fun NotificationDialog(state: PreferenceState, set: (Preference, Settin
     var customizing by remember { mutableStateOf(false) }
     var local by remember { mutableStateOf(false) }
     if (local) {
-        AlertDialogSettings(account, alerts, words, state.featureLevel >= 366, pause, demo) { local = false }
+        AlertDialogSettings(account, alerts, words, state.featureLevel >= 366, state.supportsDevices && state.featureLevel >= 470,
+            pause, demo) { local = false }
         return
     }
     val panel by devices.state.collectAsStateWithLifecycle()

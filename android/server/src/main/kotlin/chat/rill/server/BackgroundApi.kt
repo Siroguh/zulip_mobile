@@ -9,7 +9,7 @@ private fun invalid(): Nothing = throw ChatFailure(Problem.Server)
 private fun JsonElement?.positive() = (this as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it > 0 } ?: invalid()
 private fun JsonObject.array(name: String) = get(name) as? JsonArray ?: invalid()
 
-private suspend fun Api.verifyUser(me: Long) {
+internal suspend fun Api.verifyUser(me: Long) {
     val profile = get<User>("users/me")
     if (profile.id != me || !profile.active || profile.deleted) throw ChatFailure(Problem.Credentials)
 }

@@ -141,6 +141,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
         // A system force-stop can remove the persisted job. Scheduling must never prevent sign-in.
         viewModelScope.launch {
             try { alerts.restore() } catch (_: Exception) { ensureActive() }
+            try { PushSync(getApplication()).restore() } catch (_: Exception) { ensureActive() }
         }
         resumeFirst(preview = true)
     }
@@ -190,9 +191,15 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun persist(next: List<StoredAccount>) {
         val removed = saved.mapNotNull { it.slot } - next.mapNotNull { it.slot }.toSet()
-        vault.save(next)
-        saved = next
-        if (removed.isNotEmpty()) try { alerts.removed(removed) } catch (_: Exception) { currentCoroutineContext().ensureActive() }
+        suspend fun commit() {
+            vault.save(next)
+            saved = next
+        }
+        if (removed.isEmpty()) commit()
+        else {
+            PushSync(getApplication()).signOut(saved.filter { it.slot in removed }, viewModelScope, ::commit)
+            try { alerts.removed(removed) } catch (_: Exception) { currentCoroutineContext().ensureActive() }
+        }
     }
 
     private suspend fun replaceKey(client: ChatClient, reviewed: PersonalKey): KeyReplacement {

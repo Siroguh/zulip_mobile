@@ -14,8 +14,25 @@ enum class PushIssue { UpdateApp, Expired, Failed }
 data class PushDevice(val id: Long, val updated: Long?, val issue: PushIssue?, private val keyId: Long?,
                       private val tokenId: String?, private val pendingId: String?) {
     val pending get() = pendingId != null
+    val hasKey get() = keyId != null
     val active get() = keyId != null && tokenId != null
+    fun usesKey(id: Long) = keyId == id
+    fun expectsToken(id: String) = (pendingId ?: tokenId) == id
     override fun toString() = "PushDevice($id)"
+}
+
+/** A pending token change is exclusive on Zulip. Never queue another registration over it. */
+data class PushPlan(val status: InstantStatus, val key: Boolean = false, val token: Boolean = false) {
+    companion object {
+        fun reconcile(remote: PushDevice?, keyId: Long, tokenId: String, now: Long, automatic: Boolean): PushPlan {
+            if (remote == null || !remote.hasKey) return PushPlan(InstantStatus.Unconfirmed, key = true, token = true)
+            if (remote.issue == PushIssue.UpdateApp && automatic) return PushPlan(InstantStatus.UpdateApp)
+            if (remote.pending && remote.issue == null) return PushPlan(InstantStatus.Pending)
+            val key = !remote.usesKey(keyId)
+            val token = !remote.expectsToken(tokenId) || remote.issue != null || now - (remote.updated ?: 0) >= 30 * 86400L
+            return PushPlan(if (key || token) InstantStatus.Unconfirmed else InstantStatus.Active, key, token)
+        }
+    }
 }
 
 val PreferenceState.supportsDevices get() = featureLevel >= 468 && notifications?.push == true

@@ -6,6 +6,7 @@ lifecycle = "2.11.0"
 okhttp = "5.5.1"
 coroutines = "1.11.0"
 camera = "1.7.0"
+jna = "5.18.1"
 
 [plugins]
 jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
@@ -14,6 +15,11 @@ compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 
 [libraries]
+firebase-messaging = { module = "com.google.firebase:firebase-messaging", version = "26.0.3" }
+sodium = { module = "com.goterl:lazysodium-android", version = "5.2.0" }
+# Last desktop binding compatible with the project's JDK 17 test runtime.
+desktop-sodium = { module = "com.goterl:lazysodium-java", version = "5.1.4" }
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose" }
 compose-material = { module = "androidx.compose.material3:material3" }
 activity = { module = "androidx.activity:activity-compose", version = "1.13.0" }

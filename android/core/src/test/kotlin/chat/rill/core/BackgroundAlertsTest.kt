@@ -67,6 +67,41 @@ class BackgroundAlertsTest {
             listOf(AlertTarget(41, null), direct, AlertTarget(40, null))))
     }
 
+    @Test fun `push reconciles pending registration rotation and refresh without overlapping requests`() {
+        val current = PushDevice(82, 100, null, 5, "token", null)
+        fun plan(remote: PushDevice?, now: Long = 101) = PushPlan.reconcile(remote, 5, "token", now, automatic = true)
+        assertEquals(PushPlan(InstantStatus.Unconfirmed, true, true), plan(null))
+        assertEquals(PushPlan(InstantStatus.Active), plan(current))
+        assertEquals(PushPlan(InstantStatus.Unconfirmed, true, false), plan(current.copy(keyId = 4)))
+        assertEquals(PushPlan(InstantStatus.Unconfirmed, false, true), plan(current.copy(tokenId = "old")))
+        assertEquals(PushPlan(InstantStatus.Unconfirmed, false, true), plan(current, 100 + 30 * 86400L))
+        assertEquals(PushPlan(InstantStatus.Pending), plan(current.copy(pendingId = "another", tokenId = null)))
+        assertEquals(PushPlan(InstantStatus.UpdateApp), plan(current.copy(issue = PushIssue.UpdateApp)))
+    }
+
+    @Test fun `instant and periodic alerts cannot both be enabled and removal can be retried`() = runTest {
+        val actions = mutableListOf<AlertAction>()
+        val alerts = BackgroundAlerts(this) {
+            actions += it
+            when (it) {
+                AlertAction.Register -> AlertSettings(instant = InstantAlerts(82, InstantStatus.Pending))
+                AlertAction.Unregister -> AlertSettings(instant = InstantAlerts(82, InstantStatus.Removing))
+                else -> AlertSettings(checked = 123)
+            }
+        }
+        fun run(action: AlertAction) { alerts.run(action); advanceUntilIdle() }
+        val periodic = AlertAction.Configure(AlertScope())
+        run(AlertAction.Unregister)
+        run(AlertAction.Register)
+        run(periodic)
+        run(AlertAction.Unregister)
+        run(AlertAction.Register)
+        run(AlertAction.Unregister)
+        run(periodic)
+        run(AlertAction.Register)
+        assertEquals(listOf(AlertAction.Register, AlertAction.Unregister, AlertAction.Unregister, periodic), actions)
+    }
+
     @Test fun `a failed check preserves opt in and the last successful time until disabled`() = runTest {
         val actions = mutableListOf<AlertAction>()
         val alerts = BackgroundAlerts(this) {

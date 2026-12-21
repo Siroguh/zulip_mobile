@@ -3,11 +3,11 @@ package chat.rill.server
 import chat.rill.core.*
 import kotlinx.serialization.json.*
 
-internal fun JsonObject.pushDevices(): List<PushDevice> {
+internal fun JsonObject.pushDevices(removing: Boolean = false): List<PushDevice> {
     fun invalid(): Nothing = throw ChatFailure(Problem.Server)
     requireApplied()
     val level = (get("zulip_feature_level") as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: invalid()
-    if (level < 468 || get("realm_push_notifications_enabled") != JsonPrimitive(true)) throw ChatFailure(Problem.Forbidden)
+    if (level < 468 || !removing && get("realm_push_notifications_enabled") != JsonPrimitive(true)) throw ChatFailure(Problem.Forbidden)
     val devices = get("devices") as? JsonObject ?: invalid()
     return devices.map { (key, value) ->
         val id = key.toLongOrNull()?.takeIf { it > 0 && it.toString() == key } ?: invalid()
@@ -31,13 +31,26 @@ internal fun JsonObject.pushDevices(): List<PushDevice> {
     }.sortedWith(compareByDescending<PushDevice> { it.active }.thenByDescending { it.updated }.thenBy { it.id })
 }
 
+private suspend fun Api.deviceSnapshot(): JsonObject {
+    val data = post("register", mapOf("event_types" to "[]", "fetch_event_types" to "[\"realm\",\"device\"]",
+        "include_subscribers" to "false"))
+    val queue = data.string("queue_id")?.takeIf { it.isNotBlank() } ?: throw ChatFailure(Problem.Server)
+    try { return data } finally { releaseQueue(queue) }
+}
+
+internal suspend fun Api.pushRegistration(userId: Long, removing: Boolean = false): PushRegistration {
+    verifyUser(userId)
+    val snapshot = deviceSnapshot()
+    val devices = snapshot.pushDevices(removing)
+    // Level 468 added registration but not the matching sign-out operation.
+    if (snapshot.getValue("zulip_feature_level").jsonPrimitive.int < 470) throw ChatFailure(Problem.Forbidden)
+    return PushRegistration(this, devices, removing)
+}
+
 internal class PushApi(private val api: Api) : PushClient {
     override suspend fun pushDevices(): List<PushDevice> {
         if (api.featureLevel < 468) throw ChatFailure(Problem.Forbidden)
-        val data = api.post("register", mapOf("event_types" to "[]", "fetch_event_types" to "[\"realm\",\"device\"]",
-            "include_subscribers" to "false"))
-        val queue = data.string("queue_id")?.takeIf { it.isNotBlank() } ?: throw ChatFailure(Problem.Server)
-        return try { data.pushDevices() } finally { api.releaseQueue(queue) }
+        return api.deviceSnapshot().pushDevices()
     }
 
     override suspend fun testPush(deviceId: Long) {

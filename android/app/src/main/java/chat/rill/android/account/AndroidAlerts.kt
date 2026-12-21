@@ -12,6 +12,7 @@ import chat.rill.android.MainActivity
 import chat.rill.android.R
 import chat.rill.core.*
 import chat.rill.server.Zulip
+import chat.rill.server.PushPayload
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -28,7 +29,7 @@ internal class AndroidAlerts(private val context: Context) {
         const val CHANNEL = "direct-and-mentions"
         private const val JOB = 7341
         private const val MESSAGE = 1
-        private val writes = Mutex()
+        internal val writes = Mutex()
     }
 
     fun channel() {
@@ -72,6 +73,9 @@ internal class AndroidAlerts(private val context: Context) {
 
     suspend fun sample(channel: Boolean, demo: Boolean) = writes.withLock {
         if (device.alertsSince(demo) == null) return@withLock false
+        if (demo) try {
+            check(withContext(Dispatchers.IO) { PushCrypto.android.demo(System.currentTimeMillis() / 1000) })
+        } catch (_: LinkageError) { throw ChatFailure(Problem.Server) }
         post(sampleTag(demo), null, channel)
         true
     }
@@ -101,12 +105,28 @@ internal class AndroidAlerts(private val context: Context) {
     }
 
     suspend fun removed(slots: List<UUID>) = writes.withLock {
-        for (slot in slots) manager.cancel(slot.toString(), MESSAGE)
+        for (slot in slots) {
+            manager.cancel(slot.toString(), MESSAGE)
+            manager.cancel("test:$slot", MESSAGE)
+        }
         if (!vault.hasAlerts()) jobs.cancel(JOB)
     }
 
     suspend fun perform(slot: UUID, action: AlertAction): AlertSettings {
         val entry = vault.load().singleOrNull { it.slot == slot } ?: throw ChatFailure(Problem.Credentials)
+        if (action == AlertAction.Register || action == AlertAction.Unregister) {
+            val issue = try {
+                PushSync(context).update(slot, disable = action == AlertAction.Unregister)
+                null
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { (e as? ChatFailure)?.problem ?: Problem.Storage }
+            return perform(slot, AlertAction.Load).copy(problem = issue)
+        }
+        val instant = vault.push(entry)?.settings
+        return background(entry, slot, action).copy(instant = instant)
+    }
+
+    private suspend fun background(entry: StoredAccount, slot: UUID, action: AlertAction): AlertSettings {
         if (action == AlertAction.Disable) return writes.withLock {
             vault.saveAlerts(entry, null)
             manager.cancel(slot.toString(), MESSAGE)
@@ -130,6 +150,7 @@ internal class AndroidAlerts(private val context: Context) {
         return writes.withLock {
             val current = vault.load().singleOrNull { it.slot == slot } ?: throw ChatFailure(Problem.Credentials)
             if (current.account.key != entry.account.key) throw ChatFailure(Problem.Credentials)
+            if (vault.push(current)?.keys?.isNotEmpty() == true) throw ChatFailure(Problem.Forbidden)
             val saved = vault.alerts(current)
             // A pause, even one already lifted, supersedes an in-flight check.
             if (saved != before || device.alertsSince() != since) return@withLock saved?.settings() ?: AlertSettings()
@@ -156,9 +177,44 @@ internal class AndroidAlerts(private val context: Context) {
         }
     }
 
+    suspend fun stopPush(entry: StoredAccount, record: PushRecord?) = writes.withLock {
+        vault.savePush(entry, record)
+        manager.cancel(entry.slot.toString(), MESSAGE)
+        manager.cancel("test:${entry.slot}", MESSAGE)
+    }
+
+    suspend fun receive(data: Map<String, String>) = writes.withLock {
+        val since = device.alertsSince() ?: return@withLock
+        val key = data["push_key_id"]?.toLongOrNull() ?: return@withLock
+        for (entry in vault.load()) {
+            val record = vault.push(entry) ?: continue
+            if (record.keys.none { it.id == key }) continue
+            val payload = PushPayload.open(data, requireNotNull(entry.id)) { id, box ->
+                PushCrypto.android.open(record.keys, id, box)
+            } ?: continue
+            val next = record.apply(payload, since, System.currentTimeMillis() / 1000)
+            if (next === record) return@withLock
+            val tag = requireNotNull(entry.slot).toString()
+            vault.savePush(entry, next)
+            when (payload) {
+                is PushPayload.Remove -> if (next.alert !== record.alert) manager.cancel(tag, MESSAGE)
+                is PushPayload.Test -> if (allowed()) post("test:$tag", null)
+                is PushPayload.Message -> if (allowed()) post(tag, requireNotNull(next.alert))
+            }
+            return@withLock
+        }
+    }
+
     suspend fun consume(token: UUID): Pair<UUID, AlertTarget>? = writes.withLock {
         val since = device.alertsSince() ?: return@withLock null
         for (entry in vault.load()) {
+            val push = vault.push(entry)
+            val delivered = push?.alert
+            if (delivered != null && delivered.token == token && delivered.resumedAt == since) {
+                val target = delivered.cursor.target ?: continue
+                vault.savePush(entry, push.copy(alert = delivered.consumed()))
+                return@withLock requireNotNull(entry.slot) to target
+            }
             val record = vault.alerts(entry)?.takeIf { it.token == token && it.resumedAt == since } ?: continue
             val target = record.cursor.target ?: continue
             vault.saveAlerts(entry, record.consumed())

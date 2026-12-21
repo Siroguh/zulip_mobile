@@ -63,6 +63,7 @@ internal class AccountVault(private val context: Context) {
         val copies = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("recent:$it") }
         val sizes = accounts.mapNotNull { it.slot }.map { intPreferencesKey("recent-size:$it") }
         val alerts = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("alerts:$it") }
+        val push = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("push:$it") }
         val writers = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("writer:$it") }
         context.session.edit { data ->
             data[encrypted] = sealed
@@ -72,6 +73,7 @@ internal class AccountVault(private val context: Context) {
             data.asMap().keys.filter { it.name.startsWith("recent:") && it !in copies }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("recent-size:") && it !in sizes }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("alerts:") && it !in alerts }.forEach { data.remove(it) }
+            data.asMap().keys.filter { it.name.startsWith("push:") && it !in push }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("writer:") && it !in writers }.forEach { data.remove(it) }
             active.forEach { if (!data.contains(it)) data[it] = byteArrayOf() }
         }
@@ -231,6 +233,29 @@ internal class AccountVault(private val context: Context) {
     }
 
     suspend fun hasAlerts() = context.session.data.first().asMap().keys.any { it.name.startsWith("alerts:") }
+
+    suspend fun hasPush() = context.session.data.first().asMap().keys.any { it.name.startsWith("push:") }
+
+    private fun pushBinding(entry: StoredAccount) =
+        "push:${requireNotNull(entry.slot)}\n${entry.account.origin}\n${requireNotNull(entry.userId)}".toByteArray()
+
+    suspend fun push(entry: StoredAccount): PushRecord? = withContext(Dispatchers.IO) {
+        val bytes = context.session.data.first()[byteArrayPreferencesKey("push:${entry.slot}")] ?: return@withContext null
+        val plain = unseal(bytes, pushBinding(entry))
+        try { PushRecord.decode(plain) } finally { plain.fill(0) }
+    }
+
+    suspend fun savePush(entry: StoredAccount, record: PushRecord?) = withContext(Dispatchers.IO) {
+        val key = byteArrayPreferencesKey("push:${requireNotNull(entry.slot)}")
+        val bytes = record?.encode()?.let {
+            try { seal(keyStore().getKey(ALIAS, null) as SecretKey, it, pushBinding(entry)) } finally { it.fill(0) }
+        }
+        context.session.edit {
+            check(it.contains(byteArrayPreferencesKey("drafts:${entry.slot}")))
+            if (bytes == null) it.remove(key) else it[key] = bytes
+        }
+        Unit
+    }
 
     private fun alertBinding(entry: StoredAccount) =
         "alerts:${requireNotNull(entry.slot)}\n${entry.account.origin}\n${requireNotNull(entry.userId)}".toByteArray()

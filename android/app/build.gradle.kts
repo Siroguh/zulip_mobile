@@ -43,13 +43,24 @@ android {
     packaging.dex.useLegacyPackaging = true
     buildFeatures { compose = true }
     sourceSets["main"].assets.srcDir("../../shared/fixtures")
+    providers.gradleProperty("rillPushResources").orNull?.let { sourceSets["main"].res.srcDir(it) }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
 
+// Host tests use the desktop native libraries. The Android binding targets Java 21 before D8.
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+    exclude(group = "com.goterl", module = "lazysodium-android")
+}
+
 dependencies {
+    implementation(libs.firebase.messaging)
+    implementation(libs.sodium) { exclude(group = "net.java.dev.jna") }
+    implementation(libs.jna) { artifact { type = "aar"; extension = "aar" } }
+    testImplementation(libs.jna)
+    testImplementation(libs.desktop.sodium)
     implementation(project(":core"))
     implementation(project(":server"))
     implementation(libs.datastore)

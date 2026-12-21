@@ -1,6 +1,21 @@
 <resources>
     <string name="push_devices">Dispositivos móviles</string>
-    <string name="push_devices_hint">Zulip identifica los dispositivos por número. Un registro activo permite solicitar una notificación cifrada de prueba. Rill aún no puede recibir notificaciones push en este teléfono.</string>
+    <string name="push_devices_hint">Zulip identifica los dispositivos por número. Puedes enviar una prueba cifrada a un dispositivo activo. Consulta la configuración local en Avisos en este teléfono.</string>
+    <string name="instant_alerts">Avisos instantáneos</string>
+    <string name="instant_demo">Prueba un aviso cifrado en este teléfono. La demo no registra el dispositivo ni se conecta a Google.</string>
+    <string name="instant_description">Recibe avisos cifrados a través de Firebase de Google según tus ajustes móviles de Zulip. Se ocultan los nombres y el texto. Comprueba la entrega en Dispositivos móviles.</string>
+    <string name="instant_unavailable">Los avisos instantáneos requieren una versión compatible de Rill y los servicios de Google Play. Puedes usar las comprobaciones en segundo plano.</string>
+    <string name="instant_unsupported">Esta organización no admite avisos instantáneos.</string>
+    <string name="instant_switch">Desactiva las comprobaciones en segundo plano para usar los avisos instantáneos.</string>
+    <string name="instant_background">Desactiva los avisos instantáneos para usar las comprobaciones periódicas en segundo plano.</string>
+    <string name="instant_enable">Activar avisos instantáneos</string>
+    <string name="instant_disable">Desactivar avisos instantáneos</string>
+    <string name="instant_check">Comprobar registro</string>
+    <string name="instant_local_test">Mostrar notificación de prueba local</string>
+    <string name="instant_retry">Reintentar la baja</string>
+    <string name="instant_update">Actualiza Rill para completar el registro.</string>
+    <string name="instant_unconfirmed">Registro sin confirmar. Compruébalo antes de enviar una prueba.</string>
+    <string name="instant_removing">Avisos instantáneos desactivados. Rill volverá a solicitar la baja en Zulip mientras tengas la sesión abierta.</string>
     <string name="push_demo">Son registros de ejemplo. Las pruebas de la demo se quedan en este teléfono.</string>
     <string name="push_empty">No hay dispositivos móviles registrados para esta cuenta.</string>
     <string name="push_device">Dispositivo n.º %1$d</string>

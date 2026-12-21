@@ -7,11 +7,16 @@ import kotlinx.coroutines.*
 
 class AlertJob : JobService() {
     private val scope = MainScope()
-    private var running: Job? = null
+    // Checks, token changes and daily renewal can run on the same service concurrently.
+    private val running = mutableMapOf<Int, Job>()
 
     override fun onStartJob(params: JobParameters): Boolean {
-        running = scope.launch {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
+                if (params.jobId == PushSync.RENEW || params.jobId == PushSync.TOKEN) {
+                    PushSync(applicationContext).renew()
+                    return@launch
+                }
                 val alerts = AndroidAlerts(applicationContext)
                 if (!alerts.allowed() || alerts.paused()) return@launch
                 for (entry in AccountVault(applicationContext).load()) {
@@ -20,14 +25,18 @@ class AlertJob : JobService() {
                     catch (_: Exception) { ensureActive() } // The next scheduled check can recover independently.
                 }
             } catch (_: Exception) { ensureActive() }
-            finally { if (isActive) jobFinished(params, false) }
+            finally {
+                if (running.remove(params.jobId, coroutineContext.job) && isActive) jobFinished(params, false)
+            }
         }
+        running.put(params.jobId, job)?.cancel()
+        job.start()
         return true
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
-        running?.cancel()
-        return false
+        running.remove(params.jobId)?.cancel()
+        return params.jobId == PushSync.TOKEN
     }
 
     override fun onDestroy() {

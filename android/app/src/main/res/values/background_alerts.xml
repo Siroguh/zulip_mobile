@@ -16,7 +16,8 @@
     <string name="alert_sample_text">Rill can show alerts on this phone.</string>
     <string name="alert_sample_action">Show test notification</string>
     <string name="alert_sent">Check your notification shade for the test.</string>
-    <string name="alert_demo">Try a local test notification. Background checks require a signed-in account.</string>
+    <string name="alert_demo">Background checks require a signed-in account.</string>
+    <string name="alert_sample_failed">Couldn’t show the test notification. Try again.</string>
     <string name="alert_description">Check this account for new unread direct messages and @mentions. Tap an alert to open the latest message. Names and message text stay hidden.</string>
     <string name="alert_interval">Android checks about every 15 minutes. Battery limits and network access can delay alerts. Checks use data.</string>
     <string name="alert_include_words">Include alert words</string>

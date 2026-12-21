@@ -271,6 +271,118 @@ class ZulipTest {
         }
     }
 
+    @Test fun `push device registration sends only sealed tokens and supports independent rotations and scoped removal`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = Api(okhttp3.OkHttpClient(), server.url("/").toString().dropLast(1), account)
+            suspend fun load(removing: Boolean = false): PushRegistration {
+                server.reply(fixture("profile"))
+                server.reply(fixture("push-devices").let { if (removing) it.replace("true", "false") else it })
+                server.reply("{}")
+                val registration = api.pushRegistration(1, removing)
+                assertEquals("/api/v1/users/me", server.takeRequest().url.encodedPath)
+                assertEquals("/api/v1/register", server.takeRequest().url.encodedPath)
+                assertEquals("DELETE", server.takeRequest().method)
+                return registration
+            }
+            fun fields(endpoint: String): Map<String, String> {
+                val request = server.takeRequest()
+                assertEquals("POST", request.method)
+                assertEquals("/api/v1/$endpoint", request.url.encodedPath)
+                val body = request.body?.utf8().orEmpty()
+                assertFalse(body.contains("synthetic-fcm-token"))
+                return body.split('&').filter(String::isNotEmpty).associate {
+                    it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('='), "UTF-8")
+                }
+            }
+            val push = load()
+            server.reply(fixture("push-client"))
+            assertEquals(82L, push.create())
+            assertTrue(fields("register_client_device").isEmpty())
+            val token = PushToken.seal("synthetic-fcm-token", 1796983200, ByteArray(32)) { data, _ ->
+                assertEquals("""{"token":"synthetic-fcm-token","token_kind":"fcm","timestamp":1796983200}""", data.decodeToString())
+                ByteArray(data.size + 48) { 1 }
+            }
+            val key = PushKey(0xffffffffL, ByteArray(32) { it.toByte() })
+            val success = """{"result":"success"}"""
+            assertTrue(runCatching { push.register(82, null, token) }.isFailure)
+            assertTrue(runCatching { push.register(99, key, token) }.isFailure)
+            server.reply(success)
+            push.register(82, key, token)
+            val all = fields("mobile_push/register")
+            assertEquals(setOf("device_id", "push_key_id", "push_key", "token_kind", "token_id", "bouncer_public_key", "encrypted_push_registration"), all.keys)
+            assertEquals("82", all["device_id"])
+            assertEquals("4294967295", all["push_key_id"])
+            assertArrayEquals(byteArrayOf(0x31) + key.bytes, java.util.Base64.getDecoder().decode(all["push_key"]))
+            assertEquals("fcm", all["token_kind"])
+            assertEquals("IN/c9cxUdwc=", all["token_id"])
+            assertEquals(token.sealed, all["encrypted_push_registration"])
+            assertEquals(token.publicKey, all["bouncer_public_key"])
+            server.reply(success)
+            push.register(42, key, null)
+            assertEquals(setOf("device_id", "push_key_id", "push_key"), fields("mobile_push/register").keys)
+            server.reply(success)
+            push.register(42, null, token)
+            assertEquals(setOf("device_id", "token_kind", "token_id", "bouncer_public_key", "encrypted_push_registration"), fields("mobile_push/register").keys)
+            val removal = load(removing = true)
+            assertTrue(runCatching { removal.create() }.isFailure)
+            removal.remove(82)
+            server.reply(success)
+            removal.remove(42)
+            assertEquals(mapOf("device_id" to "42"), fields("remove_client_device"))
+            assertEquals(11, server.requestCount)
+        }
+    }
+
+    @Test fun `registration rejects a mismatched account missing removal and ambiguous device creation`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = Api(okhttp3.OkHttpClient(), server.url("/").toString().dropLast(1), account)
+            server.reply(fixture("profile"))
+            assertTrue(runCatching { api.pushRegistration(2) }.exceptionOrNull() is ChatFailure)
+            for (snapshot in listOf(fixture("push-devices").replace("530", "469"), fixture("push-devices").replace("true", "false"))) {
+                server.reply(fixture("profile")); server.reply(snapshot); server.reply("{}")
+                assertTrue(runCatching { api.pushRegistration(1) }.exceptionOrNull() is ChatFailure)
+            }
+            server.reply(fixture("profile")); server.reply(fixture("push-devices")); server.reply("{}")
+            val push = api.pushRegistration(1)
+            for (id in listOf("0", "42", "\"82\"", "null")) {
+                server.reply("""{"result":"success","device_id":$id}""")
+                assertTrue(runCatching { push.create() }.exceptionOrNull() is ChatFailure)
+            }
+            server.reply("""{"result":"success","ignored_parameters_unsupported":["push_key"]}""")
+            assertTrue(runCatching { push.register(42, PushKey(0, ByteArray(32)), null) }.exceptionOrNull() is ChatFailure)
+            assertEquals(15, server.requestCount)
+        }
+    }
+
+    @Test fun `encrypted push routes require authenticated bytes matching the account and participants`() {
+        val rows = kotlinx.serialization.json.Json.parseToJsonElement(fixture("push-payloads")) as kotlinx.serialization.json.JsonArray
+        val id = WorkspaceId("https://demo.example.org", 1)
+        val data = mapOf("push_key_id" to "4294967295", "encrypted_data" to "A".repeat(60))
+        fun open(text: String): PushPayload? {
+            val bytes = text.toByteArray()
+            val result = PushPayload.open(data, id) { key, box ->
+                assertEquals(4294967295L, key)
+                assertEquals(45, box.size)
+                bytes
+            }
+            assertTrue(bytes.all { it == 0.toByte() })
+            return result
+        }
+        val dm = rows[0].toString()
+        assertEquals(AlertTarget(112, setOf(1, 3)), (open(dm) as PushPayload.Message).target)
+        assertEquals(AlertTarget(113, null, true), (open(rows[1].toString()) as PushPayload.Message).target)
+        assertEquals(setOf(112L, 113L), (open(rows[2].toString()) as PushPayload.Remove).ids)
+        assertEquals(1796983202L, (open(rows[3].toString()) as PushPayload.Test).time)
+        for (invalid in listOf(dm.replace("demo.", "other."), dm.replace("https://", ""), dm.replace("user_id\":1", "user_id\":2"),
+            dm.replace("[1,3]", "[3]"), dm.replace("[1,3]", "[1,2]"), dm.replace("[1,3]", "[1,1,3]"), dm.replace("112", "-1"), "{}"))
+            assertNull(open(invalid))
+        assertNull(PushPayload.open(data, id) { _, _ -> null })
+        for (invalid in listOf(mapOf("event" to "message"), data + ("push_key_id" to "4294967296"), data + ("encrypted_data" to "AA==")))
+            assertNull(PushPayload.open(invalid, id) { _, _ -> error("unexpected decrypt") })
+    }
+
     @Test fun `unsupported and incomplete registrations fail closed and release their queues`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

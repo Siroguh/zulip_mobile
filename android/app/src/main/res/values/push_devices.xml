@@ -1,6 +1,21 @@
 <resources>
     <string name="push_devices">Mobile devices</string>
-    <string name="push_devices_hint">Zulip identifies devices by number. An active registration lets you request an encrypted test notification. Rill cannot receive push notifications on this phone yet.</string>
+    <string name="push_devices_hint">Zulip identifies devices by number. Request an encrypted test for an active device. See Alerts on this phone for local settings.</string>
+    <string name="instant_alerts">Instant alerts</string>
+    <string name="instant_demo">Try an encrypted test locally. The demo doesn’t register this phone or contact Google.</string>
+    <string name="instant_description">Receive encrypted notifications through Google’s Firebase service using your Zulip mobile settings. Names and text stay hidden. Check delivery under Mobile devices.</string>
+    <string name="instant_unavailable">Instant alerts need a compatible Rill build and Google Play services. You can use background checks instead.</string>
+    <string name="instant_unsupported">Instant alerts are unavailable for this organization.</string>
+    <string name="instant_switch">Turn off background checks to use instant alerts.</string>
+    <string name="instant_background">Turn off instant alerts to use periodic background checks.</string>
+    <string name="instant_enable">Turn on instant alerts</string>
+    <string name="instant_disable">Turn off instant alerts</string>
+    <string name="instant_check">Check registration</string>
+    <string name="instant_local_test">Show local test notification</string>
+    <string name="instant_retry">Retry removal</string>
+    <string name="instant_update">Update Rill to finish registration.</string>
+    <string name="instant_unconfirmed">Registration unconfirmed. Check registration before testing.</string>
+    <string name="instant_removing">Instant alerts are off. Rill will retry removal from Zulip while you’re signed in.</string>
     <string name="push_demo">These are example registrations. Tests in the demo stay on this phone.</string>
     <string name="push_empty">No mobile devices registered for this account.</string>
     <string name="push_device">Device #%1$d</string>

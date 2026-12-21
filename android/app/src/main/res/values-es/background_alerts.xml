@@ -16,7 +16,8 @@
     <string name="alert_sample_text">Rill puede mostrar avisos en este teléfono.</string>
     <string name="alert_sample_action">Mostrar notificación de prueba</string>
     <string name="alert_sent">Busca la prueba en el panel de notificaciones.</string>
-    <string name="alert_demo">Prueba una notificación local. Las comprobaciones en segundo plano requieren una sesión iniciada.</string>
+    <string name="alert_demo">Las comprobaciones en segundo plano requieren una sesión iniciada.</string>
+    <string name="alert_sample_failed">No se pudo mostrar la notificación de prueba. Inténtalo de nuevo.</string>
     <string name="alert_description">Busca mensajes directos y @menciones nuevos sin leer en esta cuenta. Pulsa un aviso para abrir el último mensaje. Se ocultan los nombres y el texto.</string>
     <string name="alert_interval">Android comprueba si hay mensajes cada 15 minutos aproximadamente. Las restricciones de batería y de red pueden retrasar los avisos. Las comprobaciones consumen datos.</string>
     <string name="alert_include_words">Incluir palabras de alerta</string>
