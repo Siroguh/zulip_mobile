@@ -90,8 +90,11 @@ internal fun CallPolicyDialog(panel: OrganizationPanel, settings: OrganizationSe
                         if (custom) {
                             Field(address, { address = it }, stringResource(R.string.call_example), label = stringResource(R.string.call_server),
                                 keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri), enabled = ready)
-                            if (address.isNotEmpty() && !CallPolicy.validJitsi(address))
+                            if (address.isNotEmpty() && !CallPolicy.validJitsi(address)) {
+                                // The keyboard can leave only the first line of the error visible.
+                                LaunchedEffect(scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
                                 Text(stringResource(R.string.call_invalid), style = type.bodySmall, color = palette.error)
+                            }
                         } else Text(stringResource(R.string.call_default, default.orEmpty()), style = type.bodyMedium)
                     }
                 }
