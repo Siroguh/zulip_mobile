@@ -12374,8 +12374,9 @@ class WorkspaceTest {
         val settings = TopicSettings().apply(listOf(empty, first.setting(TopicVisibility.Followed, 6), design,
             ConfiguredTopic(40, "Not joined", TopicVisibility.Muted, 60), followed))
         val subs = listOf(Subscription(channel, ChannelOptions(muted = true)), Subscription(Channel(30, "mobile"))).associateBy { it.channel.id }
+        val list = ConfiguredTopicList(settings, subs, "general chat")
         fun rows(query: String = "", filter: TopicVisibility? = null, byChannel: Boolean = false) =
-            TopicBrowser(query, filter, byChannel).rows(settings, subs, "general chat")
+            list.matching(TopicBrowser(query, filter, byChannel)).map { it.topic }
         assertEquals(listOf(followed, design, empty), rows())
         assertEquals(listOf(design, empty, followed), rows(byChannel = true))
         assertEquals(listOf(empty), rows("chat #MOB general", TopicVisibility.Muted))
@@ -12403,10 +12404,16 @@ class WorkspaceTest {
         advanceUntilIdle()
         val browser = TopicBrowser("inbox", byChannel = true)
         store.dispatch(Action.BrowseTopics(browser))
+        val visit = store.state.value.visit
         store.dispatch(Action.Open(first))
+        val position = BrowserPosition(4, 17, first.key)
+        store.rememberTopicPosition(visit, position)
+        store.rememberBrowserPosition(visit, BrowserPosition(8, 24))
+        store.rememberTopicPosition(visit + 1, null)
         store.dispatch(Action.Back)
         advanceUntilIdle()
-        assertEquals(browser, store.state.value.topicBrowser)
+        assertEquals(browser.copy(position = position), store.state.value.topicBrowser)
+        assertEquals(BrowserPosition(8, 24), store.state.value.browserPosition)
         val follow = Action.SetVisibility(TopicVisibility.Followed, first, initial)
         store.dispatch(follow)
         assertEquals(TopicVisibility.Followed, store.state.value.policies[first.key])

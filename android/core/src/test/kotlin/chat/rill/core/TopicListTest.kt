@@ -4,6 +4,49 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TopicListTest {
+    @Test fun `ten thousand configured topics reuse both orders and resolve each joined or missing channel once`() {
+        val all = List(10_000) { ConfiguredTopic(1 + it % 3L, "Feature $it", TopicVisibility.Followed, it.toLong()) }
+        val joined = mapOf(1L to Subscription(Channel(1, "Design")), 2L to Subscription(Channel(2, "Build")))
+        var lookups = 0
+        val subscriptions = object : Map<Long, Subscription> by joined {
+            override fun get(key: Long): Subscription? {
+                lookups++
+                return joined[key]
+            }
+        }
+        val list = ConfiguredTopicList(TopicSettings().apply(all), subscriptions, "General chat")
+        val recent = list.matching(TopicBrowser())
+        val alphabetical = list.matching(TopicBrowser(byChannel = true))
+        assertEquals(6667, recent.size)
+        assertSame(all.last(), recent.first().topic)
+        assertSame(all[1], alphabetical.first().topic)
+        assertSame(recent, list.matching(TopicBrowser("  ")))
+        assertSame(alphabetical, list.matching(TopicBrowser(byChannel = true)))
+        for (sort in listOf(false, true)) {
+            assertSame(recent.first(), list.matching(TopicBrowser("9999 #des FEAT", TopicVisibility.Followed, sort)).single())
+            assertTrue(list.matching(TopicBrowser("#design", TopicVisibility.Muted, sort)).isEmpty())
+        }
+        assertEquals(3, lookups)
+    }
+
+    @Test fun `configured topic anchors follow reordering and fall back after removal or loss of access`() {
+        val first = ConfiguredTopic(1, "Alpha", TopicVisibility.Followed, 5)
+        val next = ConfiguredTopic(1, "", TopicVisibility.Muted, 5)
+        val other = ConfiguredTopic(2, "Old", TopicVisibility.Unmuted)
+        val joined = mapOf(1L to Subscription(Channel(1, "Z")), 2L to Subscription(Channel(2, "A")))
+        val settings = TopicSettings().apply(listOf(other, next, first))
+        val original = ConfiguredTopicList(settings, joined, "General").matching(TopicBrowser())
+        assertEquals(listOf(first, next, other), original.map { it.topic })
+        val position = BrowserPosition(1, 23, next.key)
+        val newer = settings.apply(listOf(next.copy(updated = 6)))
+        val reordered = ConfiguredTopicList(newer, joined - 2L, "General").matching(TopicBrowser())
+        assertEquals(0, position.indexIn(reordered) { it.topic.key })
+        assertEquals(2, reordered.size)
+        val removed = ConfiguredTopicList(newer.apply(listOf(next.copy(visibility = TopicVisibility.Default))), joined, "General")
+        assertEquals(1, position.indexIn(removed.matching(TopicBrowser())) { it.topic.key })
+        assertTrue(removed.matching(TopicBrowser("General")).isEmpty())
+    }
+
     @Test fun `activity ordering shares the original list when possible and preserves ties in either order`() {
         val source = listOf(Topic("✔ Released", 9), Topic("Planning", 8), Topic("Draft", 8), Topic("✔ Previous", 7))
         assertSame(source, source.orderedBy(Setting.TopicOrder.Recent))

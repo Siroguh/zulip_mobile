@@ -57,20 +57,35 @@ internal fun TopicOptions(chat: Conversation.Thread, state: Workspace, level: In
 }
 
 @Composable
-internal fun ConfiguredTopics(browser: TopicBrowser, state: Workspace, level: Int, dispatch: (Action) -> Unit) {
+internal fun ConfiguredTopics(browser: TopicBrowser, state: Workspace, level: Int, dispatch: (Action) -> Unit,
+                             savePosition: (Long, BrowserPosition?) -> Unit) {
     val empty = LocalEmptyTopic.current
-    val rows = remember(browser, state.topicSettings, state.subscriptions, empty) {
-        browser.rows(state.topicSettings, state.subscriptions, empty)
+    val topics = remember(state.topicSettings, state.subscriptions, empty) {
+        ConfiguredTopicList(state.topicSettings, state.subscriptions, empty)
     }
+    val rows = remember(browser, topics) { topics.matching(browser) }
     val choices = listOf(null) + TopicVisibility.entries.filter { it != TopicVisibility.Default && it.supported(level) }
-    val list = rememberLazyListState()
-    LaunchedEffect(browser) { list.scrollToItem(0) }
-    fun update(next: TopicBrowser?) = dispatch(Action.BrowseTopics(next))
+    val list = remember(browser) {
+        val position = browser.position
+        LazyListState(position?.indexIn(rows) { it.topic.key } ?: 0, position?.offset ?: 0)
+    }
+    DisposableEffect(list) {
+        val visit = state.visit
+        onDispose {
+            val index = list.firstVisibleItemIndex
+            val offset = list.firstVisibleItemScrollOffset
+            val key = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.key as? String
+            savePosition(visit, if (index == 0 && offset == 0) null else BrowserPosition(index, offset, key))
+        }
+    }
+    fun update(next: TopicBrowser?) = dispatch(Action.BrowseTopics(next?.copy(position = null)))
     AlertDialog(onDismissRequest = { update(null) }, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
         title = { Text(stringResource(R.string.configured_topics), style = type.titleLarge) },
         text = { Column(Modifier.fillMaxWidth()) {
-            Field(browser.query, { update(browser.copy(query = it)) }, stringResource(R.string.find_configured_topics), icon = R.drawable.ms_search)
+            Field(browser.query, { update(browser.copy(query = it)) }, stringResource(R.string.find_configured_topics), icon = R.drawable.ms_search) {
+                if (browser.query.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { update(browser.copy(query = "")) }
+            }
             FlowRow {
                 TopicChoice(browser.filter, choices, { it?.label ?: R.string.any_topic_status }) { update(browser.copy(filter = it)) }
                 TopicChoice(browser.byChannel, listOf(false, true), { if (it) R.string.sort_channel else R.string.sort_changed }) {
@@ -82,8 +97,9 @@ internal fun ConfiguredTopics(browser: TopicBrowser, state: Workspace, level: In
             if (rows.isEmpty()) Text(stringResource(if (browser.query.isBlank() && browser.filter == null) R.string.no_configured_topics
                 else R.string.no_matches), style = type.bodyMedium)
             LazyColumn(Modifier.weight(1f, fill = false), state = list) {
-                items(rows, key = { it.key }) { row ->
-                    val sub = state.subscriptions.getValue(row.channel)
+                items(rows, key = { it.topic.key }) { entry ->
+                    val row = entry.topic
+                    val sub = entry.subscription
                     val chat = Conversation.Thread(sub.channel, row.name)
                     var menu by remember(chat, row) { mutableStateOf(false) }
                     HorizontalDivider(color = palette.outlineVariant)

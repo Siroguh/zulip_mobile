@@ -432,7 +432,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     val invitations by store.invitations.state.collectAsStateWithLifecycle()
     val name by store.account.name.collectAsStateWithLifecycle()
     val browser = state.topicBrowser
-    if (browser != null) ConfiguredTopics(browser, state, preferences.featureLevel, dispatch)
+    if (browser != null) ConfiguredTopics(browser, state, preferences.featureLevel, dispatch, store::rememberTopicPosition)
     else if (editor != null) StatusDialog(editor, store.availability::change, store.availability::save, store.availability::close)
     else if (details != null) AccountDetailsDialog(requireNotNull(details), store.account, client.organization, session, signOut, signInAgain)
     else if (organization != null) OrganizationDialog(requireNotNull(organization), store.organization, client.organization, session.demo)

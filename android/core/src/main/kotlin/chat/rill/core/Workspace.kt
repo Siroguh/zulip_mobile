@@ -8,8 +8,12 @@ enum class Tab { Recent, Channels, Direct }
 /** Local to one entry on the Back stack. No messages or UI objects are retained here. */
 data class BrowserPosition(val index: Int, val offset: Int, val conversation: String? = null) {
     fun indexIn(rows: List<RecentRow>): Int {
-        if (conversation == null || rows.getOrNull(index)?.latest?.conversation?.key == conversation) return index
-        return rows.indexOfFirst { it.latest.conversation.key == conversation }.takeIf { it >= 0 } ?: index
+        return indexIn(rows) { it.latest.conversation.key }
+    }
+
+    fun <T> indexIn(rows: List<T>, key: (T) -> String): Int {
+        if (conversation == null || rows.getOrNull(index)?.let(key) == conversation) return index
+        return rows.indexOfFirst { key(it) == conversation }.takeIf { it >= 0 } ?: index
     }
 }
 
@@ -236,6 +240,13 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (index < 0) return
         val previous = history[index]
         history[index] = previous.copy(browserPosition = position)
+    }
+
+    fun rememberTopicPosition(visit: Long, position: BrowserPosition?) {
+        val index = history.indexOfLast { it.visit == visit }
+        val previous = history.getOrNull(index) ?: return
+        val browser = previous.topicBrowser ?: return
+        history[index] = previous.copy(topicBrowser = browser.copy(position = position))
     }
     val localDrafts = drafts.state
     val draftSaveFailed = drafts.writer.failure

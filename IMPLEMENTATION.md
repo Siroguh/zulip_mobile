@@ -33,6 +33,7 @@ Tap **Getting started with Rill** to browse channels, find topics, catch up in I
 | Share a view | In **Recent → Views**, tap the link icon beside a view. Recipients see their own Inbox, drafts and other personal views. Saved search links include the filters and search text. |
 | Keep your place | Jump to a date or the beginning or end of a conversation. Open a message in context without marking replies as read. Choose **Resume** to restore automatic reading. |
 | Manage unread messages | Mark a message and the replies after it as unread, or mark a topic, channel or larger selection as read. Review the scope before applying a bulk change. |
+| Find topics you follow or mute | Open **Account → Configured topics**. Search by channel and topic together, filter by status and sort by channel or last change. Back from a conversation restores your place. Choose **Use channel default** to remove an override. |
 
 ![Recent conversations, unread topics grouped by channel in Inbox, and a message opened with automatic reading paused](android/docs/reading.png)
 
