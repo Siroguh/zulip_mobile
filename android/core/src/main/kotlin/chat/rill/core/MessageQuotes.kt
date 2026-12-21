@@ -47,6 +47,7 @@ class MessageQuotes internal constructor(
     private val scope: CoroutineScope,
     private val workspace: () -> Workspace,
     private val drafts: LocalDrafts,
+    private val cache: WorkspaceCache,
     private val openMoved: (Conversation) -> Unit,
     private val canAppend: (Conversation) -> Boolean,
     private val postingIssue: suspend (Conversation) -> PostingIssue?,
@@ -126,8 +127,11 @@ class MessageQuotes internal constructor(
             QuoteStep.People, QuoteStep.Topic -> QuoteStep.Channels
             QuoteStep.Review -> if (panel.destination is Conversation.Direct) QuoteStep.People else QuoteStep.Topic
         }
-        mutable.value = panel.copy(step = step, destination = null, displaced = null, busy = false, problem = null,
+        val previous = panel.copy(step = step, destination = null, displaced = null, busy = false, problem = null,
             posting = panel.posting.takeIf { step == QuoteStep.Topic })
+        if (step == QuoteStep.People && (cache.queue != null || panel.problem != null || panel.people.isEmpty())) {
+            people(previous)
+        } else mutable.value = previous
     }
 
     private fun at(step: QuoteStep) = mutable.value?.takeIf { it.step == step && !it.busy && !it.awaitingFiles }
@@ -162,7 +166,23 @@ class MessageQuotes internal constructor(
     fun direct() {
         val panel = at(QuoteStep.Channels) ?: return
         if (panel.sharedText != null && !workspace().mutesLoaded) return
-        load(panel.copy(step = QuoteStep.People, people = emptyList()))
+        people(panel.copy(step = QuoteStep.People))
+    }
+
+    private fun people(panel: QuotePanel) {
+        val cached = cache.directory.cached
+        if (cached != null) mutable.value = panel.copy(people = cached, busy = false, problem = null)
+        else load(panel.copy(people = emptyList(), busy = false, problem = null))
+    }
+
+    internal fun applyDirectory(changes: Set<Change>) {
+        val panel = mutable.value ?: return
+        if (Change.AccessDenied in changes) return close()
+        if (!changes.affectDirectory()) return
+        if (panel.step == QuoteStep.People) {
+            request?.cancel()
+            people(panel.copy(posting = null))
+        } else if (panel.people.isNotEmpty()) mutable.value = panel.copy(people = emptyList())
     }
 
     fun retry() {
@@ -171,7 +191,7 @@ class MessageQuotes internal constructor(
     }
 
     private fun load(panel: QuotePanel) = run(panel) {
-        val result = if (panel.step == QuoteStep.People) panel.copy(people = client.people().sortedBy { it.name.lowercase() })
+        val result = if (panel.step == QuoteStep.People) panel.copy(people = cache.directory.load(client))
             else {
                 val channel = requireNotNull(panel.channel)
                 val subscription = workspace().subscriptions[channel.id] ?: throw ChatFailure(Problem.QuoteUnavailable)
@@ -306,6 +326,8 @@ class MessageQuotes internal constructor(
                 // Historical identity lookups can include deactivated accounts.
                 val version = workspace().permissionVersion
                 val active = client.people().toSet()
+                currentCoroutineContext().ensureActive()
+                if (version == workspace().permissionVersion && destination.people.any { it !in active }) cache.directory.clear()
                 postingIssue(destination) == null && workspace().permissionVersion == version &&
                     destination.people.all { it in active && it.id !in workspace().mutedUsers }
             }

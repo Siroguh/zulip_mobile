@@ -39,17 +39,24 @@ internal fun RecipientBar(state: Workspace, dispatch: (Action) -> Unit) {
     if (selected.isNotEmpty()) LazyRow(contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(selected, key = Person::id) { person ->
-            val name = if (person.id in state.mutedUsers) stringResource(R.string.muted_user) else person.name
-            val label = stringResource(R.string.remove_recipient, name)
-            InputChip(selected = true, onClick = { dispatch(Action.ToggleRecipient(person)) },
-                modifier = Modifier.semantics { contentDescription = label }, shape = control,
-                colors = InputChipDefaults.inputChipColors(selectedContainerColor = palette.surfaceContainerHigh,
-                    selectedTrailingIconColor = palette.onSurfaceVariant),
-                border = BorderStroke(1.dp, palette.outlineVariant),
-                label = { Text(name, color = if (person.id in state.mutedUsers || !state.loading && person !in state.people) palette.error else palette.onSurface) },
-                trailingIcon = { Symbol(R.drawable.ms_close, Modifier.size(16.dp)) })
+            RecipientChip(person, person.id in state.mutedUsers, !state.loading && person !in state.people) {
+                dispatch(Action.ToggleRecipient(person))
+            }
         }
     }
+}
+
+@Composable
+internal fun RecipientChip(person: Person, muted: Boolean, missing: Boolean, enabled: Boolean = true, remove: () -> Unit) {
+    val name = if (muted) stringResource(R.string.muted_user) else person.name
+    val label = stringResource(R.string.remove_recipient, name)
+    InputChip(selected = true, onClick = remove, enabled = enabled,
+        modifier = Modifier.semantics { contentDescription = label }, shape = control,
+        colors = InputChipDefaults.inputChipColors(selectedContainerColor = palette.surfaceContainerHigh,
+            selectedTrailingIconColor = palette.onSurfaceVariant),
+        border = BorderStroke(1.dp, palette.outlineVariant),
+        label = { Text(name, color = if (muted || missing) palette.error else palette.onSurface) },
+        trailingIcon = { Symbol(R.drawable.ms_close, Modifier.size(16.dp)) })
 }
 
 @Composable

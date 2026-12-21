@@ -64,7 +64,7 @@ internal class WorkspaceCache {
     private val pages = LinkedHashMap<String, Page>(16, .75f, true)
     private val topics = LinkedHashMap<Channel, List<Topic>>(16, .75f, true)
     private val topicLookups = mutableMapOf<TopicActivity, Long>()
-    private var people: List<Person>? = null
+    val directory = ActivePeople { connected }
     var queue: Any? = null
         private set
     private val connected get() = queue != null
@@ -98,7 +98,7 @@ internal class WorkspaceCache {
     fun clear(registered: Boolean = false) {
         queue = if (registered) Any() else null
         channels = false
-        people = null
+        directory.clear()
         invalidateMessages()
     }
 
@@ -122,10 +122,9 @@ internal class WorkspaceCache {
     fun invalidate(changes: Set<Change>) {
         if (Change.Disconnected in changes || Change.AccessDenied in changes) return clear()
         if (Change.Registered in changes) clear(registered = true)
-        else if (Change.Channels in changes || Change.AccountChanged in changes || Change.People in changes || Change.Groups in changes ||
-            changes.any { it is Change.Retention || it is Change.Linkifiers || it is Change.MutedUsers || it is Change.Subscriptions }) {
+        else if (changes.affectDirectory() || changes.any { it is Change.Retention || it is Change.Linkifiers || it is Change.MutedUsers }) {
             invalidateMessages()
-            people = null
+            if (changes.affectDirectory()) directory.clear()
             channels = false
         }
         if (changes.any { it is Change.Subscriptions }) channels = connected
@@ -175,7 +174,7 @@ internal class WorkspaceCache {
         val screen = state.screen
         val restored = when (screen) {
             Screen.Directory -> {
-                val list = people ?: return null
+                val list = directory.cached ?: return null
                 state.copy(people = list, recipients = state.recipients?.map { person -> list.find { it.id == person.id } ?: person })
             }
             is Screen.Topics -> state.copy(topics = topics[screen.channel] ?: return null)
@@ -195,7 +194,6 @@ internal class WorkspaceCache {
     fun remember(state: Workspace, started: Long) {
         if (!connected || revision != started) return
         when (val screen = state.screen) {
-            Screen.Directory -> people = state.people
             is Screen.Topics -> {
                 topics[screen.channel] = state.topics
                 trimTopics()

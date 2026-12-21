@@ -36,9 +36,17 @@ data class SearchCompletion(val range: Selection, val source: SearchSource, val 
             }
             SearchSource.People -> {
                 if (!state.mutesLoaded || data.source != source) return emptyList()
-                data.people.filter { it.id !in state.mutedUsers && it.id !in selected &&
-                    (selected.isEmpty() || it.id != me) && (matches(it.name, it.id) || it.id == me && query.equals("me", true))
-                }.map { SearchOption(it.name, if (it.id == me) "me" else it.id.toString(), it.id) }
+                // Preserve prefix priority without sorting the whole organization on every keystroke.
+                val prefix = mutableListOf<Person>()
+                val other = mutableListOf<Person>()
+                for (person in data.people) {
+                    if (person.id in state.mutedUsers || person.id in selected || selected.isNotEmpty() && person.id == me) continue
+                    if (person.name.removePrefix("#").startsWith(query, true)) {
+                        prefix += person
+                        if (prefix.size == 50) break
+                    } else if (other.size < 50 && (matches(person.name, person.id) || person.id == me && query.equals("me", true))) other += person
+                }
+                return (prefix + other.take(50 - prefix.size)).map { SearchOption(it.name, if (it.id == me) "me" else it.id.toString(), it.id) }
             }
             is SearchSource.Topics -> {
                 val names = if (source.channel == null) state.messages.asReversed().mapNotNull {
@@ -121,7 +129,7 @@ class SearchSuggestions internal constructor(private val client: ChatClient, pri
                 request?.cancel()
                 mutable.value = SearchData(source, problem = if (Change.AccessDenied in changes) Problem.Forbidden else Problem.Network)
             }
-            Change.Registered in changes || source == SearchSource.People && Change.People in changes -> load(source)
+            Change.Registered in changes || source == SearchSource.People && changes.affectDirectory() -> load(source)
             source is SearchSource.Topics && source.channel != null -> {
                 if (Change.Channels in changes || Change.AccountChanged in changes || changes.any {
                         it is Change.Subscriptions || it is Change.TopicMoves || it is Change.Retention
@@ -144,6 +152,10 @@ class SearchSuggestions internal constructor(private val client: ChatClient, pri
 
     private fun load(source: SearchSource?) {
         request?.cancel()
+        if (source == SearchSource.People) cache.directory.cached?.let {
+            mutable.value = SearchData(source, people = it)
+            return
+        }
         val channel = (source as? SearchSource.Topics)?.channel
         if (channel != null) cache.cachedTopics(channel)?.let {
             mutable.value = SearchData(source, topics = it)
@@ -156,7 +168,7 @@ class SearchSuggestions internal constructor(private val client: ChatClient, pri
             delay(120)
             try {
                 val data = if (channel != null) SearchData(source, topics = cache.lookupTopics(channel, client))
-                    else SearchData(source, people = client.people())
+                    else SearchData(source, people = cache.directory.load(client))
                 ensureActive()
                 mutable.value = data
             } catch (e: ChatFailure) {

@@ -312,7 +312,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val audience = ComposeAudience(client, scope, profiles.subscriptions) { current }
     val transcriptPeople = TranscriptPeople(client, scope)
     val searchSuggestions = SearchSuggestions(client, scope, cache)
-    val quotes = MessageQuotes(client, scope, { current }, drafts, { push(Screen.Thread(it)) }, ::canAppendQuote, ::postingIssue, ::appendQuote)
+    val quotes = MessageQuotes(client, scope, { current }, drafts, cache, { push(Screen.Thread(it)) }, ::canAppendQuote, ::postingIssue, ::appendQuote)
     fun share(text: String, files: List<Upload> = emptyList()) {
         interaction()
         quotes.share(text, files)
@@ -430,7 +430,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (before?.options?.muted != subscription.options.muted) offlineHistory.apply(setOf(Change.Channels), current)
         if (before?.posting != subscription.posting) checkPosting()
     }, permissionsChanged = {
-        cache.invalidateMessages()
+        cache.invalidate(setOf(Change.Channels))
         offlineHistory.apply(setOf(Change.Channels), current)
         current = current.copy(permissionVersion = current.permissionVersion + 1)
         subscriptionsStale = true
@@ -438,7 +438,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         checkPosting()
         if (current.screen == Screen.Home(Tab.Channels)) load(silent = true)
     }, removed = { id ->
-        cache.invalidateMessages()
+        cache.invalidate(setOf(Change.Channels))
         offlineHistory.apply(setOf(Change.Channels), current)
         subscriptionsStale = true
         current = current.copy(subscriptions = current.subscriptions - id, permissionVersion = current.permissionVersion + 1)
@@ -450,7 +450,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             current = current.copy(subscriptions = current.subscriptions + (id to row.copy(codeTag = tag)))
         }
     }, channelChanged = { info, joined ->
-        cache.invalidateMessages()
+        cache.invalidate(setOf(Change.Channels))
         offlineHistory.apply(setOf(Change.Channels), current)
         val id = info.channel.id
         val updated = Subscription(info.channel, current.subscriptions[id]?.options ?: ChannelOptions(), info.topics, info.folder,
@@ -472,7 +472,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             load(silent = screen !is Screen.Topics, reconcile = true)
         }
     }) { joined ->
-        cache.invalidateMessages()
+        cache.invalidate(setOf(Change.Channels))
         offlineHistory.apply(setOf(Change.Channels), current)
         if (current.subscriptions[joined.id]?.topics == TopicPolicy.GeneralOnly) dispatch(Action.Open(Conversation.Thread(joined, "")))
         else dispatch(Action.OpenChannel(joined))
@@ -781,7 +781,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             Action.Back -> history.removeLastOrNull()?.let(::show)
             Action.Refresh -> {
-                cache.invalidateMessages()
+                if (current.screen == Screen.Directory) cache.directory.clear() else cache.invalidateMessages()
                 groups.invalidate()
                 emptyThreadWindow = false
                 if (postingCheck != null) {
@@ -995,6 +995,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
         }.collect { changes ->
             cache.invalidate(changes)
+            quotes.applyDirectory(changes)
             val updates = changes.filterIsInstance<Change.MessageUpdates>().singleOrNull()?.items
             val arrivals = updates.orEmpty().filterIsInstance<MessageUpdate.New>()
             // Delivery is independent of page loading. Release the next send before a
@@ -1106,6 +1107,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             organization.apply(changes)
             lookup.apply(changes)
             offline.value = Change.Disconnected in changes
+            if (current.screen == Screen.Directory && Change.AccessDenied in changes) {
+                request?.cancel()
+                current = current.copy(people = emptyList(), recipients = null, loading = false, problem = Problem.Forbidden)
+            }
             if (offline.value) {
                 deferredRefresh?.cancel()
                 searchSuggestions.apply(changes)
@@ -1160,7 +1165,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 (current.screen as? Screen.Results)?.inbox == true && (Change.People in changes || unreads != null)
             val relevant = when (current.screen) {
                 is Screen.Topics -> Change.Channels in changes || (updates == null || current.problem != null) && changed
-                Screen.Directory -> Change.People in changes
+                Screen.Directory -> {
+                    if (Change.AccessDenied in changes) return@collect
+                    if (changes.affectDirectory()) {
+                        current = current.copy(people = emptyList())
+                        load()
+                    }
+                    return@collect
+                }
                 else -> if (current.feed == null) Change.Channels in changes else changed || Change.Channels in changes
             }
             if (Change.Registered in changes || relevant) {
@@ -1319,10 +1331,13 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                         current = current.copy(topics = requireNotNull(activity).merge(topics))
                     }
                     screen == Screen.Directory -> {
-                        val people = client.people().sortedBy { it.name.lowercase() }
+                        val people = cache.directory.load(client)
                         ensureActive()
-                        val byId = people.associateBy(Person::id)
-                        current = current.copy(people = people, recipients = current.recipients?.map { byId[it.id] ?: it })
+                        val recipients = current.recipients?.let { selected ->
+                            val byId = people.associateBy(Person::id)
+                            selected.map { byId[it.id] ?: it }
+                        }
+                        current = current.copy(people = people, recipients = recipients)
                     }
                     else -> {
                         val previous = postingCheck

@@ -39,6 +39,7 @@ Tap **Getting started with Rill** to browse channels, find topics, catch up in I
 ### Messages and drafts
 
 - Start a topic, a one-to-one conversation or a group DM. Reply privately, mention a sender, quote messages or forward several messages together.
+- New DMs, search suggestions and **Choose DM recipients** reuse the same list of people while connected. Rill checks the recipients again before moving a draft or forwarding content.
 - Write in the compact or expanded composer. Preview a message, schedule it or set a reminder.
 - Open **Message tools → Look up messages** while writing. Recent and previously opened conversations reuse messages already in memory. The **To:** bar keeps the reply destination visible. Tap it to return to the draft.
 - [Write with OpenCode](android/README.md#message-tools) by scanning a QR code or pasting an HTTPS pairing link. Test the connection without starting a session. New sessions use `/home/writer/zulip-opencode` and can run tools without asking. The server must restrict writes to that directory. Once accepted, one request per account can finish while Rill is closed. Review the reply in its original conversation, append it to your draft and send it yourself.

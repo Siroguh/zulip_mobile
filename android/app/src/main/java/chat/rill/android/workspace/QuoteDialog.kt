@@ -135,17 +135,23 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                     }
                 }
                 QuoteStep.People -> {
-                    Text(stringResource(R.string.forward_recipient_hint), style = type.bodySmall)
+                    val loaded = !panel.busy && panel.problem == null
+                    if (loaded && panel.recipients.isNotEmpty() && !recipientsReady)
+                        Text(stringResource(R.string.recipients_unavailable), color = palette.error, style = type.bodySmall)
+                    else Text(stringResource(R.string.forward_recipient_hint), style = type.bodySmall)
                     panel.posting?.let { PostingNotice(it) }
                     Field(peopleFilter, { peopleFilter = it }, stringResource(R.string.filter_people), icon = R.drawable.ms_search)
                     if (panel.recipients.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(panel.recipients, key = Person::id) { person ->
-                            val label = if (person.id in state.mutedUsers) stringResource(R.string.muted_user) else person.name
-                            InputChip(true, { quotes.toggleRecipient(person) }, { Text(label) }, enabled = !panel.busy,
-                                shape = control, trailingIcon = { Symbol(R.drawable.ms_close) })
+                            RecipientChip(person, person.id in state.mutedUsers, loaded && person !in panel.people, !panel.busy) {
+                                quotes.toggleRecipient(person)
+                            }
                         }
                     }
-                    val people = panel.people.filter { it.id !in state.mutedUsers && it.name.contains(peopleFilter.trim(), true) }
+                    val people = remember(panel.people, state.mutedUsers, peopleFilter) {
+                        val query = peopleFilter.trim()
+                        panel.people.filter { it.id !in state.mutedUsers && it.name.contains(query, true) }
+                    }
                     if (people.isEmpty() && !panel.busy && panel.problem == null) Text(stringResource(R.string.no_matches))
                     LazyColumn(Modifier.weight(1f, fill = false)) {
                         items(people, key = Person::id) { person ->

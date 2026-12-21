@@ -2408,6 +2408,118 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `search direct messages and draft destinations share active names but recheck a transfer`() = runTest {
+        val source = Client()
+        val maya = Person(2, "Maya")
+        val sam = Person(3, "Sam")
+        source.directory = listOf(sam, maya)
+        var calls = 0
+        val client = object : ChatClient by source {
+            override suspend fun people() = source.directory.also { calls++ }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered)); advanceUntilIdle()
+        val suggestions = store.searchSuggestions
+        suggestions.show(SearchSource.People); advanceUntilIdle()
+        assertEquals(listOf(maya, sam), suggestions.state.value.people)
+        store.dispatch(Action.NewDirect)
+        assertFalse(store.state.value.loading)
+        assertEquals(listOf(maya, sam), store.state.value.people)
+        store.dispatch(Action.Refresh); advanceUntilIdle()
+        assertEquals(2, calls)
+        store.dispatch(Action.Open(first)); store.dispatch(Action.Edit("draft")); advanceUntilIdle()
+        suggestions.show(SearchSource.People)
+        assertFalse(suggestions.state.value.loading)
+        assertEquals(listOf(maya, sam), suggestions.state.value.people)
+        suggestions.show(null)
+        val picker = store.quotes
+        picker.moveDraft(); picker.direct()
+        assertFalse(picker.state.value!!.busy)
+        assertEquals(listOf(maya, sam), picker.state.value!!.people)
+        picker.toggleRecipient(maya)
+        picker.reviewPeople(); advanceUntilIdle()
+        assertEquals(2, calls)
+        source.directory = listOf(sam)
+        picker.confirmMove(picker.state.value!!); advanceUntilIdle()
+        assertEquals(3, calls)
+        assertEquals(Problem.QuoteUnavailable, picker.state.value?.problem)
+        assertEquals("draft", store.state.value.draft)
+        picker.back(); advanceUntilIdle()
+        assertEquals(listOf(sam), picker.state.value!!.people)
+        picker.reviewPeople()
+        assertEquals(QuoteStep.People, picker.state.value?.step)
+        source.directory = listOf(sam.copy(name = "Sam Lee"))
+        source.updates.emit(setOf(Change.People)); advanceUntilIdle()
+        assertEquals(source.directory, picker.state.value!!.people)
+        assertEquals(5, calls)
+        assertEquals(0, source.sends)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `overlapping people lookups share one request and revoked names cannot reappear`() = runTest {
+        val cache = WorkspaceCache()
+        cache.clear(registered = true)
+        var calls = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun people(): List<Person> {
+                val count = ++calls
+                if (count == 1) withContext(NonCancellable) { delay(300) } else delay(20)
+                return listOf(Person(count.toLong(), "Person $count"))
+            }
+        }
+        val stale = async { runCatching { cache.directory.load(client) }.exceptionOrNull() }
+        runCurrent()
+        cache.invalidate(setOf(Change.People))
+        val a = async { cache.directory.load(client) }
+        val b = async { cache.directory.load(client) }
+        assertSame(a.await(), b.await())
+        assertFalse(stale.isCompleted)
+        assertEquals(Problem.Network, (stale.await() as ChatFailure).problem)
+        assertEquals(2L, cache.directory.cached!!.single().id)
+        assertEquals(2, calls)
+        cache.invalidate(setOf(Change.Disconnected))
+        assertNull(cache.directory.cached)
+        cache.directory.load(client)
+        assertNull(cache.directory.cached)
+    }
+
+    @Test fun `an open directory drops old rows immediately when membership or account access changes`() = runTest {
+        val source = Client()
+        val maya = Person(2, "Maya")
+        val sam = Person(3, "Sam")
+        source.directory = listOf(maya, sam)
+        val client = object : ChatClient by source {
+            override suspend fun people(): List<Person> {
+                val rows = source.directory
+                withContext(NonCancellable) { delay(100) }
+                return rows
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered)); advanceUntilIdle()
+        store.dispatch(Action.NewDirect); advanceUntilIdle()
+        store.dispatch(Action.NewGroup)
+        store.dispatch(Action.ToggleRecipient(maya)); store.dispatch(Action.ToggleRecipient(sam))
+        assertTrue(store.state.value.groupReady)
+        store.dispatch(Action.Refresh); runCurrent()
+        source.directory = listOf(sam)
+        source.updates.emit(setOf(Change.People)); runCurrent()
+        assertTrue(store.state.value.people.isEmpty())
+        assertFalse(store.state.value.groupReady)
+        advanceUntilIdle()
+        assertEquals(listOf(sam), store.state.value.people)
+        assertEquals(listOf(maya, sam), store.state.value.recipients)
+        assertFalse(store.state.value.groupReady)
+        source.updates.emit(setOf(Change.Groups)); runCurrent()
+        source.updates.emit(setOf(Change.AccessDenied, Change.Disconnected)); advanceUntilIdle()
+        assertNull(store.state.value.recipients)
+        assertTrue(store.state.value.people.isEmpty())
+        assertEquals(Problem.Forbidden, store.state.value.problem)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `directory topics and subscriptions reuse registered data and respect invalidations`() = runTest {
         val base = Client()
         var users = 0
@@ -12051,6 +12163,21 @@ class WorkspaceTest {
         assertEquals(SearchIssue.ChoosePerson, Search("sender:Sam Lee").issue(525))
         assertEquals(SearchIssue.UnsupportedMentions, Search("mentions:2").issue(445))
         assertNull(Search("mentions:2 dm:alex@example.org,sam@example.org").issue(446))
+    }
+
+    @Test fun `people suggestions favor later prefixes and stop after fifty eligible prefixes`() {
+        val people = object : AbstractList<Person>() {
+            override val size = 10000
+            override fun get(index: Int): Person {
+                check(index < 152)
+                return Person(index.toLong(), if (index < 100) "Alex Sam $index" else "Sam $index")
+            }
+        }
+        val data = SearchData(SearchSource.People, people)
+        val state = Workspace(mutesLoaded = true, mutedUsers = setOf(100L))
+        val text = "dm:102,Sam"
+        val options = Selection(text, text.length).searchCompletion(emptyList(), 525)!!.options(state, data, "", 1)
+        assertEquals((101L..151L).filterNot { it == 102L }, options.map { it.id })
     }
 
     @Test fun `search lookups are coalesced while typing and stale directories never replace topic suggestions`() = runTest {
