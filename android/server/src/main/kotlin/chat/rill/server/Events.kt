@@ -591,7 +591,9 @@ internal fun Api.eventChanges(me: Person) = flow {
                     }
                     messagePolicy = messagePolicy.updated(::setting)
                     for (key in GuestSetting.entries) guestSetting(key, setting(key.field))
-                    if (setting("name") != null || setting("description") != null || setting("org_type") != null || setting(DIRECTORY_CONSENT) != null)
+                    if (setting("name") != null || setting("description") != null || setting("org_type") != null || setting(DIRECTORY_CONSENT) != null ||
+                        setting("plan_type") != null || setting("icon_source") != null || setting("logo_source") != null || setting("night_logo_source") != null ||
+                        setting("icon_url") != null || setting("logo_url") != null || setting("night_logo_url") != null)
                         changes.add(Change.OrganizationProfileChanged)
                     if (IdentityRule.entries.any { setting(it.property) != null }) changes.add(Change.IdentityRules)
                     if (setting(CHANNEL_EVENTS) != null || Announcement.entries.any { setting(it.property) != null })

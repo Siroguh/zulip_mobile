@@ -62,7 +62,8 @@ internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
             permissions = data.organizationRules(level, integer("realm_plan_type")), gifs = data.gifPolicy(level),
             previews = data.previewSettings(level), messages = data.messageSettings(level), profile = data.organizationProfile(level),
             identity = data.identityRules(level), calls = data.callPolicy(level), defaultAvatar = data.defaultAvatar(level),
-            moderation = data.moderation(level), notices = data.notices(level), notifications = data.notificationPolicy(level))
+            moderation = data.moderation(level), notices = data.notices(level), notifications = data.notificationPolicy(level),
+            images = data.organizationImages(level))
     } finally {
         releaseQueue(queue)
     }

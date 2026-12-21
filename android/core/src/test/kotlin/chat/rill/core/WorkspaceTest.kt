@@ -339,6 +339,7 @@ class WorkspaceTest {
         override suspend fun setOrganizationProfile(before: OrganizationProfile, next: OrganizationProfile) = error("Unexpected profile change")
         override suspend fun setIdentityRule(rule: IdentityRule, enabled: Boolean, level: Int) = error("Unexpected identity change")
         override suspend fun setDefaultAvatar(value: DefaultAvatar, level: Int) = error("Unexpected default avatar change")
+        override suspend fun setOrganizationImage(kind: OrganizationImage, png: ByteArray?) = error("Unexpected image change")
         override suspend fun moderationChannels(level: Int) = error("Unexpected moderation directory lookup")
         override suspend fun setModerationChannel(channel: Channel?, level: Int) = error("Unexpected moderation destination change")
         override suspend fun noticeChannels(level: Int) = error("Unexpected notice directory lookup")
@@ -8508,6 +8509,53 @@ class WorkspaceTest {
         preferences.apply(Change.Preferences(emptyMap(), options), replace = false)
         assertEquals(choices, preferences.state.value.values)
         assertTrue(choices.keys.all(preferences.state.value::available))
+    }
+
+    @Test fun `organization image writes recheck the selected revision, plan limits and role and read back the current image`() = runTest {
+        val kind = OrganizationImage.DarkLogo
+        var image = ImageSetting(1)
+        var role = UserRole.Owner
+        var writes = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = role
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false),
+                level = 530, images = mapOf(kind to image))
+            override suspend fun setOrganizationImage(kind: OrganizationImage, png: ByteArray?) {
+                assertEquals(OrganizationImage.DarkLogo, kind)
+                if (png != null) assertArrayEquals(byteArrayOf(1), png)
+                writes++
+                image = image.copy(uploadedUrl = if (png == null) null else "/uploaded?version=$writes")
+                if (writes > 1) throw ChatFailure(Problem.Network)
+            }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        fun panel() = requireNotNull(settings.state.value)
+        settings.open(); advanceUntilIdle()
+        val before = panel()
+        for (invalid in listOf(null, byteArrayOf(), ByteArray(1048577))) settings.changeImage(before, kind, invalid)
+        assertFalse(panel().saving)
+        image = ImageSetting(2, "/other")
+        settings.changeImage(before, kind, byteArrayOf(1)); advanceUntilIdle()
+        assertTrue(panel().changed)
+        assertEquals(0, writes)
+        val bytes = byteArrayOf(1)
+        settings.changeImage(panel(), kind, bytes)
+        bytes[0] = 2
+        settings.changeImage(panel(), kind, bytes)
+        advanceUntilIdle()
+        assertFalse(panel().changed)
+        assertNull(panel().failed)
+        assertEquals("/uploaded?version=1", panel().images.getValue(kind).uploadedUrl)
+        settings.changeImage(panel(), kind, byteArrayOf(1)); advanceUntilIdle()
+        assertTrue(panel().changed)
+        assertEquals(2, writes)
+        settings.changeImage(panel(), kind, null); advanceUntilIdle()
+        assertNull(panel().images.getValue(kind).uploadedUrl)
+        assertFalse(panel().changed)
+        role = UserRole.Member
+        settings.changeImage(panel(), kind, byteArrayOf(1)); advanceUntilIdle()
+        assertTrue(panel().images.isEmpty())
+        assertEquals(3, writes)
     }
 
     @Test fun `default pictures require a current review and administrator access and reconcile without retrying`() = runTest {

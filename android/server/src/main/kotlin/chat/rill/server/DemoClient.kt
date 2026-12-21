@@ -115,7 +115,16 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers.newUserSettings(), language,
         code, joining = joinPolicy, signIn = signIn, externalProviders = providers, permissions = organizationRules, gifs = gifSettings,
         previews = previews, messages = messageSettings, profile = organizationProfile, identity = identity, calls = callPolicy,
-        defaultAvatar = defaultAvatar, moderation = moderation, notices = notices, notifications = notifications)
+        defaultAvatar = defaultAvatar, moderation = moderation, notices = notices, notifications = notifications, images = images)
+    override suspend fun setOrganizationImage(kind: OrganizationImage, png: ByteArray?) {
+        val current = images[kind] ?: throw ChatFailure(Problem.Forbidden)
+        if (!isAdmin() || !current.accepts(png)) throw ChatFailure(Problem.Forbidden)
+        val url = png?.let { "/user_avatars/demo/${kind.name}.png?version=${++imageVersion}" }
+        current.uploadedUrl?.let(imageData::remove)
+        if (url != null) imageData[url] = requireNotNull(png).copyOf()
+        images = images + (kind to current.copy(uploadedUrl = url))
+        userUpdates.emit(setOf(Change.OrganizationProfileChanged))
+    }
     override suspend fun setNotificationPolicy(before: NotificationPolicy, next: NotificationPolicy, level: Int) {
         if (!isAdmin() || level != this.level || notifications != before || before.change(next) == null) throw ChatFailure(Problem.Forbidden)
         notifications = next
@@ -601,6 +610,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         return avatar?.let { "/user_avatars/demo.png" }
     }
     override suspend fun downloadAvatar(url: String, output: OutputStream) {
+        imageData[url]?.let { output.write(it); return }
         botPictures[url]?.let { output.write(it); return }
         if (custom.values.any { it.image == url }) {
             if (documents.containsKey(url)) return download(url, output) { _, _ -> }
@@ -792,6 +802,9 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         groupRules, permissionSettings.channelRules(), grant(OrganizationRule.DeletePolicy))
     private fun userPolicy() = Change.UserPolicy(level, grant(OrganizationRule.DeleteAny), botPolicy, grant(OrganizationRule.AddSubscribers), 2)
     private val organizationQueue = json.parseToJsonElement(load("organization-privacy-queue.json")).jsonObject
+    private var images = organizationQueue.organizationImages(level)
+    private var imageVersion = 0L
+    private val imageData = mutableMapOf<String, ByteArray>()
     private var previews = requireNotNull(organizationQueue.previewSettings(level))
     private var messageSettings = requireNotNull(organizationQueue.messageSettings(level))
     private var organizationProfile = requireNotNull(organizationQueue.organizationProfile(level))

@@ -2784,6 +2784,71 @@ class ZulipTest {
         assertEquals("<p>#123</p>", demo.render("#123"))
     }
 
+    @Test fun `organization image settings require recognized sources and valid limits and honor the plan`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val queue = fixture("organization-privacy-queue")
+            suspend fun load(snapshot: String): Map<OrganizationImage, ImageSetting> {
+                server.reply(snapshot); server.reply("{}")
+                val value = client.organizationDefaults().images
+                assertEquals("POST", server.takeRequest().method)
+                assertEquals("DELETE", server.takeRequest().method)
+                return value
+            }
+            val all = load(queue)
+            assertEquals(OrganizationImage.entries.toSet(), all.keys)
+            assertEquals(ImageSetting(2), all[OrganizationImage.Icon])
+            assertEquals(ImageSetting(4), all[OrganizationImage.DarkLogo])
+            assertEquals(all, load(queue.replace("525", "71").replace("file_size_mib", "file_size")))
+            assertEquals(setOf(OrganizationImage.Icon), load(queue.replace("\"realm_plan_type\":3", "\"realm_plan_type\":2")).keys)
+            assertEquals(setOf(OrganizationImage.Icon), load(queue.replace("\"zulip_plan_is_not_limited\":true", "\"zulip_plan_is_not_limited\":false")).keys)
+            assertTrue(load(queue.replace("\"realm_icon_source\":\"G\"", "\"realm_icon_source\":\"?\"")
+                .replace("\"max_logo_file_size_mib\":4", "\"max_logo_file_size_mib\":0")).isEmpty())
+            val uploaded = queue.replace("\"realm_night_logo_source\":\"D\"", "\"realm_night_logo_source\":\"U\"")
+            assertEquals("/static/default.svg?version=0", load(uploaded)[OrganizationImage.DarkLogo]?.uploadedUrl)
+            assertFalse(OrganizationImage.DarkLogo in load(uploaded.replace("realm_night_logo_url", "missing")))
+            server.reply(queue); server.reply(fixture("organization-image-events")); server.reply("{}")
+            assertTrue(Change.OrganizationProfileChanged in withTimeout(5_000) { client.changes().take(2).toList().last() })
+        }
+    }
+
+    @Test fun `organization images use one multipart upload and independent resets for each theme`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val bytes = byteArrayOf(23, 8, 63)
+        MockWebServer().use { server ->
+            val client = server.login()
+            for (kind in OrganizationImage.entries) {
+                val icon = kind == OrganizationImage.Icon
+                val path = if (icon) "/api/v1/realm/icon" else "/api/v1/realm/logo"
+                val night = (kind == OrganizationImage.DarkLogo).toString()
+                server.reply("""{"result":"success"}""")
+                client.setOrganizationImage(kind, bytes)
+                val upload = server.takeRequest()
+                assertEquals("POST", upload.method)
+                assertEquals(path, upload.url.encodedPath)
+                val body = upload.body!!.utf8()
+                assertEquals(1, body.split("filename=").size - 1)
+                assertTrue("Content-Type: image/png" in body && bytes.decodeToString() in body)
+                if (icon) assertFalse("night" in body) else assertTrue("name=\"night\"\r\n\r\n$night\r\n" in body)
+                server.reply("""{"result":"success"}""")
+                client.setOrganizationImage(kind, null)
+                val reset = server.takeRequest()
+                assertEquals("DELETE", reset.method)
+                assertEquals(path, reset.url.encodedPath)
+                assertEquals(if (icon) null else "night=$night", reset.url.query)
+                demo.setOrganizationImage(kind, bytes)
+            }
+            server.reply("""{"result":"success","ignored_parameters_unsupported":["night"]}""")
+            assertTrue(runCatching { client.setOrganizationImage(OrganizationImage.DarkLogo, bytes) }.exceptionOrNull() is ChatFailure)
+        }
+        val before = demo.organizationDefaults().images
+        val output = java.io.ByteArrayOutputStream()
+        demo.downloadAvatar(before.getValue(OrganizationImage.LightLogo).uploadedUrl!!, output)
+        assertArrayEquals(bytes, output.toByteArray())
+        demo.setOrganizationImage(OrganizationImage.DarkLogo, null)
+        assertEquals(before + (OrganizationImage.DarkLogo to ImageSetting(4)), demo.organizationDefaults().images)
+    }
+
     @Test fun `organization profile preserves exact Markdown, clears descriptions and updates only changed fields`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

@@ -50,6 +50,13 @@ data class SignInMethods(val providers: Map<String, SignInMethod>) {
     }
 }
 
+enum class OrganizationImage { Icon, LightLogo, DarkLogo }
+
+/** A null URL means the server default. Uploaded URLs include a revision. */
+data class ImageSetting(val maxMiB: Int, val uploadedUrl: String? = null) {
+    fun accepts(png: ByteArray?) = if (png == null) uploadedUrl != null else png.isNotEmpty() && png.size <= maxMiB * 1048576L
+}
+
 data class OrganizationDefaults(val retention: RetentionPolicy, val welcome: WelcomeSettings = WelcomeSettings(), val level: Int = 0,
                                 val privacy: Map<OrganizationPrivacy, Boolean> = emptyMap(),
                                 val newUsers: PreferenceState = PreferenceState(), val language: Setting.Language? = null,
@@ -60,7 +67,7 @@ data class OrganizationDefaults(val retention: RetentionPolicy, val welcome: Wel
                                 val profile: OrganizationProfile? = null, val identity: Map<IdentityRule, IdentityPolicy> = emptyMap(),
                                 val calls: CallPolicy? = null, val defaultAvatar: DefaultAvatar? = null,
                                 val moderation: Moderation? = null, val notices: AutomatedNotices? = null,
-                                val notifications: NotificationPolicy? = null)
+                                val notifications: NotificationPolicy? = null, val images: Map<OrganizationImage, ImageSetting> = emptyMap())
 
 data class OrganizationPanel(
     val policy: RetentionPolicy? = null, val owner: Boolean = false, val loading: Boolean = false,
@@ -79,6 +86,7 @@ data class OrganizationPanel(
     val previews: PreviewSettings? = null,
     val messages: MessageSettings? = null,
     val profile: OrganizationProfile? = null,
+    val images: Map<OrganizationImage, ImageSetting> = emptyMap(),
     val identity: Map<IdentityRule, IdentityPolicy> = emptyMap(),
     val canReviewExports: Boolean = false,
     val canManageExports: Boolean = false,
@@ -206,6 +214,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
             calls = defaults.calls.takeIf { admin && defaults.level >= CallPolicy.LEVEL },
             defaultAvatar = defaults.defaultAvatar.takeIf { admin && defaults.level >= DefaultAvatar.LEVEL },
             moderation = moderation, notices = notices,
+            images = if (admin) defaults.images else emptyMap(),
             notifications = defaults.notifications?.takeIf { admin }?.supported(defaults.level),
             messages = defaults.messages.takeIf { admin && defaults.level >= 162 },
             identity = defaults.identity.filterKeys { admin && defaults.level >= it.level },
@@ -225,7 +234,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
                     before.privacy != latest.privacy || before.newUsers != latest.newUsers || before.language != latest.language ||
                     before.code != latest.code || before.signIn != latest.signIn || before.gifs != latest.gifs ||
                     before.previews != latest.previews || before.messages != latest.messages || before.profile != latest.profile ||
-                    before.identity != latest.identity || before.calls != latest.calls || before.defaultAvatar != latest.defaultAvatar ||
+                    before.identity != latest.identity || before.calls != latest.calls || before.defaultAvatar != latest.defaultAvatar || before.images != latest.images ||
                     before.notifications != latest.notifications || before.moderation?.channelId != latest.moderation?.channelId ||
                     before.notices?.destinations != latest.notices?.destinations || before.notices?.events != latest.notices?.events ||
                     !before.notices?.channels.isNullOrEmpty() && before.notices != latest.notices ||
@@ -273,6 +282,31 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         save(reviewed, allowed = { it.owner && it.level == reviewed.level && it.signIn == methods },
             applied = { it.signIn?.providers?.mapValues { row -> row.value.enabled } == next }, savingSignIn = true) {
             client.setSignInMethods(next)
+        }
+    }
+
+    suspend fun previewImage(kind: OrganizationImage, setting: ImageSetting): ByteArray {
+        if (mutable.value?.images?.get(kind) != setting) throw ChatFailure(Problem.DirectoryChanged)
+        val url = setting.uploadedUrl ?: throw ChatFailure(Problem.Server)
+        val output = PreviewBuffer()
+        client.downloadAvatar(url, output)
+        if (mutable.value?.images?.get(kind) != setting) throw ChatFailure(Problem.DirectoryChanged)
+        return output.toByteArray()
+    }
+
+    fun changeImage(reviewed: OrganizationPanel, kind: OrganizationImage, png: ByteArray?) {
+        val before = reviewed.images[kind] ?: return
+        if (!before.accepts(png)) return
+        val bytes = png?.copyOf()
+        // A different URL alone can't confirm our upload if another admin changed the same image.
+        var accepted = false
+        save(reviewed, allowed = { it.level == reviewed.level && it.owner == reviewed.owner && it.images[kind] == before },
+            applied = { latest -> latest.images[kind]?.let {
+                if (bytes == null) it.uploadedUrl == null
+                else accepted && it.uploadedUrl != null && it.uploadedUrl != before.uploadedUrl
+            } == true }) {
+            client.setOrganizationImage(kind, bytes)
+            accepted = true
         }
     }
 

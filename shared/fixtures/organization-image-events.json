@@ -1,0 +1,5 @@
+{"events":[
+  {"id":4,"type":"realm","op":"update_dict","property":"icon","data":{"icon_source":"U","icon_url":"/user_avatars/demo/icon.png?version=2"}},
+  {"id":5,"type":"realm","op":"update_dict","property":"logo","data":{"logo_source":"U","logo_url":"/user_avatars/demo/logo.png?version=1"}},
+  {"id":6,"type":"realm","op":"update_dict","property":"night_logo","data":{"night_logo_source":"U","night_logo_url":"/user_avatars/demo/dark.png?version=1"}}
+]}

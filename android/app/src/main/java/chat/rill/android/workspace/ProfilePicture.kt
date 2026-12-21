@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -33,16 +34,19 @@ private fun ImageBitmap.crop(position: Float): IntOffset {
     return IntOffset(((width - length) * position).roundToInt(), ((height - length) * position).roundToInt())
 }
 
-private suspend fun ImageBitmap.encode(position: Float, maxMiB: Int) = withContext(Dispatchers.Default) {
+private suspend fun ImageBitmap.encode(position: Float, maxMiB: Int, wide: Boolean) = withContext(Dispatchers.Default) {
     val offset = crop(position)
     val length = minOf(width, height)
-    val square = Bitmap.createBitmap(asAndroidBitmap(), offset.x, offset.y, length, length)
+    val source = if (wide) asAndroidBitmap() else Bitmap.createBitmap(asAndroidBitmap(), offset.x, offset.y, length, length)
     val limit = maxMiB * 1048576L
-    var side = minOf(length, 1024)
+    val longest = maxOf(source.width, source.height)
+    var side = if (wide) longest else minOf(length, 1024)
     val output = ByteArrayOutputStream()
     do {
         output.reset()
-        val scaled = Bitmap.createScaledBitmap(square, side, side, true)
+        val ratio = side.toFloat() / longest
+        val scaled = Bitmap.createScaledBitmap(source, (source.width * ratio).roundToInt().coerceAtLeast(1),
+            (source.height * ratio).roundToInt().coerceAtLeast(1), true)
         check(scaled.compress(Bitmap.CompressFormat.PNG, 100, output))
         side /= 2
     } while (output.size() > limit && side > 0)
@@ -58,7 +62,8 @@ internal fun ProfilePicture(profile: Profile, state: ProfileState, profiles: Pro
 
 @Composable
 internal fun PictureEditor(avatar: String?, maxMiB: Int?, editable: Boolean, saving: Boolean, problem: Problem?,
-                           load: suspend () -> ByteArray, save: (ByteArray?) -> Unit, back: () -> Unit, bot: Person? = null) {
+                           load: suspend () -> ByteArray, save: (ByteArray?) -> Unit, back: () -> Unit, bot: Person? = null,
+                           organizationPicture: OrganizationPicture? = null) {
     val resolver = LocalContext.current.contentResolver
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf<Uri?>(null) }
@@ -92,13 +97,17 @@ internal fun PictureEditor(avatar: String?, maxMiB: Int?, editable: Boolean, sav
     }
     val image = preview
     val busy = saving || encoding
-    val title = stringResource(R.string.profile_picture)
+    val kind = organizationPicture?.kind
+    val wide = kind != null && kind != OrganizationImage.Icon
+    val title = stringResource(kind?.label ?: R.string.profile_picture)
+    val reset = stringResource(if (kind != null) R.string.org_image_reset else R.string.reset_picture)
     if (removing && editable) {
         AlertDialog(onDismissRequest = { removing = false }, containerColor = palette.surface,
-            title = { Text(stringResource(R.string.reset_picture), style = type.titleLarge) },
-            text = { Text(stringResource(R.string.reset_picture_note)) },
-            confirmButton = { TextButton({ removing = false; save(null) }) {
-                Text(stringResource(R.string.reset_picture), color = palette.error)
+            title = { Text(reset, style = type.titleLarge) },
+            text = { Text(if (organizationPicture != null) stringResource(R.string.org_image_reset_note, title, organizationPicture.organization)
+                else stringResource(R.string.reset_picture_note)) },
+            confirmButton = { TextButton({ removing = false; save(null) }, enabled = !busy) {
+                Text(reset, color = palette.error)
             } }, dismissButton = { TextButton({ removing = false }) { Text(stringResource(R.string.cancel)) } })
         return
     }
@@ -107,8 +116,17 @@ internal fun PictureEditor(avatar: String?, maxMiB: Int?, editable: Boolean, sav
         text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (bot != null) Text(stringResource(R.string.user_identity, bot.name, bot.id), style = type.titleSmall)
+            if (organizationPicture != null) {
+                Text(organizationPicture.organization, style = type.titleMedium)
+                Text(stringResource(if (wide) R.string.org_logo_hint else R.string.org_icon_hint, requireNotNull(maxMiB)), style = type.bodySmall)
+                if (organizationPicture.changed) Text(stringResource(R.string.organization_changed), color = palette.error)
+                if (image != null) Text(stringResource(if (selected != null) R.string.org_image_preview else R.string.org_image_current), style = type.titleSmall)
+            }
             if (loading || busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (image != null) {
+            if (image != null && wide) {
+                Image(image, title, Modifier.fillMaxWidth().height(104.dp)
+                    .background(if (kind == OrganizationImage.DarkLogo) Color(0xff171717) else Color.White).padding(10.dp))
+            } else if (image != null) {
                 Canvas(Modifier.size(208.dp).semantics { contentDescription = title }) {
                     val side = minOf(image.width, image.height)
                     drawImage(image, srcOffset = image.crop(position), srcSize = IntSize(side, side),
@@ -119,7 +137,7 @@ internal fun PictureEditor(avatar: String?, maxMiB: Int?, editable: Boolean, sav
                     Text(label, style = type.titleSmall)
                     Slider(position, { position = it }, Modifier.semantics { contentDescription = label }, enabled = !busy)
                 }
-            } else if (!loading && !failed) Text(stringResource(R.string.default_picture))
+            } else if (!loading && !failed) Text(stringResource(if (kind == null) R.string.default_picture else R.string.org_image_default))
             if (failed) {
                 Text(stringResource(R.string.picture_error), color = palette.error)
                 TextButton({ attempt++ }, enabled = !busy) { Text(stringResource(R.string.retry)) }
@@ -131,15 +149,15 @@ internal fun PictureEditor(avatar: String?, maxMiB: Int?, editable: Boolean, sav
                         picker.launch(arrayOf("image/*"))
                     }
                 }
-                if (bot == null && avatar != null) TextButton({ removing = true }, enabled = !busy) {
-                    Text(stringResource(R.string.reset_picture), color = palette.error)
+                if (bot == null && avatar != null && (kind == null || selected == null)) TextButton({ removing = true }, enabled = !busy) {
+                    Text(reset, color = palette.error)
                 }
             }
         } }, confirmButton = {
             if (editable && selected != null && image != null && maxMiB != null && maxMiB > 0) TextButton({
                 encoding = true
                 scope.launch {
-                    try { save(image.encode(position, maxMiB)) }
+                    try { save(image.encode(position, maxMiB, wide)) }
                     catch (_: Exception) { ensureActive(); failed = true }
                     finally { encoding = false }
                 }
