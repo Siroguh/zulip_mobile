@@ -65,7 +65,7 @@ internal class PushSync(private val context: Context) {
         if (!vault.hasPush()) return
         for (entry in vault.load()) {
             val slot = entry.slot ?: continue
-            try { update(slot, automatic = true) } catch (_: Exception) { currentCoroutineContext().ensureActive() }
+            try { update(slot, null) } catch (_: Exception) { currentCoroutineContext().ensureActive() }
         }
     }
 
@@ -85,11 +85,13 @@ internal class PushSync(private val context: Context) {
     }
 
     /** Forget keys even offline. Keep only the device number to finish removal while still signed in. */
-    suspend fun update(slot: UUID, disable: Boolean = false, automatic: Boolean = false) = registration.withLock {
+    suspend fun update(slot: UUID, action: AlertAction.Instant?) = registration.withLock {
         val entry = vault.load().singleOrNull { it.slot == slot } ?: throw ChatFailure(Problem.Credentials)
         val before = vault.push(entry)
-        if (before == null && (automatic || disable)) return@withLock
-        if (disable || before?.status == InstantStatus.Removing) {
+        // A scheduled job may have removed the registration while the dialog was open.
+        if (action != null && !action.matches(before?.settings)) return@withLock
+        if (before == null && action != AlertAction.Register) return@withLock
+        if (action is AlertAction.Unregister || before?.status == InstantStatus.Removing) {
             val record = requireNotNull(before)
             if (record.status != InstantStatus.Removing) AndroidAlerts(context).stopPush(entry, record.removing())
             remove(entry, record)
@@ -98,24 +100,25 @@ internal class PushSync(private val context: Context) {
             return@withLock
         }
         if (vault.alerts(entry) != null || !AndroidAlerts(context).allowed()) throw ChatFailure(Problem.Forbidden)
-        val token = token()
-        val tokenId = PushToken.id(token)
         val session = Zulip().pushRegistration(entry.account, requireNotNull(entry.userId))
         val remote = session.devices.singleOrNull { it.id == before?.device }
-        if (before != null && remote == null && automatic) {
-            // A device explicitly removed elsewhere must not silently return.
+        if (before != null && remote == null) {
+            // Neither a manual check nor a background renewal grants consent to register again.
             AndroidAlerts(context).stopPush(entry, null)
             restore()
             return@withLock
         }
+        val token = token()
+        val tokenId = PushToken.id(token)
         val now = System.currentTimeMillis() / 1000
         val record = if (remote != null) requireNotNull(before).rotate(now) else {
+            check(action == AlertAction.Register)
             if (vault.load().none { it.slot == slot }) throw ChatFailure(Problem.Credentials)
             val key = DeviceKey.fresh(now, null)
             PushRecord(session.create(), listOf(key), InstantStatus.Unconfirmed)
         }
         val key = record.keys.first()
-        val plan = PushPlan.reconcile(remote, key.id, tokenId, now, automatic)
+        val plan = PushPlan.reconcile(remote, key.id, tokenId, now, automatic = action == null)
         suspend fun persist(status: InstantStatus) = AndroidAlerts.writes.withLock {
             check(vault.alerts(entry) == null)
             val latest = vault.push(entry)?.takeIf { it.device == record.device }

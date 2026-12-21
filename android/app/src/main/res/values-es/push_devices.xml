@@ -11,6 +11,8 @@
     <string name="instant_enable">Activar avisos instantáneos</string>
     <string name="instant_disable">Desactivar avisos instantáneos</string>
     <string name="instant_check">Comprobar registro</string>
+    <string name="instant_removed">Este teléfono se ha dado de baja en Zulip. Activa los avisos instantáneos para volver a registrarlo.</string>
+    <string name="instant_last_test">Última prueba cifrada recibida de Zulip (enviada el %1$s)</string>
     <string name="instant_local_test">Mostrar notificación de prueba local</string>
     <string name="instant_retry">Reintentar la baja</string>
     <string name="instant_update">Actualiza Rill para completar el registro.</string>

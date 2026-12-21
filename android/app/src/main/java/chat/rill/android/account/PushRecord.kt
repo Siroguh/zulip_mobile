@@ -29,7 +29,7 @@ internal data class PushRecord(val device: Long, val keys: List<DeviceKey>, val 
         require(keys.distinctBy { it.id }.size == keys.size && (keys.isNotEmpty() || alert == null))
     }
 
-    val settings get() = InstantAlerts(device, status)
+    val settings get() = InstantAlerts(device, status, lastTest.takeIf { it > 0 })
     fun removing() = PushRecord(device, emptyList(), InstantStatus.Removing)
 
     fun rotate(now: Long): PushRecord {

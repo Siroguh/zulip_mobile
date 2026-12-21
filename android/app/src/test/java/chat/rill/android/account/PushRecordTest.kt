@@ -65,6 +65,9 @@ class PushRecordTest {
         assertTrue(disabled.keys.isEmpty())
         assertSame(disabled, disabled.apply(incoming, 0, now))
         val tested = initial.apply(PushPayload.Test(now), 0, now)
+        assertNull(active.settings.lastTest)
+        assertEquals(now, PushRecord.decode(tested.encode()).settings.lastTest)
+        assertNull(tested.removing().settings.lastTest)
         assertSame(tested, tested.apply(PushPayload.Test(now), 0, now))
     }
 }

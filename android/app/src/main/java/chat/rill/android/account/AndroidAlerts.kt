@@ -114,13 +114,15 @@ internal class AndroidAlerts(private val context: Context) {
 
     suspend fun perform(slot: UUID, action: AlertAction): AlertSettings {
         val entry = vault.load().singleOrNull { it.slot == slot } ?: throw ChatFailure(Problem.Credentials)
-        if (action == AlertAction.Register || action == AlertAction.Unregister) {
+        if (action is AlertAction.Instant) {
             val issue = try {
-                PushSync(context).update(slot, disable = action == AlertAction.Unregister)
+                PushSync(context).update(slot, action)
                 null
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { (e as? ChatFailure)?.problem ?: Problem.Storage }
-            return perform(slot, AlertAction.Load).copy(problem = issue)
+            val current = perform(slot, AlertAction.Load)
+            return current.copy(problem = issue, registrationRemoved = issue == null &&
+                action is AlertAction.CheckRegistration && current.instant == null)
         }
         val instant = vault.push(entry)?.settings
         return background(entry, slot, action).copy(instant = instant)

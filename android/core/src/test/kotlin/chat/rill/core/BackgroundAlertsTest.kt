@@ -81,25 +81,55 @@ class BackgroundAlertsTest {
 
     @Test fun `instant and periodic alerts cannot both be enabled and removal can be retried`() = runTest {
         val actions = mutableListOf<AlertAction>()
+        val unregister = AlertAction.Unregister(82)
         val alerts = BackgroundAlerts(this) {
             actions += it
             when (it) {
                 AlertAction.Register -> AlertSettings(instant = InstantAlerts(82, InstantStatus.Pending))
-                AlertAction.Unregister -> AlertSettings(instant = InstantAlerts(82, InstantStatus.Removing))
+                unregister -> AlertSettings(instant = InstantAlerts(82, InstantStatus.Removing))
                 else -> AlertSettings(checked = 123)
             }
         }
         fun run(action: AlertAction) { alerts.run(action); advanceUntilIdle() }
         val periodic = AlertAction.Configure(AlertScope())
-        run(AlertAction.Unregister)
+        run(unregister)
         run(AlertAction.Register)
         run(periodic)
-        run(AlertAction.Unregister)
+        run(unregister)
         run(AlertAction.Register)
-        run(AlertAction.Unregister)
+        run(unregister)
         run(periodic)
         run(AlertAction.Register)
-        assertEquals(listOf(AlertAction.Register, AlertAction.Unregister, AlertAction.Unregister, periodic), actions)
+        assertEquals(listOf(AlertAction.Register, unregister, unregister, periodic), actions)
+    }
+
+    @Test fun `checks and removals are bound to the reviewed device and never opt back in`() = runTest {
+        val check = AlertAction.CheckRegistration(82)
+        val remove = AlertAction.Unregister(82)
+        val actions = mutableListOf<AlertAction>()
+        val alerts = BackgroundAlerts(this) { action ->
+            actions += action
+            when (action) {
+                AlertAction.Load -> AlertSettings(instant = InstantAlerts(82, InstantStatus.Pending))
+                check -> AlertSettings(registrationRemoved = true)
+                AlertAction.Register -> AlertSettings(instant = InstantAlerts(83, InstantStatus.Active))
+                else -> error("Stale registration action")
+            }
+        }
+        fun run(action: AlertAction) { alerts.run(action); advanceUntilIdle() }
+        run(AlertAction.Load)
+        run(AlertAction.Register)
+        run(check)
+        assertTrue(alerts.state.value.registrationRemoved)
+        run(check)
+        run(remove)
+        run(AlertAction.Register)
+        run(check)
+        run(remove)
+        assertEquals(listOf(AlertAction.Load, check, AlertAction.Register), actions)
+        assertEquals(83L, alerts.state.value.instant?.device)
+        assertFalse(check.matches(InstantAlerts(82, InstantStatus.Removing)))
+        assertFalse(check.matches(null))
     }
 
     @Test fun `a failed check preserves opt in and the last successful time until disabled`() = runTest {

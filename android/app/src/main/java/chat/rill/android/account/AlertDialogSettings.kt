@@ -45,8 +45,8 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
     val enabled = state?.busy != true
     var allowed by remember { mutableStateOf(false) }
     var denied by remember { mutableStateOf(false) }
-    var sample by remember { mutableStateOf(false) }
-    var push by remember { mutableStateOf(false) }
+    var sample by remember(alerts) { mutableStateOf(false) }
+    var requested by remember(alerts) { mutableStateOf<AlertAction?>(null) }
     var sent by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(alerts) { alerts?.run(AlertAction.Load) }
@@ -68,20 +68,20 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
                     false
                 }
             }
-        } else if (push) alerts?.run(AlertAction.Register)
-        else alerts?.run(if (checked == null || changing) AlertAction.Configure(scope) else AlertAction.Check)
+        } else requested?.let { alerts?.run(it) }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { applyPermission() }
-    fun request(test: Boolean, register: Boolean = false) {
-        sample = test
-        push = register
+    fun request(action: AlertAction? = null) {
+        // A permission result after recreation must never opt into a different alert mode.
+        sample = action == null
+        requested = action
         sent = false
         failed = false
         if (android.allowed()) applyPermission() else permission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
     val scroll = rememberScrollState()
     val showDenied = denied || !allowed && (checked != null || receiving)
-    val nearInstant = (push || receiving) && (pushSupported || instant != null)
+    val nearInstant = (requested is AlertAction.Instant || receiving) && (pushSupported || instant != null)
     @Composable fun permissionHint() {
         Text(stringResource(R.string.alert_denied), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = palette.error)
     }
@@ -113,6 +113,8 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
                     else -> R.string.instant_description
                 }
                 Text(stringResource(info), style = type.bodySmall)
+                if (state?.registrationRemoved == true) Text(stringResource(R.string.instant_removed),
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 if (showDenied && nearInstant) permissionHint()
                 if (instant != null) {
                     Text(stringResource(R.string.push_device, instant.device), style = type.titleSmall)
@@ -122,13 +124,17 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
                         InstantStatus.UpdateApp -> R.string.instant_update
                         else -> R.string.instant_unconfirmed
                     }), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    instant.lastTest?.let {
+                        val date = LocalClock.current.global(Instant.ofEpochSecond(it).atZone(ZoneId.systemDefault()))
+                        Text(stringResource(R.string.instant_last_test, date), style = type.bodySmall)
+                    }
                 }
                 if (alerts != null && pushSupported && ready && mode.canCheck && checked == null && instant?.status != InstantStatus.Removing)
                     ActionButton(stringResource(if (receiving) R.string.instant_check else R.string.instant_enable), enabled) {
-                        request(false, register = true)
+                        request(instant?.let { AlertAction.CheckRegistration(it.device) } ?: AlertAction.Register)
                     }
                 if (alerts != null && instant != null) ActionButton(stringResource(if (receiving) R.string.instant_disable else R.string.instant_retry),
-                    enabled, secondary = true) { alerts.run(AlertAction.Unregister) }
+                    enabled, secondary = true) { alerts.run(AlertAction.Unregister(instant.device)) }
                 HorizontalDivider(color = palette.outlineVariant)
             }
             state?.problem?.let { ProblemText(it) }
@@ -163,9 +169,9 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
                 checked == null -> R.string.alert_enable
                 changing -> R.string.alert_update
                 else -> R.string.alert_now
-            }), enabled) { request(false) }
+            }), enabled) { request(if (checked == null || changing) AlertAction.Configure(scope) else AlertAction.Check) }
             if (mode.canCheck) ActionButton(stringResource(if (receiving) R.string.instant_local_test else R.string.alert_sample_action),
-                enabled, secondary = alerts != null) { request(true) }
+                enabled, secondary = alerts != null) { request() }
             if (alerts != null && checked != null) ActionButton(stringResource(R.string.alert_disable), enabled, secondary = true) {
                 sent = false
                 alerts.run(AlertAction.Disable)
