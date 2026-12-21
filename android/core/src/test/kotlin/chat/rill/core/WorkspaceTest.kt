@@ -10470,7 +10470,7 @@ class WorkspaceTest {
         store.mutes.apply(emptySet()); advanceUntilIdle()
         assertEquals(Problem.Forbidden, store.links.state.value?.problem)
         assertNull(store.schedule.state.value)
-        assertNull(store.links.viewUrl(NavigationView("reminders", false)))
+        assertNull(store.links.viewLink(NavigationView("reminders", false)))
         store.preferences.apply(Change.Preferences(emptyMap(), featureLevel = 399), true)
         store.links.open(ExternalConversation.parse("https://elsewhere/#drafts")!!); advanceUntilIdle()
         assertFalse(store.state.value.browsingDrafts)
@@ -10492,7 +10492,7 @@ class WorkspaceTest {
         val store = WorkspaceStore(Client(), this)
         val origin = store.links.origin
         store.preferences.apply(Change.Preferences(emptyMap(), featureLevel = 530), true)
-        fun copy(hash: String) = store.links.viewUrl(NavigationView(hash, false, "Private name"))
+        suspend fun copy(hash: String) = store.links.viewLink(NavigationView(hash, false, "Private name"))?.url()
         for (view in BuiltInView.entries) {
             val url = copy(view.fragment)
             assertEquals("$origin/#${view.fragment}", url)
@@ -10507,7 +10507,7 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(Problem.Forbidden, store.links.state.value?.problem)
         assertEquals("$origin/#narrow/dm/1-dm", copy("narrow/dm/me"))
-        for (hash in listOf("narrow/dm/2,2", "narrow/with/12", "narrow/channel/20/topic/x/with/12", "narrow/is/unknown",
+        for (hash in listOf("narrow/dm/2,2", "narrow/with/0", "narrow/channel/20/with/12", "narrow/is/unknown",
             "narrow/dm/2/dm/3", "narrow/search/is.3Astarred", "drafts/1")) assertNull(hash, copy(hash))
     }
 
@@ -10524,10 +10524,10 @@ class WorkspaceTest {
             assertEquals(Problem.Forbidden, store.links.state.value?.problem)
             assertEquals(Screen.Thread(first), store.state.value.screen)
         }
-        assertNull(store.links.searchUrl(Search("near:12 foo")))
-        assertNull(store.links.searchUrl(Search("sender:alex@example.org")))
-        assertNull(store.links.searchUrl(Search("is:unread with:12")))
-        val url = store.links.searchUrl(Search("is:unread hello", first))!!
+        assertNull(store.links.searchLink(Search("near:12 foo")))
+        assertNull(store.links.searchLink(Search("sender:alex@example.org")))
+        assertNull(store.links.searchLink(Search("is:unread with:12")))
+        val url = store.links.searchLink(Search("is:unread hello", first))!!.url()
         assertEquals("${client.webOrigin}/#narrow/channel/10/topic/Inbox/is/unread/search/hello", url)
         store.links.open(ExternalConversation.parse(url)!!)
         advanceUntilIdle()
@@ -10537,6 +10537,76 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertTrue(client.read.isEmpty())
         assertEquals("unsent", store.state.value.draft)
+    }
+
+    @Test fun `shared moved searches preserve filters and complete fallbacks without requiring a visible original`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val links = store.links
+        store.mutes.apply(emptySet())
+        fun level(value: Int) = store.preferences.apply(Change.Preferences(emptyMap(), featureLevel = value), true)
+        val view = NavigationView("narrow/channel/10-design/topic/Inbox/with/12/-sender/3/search/caf.C3.A9", false, "Private")
+        level(270)
+        assertNull(links.viewLink(view))
+        level(530)
+        assertEquals("${links.origin}/#narrow/with/12", links.searchLink(Search("with:12"))!!.url())
+        client.fail = true // no message lookup for a complete fallback
+        assertEquals("${links.origin}/#narrow/with/12/channel/10/topic/", links.searchLink(Search("channel:10 topic:\"\" with:12"))!!.url())
+        val url = links.viewLink(view)!!.url()
+        assertEquals("${links.origin}/#narrow/with/12/channel/10/topic/Inbox/-sender/3/search/caf.C3.A9", url)
+        val target = ExternalConversation.parse(url)!!
+        val query = Search("with:12 channel:10 topic:Inbox -sender:3 café")
+        assertEquals(query, target.search)
+        assertFalse(query.canMarkRange)
+        links.open(target)
+        advanceUntilIdle()
+        assertEquals(query, (store.state.value.screen as Screen.Results).query)
+        assertEquals(first, store.state.value.messages.first().conversation)
+        client.pageFor = { feed, _ ->
+            assertEquals(Feed.Results(query), feed)
+            Page(listOf(Message(12, client.me, second, 0, "café", false)), true)
+        }
+        store.dispatch(Action.Refresh)
+        advanceUntilIdle()
+        assertEquals(second, store.state.value.messages.single().conversation)
+        level(270)
+        links.open(target)
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, links.state.value?.problem)
+    }
+
+    @Test fun `copying a bare with binds DM identities and rechecks mutes while opening rejects audience changes`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        store.mutes.apply(emptySet())
+        store.preferences.apply(Change.Preferences(emptyMap(), featureLevel = 530), true)
+        val chat = Conversation.Direct.of(listOf(Person(2, "Sam")), client.me)
+        client.linked = chat
+        val copy = store.links.viewLink(NavigationView("narrow/is/unread/with/12", true, "Private"))!!
+        val url = copy.url()
+        assertEquals("${store.links.origin}/#narrow/with/12/dm/1,2-dm/is/unread", url)
+        val link = ExternalConversation.parse(url)!!
+        assertFalse(link.matches(WorkspaceId("https://demo", 3)))
+        assertFalse(link.matches(WorkspaceId("https://other", 1)))
+        val pending = async { runCatching { copy.url() }.exceptionOrNull() }
+        runCurrent()
+        store.mutes.apply(setOf(2L))
+        assertEquals(Problem.Forbidden, (pending.await() as ChatFailure).problem)
+        store.links.open(link)
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, store.links.state.value?.problem)
+        store.mutes.apply(emptySet())
+        client.pageFor = { _, _ -> Page(listOf(Message(12, client.me, chat, 0, "hello", true)), true) }
+        for (scope in listOf("", "/dm/1,3-dm", "/channel/10/topic/Inbox")) {
+            store.links.open(ExternalConversation.parse("https://demo/#narrow/with/12$scope/is/unread")!!)
+            advanceUntilIdle()
+            assertEquals(Problem.Forbidden, store.state.value.problem)
+            assertTrue(store.state.value.messages.isEmpty())
+        }
+        store.links.open(link)
+        advanceUntilIdle()
+        assertEquals(chat, store.state.value.messages.single().conversation)
+        assertNull(store.state.value.problem)
     }
 
     @Test fun `search links wait for account capabilities and never open muted DMs implicitly`() = runTest {

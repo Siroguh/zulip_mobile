@@ -1,6 +1,5 @@
 package chat.rill.android.workspace
 
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -10,8 +9,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -19,7 +16,6 @@ import androidx.compose.ui.window.DialogProperties
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
-import kotlinx.coroutines.launch
 
 internal val BuiltInView.label get() = when (this) {
     BuiltInView.Inbox -> R.string.inbox
@@ -69,9 +65,7 @@ internal fun ViewsDialog(state: ViewState, store: WorkspaceStore, counts: ViewCo
         return
     }
     var filter by remember { mutableStateOf("") }
-    val clipboard = LocalClipboard.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val copyView = rememberViewCopy(views)
     val level = LocalSavedFeatures.current.level
     val reminders = LocalSavedFeatures.current.available(ScheduleKind.Reminders)
     val matches = state.items.filter { (reminders || it.builtIn != BuiltInView.Reminders) &&
@@ -109,13 +103,8 @@ internal fun ViewsDialog(state: ViewState, store: WorkspaceStore, counts: ViewCo
                                 if (!available && view.supported) Text(stringResource(R.string.search_unsupported_filter),
                                     color = palette.onSurfaceVariant, style = type.bodySmall)
                             }
-                            val url = remember(store, view, level) { store.links.viewUrl(view) }
-                            if (url != null) Tool(R.drawable.ms_link, stringResource(R.string.copy_view_link, title)) {
-                                scope.launch {
-                                    try { clipboard.copySensitive(url) }
-                                    catch (_: RuntimeException) { Toast.makeText(context, R.string.copy_error, Toast.LENGTH_SHORT).show() }
-                                }
-                            }
+                            val link = remember(store, view, level) { store.links.viewLink(view) }
+                            if (link != null) Tool(R.drawable.ms_link, stringResource(R.string.copy_view_link, title)) { copyView(link) }
                             if (state.configured != null && !state.loading) Tool(R.drawable.ms_edit_square,
                                 stringResource(R.string.edit_named_view, title)) { views.edit(view.fragment) }
                         }

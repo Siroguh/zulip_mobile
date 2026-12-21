@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -19,9 +20,48 @@ import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 internal val LocalConversationLinks = staticCompositionLocalOf<ConversationLinks> { error("No workspace") }
+
+@Composable
+internal fun rememberViewCopy(owner: Any): (SharedLink) -> Unit {
+    val clipboard = LocalClipboard.current
+    val context = LocalContext.current
+    var pending by remember(owner) { mutableStateOf<SharedLink?>(null) }
+    pending?.let { link ->
+        var problem by remember(link) { mutableStateOf<Problem?>(null) }
+        var visible by remember(link) { mutableStateOf(false) }
+        BackHandler { pending = null }
+        LaunchedEffect(link) { delay(250); visible = true }
+        LaunchedEffect(link, problem) {
+            if (problem != null) return@LaunchedEffect
+            try {
+                val url = link.url()
+                ensureActive()
+                if (pending === link) clipboard.copySensitive(url)
+            } catch (e: ChatFailure) {
+                problem = e.problem
+                return@LaunchedEffect
+            } catch (_: RuntimeException) {
+                ensureActive()
+                android.widget.Toast.makeText(context, R.string.copy_error, android.widget.Toast.LENGTH_SHORT).show()
+            }
+            pending = null
+        }
+        if (visible || problem != null) AlertDialog(onDismissRequest = { pending = null }, containerColor = palette.surface,
+            title = { Text(stringResource(R.string.copy_search_link), style = type.titleLarge) },
+            text = { when (val reason = problem) {
+                null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                Problem.Server, Problem.Forbidden -> Text(stringResource(R.string.link_unavailable))
+                else -> ProblemText(reason)
+            } }, confirmButton = {
+                if (problem != null) TextButton({ problem = null }) { Text(stringResource(R.string.retry)) }
+            }, dismissButton = { TextButton({ pending = null }) { Text(stringResource(R.string.cancel)) } })
+    }
+    return { pending = it }
+}
 
 @Composable
 internal fun TopicUrlButton(urls: List<TopicUrl>) {

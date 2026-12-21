@@ -114,7 +114,13 @@ fun workspaceLink(href: String, origin: String): ConversationLink? {
     }
     parseConversation(hash)?.let { return it.target }
     val query = fragmentSearch(hash) ?: return null
-    if (query.followsMessage) return null
+    if (query.followsMessage) {
+        // Zulip replaces all three operators when it finds the anchor. Only a complete,
+        // unambiguous fallback is safe if a different account cannot see that message.
+        val scope = query.terms.filter { it.operator in setOf("channel", "topic", "dm") }
+        if (scope.any { it.negated } || scope.map { it.operator }.sorted() !in
+            listOf(emptyList(), listOf("dm"), listOf("channel", "topic"))) return null
+    }
     val direct = query.terms.filter { it.operator == "dm" }
     if (direct.size > 1 || direct.isNotEmpty() && query.terms.size == 1) return null
     val participants = direct.singleOrNull()?.let { term ->
@@ -157,6 +163,19 @@ private fun parseConversation(hash: String): ParsedLink? {
 
 data class LinkRequest(val link: ConversationLink, val problem: Problem? = null)
 
+/** A bare with: may refer to a DM. Only look up its audience after an explicit copy action. */
+fun interface SharedLink { suspend fun url(): String }
+
+/** A with: link can follow a topic across channels. A DM must still have exactly
+ * the advertised participants. Check every page before indexing or displaying it. */
+internal fun Screen.Results.checkAudience(page: Page, me: Long, muted: Set<Long>) {
+    val expected = sharedAudience ?: return
+    val chat = page.messages.firstOrNull()?.conversation ?: return
+    val actual = if (chat is Conversation.Direct) chat.people.map { it.id }.toSet() + me else emptySet()
+    if (actual != expected || chat.mutedDirect(muted) || page.messages.any { it.conversation.key != chat.key })
+        throw ChatFailure(Problem.Forbidden)
+}
+
 class ConversationLinks internal constructor(private val client: ChatClient, private val scope: CoroutineScope,
                         private val cache: WorkspaceCache,
                         private val workspace: () -> Workspace,
@@ -172,19 +191,33 @@ class ConversationLinks internal constructor(private val client: ChatClient, pri
     val topics = TopicLinks(origin)
 
     fun url(message: Message) = "$origin/${message.fragment(client.me)}"
-    fun viewUrl(view: NavigationView): String? {
+    fun viewLink(view: NavigationView): SharedLink? {
         if (!view.available(featureLevel())) return null
-        view.builtIn?.let { return "$origin/#${it.fragment}" }
+        view.builtIn?.let { return SharedLink { "$origin/#${it.fragment}" } }
         // A saved topic or DM may resolve directly to its conversation.
-        return view.query?.let { sharedUrl(it, allowConversation = true) }
+        return view.query?.let { sharedLink(it, allowConversation = true) }
     }
-    fun searchUrl(query: Search) = sharedUrl(query, allowConversation = false)
-    private fun sharedUrl(query: Search, allowConversation: Boolean): String? {
-        if (query.issue(featureLevel()) != null || query.followsMessage) return null
+    fun searchLink(query: Search) = sharedLink(query, allowConversation = false)
+    private fun sharedLink(query: Search, allowConversation: Boolean): SharedLink? {
+        if (query.issue(featureLevel()) != null) return null
         val fragment = query.viewFragment(workspace().channels, sharingAs = client.me.id) ?: return null
         val url = "$origin/#$fragment"
         val link = workspaceLink(url, origin) ?: return null
-        return url.takeIf { allowConversation || link is ConversationLink.Results }
+        if (!allowConversation && link !is ConversationLink.Results) return null
+        if (!query.followsMessage || query.terms.any { it.operator == "channel" || it.operator == "dm" }) return SharedLink { url }
+        val id = query.terms.single { it.operator == "with" }.operand
+        return SharedLink {
+            val chat = client.messageConversation(id.toLong())
+            currentCoroutineContext().ensureActive()
+            val state = workspace()
+            if (query.issue(featureLevel()) != null || !state.mutesLoaded || chat.mutedDirect(state.mutedUsers))
+                throw ChatFailure(Problem.Forbidden)
+            if (chat is Conversation.Direct) {
+                val people = chat.people.joinToString(",") { it.id.toString() }
+                val scoped = Search("dm:$people ${query.text}")
+                sharedLink(scoped, allowConversation)?.url() ?: throw ChatFailure(Problem.Forbidden)
+            } else url
+        }
     }
     fun url(screen: Screen, anchor: Long?) = when (screen) {
         is Screen.Topics -> "$origin/${screen.channel.fragment()}"
@@ -248,7 +281,7 @@ class ConversationLinks internal constructor(private val client: ChatClient, pri
             val ready = awaitRegistration()
             if (link.query.issue(featureLevel()) != null || ready.inspection?.detail == Detail.Edit ||
                 link.participants?.minus(client.me.id)?.singleOrNull() in ready.mutedUsers) throw ChatFailure(Problem.Forbidden)
-            Screen.Results(link.query)
+            Screen.Results(link.query, sharedAudience = if (link.query.followsMessage) link.participants.orEmpty() else null)
         }
         is ContextSelection -> {
             if (!link.visible(workspace())) throw ChatFailure(Problem.Forbidden)

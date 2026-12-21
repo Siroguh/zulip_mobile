@@ -53,7 +53,10 @@ private fun String.peopleOperand(operator: String) = this == "me" || isId() ||
 fun Search.viewFragment(channels: List<Channel>, sharingAs: Long? = null): String? {
     if (anchored || terms.isEmpty()) return null
     val parts = mutableListOf("narrow")
-    for (term in terms) {
+    // Keep a shared search distinct from a topic permalink ending in /with/{id}.
+    // The server can then evaluate the remaining filters even after the anchor disappears.
+    val ordered = if (sharingAs != null && followsMessage) terms.sortedBy { it.operator != "with" } else terms
+    for (term in ordered) {
         val value = term.operand
         val operand = when (term.operator) {
             "channel" -> if (value.isId()) value else channels.singleOrNull { it.name.equals(value, true) }?.id?.toString() ?: return null

@@ -70,6 +70,18 @@ class ConversationLinksTest {
         }
     }
 
+    @Test fun `dynamic shared searches require an unambiguous fallback or no fallback`() {
+        for (route in listOf("with/0", "with/1/with/2", "-with/1", "with/1/topic/Only", "with/1/channel/4",
+            "with/1/-dm/3-dm", "with/1/dm/1,3-group/channel/4/topic/x", "with/1/dm/3,3-dm", "with/1/channel/4/-topic/x",
+            "with/1/channel/4/topic/x/topic/y", "with/1/dm/1,2-dm/dm/1,3-dm")) {
+            assertNull(route, ExternalConversation.parse("$origin/#narrow/$route"))
+        }
+        assertEquals(Search("with:5"), ExternalConversation.parse("$origin/#narrow/with/5")!!.search)
+        assertEquals(Search("channel:42 topic:x with:7 -has:image"),
+            ExternalConversation.parse("$origin/#narrow/channel/42/topic/x/with/7/-has/image")!!.search)
+        assertTrue(workspaceLink("#narrow/channel/42/topic/x/with/7", origin) is ConversationLink.Anchored)
+    }
+
     @Test fun `shared DM searches bind the full participant set independently of private saved views`() {
         val group = Conversation.Direct.of(listOf(Person(1, "A"), Person(2, "B")), me)
         val query = Search("has:attachment", group)

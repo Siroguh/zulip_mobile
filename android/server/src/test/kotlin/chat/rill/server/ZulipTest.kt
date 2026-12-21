@@ -4885,6 +4885,22 @@ class ZulipTest {
         }
     }
 
+    @Test fun `shared dynamic DM links retain all participants and filters on the wire and after deletion`() = runBlocking {
+        val url = "https://demo.example.org/#narrow/with/999/dm/1,4,5-group/-sender/4"
+        val query = Feed.Results(ExternalConversation.parse(url)!!.search!!)
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("messages"))
+            client.messages(query)
+            assertEquals("""[{"operator":"with","operand":999},{"operator":"dm","operand":[1,4,5]},{"operator":"sender","operand":4,"negated":true}]""",
+                server.takeRequest().url.queryParameter("narrow"))
+        }
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        assertEquals(listOf(105L), demo.messages(query).messages.map { it.id })
+        val missing = ExternalConversation.parse("https://demo.example.org/#narrow/with/999/-sender/4")!!.search!!
+        assertTrue(runCatching { demo.messages(Feed.Results(missing)) }.exceptionOrNull() is ChatFailure)
+    }
+
     @Test fun `with keeps fallback terms on the wire and follows only the matching conversation in demo`() = runBlocking {
         val query = Feed.Results(Search("channel:20 topic:\"Inbox layout\" with:109 -sender:6"))
         MockWebServer().use { server ->

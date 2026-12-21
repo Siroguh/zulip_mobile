@@ -27,7 +27,7 @@ sealed interface Screen {
     data class Timeline(val channel: Channel? = null) : Screen
     data object Directory : Screen
     data class Thread(val chat: Conversation, val target: Long? = null, val firstUnread: Boolean = false) : Screen
-    data class Results(val query: Search, val inbox: Boolean = false) : Screen
+    data class Results(val query: Search, val inbox: Boolean = false, val sharedAudience: Set<Long>? = null) : Screen
 }
 
 data class Workspace(
@@ -1580,7 +1580,11 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                             pending != null -> cache.latest(feed)
                             else -> cache.adjacent(feed, position, limit)
                         }
-                        val snapshot = cached ?: links.topics.load { client.messages(feed, position, limit) }
+                        val snapshot = cached ?: links.topics.load {
+                            val page = client.messages(feed, position, limit)
+                            if (screen is Screen.Results) screen.checkAudience(page, client.me.id, current.mutedUsers)
+                            page
+                        }
                         val received = requireNotNull(writes).apply(snapshot, feed, position)
                         val page = received.copy(messages = received.messages.withChannelPrivacy(current.subscriptions))
                         if (position == Position.Latest && page.newest) outbox.reconcile(receipts, page)

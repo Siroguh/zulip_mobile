@@ -21,7 +21,6 @@
 **Partially implemented**
 
 - [ ] Support more combinations of web search filters.
-- [ ] Share saved views that follow moved messages.
 - [ ] Reset existing users’ preferences to organization defaults, with an option to preserve personal choices.
 
 ## Lower priority

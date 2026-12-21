@@ -1,6 +1,5 @@
 package chat.rill.android.workspace
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -9,7 +8,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -17,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
-import kotlinx.coroutines.launch
 
 internal val LocalEmptyTopic = compositionLocalOf { "" }
 
@@ -65,9 +62,8 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
     var unstar by remember(stars) { mutableStateOf(false) }
     val anchor = state.messages.lastOrNull()?.id
     val links = LocalConversationLinks.current
-    val clipboard = LocalClipboard.current
+    val copyView = rememberViewCopy(state.visit)
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val available = state.changing == null && !state.markingRange
     val ready = anchor != null && available && !state.sending
     Box {
@@ -112,13 +108,10 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                 })) }, enabled = fragment != null && !viewState.loading,
                     onClick = { menu = false; if (fragment != null) views.edit(fragment) })
             }
-            if (screen is Screen.Results && !screen.inbox) links.searchUrl(screen.query)?.let { url ->
+            if (screen is Screen.Results && !screen.inbox) links.searchLink(screen.query)?.let { link ->
                 DropdownMenuItem(text = { Text(stringResource(R.string.copy_search_link)) }, onClick = {
                     menu = false
-                    scope.launch {
-                        try { clipboard.copySensitive(url) }
-                        catch (_: RuntimeException) { Toast.makeText(context, R.string.copy_error, Toast.LENGTH_SHORT).show() }
-                    }
+                    copyView(link)
                 })
             }
             val channel = (screen as? Screen.Topics)?.channel ?: thread?.channel
