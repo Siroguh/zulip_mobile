@@ -4,7 +4,11 @@
     <string name="print_job">Rill messages</string>
     <string name="print_preview">Print preview</string>
     <string name="print_scope">Only loaded messages are included. Load older messages first if you need more history.</string>
-    <string name="print_text">Android will receive the text, names and times for these messages. Attachments, hidden messages and spoiler contents are omitted.</string>
+    <string name="print_text">Android will receive the formatted messages, names and times. Hidden messages and spoiler contents are omitted.</string>
+    <string name="print_images">Include image previews</string>
+    <string name="print_images_info">Rill loads still previews of Zulip uploads and includes them in the print job. Original files and external images stay out.</string>
+    <string name="print_images_limit">Only the first 8 different images can be included. Open a shorter conversation to print others.</string>
+    <string name="print_images_missing">Images ready: %1$d of %2$d. Retry or continue without the missing images.</string>
     <string name="print_empty">No visible message text to print.</string>
     <string name="print_large">Too much text to print at once. Narrow your search or open a single conversation.</string>
     <string name="print_failed">Couldn’t prepare this document. Try a larger paper size or fewer messages.</string>

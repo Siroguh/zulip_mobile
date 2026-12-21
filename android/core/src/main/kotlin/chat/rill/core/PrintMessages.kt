@@ -18,29 +18,44 @@ private fun List<Block>.visibleText(): String = asSequence().mapNotNull { block 
     }
 }.joinToString("\n").trimEnd('\n')
 
-class PrintMessage(val destination: String, val sender: String, val timestamp: Long, val text: String)
+class PrintMessage internal constructor(val destination: String, val sender: String, val timestamp: Long, val text: String,
+                                        val blocks: List<Block>, val images: List<Int>)
 
 sealed interface PrintSelection {
     data object Empty : PrintSelection
     data object TooLarge : PrintSelection
-    class Ready(val messages: List<PrintMessage>) : PrintSelection
+    class Ready(val messages: List<PrintMessage>, val thumbnails: List<Thumbnail>, val limited: Boolean) : PrintSelection
+}
+
+private fun MessageWidget.printBlocks(): List<Block> = buildList {
+    if (title.isNotBlank()) add(Block.Paragraph(listOf(Run(title, bold = true))))
+    for (item in items) {
+        val marker = if (poll) "${item.votes} · " else if (item.completed) "☑ " else "☐ "
+        val label = item.label + if (item.description.isBlank()) "" else " — ${item.description}"
+        add(Block.Paragraph(listOf(Run(marker, bold = true), Run(label, strike = !poll && item.completed))))
+    }
 }
 
 /** Only loaded transcript rows belong in a print job. Keep the system print service
  * independent of the workspace, its credentials and any later arrivals or drafts. */
-suspend fun Workspace.printSelection(emptyTopic: String, mutedUser: String): PrintSelection = withContext(Dispatchers.Default) {
+suspend fun Workspace.printSelection(emptyTopic: String, mutedUser: String, organization: String = "",
+                                     pendingFormat: String? = null): PrintSelection = withContext(Dispatchers.Default) {
     val source = screen
     if (!mutesLoaded || loading || changing != null || problem != null ||
         !(source is Screen.Thread || source is Screen.Timeline || source is Screen.Results && !source.inbox))
         return@withContext PrintSelection.Empty
     val rows = mutableListOf<PrintMessage>()
+    val thumbnails = mutableListOf<Thumbnail>()
+    var limited = false
     var remaining = 256 * 1024
+    var formatting = 256 * 1024
     for (message in transcriptMessages()) {
         ensureActive()
         val chat = message.conversation
         if (message.id <= 0 || message.collapsed || message.sender.id in mutedUsers || chat.mutedDirect(mutedUsers) ||
             chat.key in topicMoves || source is Screen.Thread && source.chat.key != chat.key) continue
-        val text = message.visibleText()
+        val widget = message.widget?.printBlocks()
+        val text = widget?.visibleText() ?: message.visibleText()
         if (text.isBlank()) continue
         val destination = when (chat) {
             is Conversation.Thread -> "#${chat.channel.name} › ${chat.topic.ifEmpty { emptyTopic }}"
@@ -48,7 +63,20 @@ suspend fun Workspace.printSelection(emptyTopic: String, mutedUser: String): Pri
         }
         remaining -= destination.length + message.sender.name.length + text.length + 64
         if (remaining < 0) return@withContext PrintSelection.TooLarge
-        rows.add(PrintMessage(destination, message.sender.name, message.timestamp, text))
+        val images = mutableSetOf<Int>()
+        val blocks = widget ?: message.visibleBlocks { image ->
+            if (!previews.images || organization.isBlank()) return@visibleBlocks
+            val thumbnail = Thumbnail.from(image, organization, pendingFormat) ?: return@visibleBlocks
+            val slot = thumbnails.indexOfFirst { it.file.url == thumbnail.file.url }
+            when {
+                slot >= 0 -> images.add(slot)
+                thumbnails.size == 8 -> limited = true
+                else -> { images.add(thumbnails.size); thumbnails.add(thumbnail) }
+            }
+        }
+        formatting -= blocks.presentationCost()
+        if (formatting < 0) return@withContext PrintSelection.TooLarge
+        rows.add(PrintMessage(destination, message.sender.name, message.timestamp, text, blocks, images.toList()))
     }
-    if (rows.isEmpty()) PrintSelection.Empty else PrintSelection.Ready(rows)
+    if (rows.isEmpty()) PrintSelection.Empty else PrintSelection.Ready(rows, thumbnails, limited)
 }

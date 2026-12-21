@@ -18,7 +18,3 @@
 **To do**
 
 - [ ] Build a native iPhone and iPad client.
-
-**Partially implemented**
-
-- [ ] Preserve rich formatting and include media when printing messages.

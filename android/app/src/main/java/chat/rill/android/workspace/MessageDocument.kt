@@ -14,9 +14,10 @@ import chat.rill.android.R
 import chat.rill.core.PrintMessage
 import kotlinx.coroutines.*
 
-/** A print job owns a fixed text snapshot. No Activity, account, URL loader or temporary files. */
+/** A print job owns a fixed snapshot. No Activity, account, URL loader or temporary files. */
 internal class MessageDocument(private val context: Context, private val messages: List<PrintMessage>,
-                               private val clock: ClockFormat, private val title: String) : PrintDocumentAdapter() {
+                               private val clock: ClockFormat, private val title: String,
+                               private val pictures: List<Bitmap?>) : PrintDocumentAdapter() {
     private val scope = MainScope()
     private val failure = context.getString(R.string.print_failed)
     private var layout: Document? = null
@@ -45,7 +46,7 @@ internal class MessageDocument(private val context: Context, private val message
                         text.setSpan(AbsoluteSizeSpan(9), message.destination.length + 1, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                         text.append('\n')
                         val body = text.length
-                        text.append(message.text)
+                        PrintBody(width, height, clock).appendTo(text, message, pictures)
                         val block = StaticLayout.Builder.obtain(text, 0, text.length, TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                             textSize = 11f
                             color = Color.BLACK

@@ -1,14 +1,20 @@
 package chat.rill.core
 
 /** Persist visible layout, never server HTML, spoiler contents, remote media or link targets. */
-internal fun Message.offlineBlocks(): List<Block> {
+internal fun Message.offlineBlocks(): List<Block> = visibleBlocks()
+
+/** Image references can be collected separately for an explicit print preview.
+ * They never enter the saved blocks or the document passed to Android. */
+internal fun Message.visibleBlocks(image: (InlineImage) -> Unit = {}): List<Block> {
     if (widget != null) return emptyList()
     fun spans(items: List<Run>) = items.map {
+        it.image?.let(image)
         it.copy(href = null, image = null, emojiSource = null, mention = null, group = null)
     }
     fun visible(items: List<Block>): List<Block> = items.mapNotNull { block ->
         when (block) {
-            is Block.LinkPreview, is Block.ImagePreview -> null
+            is Block.LinkPreview -> null
+            is Block.ImagePreview -> { image(block.image); null }
             is Block.Spoiler -> Block.Paragraph(listOf(Run(block.header.ifBlank { "…" }, italic = true)))
             is Block.Paragraph -> block.copy(spans = spans(block.spans))
             is Block.Item -> block.copy(body = visible(block.body))
@@ -30,7 +36,9 @@ internal fun MessageWidget.offlineSnapshot() = copy(items = items.mapIndexed { i
 
 // Text already counts toward the copy budget. Bound formatting metadata as well, including
 // empty table cells, complex math and large numbers of styles on short labels.
-internal fun OfflineRow.presentationCost(): Int {
+internal fun OfflineRow.presentationCost(): Int = blocks.presentationCost() + (widget?.items?.sumOf { 12 + it.description.length } ?: 0)
+
+internal fun List<Block>.presentationCost(): Int {
     fun math(node: MathNode?): Int = when (node) {
         null -> 0
         is MathNode.Glyph -> 8 + node.text.length
@@ -53,5 +61,5 @@ internal fun OfflineRow.presentationCost(): Int {
             else -> 0
         }
     }
-    return cost(blocks) + (widget?.items?.sumOf { 12 + it.description.length } ?: 0)
+    return cost(this)
 }
