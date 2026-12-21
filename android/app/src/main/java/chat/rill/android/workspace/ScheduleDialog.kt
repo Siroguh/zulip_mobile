@@ -4,7 +4,6 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -151,8 +150,7 @@ internal fun ScheduleDialog(store: WorkspaceStore, workspace: Workspace) {
             when {
                 confirmed != null -> Text("${confirmed.label()}\n${timeLabel(confirmed.at, true)}")
                 editing != null -> DeliveryEditor(editing, state.busy, store, workspace, schedule::edit)
-                !state.busy && state.items.isEmpty() && state.problem == null -> Text(stringResource(R.string.empty))
-                else -> Deliveries(state, schedule::edit, schedule::original, { reclaiming = it }) { deleting = it }
+                else -> Deliveries(state, schedule::refresh, schedule::edit, schedule::original, { reclaiming = it }) { deleting = it }
             }
         } }, confirmButton = {
             when {
@@ -170,13 +168,14 @@ internal fun ScheduleDialog(store: WorkspaceStore, workspace: Workspace) {
 }
 
 @Composable
-private fun Deliveries(state: ScheduleState, edit: (Delivery) -> Unit, original: (Delivery) -> Unit,
+private fun Deliveries(state: ScheduleState, refresh: () -> Unit, edit: (Delivery) -> Unit, original: (Delivery) -> Unit,
                        sendNow: (Delivery) -> Unit, remove: (Delivery) -> Unit) {
     val list = rememberLazyListState()
     val focus = state.focus
     val index = state.items.indexOfFirst { it.id == focus }
     LaunchedEffect(focus, index >= 0) { if (index >= 0) list.scrollToItem(index) }
-    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp), state = list) {
+    RefreshList(Modifier.fillMaxWidth().heightIn(max = 440.dp), list, state.busy, refresh) {
+        if (!state.busy && state.items.isEmpty() && state.problem == null) item { Text(stringResource(R.string.empty)) }
         items(state.items, key = { requireNotNull(it.id) }) { item ->
             val highlight = if (item.id == focus) Modifier.background(palette.surfaceContainerHigh, control).padding(start = 8.dp) else Modifier
             Column(highlight.fillMaxWidth()) {

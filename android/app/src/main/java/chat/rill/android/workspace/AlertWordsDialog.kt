@@ -31,7 +31,7 @@ internal fun AlertWordsDialog(alerts: AlertWords) {
             Text(stringResource(R.string.alert_words), Modifier.weight(1f), style = type.titleLarge)
             if (!busy) Tool(R.drawable.ms_refresh, stringResource(R.string.refresh), alerts::refresh)
         } },
-        text = { LazyColumn(Modifier.fillMaxWidth()) {
+        text = { RefreshList(Modifier.fillMaxWidth(), rememberLazyListState(), busy, alerts::refresh) {
             item {
                 Text(stringResource(R.string.alert_explanation), style = type.bodyMedium, color = palette.onSurfaceVariant)
                 Spacer(Modifier.height(12.dp))

@@ -208,7 +208,8 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
             val newer = position is Position.After
             try {
                 val limit = if (older || newer) historyPageSize else page.messages.size.coerceIn(historyPageSize, 999)
-                val response = topics.load { client.messages(page.feed, position, limit) }
+                val cached = if (caughtUp(page.feed)) cache.adjacent(page.feed, position, limit) else null
+                val response = cached ?: topics.load { client.messages(page.feed, position, limit) }
                 val rows = response.messages.withChannelPrivacy(workspace().subscriptions)
                 val messages = when {
                     older -> (rows + page.messages).distinctBy { it.id }

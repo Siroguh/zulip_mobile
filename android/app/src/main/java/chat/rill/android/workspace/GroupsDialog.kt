@@ -80,7 +80,7 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
                         Modifier.weight(1f).padding(vertical = 10.dp), style = type.bodySmall, color = palette.onSurfaceVariant)
                 }
             }
-            LazyColumn(Modifier.fillMaxWidth(), state = page.list) {
+            RefreshList(Modifier.fillMaxWidth(), page.list, state.loading, groups::load) {
                 if (state.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 state.problem?.let { problem -> item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -88,7 +88,7 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
                         TextButton(groups::load) { Text(stringResource(R.string.retry)) }
                     }
                 } }
-                if (directory == null || state.problem != null) return@LazyColumn
+                if (directory == null || state.problem != null) return@RefreshList
                 if (path.isEmpty()) {
                     if (results.isEmpty()) item { Text(stringResource(R.string.empty)) }
                     items(results, key = { it.id }) { group ->

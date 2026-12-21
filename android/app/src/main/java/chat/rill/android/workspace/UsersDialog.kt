@@ -94,7 +94,7 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, dispatch: (Action) 
         } },
         text = {
             val focus = LocalFocusManager.current
-            LazyColumn(Modifier.fillMaxWidth(), state = list) {
+            RefreshList(Modifier.fillMaxWidth(), list, panel.loading, users::open) {
                 item {
                     val botList = filter == UserFilter.Bots || filter == UserFilter.MyBots
                     Field(search, { search = it }, stringResource(if (botList) R.string.find_bot else R.string.find_user), icon = R.drawable.ms_search) {

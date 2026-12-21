@@ -349,6 +349,56 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private var pageChanges: PageChanges? = null
     private var topicChanges: TopicActivity? = null
 
+    private class PreviewRequest(val chat: Conversation, val revision: Long, val changes: PageChanges = PageChanges()) {
+        lateinit var job: Job
+        var failed = false
+    }
+    private var previewRequest: PreviewRequest? = null
+
+    /** Called from the visible list. A changed viewport drops the rest of the batch;
+     * the one GET already in progress can be used by a tap on that same row. */
+    suspend fun prefetch(visit: Long, visible: List<Pair<Conversation, Long>>) {
+        val revision = cache.revision
+        for ((chat, last) in visible.distinctBy { it.first.key }.take(8)) {
+            previewRequest?.job?.join()
+            currentCoroutineContext().ensureActive()
+            if (current.visit != visit || current.loading || current.problem != null || !current.mutesLoaded ||
+                cache.queue == null || cache.revision != revision || !cache.roomForPreview ||
+                reading.state.value.options?.landing != Landing.Newest) return
+            val screen = current.screen
+            if (screen !is Screen.Topics && screen != Screen.Home(Tab.Recent) && screen != Screen.Home(Tab.Direct)) return
+            if (last <= 0 || chat.key in current.topicMoves || chat.mutedDirect(current.mutedUsers)) continue
+            if (chat is Conversation.Thread && (!cache.channels || current.subscriptions[chat.channel.id]?.channel != chat.channel ||
+                    current.topicRules.canonical(chat.topic) != chat.topic ||
+                    chat.visibility(current.policies, current.subscriptions) == TopicVisibility.Muted)) continue
+            val feed = Feed.Chat(chat)
+            if (outbox.snapshot(feed).isNotEmpty() || cache.forDisplay(feed, current) != null) continue
+            val pending = PreviewRequest(chat, revision)
+            pending.job = scope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    val snapshot = client.messages(feed, Position.Latest, historyPageSize)
+                    ensureActive()
+                    if (revision != cache.revision || outbox.snapshot(feed).isNotEmpty()) return@launch
+                    if (!snapshot.newest || (snapshot.messages.lastOrNull()?.id ?: 0) < last ||
+                        snapshot.messages.any { it.conversation.key != chat.key }) return@launch
+                    links.topics.load { snapshot }
+                    val latest = pending.changes.apply(snapshot, feed, Position.Latest)
+                    cache.rememberPreview(chat, latest.copy(messages = latest.messages.withChannelPrivacy(current.subscriptions)), revision)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // A foreground open still gets the normal error and retry path.
+                    pending.failed = true
+                } finally {
+                    if (previewRequest === pending) previewRequest = null
+                }
+            }
+            previewRequest = pending
+            pending.job.join()
+            if (pending.failed) return
+        }
+    }
+
     private fun receiveTopics(arrivals: List<MessageUpdate.New>) {
         val visible = (current.screen as? Screen.Topics)?.channel
         val activity = mutableMapOf<Long, TopicActivity>()
@@ -364,6 +414,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
 
     private fun updateCache(updates: List<MessageUpdate>) {
+        previewRequest?.changes?.updates?.addAll(updates)
         cache.update(updates, current) { visit ->
             if (current.visit == visit) return@update current.problem == null
             val index = history.indexOfLast { it.visit == visit }
@@ -932,6 +983,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             Action.Back -> history.removeLastOrNull()?.let(::show)
             Action.Refresh -> {
+                previewRequest?.job?.cancel()
                 cache.clearDirectories()
                 if (current.screen != Screen.Directory) cache.invalidateMessages()
                 groups.invalidate()
@@ -1138,6 +1190,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         client.changes().onCompletion {
             deferredRefresh?.cancel()
             if (refreshGeneration == generation) {
+                previewRequest?.job?.cancel()
                 cache.clear()
                 searchSuggestions.apply(setOf(Change.Disconnected))
                 groups.disconnect()
@@ -1150,6 +1203,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
         }.collect { changes ->
             cache.invalidate(changes)
+            previewRequest?.takeIf { it.revision != cache.revision }?.job?.cancel()
             if (Change.Disconnected in changes || Change.AccessDenied in changes) dismissPreview()
             if (Change.AccessDenied in changes) {
                 users.close()
@@ -1243,7 +1297,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 ?: changes.filterIsInstance<Change.ReadFlags>().singleOrNull()?.items.orEmpty()
             if (readFlags.isNotEmpty()) {
                 pending.receive(readFlags)
-                if (updates == null) pageChanges?.updates?.addAll(readFlags)
+                if (updates == null) {
+                    pageChanges?.updates?.addAll(readFlags)
+                    updateCache(readFlags)
+                }
             }
             if (Change.Registered in changes || unreads != null || readFlags.isNotEmpty()) {
                 val counts = if (unreads != null) pending.confirmedReads.reconcile(unreads) else current.unreads.takeUnless { Change.Registered in changes }
@@ -1365,6 +1422,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     private fun show(next: Workspace, matchPage: Page? = null) {
         dismissPreview()
+        val thread = next.screen as? Screen.Thread
+        if (thread == null || thread.target != null || thread.firstUnread || thread.chat.key != previewRequest?.chat?.key)
+            previewRequest?.job?.cancel()
         request?.cancel()
         readingMessage = null
         pageChanges = null
@@ -1475,6 +1535,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val screen = current.screen
         val feed = current.feed
         val target = (screen as? Screen.Thread)?.target
+        val preparing = previewRequest?.takeIf { feed is Feed.Chat && feed.conversation.key == it.chat.key && it.revision == started }
         // The first visit can suspend on device preferences before issuing the GET.
         // Start recording now so even a lagging response includes those arrivals.
         val writes = feed?.let { PageChanges() }
@@ -1504,7 +1565,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                         val limit = if (reconcile || position is Position.Around) current.messages.size.coerceIn(historyPageSize, 999) else historyPageSize
                         val receive = if (feed == Feed.Recent && position == Position.Latest) offlineHistory.receiver() else null
                         val receipts = outbox.snapshot(feed)
-                        val snapshot = links.topics.load { client.messages(feed, position, limit) }
+                        val pending = preparing?.takeIf { position == Position.Latest && receipts.isEmpty() }
+                        pending?.job?.join()
+                        val cached = when {
+                            receipts.isNotEmpty() || started != cache.revision -> null
+                            pending != null -> cache.latest(feed)
+                            else -> cache.adjacent(feed, position, limit)
+                        }
+                        val snapshot = cached ?: links.topics.load { client.messages(feed, position, limit) }
                         val received = requireNotNull(writes).apply(snapshot, feed, position)
                         val page = received.copy(messages = received.messages.withChannelPrivacy(current.subscriptions))
                         if (position == Position.Latest && page.newest) outbox.reconcile(receipts, page)

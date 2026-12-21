@@ -63,7 +63,7 @@ internal fun UploadsDialog(store: WorkspaceStore, state: Workspace) {
             when {
                 file != null -> UploadDetails(file, panel.busy, state.mutesLoaded, uploads::message, editing,
                     if (editing || state.screen is Screen.Thread) store::attachUpload else null, store.canAttachUpload()) { deleting = true }
-                data != null -> UploadList(data, panel.view, list, panel.busy, uploads::change)
+                data != null -> UploadList(data, panel.view, list, panel.busy, uploads::change, uploads::refresh)
                 !panel.busy -> TextButton(uploads::refresh) { Text(stringResource(R.string.retry)) }
             }
         } },
@@ -75,9 +75,9 @@ internal fun UploadsDialog(store: WorkspaceStore, state: Workspace) {
 private fun sizeLabel(bytes: Long) = Formatter.formatShortFileSize(LocalContext.current, bytes)
 
 @Composable
-private fun UploadList(data: UploadSnapshot, view: UploadView, list: LazyListState, busy: Boolean, change: (UploadView) -> Unit) {
+private fun UploadList(data: UploadSnapshot, view: UploadView, list: LazyListState, busy: Boolean, change: (UploadView) -> Unit, refresh: () -> Unit) {
     if (data.files.isEmpty()) {
-        Text(stringResource(R.string.uploads_empty))
+        RefreshList(Modifier.fillMaxWidth(), list, busy, refresh) { item { Text(stringResource(R.string.uploads_empty)) } }
         return
     }
     val rows = remember(data.files, view) { view.rows(data.files) }
@@ -104,7 +104,7 @@ private fun UploadList(data: UploadSnapshot, view: UploadView, list: LazyListSta
         }
         FilterChip(view.unused, { filter(view.copy(unused = !view.unused)) }, { Text(stringResource(R.string.uploads_unused)) }, enabled = !busy)
     }
-    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp), state = list) {
+    RefreshList(Modifier.fillMaxWidth().heightIn(max = 400.dp), list, busy, refresh) {
         if (rows.isEmpty()) item { Text(stringResource(R.string.no_matches), Modifier.padding(vertical = 12.dp)) }
         items(rows, key = OwnedFile::id) { file ->
             HorizontalDivider(color = palette.outlineVariant)

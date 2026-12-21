@@ -5,6 +5,8 @@ import kotlinx.coroutines.ensureActive
 
 private const val combinedKey = "combined"
 private const val windowLimit = 150
+private const val maxWindows = 20
+private const val maxRows = 1200
 
 /** Only operations with an explicit end state can safely be applied twice (HTTP + event). */
 sealed interface MessageUpdate {
@@ -108,6 +110,7 @@ internal fun Set<Change>.affectDestinations() = affectDirectory() || any { it is
  * anchored navigation, credentials or authorization decisions. Valid for one live queue. */
 internal class WorkspaceCache {
     private val pages = LinkedHashMap<String, Page>(16, .75f, true)
+    private val prefetched = mutableSetOf<String>()
     // History already owns this longer list. Keep only its visit number as long
     // as all of its rows are current, never a second copy.
     private var pagedVisit: Long? = null
@@ -307,6 +310,24 @@ internal class WorkspaceCache {
         val oldest = page.oldest && earlier.size <= limit
         return Page(earlier.takeLast(limit), oldest, newest = false, historyLimited = oldest && page.historyLimited)
     }
+
+    /** A page either touches the current boundary or cannot prove there is no gap. */
+    fun adjacent(feed: Feed, position: Position, limit: Int): Page? {
+        if (position !is Position.Before && position !is Position.After) return null
+        val page = latest(feed) ?: return null
+        val id = if (position is Position.Before) position.id else (position as Position.After).id
+        val index = page.messages.binarySearchBy(id) { it.id }
+        if (index < 0) return null
+        if (position is Position.Before) {
+            if (index == 0 || index < limit && !page.oldest) return null
+            val oldest = index <= limit && page.oldest
+            return Page(page.messages.subList((index - limit).coerceAtLeast(0), index), oldest, newest = false,
+                historyLimited = oldest && page.historyLimited)
+        }
+        if (index == page.messages.lastIndex) return null
+        val end = (index + 1 + limit).coerceAtMost(page.messages.size)
+        return Page(page.messages.subList(index + 1, end), oldest = false, newest = end == page.messages.size)
+    }
     var channels = false
         private set
     private var unreadSnapshot = false
@@ -338,6 +359,7 @@ internal class WorkspaceCache {
         pagedVisit = null
         unreadSnapshot = false
         pages.clear()
+        prefetched.clear()
         topics.clear()
     }
 
@@ -347,6 +369,7 @@ internal class WorkspaceCache {
         invalidateCombined()
         pages.remove(key(Feed.Recent))
         pages.remove(chat.key)
+        prefetched.remove(chat.key)
         if (chat is Conversation.Thread) {
             pages.remove(key(Feed.ChannelHistory(chat.channel)))
             topics.keys.removeAll { it.id == chat.channel.id }
@@ -425,6 +448,7 @@ internal class WorkspaceCache {
                     return state.copy(loading = false, problem = null)
                 }
                 val page = forDisplay(feed, state, state.messages) ?: return null
+                if (feed is Feed.Chat) prefetched.remove(feed.conversation.key)
                 state.copy(messages = page.messages, more = !page.oldest, historyLimited = page.historyLimited, newer = false,
                     verifiedEmptyDirect = screen is Screen.Thread && screen.chat is Conversation.Direct && page.provesEmpty())
             }
@@ -458,7 +482,24 @@ internal class WorkspaceCache {
         rememberPage(key(feed), page)
     }
 
-    private fun rememberPage(id: String, page: Page) {
+    fun rememberPreview(chat: Conversation, page: Page, started: Long) {
+        if (!connected || revision != started || !page.newest || page.messages.isEmpty() || pages.containsKey(chat.key)) return
+        prefetched.add(chat.key)
+        rememberPage(chat.key, page, speculative = true)
+    }
+
+    val roomForPreview get() = prefetched.isNotEmpty() || pages.size < maxWindows &&
+        pages.values.sumOf { it.messages.size } <= maxRows - historyPageSize
+
+    private fun rememberPage(id: String, page: Page, speculative: Boolean = false) {
+        if (!speculative) prefetched.remove(id)
+        // Opening an anchor near the live end often returns only half a page.
+        // Retain already downloaded history only across an identical suffix.
+        if (!page.oldest && page.messages.isNotEmpty() && page.messages.size < windowLimit && id != combinedKey) {
+            val known = pages[id]?.messages
+            if (known != null && known.size > page.messages.size &&
+                known.subList(known.size - page.messages.size, known.size) == page.messages) return
+        }
         val rows = page.messages.takeLast(windowLimit)
         val oldest = page.oldest && rows.size == page.messages.size
         pages[id] = Page(rows, oldest, historyLimited = oldest && page.historyLimited)
@@ -466,8 +507,13 @@ internal class WorkspaceCache {
     }
 
     private fun trim() {
-        while (pages.size > 20 || pages.values.sumOf { it.messages.size } > 1200 ||
-            pages.values.sumOf { page -> page.messages.sumOf { it.html.length.toLong() } } > 2_000_000L) pages.remove(pages.keys.first())
+        while (pages.size > maxWindows || pages.values.sumOf { it.messages.size } > maxRows ||
+            pages.values.sumOf { page -> page.messages.sumOf { it.html.length.toLong() } } > 2_000_000L) {
+            // Browsing a long list must not evict an opened chat or the list itself.
+            val id = pages.keys.firstOrNull { it in prefetched } ?: pages.keys.first()
+            pages.remove(id)
+            prefetched.remove(id)
+        }
     }
 
     private fun trimTopics() {

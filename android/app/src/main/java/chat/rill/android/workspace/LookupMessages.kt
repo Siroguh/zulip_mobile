@@ -100,7 +100,9 @@ internal fun ColumnScope.LookupMessages(page: LookupPage, lookup: ComposeLookup,
                 positioned = true
             }
         }
-        LazyColumn(Modifier.fillMaxWidth().weight(1f), state = list, reverseLayout = chat, contentPadding = PaddingValues(16.dp),
+        RefreshList(Modifier.fillMaxWidth().weight(1f), list, page.loading, lookup::refresh, fill = true,
+            older = if (page.more) lookup::older else null, newer = if (page.newer) lookup::newer else null,
+            autoPage = positioned && page.problem == null, reverseLayout = chat, contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.Top)) {
             if (page.newer) item { TextButton(lookup::newer, Modifier.fillMaxWidth(), enabled = !page.loading) { Text(stringResource(R.string.newer)) } }
             if (messages.isEmpty() && !page.loading && page.problem == null && !page.limited) item {

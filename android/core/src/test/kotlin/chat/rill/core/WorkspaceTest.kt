@@ -2708,6 +2708,139 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `visible chats load once while browsing and a tap shares the active request and its events`() = runTest {
+        val client = Client()
+        val direct = Conversation.Direct.of(listOf(Person(8, "Theo")), client.me)
+        val topic = Message(10, client.me, first, 101, "Latest", true)
+        val rows = listOf(topic, topic.copy(id = 11, conversation = direct), topic.copy(id = 12, conversation = second))
+        val reads = mutableListOf<String>()
+        client.pageFor = { feed, position ->
+            assertEquals(Position.Latest, position)
+            if (feed is Feed.Chat) {
+                reads.add(feed.conversation.key)
+                delay(500)
+                Page(rows.filter { it.conversation.key == feed.conversation.key }, true)
+            } else Page(rows, true)
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(client.subscriptions())))
+        advanceUntilIdle()
+        val visit = store.state.value.visit
+        val visible = listOf(first to 10L, direct to 11L, first to 10L)
+        repeat(10) { store.prefetch(visit, visible) }
+        // All of this DM's history is already in Recent. A topic can have earlier shared history.
+        assertEquals(listOf(first.key), reads)
+        assertTrue(client.read.isEmpty())
+        assertFalse(store.state.value.loading)
+        store.dispatch(Action.Open(first)); assertFalse(store.state.value.loading)
+        store.dispatch(Action.Back)
+        launch { store.prefetch(store.state.value.visit, listOf(second to 12L, first to 10L)) }
+        runCurrent()
+        assertEquals(listOf(first.key, second.key), reads)
+        val arrival = topic.copy(id = 13, conversation = second)
+        client.updates.emit(setOf(Change.NewMessage, Change.MessageUpdates(listOf(MessageUpdate.New(arrival),
+            MessageUpdate.Flags(setOf(12L), MessageUpdate.Flag.Read, true)))))
+        runCurrent()
+        store.dispatch(Action.Open(second)); store.dispatch(Action.Edit("Keep this"))
+        advanceUntilIdle()
+        assertEquals(listOf(first.key, second.key), reads)
+        assertEquals(listOf(12L to false, 13L to true), store.state.value.messages.map { it.id to it.unread })
+        assertEquals("Keep this", store.state.value.draft)
+        assertTrue(client.read.isEmpty())
+        store.dispatch(Action.Refresh); advanceUntilIdle()
+        assertEquals(3, reads.size)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `scroll prefetch ignores stale visits mutes failures and disconnected requests`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(client.subscriptions()), Change.MutedUsers(setOf(8L))))
+        advanceUntilIdle()
+        val visit = store.state.value.visit
+        val muted = Conversation.Direct.of(listOf(Person(8, "Theo")), client.me)
+        val before = client.fetches
+        store.prefetch(visit + 1, listOf(first to 3L))
+        store.prefetch(visit, listOf(muted to 1L, first.copy(channel = Channel(77, "Unknown")) to 5L, second to 0L))
+        assertEquals(before, client.fetches)
+        client.pageFor = { _, _ -> throw ChatFailure(Problem.Network) }
+        store.prefetch(visit, listOf(first to 3L))
+        assertNull(store.state.value.problem)
+        var requests = 0
+        client.pageFor = { _, _ ->
+            requests++
+            withContext(NonCancellable) { delay(300) }
+            Page(listOf(Message(3, client.me, first, 0, "hello", true)), true)
+        }
+        launch { store.prefetch(visit, listOf(first to 3L, second to 2L)) }; runCurrent()
+        client.updates.emit(setOf(Change.Disconnected)); advanceUntilIdle()
+        store.prefetch(visit, listOf(first to 3L))
+        assertEquals(1, requests)
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        assertEquals(2, requests)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `scrolling from an anchor reuses both sides of a live conversation with no duplicate pages`() = runTest {
+        val client = Client()
+        val rows = (1L..100).map { Message(it, client.me, first, 0, "hello", true) }
+        val positions = mutableListOf<Position>()
+        client.pageFor = { feed, position ->
+            if (feed is Feed.Chat) positions.add(position)
+            when (position) {
+                Position.Latest -> Page(rows, true)
+                Position.Around(90) -> Page(rows.takeLast(40), false)
+                Position.Around(50) -> Page(rows.subList(12, 88), false, newest = false)
+                else -> error("unexpected request")
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(client.subscriptions())))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        for (id in listOf(90L, 50L)) {
+            store.dispatch(Action.Back); store.dispatch(Action.Open(first, id)); advanceUntilIdle()
+            assertTrue(store.state.value.more)
+            store.dispatch(Action.Older); advanceUntilIdle()
+            if (id == 50L) {
+                assertTrue(store.state.value.newer)
+                store.dispatch(Action.Newer); advanceUntilIdle()
+            }
+            assertEquals(rows, store.state.value.messages)
+            assertFalse(store.state.value.more || store.state.value.newer)
+        }
+        assertEquals(listOf(Position.Latest, Position.Around(90), Position.Around(50)), positions)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `adjacent pages require a covered boundary and speculative chats leave visited history intact`() {
+        val cache = WorkspaceCache()
+        cache.clear(registered = true)
+        val rows = (1L..100).map { Message(it, Person(1, "Alex"), first, 0, "hello", true) }
+        val feed = Feed.Chat(first)
+        val page = Page(rows, true, historyLimited = true)
+        cache.rememberLatest(feed, page, cache.revision)
+        repeat(40) { n ->
+            val chat = first.copy(topic = "Visible $n")
+            cache.rememberPreview(chat, Page(rows.map { it.copy(conversation = chat) }, true), cache.revision)
+        }
+        assertEquals(page, cache.latest(feed))
+        val earlier = requireNotNull(cache.adjacent(feed, Position.Before(30), 75))
+        assertTrue(earlier.oldest && earlier.historyLimited && !earlier.newest)
+        assertEquals(rows.take(29), earlier.messages)
+        val later = requireNotNull(cache.adjacent(feed, Position.After(40), 75))
+        assertTrue(later.newest && !later.oldest && !later.historyLimited)
+        assertEquals(rows.drop(40), later.messages)
+        assertNull(cache.adjacent(feed, Position.Before(101), 75))
+        assertNull(cache.adjacent(feed, Position.After(100), 75))
+        assertNull(cache.adjacent(feed, Position.FirstUnread, 75))
+        cache.invalidateMessages()
+        assertNull(cache.adjacent(feed, Position.Before(30), 75))
+    }
+
     @Test fun `a live queue serves repeated visits and updates cached and visible rows without new requests`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

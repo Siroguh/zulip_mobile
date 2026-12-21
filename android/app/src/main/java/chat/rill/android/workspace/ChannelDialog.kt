@@ -207,7 +207,8 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
                     } else if (enabled && results.isEmpty() && state.problem == null) {
                         Text(stringResource(R.string.no_matches))
                     }
-                    LazyColumn(Modifier.heightIn(max = 380.dp), state = list) {
+                    RefreshList(Modifier.heightIn(max = 380.dp), list, !enabled,
+                        { if (panel is ChannelPanel.Browse) channels.browse() else channels.archived() }) {
                         items(results, key = { it.channel.id }) { info ->
                             Column(Modifier.fillMaxWidth().clickable(enabled) {
                                 if (panel is ChannelPanel.Archived) archive = info.channel else channels.details(info.channel, joined = false)

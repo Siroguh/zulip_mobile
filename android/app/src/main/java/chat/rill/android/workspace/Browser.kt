@@ -17,14 +17,20 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 @Composable
 internal fun Browser(state: Workspace, me: Person, availability: AvailabilityState, query: String, dispatch: (Action) -> Unit,
                      folders: FolderState, preferences: PreferenceState, inbox: Inbox?, counters: Map<Long, ChannelCounter>,
-                     openFolders: () -> Unit, openDefaults: () -> Unit, savePosition: (Long, BrowserPosition?) -> Unit, modifier: Modifier) {
+                     openFolders: () -> Unit, openDefaults: () -> Unit, savePosition: (Long, BrowserPosition?) -> Unit, modifier: Modifier,
+                     refresh: () -> Unit, prefetch: suspend (Long, List<Pair<Conversation, Long>>) -> Unit) {
     val emptyTopic = LocalEmptyTopic.current
     val recent = state.screen == Screen.Home(Tab.Recent)
     val inInbox = (state.screen as? Screen.Results)?.inbox == true
@@ -167,7 +173,39 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
         }
         started = true
     }
-    LazyColumn(modifier.fillMaxSize(), state = list) {
+    if ((recent || direct || channel != null) && !state.loading && !searching && state.problem == null) {
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(lifecycle, list, rows, topics, channel, state.newer) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                snapshotFlow {
+                    val items = list.layoutInfo.visibleItemsInfo
+                    if (items.isEmpty()) null else items.first().index..items.last().index
+                }.collectLatest { range ->
+                    // Skip rows passing through during a fling. Resolve destinations
+                    // only after the visible range settles, never on every frame.
+                    if (range == null) return@collectLatest
+                    delay(220)
+                    val items = list.layoutInfo.visibleItemsInfo
+                    val ordered = if (list.lastScrolledForward) items.asReversed() else items
+                    val chats = ordered.mapNotNull { item ->
+                        val index = item.index - if (state.newer) 1 else 0
+                        if (channel != null) {
+                            val topic = topics.getOrNull(index)?.topic?.takeIf { it.lastMessageId == item.key } ?: return@mapNotNull null
+                            Conversation.Thread(channel, topic.name) to topic.lastMessageId
+                        } else {
+                            val row = rows.getOrNull(index)?.takeIf { it.latest.conversation.key == item.key && it.match == null }
+                                ?: return@mapNotNull null
+                            row.latest.conversation to row.latest.id
+                        }
+                    }
+                    if (chats.isNotEmpty()) prefetch(state.visit, chats)
+                }
+            }
+        }
+    }
+    RefreshList(modifier.fillMaxSize(), list, state.loading, refresh, fill = true,
+        older = if (state.more && (!inInbox || inbox == null)) ({ dispatch(Action.Older) }) else null,
+        newer = if (state.newer) ({ dispatch(Action.Newer) }) else null, autoPage = !searching && state.problem == null) {
         if (state.newer) item {
             TextButton({ dispatch(Action.Newer) }, Modifier.fillMaxWidth(), enabled = !state.loading) {
                 Text(stringResource(R.string.newer))

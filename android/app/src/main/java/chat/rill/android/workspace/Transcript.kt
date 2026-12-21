@@ -50,7 +50,8 @@ internal suspend fun LazyListState.showAnchor(index: Int, id: Long?, reverse: Bo
 
 @Composable
 internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, searching: Boolean, expanded: Boolean, lookup: LookupPage?,
-                                    focus: MessageFocus, replyFocus: FocusRequester, reply: (Message, Reply) -> Unit, expand: () -> Unit) {
+                                    focus: MessageFocus, replyFocus: FocusRequester, reply: (Message, Reply) -> Unit,
+                                    refresh: () -> Unit, expand: () -> Unit) {
     val client = store.client
     val dispatch = store::dispatch
     val list = rememberLazyListState()
@@ -231,7 +232,10 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
                 if (local == null) markFrom(message) else null, { store.links.context(message, state.visit) },
                 if (local != null || muted || message.conversation.mutedDirect(state.mutedUsers)) null else { kind -> reply(message, kind) }, local)
         }
-        LazyColumn(Modifier.fillMaxSize().then(focus.viewportKeys()), state = list, reverseLayout = !results,
+        RefreshList(Modifier.fillMaxSize().then(focus.viewportKeys()), list, state.loading, refresh, fill = true,
+            older = if (state.more) ({ dispatch(Action.Older) }) else null,
+            newer = if (state.newer) ({ dispatch(Action.Newer) }) else null,
+            autoPage = positioned && state.problem == null, reverseLayout = !results,
             contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp, if (results) Alignment.Top else Alignment.Bottom)) {
             items(outgoing.asReversed(), key = { it.id.toString() }) { row(it.preview, local = it) }
             if (state.newer) item {

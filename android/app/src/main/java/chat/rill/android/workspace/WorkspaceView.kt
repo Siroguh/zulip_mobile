@@ -97,6 +97,10 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                              reconnect: () -> Unit) {
     val disconnected by store.disconnected.collectAsStateWithLifecycle()
     val dispatch = store::dispatch
+    val refresh = {
+        if (disconnected) reconnect()
+        dispatch(Action.Refresh)
+    }
     val client = store.client
     val inbox = remember(state.unreads, state.subscriptions, state.policies, state.mutedUsers, state.inboxPeople) {
         state.inbox(client.me)
@@ -292,10 +296,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                     if (filter != null) updateFilter(null) else openSearch()
                 }
             }
-            Tool(R.drawable.ms_refresh, stringResource(R.string.refresh)) {
-                if (disconnected) reconnect()
-                dispatch(Action.Refresh)
-            }
+            Tool(R.drawable.ms_refresh, stringResource(R.string.refresh), refresh)
         }
         if (screen is Screen.Home) Tabs(screen.tab, dispatch)
         if (dismissGuide != null && !filtering && (recent || screen is Screen.Results && screen.inbox || screen == Screen.Timeline())) {
@@ -407,7 +408,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         }
         if (state.mutesLoaded || screen is Screen.Topics || screen == Screen.Home(Tab.Channels)) key(state.visit) {
             if (transcript)
-                Transcript(state, store, searching = filtering, expanded = writing, page, messageFocus, replyFocus, ::replyTo) {
+                Transcript(state, store, searching = filtering, expanded = writing, page, messageFocus, replyFocus, ::replyTo, refresh) {
                     store.lookup.close()
                     expanded = true
                 }
@@ -416,7 +417,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
             } else Browser(state, client.me, availability, if (screen is Screen.Results) "" else filter?.text.orEmpty().trim(), dispatch,
                 folders, preferences, inbox, counters, store.folders::open, store.defaults::open, store::rememberBrowserPosition,
-                rowFocus?.modifier ?: Modifier)
+                rowFocus?.modifier ?: Modifier, refresh, store::prefetch)
         }
     }
     composing?.let { channel ->

@@ -1,7 +1,7 @@
 package chat.rill.android.workspace
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -94,14 +94,14 @@ internal fun LibraryDialog(library: Library, chat: Conversation?, draft: String,
                         }) }, stringResource(R.string.saved_content), maxLines = 10, enabled = !state.busy)
                         if (editing is SavedText.Snippet) MessageCounter(editing.contentLength, features.messageLimit)
                     }
-                } else if (!state.busy && state.entries.isEmpty() && state.problem == null) {
-                    Text(stringResource(R.string.empty))
                 } else {
-                    if (snippets) Field(query, { query = it }, stringResource(R.string.filter_snippets), icon = R.drawable.ms_search) {
+                    if (snippets && state.entries.isNotEmpty()) Field(query, { query = it }, stringResource(R.string.filter_snippets), icon = R.drawable.ms_search) {
                         if (query.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { query = "" }
                     }
-                    if (!state.busy && entries.isEmpty() && query.isNotBlank()) Text(stringResource(R.string.no_matches))
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
+                    RefreshList(Modifier.fillMaxWidth().heightIn(max = 440.dp), rememberLazyListState(), state.busy, library::refresh) {
+                        if (!state.busy && entries.isEmpty() && state.problem == null) item {
+                            Text(stringResource(if (state.entries.isEmpty()) R.string.empty else R.string.no_matches))
+                        }
                         items(entries, key = { requireNotNull(it.id) }) { entry ->
                             SavedRow(entry, state, library, chat, target, insert) { deleting = entry }
                             HorizontalDivider(color = palette.outlineVariant)
