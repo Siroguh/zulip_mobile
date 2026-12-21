@@ -24,6 +24,43 @@ class BackgroundApiTest {
     }
     private fun MockWebServer.page(vararg rows: String) = reply("""{"result":"success","messages":[${rows.joinToString()}]}""")
 
+    @Test fun `account totals use unmuted counts subtract hidden DMs and release every queue without reading messages`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = server.api()
+            server.queue()
+            assertEquals(UnreadTotal(4), api.unreadTotal(1))
+            assertEquals("/api/v1/users/me", server.takeRequest().url.encodedPath)
+            val request = server.takeRequest()
+            assertEquals("/api/v1/register", request.url.encodedPath)
+            val fields = request.body!!.utf8()
+            assertTrue("message" in fields && "update_message_flags" in fields && "muted_users" in fields)
+            assertFalse("presence" in fields || "subscription" in fields)
+            assertEquals("DELETE", server.takeRequest().method)
+            server.queue(snapshot.replace("\"muted_users\": []", "\"muted_users\": [{\"id\":3}]").replace("false", "true"))
+            assertEquals(UnreadTotal(3, true), api.unreadTotal(1))
+            assertEquals(6, server.requestCount)
+        }
+    }
+
+    @Test fun `a wrong account malformed count or old mute semantics never reports zero unread`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = server.api()
+            server.reply(fixture("profile"))
+            assertEquals(Problem.Credentials, (runCatching { api.unreadTotal(2) }.exceptionOrNull() as ChatFailure).problem)
+            assertEquals(1, server.requestCount)
+            server.takeRequest()
+            for (bad in listOf(snapshot.replace("530", "212"), snapshot.replace("\"count\": 4", "\"count\": -1"),
+                snapshot.replace("\"count\": 4", "\"count\": \"0\""), snapshot.replace("muted_users", "unknown"))) {
+                server.queue(bad)
+                assertTrue(runCatching { api.unreadTotal(1) }.exceptionOrNull() is ChatFailure)
+                repeat(2) { server.takeRequest() }
+                assertEquals("DELETE", server.takeRequest().method)
+            }
+        }
+    }
+
     @Test fun `opting in skips old messages and checks never replay alerts`() = runBlocking {
         MockWebServer().use { server ->
             server.start()

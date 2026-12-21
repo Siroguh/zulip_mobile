@@ -1,11 +1,48 @@
 package chat.rill.server
 
 import chat.rill.core.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 
 private fun invalid(): Nothing = throw ChatFailure(Problem.Server)
 private fun JsonElement?.positive() = (this as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it > 0 } ?: invalid()
 private fun JsonObject.array(name: String) = get(name) as? JsonArray ?: invalid()
+
+private suspend fun Api.verifyUser(me: Long) {
+    val profile = get<User>("users/me")
+    if (profile.id != me || !profile.active || profile.deleted) throw ChatFailure(Problem.Credentials)
+}
+
+/** Since feature level 213, count includes followed and unmuted exceptions.
+ * Zulip counts every PM. Rill also hides one-to-one DMs with muted users. */
+internal suspend fun Api.unreadTotal(me: Long): UnreadTotal {
+    verifyUser(me)
+    val types = """["message","update_message_flags","muted_users"]"""
+    val data = post("register", mapOf("event_types" to types, "fetch_event_types" to types, "include_subscribers" to "false"))
+    val queue = data.string("queue_id")?.takeIf { it.isNotBlank() } ?: invalid()
+    try {
+        data.requireApplied()
+        if (data.get("zulip_feature_level").positive() < 213) throw ChatFailure(Problem.Forbidden)
+        return withContext(Dispatchers.Default) {
+            val muted = data.array("muted_users").map { (it as? JsonObject)?.get("id").positive() }.toSet()
+            val unread = data["unread_msgs"] as? JsonObject ?: invalid()
+            val count = (unread["count"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: invalid()
+            val partial = (unread["old_unreads_missing"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull ?: invalid()
+            var visible = count
+            for (item in unread.array("pms")) {
+                val pm = item as? JsonObject ?: invalid()
+                if ((pm["other_user_id"] ?: pm["sender_id"]).positive() in muted) {
+                    val hidden = pm.array("unread_message_ids").size
+                    if (hidden > visible) invalid()
+                    visible -= hidden
+                }
+            }
+            if (visible < 0) invalid()
+            UnreadTotal(visible, partial)
+        }
+    } finally { releaseQueue(queue) }
+}
 
 private fun JsonObject.candidates(): Set<Long> = buildSet {
     for (id in array("mentions")) add(id.positive())
@@ -38,8 +75,7 @@ private fun JsonObject.target(me: Long, muted: Set<Long>, personal: Set<Long>, c
 /** Snapshot unread IDs first, then ask for just the newest candidates that are still unread and unmuted. */
 internal suspend fun Api.backgroundAlerts(me: Long, before: AlertCursor?, scope: AlertScope = AlertScope(),
                                           resumedAt: Long? = null): AlertCursor {
-    val profile = get<User>("users/me")
-    if (profile.id != me || !profile.active || profile.deleted) throw ChatFailure(Problem.Credentials)
+    verifyUser(me)
     val types = """["message","update_message_flags","muted_users"]"""
     val fetch = when {
         scope.channels -> """["message","update_message_flags","muted_users","user_topic","subscription","user_settings"]"""

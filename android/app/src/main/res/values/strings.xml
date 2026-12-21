@@ -23,6 +23,12 @@
     <string name="signing_in">Connecting…</string>
     <string name="sign_out">Sign Out</string>
     <string name="switch_account">Switch account</string>
+    <string name="account_unread_elsewhere">Account, unread messages in other accounts</string>
+    <string name="refresh_other_accounts">Refresh other accounts</string>
+    <string name="checking_unreads">Checking unread messages…</string>
+    <string name="count_unavailable">Unread count unavailable</string>
+    <string name="partial_account_unread">%1$d+ unread</string>
+    <string name="last_account_unread">Last checked: %1$s · Offline</string>
     <string name="add_account">Add account</string>
     <string name="current_account">Current account</string>
     <string name="profile_picture">Profile picture</string>

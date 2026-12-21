@@ -16,6 +16,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import chat.rill.android.account.SessionModel
 import chat.rill.android.account.AccountPicker
 import chat.rill.android.account.AndroidAlerts
@@ -80,6 +81,13 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val session by model.session.collectAsStateWithLifecycle()
+            val counts by model.unreads.state.collectAsStateWithLifecycle()
+            LifecycleResumeEffect(session.accounts, session.workspace, session.adding) {
+                val others = if (session.adding || session.demo || session.workspace == null) emptySet()
+                    else session.accounts.drop(1).mapTo(mutableSetOf()) { it.id }
+                model.unreads.resume(others)
+                onPauseOrDispose { model.unreads.pause() }
+            }
             val device by model.reading.state.collectAsStateWithLifecycle()
             val dark = when (device.options?.theme) {
                 Setting.Theme.Dark -> true
@@ -94,8 +102,15 @@ class MainActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
                     val store = session.workspace
                     if (store == null || session.adding) SignIn(session, model)
-                    else key(store) { WorkspaceView(store, session, model.pause(session.demo), { model.chooseAccounts(true) }, model::signOut, model::signInAgain) }
-                    if (session.choosing) AccountPicker(session, model::switchAccount, model::removeOther, model::addAccount) {
+                    else key(store) {
+                        val unreadElsewhere = session.accounts.drop(1).any { account ->
+                            counts[account.id]?.let { !it.failed && (it.total?.count ?: 0) > 0 } == true
+                        }
+                        WorkspaceView(store, session, model.pause(session.demo), unreadElsewhere,
+                            { model.chooseAccounts(true) }, model::signOut, model::signInAgain)
+                    }
+                    if (session.choosing) AccountPicker(session, counts, { model.unreads.refresh(force = true) },
+                        model::switchAccount, model::removeOther, model::addAccount) {
                         model.chooseAccounts(false)
                     }
                     ShareAccount(session, model)

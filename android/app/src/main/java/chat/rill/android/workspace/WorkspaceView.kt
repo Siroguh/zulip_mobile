@@ -40,7 +40,8 @@ internal val LocalSavedFeatures = compositionLocalOf { SavedFeatures(0) }
 internal val LocalWebsite = staticCompositionLocalOf<(String) -> Boolean> { error("No workspace") }
 
 @Composable
-fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, switchAccount: () -> Unit, signOut: () -> Unit, signInAgain: () -> Unit) {
+fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, unreadElsewhere: Boolean,
+                  switchAccount: () -> Unit, signOut: () -> Unit, signInAgain: () -> Unit) {
     val state by store.state.collectAsStateWithLifecycle()
     val emoji by store.emoji.catalog.collectAsStateWithLifecycle()
     val preferences by store.preferences.state.collectAsStateWithLifecycle()
@@ -61,7 +62,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, sw
         LocalClock provides rememberClock(preferences),
         LocalThumbnails provides remember(store) { ThumbnailCache() },
         LocalProfiles provides store.profiles, LocalUserGroups provides store.groups, LocalConversationLinks provides store.links) {
-        WorkspaceContent(store, session, state, preferences, pause, switchAccount, signOut, signInAgain)
+        WorkspaceContent(store, session, state, preferences, pause, unreadElsewhere, switchAccount, signOut, signInAgain)
         BroadcastDialog(store.broadcasts)
         ConversationLinkDialog(store.links)
         val quotes by store.quotes.state.collectAsStateWithLifecycle()
@@ -75,7 +76,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, sw
 
 @Composable
 private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Workspace, preferences: PreferenceState, pause: AlertPause,
-                             switchAccount: () -> Unit, signOut: () -> Unit, signInAgain: () -> Unit) {
+                             unreadElsewhere: Boolean, switchAccount: () -> Unit, signOut: () -> Unit, signInAgain: () -> Unit) {
     val disconnected by store.disconnected.collectAsStateWithLifecycle()
     val dispatch = store::dispatch
     val client = store.client
@@ -241,7 +242,10 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         else Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             if (screen is Screen.Home) {
-                Tool(R.drawable.ms_account_circle, stringResource(R.string.account)) { account = true }
+                Box {
+                    Tool(R.drawable.ms_account_circle, stringResource(if (unreadElsewhere) R.string.account_unread_elsewhere else R.string.account)) { account = true }
+                    if (unreadElsewhere) Badge(Modifier.align(Alignment.TopEnd).padding(8.dp), containerColor = palette.onSurface)
+                }
             } else Tool(R.drawable.ms_chevron_left, stringResource(if (writing) R.string.collapse_composer else R.string.back), back)
             val channel = screen.channelContext
             val info = if (channel == null || writing) Modifier else Modifier.heightIn(min = 48.dp)
@@ -486,6 +490,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             StatusText(availability.description(client.me), Modifier.padding(vertical = 6.dp))
             if (!session.demo) TextButton({ account = false; switchAccount() }, enabled = !session.busy) {
                 Text(stringResource(R.string.switch_account))
+                if (unreadElsewhere) Badge(Modifier.padding(start = 8.dp), containerColor = palette.onSurface)
             }
             TextButton({ account = false; store.profiles.open(client.me.id) }) { Text(stringResource(R.string.my_profile)) }
             TextButton(::openGuide) { Text(stringResource(R.string.getting_started)) }

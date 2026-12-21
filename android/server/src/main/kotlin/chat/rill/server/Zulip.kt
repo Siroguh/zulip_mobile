@@ -56,6 +56,11 @@ class Zulip(http: OkHttpClient = OkHttpClient()) {
         return connect(safe, safe.origin)
     }
 
+    suspend fun unreadTotal(account: Account, userId: Long): UnreadTotal {
+        val safe = Account.create(account.origin, account.email, account.key)
+        return Api(transport, safe.origin, safe).unreadTotal(userId)
+    }
+
     suspend fun backgroundAlerts(account: Account, userId: Long, before: AlertCursor?, scope: AlertScope = AlertScope(),
                                  resumedAt: Long? = null): AlertCursor {
         val safe = Account.create(account.origin, account.email, account.key)

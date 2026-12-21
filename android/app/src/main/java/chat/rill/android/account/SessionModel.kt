@@ -49,6 +49,12 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
     internal val reading = DeviceReading(viewModelScope, DevicePreferences(application))
     private val workspaces = Workspaces(viewModelScope, reading, KeyStorage(::replaceKey))
     private var saved = emptyList<StoredAccount>()
+    internal val unreads = AccountUnreads(viewModelScope, SystemClock::elapsedRealtime) { id ->
+        val entry = saved.drop(1).singleOrNull { it.id == id } ?: throw ChatFailure(Problem.Credentials)
+        val total = zulip.unreadTotal(entry.account, id.userId)
+        if (entry !in saved || saved.firstOrNull() === entry) throw ChatFailure(Problem.Credentials)
+        total
+    }
     private val pending = MutableStateFlow<IncomingShare?>(null)
     private var readingShare: Job? = null
     private var openingAlert: Job? = null
@@ -224,6 +230,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
 
     fun chooseAccounts(show: Boolean) {
         val state = mutable.value
+        if (show && !state.busy && !state.demo) unreads.refresh()
         if (!state.busy && !state.demo) mutable.value = state.copy(choosing = show,
             problem = Problem.Network.takeIf { !show && state.offline != null })
     }
