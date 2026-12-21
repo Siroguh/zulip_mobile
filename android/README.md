@@ -143,6 +143,12 @@ In **Account → Organization settings → Organization permissions**, owners an
 
 Only owners can change who may invite people, create reusable invitation links, create groups, manage all groups or manage billing. Some settings depend on the plan or server configuration. Workplace billing membership is read-only. A change to a permission, group membership or account can interrupt review. Check the latest list before saving again.
 
+### Editing, deletion and moves
+
+Open **Account → Organization settings → Editing, deletion and moves** as an administrator or owner. The page appears when the server supplies all four time limits, editing access and history visibility (feature level 162 or later). Turning off editing preserves its time limit. **Moves only** history requires feature level 358 and hides earlier message text.
+
+Choose a time limit, enter a positive whole number of seconds, minutes, hours or days, or select **No time limit**. Review the old and new values before saving. The clock starts when the message was sent. People who can delete anyone’s messages are exempt from the deletion deadline. Move deadlines do not apply to moderators, administrators or owners. Choose who can delete or move messages under **Organization permissions** and **Channel permissions**.
+
 ## Profiles
 
 **Account → Organization settings → Custom profile fields** lets owners and administrators add, edit, reorder and delete fields. Choose a type when adding a field; it can’t be changed later. For built-in external accounts, Zulip supplies the name and help text. For a custom account, leave the profile URL blank or include `%(username)s` once.

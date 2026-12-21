@@ -164,6 +164,7 @@ class WorkspaceTest {
         override suspend fun setOrganizationLanguage(value: Setting.Language) = error("Unexpected language change")
         override suspend fun setGifRating(policy: GifPolicy, rating: GifRating, level: Int) = error("Unexpected GIF rating change")
         override suspend fun setPreviews(before: PreviewSettings, next: PreviewSettings, level: Int) = error("Unexpected preview policy change")
+        override suspend fun setMessageSetting(before: MessageSettings, change: MessageSetting, level: Int) = error("Unexpected message policy change")
         override suspend fun setSignInMethods(enabled: Map<String, Boolean>) = error("Unexpected sign-in change")
         override suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission) = error("Unexpected permission change")
         override suspend fun customFields(): List<CustomField> = error("Unexpected profile field request")
@@ -681,6 +682,7 @@ class WorkspaceTest {
         base.updates.emit(setOf(Change.MessageRules(full.copy(editing = false))))
         advanceUntilIdle()
         assertEquals(Detail.Edit, store.state.value.inspection?.detail)
+        assertEquals("new", store.state.value.inspection?.edit?.text)
         assertTrue(writes.isEmpty())
         store.dispatch(Action.CloseInspection)
         base.linked = second
@@ -5056,6 +5058,44 @@ class WorkspaceTest {
         assertTrue(preferences.accepts(Preference.Language, spanish.value))
         assertFalse(preferences.accepts(Preference.Language, Setting.Language("not-a-language")))
         assertNull(preferences.newUserSettings().language)
+    }
+
+    @Test fun `message settings recheck role and deadlines before changing access and reconcile a dropped reply`() = runTest {
+        var role = UserRole.Owner
+        var rules = MessageSettings(true, HistoryAccess.All, MessageLimit.entries.associateWith { null })
+        val writes = mutableListOf<MessageSetting>()
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = role
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false),
+                level = 525, messages = rules)
+            override suspend fun setMessageSetting(before: MessageSettings, change: MessageSetting, level: Int) {
+                assertEquals(rules, before)
+                writes.add(change)
+                rules = requireNotNull(before.applying(change, level))
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        fun panel() = requireNotNull(settings.state.value)
+        settings.open(); advanceUntilIdle()
+        val initial = panel()
+        val moves = MessageSetting.History(HistoryAccess.Moves)
+        rules = rules.copy(seconds = rules.seconds + (MessageLimit.Edit to 120))
+        settings.changeMessageSetting(initial, moves); advanceUntilIdle()
+        assertTrue(panel().changed)
+        val old = panel()
+        settings.apply(setOf(Change.MessageRules(MessagePolicy(525)))); advanceUntilIdle()
+        settings.changeMessageSetting(old, moves); advanceUntilIdle()
+        role = UserRole.Moderator
+        settings.changeMessageSetting(panel(), moves); advanceUntilIdle()
+        assertNull(panel().messages)
+        assertTrue(writes.isEmpty())
+        role = UserRole.Administrator
+        settings.apply(setOf(Change.AccountChanged)); advanceUntilIdle()
+        settings.changeMessageSetting(panel(), moves); advanceUntilIdle()
+        assertEquals(listOf(moves), writes)
+        assertEquals(HistoryAccess.Moves, panel().messages?.history)
+        assertNull(panel().failed)
     }
 
     @Test fun `organization previews recheck server capabilities and authority and reconcile one setting at a time`() = runTest {

@@ -1,0 +1,29 @@
+<resources>
+    <string name="message_rules_title">Editing, deletion and moves</string>
+    <string name="message_rules_editing">Allow people to edit their messages</string>
+    <string name="message_rules_scope">Changes apply to existing and future messages. Manage who can delete or move messages in Organization permissions.</string>
+    <string name="message_rules_history">Visible edit history</string>
+    <string name="history_all_changes">Edits and moves</string>
+    <string name="history_moves_only">Moves only</string>
+    <string name="history_no_changes">Hidden</string>
+    <string name="history_scope">Anyone who can read a message can see the history you allow. Showing edits can reveal earlier message text. Hiding history keeps it stored on the server.</string>
+    <string name="message_rules_limits">Time limits</string>
+    <string name="limit_edit_message">Edit your own messages</string>
+    <string name="limit_delete_message">Delete your own messages</string>
+    <string name="limit_within_channel">Move between topics</string>
+    <string name="limit_across_channels">Move between channels</string>
+    <string name="limit_edit_scope">The time starts when the message is sent. Editing a message doesn’t restart the clock.</string>
+    <string name="limit_delete_scope">The time starts when the message is sent. People who can delete anyone’s messages are exempt.</string>
+    <string name="limit_move_scope">The time starts when the message is sent. Moderators, administrators and owners are exempt.</string>
+    <string name="message_unlimited">No time limit</string>
+    <string name="message_limit_amount">Duration</string>
+    <string name="message_limit_invalid">Enter a positive whole number up to %1$d.</string>
+    <string name="limit_unit_seconds">Seconds</string>
+    <string name="limit_unit_minutes">Minutes</string>
+    <string name="limit_unit_hours">Hours</string>
+    <string name="limit_unit_days">Days</string>
+    <plurals name="message_seconds"><item quantity="one">%d second</item><item quantity="other">%d seconds</item></plurals>
+    <plurals name="message_minutes"><item quantity="one">%d minute</item><item quantity="other">%d minutes</item></plurals>
+    <plurals name="message_hours"><item quantity="one">%d hour</item><item quantity="other">%d hours</item></plurals>
+    <plurals name="message_days"><item quantity="one">%d day</item><item quantity="other">%d days</item></plurals>
+</resources>

@@ -128,7 +128,7 @@ data class MoveOptions(val access: MoveAccess, val timestamp: Long, val topics: 
 }
 
 /** Re-read both channels. A group can allow renaming in the destination but not the source. */
-internal suspend fun ChatClient.moveOptions(move: Move, rules: MessagePolicy, anchor: Long, confirming: Boolean): MoveOptions {
+suspend fun ChatClient.moveOptions(move: Move, rules: MessagePolicy, anchor: Long, confirming: Boolean): MoveOptions {
     val check = MessageCheck(this, rules)
     val source = check.channel(move.from.channel.id)
     val target = check.channel(move.to.channel.id)

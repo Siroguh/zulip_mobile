@@ -37,6 +37,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonArray
@@ -265,7 +266,7 @@ private fun historyAccess(mode: String?, legacy: Boolean?) = when (mode) {
 }
 
 private fun Registration.messagePolicy() = MessagePolicy(level, editing == true,
-    editLimit?.takeIf { it > 0 }, deleteLimit?.takeIf { it > 0 }, historyAccess(history, legacyHistory),
+    editLimit?.takeIf { it > 0 }, deleteLimit?.takeIf { it > 0 }, historyAccess(history, legacyHistory.takeIf { level < 358 }),
     level >= 137 && receipts == true, DeleteGroups(deleteAny?.permission(), deleteOwn?.permission()),
     ownPolicy ?: deleting?.let { if (it) 5 else 2 }, timestamp?.let { it.toLong() - System.currentTimeMillis() / 1000 } ?: 0,
     MovePolicy(MoveGroups(moveWithin?.permission(), moveAcross?.permission(), resolve?.permission()),
@@ -281,10 +282,15 @@ private fun MessagePolicy.updated(setting: (String) -> JsonElement?): MessagePol
     fun flag(name: String) = (setting(name) as? JsonPrimitive)?.booleanOrNull
     fun limit(name: String, previous: Long?): Long? {
         val value = setting(name) ?: return previous
-        return (value as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 }
+        if (value == JsonNull) return null
+        val seconds = (value as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull ?: return previous
+        if (seconds == 0L && (name == "message_content_edit_limit_seconds" && level < 138 ||
+                name == "message_content_delete_limit_seconds" && level < 100)) return null
+        return seconds.takeIf { it > 0 } ?: previous
     }
-    val mode = (setting("message_edit_history_visibility_policy") as? JsonPrimitive)?.contentOrNull
-    val legacy = flag("allow_edit_history").takeIf { level < 358 }
+    val visibility = if (level >= 358) setting("message_edit_history_visibility_policy")?.let {
+        historyAccess((it as? JsonPrimitive)?.contentOrNull, null)
+    } else setting("allow_edit_history")?.let { historyAccess(null, it == JsonPrimitive(true)) }
     val authorize = setting("direct_message_permission_group")
     val initiate = setting("direct_message_initiator_group")
     val privatePolicy = setting("private_message_policy")
@@ -307,7 +313,7 @@ private fun MessagePolicy.updated(setting: (String) -> JsonElement?): MessagePol
             (setting("move_messages_between_streams_policy") as? JsonPrimitive)?.intOrNull ?: move.legacyAcross,
             limit("move_messages_within_stream_limit_seconds", move.withinLimit),
             limit("move_messages_between_streams_limit_seconds", move.acrossLimit)),
-        history = if (mode != null || legacy != null) historyAccess(mode, legacy) else history,
+        history = visibility ?: history,
         receipts = level >= 137 && (flag("enable_read_receipts") ?: receipts),
         delete = DeleteGroups(setting("can_delete_any_message_group")?.permission() ?: delete.any,
             setting("can_delete_own_message_group")?.permission() ?: delete.own),

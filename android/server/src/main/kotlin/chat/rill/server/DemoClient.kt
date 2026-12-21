@@ -99,7 +99,13 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
 
     override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers, language,
         code, joining = joinPolicy, signIn = signIn, externalProviders = providers, permissions = organizationRules, gifs = gifSettings,
-        previews = previews)
+        previews = previews, messages = messageSettings)
+    override suspend fun setMessageSetting(before: MessageSettings, change: MessageSetting, level: Int) {
+        if (currentRole() !in setOf(UserRole.Administrator, UserRole.Owner) || before != messageSettings || level != this.level)
+            throw ChatFailure(Problem.Forbidden)
+        messageSettings = before.applying(change, level) ?: throw ChatFailure(Problem.Rejected)
+        userUpdates.emit(setOf(messageRules()))
+    }
     override suspend fun setPreviews(before: PreviewSettings, next: PreviewSettings, level: Int) {
         if (currentRole() !in setOf(UserRole.Administrator, UserRole.Owner) || before != previews || !before.allows(next) ||
             level != this.level) throw ChatFailure(Problem.Forbidden)
@@ -642,6 +648,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private fun userPolicy() = Change.UserPolicy(level, grant(OrganizationRule.DeleteAny), botPolicy, grant(OrganizationRule.AddSubscribers))
     private val organizationQueue = json.parseToJsonElement(load("organization-privacy-queue.json")).jsonObject
     private var previews = requireNotNull(organizationQueue.previewSettings(level))
+    private var messageSettings = requireNotNull(organizationQueue.messageSettings(level))
     private fun previewChange() = Change.Previews(previews.images != false, previews.size ?: PreviewSize.Normal)
     private var signIn = requireNotNull(organizationQueue.signInMethods(level))
     private val providers = organizationQueue.externalProviders()
@@ -657,11 +664,14 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
     override suspend fun typing(target: TypingTarget, start: Boolean) = Unit
     private fun directRules() = DirectRules(grant(OrganizationRule.Direct), grant(OrganizationRule.StartDirect))
-    private fun messageRules() = Change.MessageRules(MessagePolicy(level, editing = true, history = HistoryAccess.All,
+    private fun limit(field: MessageLimit) = messageSettings.seconds.getValue(field)?.toLong()
+    private fun messageRules() = Change.MessageRules(MessagePolicy(level, editing = messageSettings.editing, history = messageSettings.history,
+        editLimit = limit(MessageLimit.Edit), deleteLimit = limit(MessageLimit.Delete),
         direct = directRules(),
         receipts = organizationPrivacy.getValue(OrganizationPrivacy.ReceiptAccess),
         broadcast = grant(OrganizationRule.MentionMany),
-        move = MovePolicy(MoveGroups(grant(OrganizationRule.MoveWithin), grant(OrganizationRule.MoveAcross), grant(OrganizationRule.Resolve))),
+        move = MovePolicy(MoveGroups(grant(OrganizationRule.MoveWithin), grant(OrganizationRule.MoveAcross), grant(OrganizationRule.Resolve)),
+            withinLimit = limit(MessageLimit.Within), acrossLimit = limit(MessageLimit.Across)),
         delete = DeleteGroups(grant(OrganizationRule.DeleteAny), grant(OrganizationRule.DeleteOwn))))
 
     override fun changes() = flow {
@@ -866,7 +876,10 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun move(move: Move) {
         directory.checkActive(move.from.channel.id)
         checkTarget(move.to)
-        if (history.none { it.id == move.messageId && it.conversation.key == move.from.key }) throw ChatFailure(Problem.Server)
+        val anchor = history.singleOrNull { it.id == move.messageId && it.conversation.key == move.from.key }
+            ?: throw ChatFailure(Problem.Server)
+        val options = moveOptions(move, messageRules().policy, anchor.timestamp, confirming = true)
+        if (options.issue(move, now()) != null) throw ChatFailure(Problem.Forbidden)
         history = history.map { message ->
             val selected = message.conversation.key == move.from.key && when (move.range) {
                 MoveRange.One -> message.id == move.messageId
@@ -1059,7 +1072,11 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
 
     override suspend fun source(id: Long) = requireNotNull(versions.getValue(id).last().source)
-    override suspend fun revisions(id: Long) = versions.getValue(id).toList()
+    override suspend fun revisions(id: Long): List<Revision> {
+        val message = history.singleOrNull { it.id == id } ?: throw ChatFailure(Problem.Server)
+        if (!messageRules().policy.canInspect(message, me.id, Detail.History)) throw ChatFailure(Problem.Forbidden)
+        return versions.getValue(id).toList().visibleHistory(messageSettings.history)
+    }
     override suspend fun readers(id: Long): Set<Long> {
         if (!organizationPrivacy.getValue(OrganizationPrivacy.ReceiptAccess)) throw ChatFailure(Problem.Forbidden)
         val message = history.singleOrNull { it.id == id } ?: throw ChatFailure(Problem.Server)
@@ -1096,13 +1113,13 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             is MessageChange.Edit -> {
                 val content = change.replacement.ifEmpty { "(deleted)" }
                 if (content.messageLength() !in 1..savedFeatures.messageLimit) throw ChatFailure(Problem.Rejected)
-                if (message.widget != null || message.sender != me || source(id) != change.original) throw ChatFailure(Problem.Forbidden)
+                if (!messageRules().policy.editable(message, me.id, now()) || source(id) != change.original) throw ChatFailure(Problem.Forbidden)
                 versions.getValue(id).add(Revision(me.id, now(), message.topic, content))
                 message.copy(html = renderAt(content, message.conversation), edited = true, action = content.isActionMessage())
             }
             MessageChange.Delete -> {
-                if (message.sender != me && currentRole() != UserRole.Owner && accounts[message.sender.id]?.owner != me.id)
-                    throw ChatFailure(Problem.Forbidden)
+                val rules = messageRules().policy
+                if (!rules.deletable(message, deleteAccess(message, rules, now), now())) throw ChatFailure(Problem.Forbidden)
                 versions.remove(id)
                 null
             }

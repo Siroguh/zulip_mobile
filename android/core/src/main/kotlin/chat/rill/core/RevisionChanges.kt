@@ -5,7 +5,7 @@ import java.util.Locale
 
 /** Preserve the original and actual moves when an organization restricts
  * history. Even timestamps and authors of content-only edits stay private. */
-internal fun List<Revision>.visibleHistory(access: HistoryAccess): List<Revision> = when (access) {
+fun List<Revision>.visibleHistory(access: HistoryAccess): List<Revision> = when (access) {
     HistoryAccess.None -> emptyList()
     HistoryAccess.All -> this
     HistoryAccess.Moves -> filterIndexed { index, revision ->

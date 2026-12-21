@@ -196,6 +196,7 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun setOrganizationLanguage(value: Setting.Language)
     suspend fun setGifRating(policy: GifPolicy, rating: GifRating, level: Int)
     suspend fun setPreviews(before: PreviewSettings, next: PreviewSettings, level: Int)
+    suspend fun setMessageSetting(before: MessageSettings, change: MessageSetting, level: Int)
     suspend fun setSignInMethods(enabled: Map<String, Boolean>)
     suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission)
     suspend fun customFields(): List<CustomField>

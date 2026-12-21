@@ -47,7 +47,7 @@ data class OrganizationDefaults(val retention: RetentionPolicy, val welcome: Wel
                                 val code: CodeSettings? = null, val fullContentAccess: Boolean = false, val joining: JoinPolicy? = null,
                                 val signIn: SignInMethods? = null, val externalProviders: Map<String, ExternalProvider> = emptyMap(),
                                 val permissions: OrganizationRules? = null, val gifs: GifPolicy? = null,
-                                val previews: PreviewSettings? = null)
+                                val previews: PreviewSettings? = null, val messages: MessageSettings? = null)
 
 data class OrganizationPanel(
     val policy: RetentionPolicy? = null, val owner: Boolean = false, val loading: Boolean = false,
@@ -59,6 +59,7 @@ data class OrganizationPanel(
     val code: CodeSettings? = null,
     val gifs: GifPolicy? = null,
     val previews: PreviewSettings? = null,
+    val messages: MessageSettings? = null,
     val canReviewExports: Boolean = false,
     val canManageExports: Boolean = false,
     val canViewJoining: Boolean = false,
@@ -159,7 +160,8 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
             code = defaults.code.takeIf { admin && defaults.level >= 196 }, canReviewExports = admin && defaults.level >= 295,
             canManageExports = admin, canViewJoining = admin && defaults.joining != null, canManageFields = admin,
             signIn = defaults.signIn.takeIf { admin }, canViewPermissions = admin && defaults.permissions != null,
-            gifs = defaults.gifs.takeIf { admin && defaults.level >= 55 }, previews = defaults.previews.takeIf { admin })
+            gifs = defaults.gifs.takeIf { admin && defaults.level >= 55 }, previews = defaults.previews.takeIf { admin },
+            messages = defaults.messages.takeIf { admin && defaults.level >= 162 })
     }
 
     private suspend fun refresh(before: OrganizationPanel, applied: ((OrganizationPanel) -> Boolean)? = null,
@@ -170,7 +172,8 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
                 val latest = snapshot()
                 val changed = before.policy != null && (before.policy != latest.policy || before.owner != latest.owner ||
                     before.privacy != latest.privacy || before.newUsers != latest.newUsers || before.language != latest.language ||
-                    before.code != latest.code || before.signIn != latest.signIn || before.gifs != latest.gifs || before.previews != latest.previews)
+                    before.code != latest.code || before.signIn != latest.signIn || before.gifs != latest.gifs ||
+                    before.previews != latest.previews || before.messages != latest.messages)
                 val confirmed = applied?.invoke(latest) == true
                 // A realm event echoing the write may arrive after reconciliation.
                 val saved = if (applied == null) before.signInSaved && !changed else savingSignIn && confirmed
@@ -211,6 +214,13 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
             applied = { it.signIn?.providers?.mapValues { row -> row.value.enabled } == next }, savingSignIn = true) {
             client.setSignInMethods(next)
         }
+    }
+
+    fun changeMessageSetting(reviewed: OrganizationPanel, change: MessageSetting) {
+        val before = reviewed.messages ?: return
+        val next = before.applying(change, reviewed.level) ?: return
+        save(reviewed, allowed = { it.level == reviewed.level && it.owner == reviewed.owner && it.messages == before },
+            applied = { it.messages == next }) { client.setMessageSetting(before, change, reviewed.level) }
     }
 
     fun changePreviews(reviewed: OrganizationPanel, next: PreviewSettings) {

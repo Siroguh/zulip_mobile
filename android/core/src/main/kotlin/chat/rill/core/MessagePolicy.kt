@@ -41,7 +41,10 @@ fun MessagePolicy.deletable(message: Message, access: DeleteAccess, at: Long = n
 
 /** Resolve only while a menu is open or a deletion is being confirmed. Realm and channel
  * grants are additive. An unrestricted grant bypasses the sender's time limit. */
-internal suspend fun ChatClient.deleteAccess(message: Message, policy: MessagePolicy, check: MessageCheck = MessageCheck(this, policy)): DeleteAccess {
+suspend fun ChatClient.deleteAccess(message: Message, policy: MessagePolicy, now: () -> Long = policy::now): DeleteAccess =
+    deleteAccess(message, policy, MessageCheck(this, policy), now)
+
+internal suspend fun ChatClient.deleteAccess(message: Message, policy: MessagePolicy, check: MessageCheck, now: () -> Long = policy::now): DeleteAccess {
     if (policy.level < 0) return DeleteAccess.None
     val actor = me.id
     val channel = (message.conversation as? Conversation.Thread)?.channel
@@ -58,7 +61,7 @@ internal suspend fun ChatClient.deleteAccess(message: Message, policy: MessagePo
     if (check.allows(policy.delete.any)) return DeleteAccess.Any
     val local = info?.delete?.takeIf { policy.level >= 407 }
     if (check.allows(local?.any)) return DeleteAccess.Any
-    if (!policy.deletable(message, DeleteAccess.Own)) return DeleteAccess.None
+    if (!policy.deletable(message, DeleteAccess.Own, now())) return DeleteAccess.None
     val moderator = admin || legacyRole == UserRole.Moderator
     val legacy = policy.level < 291 && when (policy.legacyOwn) {
         1 -> moderator || legacyRole == UserRole.Member

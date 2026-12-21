@@ -62,6 +62,11 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
         CodeSettingsDialog(panel, settings, organization) { code = false }
         return
     }
+    var messages by remember(panel.messages != null) { mutableStateOf(false) }
+    if (messages && panel.messages != null) {
+        MessageSettingsDialog(panel, settings, organization) { messages = false }
+        return
+    }
     var previews by remember(panel.previews != null) { mutableStateOf(false) }
     if (previews && panel.previews != null) {
         PreviewSettingsDialog(panel, settings, organization) { previews = false }
@@ -117,6 +122,9 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
             }
             if (panel.canViewPermissions) {
                 ActionButton(stringResource(R.string.organization_permissions), ready, secondary = true, onClick = settings::openPermissions)
+            }
+            if (panel.messages != null) {
+                ActionButton(stringResource(R.string.message_rules_title), ready, secondary = true) { messages = true }
             }
             if (panel.canViewJoining) {
                 ActionButton(stringResource(R.string.joining_title), ready, secondary = true, onClick = settings::openJoining)
