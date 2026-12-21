@@ -27,7 +27,13 @@ data class ChannelInfo(
     fun descriptionBody() = renderedDescription.takeIf { it.isNotBlank() }?.let {
         MessageBody(it, hidePreviews = true, hideImages = true)
     }
-    val descriptionPreview by lazy { descriptionBody()?.preview ?: description }
+    private val preview = lazy(LazyThreadSafetyMode.PUBLICATION) { descriptionBody()?.preview ?: description }
+    val descriptionPreview by preview
+    internal val cachedDescription: String? get() = when {
+        preview.isInitialized() -> descriptionPreview
+        renderedDescription.isBlank() -> description
+        else -> null
+    }
     fun matches(query: String) = channel.name.contains(query, true) || descriptionPreview.contains(query, true)
 }
 
@@ -236,8 +242,7 @@ class Channels(
         run {
             val subscriptions = liveSubscriptions()
             val joined = subscriptions?.keys ?: client.channels().mapTo(mutableSetOf()) { it.id }
-            val available = client.discover().filterNot { it.channel.id in joined }
-                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.channel.name })
+            val available = client.discover().orderedChannels(joined)
             currentCoroutineContext().ensureActive()
             val panel = ChannelPanel.Browse(available)
             if (subscriptions != null && subscriptions === liveSubscriptions()) discovery = Discovery(subscriptions, panel)
@@ -492,7 +497,7 @@ class Channels(
     fun archived() {
         reset()
         mutable.value = ChannelState(ChannelPanel.Archived())
-        run { ChannelPanel.Archived(client.archivedChannels().sortedBy { it.channel.name.lowercase() }) }
+        run { ChannelPanel.Archived(client.archivedChannels().orderedChannels()) }
     }
 
     fun archive(channel: Channel) {

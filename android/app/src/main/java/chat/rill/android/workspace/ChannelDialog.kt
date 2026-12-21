@@ -181,11 +181,18 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
                     Field(query, { query = it }, stringResource(R.string.filter_channels), icon = R.drawable.ms_search) {
                         if (query.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { query = "" }
                     }
-                    val results = remember(available, query) {
-                        val term = query.trim()
-                        if (term.isEmpty()) available else available.filter { it.matches(term) }
+                    val search = remember(available, query) { ChannelSearch(available, query) }
+                    var completed by remember(search) { mutableStateOf<List<ChannelInfo>?>(null) }
+                    val results = completed ?: search.rows
+                    if (search.searching && completed == null) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        LaunchedEffect(search) {
+                            completed = search.complete()
+                            if (!list.isScrollInProgress && !list.canScrollBackward) list.requestScrollToItem(0)
+                        }
+                    } else if (enabled && results.isEmpty() && state.problem == null) {
+                        Text(stringResource(R.string.no_matches))
                     }
-                    if (enabled && results.isEmpty() && state.problem == null) Text(stringResource(R.string.no_matches))
                     LazyColumn(Modifier.heightIn(max = 380.dp), state = list) {
                         items(results, key = { it.channel.id }) { info ->
                             Column(Modifier.fillMaxWidth().clickable(enabled) {
