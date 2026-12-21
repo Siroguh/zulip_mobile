@@ -261,7 +261,8 @@ internal class WorkspaceCache {
         val oldest = page.oldest && earlier.size <= limit
         return Page(earlier.takeLast(limit), oldest, newest = false, historyLimited = oldest && page.historyLimited)
     }
-    private var channels = false
+    var channels = false
+        private set
     private var unreadSnapshot = false
     val indexedUnreads get() = channels && unreadSnapshot
     // Increment only when a pending page cannot be reconciled by replaying its updates.

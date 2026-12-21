@@ -109,6 +109,7 @@ class Channels(
     private val scope: CoroutineScope,
     private val muted: () -> Set<Long>,
     private val defaults: () -> Map<ChannelAlert, Boolean>,
+    private val liveSubscriptions: () -> Map<Long, Subscription>?,
     private val optionsChanged: (Subscription) -> Unit,
     private val channelChanged: (ChannelInfo, Boolean) -> Unit,
     private val permissionsChanged: () -> Unit,
@@ -132,9 +133,23 @@ class Channels(
         ?: codeDefault.orEmpty()
     private var detailsChanged = false
     private var returnToBrowse = false
+    // Keep only the parent list of this open dialog. Details and permission checks
+    // always use current server data, even when Back can restore this list.
+    private class Discovery(val subscriptions: Map<Long, Subscription>, val panel: ChannelPanel.Browse)
+    private var discovery: Discovery? = null
     private var groupSettings: Change.GroupSettings? = null
 
     internal fun apply(changes: Set<Change>) {
+        if (Change.AccessDenied in changes || Change.Disconnected in changes) {
+            discovery = null
+            if (mutable.value?.panel is ChannelPanel.Browse) {
+                request?.cancel()
+                mutable.value = ChannelState(ChannelPanel.Browse(), problem = if (Change.AccessDenied in changes) Problem.Forbidden else Problem.Network)
+            }
+        } else if (changes.affectDirectory()) {
+            discovery = null
+            if (mutable.value?.panel is ChannelPanel.Browse) browse()
+        }
         val settings = changes.filterIsInstance<Change.GroupSettings>().singleOrNull()
         if (settings != null || Change.Registered in changes) groupSettings = settings
         val level = changes.filterIsInstance<Change.UserPolicy>().singleOrNull()?.level
@@ -170,6 +185,11 @@ class Channels(
     }
 
     fun close() {
+        discovery = null
+        reset()
+    }
+
+    private fun reset() {
         request?.cancel()
         writing = false
         choicesChanged = false
@@ -197,25 +217,37 @@ class Channels(
             is ChannelPanel.Edit -> details(panel.original.channel, panel.joined)
             is ChannelPanel.Email -> details(panel.details.info.channel, panel.details.joined)
             is ChannelPanel.Permissions -> details(panel.access.info.channel, panel.access.joined)
-            is ChannelPanel.Archived -> browse()
-            is ChannelPanel.Create -> browse()
-            is ChannelPanel.Details, is ChannelPanel.Loading -> if (browsing) browse() else close()
+            is ChannelPanel.Archived, is ChannelPanel.Create -> restoreBrowse()
+            is ChannelPanel.Details, is ChannelPanel.Loading -> if (browsing) restoreBrowse() else close()
             else -> close()
         }
+    }
+
+    private fun restoreBrowse() {
+        val saved = discovery
+        if (saved == null || saved.subscriptions !== liveSubscriptions()) return browse()
+        reset()
+        mutable.value = ChannelState(saved.panel)
     }
 
     fun browse() {
         close()
         mutable.value = ChannelState(ChannelPanel.Browse())
         run {
-            val joined = client.channels().mapTo(mutableSetOf()) { it.id }
-            ChannelPanel.Browse(client.discover().filterNot { it.channel.id in joined }.sortedBy { it.channel.name.lowercase() })
+            val subscriptions = liveSubscriptions()
+            val joined = subscriptions?.keys ?: client.channels().mapTo(mutableSetOf()) { it.id }
+            val available = client.discover().filterNot { it.channel.id in joined }
+                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.channel.name })
+            currentCoroutineContext().ensureActive()
+            val panel = ChannelPanel.Browse(available)
+            if (subscriptions != null && subscriptions === liveSubscriptions()) discovery = Discovery(subscriptions, panel)
+            panel
         }
     }
 
     fun details(channel: Channel, joined: Boolean) {
         val browsing = mutable.value?.panel is ChannelPanel.Browse || returnToBrowse
-        close()
+        reset()
         returnToBrowse = browsing
         mutable.value = ChannelState(ChannelPanel.Loading(channel, joined))
         run { loadDetails(channel.id, joined) }
@@ -458,7 +490,7 @@ class Channels(
     }
 
     fun archived() {
-        close()
+        reset()
         mutable.value = ChannelState(ChannelPanel.Archived())
         run { ChannelPanel.Archived(client.archivedChannels().sortedBy { it.channel.name.lowercase() }) }
     }
@@ -615,6 +647,7 @@ class Channels(
 
     private fun run(write: Boolean = false, block: suspend () -> ChannelPanel?) {
         val state = mutable.value?.takeUnless { it.busy } ?: return
+        if (write) discovery = null
         writing = write
         mutable.value = state.copy(busy = true, problem = null)
         request = scope.launch {
@@ -625,6 +658,7 @@ class Channels(
             } catch (e: Exception) {
                 ensureActive()
                 val failure = (e as? ChatFailure)?.problem ?: Problem.Server
+                if (failure == Problem.Credentials || failure == Problem.Forbidden || failure == Problem.MissingChannel) discovery = null
                 if (choicesChanged && state.panel is ChannelPanel.Create) {
                     choicesChanged = false
                     writing = false

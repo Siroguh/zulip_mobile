@@ -3,6 +3,7 @@ package chat.rill.android.workspace
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -26,6 +27,9 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
     val state = current ?: return
     val panel = state.panel
     val enabled = !state.busy
+    // Keep discovery in place behind details, creation and the archived list.
+    val browseQuery = remember { mutableStateOf("") }
+    val browseList = remember(browseQuery.value) { LazyListState() }
     if (panel is ChannelPanel.Permissions) {
         ChannelPermissionsDialog(panel, state, channels)
         return
@@ -167,15 +171,22 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
                     }
                 }
                 is ChannelPanel.Browse, is ChannelPanel.Archived -> {
-                    var query by remember { mutableStateOf("") }
+                    var query by if (panel is ChannelPanel.Browse) browseQuery else remember { mutableStateOf("") }
+                    val list = if (panel is ChannelPanel.Browse) browseList else remember(query) { LazyListState() }
                     val available = if (panel is ChannelPanel.Browse) panel.available else (panel as ChannelPanel.Archived).items
-                    if (panel is ChannelPanel.Browse) TextButton(channels::archived, enabled = enabled) {
-                        Text(stringResource(R.string.archived_channels))
+                    if (panel is ChannelPanel.Browse) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(channels::archived, Modifier.weight(1f), enabled = enabled) { Text(stringResource(R.string.archived_channels)) }
+                        if (enabled) Tool(R.drawable.ms_refresh, stringResource(R.string.refresh), channels::browse)
                     }
-                    Field(query, { query = it }, stringResource(R.string.filter_channels), icon = R.drawable.ms_search)
-                    val results = remember(available, query) { available.filter { it.matches(query.trim()) } }
+                    Field(query, { query = it }, stringResource(R.string.filter_channels), icon = R.drawable.ms_search) {
+                        if (query.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { query = "" }
+                    }
+                    val results = remember(available, query) {
+                        val term = query.trim()
+                        if (term.isEmpty()) available else available.filter { it.matches(term) }
+                    }
                     if (enabled && results.isEmpty() && state.problem == null) Text(stringResource(R.string.no_matches))
-                    LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                    LazyColumn(Modifier.heightIn(max = 380.dp), state = list) {
                         items(results, key = { it.channel.id }) { info ->
                             Column(Modifier.fillMaxWidth().clickable(enabled) {
                                 if (panel is ChannelPanel.Archived) archive = info.channel else channels.details(info.channel, joined = false)

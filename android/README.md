@@ -320,6 +320,8 @@ A lock identifies private channels in Recent, Inbox, feeds, search results and c
 
 Tap the header of a topic, channel feed or topic list to open **Channel information**. Read the full description, open a linked conversation or see the subscriber count when the server provides it. **Browse channels** searches the visible description, including link labels. Spoiler contents stay out of previews and search.
 
+In **Browse channels**, Back from channel information, **Archived channels** or **Create channel** restores your filter and place in the list. While connected, Rill reuses the list when membership and channel details are still current. **Refresh** fetches the directory again and keeps the filter. Close and reopen the browser to start a new search.
+
 Channel administrators can use **Edit channel** to pin references in the description. Use `#**design**`, `#**design>Inbox layout**`, `#**design>Inbox layout@109**` or `[label](URL)`. The editor keeps the Markdown source. Images appear as links. Saving from a topic keeps the topic and reply open. From feature level 349, administrators can also edit the name, description and folder of a channel they can browse without joining it.
 
 **Channel information → Channel permissions** shows who can post, start topics, administer the channel, subscribe or manage subscribers, resolve topics, move messages and delete messages. Tap an editable rule, search for people, roles or groups, then choose **Review**. Compare the current and proposed selections before saving. Changing one rule leaves the others alone. Removing a subscription grant leaves existing subscriptions in place.

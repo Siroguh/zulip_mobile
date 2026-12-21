@@ -495,7 +495,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
     private var refreshGeneration = 0L
     private var awaitingHome = true
-    val channels = Channels(client, scope, muted = { current.mutedUsers }, defaults = { preferences.state.value.channelDefaults }, optionsChanged = { subscription ->
+    val channels = Channels(client, scope, muted = { current.mutedUsers }, defaults = { preferences.state.value.channelDefaults },
+        liveSubscriptions = { current.subscriptions.takeIf { cache.channels && !subscriptionsStale } }, optionsChanged = { subscription ->
         val before = current.subscriptions[subscription.channel.id]
         current = current.copy(subscriptions = current.subscriptions + (subscription.channel.id to subscription))
         if (before?.options?.muted != subscription.options.muted) offlineHistory.apply(setOf(Change.Channels), current)

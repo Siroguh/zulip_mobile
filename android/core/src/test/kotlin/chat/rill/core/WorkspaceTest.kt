@@ -6361,6 +6361,87 @@ class WorkspaceTest {
         sync.cancel()
     }
 
+    @Test fun `channel discovery uses live subscriptions and restores the same list behind details archives and creation`() = runTest {
+        val source = Client()
+        val other = Channel(20, "research")
+        var directories = 0
+        var memberships = 0
+        var details = 0
+        val client = object : ChatClient by source {
+            override suspend fun channels(): List<Channel> { memberships++; return listOf(channel) }
+            override suspend fun discover(): List<ChannelInfo> { directories++; return source.discover() }
+            override suspend fun channelInfo(id: Long): ChannelInfo { details++; return ChannelInfo(other) }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel)))))
+        advanceUntilIdle()
+        val channels = store.channels
+        fun browse() = channels.state.value!!.panel as ChannelPanel.Browse
+        channels.browse(); advanceUntilIdle()
+        val original = browse()
+        assertEquals(other, original.available.single().channel)
+        repeat(2) {
+            channels.details(other, joined = false); advanceUntilIdle()
+            assertTrue(channels.state.value!!.panel is ChannelPanel.Details)
+            channels.back()
+            assertSame(original, browse())
+            assertFalse(channels.state.value!!.busy)
+        }
+        channels.archived(); advanceUntilIdle(); channels.back()
+        assertSame(original, browse())
+        channels.startCreation(); channels.back()
+        assertSame(original, browse())
+        assertEquals(2, details)
+        assertEquals(1, directories)
+        assertEquals(0, memberships)
+        channels.browse(); advanceUntilIdle()
+        assertNotSame(original, browse())
+        channels.close(); channels.browse(); advanceUntilIdle()
+        assertEquals(3, directories)
+        sync.cancel(); runCurrent()
+        channels.details(other, joined = false); channels.back(); advanceUntilIdle()
+        assertEquals(4, directories)
+        assertEquals(1, memberships)
+    }
+
+    @Test fun `a changed subscription invalidates discovery behind details and cancels late directory results`() = runTest {
+        val source = Client()
+        val other = Channel(20, "research")
+        var calls = 0
+        val gate = CompletableDeferred<Unit>()
+        val client = object : ChatClient by source {
+            override suspend fun discover(): List<ChannelInfo> {
+                if (++calls == 2) withContext(NonCancellable) { gate.await() }
+                return source.discover()
+            }
+            override suspend fun channelInfo(id: Long) = ChannelInfo(other)
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        val original = Change.Subscriptions(listOf(Subscription(channel)))
+        source.updates.emit(setOf(Change.Registered, original)); advanceUntilIdle()
+        val channels = store.channels
+        channels.browse(); advanceUntilIdle()
+        channels.details(other, joined = false); advanceUntilIdle()
+        source.updates.emit(setOf(Change.Subscriptions(listOf(Subscription(other))))); advanceUntilIdle()
+        channels.back(); runCurrent()
+        assertEquals(2, calls)
+        assertTrue(channels.state.value!!.busy)
+        source.updates.emit(setOf(original)); runCurrent()
+        val restored = channels.state.value!!.panel as ChannelPanel.Browse
+        assertEquals(other, restored.available.single().channel)
+        gate.complete(Unit); advanceUntilIdle()
+        assertSame(restored, channels.state.value!!.panel)
+        channels.archived(); advanceUntilIdle(); channels.back()
+        assertSame(restored, channels.state.value!!.panel)
+        assertEquals(3, calls)
+        source.updates.emit(setOf(Change.AccessDenied)); runCurrent()
+        assertEquals(Problem.Forbidden, channels.state.value?.problem)
+        assertTrue((channels.state.value!!.panel as ChannelPanel.Browse).available.isEmpty())
+        sync.cancel()
+    }
+
     @Test fun `channel discovery excludes subscriptions and creation keeps input on failure`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

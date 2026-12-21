@@ -139,7 +139,7 @@ An explicit language on a block takes precedence over the channel default. Chann
 
 ### Channel information
 
-Tap the header of a topic, topic list or channel feed to read the description, see subscribers and follow pinned links. A link to a specific message opens with automatic reading paused. **Browse channels** searches channel names and visible description text.
+Tap the header of a topic, topic list or channel feed to read the description, see subscribers and follow pinned links. A link to a specific message opens with automatic reading paused. **Browse channels** searches channel names and visible description text. Back returns to the same filtered list. Use **Refresh** to check for new channels without clearing the search.
 
 In **Edit channel**, use Markdown to pin a channel (`#**design**`), topic (`#**design>Inbox layout**`), message (`#**design>Inbox layout@109**`) or website (`[label](URL)`).
 
