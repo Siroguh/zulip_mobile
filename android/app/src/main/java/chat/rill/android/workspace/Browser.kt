@@ -24,9 +24,8 @@ import chat.rill.core.*
 @Composable
 internal fun Browser(state: Workspace, me: Person, availability: AvailabilityState, query: String, dispatch: (Action) -> Unit,
                      folders: FolderState, preferences: PreferenceState, inbox: Inbox?, counters: Map<Long, ChannelCounter>,
-                     openFolders: () -> Unit, openDefaults: () -> Unit, modifier: Modifier) {
+                     openFolders: () -> Unit, openDefaults: () -> Unit, savePosition: (Long, BrowserPosition?) -> Unit, modifier: Modifier) {
     val emptyTopic = LocalEmptyTopic.current
-    val list = rememberLazyListState()
     val recent = state.screen == Screen.Home(Tab.Recent)
     val inInbox = (state.screen as? Screen.Results)?.inbox == true
     val visible = remember(inInbox, state.messages, state.mutedUsers, state.screen) {
@@ -41,21 +40,41 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
         summaries?.search(if (recent) state.recentFilter else RecentFilter(query = query))
     }
     var completed by remember(matches) { mutableStateOf<List<RecentRow>?>(null) }
+    val rows = completed ?: matches?.rows.orEmpty()
+    val position = state.browserPosition
+    val start = remember { position?.indexIn(rows) ?: 0 }
+    val list = rememberLazyListState(start, position?.offset ?: 0)
+    if (state.screen != Screen.Directory) DisposableEffect(list) {
+        val visit = state.visit
+        onDispose {
+            val index = list.firstVisibleItemIndex
+            val offset = list.firstVisibleItemScrollOffset
+            val key = if (recent || direct) list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.key as? String else null
+            savePosition(visit, if (index == 0 && offset == 0) null else BrowserPosition(index, offset, key))
+        }
+    }
     val searching = matches?.searching == true && completed == null
+    // On Back the saved result may be absent until its text preview is ready.
+    var pendingPosition by remember { mutableStateOf(position.takeIf { searching }) }
     if (matches != null && searching) LaunchedEffect(matches) {
-        completed = matches.complete()
+        val result = matches.complete()
+        completed = result
+        val restore = pendingPosition
+        pendingPosition = null
         // A newer match can precede the first visible result. Keep the top in view
         // unless the reader has already scrolled down.
-        if (!list.canScrollBackward && !list.isScrollInProgress) list.requestScrollToItem(0)
+        if (!list.isScrollInProgress) {
+            if (restore != null && !list.lastScrolledForward && !list.lastScrolledBackward) {
+                list.requestScrollToItem(restore.indexIn(result), restore.offset)
+            } else if (!list.canScrollBackward) list.requestScrollToItem(0)
+        }
     }
-    val rows = completed ?: matches?.rows.orEmpty()
     val inChannels = state.screen == Screen.Home(Tab.Channels)
     val active = remember(folders.items, inChannels, inInbox) { if (inChannels || inInbox) folders.active else emptyList() }
     val ordered = remember(inChannels, state.subscriptions) { if (inChannels) state.orderedSubscriptions else emptyList() }
     val grouped = preferences.enabled(Preference.ChannelFolders) != false
     val channelList = remember(ordered, active, grouped) { if (inChannels) ChannelList(ordered, active, grouped) else null }
     val channels = remember(channelList, query) { channelList?.matching(query) }
-    if (inChannels) LaunchedEffect(query) { list.scrollToItem(0) }
     val channel = (state.screen as? Screen.Topics)?.channel
     val order = channel?.let { state.topicOrder(it, preferences) }
     val ranked = remember(state.topics, order) { order?.let { state.topics.orderedBy(it) } }
@@ -69,7 +88,6 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
     val people = remember(state.people, query, state.recipients != null, state.mutedUsers) {
         state.people.filter { it.id !in state.mutedUsers && (state.recipients == null || it.id != me.id) && it.name.contains(query, true) }
     }
-    if (recent || direct) LaunchedEffect(state.recentFilter, query) { list.scrollToItem(0) }
     val level = preferences.featureLevel
     var review by remember(state.visit) { mutableStateOf<CounterRead?>(null) }
     var unread by remember(state.visit) { mutableStateOf<ListedUnread?>(null) }
@@ -140,8 +158,15 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
         if (inInbox && groupInbox) sections.channels.inFolders(active) { state.subscriptions[it.channel.id]?.folder } else null
     }
     val previews = remember(visible, inInbox) { if (inInbox) visible.associateBy { it.id } else emptyMap() }
-    if (channel != null) LaunchedEffect(state.topicFilter, order) { list.scrollToItem(0) }
-    if (inInbox) LaunchedEffect(filter.topics, filter.query) { list.scrollToItem(0) }
+    // Keep the initial Back position. A subsequent change of results starts at the top.
+    var started by remember { mutableStateOf(false) }
+    LaunchedEffect(query, if (recent) state.recentFilter else null, state.topicFilter, order, filter.topics, filter.query) {
+        if (started) {
+            pendingPosition = null
+            list.scrollToItem(0)
+        }
+        started = true
+    }
     LazyColumn(modifier.fillMaxSize(), state = list) {
         if (state.newer) item {
             TextButton({ dispatch(Action.Newer) }, Modifier.fillMaxWidth(), enabled = !state.loading) {

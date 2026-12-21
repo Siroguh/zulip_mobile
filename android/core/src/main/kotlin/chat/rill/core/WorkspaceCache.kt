@@ -4,6 +4,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
 private const val combinedKey = "combined"
+private const val windowLimit = 150
 
 /** Only operations with an explicit end state can safely be applied twice (HTTP + event). */
 sealed interface MessageUpdate {
@@ -64,6 +65,9 @@ internal fun List<Message>.updated(feed: Feed, updates: List<MessageUpdate>, tai
  * anchored navigation, credentials or authorization decisions. Valid for one live queue. */
 internal class WorkspaceCache {
     private val pages = LinkedHashMap<String, Page>(16, .75f, true)
+    // History already owns this longer list. Keep only its visit number while the
+    // server page and all earlier rows are unchanged, never a second copy.
+    private var pagedVisit: Long? = null
     private val topics = LinkedHashMap<Channel, List<Topic>>(16, .75f, true)
     private val topicLookups = mutableMapOf<TopicActivity, Long>()
     val directory = ActivePeople { connected }
@@ -76,7 +80,8 @@ internal class WorkspaceCache {
     /** Only for opening the latest window. Public channel history can include rows
      * from before joining. Direct messages always belong to the user's own history. */
     fun forDisplay(feed: Feed, previous: List<Message> = emptyList()): Page? {
-        latest(feed)?.let { return it }
+        // A capped latest page may have shed the rows the reader scrolled to.
+        latest(feed)?.let { return it.takeIf { page -> page.covers(previous) } }
         if (feed != Feed.Directs && (feed !is Feed.Chat || feed.conversation !is Conversation.Direct)) return null
         val direct = if (feed is Feed.Chat) latest(Feed.Directs) else null
         val source = direct ?: recent ?: return null
@@ -228,6 +233,7 @@ internal class WorkspaceCache {
 
     fun invalidateMessages() {
         revision++
+        pagedVisit = null
         unreadSnapshot = false
         pages.clear()
         topics.clear()
@@ -235,6 +241,7 @@ internal class WorkspaceCache {
 
     fun invalidateConversation(chat: Conversation) {
         revision++
+        pagedVisit = null
         invalidateCombined()
         pages.remove(key(Feed.Recent))
         pages.remove(chat.key)
@@ -292,10 +299,10 @@ internal class WorkspaceCache {
         val specific = parent?.let { pages[key(it)] }?.messages.orEmpty().filter(feed::includes)
         if (specific.isEmpty()) return recent
         if (recent.isEmpty()) return specific
-        return (specific + recent).distinctBy { it.id }.sortedBy { it.id }.takeLast(150)
+        return (specific + recent).distinctBy { it.id }.sortedBy { it.id }.takeLast(windowLimit)
     }
 
-    fun restore(state: Workspace, landing: Landing?): Workspace? {
+    fun restore(state: Workspace, landing: Landing?, previousVisit: Long? = null): Workspace? {
         if (!connected) return null
         if (state.screen is Screen.Timeline && state.screen.channel == null) return combined(state, landing)
         val screen = state.screen
@@ -310,6 +317,11 @@ internal class WorkspaceCache {
                 val feed = state.feed?.takeUnless { it is Feed.Results } ?: return null
                 if (screen is Screen.Thread && (screen.target != null || screen.firstUnread) || state.newer || state.jump != 0L) return null
                 if ((screen is Screen.Thread || screen is Screen.Timeline) && landing?.position(screen) != Position.Latest) return null
+                if (previousVisit != null && previousVisit == pagedVisit && screen is Screen.Home &&
+                    state.messages.size > windowLimit && latest(feed) != null) {
+                    pagedVisit = state.visit
+                    return state.copy(loading = false, problem = null)
+                }
                 val page = forDisplay(feed, state.messages) ?: return null
                 state.copy(messages = page.messages, more = !page.oldest, historyLimited = page.historyLimited, newer = false,
                     verifiedEmptyDirect = screen is Screen.Thread && screen.chat is Conversation.Direct && page.provesEmpty())
@@ -329,8 +341,9 @@ internal class WorkspaceCache {
             else -> {
                 val feed = state.feed ?: return
                 if (screen is Screen.Thread && screen.chat is Conversation.Direct && state.messages.isEmpty() && !state.verifiedEmptyDirect) return
-                if (feed is Feed.Results || state.newer || state.jump != 0L || state.messages.size > 150 && state.feedAnchor != null) return
+                if (feed is Feed.Results || state.newer || state.jump != 0L || state.messages.size > windowLimit && state.feedAnchor != null) return
                 rememberLatest(feed, Page(state.messages, !state.more, historyLimited = state.historyLimited), started)
+                if (screen is Screen.Home && state.messages.size > windowLimit) pagedVisit = state.visit
             }
         }
     }
@@ -339,11 +352,12 @@ internal class WorkspaceCache {
         if (!connected || revision != started || feed is Feed.Results || !page.newest) return
         if (feed is Feed.Chat && feed.conversation is Conversation.Direct && page.messages.isEmpty() && !page.provesEmpty()) return
         if (feed == Feed.Recent) invalidateCombined()
+        if (feed == Feed.Recent || feed == Feed.Directs) pagedVisit = null
         rememberPage(key(feed), page)
     }
 
     private fun rememberPage(id: String, page: Page) {
-        val rows = page.messages.takeLast(150)
+        val rows = page.messages.takeLast(windowLimit)
         val oldest = page.oldest && rows.size == page.messages.size
         pages[id] = Page(rows, oldest, historyLimited = oldest && page.historyLimited)
         trim()
@@ -394,7 +408,8 @@ internal class WorkspaceCache {
     }
 
     fun update(updates: List<MessageUpdate>, state: Workspace? = null) {
-        if (!connected) return
+        if (!connected || updates.isEmpty()) return
+        pagedVisit = null
         for (update in updates) {
             if (update is MessageUpdate.New) {
                 val row = update.message
@@ -408,8 +423,8 @@ internal class WorkspaceCache {
                 for (id in targets) {
                     val page = pages[id] ?: continue
                     val rows = page.messages.updated(Feed.Recent, listOf(update), true)
-                    pages[id] = page.copy(messages = rows.takeLast(150), oldest = page.oldest && rows.size <= 150,
-                        historyLimited = page.historyLimited && rows.size <= 150)
+                    pages[id] = page.copy(messages = rows.takeLast(windowLimit), oldest = page.oldest && rows.size <= windowLimit,
+                        historyLimited = page.historyLimited && rows.size <= windowLimit)
                 }
             } else pages.replaceAll { _, page -> page.copy(messages = page.messages.map { it.apply(update) }) }
         }

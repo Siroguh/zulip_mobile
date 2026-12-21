@@ -8801,6 +8801,96 @@ class WorkspaceTest {
         assertEquals(RecentFilter(), WorkspaceStore(client, this).state.value.recentFilter)
     }
 
+    @Test fun `Back restores each list position once without carrying it to new visits or accepting stale departures`() = runTest {
+        val store = WorkspaceStore(Client(), this)
+        store.dispatch(Action.Select(Tab.Channels)); advanceUntilIdle()
+        val channels = store.state.value.visit
+        val places = BrowserPosition(18, 30)
+        val topics = BrowserPosition(64, 82)
+        store.dispatch(Action.SelectChannel(channel)); advanceUntilIdle()
+        val list = store.state.value.visit
+        store.rememberBrowserPosition(channels, places)
+        assertNull(store.state.value.browserPosition)
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        store.rememberBrowserPosition(list, topics)
+        assertNull(store.state.value.browserPosition)
+        store.dispatch(Action.Back)
+        assertEquals(topics, store.state.value.browserPosition)
+        val again = store.state.value.visit
+        store.dispatch(Action.Open(second))
+        store.rememberBrowserPosition(again, null)
+        store.rememberBrowserPosition(list, topics)
+        store.dispatch(Action.Back)
+        assertNull(store.state.value.browserPosition)
+        store.dispatch(Action.Back)
+        assertEquals(places, store.state.value.browserPosition)
+        store.dispatch(Action.Select(Tab.Channels)); advanceUntilIdle()
+        assertNull(store.state.value.browserPosition)
+    }
+
+    @Test fun `Recent and Direct keep the visible conversation when activity changes its rank`() {
+        val me = Person(1, "Alex")
+        val other = Person(2, "Sam")
+        val direct = Conversation.Direct.of(listOf(other), me)
+        val place = BrowserPosition(1, 21, direct.key)
+        fun row(chat: Conversation) = RecentRow(Message(10, me, chat, 1, "Hello", false), false, null, TopicVisibility.Default)
+        assertEquals(1, place.indexIn(listOf(row(first), row(direct))))
+        assertEquals(2, place.indexIn(listOf(row(second), row(first), row(direct))))
+        assertEquals(0, place.indexIn(listOf(row(direct), row(first))))
+        assertEquals(1, place.indexIn(listOf(row(first), row(second))))
+    }
+
+    @Test fun `Back keeps paged history beyond the latest cache limit and reconciles after changes`() = runTest {
+        val source = Client()
+        val limits = mutableListOf<Int>()
+        val client = object : ChatClient by source {
+            override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
+                if (feed == Feed.Recent) limits += limit
+                return source.messages(feed, position, limit)
+            }
+        }
+        val rows = (1L..225L).map { Message(it, client.me, first.copy(topic = "Topic $it"), it, "Hello", false) }
+        val changed = rows.toMutableList().apply { set(0, first().copy(starred = true)) }
+        source.pageFor = { feed, position ->
+            if (feed == Feed.Recent) {
+                when (position) {
+                    Position.Before(151) -> Page(rows.subList(75, 150), false, newest = false)
+                    Position.Before(76) -> Page(rows.take(75), true, newest = false, historyLimited = true)
+                    else -> if (limits.last() == 225) Page(changed, true, historyLimited = true) else Page(rows.takeLast(75), false)
+                }
+            } else Page(rows.take(1), true)
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.MutedUsers(emptySet())))
+        advanceUntilIdle()
+        repeat(2) { store.dispatch(Action.Older); advanceUntilIdle() }
+        limits.clear()
+        assertEquals(rows, store.state.value.messages)
+        repeat(2) {
+            val visit = store.state.value.visit
+            store.dispatch(Action.Open(rows.first().conversation)); advanceUntilIdle()
+            store.rememberBrowserPosition(visit, BrowserPosition(207, 48))
+            store.dispatch(Action.Back)
+            assertEquals(rows, store.state.value.messages)
+            assertFalse(store.state.value.loading)
+            assertEquals(BrowserPosition(207, 48), store.state.value.browserPosition)
+            advanceUntilIdle()
+            assertTrue(limits.isEmpty())
+        }
+        store.dispatch(Action.Open(rows.first().conversation)); advanceUntilIdle()
+        source.updates.emit(setOf(Change.History, Change.MessageUpdates(listOf(
+            MessageUpdate.Flags(setOf(1L), MessageUpdate.Flag.Starred, true)))))
+        advanceUntilIdle()
+        store.dispatch(Action.Back)
+        assertEquals(rows, store.state.value.messages)
+        advanceUntilIdle()
+        assertEquals(listOf(225), limits)
+        assertEquals(changed, store.state.value.messages)
+        assertTrue(store.state.value.historyLimited)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `channel search and folded folders survive navigation but stay local to the current Channels visit`() = runTest {
         val store = WorkspaceStore(Client(), this)
         val filter = ChannelFilter("Design", setOf(1L, 3L))

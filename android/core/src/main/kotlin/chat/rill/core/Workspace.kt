@@ -5,6 +5,14 @@ import kotlinx.coroutines.flow.*
 
 enum class Tab { Recent, Channels, Direct }
 
+/** Local to one entry on the Back stack. No messages or UI objects are retained here. */
+data class BrowserPosition(val index: Int, val offset: Int, val conversation: String? = null) {
+    fun indexIn(rows: List<RecentRow>): Int {
+        if (conversation == null || rows.getOrNull(index)?.latest?.conversation?.key == conversation) return index
+        return rows.indexOfFirst { it.latest.conversation.key == conversation }.takeIf { it >= 0 } ?: index
+    }
+}
+
 private val allUnread = Feed.Results(Search("is:unread"))
 private val combinedFeed = Feed.Results(Search("in:home"))
 internal const val historyPageSize = 75
@@ -60,6 +68,7 @@ data class Workspace(
     val returnUploads: UploadView? = null,
     // A new visit can have the same route, e.g. sharing to the conversation being searched.
     val visit: Long = 0,
+    val browserPosition: BrowserPosition? = null,
     val jump: Long = 0,
     val inspection: Inspection? = null,
     val moving: MoveEditor? = null,
@@ -220,6 +229,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
     private fun publish() { mutable.value = outbox.display(pending.display(current)) }
     private val history = ArrayDeque<Workspace>()
+
+    /** The outgoing list is disposed after push. Record its position once, off the scrolling path. */
+    fun rememberBrowserPosition(visit: Long, position: BrowserPosition?) {
+        val index = history.indexOfLast { it.visit == visit }
+        if (index < 0) return
+        val previous = history[index]
+        history[index] = previous.copy(browserPosition = position)
+    }
     val localDrafts = drafts.state
     val draftSaveFailed = drafts.writer.failure
     fun retryDraftSave() = drafts.writer.retry()
@@ -1279,7 +1296,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 historyLimited = matchPage.historyLimited, loading = false)
             current.isCombined && awaitingCombinedDelivery() -> null
             current.feed?.let { outbox.snapshot(it).isNotEmpty() } == true -> null
-            else -> cache.restore(current, landing)
+            else -> cache.restore(current, landing, next.visit)
         }
         if (restored != null) {
             current = restored
@@ -1287,7 +1304,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         } else if (current.messages.isEmpty()) current = current.copy(messages = cache.preview(current, landing))
         checkPosting()
         if (restored == null || subscriptionsStale && current.screen == Screen.Home(Tab.Channels)) {
-            if (!restoreInbox()) load(reconcile = next.messages.isEmpty() && current.messages.isNotEmpty())
+            if (!restoreInbox()) load(reconcile = next.messages.isEmpty() && current.messages.isNotEmpty() ||
+                current.screen is Screen.Home && current.messages.size in (historyPageSize + 1)..999)
         }
         next.returnReminder?.let { schedule.open(ScheduleKind.Reminders, it) }
         next.returnUploads?.let(uploads::open)

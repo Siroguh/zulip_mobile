@@ -403,7 +403,8 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 Text(stringResource(R.string.search_run_filters), style = type.bodySmall, color = palette.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
             } else Browser(state, client.me, availability, if (screen is Screen.Results) "" else filter?.text.orEmpty().trim(), dispatch,
-                folders, preferences, inbox, counters, store.folders::open, store.defaults::open, rowFocus?.modifier ?: Modifier)
+                folders, preferences, inbox, counters, store.folders::open, store.defaults::open, store::rememberBrowserPosition,
+                rowFocus?.modifier ?: Modifier)
         }
     }
     composing?.let { channel ->
