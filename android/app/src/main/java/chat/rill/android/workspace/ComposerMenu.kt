@@ -38,7 +38,8 @@ internal fun ContentResolver.document(uri: Uri): Upload {
 internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String, call: (() -> Unit)?,
                           chat: Conversation, startAnother: ((LocalDraft) -> Unit)?, write: (() -> Unit)?,
                           widget: (String) -> Unit, emoji: () -> Unit, gif: (() -> Unit)?, uploadLimitMiB: Int?, canAttach: Boolean,
-                          format: () -> Unit, action: () -> Unit, globalTime: () -> Unit, mention: () -> Unit, channelLink: () -> Unit,
+                          format: (Format) -> Unit, pasteFormula: () -> Unit, action: () -> Unit,
+                          globalTime: () -> Unit, mention: () -> Unit, channelLink: () -> Unit,
                           sendLater: (() -> Unit)?, sendKeys: (() -> Unit)?, expand: (() -> Unit)?, snippets: (() -> Unit)?) {
     val tools = if (editing) store.editTools else store.composer
     val panel by tools.panel.collectAsStateWithLifecycle()
@@ -47,6 +48,7 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
     val camera = remember(context) { context.hasCameraApp() }
     val uploadsAllowed = canAttach && uploadLimitMiB != 0
     var menu by remember { mutableStateOf(false) }
+    var moreFormatting by remember { mutableStateOf(false) }
     var building by remember { mutableStateOf<WidgetKind?>(null) }
     building?.let { kind ->
         WidgetComposer(kind, close = { building = null }, insert = { building = null; widget(it) })
@@ -86,7 +88,8 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
             DropdownMenuItem(text = { Text(stringResource(R.string.paste_files)) }, enabled = uploadsAllowed,
                 onClick = { menu = false; context.pasteFiles(tools) })
             DropdownMenuItem(text = { Text(stringResource(R.string.uploads)) }, onClick = { menu = false; store.uploads.open() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.format_text)) }, onClick = { menu = false; format() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.more_formatting)) },
+                trailingIcon = { Symbol(R.drawable.ms_chevron_right) }, onClick = { menu = false; moreFormatting = true })
             if (snippets != null) DropdownMenuItem(text = { Text(stringResource(R.string.saved_snippets)) },
                 onClick = { menu = false; snippets() })
             DropdownMenuItem(text = { Text(stringResource(if (draft.hasActionPrefix()) R.string.remove_action else R.string.write_action)) },
@@ -112,6 +115,11 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
                 DropdownMenuItem(text = { Text(stringResource(R.string.server_drafts)) },
                     onClick = { menu = false; store.library.open(CollectionKind.Drafts) })
             }
+        }
+        DropdownMenu(expanded = moreFormatting, onDismissRequest = { moreFormatting = false }, containerColor = palette.surface) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.md_block)) }, onClick = { moreFormatting = false; format(Format.CodeBlock) })
+            DropdownMenuItem(text = { Text(stringResource(R.string.md_math)) }, onClick = { moreFormatting = false; format(Format.Math) })
+            DropdownMenuItem(text = { Text(stringResource(R.string.paste_formula)) }, onClick = { moreFormatting = false; pasteFormula() })
         }
     }
     val active = panel ?: return

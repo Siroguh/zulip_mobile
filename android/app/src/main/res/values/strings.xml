@@ -1079,7 +1079,7 @@
     <string name="composer_tools">Message tools</string>
     <string name="expand_composer">Expand composer</string>
     <string name="collapse_composer">Collapse composer</string>
-    <string name="format_text">Format text</string>
+    <string name="more_formatting">More formatting</string>
     <string name="write_action">Write a /me action</string>
     <string name="remove_action">Remove /me</string>
     <string name="mention_person_group">Mention a person or group</string>
@@ -1119,7 +1119,6 @@
     <string name="reply_privately">Reply privately</string>
     <string name="reply_unavailable">Can’t start this reply. Check the conversation and any pending sends.</string>
     <string name="message_yourself">Message yourself</string>
-    <string name="close_formatting">Close formatting</string>
     <string name="global_time">Insert global time</string>
     <string name="md_bold">Bold</string>
     <string name="md_italic">Italic</string>

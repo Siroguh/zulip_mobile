@@ -40,7 +40,7 @@ Tap **Getting started with Rill** to browse channels, find topics, catch up in I
 - Start a topic, a one-to-one conversation or a group DM. Reply privately, mention a sender, quote messages or forward several messages together.
 - Write in the compact or expanded composer. Look up another conversation without changing where the reply will go. Preview a message, schedule it or set a reminder.
 - [Write with OpenCode](android/README.md#message-tools) by scanning a QR code or pasting an HTTPS pairing link. Test the connection without starting a session. Once accepted, one request per account can finish while Rill is closed. Review the reply in its original conversation, append it to your draft and send it yourself.
-- Format text, lists, quotes, links, tables, spoilers and code. Insert mentions, emoji, local times, saved snippets and call links. Create and participate in polls and shared to-do lists.
+- Tap the message field to show formatting icons for text, lists, quotes, links, tables, spoilers and code. Hold an icon to see its name. Insert mentions, emoji, local times, saved snippets and call links. Create and participate in polls and shared to-do lists.
 - Keep multiple local drafts per conversation. Save drafts to Zulip separately. If a send is interrupted, **Check latest** lets you look for the message before sending again.
 - React, star, collapse or report messages. See read receipts and edit history where permitted. Edit, remove content, delete or move messages. Follow, mute, resolve or reopen topics.
 - Attach files from the camera, gallery, file picker, clipboard, drag and drop or Android’s share menu. Review the destination and file order before uploading. Resume eligible large uploads, browse **My uploads**, view images and play audio or video.
@@ -64,7 +64,7 @@ To hide a website or video preview for yourself, open the message menu and choos
 
 ### Tables, polls and to-do lists
 
-Choose **Format text → Table** to insert an editable two-column table. To convert a range from a spreadsheet, paste tab-separated text, select it and choose **Table**. The first row becomes the header.
+Choose **Table** on the formatting bar to insert an editable two-column table. To convert a range from a spreadsheet, paste tab-separated text, select it and choose **Table**. The first row becomes the header.
 
 Tap the share icon to preview the whole table, poll or list. Choose **SVG** for a scalable image or **PNG** for a bitmap. Tables also offer **CSV**, including when the table is too large for an image. All three formats include columns outside the screen.
 
@@ -74,15 +74,15 @@ Polls show the question, choices and vote counts. The shared image omits voter n
 
 ### Equations
 
-**Format text → Math (LaTeX)** wraps one selected line in `$$`. With multiple lines or no selection, it creates a `math` block. Tap an equation to copy its source with or without the Zulip markers. The share icon offers **SVG**, **PNG** and **LaTeX**. For inline equations, tap the expression first.
+**+ → More formatting → Math (LaTeX)** wraps one selected line in `$$`. With multiple lines or no selection, it creates a `math` block. Tap an equation to copy its source with or without the Zulip markers. The share icon offers **SVG**, **PNG** and **LaTeX**. For inline equations, tap the expression first.
 
-For a single equation copied from a website, **Format text → Paste KaTeX** or **Ctrl + V** inserts the LaTeX if the browser includes it. **Undo · Paste as plain text** restores the original clipboard text.
+For a single equation copied from a website, **+ → More formatting → Paste KaTeX** or **Ctrl + V** inserts the LaTeX if the browser includes it. **Undo · Paste as plain text** restores the original clipboard text.
 
 ![Inline and displayed math, sharing the equation as SVG, PNG or LaTeX, and copying the source with or without Zulip markers](android/docs/math.png)
 
 ### Mermaid diagrams
 
-Choose **Format text → Mermaid diagram** to start with an editable flowchart or wrap selected text in a `mermaid` block. Use **Preview message** to check the drawing before sending. Other clients can read the original Mermaid code even if they don’t draw diagrams.
+Choose **Mermaid diagram** on the formatting bar to start with an editable flowchart or wrap selected text in a `mermaid` block. Use **Preview message** to check the drawing before sending. Other clients can read the original Mermaid code even if they don’t draw diagrams.
 
 Tap a diagram to open it full screen. Double-tap a branch to enlarge it, pinch to zoom, or use **Zoom in** and **Zoom out**. **Reset zoom** brings the whole diagram back into view. The share icon sends the entire **SVG**, **PNG** or **Mermaid code** at any zoom level. [Try a 100-node flowchart](shared/fixtures/rescate-orbital.mmd).
 
@@ -92,7 +92,7 @@ Rill draws diagrams on the device with [Pele](https://pele.run/). Links and exte
 
 ### Reading and sharing code
 
-**Format text → Code** formats a single selected line inline. With multiple lines or no selection, it creates a code block. **Code language** offers language names and aliases. **Wrap** fits long lines to the screen. The share icon opens Android’s options for copying or sending the original code with its indentation and line breaks.
+**Code** formats a single selected line inline. With multiple lines or no selection, it creates a code block. To force a block for one line, choose **+ → More formatting → Code block**. **Code language** offers language names and aliases. **Wrap** fits long lines to the screen. The share icon opens Android’s options for copying or sending the original code with its indentation and line breaks.
 
 ![Wrapped code, search matches inside a code block, and language suggestions while editing](android/docs/code.png)
 

@@ -3,10 +3,7 @@ package chat.rill.android.workspace
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -43,11 +40,12 @@ import java.time.*
 internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, preferences: PreferenceState, chat: Conversation,
                                       allowed: Boolean, view: Inspection? = null, submit: () -> Unit,
                                       expanded: Boolean = false, expand: (() -> Unit)? = null,
-                                      focus: FocusRequester = remember { FocusRequester() }) {
+                                      focus: FocusRequester = remember { FocusRequester() },
+                                      editor: MutableState<TextFieldValue?> = remember(view?.id) { mutableStateOf(null) }) {
     val edit = view?.edit
     val text = edit?.text ?: state.draft
     val busy = view != null && state.changing != null
-    var editing by remember { mutableStateOf<TextFieldValue?>(null) }
+    var editing by editor
     val value = editing?.takeIf { it.text == text } ?: TextFieldValue(text,
         if (edit == null) TextRange(text.length) else TextRange(edit.start, edit.end))
     SideEffect { editing = value }
@@ -57,7 +55,7 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     val shortcuts = remember(rules) { LinkShortcuts(rules) }
     var paste by remember(state.visit, view?.id) { mutableStateOf<LinkPaste?>(null) }
     var largePaste by remember(state.visit, view?.id) { mutableStateOf<PastedText?>(null) }
-    var formatting by remember { mutableStateOf(false) }
+    var toolbarFocused by remember(state.visit, view?.id) { mutableStateOf(false) }
     var timePicker by remember { mutableStateOf(false) }
     var emojiPicker by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
@@ -78,7 +76,7 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     val mention = remember(cursor) { cursor?.mentionQuery() }
     val emoji = remember(cursor) { cursor?.emojiQuery() }
     val code = remember(cursor) { cursor?.codeQuery() }
-    val header = remember(cursor) { cursor?.untaggedHeader() }
+    val header = remember(selection) { selection.untaggedHeader() }
     val link = remember(cursor, chat, channels) {
         cursor?.channelQuery(channels, (chat as? Conversation.Thread)?.channel)
     }
@@ -110,6 +108,8 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
         if (result.current != selection) change(TextFieldValue(result.current.text, TextRange(result.current.start)))
     }
     fun input(next: TextFieldValue) {
+        // Ignore the field's automatic deselection when focus moves to another control.
+        if (!focused && next.text == value.text && next.selection.collapsed && !value.selection.collapsed) return
         if (next.composition == null && next.selection.collapsed && next.selection.start - selection.start >= 8) {
             val inserted = Selection(next.text, next.selection.start)
             largePaste = PastedText.from(selection, inserted)
@@ -132,7 +132,6 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     }
     fun apply(format: Format) = transform { it.format(format) }
     fun insertFormula(result: LinkPaste) {
-        formatting = false
         largePaste = null
         paste = result
         transform { result.current }
@@ -181,7 +180,6 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
         timePicker = false
         transform { it.time(instant) }
     }
-    BackHandler(formatting) { formatting = false }
     val field = Modifier.focusRequester(focus).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
         if (!event.isCtrlPressed || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
         when (event.key) {
@@ -242,7 +240,7 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
         WriterPanel(store, state, chat, composing, { composing = true }, { composing = false })
     }
     if (active && schedule == null) AudienceNotice(store, state, chat, text,
-        visible = mention == null && link == null && emoji == null && code == null && header == null && !formatting)
+        visible = mention == null && link == null && emoji == null && code == null)
     if (code != null) {
         CodeSuggestions(code, dismiss = { dismissal = selection }, change = { next -> transform { next } })
     } else if (emoji != null && (link == null || emoji.range.start > link.range.start)) {
@@ -252,40 +250,6 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     } else if (mention != null) {
         MentionSuggestions(store.groups, mention, store.client.me.id, chat is Conversation.Thread,
             dismiss = { dismissal = selection }, change = { next -> transform { next } })
-    } else if (header != null && !formatting) {
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ transform { header } }) { Text(stringResource(R.string.code_language), style = type.labelMedium) }
-            Spacer(Modifier.weight(1f))
-            Tool(R.drawable.ms_close, stringResource(R.string.close)) { dismissal = selection }
-        }
-    } else if (formatting && active) {
-        HorizontalDivider(color = palette.outlineVariant)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val indent = remember(selection) { selection.indentList(true) }
-            val outdent = remember(selection) { selection.indentList(false) }
-            val scroll = rememberScrollState()
-            LaunchedEffect(indent != null, header != null) { if (indent != null || header != null) scroll.scrollTo(0) }
-            Row(Modifier.weight(1f).horizontalScroll(scroll).padding(start = 6.dp)) {
-                if (header != null) TextButton({ transform { header } }) {
-                    Text(stringResource(R.string.code_language), style = type.labelMedium)
-                }
-                if (indent != null && outdent != null) {
-                    TextButton({ transform { indent } }) { Text(stringResource(R.string.indent), style = type.labelMedium) }
-                    TextButton({ transform { outdent } }, enabled = outdent != selection) {
-                        Text(stringResource(R.string.outdent), style = type.labelMedium)
-                    }
-                }
-                Format.entries.forEach { style ->
-                    TextButton({ apply(style) }) { Text(stringResource(style.label), style = type.labelMedium) }
-                    if (style == Format.Mermaid) TextButton({
-                        val formula = context.readClip().formula(selection)
-                        if (formula != null) insertFormula(formula)
-                        else Toast.makeText(context, R.string.no_copied_formula, Toast.LENGTH_SHORT).show()
-                    }) { Text(stringResource(R.string.paste_formula), style = type.labelMedium) }
-                }
-            }
-            if (!expanded) Tool(R.drawable.ms_close, stringResource(R.string.close_formatting)) { formatting = false }
-        }
     }
     if (conversion != null && canAttach && state.uploadLimitMiB != 0) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -298,17 +262,20 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
             Tool(R.drawable.ms_close, stringResource(R.string.dismiss_conversion)) { largePaste = null }
         }
     }
-    if (plain != null && !formatting && focused && active) {
+    if (plain != null && focused && active) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton({ paste = null; transform { plain } }, Modifier.weight(1f).heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.undo_link_format), Modifier.fillMaxWidth(), style = type.labelMedium)
             }
             Tool(R.drawable.ms_close, stringResource(R.string.close)) { paste = null }
         }
-    } else if (mention == null && link == null && emoji == null && code == null && header == null && !formatting && focused && active) key(chat.key) {
+    } else if (mention == null && link == null && emoji == null && code == null && header == null && focused && active) key(chat.key) {
         if (rules.isNotEmpty() && applied?.pending == null) key(shortcuts) {
             LinkSuggestion(value, shortcuts) { result -> transform { result }; dismissal = result }
         }
+    }
+    if (active && (focused || toolbarFocused)) {
+        FormattingBar(selection, header, { toolbarFocused = it }) { next -> transform { next } }
     }
     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (view == null || !busy) ComposerMenu(store, view != null, text,
@@ -323,7 +290,11 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
             gif = if (gifProvider != null) ::openGifs else null,
             call = if (calls == null || !canAttach) null else { { store.calls.open(view?.id) } },
             widget = { if (text.isBlank() && !busy) change(TextFieldValue(it, TextRange(it.length))) },
-            format = { dismissal = selection; formatting = true }, globalTime = { timePicker = true },
+            format = ::apply, pasteFormula = {
+                val formula = context.readClip().formula(selection)
+                if (formula != null) insertFormula(formula)
+                else Toast.makeText(context, R.string.no_copied_formula, Toast.LENGTH_SHORT).show()
+            }, globalTime = { timePicker = true },
             action = { transform(Selection::toggleAction) }, snippets = if (snippets && active) ::openSnippets else null,
             mention = { trigger("@") }, channelLink = { trigger("#") },
             sendKeys = if (preferences.enterSends == null) null else { { keys = true } },
@@ -332,12 +303,7 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
         if (expanded) {
             Tool(R.drawable.ms_alternate_email, stringResource(R.string.mention_person_group)) { trigger("@") }
             Tool(R.drawable.ms_mood, stringResource(R.string.insert_emoji)) { emojiPicker = true }
-            Box(Modifier.weight(1f)) {
-                TextButton({ dismissal = selection; formatting = !formatting }) {
-                    Text(stringResource(if (formatting) R.string.close_formatting else R.string.format_text),
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            Spacer(Modifier.weight(1f))
             SendButton(allowed && !busy, busy, submit)
             Spacer(Modifier.width(8.dp))
         } else if (view == null) {
@@ -381,7 +347,8 @@ internal fun PostingNotice(issue: PostingIssue, retry: (() -> Unit)? = null, top
 
 @Composable
 internal fun ColumnScope.Composer(state: Workspace, store: WorkspaceStore, preferences: PreferenceState,
-                                  dispatch: (Action) -> Unit, expanded: Boolean, expand: () -> Unit, focus: FocusRequester) {
+                                  dispatch: (Action) -> Unit, expanded: Boolean, expand: () -> Unit, focus: FocusRequester,
+                                  editor: MutableState<TextFieldValue?>) {
     val chat = (state.screen as Screen.Thread).chat
     val keyboard = LocalSoftwareKeyboardController.current
     var review by remember(chat, state.draft) { mutableStateOf<SendAttempt?>(null) }
@@ -427,7 +394,7 @@ internal fun ColumnScope.Composer(state: Workspace, store: WorkspaceStore, prefe
     val count = remember(state.draft) { state.draft.messageLength() }
     MessageCounter(count, preferences.messageLimit, Modifier.padding(horizontal = 16.dp))
     MessageInput(state, store, preferences, chat, allowed && count in 1..preferences.messageLimit, submit = ::send,
-        expanded = expanded, expand = expand, focus = focus)
+        expanded = expanded, expand = expand, focus = focus, editor = editor)
 }
 
 @Composable
@@ -484,23 +451,6 @@ private fun SendButton(ready: Boolean, sending: Boolean, send: () -> Unit) {
                 Modifier.padding(6.dp).size(20.dp), tint = if (ready) palette.onPrimary else palette.onSurfaceVariant)
         }
     }
-}
-
-private val Format.label get() = when (this) {
-    Format.Bold -> R.string.md_bold
-    Format.Italic -> R.string.md_italic
-    Format.Strike -> R.string.md_strike
-    Format.InlineCode -> R.string.code
-    Format.Math -> R.string.md_math
-    Format.Mermaid -> R.string.mermaid_diagram
-    Format.Table -> R.string.table
-    Format.CodeBlock -> R.string.md_block
-    Format.Link -> R.string.md_link
-    Format.Bullets -> R.string.md_bullets
-    Format.Numbers -> R.string.md_numbers
-    Format.Quote -> R.string.md_quote
-    Format.Spoiler -> R.string.spoiler
-    Format.Rule -> R.string.md_rule
 }
 
 @Composable

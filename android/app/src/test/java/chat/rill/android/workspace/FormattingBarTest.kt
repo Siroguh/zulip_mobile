@@ -1,0 +1,19 @@
+package chat.rill.android.workspace
+
+import chat.rill.core.Format
+import chat.rill.core.Selection
+import org.junit.Assert.*
+import org.junit.Test
+
+class FormattingBarTest {
+    @Test fun `formatting buttons have distinct icons and accessible names and use one smart code action`() {
+        val tools = FormattingTool.entries
+        assertEquals(Format.entries.toSet() - setOf(Format.Math, Format.CodeBlock), tools.map { it.format }.toSet())
+        assertEquals(tools.size, tools.distinctBy { it.icon }.size)
+        assertEquals(tools.size, tools.distinctBy { it.label }.size)
+        val code = tools.single { it.format == Format.InlineCode }.format
+        assertEquals("`word`", Selection("word", 0, 4).format(code).text)
+        assertEquals("```\n\n```\n", Selection("", 0).format(code).text)
+        assertEquals("```\nx\ny\n```\n", Selection("x\ny", 0, 3).format(code).text)
+    }
+}

@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -283,7 +284,15 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
         else InspectionDialog(view, state, dispatch, client.me)
     }
     report?.let { ReportDialog(it, reasons, store.reports) }
-    if (screen == null || searching) return
+    if (screen == null) return
+    // Conversation search temporarily removes the field. Its selection belongs to this visit.
+    val replyEditor = remember(state.visit) { mutableStateOf<TextFieldValue?>(null) }
+    if (searching) {
+        // BasicTextField collapses the selection when disposed. Capture it before that callback.
+        val saved = remember(replyEditor, state.draft) { replyEditor.value?.takeIf { it.text == state.draft }?.copy(composition = null) }
+        SideEffect { replyEditor.value = saved }
+        return
+    }
     if (screen.chat.mutedDirect(state.mutedUsers)) {
         TextButton({ store.mutes.ask((screen.chat as Conversation.Direct).people.single()) }, Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.unmute_user))
@@ -291,7 +300,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
         return
     }
     if (!hidden) typists[null]?.let { Box(Modifier.padding(horizontal = 16.dp)) { TypingLabel(it, editing = false) } }
-    Composer(state, store, preferences, dispatch, expanded, expand, replyFocus)
+    Composer(state, store, preferences, dispatch, expanded, expand, replyFocus, replyEditor)
 }
 
 @Composable
