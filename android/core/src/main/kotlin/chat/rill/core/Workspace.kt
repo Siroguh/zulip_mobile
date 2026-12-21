@@ -307,14 +307,25 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (visible != null) activity[visible.id]?.let { current = current.copy(topics = cached ?: it.merge(current.topics)) }
     }
 
+    private fun updateCache(updates: List<MessageUpdate>) {
+        cache.update(updates, current) { visit ->
+            if (current.visit == visit) return@update current.problem == null
+            val index = history.indexOfLast { it.visit == visit }
+            val previous = history.getOrNull(index) ?: return@update false
+            val rows = previous.messages.updated(requireNotNull(previous.feed), updates, tail = false)
+            if (rows !== previous.messages) history[index] = previous.copy(messages = rows)
+            true
+        }
+    }
+
     private fun confirm(update: MessageUpdate, stars: Int? = current.starCount, unread: UnreadMark? = null) {
         pageChanges?.updates?.add(update)
-        cache.update(listOf(update))
+        updateCache(listOf(update))
         lookup.confirm(update)
         if (update is MessageUpdate.Flags) offlineHistory.confirmed(update)
         val counts = if (update is MessageUpdate.Flags && update.flag == MessageUpdate.Flag.Read)
             current.unreads?.let { pending.confirmedReads.confirm(it, update.ids, unread) } else current.unreads
-        current = current.copy(messages = current.messages.map { it.apply(update) }, starCount = stars, unreads = counts)
+        current = current.copy(messages = current.messages.withMetadata(update), starCount = stars, unreads = counts)
     }
     private var names: Job? = null
     private var inspection: Job? = null
@@ -1134,9 +1145,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             if (Change.Registered in changes || unreads != null || readFlags.isNotEmpty()) {
                 val counts = if (unreads != null) pending.confirmedReads.reconcile(unreads) else current.unreads.takeUnless { Change.Registered in changes }
-                val rows = if (readFlags.isEmpty()) current.messages else current.messages.map { row ->
-                    readFlags.fold(row) { value, flag -> value.apply(flag) }
-                }
+                val rows = readFlags.fold(current.messages) { rows, flag -> rows.withMetadata(flag) }
                 current = current.copy(unreads = counts, messages = rows)
             }
             val stars = changes.filterIsInstance<Change.StarCount>().singleOrNull()
@@ -1182,12 +1191,17 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             val incremental = updates != null && feed != null && feed !is Feed.Results && current.problem == null
             if (updates != null) {
                 pageChanges?.updates?.addAll(updates)
-                pending.receive(updates.filterNot { it is MessageUpdate.Flags && it.flag == MessageUpdate.Flag.Read })
-                cache.update(updates, current)
+                val remaining = if (readFlags.isEmpty()) updates else updates.filterNot { it is MessageUpdate.Flags && it.flag == MessageUpdate.Flag.Read }
+                pending.receive(remaining)
+                updateCache(updates)
                 if (arrivals.isNotEmpty()) receiveTopics(arrivals)
                 if (!current.newer && current.problem == null) outbox.rendered(arrivals)
                 if (incremental) {
-                    current = current.copy(messages = current.messages.updated(requireNotNull(feed), updates, !current.newer))
+                    // Already applied reads to existing messages above. Replay them in
+                    // order when a new message can also be marked read in this batch.
+                    val batch = if (arrivals.isEmpty()) remaining else updates
+                    val rows = current.messages.updated(requireNotNull(feed), batch, !current.newer)
+                    if (rows !== current.messages) current = current.copy(messages = rows) else publish()
                     if (arrivals.isNotEmpty()) links.topics.load { Page(arrivals.map { it.message }, false) }
                 }
             }

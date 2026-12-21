@@ -48,15 +48,44 @@ private fun Conversation.parentFeed() = when (this) {
     is Conversation.Thread -> Feed.ChannelHistory(channel)
 }
 
+/** Server windows have unique, increasing IDs. Only copy a window when a row
+ * actually changes. An HTTP confirmation and its queue echo often coincide. */
+internal fun List<Message>.withMetadata(update: MessageUpdate): List<Message> {
+    val id = when (update) {
+        is MessageUpdate.New -> return this
+        is MessageUpdate.React -> update.id
+        is MessageUpdate.Flags -> if (update.all) null else update.ids.singleOrNull()
+    }
+    if (id != null) {
+        val index = binarySearchBy(id) { it.id }
+        if (index < 0) return this
+        val before = this[index]
+        val after = before.apply(update)
+        if (after === before) return this
+        return toMutableList().also { it[index] = after }
+    }
+    var changed: MutableList<Message>? = null
+    for ((index, before) in withIndex()) {
+        val after = before.apply(update)
+        if (after === before) continue
+        if (changed == null) changed = toMutableList()
+        changed[index] = after
+    }
+    return changed ?: this
+}
+
 internal fun List<Message>.updated(feed: Feed, updates: List<MessageUpdate>, tail: Boolean): List<Message> {
     var rows = this
     for (update in updates) {
         if (update is MessageUpdate.New) {
             val row = update.message
-            if (!tail || !feed.includes(row) || rows.any { it.id == row.id }) continue
+            if (!tail || !feed.includes(row)) continue
             if (rows.isEmpty() || row.id > rows.last().id) rows = rows + row
-            else if (row.id > rows.first().id) rows = (rows + row).sortedBy { it.id }
-        } else rows = rows.map { it.apply(update) }
+            else if (row.id > rows.first().id) {
+                val index = rows.binarySearchBy(row.id) { it.id }
+                if (index < 0) rows = rows.toMutableList().also { it.add(-index - 1, row) }
+            }
+        } else rows = rows.withMetadata(update)
     }
     return rows
 }
@@ -65,8 +94,8 @@ internal fun List<Message>.updated(feed: Feed, updates: List<MessageUpdate>, tai
  * anchored navigation, credentials or authorization decisions. Valid for one live queue. */
 internal class WorkspaceCache {
     private val pages = LinkedHashMap<String, Page>(16, .75f, true)
-    // History already owns this longer list. Keep only its visit number while the
-    // server page and all earlier rows are unchanged, never a second copy.
+    // History already owns this longer list. Keep only its visit number as long
+    // as all of its rows are current, never a second copy.
     private var pagedVisit: Long? = null
     private val topics = LinkedHashMap<Channel, List<Topic>>(16, .75f, true)
     private val topicLookups = mutableMapOf<TopicActivity, Long>()
@@ -407,9 +436,14 @@ internal class WorkspaceCache {
         return visible?.takeIf { it.id in activity }?.let(topics::get)
     }
 
-    fun update(updates: List<MessageUpdate>, state: Workspace? = null) {
+    fun update(updates: List<MessageUpdate>, state: Workspace? = null, updatePaged: ((Long) -> Boolean)? = null) {
         if (!connected || updates.isEmpty()) return
-        pagedVisit = null
+        // Flags and reactions don't grow the retained window. New arrivals can
+        // change its boundaries and need reconciliation when the reader returns.
+        pagedVisit?.let { visit ->
+            if (updates.any { it is MessageUpdate.New } || updatePaged?.invoke(visit) != true) pagedVisit = null
+        }
+        var grew = false
         for (update in updates) {
             if (update is MessageUpdate.New) {
                 val row = update.message
@@ -423,11 +457,16 @@ internal class WorkspaceCache {
                 for (id in targets) {
                     val page = pages[id] ?: continue
                     val rows = page.messages.updated(Feed.Recent, listOf(update), true)
-                    pages[id] = page.copy(messages = rows.takeLast(windowLimit), oldest = page.oldest && rows.size <= windowLimit,
-                        historyLimited = page.historyLimited && rows.size <= windowLimit)
+                    if (rows === page.messages) continue
+                    grew = true
+                    pages[id] = if (rows.size <= windowLimit) page.copy(messages = rows)
+                        else Page(rows.takeLast(windowLimit), oldest = false)
                 }
-            } else pages.replaceAll { _, page -> page.copy(messages = page.messages.map { it.apply(update) }) }
+            } else pages.replaceAll { _, page ->
+                val rows = page.messages.withMetadata(update)
+                if (rows === page.messages) page else page.copy(messages = rows)
+            }
         }
-        trim()
+        if (grew) trim()
     }
 }

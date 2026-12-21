@@ -8840,7 +8840,7 @@ class WorkspaceTest {
         assertEquals(1, place.indexIn(listOf(row(first), row(second))))
     }
 
-    @Test fun `Back keeps paged history beyond the latest cache limit and reconciles after changes`() = runTest {
+    @Test fun `Back keeps paged history and live flags beyond the latest cache limit until invalidation`() = runTest {
         val source = Client()
         val limits = mutableListOf<Int>()
         val client = object : ChatClient by source {
@@ -8883,11 +8883,75 @@ class WorkspaceTest {
             MessageUpdate.Flags(setOf(1L), MessageUpdate.Flag.Starred, true)))))
         advanceUntilIdle()
         store.dispatch(Action.Back)
-        assertEquals(rows, store.state.value.messages)
+        assertEquals(changed, store.state.value.messages)
+        assertFalse(store.state.value.loading)
+        advanceUntilIdle()
+        assertTrue(limits.isEmpty())
+        store.dispatch(Action.Open(rows.first().conversation)); advanceUntilIdle()
+        source.updates.emit(setOf(Change.History))
+        advanceUntilIdle()
+        store.dispatch(Action.Back)
+        assertEquals(changed, store.state.value.messages)
         advanceUntilIdle()
         assertEquals(listOf(225), limits)
         assertEquals(changed, store.state.value.messages)
         assertTrue(store.state.value.historyLimited)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `a paged Direct list reflects confirmations before and after Back and rolls back a failed write`() = runTest {
+        val source = Client()
+        val client = object : ChatClient by source {
+            override suspend fun change(id: Long, change: MessageChange) {
+                delay(500)
+                if (change == MessageChange.Star(false)) throw ChatFailure(Problem.Forbidden)
+            }
+        }
+        val rows = (1L..225L).map { id ->
+            val person = Person(id + 100, "Person $id")
+            Message(id, person, Conversation.Direct.of(listOf(person), client.me), id, "Hello", false)
+        }
+        var fetches = 0
+        source.pageFor = { feed, position ->
+            when (feed) {
+                Feed.Directs -> {
+                    fetches++
+                    val end = (position as? Position.Before)?.id?.toInt()?.minus(1) ?: rows.size
+                    Page(rows.subList(end - 75, end), end == 75, newest = end == rows.size)
+                }
+                is Feed.Chat -> Page(rows.take(1), true)
+                Feed.Recent -> Page(rows.takeLast(1), false)
+                else -> error("unexpected feed")
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.MutedUsers(emptySet())))
+        advanceUntilIdle()
+        store.dispatch(Action.Select(Tab.Direct)); advanceUntilIdle()
+        repeat(2) { store.dispatch(Action.Older); advanceUntilIdle() }
+        assertEquals(rows, store.state.value.messages)
+        val before = fetches
+        val open = Action.Open(rows.first().conversation)
+        store.dispatch(open); advanceUntilIdle()
+        store.dispatch(Action.ChangeMessage(1, MessageChange.Star(true))); advanceUntilIdle()
+        store.dispatch(Action.Back)
+        assertTrue(store.state.value.messages.first().starred)
+        store.dispatch(open); advanceUntilIdle()
+        val emoji = Emoji("wave")
+        store.dispatch(Action.ChangeMessage(1, MessageChange.React(emoji, true)))
+        store.dispatch(Action.Back)
+        assertEquals(emoji, store.state.value.messages.first().reactions.single().emoji)
+        advanceUntilIdle()
+        store.dispatch(open); advanceUntilIdle()
+        store.dispatch(Action.ChangeMessage(1, MessageChange.Star(false)))
+        store.dispatch(Action.Back)
+        assertFalse(store.state.value.messages.first().starred)
+        advanceUntilIdle()
+        assertTrue(store.state.value.messages.first().starred)
+        assertEquals(emoji, store.state.value.messages.first().reactions.single().emoji)
+        assertEquals(225, store.state.value.messages.size)
+        assertEquals(before, fetches)
         sync.cancelAndJoin()
     }
 
@@ -9462,7 +9526,13 @@ class WorkspaceTest {
         assertEquals(listOf(1L, 10L, 11L), ids())
         assertTrue(page().messages.take(2).all { it.collapsed })
         assertTrue(page().limited)
+        val settled = page()
+        val conversation = store.state.value.messages
         client.updates.emit(batch); advanceUntilIdle()
+        val unrelated = MessageUpdate.Flags(setOf(5), MessageUpdate.Flag.Read, true)
+        client.updates.emit(setOf(Change.History, Change.MessageUpdates(listOf(unrelated)))); advanceUntilIdle()
+        assertSame(settled, page())
+        assertSame(conversation, store.state.value.messages)
         lookup.back()
         assertFalse(page().loading)
         assertEquals(listOf(9L, 10L, 11L), ids())

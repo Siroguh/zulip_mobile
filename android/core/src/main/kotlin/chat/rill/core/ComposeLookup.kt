@@ -127,7 +127,10 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
         if ((page.feed as? Feed.Chat)?.conversation?.mutedDirect(state.mutedUsers) == true) return back()
     }
 
-    private fun LookupPage.live(updates: List<MessageUpdate>) = copy(messages = messages.updated(feed, updates, !newer))
+    private fun LookupPage.live(updates: List<MessageUpdate>): LookupPage {
+        val rows = messages.updated(feed, updates, !newer)
+        return if (rows === messages) this else copy(messages = rows)
+    }
 
     private fun receive(page: LookupPage, updates: List<MessageUpdate>) {
         if (page.loading && !refreshPending) {
