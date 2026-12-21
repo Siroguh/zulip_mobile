@@ -98,6 +98,10 @@ For a single equation copied from a website, **+ → More formatting → Paste K
 
 ![Inline and displayed math, sharing the equation as SVG, PNG or LaTeX, and copying the source with or without Zulip markers](android/docs/math.png)
 
+For a matrix, separate columns with `&` and rows with `\\`. For example, put `A=\begin{bmatrix}1 & -2 \\ x_1 & \frac{3}{4}\end{bmatrix}` in a math block. **Preview message** shows the aligned columns and full-height brackets. Rill supports rectangular matrices up to 10 rows, 10 columns and 36 cells within the equation’s complexity limit.
+
+![Matrices and a determinant in a conversation, copying a matrix for Zulip and previewing the pasted equation](android/docs/matrices.png)
+
 ### Mermaid diagrams
 
 Choose **Mermaid diagram** on the formatting bar to start with an editable flowchart or wrap selected text in a `mermaid` block. Use **Preview message** to check the drawing before sending. Other clients can read the original Mermaid code even if they don’t draw diagrams.
@@ -218,7 +222,7 @@ The list shows who requested each export and whether it is ready, in progress, f
 | --- | --- | --- |
 | Notifications | Live updates while Rill is open. Optional background checks for DMs, mentions, followed topics and channels on Zulip feature level 366 or later. | Real-time Android push delivery. |
 | Offline messages | Search encrypted Recent messages, keep earlier text from selected topics and DMs across refreshes on Zulip 10+, and draft replies. | Saving attachments offline. |
-| LaTeX | Fractions, roots, scripts, limits and double-struck symbols such as ℝ appear in messages and previews. Long equations wrap at operators or scroll sideways. | More complex layouts such as matrices show the original TeX instead. |
+| LaTeX | Fractions, roots, scripts, limits, rectangular matrices and double-struck symbols such as ℝ appear in messages and previews. Long equations wrap at operators or scroll sideways. | Unsupported layouts such as aligned systems of equations show the original TeX. |
 | Search and links | Open conversation, message, built-in view and saved search links. | Some web filter combinations. Searches that follow a message after it moves cannot be shared as saved views. |
 | Sign-in | Browser sign-in through providers offered by the organization. | Native passkey sign-in. |
 | Language | Set the language of Zulip web, desktop, personal notifications and organization notices. | Translations of Rill’s own menus, which are in English. |

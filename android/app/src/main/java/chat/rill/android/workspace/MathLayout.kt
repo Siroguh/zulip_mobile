@@ -95,6 +95,7 @@ internal fun MathNode.layout(size: Float = 1f): MathLayout {
             }
         }
         is MathNode.Row -> row(items.map { it.layout(size) })
+        is MathNode.Matrix -> matrixLayout(rows.map { row -> row.map { it.layout(size) } }, fence, size)
         is MathNode.Fraction -> {
             val a = top.layout((size * .9f).coerceAtLeast(.52f))
             val b = bottom.layout((size * .9f).coerceAtLeast(.52f))

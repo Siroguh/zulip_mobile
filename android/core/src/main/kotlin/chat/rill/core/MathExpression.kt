@@ -19,6 +19,12 @@ sealed interface MathNode {
     data class Fraction(val top: MathNode, val bottom: MathNode) : MathNode
     data class Radical(val body: MathNode, val index: MathNode?) : MathNode
     data class Scripts(val base: MathNode, val sub: MathNode?, val sup: MathNode?, val stacked: Boolean) : MathNode
+    data class Matrix(val rows: List<List<MathNode>>, val fence: MatrixFence) : MathNode
+}
+
+enum class MatrixFence(internal val environment: String, internal val left: String, internal val right: String) {
+    None("matrix", "", ""), Round("pmatrix", "(", ")"), Square("bmatrix", "[", "]"), Curly("Bmatrix", "{", "}"),
+    Single("vmatrix", "∣", "∣"), Double("Vmatrix", "∥", "∥")
 }
 
 internal fun Element.mathExpression(): MathExpression? {
@@ -70,6 +76,16 @@ private class MathReader {
             return MathNode.Glyph(text, variant == "italic" || tag == "mi" && variant.isEmpty() && text.length == 1, tag == "mo")
         }
         if (element.textNodes().any { !it.isBlank }) return null
+        if (tag == "mtable") return matrix(element, depth, MatrixFence.None)
+        if (tag == "mrow" && element.childrenSize() == 3 && element.child(1).normalName() == "mtable" &&
+            (element.child(0).hasAttr("fence") || element.child(2).hasAttr("fence"))) {
+            fun fence(part: Element) = part.takeIf { it.normalName() == "mo" && it.attr("fence") == "true" && it.childrenSize() == 0 }?.wholeText()
+            val left = fence(element.child(0))
+            val right = fence(element.child(2))
+            val shape = MatrixFence.entries.find { it != MatrixFence.None && it.left == left && it.right == right } ?: return null
+            remaining -= 3
+            return matrix(element.child(1), depth + 1, shape)
+        }
         val children = element.children().map { read(it, depth + 1) ?: return null }
         return when (tag) {
             // KaTeX elides grouping braces around a single term. Keep the same
@@ -91,5 +107,33 @@ private class MathReader {
             }
             else -> null
         }
+    }
+
+    // Restrict tables to rectangular, centered matrices. Rules, spans and alignment
+    // in other environments can change their mathematical meaning.
+    private fun matrix(table: Element, depth: Int, fence: MatrixFence): MathNode.Matrix? {
+        if (table.childrenSize() !in 1..10 || table.textNodes().any { !it.isBlank } ||
+            table.attributes().any { it.key !in setOf("columnalign", "rowspacing", "columnspacing") }) return null
+        val columns = table.child(0).childrenSize()
+        if (columns !in 1..10 || columns * table.childrenSize() > 36) return null
+        val alignment = table.attr("columnalign")
+        if (alignment.isNotEmpty() && alignment != "center" && alignment != List(columns) { "center" }.joinToString(" ")) return null
+        fun Element.plain(tag: String) = normalName() == tag && attributes().size() == 0 && textNodes().all { it.isBlank }
+        val rows = table.children().map { row ->
+            if (!row.plain("mtr") || row.childrenSize() != columns || --remaining < 0) return null
+            row.children().map { cell ->
+                if (!cell.plain("mtd") || --remaining < 0) return null
+                val value = cell.children().singleOrNull() ?: return null
+                matrixCell(value, depth + 3) ?: return null
+            }
+        }
+        return MathNode.Matrix(rows, fence)
+    }
+
+    private fun matrixCell(value: Element, depth: Int): MathNode? {
+        if (value.normalName() != "mstyle") return read(value, depth)
+        if (value.attr("scriptlevel") != "0" || value.attr("displaystyle") != "false" ||
+            value.attributes().size() != 2 || value.textNodes().any { !it.isBlank } || --remaining < 0) return null
+        return read(value.children().singleOrNull() ?: return null, depth + 1)
     }
 }

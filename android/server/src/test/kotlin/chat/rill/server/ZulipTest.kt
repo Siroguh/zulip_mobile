@@ -4462,6 +4462,29 @@ class ZulipTest {
         }
     }
 
+    @Test fun `KaTeX and local matrix previews preserve signs scripts fractions and exact fenced source`() = runBlocking {
+        val source = """A=\begin{bmatrix}1 & -2 \\ x_1 & \frac{3}{4}\end{bmatrix}"""
+        val markdown = "```math\n$source\n```"
+        fun equation(html: String): MathExpression {
+            val body = MessageBody(html)
+            val math = (body.blocks.single() as Block.Paragraph).spans.single().math!!
+            assertEquals(markdown, math.markdown)
+            return math
+        }
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("math-matrix"))
+            val math = equation(client.render(markdown))
+            assertEquals(math, equation(localMarkdown(markdown)))
+            val matrix = (math.layout as MathNode.Row).items.last() as MathNode.Matrix
+            assertEquals(MatrixFence.Square, matrix.fence)
+            assertEquals(listOf(2, 2), matrix.rows.map { it.size })
+            assertEquals("−", ((matrix.rows[0][1] as MathNode.Row).items.first() as MathNode.Glyph).text)
+            assertNotNull((matrix.rows[1][0] as MathNode.Scripts).sub)
+            assertTrue(matrix.rows[1][1] is MathNode.Fraction)
+        }
+    }
+
     @Test fun `exponential series preserves every term and the real domain in local and server math`() = runBlocking {
         val source = """e^x = \sum_{n=0}^{\infty} \frac{x^n}{n!} = 1 + x + \frac{x^2}{2!} + \frac{x^3}{3!} + \cdots + \frac{x^k}{k!} + \frac{1}{k!} \int_{0}^{x} (x - t)^k e^t \, dt, \quad \forall x \in \mathbb{R}"""
         val markdown = "\$\$$source\$\$"

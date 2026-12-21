@@ -62,6 +62,41 @@ class MathExpressionTest {
         assertEquals("\$\$\\mathbb{R}\$\$", Selection("", 0).pasteFormula(single, "R")!!.current.text)
     }
 
+    @Test fun `local matrices retain their delimiters inside other expressions and keep exact source on fallback`() {
+        fun math(source: String): MathExpression {
+            val html = localMath(source, true)
+            val math = (MessageBody(html).blocks.single() as Block.Paragraph).spans.single().math!!
+            assertEquals(source, math.source)
+            return math
+        }
+        for (fence in MatrixFence.entries) {
+            val type = fence.environment
+            val formula = math("\\begin{$type}a & b \\\\\n c & \\sqrt{2}\\end{$type}^2")
+            val matrix = (formula.layout as MathNode.Scripts).base as MathNode.Matrix
+            assertEquals(fence, matrix.fence)
+            assertTrue(matrix.rows.last().last() is MathNode.Radical)
+        }
+        for (source in listOf("\\begin{pmatrix}a\\end{bmatrix}", "\\begin{matrix}x&y\\\\z\\end{matrix}",
+            "\\begin{bmatrix}x & \\unknown{2}\\end{bmatrix}", "\\begin{matrix}a\\\\[1em]b\\end{matrix}",
+            "\\begin{vmatrix}a&b", "\\begin{cases}a&b\\end{cases}")) assertNull(math(source).layout)
+    }
+
+    @Test fun `unsupported table structures or excessive dimensions fall back as a whole`() {
+        val cell = "<mtd><mi>x</mi></mtd>"
+        val row = "<mtr>$cell</mtr>"
+        val table = "<mtable>$row</mtable>"
+        for (invalid in listOf(table.replace("<mtd>", "<mtd columnspan='2'>"), table.replace("<mtable>", "<mtable columnlines='solid'>"),
+            table.replace("<mtable>", "<mtable columnalign='right'>"), table.replace("<mi>x</mi>", "<mstyle scriptlevel='1'><mi>x</mi></mstyle>"),
+            "<mtable>$row<mtr>$cell$cell</mtr></mtable>", "<mtable>${row.repeat(11)}</mtable>",
+            "<mtable>${("<mtr>${cell.repeat(7)}</mtr>").repeat(6)}</mtable>", "<mtable>−$row</mtable>",
+            "<mrow><mo fence='true'>[</mo>$table<mo fence='true'>)</mo></mrow>",
+            "<mrow><mo fence='true'>[</mo>${table.replace("<mi>x</mi>", "<invalid/>")}<mo fence='true'>]</mo></mrow>")) {
+            val formula = expression(invalid, "original", true).math!!
+            assertNull(formula.layout)
+            assertEquals("original", formula.source)
+        }
+    }
+
     @Test fun `unsupported or oversized math always retains the full source instead of partial notation`() {
         val source = "first\n```\nlast"
         for (invalid in listOf("<msup><mi>x</mi></msup>", "<mrow><mi>x</mi><unknown>+</unknown></mrow>",

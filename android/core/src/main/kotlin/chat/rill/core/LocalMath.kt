@@ -23,11 +23,12 @@ private class LocalFormula(private val source: String) {
         return true
     }
 
-    fun row(depth: Int): String? {
+    fun row(depth: Int, cell: Boolean = false): String? {
         if (depth > 12) return null
         val items = StringBuilder()
         while (cursor < source.length && source[cursor] != '}') {
             if (source[cursor].isWhitespace()) { cursor++; continue }
+            if (cell && (source[cursor] == '&' || source.startsWith("\\\\", cursor) || source.startsWith("\\end{", cursor))) break
             val base = atom(depth) ?: return null
             var sub: String? = null
             var sup: String? = null
@@ -45,8 +46,34 @@ private class LocalFormula(private val source: String) {
                 else -> base
             })
         }
-        if (depth == 0 && cursor < source.length || depth > 0 && !take('}')) return null
+        if (cell) {
+            if (items.isEmpty()) return null
+        } else if (depth == 0 && cursor < source.length || depth > 0 && !take('}')) return null
         return "<mrow>$items</mrow>"
+    }
+
+    private fun matrix(depth: Int): String? {
+        val fence = MatrixFence.entries.find { source.startsWith("{${it.environment}}", cursor) } ?: return null
+        cursor += fence.environment.length + 2
+        val end = "\\end{${fence.environment}}"
+        val table = StringBuilder("<mtable><mtr>")
+        while (true) {
+            table.append("<mtd>").append(row(depth + 1, cell = true) ?: return null).append("</mtd>")
+            when {
+                take('&') -> continue
+                source.startsWith("\\\\", cursor) -> {
+                    cursor += 2
+                    // A row-spacing option is not a cell containing a bracketed value.
+                    if (source.substring(cursor).trimStart().startsWith('[')) return null
+                    table.append("</mtr><mtr>")
+                }
+                source.startsWith(end, cursor) -> { cursor += end.length; break }
+                else -> return null
+            }
+        }
+        table.append("</mtr></mtable>")
+        if (fence == MatrixFence.None) return table.toString()
+        return "<mrow><mo fence=\"true\">${fence.left}</mo>$table<mo fence=\"true\">${fence.right}</mo></mrow>"
     }
 
     private fun atom(depth: Int): String? {
@@ -65,6 +92,7 @@ private class LocalFormula(private val source: String) {
                 mathOperators[name]?.let { return "<mo>$it</mo>" }
                 mathSymbols[name]?.let { return "<mi mathvariant=\"normal\">$it</mi>" }
                 when (name) {
+                    "begin" -> matrix(depth)
                     "quad", "qquad" -> "<mspace width=\"${if (name == "quad") 1 else 2}em\"/>"
                     "mathbb" -> {
                         if (!take('{')) return null

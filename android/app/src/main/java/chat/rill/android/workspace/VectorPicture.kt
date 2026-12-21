@@ -67,6 +67,11 @@ internal class VectorCanvas(private val canvas: Canvas?, private val svg: Writer
         svg?.write("""<path d="M$x1 $y1 L$x2 $y2" stroke="${paint.color.rgb()}" stroke-width="${paint.strokeWidth}"/>""")
     }
 
+    fun stroke(path: Path, paint: Paint) {
+        canvas?.drawPath(path, Paint(paint).apply { style = Paint.Style.STROKE })
+        svg?.write("""<path d="${path.asComposePath().toSvg(false)}" fill="none" stroke="${paint.color.rgb()}" stroke-width="${paint.strokeWidth}"/>""")
+    }
+
     // Equations use glyph outlines so the recipient doesn't need the same math fonts.
     fun drawText(text: String, x: Float, y: Float, paint: Paint) {
         canvas?.drawText(text, x, y, paint)
