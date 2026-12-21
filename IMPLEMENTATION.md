@@ -12,7 +12,6 @@
 
 ## Medium priority
 
-- [ ] Add native passkey sign-in.
 - [x] Translate Rill’s menus, dialogs and accessibility labels into Spanish.
 - [x] Support JWT authentication.
 - [x] Show Zulip topic summaries when the server and permissions allow them.
