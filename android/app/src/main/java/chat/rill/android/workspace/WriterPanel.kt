@@ -45,6 +45,7 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
     var instruction by remember(request?.id, writing.origin) { mutableStateOf("") }
     var change by remember { mutableStateOf(false) }
     var connecting by remember { mutableStateOf(false) }
+    var attempted by remember { mutableStateOf(false) }
     val busy = writing.saving
     val pairing = writing.origin == null || change
     val preview = remember(link) { OpenCode.pairingOrigin(link) }
@@ -62,7 +63,7 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (pairing) {
-                    PairingInput(link, preview, !busy) { link = it }
+                    PairingInput(link, preview, !busy) { link = it; attempted = false }
                 } else {
                     Text(if (writer.demo) stringResource(R.string.writer_demo) else writing.origin.orEmpty(),
                         style = type.bodySmall, color = palette.onSurfaceVariant)
@@ -101,9 +102,18 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
                     }
                 }
                 if (busy && request == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-                writing.issue?.takeUnless { pairing && it == WritingIssue.Test }?.let { issue ->
+                writing.issue?.takeIf {
+                    when (it) {
+                        WritingIssue.Pair, WritingIssue.PairRejected, WritingIssue.PairNetwork, WritingIssue.PairTls -> pairing && attempted
+                        WritingIssue.Test -> !pairing
+                        else -> true
+                    }
+                }?.let { issue ->
                     Text(stringResource(when (issue) {
                         WritingIssue.Pair -> R.string.writer_pair_error
+                        WritingIssue.PairRejected -> R.string.writer_pair_rejected
+                        WritingIssue.PairNetwork -> R.string.writer_pair_network
+                        WritingIssue.PairTls -> R.string.writer_pair_tls
                         WritingIssue.Connection -> R.string.writer_connection_error
                         WritingIssue.Generation -> R.string.writer_generation_error
                         WritingIssue.Storage -> R.string.writer_storage_error
@@ -113,7 +123,7 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
             }
         }, confirmButton = {
             when {
-                pairing -> TextButton({ connecting = true; writer.pair(link) }, enabled = !busy && preview != null) {
+                pairing -> TextButton({ attempted = true; connecting = true; writer.pair(link) }, enabled = !busy && preview != null) {
                     Text(stringResource(R.string.writer_pair))
                 }
                 request == null -> TextButton({ writer.compose(chat, instruction) }, enabled = !busy && instruction.isNotBlank()) {

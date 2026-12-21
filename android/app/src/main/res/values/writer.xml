@@ -1,6 +1,6 @@
 <resources>
     <string name="write_opencode">Write with OpenCode</string>
-    <string name="writer_pair_info">Run opencode pair on your server. Scan the QR code or paste the HTTPS pairing link. Check the server address before connecting.</string>
+    <string name="writer_pair_info">Run opencode pair --url https://your-server using your server’s HTTPS address. Scan the QR code or paste the link within 5 minutes. Check the address before connecting.</string>
     <string name="writer_scan">Scan QR code</string>
     <string name="writer_paste">Paste link</string>
     <string name="writer_camera_error">Camera unavailable. Allow camera access or paste a pairing link.</string>
@@ -27,7 +27,10 @@
     <string name="writer_edit">You can edit the message before sending.</string>
     <string name="writer_append">Append to draft</string>
     <string name="writer_discard_info">Discarding removes this request from Rill. The OpenCode session can continue.</string>
-    <string name="writer_pair_error">Couldn’t connect. Check the server and try a fresh HTTPS pairing link.</string>
+    <string name="writer_pair_error">Unexpected server response. Check that the address points to your OpenCode server.</string>
+    <string name="writer_pair_rejected">OpenCode rejected this code. It may have expired or already been used. Run opencode pair again and scan the new QR code within 5 minutes.</string>
+    <string name="writer_pair_network">Can’t reach the server. Check your phone’s network or VPN and try again.</string>
+    <string name="writer_pair_tls">Couldn’t verify the secure connection. Check the server address and HTTPS certificate.</string>
     <string name="writer_connection_error">Couldn’t reach OpenCode. Retry to check the same request.</string>
     <string name="writer_generation_error">No complete reply. Retry to start a new session.</string>
     <string name="writer_storage_error">Couldn’t save changes on this device.</string>

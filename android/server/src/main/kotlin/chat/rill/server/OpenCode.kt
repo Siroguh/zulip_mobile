@@ -10,6 +10,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLException
 import kotlin.coroutines.resumeWithException
 
 /** OpenCode V2 has its own origin, credentials and HTTP client. Never follow pairing or API redirects. */
@@ -21,20 +22,43 @@ class OpenCode internal constructor(builder: OkHttpClient.Builder) : WritingServ
     }
 
     companion object {
-        /** Preview the exact origin before either a QR scan or a paste can cause network traffic. */
-        fun pairingOrigin(link: String): String? {
-            val url = link.trim().toHttpUrlOrNull() ?: return null
-            if (!url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() || url.query != null || url.fragment != null ||
-                !url.encodedPath.matches(Regex("/auth/connect/[A-Za-z0-9_-]+"))) return null
-            return url.newBuilder().encodedPath("/").build().toString().dropLast(1)
+        private val codePattern = Regex("[A-Za-z0-9_-]+")
+
+        private fun HttpUrl.trustedFormat() = isHttps && username.isEmpty() && password.isEmpty() &&
+            query == null && fragment == null
+
+        // The CLI prints a URL but its QR contains a code and a list of candidate servers.
+        // Never try several hosts with the same credential. Preview and redeem the same URL.
+        private fun pairingUrl(input: String): HttpUrl? {
+            val text = input.trim()
+            if (text.length !in 1..8192) return null
+            if (!text.startsWith('{')) {
+                val url = text.toHttpUrlOrNull() ?: return null
+                return url.takeIf { it.trustedFormat() && it.encodedPathSegments.size == 3 &&
+                    it.encodedPath.startsWith("/auth/connect/") && codePattern.matches(it.encodedPathSegments.last()) }
+            }
+            val qr = try { json.parseToJsonElement(text) as? JsonObject } catch (_: IllegalArgumentException) { null }
+                ?: return null
+            val code = (qr["code"] as? JsonPrimitive)?.takeIf { it.isString && codePattern.matches(it.content) }
+                ?.content ?: return null
+            val urls = qr["urls"] as? JsonArray ?: return null
+            val server = urls.mapNotNull { item ->
+                (item as? JsonPrimitive)?.content?.toHttpUrlOrNull()?.takeIf { it.trustedFormat() && it.encodedPath == "/" }
+            }.distinct().singleOrNull() ?: return null
+            return server.newBuilder().addPathSegments("auth/connect").addPathSegment(code).build()
         }
+
+        /** Preview the exact origin before either a QR scan or a paste can cause network traffic. */
+        fun pairingOrigin(link: String): String? = pairingUrl(link)?.origin()
+
+        private fun HttpUrl.origin() = newBuilder().encodedPath("/").build().toString().dropLast(1)
     }
 
     override suspend fun pair(link: String): WriterConnection {
-        val origin = requireNotNull(pairingOrigin(link))
-        val token = exchange(link.trim().toHttpUrl()).string("token")
+        val url = requireNotNull(pairingUrl(link))
+        val token = exchange(url).string("token")
         require(!token.isNullOrBlank())
-        return WriterConnection(origin, token)
+        return WriterConnection(url.origin(), token)
     }
 
     override suspend fun version(connection: WriterConnection): String {
@@ -109,10 +133,15 @@ class OpenCode internal constructor(builder: OkHttpClient.Builder) : WritingServ
             val call = http.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) = continuation.resumeWithException(IOException())
+                override fun onFailure(call: Call, e: IOException) = continuation.resumeWithException(when {
+                    auth != null -> IOException()
+                    e is SSLException -> PairingFailure(WritingIssue.PairTls)
+                    else -> PairingFailure(WritingIssue.PairNetwork)
+                })
                 override fun onResponse(call: Call, response: Response) {
                     val result = runCatching {
                         response.use {
+                            if (auth == null && it.code == 401) throw PairingFailure(WritingIssue.PairRejected)
                             check(it.isSuccessful)
                             val source = it.body.source()
                             check(!source.request(2L * 1024 * 1024))

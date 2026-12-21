@@ -64,7 +64,7 @@ class MessageWriterTest {
 
     @Test fun `failed re-pair keeps the original server and checking it never dispatches a prompt`() = runTest {
         val failing = object : WritingService by service {
-            override suspend fun pair(link: String): WriterConnection = error("Expired")
+            override suspend fun pair(link: String): WriterConnection = throw PairingFailure(WritingIssue.PairRejected)
             override suspend fun version(connection: WriterConnection): String {
                 assertSame(this@MessageWriterTest.connection, connection)
                 return "2.6.6"
@@ -73,7 +73,7 @@ class MessageWriterTest {
         val writer = MessageWriter(this, WriterStorage(failing, connection) { _, _ -> fail("Unexpected write") })
         writer.pair("expired")
         runCurrent()
-        assertEquals(WritingIssue.Pair, writer.state.value.issue)
+        assertEquals(WritingIssue.PairRejected, writer.state.value.issue)
         assertEquals(connection.origin, writer.state.value.origin)
         writer.testConnection()
         runCurrent()
