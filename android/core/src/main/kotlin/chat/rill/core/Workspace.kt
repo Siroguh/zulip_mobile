@@ -495,6 +495,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
     private var refreshGeneration = 0L
     private var awaitingHome = true
+    private fun channelsChanged() {
+        val changes = setOf(Change.Channels)
+        cache.invalidate(changes)
+        offlineHistory.apply(changes, current)
+        library.apply(changes)
+        schedule.apply(changes)
+    }
+
     val channels = Channels(client, scope, muted = { current.mutedUsers }, defaults = { preferences.state.value.channelDefaults },
         liveSubscriptions = { current.subscriptions.takeIf { cache.channels && !subscriptionsStale } }, optionsChanged = { subscription ->
         val before = current.subscriptions[subscription.channel.id]
@@ -502,16 +510,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (before?.options?.muted != subscription.options.muted) offlineHistory.apply(setOf(Change.Channels), current)
         if (before?.posting != subscription.posting) checkPosting()
     }, permissionsChanged = {
-        cache.invalidate(setOf(Change.Channels))
-        offlineHistory.apply(setOf(Change.Channels), current)
+        channelsChanged()
         current = current.copy(permissionVersion = current.permissionVersion + 1)
         subscriptionsStale = true
         postingCheck = PostingCheck(client)
         checkPosting()
         if (current.screen == Screen.Home(Tab.Channels)) load(silent = true)
     }, removed = { id ->
-        cache.invalidate(setOf(Change.Channels))
-        offlineHistory.apply(setOf(Change.Channels), current)
+        channelsChanged()
         subscriptionsStale = true
         current = current.copy(subscriptions = current.subscriptions - id, permissionVersion = current.permissionVersion + 1)
         history.removeAll { it.screen.channelContext?.id == id }
@@ -522,8 +528,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             current = current.copy(subscriptions = current.subscriptions + (id to row.copy(codeTag = tag)))
         }
     }, channelChanged = { info, joined ->
-        cache.invalidate(setOf(Change.Channels))
-        offlineHistory.apply(setOf(Change.Channels), current)
+        channelsChanged()
         val id = info.channel.id
         val updated = Subscription(info.channel, current.subscriptions[id]?.options ?: ChannelOptions(), info.topics, info.folder,
             info.posting, info.codeTag.orEmpty())
@@ -544,8 +549,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             load(silent = screen !is Screen.Topics, reconcile = true)
         }
     }) { joined ->
-        cache.invalidate(setOf(Change.Channels))
-        offlineHistory.apply(setOf(Change.Channels), current)
+        channelsChanged()
         if (current.subscriptions[joined.id]?.topics == TopicPolicy.GeneralOnly) dispatch(Action.Open(Conversation.Thread(joined, "")))
         else dispatch(Action.OpenChannel(joined))
     }
@@ -633,7 +637,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if ((current.screen as? Screen.Thread)?.chat?.key == draft.chat.key) show(Workspace(screen = screen)) else push(screen)
         }
     }
-    val schedule = Schedule(client, scope, ::savedFeatures, broadcasts, reclaim = scheduledDrafts::reclaim, canSend = ::canReply,
+    val schedule = Schedule(client, scope, ::savedFeatures, broadcasts, cache, reclaim = scheduledDrafts::reclaim, canSend = ::canReply,
         postingIssue = ::postingIssue, navigate = { chat, mark ->
         if (chat.mutedDirect(current.mutedUsers)) throw ChatFailure(Problem.Forbidden)
         push(Screen.Thread(chat, mark.messageId), returnReminder = mark.id)
@@ -643,7 +647,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if ((current.screen as? Screen.Thread)?.chat?.key == chat.key) current = current.copy(draft = "", sendProblem = null)
         }
     }
-    val library = Library(client, scope, ::savedFeatures) { entry ->
+    val library = Library(client, scope, ::savedFeatures, cache) { entry ->
         val to = entry.to
         if (to != null && (current.screen as? Screen.Thread)?.chat?.key != to.key) dispatch(Action.Open(to))
         val prefix = current.draft.let { if (it.isEmpty() || it.last().isWhitespace()) it else "$it\n" }
@@ -1212,9 +1216,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 return@collect
             }
             if (changes.all { it is Change.Typing || it is Change.PrivacySettings || it is Change.Online || it is Change.Statuses }) return@collect
-            library.state.value?.let {
-                if (Change.Registered in changes || Change.Saved(it.kind) in changes) library.invalidate()
-            }
+            library.apply(changes)
             schedule.apply(changes)
             if (Change.Registered in changes || changes.any { it is Change.Visibility }) {
                 val base = if (Change.Registered in changes) TopicSettings() else current.topicSettings

@@ -10,7 +10,7 @@
 
 **Partially implemented**
 
-- [ ] Reopen server drafts, snippets, scheduled messages, reminders and uploads without waiting for another download.
+- [ ] Reopen My uploads without waiting for another download.
 - [ ] Reuse people and group lists while connected. Recheck permissions before saving changes.
 - [ ] Keep the current conversation and scroll position visible during reconnection.
 - [ ] Let users save selected attachments alongside offline messages.

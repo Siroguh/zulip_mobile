@@ -74,8 +74,10 @@ data class LibraryState(
 }
 
 /** Server copies are independent of unsent local text. Nothing is sent on insertion. */
-class Library(private val client: LibraryClient, private val scope: CoroutineScope, private val features: () -> SavedFeatures,
-              private val insert: (SavedText.Draft) -> Unit) {
+class Library internal constructor(
+    private val client: LibraryClient, private val scope: CoroutineScope, private val features: () -> SavedFeatures,
+    private val cache: WorkspaceCache = WorkspaceCache(), private val insert: (SavedText.Draft) -> Unit,
+) {
     private val mutable = MutableStateFlow<LibraryState?>(null)
     val state = mutable.asStateFlow()
     private var request: Job? = null
@@ -89,6 +91,7 @@ class Library(private val client: LibraryClient, private val scope: CoroutineSco
 
     /** Zulip deletes the server copies without sending individual draft deletion events. */
     internal fun draftsDisabled() {
+        cache.saved.remove(CollectionKind.Drafts)
         val state = mutable.value?.takeIf { it.kind == CollectionKind.Drafts } ?: return
         val edit = state.editing as? SavedText.Draft
         close()
@@ -100,11 +103,32 @@ class Library(private val client: LibraryClient, private val scope: CoroutineSco
         if (target != null && kind != CollectionKind.Snippets) return
         if (!features().available(kind)) return
         close()
-        mutable.value = LibraryState(kind, target = target)
-        refresh()
+        val entries = cache.saved[kind]
+        mutable.value = LibraryState(kind, entries.orEmpty(), target = target)
+        if (entries == null) refresh()
     }
 
-    fun refresh() = run { state -> state.copy(entries = client.saved(state.kind)) }
+    fun refresh() = run { state ->
+        cache.saved.remove(state.kind)
+        val queue = cache.queue
+        val entries = client.saved(state.kind)
+        currentCoroutineContext().ensureActive()
+        if (!stale && queue != null && queue === cache.queue && entries.size <= 1_000 &&
+            entries.sumOf { it.text.length.toLong() } <= 1_000_000) cache.saved[state.kind] = entries
+        state.copy(entries = entries)
+    }
+
+    internal fun apply(changes: Set<Change>) {
+        val open = mutable.value?.kind
+        val destinations = changes.affectDestinations()
+        if (destinations) cache.saved.remove(CollectionKind.Drafts)
+        var refresh = Change.Registered in changes || destinations && open == CollectionKind.Drafts
+        for (change in changes) if (change is Change.Saved) {
+            cache.saved.remove(change.kind)
+            if (change.kind == open) refresh = true
+        }
+        if (refresh) invalidate()
+    }
 
     fun detach(target: SnippetTarget) {
         val state = mutable.value?.takeIf { it.target === target } ?: return
@@ -113,6 +137,7 @@ class Library(private val client: LibraryClient, private val scope: CoroutineSco
 
     internal fun invalidate() {
         val state = mutable.value ?: return
+        cache.saved.remove(state.kind)
         if (!features().available(state.kind) && state.editing == null) return close()
         stale = true
         refreshIfReady()
@@ -141,7 +166,8 @@ class Library(private val client: LibraryClient, private val scope: CoroutineSco
     }
 
     fun use(entry: SavedText.Draft) {
-        if (!features().serverDrafts || mutable.value?.target != null) return
+        val state = mutable.value ?: return
+        if (!features().serverDrafts || state.busy || state.editing != null || state.problem != null || entry !in state.entries) return
         close()
         insert(entry)
     }
@@ -165,6 +191,7 @@ class Library(private val client: LibraryClient, private val scope: CoroutineSco
             is SavedText.Draft -> input.copy(timestamp = System.currentTimeMillis() / 1000)
             is SavedText.Snippet -> input.copy(title = input.title.trim(), text = input.text.trim())
         }
+        cache.saved.remove(entry.kind)
         val id = client.save(entry)
         val saved = when (entry) {
             is SavedText.Draft -> entry.copy(id = id)
@@ -175,6 +202,7 @@ class Library(private val client: LibraryClient, private val scope: CoroutineSco
 
     fun remove(entry: SavedText) = run { state ->
         if (entry !in state.entries) return@run state
+        cache.saved.remove(entry.kind)
         client.delete(entry.kind, requireNotNull(entry.id))
         state.copy(entries = state.entries.filterNot { it.id == entry.id })
     }

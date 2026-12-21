@@ -56,11 +56,12 @@ data class ScheduleState(
     val posting: PostingIssue? = null,
 )
 
-class Schedule(
+class Schedule internal constructor(
     private val client: ChatClient,
     private val scope: CoroutineScope,
     private val features: () -> SavedFeatures,
     private val broadcasts: BroadcastChecks,
+    private val cache: WorkspaceCache,
     private val now: () -> Long = { System.currentTimeMillis() / 1000 },
     private val canSend: (Conversation) -> Boolean = { true },
     private val postingIssue: suspend (Conversation) -> PostingIssue? = { null },
@@ -90,8 +91,16 @@ class Schedule(
             update?.updates?.forEach { (id, mark) -> if (mark == null) marks.remove(id) else marks[id] = mark }
             publish()
         }
-        val state = mutable.value ?: return
-        if (registered || Change.Pending(state.kind) in changes) invalidate()
+        val open = mutable.value?.kind
+        val destinations = changes.affectDestinations()
+        if (destinations) cache.pending.clear()
+        if (update != null) cache.pending.remove(ScheduleKind.Reminders)
+        var refresh = destinations || update != null && open == ScheduleKind.Reminders
+        for (change in changes) if (change is Change.Pending) {
+            cache.pending.remove(change.kind)
+            if (change.kind == open) refresh = true
+        }
+        if (refresh) invalidate()
     }
 
     fun close() {
@@ -103,12 +112,20 @@ class Schedule(
     fun open(kind: ScheduleKind, focus: Long? = null) {
         if (!features().available(kind)) return
         close()
-        mutable.value = ScheduleState(kind, focus = focus)
-        invalidate()
+        val time = now()
+        val items = cache.pending[kind]?.takeUnless { rows -> rows.any { !it.failed && it.at <= time } }
+        mutable.value = ScheduleState(kind, items = items.orEmpty(), focus = focus)
+        if (items == null) invalidate()
+    }
+
+    fun refresh() {
+        val state = mutable.value ?: return
+        if (!state.busy && state.editing == null && state.confirmed == null) invalidate()
     }
 
     private fun invalidate() {
         val state = mutable.value ?: return
+        cache.pending.remove(state.kind)
         if (state.editing == null && state.confirmed == null && !features().available(state.kind)) return close()
         stale = true
         refreshIfReady()
@@ -120,8 +137,12 @@ class Schedule(
             stale = false
             run {
                 val before = revision
+                val queue = cache.queue
                 val items = client.pending(it.kind).sortedBy(Delivery::at)
                 currentCoroutineContext().ensureActive()
+                if (!stale && queue != null && queue === cache.queue && features().level >= 179 && items.size <= 1_000 &&
+                    items.sumOf { row -> row.content.length.toLong() + (row.rendered?.length ?: 0) } <= 1_000_000)
+                    cache.pending[it.kind] = items
                 if (it.kind == ScheduleKind.Reminders && before == revision) {
                     marks.clear()
                     items.mapNotNull(Delivery::reminderMark).associateByTo(marks, ReminderMark::id)
@@ -171,6 +192,7 @@ class Schedule(
                 if (issue != null || !canSend(item.target.chat) || !features().canSchedule(item)) return@run state.copy(posting = issue)
             }
             val before = revision
+            cache.pending.remove(item.kind)
             val receipt = client.schedule(item)
             val saved = item.copy(id = receipt.id, failed = false, content = if (receipt.noteIgnored) "" else item.content)
             currentCoroutineContext().ensureActive()
@@ -188,6 +210,7 @@ class Schedule(
 
     fun remove(item: Delivery) = run { state ->
         if (!features().available(item.kind) || item !in state.items) return@run state
+        cache.pending.remove(item.kind)
         client.unschedule(item.kind, requireNotNull(item.id))
         currentCoroutineContext().ensureActive()
         if (item.kind == ScheduleKind.Reminders && marks.remove(item.id) != null) publish()
@@ -197,6 +220,7 @@ class Schedule(
     fun sendNow(item: Delivery) {
         val state = mutable.value ?: return
         if (state.busy || state.editing != null || item !in state.items || item.kind != ScheduleKind.Messages) return
+        cache.pending.remove(item.kind)
         mutable.value = state.copy(busy = true, reclaiming = true, problem = null, notice = null)
         request = scope.launch {
             val notice = try { reclaim(item) } catch (e: Exception) {

@@ -128,7 +128,11 @@ internal fun ScheduleDialog(store: WorkspaceStore, workspace: Workspace) {
         else -> R.string.remind_me
     }
     AlertDialog(onDismissRequest = schedule::back, containerColor = palette.surface,
-        title = { Text(stringResource(title), style = type.titleLarge) },
+        title = { Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(title), Modifier.weight(1f), style = type.titleLarge)
+            if (editing == null && confirmed == null && !state.busy && state.problem == null)
+                Tool(R.drawable.ms_refresh, stringResource(R.string.refresh), schedule::refresh)
+        } },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (state.noteIgnored) Text(stringResource(R.string.note_ignored), style = type.bodyMedium, color = palette.error)
@@ -157,7 +161,7 @@ internal fun ScheduleDialog(store: WorkspaceStore, workspace: Workspace) {
                     Text(stringResource(if (editing.id == null) R.string.schedule else R.string.save))
                 }
                 confirmed != null && features.available(state.kind) -> TextButton({ schedule.open(state.kind) }) { Text(stringResource(state.kind.label)) }
-                state.problem != null && state.unavailable == null -> TextButton({ schedule.open(state.kind) }) { Text(stringResource(R.string.refresh)) }
+                state.problem != null && state.unavailable == null -> TextButton(schedule::refresh) { Text(stringResource(R.string.refresh)) }
                 else -> Unit
             }
         }, dismissButton = { TextButton(schedule::back, enabled = !state.reclaiming && (editing == null || !state.busy)) {

@@ -102,7 +102,9 @@ internal fun List<Message>.updated(feed: Feed, updates: List<MessageUpdate>, tai
     return batch.rows
 }
 
-/** One store per account. Keep only the newest windows, never search highlights, drafts,
+internal fun Set<Change>.affectDestinations() = affectDirectory() || any { it is Change.TopicMoves || it is Change.MutedUsers }
+
+/** One store per account. Keep only the newest windows, never search highlights, local drafts,
  * anchored navigation, credentials or authorization decisions. Valid for one live queue. */
 internal class WorkspaceCache {
     private val pages = LinkedHashMap<String, Page>(16, .75f, true)
@@ -112,6 +114,10 @@ internal class WorkspaceCache {
     private val topics = LinkedHashMap<Channel, List<Topic>>(16, .75f, true)
     private val topicLookups = mutableMapOf<TopicActivity, Long>()
     val directory = ActivePeople { connected }
+    // Only complete server reads belong here. Never retain an editor, selection,
+    // confirmation, or a partial list assembled after a single write.
+    val saved = mutableMapOf<CollectionKind, List<SavedText>>()
+    val pending = mutableMapOf<ScheduleKind, List<Delivery>>()
     var queue: Any? = null
         private set
     private val connected get() = queue != null
@@ -309,6 +315,8 @@ internal class WorkspaceCache {
         queue = if (registered) Any() else null
         channels = false
         directory.clear()
+        saved.clear()
+        pending.clear()
         invalidateMessages()
     }
 

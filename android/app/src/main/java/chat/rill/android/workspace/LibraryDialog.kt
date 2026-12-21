@@ -63,7 +63,11 @@ internal fun LibraryDialog(library: Library, chat: Conversation?, draft: String,
     }
     val editing = state.editing
     AlertDialog(onDismissRequest = library::back, containerColor = palette.surface,
-        title = { Text(stringResource(state.kind.label), style = type.titleLarge) },
+        title = { Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(state.kind.label), Modifier.weight(1f), style = type.titleLarge)
+            if (editing == null && !state.busy && state.problem == null)
+                Tool(R.drawable.ms_refresh, stringResource(R.string.refresh), library::refresh)
+        } },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -135,7 +139,7 @@ private fun SavedRow(entry: SavedText, state: LibraryState, library: Library, ch
                 }
             } else if (entry is SavedText.Draft && (chat != null || entry.to != null)) {
                 val open = entry.to != null && entry.to?.key != chat?.key
-                TextButton({ library.use(entry) }, enabled = !state.busy) {
+                TextButton({ library.use(entry) }, enabled = !state.busy && state.problem == null) {
                     Text(stringResource(if (open) R.string.open_draft else R.string.insert))
                 }
             }

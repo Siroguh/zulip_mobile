@@ -3561,6 +3561,138 @@ class WorkspaceTest {
         assertEquals(1, submissions)
     }
 
+    @Test fun `four live lists reopen immediately with fresh picker targets and only affected lists reload`() = runTest {
+        val source = Client()
+        val snippet = SavedText.Snippet(4, "Hi", "Greeting")
+        val draft = SavedText.Draft(7, "Server", first, 123)
+        val reminder = Delivery(DeliveryTarget.Reminder(109), "Later", 3165826990L, 3)
+        source.savedItems = listOf(snippet, draft)
+        source.deliveries = listOf(reminder)
+        val reads = mutableListOf<String>()
+        val store = WorkspaceStore(object : ChatClient by source {
+            override suspend fun saved(kind: CollectionKind) = source.saved(kind).also { reads.add(kind.name) }
+            override suspend fun pending(kind: ScheduleKind) = source.pending(kind).also { reads.add(kind.name) }
+        }, this)
+        val sync = store.startRefreshing(); runCurrent()
+        val registration = setOf(Change.Registered, Change.Preferences(emptyMap(), featureLevel = 530))
+        source.updates.emit(registration); advanceUntilIdle()
+        val library = store.library
+        val schedule = store.schedule
+        fun visit() {
+            for (kind in CollectionKind.entries) {
+                library.open(kind); advanceUntilIdle(); library.close()
+            }
+            for (kind in ScheduleKind.entries) {
+                schedule.open(kind); advanceUntilIdle(); schedule.close()
+            }
+        }
+        visit()
+        assertEquals(listOf("Drafts", "Snippets", "Messages", "Reminders"), reads); reads.clear()
+        val target = SnippetTarget(4, 109, Selection("", 0))
+        library.open(CollectionKind.Snippets, target)
+        assertSame(target, library.state.value!!.target)
+        assertEquals(Selection("Hi ", 3), library.pick(snippet, target))
+        library.open(CollectionKind.Drafts)
+        assertEquals(LibraryState(CollectionKind.Drafts, listOf(draft)), library.state.value)
+        library.close()
+        schedule.open(ScheduleKind.Messages)
+        assertEquals(ScheduleState(ScheduleKind.Messages), schedule.state.value)
+        schedule.open(ScheduleKind.Reminders, 3)
+        assertEquals(ScheduleState(ScheduleKind.Reminders, listOf(reminder), focus = 3), schedule.state.value)
+        schedule.close()
+        repeat(10) { visit() }
+        assertTrue(reads.isEmpty())
+        source.savedItems = listOf(draft)
+        source.deliveries = emptyList()
+        source.updates.emit(setOf(Change.Saved(CollectionKind.Snippets), Change.Reminders(mapOf(3L to null))))
+        advanceUntilIdle(); assertTrue(reads.isEmpty()); visit()
+        assertEquals(listOf("Snippets", "Reminders"), reads); reads.clear()
+        source.updates.emit(setOf(Change.People)); advanceUntilIdle(); visit()
+        assertEquals(listOf("Drafts", "Messages", "Reminders"), reads); reads.clear()
+        source.updates.emit(setOf(Change.Disconnected)); advanceUntilIdle(); visit(); visit()
+        assertEquals(8, reads.size); reads.clear()
+        source.updates.emit(registration); advanceUntilIdle(); visit(); visit()
+        assertEquals(4, reads.size); reads.clear()
+        sync.cancelAndJoin(); visit()
+        assertEquals(4, reads.size)
+    }
+
+    @Test fun `a draft reset and writes evict closed snapshots without caching partial or failed changes`() = runTest {
+        val source = Client()
+        val draft = SavedText.Draft(7, "Draft", first, 123)
+        val snippet = SavedText.Snippet(4, "Hello", "Title")
+        source.savedItems = listOf(draft, snippet)
+        val store = WorkspaceStore(object : ChatClient by source {
+            override suspend fun delete(kind: CollectionKind, id: Long) { throw ChatFailure(Problem.Network) }
+        }, this)
+        val sync = store.startRefreshing(); runCurrent()
+        val settings = Change.Preferences(mapOf(Preference.DraftSync to Setting.Toggle(true)), featureLevel = 530)
+        source.updates.emit(setOf(Change.Registered, settings)); runCurrent()
+        val library = store.library
+        library.open(CollectionKind.Drafts); runCurrent(); library.close()
+        source.savedItems = listOf(snippet)
+        source.updates.emit(setOf(settings.copy(draftsCleared = true))); runCurrent()
+        library.open(CollectionKind.Drafts); assertTrue(library.state.value!!.busy); runCurrent()
+        assertTrue(library.state.value!!.entries.isEmpty())
+        library.open(CollectionKind.Snippets); runCurrent(); library.remove(snippet); runCurrent()
+        assertEquals(Problem.Network, library.state.value!!.problem)
+        library.open(CollectionKind.Snippets); assertTrue(library.state.value!!.busy); runCurrent()
+        library.close(); library.edit(snippet.copy(id = null)); library.save(); runCurrent()
+        library.open(CollectionKind.Snippets); assertTrue(library.state.value!!.busy); runCurrent()
+        assertEquals(listOf(snippet), library.state.value!!.entries)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `late reads never pin stale results across events refresh or reconnect`() = runTest {
+        val source = Client()
+        val old = SavedText.Snippet(4, "Old", "Title")
+        val latest = old.copy(text = "New")
+        var reads = 0
+        val store = WorkspaceStore(object : ChatClient by source {
+            override suspend fun saved(kind: CollectionKind): List<SavedText> {
+                val value = if (++reads == 1) old else latest
+                delay(100)
+                return listOf(value)
+            }
+        }, this)
+        val sync = store.startRefreshing(); runCurrent()
+        val kind = CollectionKind.Snippets
+        val registration = setOf(Change.Registered, Change.Preferences(emptyMap(), featureLevel = 530))
+        source.updates.emit(registration); runCurrent()
+        val library = store.library
+        library.open(kind); runCurrent()
+        source.updates.emit(setOf(Change.Saved(kind))); advanceUntilIdle()
+        library.close(); library.open(kind)
+        assertEquals(listOf(latest), library.state.value!!.entries); assertEquals(2, reads)
+        library.refresh(); runCurrent(); assertEquals(3, reads)
+        source.updates.emit(registration); runCurrent()
+        advanceTimeBy(110); library.close(); library.open(kind)
+        assertTrue(library.state.value!!.busy); advanceUntilIdle(); assertEquals(5, reads)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `delivery lists expire at the due time and after cancellation or manual refresh`() = runTest {
+        val source = Client()
+        val later = Delivery(DeliveryTarget.Message(first), "Later", 3165826990L, 1)
+        source.deliveries = listOf(later.copy(at = 1))
+        val store = WorkspaceStore(source, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Preferences(emptyMap(), featureLevel = 530))); runCurrent()
+        val schedule = store.schedule
+        val kind = ScheduleKind.Messages
+        schedule.open(kind); runCurrent(); schedule.close()
+        source.deliveries = listOf(later)
+        schedule.open(kind); assertTrue(schedule.state.value!!.busy); runCurrent()
+        assertEquals(listOf(later), schedule.state.value!!.items)
+        schedule.close(); schedule.open(kind); assertFalse(schedule.state.value!!.busy)
+        schedule.refresh(); assertTrue(schedule.state.value!!.busy); runCurrent()
+        schedule.remove(later); runCurrent(); schedule.close()
+        source.deliveries = emptyList()
+        schedule.open(kind); assertTrue(schedule.state.value!!.busy); runCurrent()
+        assertTrue(schedule.state.value!!.items.isEmpty())
+        sync.cancelAndJoin()
+    }
+
     @Test fun `remote updates refresh open lists but wait for editors to close`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)
@@ -11849,14 +11981,21 @@ class WorkspaceTest {
     @Test fun `opening an addressed draft preserves both local compositions and never sends`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)
+        val local = SavedText.Draft(6, "local", first, 122)
+        val remote = SavedText.Draft(7, "remote", first, 123)
+        client.savedItems = listOf(local, remote)
         store.dispatch(Action.Open(first))
         store.dispatch(Action.Edit("local"))
-        store.library.use(SavedText.Draft(6, "local", first, 122))
+        store.library.open(CollectionKind.Drafts); runCurrent()
+        store.library.use(local)
         assertEquals("local", store.state.value.draft)
         store.dispatch(Action.Back)
         store.dispatch(Action.Open(second))
         store.dispatch(Action.Edit("other"))
-        store.library.use(SavedText.Draft(7, "remote", first, 123))
+        store.library.open(CollectionKind.Drafts); runCurrent()
+        store.library.use(remote.copy(to = second))
+        assertEquals("other", store.state.value.draft)
+        store.library.use(remote)
         assertEquals(Screen.Thread(first), store.state.value.screen)
         assertEquals("local\nremote", store.state.value.draft)
         store.dispatch(Action.Back)
