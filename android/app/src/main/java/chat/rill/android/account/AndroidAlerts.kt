@@ -87,15 +87,15 @@ internal class AndroidAlerts(private val context: Context) {
             AlertSettings()
         }
         val before = vault.alerts(entry)
-        if (action == AlertAction.Load || action is AlertAction.Configure && before?.channels == action.channels)
+        if (action == AlertAction.Load || action is AlertAction.Configure && before?.scope == action.scope)
             return before?.settings() ?: AlertSettings()
         if (action == AlertAction.Check && before == null) return AlertSettings()
         if (!allowed()) throw ChatFailure(Problem.Forbidden)
-        val channels = (action as? AlertAction.Configure)?.channels ?: requireNotNull(before).channels
+        val scope = (action as? AlertAction.Configure)?.scope ?: requireNotNull(before).scope
         // A scope change starts now, even on servers without max_message_id. Old unread
         // channel messages must not become new notifications when the option is checked.
         val cursor = withContext(Dispatchers.IO) {
-            Zulip().backgroundAlerts(entry.account, requireNotNull(entry.userId), before?.cursor.takeIf { action == AlertAction.Check }, channels)
+            Zulip().backgroundAlerts(entry.account, requireNotNull(entry.userId), before?.cursor.takeIf { action == AlertAction.Check }, scope)
         }
         return writes.withLock {
             val current = vault.load().singleOrNull { it.slot == slot } ?: throw ChatFailure(Problem.Credentials)
@@ -105,7 +105,7 @@ internal class AndroidAlerts(private val context: Context) {
             if (!allowed()) throw ChatFailure(Problem.Forbidden)
             val changed = before?.cursor?.target != cursor.target
             val now = System.currentTimeMillis()
-            val next = if (before == null || changed || before.channels != channels) AlertRecord(cursor, now, channels = channels)
+            val next = if (before == null || changed || before.scope != scope) AlertRecord(cursor, now, scope = scope)
                 else before.copy(cursor = cursor, checked = now)
             schedule()
             // Once the token is durable, finish publishing even if Android stops the job.

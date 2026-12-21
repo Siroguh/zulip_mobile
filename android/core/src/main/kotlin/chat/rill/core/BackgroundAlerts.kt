@@ -16,13 +16,17 @@ data class AlertCursor(val through: Long, val target: AlertTarget? = null) {
     }
 }
 
+data class AlertScope(val channels: Boolean = false, val words: Boolean = false) {
+    val includesChannels get() = channels || words
+}
+
 sealed interface AlertAction {
     data object Load : AlertAction
-    data class Configure(val channels: Boolean) : AlertAction
+    data class Configure(val scope: AlertScope) : AlertAction
     data object Check : AlertAction
     data object Disable : AlertAction
 }
-data class AlertSettings(val checked: Long? = null, val channels: Boolean = false, val busy: Boolean = false, val problem: Problem? = null)
+data class AlertSettings(val checked: Long? = null, val scope: AlertScope = AlertScope(), val busy: Boolean = false, val problem: Problem? = null)
 
 class BackgroundAlerts(private val scope: CoroutineScope, private val perform: suspend (AlertAction) -> AlertSettings) {
     private val mutable = MutableStateFlow(AlertSettings())
@@ -30,7 +34,7 @@ class BackgroundAlerts(private val scope: CoroutineScope, private val perform: s
 
     fun run(action: AlertAction) {
         val before = mutable.value
-        if (before.busy || action is AlertAction.Configure && before.checked != null && action.channels == before.channels ||
+        if (before.busy || action is AlertAction.Configure && before.checked != null && action.scope == before.scope ||
             action in listOf(AlertAction.Check, AlertAction.Disable) && before.checked == null) return
         mutable.value = before.copy(busy = true, problem = null)
         scope.launch {

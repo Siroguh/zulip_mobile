@@ -5,11 +5,13 @@ import kotlinx.serialization.json.*
 
 /** Match both the unread snapshot and the current message. A move between the two
  * requests must not carry a notification permission into another conversation. */
-internal class ChannelAlerts private constructor(private val topics: Map<Long, String>, val through: Long) {
+internal class ChannelAlerts private constructor(private val topics: Map<Long, String>, val wordOnly: Set<Long>, val through: Long) {
     val ids get() = topics.keys
 
-    fun matches(message: JsonObject): Boolean {
-        val topic = topics[message.id("id")] ?: return false
+    fun matches(message: JsonObject, alerted: Boolean = false): Boolean {
+        val id = message.id("id")
+        val topic = topics[id] ?: return false
+        if (id in wordOnly && !alerted) return false
         return topic == topicKey(message.id("stream_id"), message.text("subject"))
     }
 
@@ -22,10 +24,10 @@ internal class ChannelAlerts private constructor(private val topics: Map<Long, S
         private fun JsonObject.flag(key: String) = get(key).value().booleanOrNull ?: invalid()
         private fun JsonObject.rows(key: String) = (get(key) as? JsonArray)?.map { it as? JsonObject ?: invalid() } ?: invalid()
 
-        fun from(snapshot: JsonObject, unread: JsonObject): ChannelAlerts {
-            val settings = snapshot["user_settings"] as? JsonObject ?: invalid()
-            val default = settings.flag("enable_stream_push_notifications")
-            val followed = settings.flag("enable_followed_topic_push_notifications")
+        fun from(snapshot: JsonObject, unread: JsonObject, scope: AlertScope): ChannelAlerts {
+            val settings = if (scope.channels) snapshot["user_settings"] as? JsonObject ?: invalid() else null
+            val default = settings?.flag("enable_stream_push_notifications") == true
+            val followed = settings?.flag("enable_followed_topic_push_notifications") == true
             val subscriptions = mutableMapOf<Long, JsonObject>()
             for (row in snapshot.rows("subscriptions")) {
                 if (subscriptions.put(row.id("stream_id"), row) != null) invalid()
@@ -37,6 +39,7 @@ internal class ChannelAlerts private constructor(private val topics: Map<Long, S
                 if (policies.put(key, policy) != null) invalid()
             }
             val topics = mutableMapOf<Long, String>()
+            val wordOnly = mutableSetOf<Long>()
             var through = 0L
             for (row in unread.rows("streams")) {
                 // Even when max_message_id is absent, unmuting or following a topic
@@ -53,13 +56,16 @@ internal class ChannelAlerts private constructor(private val topics: Map<Long, S
                     2, 3 -> Unit // Explicitly unmuted and followed topics override channel mute.
                     else -> continue
                 }
-                val push = if (subscription["push_notifications"] == JsonNull) default else subscription.flag("push_notifications")
-                if (!push && !(policy == 3 && followed)) continue
+                val push = scope.channels && (if (subscription["push_notifications"] == JsonNull) default else subscription.flag("push_notifications"))
+                val notify = push || policy == 3 && followed
+                if (!notify && !scope.words) continue
                 for (id in ids) {
-                    if (topics.put(id.id(), key) != null) invalid()
+                    val message = id.id()
+                    if (topics.put(message, key) != null) invalid()
+                    if (!notify) wordOnly.add(message)
                 }
             }
-            return ChannelAlerts(topics, through)
+            return ChannelAlerts(topics, wordOnly, through)
         }
     }
 }

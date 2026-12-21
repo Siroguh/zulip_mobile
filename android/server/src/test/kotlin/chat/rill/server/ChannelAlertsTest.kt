@@ -9,7 +9,7 @@ class ChannelAlertsTest {
     private val source = javaClass.getResource("/background-channels.json")!!.readText()
     private fun rules(text: String): ChannelAlerts {
         val data = json.parseToJsonElement(text).jsonObject
-        return ChannelAlerts.from(data, data.getValue("unread_msgs").jsonObject)
+        return ChannelAlerts.from(data, data.getValue("unread_msgs").jsonObject, AlertScope(channels = true))
     }
 
     @Test fun `followed topics override muted channels and topic mutes override mobile defaults`() {

@@ -55,12 +55,12 @@ internal enum class NotificationSection(val title: Int, val rows: Map<Preference
 @Composable
 internal fun NotificationDialog(state: PreferenceState, set: (Preference, Setting) -> Unit,
                                 subscriptions: Map<Long, Subscription>, edit: (Channel) -> Unit,
-                                devices: PushDevices, account: String, demo: Boolean, alerts: BackgroundAlerts?, close: () -> Unit) {
+                                devices: PushDevices, account: String, demo: Boolean, alerts: BackgroundAlerts?, words: AlertWords, close: () -> Unit) {
     var section by remember { mutableStateOf<NotificationSection?>(null) }
     var customizing by remember { mutableStateOf(false) }
     var local by remember { mutableStateOf(false) }
     if (local) {
-        AlertDialogSettings(account, alerts, state.featureLevel >= 366) { local = false }
+        AlertDialogSettings(account, alerts, words, state.featureLevel >= 366) { local = false }
         return
     }
     val panel by devices.state.collectAsStateWithLifecycle()

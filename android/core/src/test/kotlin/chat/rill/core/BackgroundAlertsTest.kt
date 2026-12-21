@@ -34,13 +34,13 @@ class BackgroundAlertsTest {
             actions += it
             delay(10)
             when (it) {
-                is AlertAction.Configure -> AlertSettings(123L, it.channels)
+                is AlertAction.Configure -> AlertSettings(123L, it.scope)
                 AlertAction.Check -> throw ChatFailure(Problem.Network)
                 else -> AlertSettings()
             }
         }
         alerts.run(AlertAction.Check)
-        val enable = AlertAction.Configure(false)
+        val enable = AlertAction.Configure(AlertScope())
         alerts.run(enable)
         alerts.run(enable)
         advanceUntilIdle()
@@ -49,17 +49,22 @@ class BackgroundAlertsTest {
         alerts.run(AlertAction.Check)
         advanceUntilIdle()
         assertEquals(AlertSettings(123L, problem = Problem.Network), alerts.state.value)
-        val expand = AlertAction.Configure(true)
+        val expand = AlertAction.Configure(AlertScope(channels = true))
         alerts.run(expand)
         advanceUntilIdle()
-        assertEquals(AlertSettings(123L, channels = true), alerts.state.value)
+        assertEquals(AlertSettings(123L, expand.scope), alerts.state.value)
         alerts.run(expand)
         alerts.run(AlertAction.Check)
         advanceUntilIdle()
-        assertEquals(AlertSettings(123L, channels = true, problem = Problem.Network), alerts.state.value)
+        assertEquals(AlertSettings(123L, expand.scope, problem = Problem.Network), alerts.state.value)
+        val both = AlertAction.Configure(AlertScope(channels = true, words = true))
+        alerts.run(both)
+        advanceUntilIdle()
+        alerts.run(both)
+        assertEquals(AlertSettings(123L, both.scope), alerts.state.value)
         alerts.run(AlertAction.Disable)
         advanceUntilIdle()
         assertEquals(AlertSettings(), alerts.state.value)
-        assertEquals(listOf(enable, AlertAction.Check, expand, AlertAction.Check, AlertAction.Disable), actions)
+        assertEquals(listOf(enable, AlertAction.Check, expand, AlertAction.Check, both, AlertAction.Disable), actions)
     }
 }

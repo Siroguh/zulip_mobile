@@ -275,7 +275,12 @@ Tap a sender’s name, use **View profile** in the message menu, or tap the pers
 
 **Alerts on this phone** lets you enable background checks separately for each account on Zulip feature level 366 or later. Android schedules a network check about every 15 minutes and can delay it to save battery. **Check now** runs one immediately. The first check skips existing messages. Each later check looks at up to 100 new unread messages, checking DMs and personal mentions first. Muted conversations, muted senders, collapsed messages, your own messages and group DMs with a muted participant are skipped. Wildcard mentions alone do not trigger alerts.
 
-To also check channel messages, select **Include followed topics and channels**, then **Turn on background checks** or **Update background checks**. Rill reads **Mobile push** under **Followed topics** and **Channel notifications**, including **Customize by channel** overrides. Following a topic can enable alerts even in a muted channel. Changing the selection clears the previous alert and skips existing messages. This option starts off, including for accounts already using background checks. The demo can preview the notification without scheduling a job.
+Two optional settings start off, including for accounts already using background checks:
+
+- **Include alert words** checks for messages Zulip marked as matching your alert words in unmuted topics, even when channel notifications are off. **Manage alert words** opens the same account-wide list as **Account → Alert words**. Edits there take effect immediately. Back returns to your selections. Word matches appear as **New channel message**, keeping the word private.
+- **Include followed topics and channels** reads **Mobile push** under **Followed topics** and **Channel notifications**, including **Customize by channel** overrides. Following a topic can enable alerts even in a muted channel.
+
+Select either or both, then **Turn on background checks** or **Update background checks**. Changing the selection clears the previous alert and skips existing messages. The 100-message limit is shared: DMs and mentions come first, then enabled channel notifications, then other topics checked for alert words. Busy accounts can miss alerts. The demo can preview the notification without scheduling a job.
 
 Each account has one alert for its latest eligible message. Tap to open that message with automatic reading paused. Alerts omit names and message text. Android notification settings control permission and sound. **Show test notification** works in the demo too. Turning off checks or signing out clears the account’s alert and its saved position.
 

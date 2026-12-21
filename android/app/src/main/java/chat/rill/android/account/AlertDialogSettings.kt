@@ -27,14 +27,14 @@ import java.time.Instant
 import java.time.ZoneId
 
 @Composable
-internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, supported: Boolean, back: () -> Unit) {
+internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, words: AlertWords, supported: Boolean, back: () -> Unit) {
     val context = LocalContext.current
     val android = remember(context) { AndroidAlerts(context.applicationContext) }
     val state = alerts?.state?.collectAsStateWithLifecycle()?.value
     val checked = state?.checked
-    val savedChannels = state?.channels == true
-    var channels by remember(alerts, savedChannels, checked != null) { mutableStateOf(savedChannels) }
-    val changing = checked != null && channels != savedChannels
+    val savedScope = state?.scope ?: AlertScope()
+    var scope by remember(alerts, savedScope, checked != null) { mutableStateOf(savedScope) }
+    val changing = checked != null && scope != savedScope
     val enabled = state?.busy != true
     var allowed by remember { mutableStateOf(false) }
     var denied by remember { mutableStateOf(false) }
@@ -52,9 +52,9 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, sup
         denied = !allowed
         if (!allowed) return
         if (sample) {
-            sent = runCatching { android.sample(channels) }.isSuccess
+            sent = runCatching { android.sample(scope.includesChannels) }.isSuccess
             denied = !sent
-        } else alerts?.run(if (checked == null || changing) AlertAction.Configure(channels) else AlertAction.Check)
+        } else alerts?.run(if (checked == null || changing) AlertAction.Configure(scope) else AlertAction.Check)
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { applyPermission() }
     fun request(test: Boolean) {
@@ -62,10 +62,13 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, sup
         sent = false
         if (android.allowed()) applyPermission() else permission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
+    val scroll = rememberScrollState()
+    // Keep unsaved choices and scroll position while the account's word editor is open.
+    if (words.panel.collectAsStateWithLifecycle().value != null) return
     AlertDialog(onDismissRequest = back, containerColor = palette.surface, modifier = Modifier.safeDrawingPadding(),
         properties = DialogProperties(decorFitsSystemWindows = false),
         title = { Text(stringResource(R.string.alert_settings), style = type.titleLarge) },
-        text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        text = { Column(Modifier.fillMaxWidth().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(account, style = type.titleSmall, color = palette.onSurface)
             if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (alerts == null) Text(stringResource(R.string.alert_demo))
@@ -82,7 +85,12 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, sup
                 state?.problem?.let { ProblemText(it) }
             }
             if (supported || alerts == null) {
-                Option(channels, R.string.alert_channels, enabled) { channels = it; sent = false }
+                Option(scope.words, R.string.alert_include_words, enabled) { scope = scope.copy(words = it); sent = false }
+                Column {
+                    Text(stringResource(R.string.alert_words_hint), style = type.bodySmall)
+                    TextButton(words::open, enabled = enabled) { Text(stringResource(R.string.alert_manage_words)) }
+                }
+                Option(scope.channels, R.string.alert_channels, enabled) { scope = scope.copy(channels = it); sent = false }
                 Text(stringResource(R.string.alert_channels_hint), style = type.bodySmall)
                 if (changing) Text(stringResource(R.string.alert_restart), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     style = type.bodySmall)

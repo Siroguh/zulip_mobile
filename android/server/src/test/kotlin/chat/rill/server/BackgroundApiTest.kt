@@ -10,6 +10,8 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BackgroundApiTest {
+    private val channelScope = AlertScope(channels = true)
+    private val wordScope = AlertScope(words = true)
     private fun fixture(name: String) = javaClass.getResource("/$name.json")!!.readText()
     private val snapshot = fixture("background-queue")
     private val messages = json.parseToJsonElement(fixture("messages")).jsonObject["messages"]!!.jsonArray
@@ -121,16 +123,95 @@ class BackgroundApiTest {
         }
     }
 
+    @Test fun `word checks ask Zulip for alerted messages independently of channel push preferences`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = server.api()
+            val snapshot = fixture("background-words")
+            server.queue(snapshot)
+            assertEquals(AlertCursor(113), api.backgroundAlerts(1, null, wordScope))
+            repeat(3) { server.takeRequest() }
+            server.queue(snapshot); server.page(message(110), message(112)); server.page(message(113))
+            val cursor = api.backgroundAlerts(1, AlertCursor(109), wordScope)
+            assertEquals(AlertCursor(113, AlertTarget(113, null, channel = true)), cursor)
+            server.takeRequest()
+            val form = server.takeRequest().body!!.utf8()
+            assertTrue("user_topic" in form && "subscription" in form)
+            assertFalse("alert_words" in form || "user_settings" in form)
+            assertEquals("DELETE", server.takeRequest().method)
+            assertEquals("[110,112]", server.takeRequest().url.queryParameter("message_ids"))
+            val request = server.takeRequest().url
+            assertEquals("[111,113]", request.queryParameter("message_ids"))
+            assertEquals("""[{"operator":"is","operand":"unread"},{"operator":"is","operand":"muted","negated":true},{"operator":"is","operand":"alerted"}]""",
+                request.queryParameter("narrow"))
+            assertNull(request.queryParameter("anchor"))
+            assertEquals("false", request.queryParameter("apply_markdown"))
+            server.queue(snapshot); server.page(message(113))
+            assertEquals(cursor, api.backgroundAlerts(1, cursor, wordScope))
+            server.queue(snapshot); server.page()
+            assertEquals(AlertCursor(113), api.backgroundAlerts(1, cursor, wordScope))
+        }
+    }
+
+    @Test fun `alert words respect mutes moves and flags and cannot replay a muted arrival`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = server.api()
+            val snapshot = fixture("background-words").replace("\"max_message_id\": 113,", "")
+            val row = message(113)
+            for (policy in listOf(0, 1)) {
+                server.queue(snapshot.replace("visibility_policy\": 2", "visibility_policy\": $policy"))
+                val through = api.backgroundAlerts(1, AlertCursor(112), wordScope)
+                assertEquals(AlertCursor(113), through)
+                server.queue(snapshot)
+                assertEquals(through, api.backgroundAlerts(1, through, wordScope))
+            }
+            for (bad in listOf(row.replace("has_alert_word", "mentioned"), row.replace("Inbox layout", "Moved"),
+                row.replace("\"stream_id\":20", "\"stream_id\":10"), row.replace("\"sender_id\":2", "\"sender_id\":1"),
+                row.replace("has_alert_word", "has_alert_word\",\"read"), row.replace("has_alert_word", "collapsed\",\"has_alert_word"))) {
+                server.queue(snapshot); server.page(bad)
+                assertEquals(AlertCursor(113), api.backgroundAlerts(1, AlertCursor(112), wordScope))
+            }
+            server.queue(snapshot.replace("\"muted_users\": []", "\"muted_users\": [{\"id\":2}]")); server.page(row)
+            assertEquals(AlertCursor(113), api.backgroundAlerts(1, AlertCursor(112), wordScope))
+            for (bad in listOf(listOf(row, row), listOf(message(111)))) {
+                server.queue(snapshot); server.page(*bad.toTypedArray())
+                assertEquals(Problem.Server, (runCatching { api.backgroundAlerts(1, AlertCursor(112), wordScope) }.exceptionOrNull() as ChatFailure).problem)
+            }
+        }
+    }
+
+    @Test fun `both alert options share one candidate budget and never double request a message`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = server.api()
+            val scope = AlertScope(channels = true, words = true)
+            val snapshot = fixture("background-channels")
+            server.queue(snapshot); server.page(message(112), message(113))
+            assertEquals(113L, api.backgroundAlerts(1, AlertCursor(109), scope).target?.message)
+            repeat(3) { server.takeRequest() }
+            assertEquals("[110,111,112,113]", server.takeRequest().url.queryParameter("message_ids"))
+            val busy = snapshot.replace("visibility_policy\": 3", "visibility_policy\": 2")
+                .replace("[111, 113]", ((1..109).toList() + listOf(111, 113)).toString())
+            server.queue(busy); server.page(message(112)); server.page(message(113))
+            assertEquals(113L, api.backgroundAlerts(1, AlertCursor(0), scope).target?.message)
+            repeat(3) { server.takeRequest() }
+            assertEquals("[110,112]", server.takeRequest().url.queryParameter("message_ids"))
+            val ids = server.takeRequest().url.queryParameter("message_ids")!!
+            assertEquals((14L..109L).toList() + listOf(111L, 113L), json.decodeFromString<List<Long>>(ids))
+        }
+    }
+
     @Test fun `following a topic never replays seen messages when the server omits max message ID`() = runBlocking {
         MockWebServer().use { server ->
             server.start()
             val api = server.api()
             val channels = fixture("background-channels").replace("\"max_message_id\": 113,", "")
             server.queue(channels.replace("visibility_policy\": 3", "visibility_policy\": 1"))
-            val muted = api.backgroundAlerts(1, AlertCursor(112), channels = true)
+            val muted = api.backgroundAlerts(1, AlertCursor(112), channelScope)
             assertEquals(AlertCursor(113), muted)
             server.queue(channels)
-            assertEquals(muted, api.backgroundAlerts(1, muted, channels = true))
+            assertEquals(muted, api.backgroundAlerts(1, muted, channelScope))
             assertEquals(6, server.requestCount)
         }
     }
@@ -149,7 +230,7 @@ class BackgroundApiTest {
             assertEquals("[112]", server.takeRequest().url.queryParameter("message_ids"))
 
             server.queue(channels); server.page(message(111), message(112), message(113))
-            val next = api.backgroundAlerts(1, before, channels = true)
+            val next = api.backgroundAlerts(1, before, channelScope)
             assertEquals(AlertCursor(113, AlertTarget(113, null, channel = true)), next)
             server.takeRequest()
             val form = server.takeRequest().body!!.utf8()
@@ -159,14 +240,14 @@ class BackgroundApiTest {
             assertEquals("[110,111,112,113]", server.takeRequest().url.queryParameter("message_ids"))
 
             server.queue(channels); server.page(message(113))
-            assertEquals(next, api.backgroundAlerts(1, next, channels = true))
+            assertEquals(next, api.backgroundAlerts(1, next, channelScope))
             for (row in listOf(message(113).replace("Inbox layout", "Elsewhere"),
                 message(113).replace("has_alert_word", "collapsed"), message(113).replace("has_alert_word", "read"))) {
                 server.queue(channels); server.page(row)
-                assertNull(api.backgroundAlerts(1, next, channels = true).target)
+                assertNull(api.backgroundAlerts(1, next, channelScope).target)
             }
             server.queue(channels.replace("topic_push_notifications\": true", "topic_push_notifications\": false"))
-            assertNull(api.backgroundAlerts(1, next, channels = true).target)
+            assertNull(api.backgroundAlerts(1, next, channelScope).target)
         }
     }
 }

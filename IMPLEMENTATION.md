@@ -173,13 +173,18 @@ Turning off server draft synchronization deletes the account’s drafts on Zulip
 
 In **Account → Notifications → Alerts on this phone**, turn on background checks for an account. Android schedules a check about every 15 minutes. Battery limits and network access can delay it. **Check now** runs a check immediately.
 
-Rill shows one alert per account for the latest new unread DM or @mention by default. Select **Include followed topics and channels** to also check messages covered by your Zulip mobile notification settings. Tap **Turn on background checks** or **Update background checks**. Changing this choice clears the previous alert and starts from now.
+Rill shows one alert per account for the latest new unread DM or @mention by default. Two options extend these checks:
+
+- **Include alert words** checks unmuted topics for your Zulip words and phrases. **Manage alert words** opens the account-wide list. Matches appear as **New channel message** without revealing the word.
+- **Include followed topics and channels** adds messages covered by your Zulip mobile notification settings.
+
+Tap **Turn on background checks** or **Update background checks**. Changing either option clears the previous alert and starts from now. Each check considers up to 100 new unread messages, prioritizing DMs and mentions.
 
 The alert hides names and message text. Tap it to open the message with automatic reading paused. **Show test notification** checks Android’s notification settings without contacting Zulip.
 
 Under **Account → Notifications**, check **Mobile push** in **Followed topics** and **Channel notifications**. Use **Customize by channel** for individual channels. You can follow a topic in a muted channel.
 
-![Channel alerts in the demo, mobile notifications for followed topics and a private Android test notification](android/docs/background-alerts.png)
+![Turning on word alerts, adding an alert phrase and checking the private Android test notification](android/docs/background-alerts.png)
 
 ### Mobile devices
 

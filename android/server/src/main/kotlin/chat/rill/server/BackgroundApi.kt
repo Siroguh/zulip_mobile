@@ -28,7 +28,7 @@ private fun JsonObject.target(me: Long, muted: Set<Long>, personal: Set<Long>, c
         }
         "stream" -> when {
             id in personal && "mentioned" in flags -> AlertTarget(id, null)
-            channels?.matches(this) == true -> AlertTarget(id, null, channel = true)
+            channels?.matches(this, "has_alert_word" in flags) == true -> AlertTarget(id, null, channel = true)
             else -> null
         }
         else -> invalid()
@@ -36,12 +36,16 @@ private fun JsonObject.target(me: Long, muted: Set<Long>, personal: Set<Long>, c
 }
 
 /** Snapshot unread IDs first, then ask for just the newest candidates that are still unread and unmuted. */
-internal suspend fun Api.backgroundAlerts(me: Long, before: AlertCursor?, channels: Boolean = false): AlertCursor {
+internal suspend fun Api.backgroundAlerts(me: Long, before: AlertCursor?, scope: AlertScope = AlertScope()): AlertCursor {
     val profile = get<User>("users/me")
     if (profile.id != me || !profile.active || profile.deleted) throw ChatFailure(Problem.Credentials)
     val types = """["message","update_message_flags","muted_users"]"""
-    val fetch = if (channels) """["message","update_message_flags","muted_users","user_topic","subscription","user_settings"]""" else types
-    val capabilities = if (channels) """{"empty_topic_name":true,"user_settings_object":true,"notification_settings_null":true}"""
+    val fetch = when {
+        scope.channels -> """["message","update_message_flags","muted_users","user_topic","subscription","user_settings"]"""
+        scope.words -> """["message","update_message_flags","muted_users","user_topic","subscription"]"""
+        else -> types
+    }
+    val capabilities = if (scope.channels) """{"empty_topic_name":true,"user_settings_object":true,"notification_settings_null":true}"""
         else """{"empty_topic_name":true}"""
     val data = post("register", mapOf("event_types" to types, "fetch_event_types" to fetch,
         "include_subscribers" to "false", "client_capabilities" to capabilities))
@@ -53,7 +57,7 @@ internal suspend fun Api.backgroundAlerts(me: Long, before: AlertCursor?, channe
     val muted = data.array("muted_users").map { (it as? JsonObject)?.get("id").positive() }.toSet()
     val unread = data["unread_msgs"] as? JsonObject ?: invalid()
     val personal = unread.candidates()
-    val activity = if (channels) ChannelAlerts.from(data, unread) else null
+    val activity = if (scope.includesChannels) ChannelAlerts.from(data, unread, scope) else null
     // max_message_id is deprecated. Fall back to the newest message only when opting in:
     // later checks must never skip messages arriving after the snapshot.
     val latest = data.number("max_message_id")?.coerceAtLeast(0) ?: if (before == null) {
@@ -64,18 +68,33 @@ internal suspend fun Api.backgroundAlerts(me: Long, before: AlertCursor?, channe
     if (before == null) return AlertCursor(latest)
     // Keep room for DMs and mentions even when a busy channel fills the queue.
     val ids = personal.filter { it > before.through }.sortedDescending().take(100).toMutableSet()
-    if (activity != null && ids.size < 100) ids += activity.ids.filter { it > before.through && it !in ids }
+    if (activity != null && ids.size < 100) ids += activity.ids.filter { it > before.through && it !in ids && it !in activity.wordOnly }
         .sortedDescending().take(100 - ids.size)
-    before.target?.message?.takeIf { it in personal || activity?.ids?.contains(it) == true }?.let(ids::add)
-    if (ids.isEmpty()) return before.advance(latest, emptyList())
-    val narrow = """[{"operator":"is","operand":"unread"},{"operator":"is","operand":"muted","negated":true}]"""
-    val response = get<JsonObject>("messages", mapOf("message_ids" to json.encodeToString(ids.sorted()), "narrow" to narrow,
-        "allow_empty_topic_name" to "true", "apply_markdown" to "false"))
-    response.requireApplied()
-    val eligible = response.array("messages").mapNotNull { item ->
-        val row = item as? JsonObject ?: invalid()
-        if (row["id"].positive() !in ids) invalid()
-        row.target(me, muted, personal, activity)
+    // Let Zulip filter the remaining topics. Never fetch the user's word list or
+    // download a busy channel's unrelated messages to search their text locally.
+    val words = mutableSetOf<Long>()
+    if (activity != null && ids.size < 100) words += activity.wordOnly.filter { it > before.through && it !in ids }
+        .sortedDescending().take(100 - ids.size)
+    before.target?.message?.let { id ->
+        when {
+            id in personal -> ids.add(id)
+            activity != null && id in activity.wordOnly -> words.add(id)
+            activity != null && id in activity.ids -> ids.add(id)
+        }
     }
-    return before.advance(latest, eligible)
+    suspend fun check(selected: Set<Long>, alerted: Boolean): List<AlertTarget> {
+        if (selected.isEmpty()) return emptyList()
+        val condition = if (alerted) """,{"operator":"is","operand":"alerted"}""" else ""
+        val narrow = """[{"operator":"is","operand":"unread"},{"operator":"is","operand":"muted","negated":true}$condition]"""
+        val response = get<JsonObject>("messages", mapOf("message_ids" to json.encodeToString(selected.sorted()), "narrow" to narrow,
+            "allow_empty_topic_name" to "true", "apply_markdown" to "false"))
+        response.requireApplied()
+        val remaining = selected.toMutableSet()
+        return response.array("messages").mapNotNull { item ->
+            val row = item as? JsonObject ?: invalid()
+            if (!remaining.remove(row["id"].positive())) invalid()
+            row.target(me, muted, personal, activity)
+        }
+    }
+    return before.advance(latest, check(ids, false) + check(words, true))
 }

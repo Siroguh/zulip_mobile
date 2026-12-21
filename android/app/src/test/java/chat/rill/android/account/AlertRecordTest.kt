@@ -14,17 +14,27 @@ class AlertRecordTest {
         assertEquals(AlertRecord(AlertCursor(113, AlertTarget(112, setOf(1, 3))), 123, token), read(",112,[1,3]"))
     }
 
+    @Test fun `channel opt ins from version two do not enable word checks or invalidate outstanding alerts`() {
+        val token = UUID.randomUUID()
+        fun read(tail: String) = AlertRecord.decode("""[2,113,123,"$token",true$tail]""".toByteArray())
+        val scope = AlertScope(channels = true)
+        assertEquals(AlertRecord(AlertCursor(113), 123, token, scope), read(""))
+        assertEquals(AlertRecord(AlertCursor(113, AlertTarget(112, setOf(1, 3))), 123, token, scope), read(",112,false,[1,3]"))
+        assertEquals(AlertRecord(AlertCursor(113, AlertTarget(113, null, channel = true)), 123, token, scope), read(",113,true"))
+    }
+
     @Test fun `remember the chosen scope after checking and opening each kind of alert`() {
         val dm = AlertTarget(112, setOf(1, 3))
+        for (scope in listOf(AlertScope(channels = true), AlertScope(words = true), AlertScope(true, true)))
         for (target in listOf(null, dm, AlertTarget(110, null), AlertTarget(113, null, channel = true))) {
-            val saved = AlertRecord(AlertCursor(113, target), 123, channels = true)
+            val saved = AlertRecord(AlertCursor(113, target), 123, scope = scope)
             val restored = AlertRecord.decode(saved.encode())
             assertEquals(saved, restored)
             val cleared = restored.consumed()
             assertNotEquals(saved.token, cleared.token)
             assertNull(cleared.cursor.target)
             assertEquals(113L, cleared.cursor.through)
-            assertTrue(cleared.channels)
+            assertEquals(scope, cleared.settings().scope)
         }
     }
 }
