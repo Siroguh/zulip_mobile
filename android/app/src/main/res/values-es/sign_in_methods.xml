@@ -1,0 +1,15 @@
+<resources>
+    <string name="sign_in_methods">Métodos de inicio de sesión</string>
+    <string name="method_email">Correo y contraseña</string>
+    <string name="method_scope">Elige cómo iniciar sesión en esta organización.</string>
+    <string name="method_owner_only">Solo los propietarios pueden cambiar los métodos de inicio de sesión.</string>
+    <string name="method_unavailable">Este método no está disponible en esta organización.</string>
+    <string name="method_cannot_restore">Si lo desactivas, no podrás volver a activarlo mientras no esté disponible.</string>
+    <string name="method_last">Mantén activo al menos un método de inicio de sesión.</string>
+    <string name="method_review">Revisar cambios de acceso</string>
+    <string name="method_enable">Activar: %1$s</string>
+    <string name="method_disable">Desactivar: %1$s</string>
+    <string name="method_remain">Tras guardar, se podrá iniciar sesión con: %1$s.</string>
+    <string name="method_lockout">Antes de desactivar un método, prueba otro. Tanto tú como otros miembros podríais perder el acceso.</string>
+    <string name="method_saved">Métodos de inicio de sesión guardados.</string>
+</resources>

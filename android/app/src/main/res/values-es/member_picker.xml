@@ -1,0 +1,21 @@
+<resources>
+    <string name="from_channel">Añadir desde un canal</string>
+    <string name="from_group">Añadir desde un grupo</string>
+    <string name="subscribe_group_note">Elige a quién suscribir a #%1$s. Incluye los miembros de subgrupos activos. Los cambios futuros en el grupo no afectarán a las suscripciones.</string>
+    <string name="subscribe_channel_note">Elige a quién suscribir a #%1$s. Los cambios futuros en el canal de origen no afectarán a las suscripciones.</string>
+    <string name="batch_source">De %2$s · Selección: %1$d</string>
+    <string name="batch_subscribe">Suscribir (%1$d)</string>
+    <string name="batch_confirmed">Suscripciones confirmadas: %1$d de %2$d.</string>
+    <string name="batch_unverified">No se pudieron confirmar los cambios. Revisa Suscriptores antes de volver a intentarlo.</string>
+    <string name="batch_limit">El bot de notificaciones no enviará mensajes directos. Límite por solicitud: %1$d.</string>
+    <string name="batch_notified">El bot de notificaciones envió mensajes directos.</string>
+    <string name="batch_silent">El bot de notificaciones no envió mensajes directos.</string>
+    <string name="copy_to_group">Elige suscriptores para añadirlos como miembros directos. El grupo no reflejará cambios futuros del canal. Revisa los cambios antes de guardar.</string>
+    <string name="member_selection">Selección: %1$d</string>
+    <string name="choose_all_members">Seleccionar todo</string>
+    <string name="clear_members">Borrar selección</string>
+    <string name="choose_matching_members">Seleccionar coincidencias</string>
+    <string name="clear_matching_members">Deseleccionar coincidencias</string>
+    <string name="no_new_members">No hay más personas disponibles para añadir.</string>
+    <string name="use_selection">Usar selección</string>
+</resources>

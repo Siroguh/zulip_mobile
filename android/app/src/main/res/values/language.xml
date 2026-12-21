@@ -3,6 +3,9 @@
     <string name="organization_language">Organization language</string>
     <string name="language_search">Search languages</string>
     <string name="current_language">Current: %1$s</string>
-    <string name="language_hint">Changes Zulip on web and desktop, email notifications and automated messages sent to you. Rill’s menus stay in English.</string>
+    <string name="language_hint">Changes Zulip on web and desktop, email notifications and automated messages sent to you. Use Rill language for this app’s menus.</string>
+    <string name="app_language">Rill language</string>
+    <string name="app_language_hint">Applies to all accounts on this device. Your Zulip language stays the same.</string>
+    <string name="zulip_language">Zulip language</string>
     <string name="organization_language_hint">Changes automated channel notices and invitation emails. New accounts use this language when Zulip can’t detect a preference. Existing members keep their personal settings.</string>
 </resources>

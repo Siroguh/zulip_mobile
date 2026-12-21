@@ -1,0 +1,13 @@
+<resources>
+    <string name="identity_title">Identidad de usuario</string>
+    <string name="identity_scope">Elige qué datos de su cuenta puede cambiar cada persona. Los propietarios y administradores podrán seguir editando los suyos.</string>
+    <string name="identity_name">Impedir cambios de nombre</string>
+    <string name="identity_email">Impedir cambios de correo electrónico</string>
+    <string name="identity_picture">Impedir cambios de foto de perfil</string>
+    <string name="identity_locked">Obligatorio en este servidor.</string>
+    <string name="identity_prevent">Solo los propietarios y administradores podrán cambiar este dato de sus cuentas. Los datos actuales se conservan.</string>
+    <string name="identity_allow">Cada persona podrá cambiar este dato de su cuenta según las demás políticas de la organización.</string>
+    <string name="identity_unique">Exigir nombres únicos</string>
+    <string name="identity_unique_hint">Zulip comprueba al registrarse o cambiar de nombre que el nombre no esté repetido, sin distinguir mayúsculas de minúsculas. Se conservan los duplicados existentes.</string>
+    <string name="identity_duplicates">Se podrá elegir un nombre que ya use otra persona.</string>
+</resources>

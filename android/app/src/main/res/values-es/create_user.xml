@@ -1,0 +1,14 @@
+<resources>
+    <string name="create_user">Crear cuenta</string>
+    <string name="create_user_permission">Se creará una cuenta de miembro de inmediato. Zulip requiere un permiso específico para crear usuarios. Si quieres que la persona elija su contraseña, envíale una invitación.</string>
+    <string name="create_user_demo">Usa un correo y una contraseña inventados. Las cuentas de la demo solo existen en esta sesión.</string>
+    <string name="create_user_review">Revisar cuenta</string>
+    <string name="create_user_confirm">¿Crear ahora esta cuenta de miembro? Comparte la contraseña inicial de forma segura con el nuevo miembro. Rill no la guardará.</string>
+    <string name="create_user_success">Cuenta creada</string>
+    <string name="create_user_id">Miembro n.º %1$d</string>
+    <string name="create_user_find">Mostrar en el directorio</string>
+    <string name="create_user_rejected">Zulip rechazó la solicitud. Comprueba tu permiso para crear usuarios, el nombre, el correo y la seguridad de la contraseña.</string>
+    <string name="create_user_uncertain">No se pudo confirmar la creación</string>
+    <string name="create_user_check">Es posible que la cuenta ya exista. Comprueba el directorio antes de volver a intentarlo.</string>
+    <string name="create_user_login">El acceso con correo y contraseña está desactivado. El nuevo miembro necesitará otro método de acceso.</string>
+</resources>

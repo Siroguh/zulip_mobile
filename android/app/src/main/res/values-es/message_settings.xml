@@ -1,0 +1,29 @@
+<resources>
+    <string name="message_rules_title">Edición, eliminación y traslado</string>
+    <string name="message_rules_editing">Permitir editar los mensajes propios</string>
+    <string name="message_rules_scope">Los cambios se aplican a los mensajes actuales y futuros. Gestiona quién puede eliminar o mover mensajes en Permisos de la organización.</string>
+    <string name="message_rules_history">Historial de cambios visible</string>
+    <string name="history_all_changes">Ediciones y traslados</string>
+    <string name="history_moves_only">Solo traslados</string>
+    <string name="history_no_changes">Oculto</string>
+    <string name="history_scope">Quien pueda leer un mensaje podrá ver el historial que permitas. Mostrar las ediciones puede revelar texto anterior. Aunque ocultes el historial, se conserva en el servidor.</string>
+    <string name="message_rules_limits">Plazos</string>
+    <string name="limit_edit_message">Editar mensajes propios</string>
+    <string name="limit_delete_message">Eliminar mensajes propios</string>
+    <string name="limit_within_channel">Mover entre temas</string>
+    <string name="limit_across_channels">Mover entre canales</string>
+    <string name="limit_edit_scope">El plazo comienza al enviar el mensaje. Editarlo no reinicia el plazo.</string>
+    <string name="limit_delete_scope">El plazo comienza al enviar el mensaje. Se excluye a quienes pueden eliminar mensajes de cualquier persona.</string>
+    <string name="limit_move_scope">El plazo comienza al enviar el mensaje. Se excluye a moderadores, administradores y propietarios.</string>
+    <string name="message_unlimited">Sin límite de tiempo</string>
+    <string name="message_limit_amount">Duración</string>
+    <string name="message_limit_invalid">Introduce un número entero positivo de hasta %1$d.</string>
+    <string name="limit_unit_seconds">Segundos</string>
+    <string name="limit_unit_minutes">Minutos</string>
+    <string name="limit_unit_hours">Horas</string>
+    <string name="limit_unit_days">Días</string>
+    <plurals name="message_seconds"><item quantity="one">%d segundo</item><item quantity="many">%d segundos</item><item quantity="other">%d segundos</item></plurals>
+    <plurals name="message_minutes"><item quantity="one">%d minuto</item><item quantity="many">%d minutos</item><item quantity="other">%d minutos</item></plurals>
+    <plurals name="message_hours"><item quantity="one">%d hora</item><item quantity="many">%d horas</item><item quantity="other">%d horas</item></plurals>
+    <plurals name="message_days"><item quantity="one">%d día</item><item quantity="many">%d días</item><item quantity="other">%d días</item></plurals>
+</resources>

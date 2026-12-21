@@ -1,0 +1,21 @@
+<resources>
+    <string name="sign_in_again">Volver a iniciar sesión</string>
+    <string name="restore_account">Inicia sesión con la misma cuenta (%1$s) para conservar los borradores en este dispositivo.</string>
+    <string name="dismiss">Cerrar</string>
+    <string name="personal_key">Clave de API personal</string>
+    <string name="personal_key_access">Verifica tu identidad para ver, copiar o sustituir la clave.</string>
+    <string name="personal_key_device">Usar desbloqueo del dispositivo</string>
+    <string name="personal_key_lock">Si accedes sin contraseña, configura el bloqueo de pantalla de Android para verificar tu identidad aquí.</string>
+    <string name="personal_key_unlock">Verificar contraseña</string>
+    <string name="personal_key_failed">No se pudo verificar la cuenta. Comprueba el usuario y la contraseña o vuelve a iniciar sesión.</string>
+    <string name="personal_key_note">Quien tenga esta clave puede actuar en tu nombre. Protégela igual que tu contraseña. Para integraciones, usa la clave de un bot.</string>
+    <string name="personal_key_replace">¿Sustituir tu clave de API?</string>
+    <string name="personal_key_effect">Tu clave dejará de funcionar inmediatamente. Es posible que se cierre tu sesión en otros dispositivos móviles. Las aplicaciones y scripts que usen la clave anterior necesitarán la nueva. Rill actualizará esta sesión.</string>
+    <string name="personal_key_old_push">En servidores antiguos, algunos dispositivos podrían seguir recibiendo notificaciones push cifradas.</string>
+    <string name="personal_key_done">Clave sustituida. Rill usa la nueva clave.</string>
+    <string name="personal_key_storage">Rill no pudo guardar la nueva clave en el dispositivo. Puede que debas volver a iniciar sesión tras cerrar la aplicación.</string>
+    <string name="personal_key_unconfirmed">La clave podría haber cambiado. Comprueba tu clave de API en la web de Zulip y vuelve a iniciar sesión antes de intentar sustituirla.</string>
+    <string name="personal_key_demo">Introduce demo-only para probar la gestión de una clave de ejemplo. Nunca escribas aquí tu contraseña real.</string>
+    <string name="personal_key_demo_review">Solo cambiará la clave de ejemplo de esta demo. No afecta a otros dispositivos ni cuentas.</string>
+    <string name="personal_key_demo_done">Clave de ejemplo sustituida.</string>
+</resources>

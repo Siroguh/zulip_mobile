@@ -1,0 +1,10 @@
+<resources>
+    <string name="gif_link_only">Tu organización muestra los GIF como enlaces. Añade una descripción después de insertar uno.</string>
+    <string name="message_previews">Vistas previas de mensajes</string>
+    <string name="message_preview_scope">Estos ajustes afectan a los mensajes nuevos de toda la organización. Los mensajes existentes conservan sus vistas previas.</string>
+    <string name="message_preview_images">Mostrar imágenes y vídeos enlazados</string>
+    <string name="message_preview_websites">Mostrar vistas previas de sitios web</string>
+    <string name="message_preview_size">Tamaño de imágenes y vídeos</string>
+    <string name="message_preview_size_hint">Define la altura de las miniaturas para todos. En teléfonos, el ancho disponible puede limitar el tamaño.</string>
+    <string name="message_preview_percent">%1$d%%</string>
+</resources>

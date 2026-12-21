@@ -1,0 +1,17 @@
+<resources>
+    <string name="reset_existing">Restablecer ajustes de usuarios existentes</string>
+    <string name="reset_find">Buscar ajustes</string>
+    <string name="reset_help">Elige un ajuste para aplicar su valor predeterminado actual. Podrás revisar a quién afecta antes de cambiar nada.</string>
+    <string name="reset_review">¿Restablecer ajustes de usuario?</string>
+    <string name="reset_default">Valor predeterminado: %1$s</string>
+    <string name="reset_targets">Cuentas activas: %1$d · Desactivadas: %2$d</string>
+    <string name="reset_included">Incluye tu cuenta y las de invitados. Se excluyen los bots.</string>
+    <string name="reset_preserve">Conservar elecciones personales</string>
+    <string name="reset_override">Restablecer para todos, incluso para quienes cambiaron este ajuste</string>
+    <string name="reset_preserve_hint">Zulip omite a quienes ya configuraron esta preferencia personalmente.</string>
+    <string name="reset_drafts_warning">Entiendo que desactivar la sincronización elimina definitivamente los borradores del servidor de los usuarios afectados.</string>
+    <string name="reset_apply">Aplicar valor predeterminado</string>
+    <string name="reset_accepted">Zulip aceptó el restablecimiento. No informa de cuántas cuentas cambiaron.</string>
+    <string name="reset_changed">Puede que hayan cambiado el valor predeterminado, los usuarios o tu acceso. Vuelve atrás y revisa los ajustes actuales.</string>
+    <string name="reset_uncertain">Rill no pudo confirmar el restablecimiento. Consulta a un usuario afectado antes de volver a intentarlo.</string>
+</resources>

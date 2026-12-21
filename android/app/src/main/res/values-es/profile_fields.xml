@@ -1,0 +1,52 @@
+<resources>
+    <string name="profile_fields">Campos de perfil personalizados</string>
+    <string name="profile_missing">Completa estos campos obligatorios: %1$s.</string>
+    <string name="profile_missing_managed">Pide a un administrador que complete: %1$s.</string>
+    <string name="fields_scope">Estos campos aparecen en los perfiles de los miembros de %1$s.</string>
+    <string name="field_add">Añadir campo</string>
+    <string name="field_edit">Editar campo</string>
+    <string name="field_delete">Eliminar campo</string>
+    <string name="fields_order">Reordenar campos</string>
+    <string name="fields_filter">Buscar un campo</string>
+    <string name="fields_saved">Campos de perfil guardados.</string>
+    <string name="fields_changed">Los campos del perfil o tus permisos han cambiado. Revisa la lista actual antes de guardar.</string>
+    <string name="fields_unconfirmed">No se pudo confirmar el cambio. Actualiza la lista antes de reintentarlo.</string>
+    <string name="field_pick">Elige un tipo de campo. No podrás cambiarlo después de crear el campo.</string>
+    <string name="field_short">Texto corto</string>
+    <string name="field_paragraph">Párrafo</string>
+    <string name="field_dropdown">Desplegable</string>
+    <string name="field_date">Fecha</string>
+    <string name="field_link">Enlace</string>
+    <string name="field_users">Usuarios</string>
+    <string name="field_external">Cuenta externa</string>
+    <string name="field_providers">Cuentas integradas</string>
+    <string name="field_pronouns">Pronombres</string>
+    <string name="field_unavailable">Este campo no se puede editar aquí.</string>
+    <string name="field_label">Nombre del campo</string>
+    <string name="field_label_hint">Hasta 40 caracteres</string>
+    <string name="field_help">Texto de ayuda</string>
+    <string name="field_help_hint">Opcional · hasta 80 caracteres</string>
+    <string name="field_pattern">Patrón de URL del perfil</string>
+    <string name="field_pattern_hint" formatted="false">https://example.org/%(username)s</string>
+    <string name="field_pattern_error" formatted="false">Déjalo en blanco o incluye %(username)s exactamente una vez.</string>
+    <string name="field_option">Opción %1$d</string>
+    <string name="field_options_error">Añade al menos una opción. Cada opción necesita una etiqueta distinta y no vacía.</string>
+    <string name="field_duplicate">Ya existe un campo con este nombre.</string>
+    <string name="field_name_error">Introduce un nombre de 1 a 40 caracteres.</string>
+    <string name="field_hint_error">Limita el texto de ayuda a 80 caracteres.</string>
+    <string name="field_summary_error">Solo pueden aparecer dos campos en los resúmenes de perfil. Quita otro campo del resumen primero.</string>
+    <string name="field_required">Obligatorio</string>
+    <string name="field_editable">Los miembros pueden editar este campo</string>
+    <string name="field_summary">Mostrar en resúmenes de perfil</string>
+    <string name="field_summary_short">Resumen de perfil</string>
+    <string name="field_clear_help">Quitar texto de ayuda</string>
+    <string name="field_clear_pattern">Quitar patrón de URL del perfil</string>
+    <string name="field_matching">Buscar por este campo en las sugerencias de personas</string>
+    <string name="field_admin_only">Solo los administradores pueden editar los valores.</string>
+    <string name="field_optional">Opcional</string>
+    <string name="field_no_summary">Oculto en resúmenes de perfil</string>
+    <string name="field_no_matching">No se usa para sugerencias</string>
+    <string name="field_was">Antes: %1$s</string>
+    <string name="field_delete_warning">Se eliminarán definitivamente «%1$s» y sus valores guardados de todos los perfiles. Esta acción es irreversible.</string>
+    <string name="field_remove_warning">Los miembros que hayan seleccionado estas opciones perderán los valores guardados: %1$s.</string>
+</resources>

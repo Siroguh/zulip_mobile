@@ -1,0 +1,32 @@
+<resources>
+    <string name="data_exports">Exportaciones de datos</string>
+    <string name="demo_exports">Las exportaciones de la demo solo contienen un archivo de ejemplo. No pueden importarse en Zulip.</string>
+    <string name="data_exports_detail">Archivos para importar en otra organización de Zulip. Las exportaciones grandes pueden tardar hasta una hora.</string>
+    <string name="new_export">Nueva exportación</string>
+    <string name="export_type">Tipo de exportación</string>
+    <string name="public_export">Solo datos públicos</string>
+    <string name="consent_export">Datos privados con consentimiento</string>
+    <string name="all_export">Todos los datos públicos y privados</string>
+    <string name="unknown_export">Tipo de exportación desconocido</string>
+    <string name="export_public_scope">Incluye mensajes públicos, ajustes de usuario y suscripciones a canales.</string>
+    <string name="export_public_only">Excluye mensajes directos y de canales privados.</string>
+    <string name="export_consent_scope">Incluye también todos los mensajes directos y de canales privados accesibles para quienes den su consentimiento, incluso los escritos por otras personas.</string>
+    <string name="export_all_scope">Incluye también todos los mensajes directos y de canales privados sin pedir consentimiento a los miembros.</string>
+    <string name="export_access">Los administradores y propietarios de la organización pueden descargar el archivo.</string>
+    <string name="start_export">Iniciar exportación</string>
+    <string name="export_requested">Solicitud aceptada. Consulta el estado abajo.</string>
+    <string name="export_unconfirmed">No se pudo confirmar el cambio. Revisa la lista de exportaciones antes de reintentarlo.</string>
+    <string name="export_removed">Exportación eliminada del servidor.</string>
+    <string name="no_exports">Aún no hay exportaciones.</string>
+    <string name="export_title">#%1$d · %2$s</string>
+    <string name="export_ready">Lista para descargar</string>
+    <string name="export_pending">En curso</string>
+    <string name="export_failed">Fallida</string>
+    <string name="export_deleted">Eliminada</string>
+    <string name="export_prior">Servidor anterior · Archivo no disponible</string>
+    <string name="export_unavailable">Archivo no disponible</string>
+    <string name="delete_export">¿Eliminar exportación?</string>
+    <string name="delete_export_detail">Se eliminará definitivamente el archivo de Zulip para todos. Se conservarán las copias descargadas y el registro de la exportación.</string>
+    <string name="save_export">¿Guardar exportación?</string>
+    <string name="save_export_detail">Cualquiera con acceso al archivo podrá leer su contenido. Elige una ubicación privada. El archivo no se elimina al cerrar sesión.</string>
+</resources>

@@ -1,0 +1,38 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="write_opencode">Escribir con OpenCode</string>
+    <string name="writer_pair_info" tools:ignore="TypographyDashes">Ejecuta opencode pair --url https://tu-servidor con la dirección HTTPS de tu servidor. Escanea el código QR o pega el enlace en menos de 5 minutos. Comprueba la dirección antes de conectar.</string>
+    <string name="writer_scan">Escanear código QR</string>
+    <string name="writer_paste">Pegar enlace</string>
+    <string name="writer_camera_error">Cámara no disponible. Permite el acceso a la cámara o pega un enlace de vinculación.</string>
+    <string name="writer_invalid" tools:ignore="TypographyDashes">Usa un enlace HTTPS de vinculación de OpenCode. Si el servidor es remoto, ejecuta allí opencode pair --url https://tu-servidor.</string>
+    <string name="writer_test">Probar conexión</string>
+    <string name="writer_connected">Conectado · OpenCode %1$s</string>
+    <string name="writer_test_error">Error de conexión. Comprueba la dirección del servidor y la red o vuelve a vincularlo.</string>
+    <string name="writer_change">Cambiar servidor</string>
+    <string name="writer_link">Enlace de vinculación</string>
+    <string name="writer_pair">Conectar</string>
+    <string name="writer_disconnect">Desconectar</string>
+    <string name="writer_demo">Demo · Respuesta fija de ejemplo. Nada sale del dispositivo.</string>
+    <string name="writer_sample">Preparando la respuesta de ejemplo…</string>
+    <string name="writer_privacy">Rill envía tu instrucción sin incluir el chat ni el borrador. OpenCode puede leer archivos y ejecutar herramientas sin pedir permiso. Usa un servidor que limite todas las escrituras a %1$s.</string>
+    <string name="writer_prompt">¿Qué debe decir el mensaje?</string>
+    <string name="writer_generate">Generar</string>
+    <string name="writer_starting">Conectando con OpenCode…</string>
+    <string name="writer_queued">OpenCode está escribiendo…</string>
+    <string name="writer_review">Revisar respuesta de OpenCode</string>
+    <string name="writer_attention">OpenCode · Comprobar solicitud</string>
+    <string name="writer_wait">Espera a que OpenCode acepte la solicitud antes de salir de Rill.</string>
+    <string name="writer_return">Puedes cerrar Rill. Vuelve a esta conversación para revisar la respuesta.</string>
+    <string name="writer_elsewhere">Abre esta conversación para revisar la solicitud. Solo puedes tener una solicitud a la vez.</string>
+    <string name="writer_edit">Puedes editar el mensaje antes de enviarlo.</string>
+    <string name="writer_append">Añadir al borrador</string>
+    <string name="writer_discard_info">Al descartar se elimina esta solicitud de Rill. La sesión de OpenCode puede continuar.</string>
+    <string name="writer_pair_error">Respuesta inesperada del servidor. Comprueba que la dirección corresponda a tu servidor de OpenCode.</string>
+    <string name="writer_pair_rejected">OpenCode rechazó el código. Puede que haya caducado o ya se haya usado. Ejecuta opencode pair otra vez y escanea el nuevo código QR en menos de 5 minutos.</string>
+    <string name="writer_pair_network">No se puede contactar con el servidor. Comprueba la red o VPN del teléfono y vuelve a intentarlo.</string>
+    <string name="writer_pair_tls">No se pudo verificar la conexión segura. Comprueba la dirección del servidor y el certificado HTTPS.</string>
+    <string name="writer_connection_error">No se pudo contactar con OpenCode. Reinténtalo para comprobar la misma solicitud.</string>
+    <string name="writer_session_error">No se pudo verificar la sesión de OpenCode. Comprueba que %1$s exista en el servidor y que este admita permisos de sesión. Reinténtalo o descarta la solicitud para iniciar otra sesión.</string>
+    <string name="writer_generation_error">No se recibió una respuesta completa. Reinténtalo para iniciar otra sesión.</string>
+    <string name="writer_storage_error">No se pudieron guardar los cambios en el dispositivo.</string>
+</resources>

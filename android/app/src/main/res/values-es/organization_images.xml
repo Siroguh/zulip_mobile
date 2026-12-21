@@ -1,0 +1,13 @@
+<resources>
+    <string name="org_images">Icono y logotipos</string>
+    <string name="org_icon">Icono de la organización</string>
+    <string name="org_logo_light">Logotipo del tema claro</string>
+    <string name="org_logo_dark">Logotipo del tema oscuro</string>
+    <string name="org_image_default">Valor del servidor</string>
+    <string name="org_image_current">Imagen personalizada</string>
+    <string name="org_image_preview">Vista previa · Sin guardar</string>
+    <string name="org_icon_hint">Elige una imagen cuadrada para la página de acceso y el selector de aplicaciones. Rill la recorta en forma de cuadrado y guarda un PNG de hasta %1$d MiB.</string>
+    <string name="org_logo_hint">Usa una imagen apaisada y transparente para la cabecera de la web y el escritorio. Zulip recomienda al menos 800 × 80 píxeles. Rill mantiene las proporciones y guarda un PNG de hasta %1$d MiB.</string>
+    <string name="org_image_reset">Restaurar valor predeterminado</string>
+    <string name="org_image_reset_note">¿Restaurar el valor predeterminado de «%1$s» en %2$s? El resto de imágenes no cambiará.</string>
+</resources>

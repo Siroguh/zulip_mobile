@@ -1,0 +1,17 @@
+<resources>
+    <string name="call_provider">Proveedor de llamadas</string>
+    <string name="call_none">Ninguno</string>
+    <string name="call_scope">Elige cómo se crean los enlaces de llamadas en toda la organización. Los enlaces existentes seguirán en los mensajes.</string>
+    <string name="call_disabled">Nadie podrá usar Añadir enlace de llamada. Se podrán seguir pegando enlaces de reuniones.</string>
+    <string name="call_custom">Usar un servidor de Jitsi personalizado</string>
+    <string name="call_server">URL del servidor de Jitsi</string>
+    <string name="call_default">Valor del servidor: %1$s</string>
+    <string name="call_custom_address">Servidor personalizado: %1$s</string>
+    <string name="call_missing">Este servidor no tiene una dirección de Jitsi predeterminada. Introduce una dirección personalizada para usar Jitsi Meet.</string>
+    <string name="call_unavailable">Pide al administrador del servidor que configure una dirección de Jitsi.</string>
+    <string name="call_invalid">Introduce una dirección HTTPS de hasta 200 caracteres, sin credenciales ni fragmentos con #.</string>
+    <string name="call_discard">¿Descartar los cambios del proveedor de llamadas?</string>
+    <string name="call_review_title">Revisar proveedor de llamadas</string>
+    <string name="call_before">Actual</string>
+    <string name="call_after">Propuesto</string>
+</resources>

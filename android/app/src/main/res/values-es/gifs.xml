@@ -1,0 +1,21 @@
+<resources>
+    <string name="insert_gif">Insertar GIF</string>
+    <string name="gif_demo">Demo sin conexión · GIF de ejemplo</string>
+    <string name="gif_provider">Ofrecido por %1$s</string>
+    <string name="gif_privacy">%1$s recibe tu búsqueda al pulsar Buscar. Al buscar o explorar Destacados también compartes tu dirección IP con %1$s.</string>
+    <string name="gif_proxy">Zulip</string>
+    <string name="gif_search">Buscar GIF</string>
+    <string name="gif_submit">Buscar imágenes GIF</string>
+    <string name="gif_featured">Destacados</string>
+    <string name="gif_result">GIF %1$d</string>
+    <string name="gif_more">Más GIF</string>
+    <string name="gif_load">Cargar GIF de %1$s</string>
+    <string name="gif_retry">No se pudo cargar el GIF de %1$s. Reintentar</string>
+    <string name="gif_policy">Selector de GIF</string>
+    <string name="gif_disabled">Desactivado</string>
+    <string name="gif_g">G · Todos los públicos</string>
+    <string name="gif_pg">PG · Supervisión parental</string>
+    <string name="gif_pg13">PG-13 · Precaución con menores de 13 años</string>
+    <string name="gif_r">R · Restringido</string>
+    <string name="gif_scope">Define la clasificación máxima del selector de GIF para todos. Aunque lo desactives, se podrán subir GIF y compartir enlaces. Para que funcione la búsqueda, un administrador del servidor debe configurar un proveedor.</string>
+</resources>

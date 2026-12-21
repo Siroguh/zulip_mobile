@@ -96,6 +96,9 @@ fun SignIn(session: Session, model: SessionModel) {
                     session.adding -> R.string.add_account
                     else -> R.string.sign_in
                 }), style = type.titleMedium)
+                if (server == null && !restoring && !session.busy) Box(Modifier.align(Alignment.CenterEnd)) {
+                    AppLanguage(compact = true)
+                }
             }
             val scroll = key(server) { rememberScrollState() }
             Column(Modifier.weight(1f, fill = !roomy).fillMaxWidth().verticalScroll(scroll)

@@ -1,0 +1,9 @@
+<resources>
+    <string name="export_consent">Consentimiento de exportación</string>
+    <string name="export_consent_detail">En las exportaciones con consentimiento, quienes aceptan permiten a los administradores exportar los mensajes privados a los que tienen acceso.</string>
+    <string name="consent_filter">Mostrar</string>
+    <string name="consented">Con consentimiento</string>
+    <string name="no_consent">Sin consentimiento</string>
+    <string name="consent_total">Han dado su consentimiento %1$d de %2$d personas de esta organización</string>
+    <string name="consent_email">Correo visible para: %1$s</string>
+</resources>

@@ -1,0 +1,72 @@
+<resources>
+    <string name="offline_messages">Mensajes sin conexión</string>
+    <string name="offline_demo">Prueba una copia de Recientes. La demo conserva mensajes y borradores solo en memoria hasta que salgas.</string>
+    <string name="offline_scope">Guarda en este dispositivo una copia cifrada de Recientes, incluidos los canales privados y mensajes directos. Al iniciar, Rill muestra las conversaciones guardadas y tu posición de lectura mientras se conecta.</string>
+    <string name="launch_sync">Sincronizando · Guardado: %1$s · Solo lectura</string>
+    <string name="launch_empty">No hay mensajes guardados aquí. Esperando a Zulip…</string>
+    <string name="launch_dismiss">Cerrar vista previa guardada</string>
+    <string name="offline_size">Tamaño del historial</string>
+    <string name="offline_size_option">Hasta %1$d mensajes</string>
+    <string name="offline_limits">Disponible durante 24 horas. Abre una conversación guardada para conservar archivos individuales. Si hay mensajes largos, se guardarán menos. Puede que falten ediciones, eliminaciones y cambios de acceso hasta que vuelvas a conectarte.</string>
+    <string name="offline_files">Archivos guardados (%1$d)</string>
+    <string name="offline_file_limit">Hasta 8 archivos · 4 MiB por archivo · 16 MiB en total</string>
+    <string name="offline_file_full">Quita un archivo guardado para liberar espacio.</string>
+    <string name="offline_file_large">Este archivo supera el límite por archivo o el espacio disponible.</string>
+    <string name="offline_file_keep">Guardar sin conexión</string>
+    <string name="offline_file_open">Abrir · %1$s</string>
+    <string name="offline_file_remove">Quitar archivo sin conexión</string>
+    <string name="offline_file_failed">No se puede leer el archivo. Quítalo y vuelve a guardarlo cuando tengas conexión.</string>
+    <string name="offline_file_export">Guardar una copia fuera de Rill</string>
+    <string name="offline_file_external">Las copias guardadas fuera de Rill se conservan cuando caduca la copia sin conexión.</string>
+    <string name="update_copy">Actualizar copia</string>
+    <plurals name="offline_count">
+        <item quantity="one">%1$d mensaje · Guardado: %2$s</item>
+        <item quantity="many">%1$d mensajes · Guardado: %2$s</item>
+        <item quantity="other">%1$d mensajes · Guardado: %2$s</item>
+    </plurals>
+    <string name="offline_summary">Guardado: %1$s. Leer aquí no marcará los mensajes como leídos.</string>
+    <string name="offline_reply">Escribir respuesta</string>
+    <string name="offline_edit">Editar borrador de respuesta</string>
+    <string name="offline_draft_hint">Se guarda aparte en Borradores locales mientras escribes. Al volver a conectarte, abre el borrador para revisar la conversación y enviarlo manualmente.</string>
+    <string name="offline_legacy">Actualiza esta copia con conexión para poder escribir respuestas sin conexión.</string>
+    <string name="offline_storage_error">No se pudieron abrir los borradores locales. Vuelve a conectarte e inténtalo de nuevo.</string>
+    <string name="offline_expired">La copia ha caducado. Vuelve a conectarte para actualizarla.</string>
+    <string name="offline_unread">%1$s · Sin leer al guardar</string>
+    <string name="save_offline">Guardar mensajes recientes</string>
+    <string name="read_offline">Leer sin conexión</string>
+    <string name="refresh_copy">Actualizar copia</string>
+    <string name="remove_copy">Desactivar y eliminar copia</string>
+    <string name="search_copy">Buscar mensajes sin conexión</string>
+    <string name="offline_unread_filter">Sin leer al guardar</string>
+    <string name="offline_match">Coincidencia %1$d de %2$d</string>
+    <string name="offline_previous">Mensaje coincidente anterior</string>
+    <string name="offline_next">Mensaje coincidente siguiente</string>
+    <string name="offline_older">Guardar mensajes anteriores</string>
+    <plurals name="offline_older_explain">
+        <item quantity="one">Guarda hasta %1$d mensaje más de esta conversación.</item>
+        <item quantity="many">Guarda hasta %1$d mensajes más de esta conversación.</item>
+        <item quantity="other">Guarda hasta %1$d mensajes más de esta conversación.</item>
+    </plurals>
+    <string name="offline_older_busy">Guardando mensajes anteriores…</string>
+    <string name="offline_older_saved">Mensajes anteriores guardados: %1$d</string>
+    <string name="offline_older_none">No hay texto visible en esta página.</string>
+    <string name="offline_older_done">Inicio del historial disponible</string>
+    <string name="offline_older_full">No caben más mensajes en la copia.</string>
+    <string name="offline_older_more">Comprobar mensajes anteriores</string>
+    <plurals name="offline_older_summary">
+        <item quantity="one">Incluye %1$d mensaje anterior.</item>
+        <item quantity="many">Incluye %1$d mensajes anteriores.</item>
+        <item quantity="other">Incluye %1$d mensajes anteriores.</item>
+    </plurals>
+    <string name="offline_older_refresh">Al actualizar se conservan los mensajes anteriores que sigan visibles en las mismas conversaciones y quepan en la copia.</string>
+    <string name="offline_older_replace">En este servidor, actualizar la copia elimina el historial anterior.</string>
+    <string name="offline_older_failed">Se guardó Recientes. No se pudieron comprobar los mensajes anteriores. Pulsa Actualizar copia para reintentarlo.</string>
+    <string name="offline_remove">Quitar</string>
+    <string name="offline_remove_title">¿Quitar mensajes anteriores?</string>
+    <plurals name="offline_remove_detail">
+        <item quantity="one">Quitar %1$d mensaje anterior de %2$s en este dispositivo. Se conservarán Recientes, los borradores y los mensajes en Zulip.</item>
+        <item quantity="many">Quitar %1$d mensajes anteriores de %2$s en este dispositivo. Se conservarán Recientes, los borradores y los mensajes en Zulip.</item>
+        <item quantity="other">Quitar %1$d mensajes anteriores de %2$s en este dispositivo. Se conservarán Recientes, los borradores y los mensajes en Zulip.</item>
+    </plurals>
+    <string name="offline_remove_failed">No se pudieron quitar los mensajes anteriores. Pulsa Quitar para reintentarlo.</string>
+</resources>

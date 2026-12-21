@@ -1,0 +1,24 @@
+<resources>
+    <string name="setup_menu">Buscar, unirme o crear una organización</string>
+    <string name="setup_title">Configurar cuenta</string>
+    <string name="setup_invite">Usar enlace de invitación</string>
+    <string name="setup_join">Unirme a una organización</string>
+    <string name="setup_signup">Crear una cuenta</string>
+    <string name="setup_default">Página de registro de la organización</string>
+    <string name="setup_provider">Registrarme con %1$s</string>
+    <string name="setup_find">Buscar mis cuentas</string>
+    <string name="setup_create">Crear una organización</string>
+    <string name="setup_reset">¿Has olvidado tu contraseña?</string>
+    <string name="setup_browser">Abrir en el navegador</string>
+    <string name="setup_cloud">Zulip Cloud</string>
+    <string name="setup_host">Servidor propio</string>
+    <string name="setup_server">URL del servidor de Zulip</string>
+    <string name="setup_link">Enlace de invitación</string>
+    <string name="setup_link_hint">Pega tu invitación de Zulip</string>
+    <string name="setup_link_error">Usa el enlace HTTPS completo de la invitación de Zulip.</string>
+    <string name="setup_invite_note">Comprueba la dirección de la organización antes de abrir la invitación. Termina de unirte en el navegador y vuelve aquí para iniciar sesión.</string>
+    <string name="setup_join_note">Regístrate en el navegador y vuelve aquí para iniciar sesión. Si la organización requiere una invitación, usa el enlace que te envió el administrador.</string>
+    <string name="setup_find_note">Introduce tu correo en el navegador para recibir la lista de tus cuentas. Vuelve aquí con la URL de la organización que recibirás por correo.</string>
+    <string name="setup_create_note">Configura la organización en el navegador y vuelve aquí con su nueva URL. Los servidores propios pueden restringir quién puede crear organizaciones.</string>
+    <string name="setup_reset_note">Solicita en el navegador un correo para restablecer la contraseña de esta organización. Tras cambiarla, vuelve aquí para iniciar sesión.</string>
+</resources>

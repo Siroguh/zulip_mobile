@@ -25,7 +25,7 @@ internal fun LanguageDialog(current: Setting.Language, scope: String, organizati
     val choices = remember(locale) { zulipLanguages.map { it.choice(locale) }.sortedBy { it.translated.lowercase(locale) } }
     var query by remember(current) { mutableStateOf("") }
     var pending by remember(current, ready) { mutableStateOf<LanguageChoice?>(null) }
-    val title = stringResource(if (organization) R.string.organization_language else R.string.language)
+    val title = stringResource(if (organization) R.string.organization_language else R.string.zulip_language)
     val hint = stringResource(if (organization) R.string.organization_language_hint else R.string.language_hint)
     pending?.let { next ->
         AlertDialog(onDismissRequest = { pending = null }, containerColor = palette.surface,

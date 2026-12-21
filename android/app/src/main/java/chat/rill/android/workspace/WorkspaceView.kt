@@ -527,7 +527,8 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             TextButton({ time = true }) { Text(stringResource(R.string.time_settings)) }
             TextButton({ navigation = true }) { Text(stringResource(R.string.navigation_settings)) }
             TextButton({ appearance = true }) { Text(stringResource(R.string.appearance)) }
-            if (preferences.language != null) TextButton({ language = true }) { Text(stringResource(R.string.language)) }
+            AppLanguage()
+            if (preferences.language != null) TextButton({ language = true }) { Text(stringResource(R.string.zulip_language)) }
             TextButton({ shortcuts = true }) { Text(stringResource(R.string.keyboard_shortcuts)) }
             if (preferences.emojiSettings) TextButton({ emojiSettings = true }) { Text(stringResource(R.string.emoji_settings)) }
             if (preferences.enterSends != null) TextButton({ sendKeys = true }) { Text(stringResource(R.string.send_keys)) }

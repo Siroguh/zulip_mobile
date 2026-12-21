@@ -1,0 +1,18 @@
+<resources>
+    <string name="automated_notices">Avisos automáticos</string>
+    <string name="notice_channels">Anuncios de nuevos canales</string>
+    <string name="notice_users">Anuncios de nuevos usuarios</string>
+    <string name="notice_updates">Anuncios de actualizaciones de Zulip</string>
+    <string name="notice_events">Eventos de canales</string>
+    <string name="notice_channels_scope">Los creadores pueden anunciar aquí los nuevos canales públicos o públicos en la web. Los privados nunca se anuncian.</string>
+    <string name="notice_users_scope">El bot de notificaciones anuncia aquí a los nuevos miembros al incorporarse a la organización.</string>
+    <string name="notice_updates_scope">Zulip publica aquí novedades sobre funciones y cambios del producto.</string>
+    <string name="notice_events_scope">Publicar cambios de nombre, descripción, privacidad o política de envío en el canal afectado.</string>
+    <string name="notice_events_off">¿Dejar de publicar los cambios de ajustes en los canales afectados?</string>
+    <string name="notice_off">¿Desactivar estos anuncios para toda la organización?</string>
+    <string name="notice_private">Cualquiera con acceso a este canal privado puede leer los anuncios.</string>
+    <string name="notice_public">Quienes puedan leer canales públicos de esta organización podrán leer los anuncios.</string>
+    <string name="notice_web">Cualquiera en Internet puede leer los anuncios, incluso sin cuenta.</string>
+    <string name="notice_history">Solo afecta a los mensajes futuros. Se mantienen los miembros del canal.</string>
+    <string name="notice_changed">El canal de anuncios ha cambiado. Se ha borrado tu selección.</string>
+</resources>

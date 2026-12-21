@@ -1,0 +1,33 @@
+<resources>
+    <string name="channel_permissions">Permisos del canal</string>
+    <string name="initial_permissions_hint">Elige quién podrá realizar cada acción cuando se abra el canal. Podrás revisar los cambios antes de crearlo.</string>
+    <string name="reset_channel_rules">Restablecer todos los permisos predeterminados</string>
+    <string name="reset_channel_rule">Usar valor predeterminado</string>
+    <string name="channel_rules_hint">Estos grupos y personas tienen permiso en el canal. Las reglas de la organización y los roles administrativos pueden conceder acceso adicional.</string>
+    <string name="channel_rule_post">Enviar mensajes</string>
+    <string name="channel_rule_create">Iniciar temas nuevos</string>
+    <string name="channel_rule_admin">Administrar este canal</string>
+    <string name="channel_rule_subscribe">Suscribirse al canal</string>
+    <string name="channel_rule_add">Añadir suscriptores</string>
+    <string name="channel_rule_remove">Quitar suscriptores</string>
+    <string name="channel_rule_resolve">Resolver temas</string>
+    <string name="channel_rule_move_within">Mover mensajes entre temas</string>
+    <string name="channel_rule_move_across">Mover mensajes a otros canales</string>
+    <string name="channel_rule_delete_own">Eliminar mensajes propios</string>
+    <string name="channel_rule_delete_any">Eliminar cualquier mensaje</string>
+    <string name="channel_rule_post_hint">Para iniciar un tema se necesitan permisos para enviar mensajes y para iniciar temas. Restringir el envío también afecta a las respuestas, incluidas las tuyas.</string>
+    <string name="channel_rule_admin_hint">Los administradores del canal pueden cambiar ajustes, gestionar suscriptores y archivar el canal. Si te quitas, podrías perder la posibilidad de hacer más cambios. Los administradores de la organización conservan el acceso a los ajustes.</string>
+    <string name="channel_rule_access_hint">Este permiso excluye a los invitados. Los miembros de la organización pueden seguir suscribiéndose a canales públicos.</string>
+    <string name="channel_rule_private_hint">Puede dar acceso a un canal privado. Retirar el permiso no cancela suscripciones existentes.</string>
+    <string name="channel_rule_remove_hint">Los administradores del canal y de la organización podrán seguir quitando suscriptores.</string>
+    <string name="channel_rule_moderate_hint">Este permiso se suma a los de la organización. Se siguen aplicando los plazos de la organización cuando corresponda.</string>
+    <string name="channel_rule_move_hint">Los administradores del canal y las personas con permiso de la organización también pueden mover mensajes. Se siguen aplicando los permisos del destino.</string>
+    <string name="channel_rule_history_hint">En canales con historial protegido, quienes puedan enviar mensajes deben poder iniciar temas.</string>
+    <string name="channel_rule_protected_conflict">Para proteger el historial, abre Permisos del canal y usa el valor predeterminado de Iniciar temas nuevos. Para restringir los temas nuevos, permite a los nuevos suscriptores leer los mensajes anteriores.</string>
+    <string name="channel_named_topics">Hay mensajes en temas con nombre. Muévelos antes de pasar a Solo chat general.</string>
+    <string name="channel_rule_review">Revisar</string>
+    <string name="channel_rule_current">Permiso actual</string>
+    <string name="channel_rule_new">Nuevo permiso</string>
+    <string name="channel_rule_changed">El canal, las personas o los permisos han cambiado. Revisa los ajustes actuales.</string>
+    <string name="channel_rule_saved">Guardado: %1$s</string>
+</resources>

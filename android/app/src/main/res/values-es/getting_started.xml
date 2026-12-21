@@ -1,0 +1,15 @@
+<resources>
+    <string name="getting_started">Primeros pasos con Rill</string>
+    <string name="guide_dismiss">Cerrar primeros pasos</string>
+    <string name="guide_demo">Prueba estas acciones en la demo. Los mensajes se quedan en el dispositivo y se borran al salir de la demo.</string>
+    <string name="guide_intro">En Recientes verás las últimas conversaciones. Elige por dónde empezar o configura tu cuenta.</string>
+    <string name="guide_channels">Los canales reúnen a personas de un proyecto o grupo. Explora la lista y únete a los que necesites.</string>
+    <string name="guide_topics">Conversaciones de un canal</string>
+    <string name="guide_topic_hint">Cada tema es una conversación. Abre un canal para leer un tema, responder o iniciar otro.</string>
+    <string name="guide_follow">Cada tema es una conversación. Abre un canal y un tema para responder. Elige Acciones del tema → Seguir tema para estar al día.</string>
+    <string name="guide_inbox">Consulta juntos los temas y mensajes directos sin leer. Abre una conversación para ponerte al día.</string>
+    <string name="guide_direct">Elige a alguien o inicia una conversación de grupo. La encontrarás en Directos.</string>
+    <string name="guide_profile">Comprueba cómo te ven los demás. Añade una foto y completa los datos que te pide la organización.</string>
+    <string name="guide_alerts">Elige cuándo te avisa Zulip de menciones, mensajes directos y temas seguidos.</string>
+    <string name="guide_return">Vuelve a abrir la guía en Cuenta → Primeros pasos con Rill.</string>
+</resources>

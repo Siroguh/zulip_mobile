@@ -1,0 +1,29 @@
+<resources>
+    <string name="code_blocks">Bloques de código</string>
+    <string name="channel_code_summary">Lenguaje predeterminado: %1$s</string>
+    <string name="channel_code_inherit">Valor de la organización (%1$s)</string>
+    <string name="channel_code_scope">Solo se aplica a bloques de código nuevos sin etiqueta de este canal. Las etiquetas explícitas tienen prioridad.</string>
+    <string name="channel_code_changed">Las opciones de lenguaje o tus permisos han cambiado. Revisa los ajustes actuales.</string>
+    <string name="default_code_language">Lenguaje de código predeterminado</string>
+    <string name="no_code_language">Sin lenguaje definido</string>
+    <string name="search_code_languages">Buscar lenguajes de programación</string>
+    <string name="code_default_scope">Se aplica a bloques nuevos sin etiqueta en mensajes directos y en canales sin lenguaje predeterminado propio.</string>
+    <string name="add_playground">Añadir entorno de pruebas</string>
+    <string name="remove_playground">¿Quitar entorno de pruebas?</string>
+    <string name="playground_remove_confirm">Quitar</string>
+    <string name="playground_remove_label">Quitar %1$s</string>
+    <string name="playground_review">Revisar</string>
+    <string name="playground_name">Nombre</string>
+    <string name="playground_tag_hint">Elige un lenguaje o escribe una etiqueta nueva para un entorno de pruebas personalizado.</string>
+    <string name="playground_custom_tag">Usar etiqueta personalizada: %1$s</string>
+    <string name="playground_url_hint">Usa una dirección HTTPS con {code} para el bloque completo, por ejemplo https://lab.example.org/?source={code}</string>
+    <string name="duplicate_playground">Este lenguaje ya tiene un entorno de pruebas con ese nombre.</string>
+    <string name="playground_add_scope">Todos los miembros de la organización podrán abrir bloques de código de este lenguaje en el sitio. Al abrir el enlace se comparte todo el bloque con el sitio.</string>
+    <string name="playground_remove_scope">Toda la organización perderá este acceso directo. Los mensajes existentes conservarán su código.</string>
+    <string name="playground_reset">Zulip también quitará %1$s como lenguaje predeterminado de la organización y no dejará ninguno, aunque otro entorno lo use.</string>
+    <string name="playground_unsupported">Rill no puede abrir esta plantilla.</string>
+    <string name="open_playground">Abrir en entorno de pruebas</string>
+    <string name="playground_browser">Abrir en el navegador</string>
+    <string name="playground_share">Al abrir el sitio compartirás todo el bloque de código en el enlace. El enlace podría quedar en el historial del navegador.</string>
+    <string name="playground_unavailable">Este código no cabe en un enlace al entorno de pruebas. Usa Copiar código.</string>
+</resources>

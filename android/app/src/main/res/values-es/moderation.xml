@@ -1,0 +1,10 @@
+<resources>
+    <string name="moderation_requests">Solicitudes de moderación</string>
+    <string name="moderation_current">Actual: %1$s</string>
+    <string name="moderation_unavailable">Canal no disponible (ID %1$d)</string>
+    <string name="moderation_scope">Elige un canal privado para las denuncias de mensajes. Todos los miembros del canal podrán leerlas. Comprueba quién pertenece al canal antes de guardar.</string>
+    <string name="moderation_empty">Crea un canal privado para que los moderadores reciban las denuncias.</string>
+    <string name="moderation_review">Las próximas denuncias irán a #%1$s. Todos los miembros del canal podrán ver el contenido denunciado, quién lo denunció y su explicación.</string>
+    <string name="moderation_disable_review">La acción Denunciar mensaje dejará de estar disponible en esta organización.</string>
+    <string name="moderation_history">Las denuncias existentes seguirán en su canal original. Los miembros del canal no cambiarán.</string>
+</resources>

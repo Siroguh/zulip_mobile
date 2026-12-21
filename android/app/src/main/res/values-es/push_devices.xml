@@ -1,0 +1,25 @@
+<resources>
+    <string name="push_devices">Dispositivos móviles</string>
+    <string name="push_devices_hint">Zulip identifica los dispositivos por número. Un registro activo permite solicitar una notificación cifrada de prueba. Rill aún no puede recibir notificaciones push en este teléfono.</string>
+    <string name="push_demo">Son registros de ejemplo. Las pruebas de la demo se quedan en este teléfono.</string>
+    <string name="push_empty">No hay dispositivos móviles registrados para esta cuenta.</string>
+    <string name="push_device">Dispositivo n.º %1$d</string>
+    <string name="push_ready">Notificaciones push activas</string>
+    <string name="push_updating">Notificaciones push activas · Actualizando registro</string>
+    <string name="push_pending">Registro en curso</string>
+    <string name="push_not_registered">Notificaciones push inactivas</string>
+    <string name="push_updated">Última solicitud de registro: %1$s</string>
+    <string name="push_update_app">Actualiza la aplicación de Zulip en este dispositivo para completar el registro.</string>
+    <string name="push_expired">El registro ha caducado. Vuelve a abrir la aplicación en el dispositivo para reintentarlo.</string>
+    <string name="push_failed">Error de registro. Comprueba los ajustes de notificaciones del dispositivo.</string>
+    <string name="push_test">Probar dispositivo n.º %1$d</string>
+    <string name="push_review">¿Enviar una notificación de prueba?</string>
+    <string name="push_review_hint">Zulip enviará una notificación cifrada solo al dispositivo n.º %1$d. Comprueba en él si ha llegado.</string>
+    <string name="push_demo_review">Simula una prueba del dispositivo n.º %1$d. No se enviará ninguna notificación.</string>
+    <string name="push_simulate">Simular prueba</string>
+    <string name="push_simulated">Prueba simulada del dispositivo n.º %1$d. No se envió ninguna notificación.</string>
+    <string name="push_accepted">Zulip aceptó la solicitud de prueba. Busca la notificación en el dispositivo n.º %1$d.</string>
+    <string name="push_unconfirmed">No se pudo confirmar la solicitud. Comprueba el dispositivo n.º %1$d antes de reintentarlo.</string>
+    <string name="push_inactive">El dispositivo n.º %1$d ya no está activo. Comprueba sus ajustes de notificaciones.</string>
+    <string name="push_changed">Los registros de dispositivos han cambiado. Revisa la lista actualizada.</string>
+</resources>

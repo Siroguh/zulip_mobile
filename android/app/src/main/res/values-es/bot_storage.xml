@@ -1,0 +1,22 @@
+<resources>
+    <string name="bot_storage">Almacenamiento del bot</string>
+    <string name="bot_entries">Claves: %1$d · Caracteres: %2$d</string>
+    <string name="bot_storage_empty">Este bot aún no ha guardado nada.</string>
+    <string name="bot_find_key">Filtrar claves</string>
+    <string name="bot_new_key">Añadir entrada</string>
+    <string name="bot_storage_key">Clave de almacenamiento</string>
+    <string name="bot_storage_value">Valor</string>
+    <string name="bot_value_hint">Se admite un valor vacío</string>
+    <string name="bot_duplicate_key">Esta clave ya existe. Ábrela en la lista para editar su valor.</string>
+    <string name="bot_remove_key">¿Eliminar esta entrada?</string>
+    <string name="bot_remove_warning">Se eliminarán definitivamente la clave y su valor. El bot podría depender de estos datos.</string>
+    <string name="bot_discard_key">¿Descartar los cambios en esta entrada?</string>
+    <string name="bot_key_changed">La clave ha cambiado en el servidor. Revisa los datos actuales antes de volver a editarla.</string>
+    <string name="bot_key_saved">Entrada guardada</string>
+    <string name="bot_key_deleted">Entrada eliminada</string>
+    <string name="bot_key_uncertain">No se pudo confirmar el cambio. Actualiza antes de volver a intentarlo.</string>
+    <string name="bot_before">Valor anterior</string>
+    <string name="bot_after">Valor nuevo</string>
+    <string name="bot_large_value">El valor es demasiado largo para editarlo aquí. El editor admite hasta 65 536 unidades de código UTF-16.</string>
+    <string name="bot_text_invalid">Quita los caracteres nulos antes de guardar.</string>
+</resources>

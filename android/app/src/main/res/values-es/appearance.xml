@@ -1,0 +1,30 @@
+<resources>
+    <string name="appearance">Apariencia</string>
+    <string name="web_appearance">Apariencia en web y escritorio</string>
+    <string name="color_theme">Tema de color</string>
+    <string name="follow_system">Usar el del sistema</string>
+    <string name="theme_light">Claro</string>
+    <string name="theme_dark">Oscuro</string>
+    <string name="web_font_size">Tamaño de letra</string>
+    <string name="font_px">%1$d px</string>
+    <string name="font_default">%1$d px · Predeterminado</string>
+    <string name="web_line_spacing">Interlineado</string>
+    <string name="spacing_percent">%1$d%%</string>
+    <string name="spacing_default">%1$d%% · Predeterminado</string>
+    <string name="web_full_width">Usar todo el ancho en pantallas grandes</string>
+    <string name="animate_images">Reproducir vistas previas animadas</string>
+    <string name="autoplay_images">Reproducir imágenes animadas automáticamente</string>
+    <string name="autoplay_images_hint">Se aplica a las imágenes subidas en los chats y la galería de todas las cuentas. Si se desactiva, pulsa Reproducir animación para iniciarla.</string>
+    <string name="play_animation">Reproducir animación</string>
+    <string name="stop_animation">Detener animación</string>
+    <string name="animation_error">Reintentar animación</string>
+    <string name="on_hover">Al pasar el cursor</string>
+    <string name="user_list_style">Estilo de lista de usuarios</string>
+    <string name="list_compact">Compacto</string>
+    <string name="list_status">Mostrar estado</string>
+    <string name="list_avatar">Mostrar foto y estado</string>
+    <string name="user_list_left">Mostrar usuarios a la izquierda en ventanas estrechas</string>
+    <string name="hide_inactive_channels">Ocultar canales inactivos</string>
+    <string name="right_click_actions">Abrir acciones del mensaje con el botón derecho</string>
+    <string name="hide_ai">Ocultar funciones de IA</string>
+</resources>

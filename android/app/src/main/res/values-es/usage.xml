@@ -1,0 +1,26 @@
+<resources>
+    <string name="usage_title">Estadísticas de uso</string>
+    <string name="usage_sent">Mensajes enviados</string>
+    <string name="usage_read">Mensajes leídos</string>
+    <string name="usage_people">Usuarios</string>
+    <string name="usage_destinations">Envíos por tipo de mensaje</string>
+    <string name="usage_clients">Envíos por aplicación</string>
+    <string name="usage_mine">Solo mi actividad</string>
+    <string name="usage_all">Todo el historial</string>
+    <string name="usage_week">Últimos 7 días</string>
+    <string name="usage_month">Últimos 30 días</string>
+    <string name="usage_year">Últimos 365 días</string>
+    <string name="usage_human">Personas</string>
+    <string name="usage_bot">Bots</string>
+    <string name="usage_total_users">Usuarios totales</string>
+    <string name="usage_daily_users">Activos en 1 día</string>
+    <string name="usage_active_users">Activos en 15 días</string>
+    <string name="usage_through">Datos hasta %1$s UTC</string>
+    <string name="usage_empty">Aún no hay estadísticas. Zulip puede tardar un día en prepararlas.</string>
+    <string name="usage_failed">Las estadísticas no están disponibles ahora. Es posible que el servidor no ofrezca este gráfico.</string>
+    <string name="usage_details">Invitados y almacenamiento</string>
+    <string name="usage_guests">Invitados activos en el directorio: %1$d</string>
+    <string name="usage_storage_missing">Uso de almacenamiento no disponible</string>
+    <string name="usage_daily">Recuentos diarios · UTC</string>
+    <string name="usage_total">Total</string>
+</resources>

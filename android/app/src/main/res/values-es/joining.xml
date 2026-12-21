@@ -1,0 +1,34 @@
+<resources>
+    <string name="joining_title">Acceso a la organización</string>
+    <string name="invitation_required">Exigir invitación para unirse</string>
+    <string name="joining_invite_only">Los nuevos miembros necesitarán una invitación para registrarse. Se mantienen las restricciones de correo.</string>
+    <string name="joining_open">Quienes tengan una dirección de correo permitida podrán registrarse sin invitación.</string>
+    <string name="joining_unrestricted">Cualquiera con una dirección de correo podrá unirse sin invitación.</string>
+    <string name="joining_owner_only">Solo los propietarios pueden cambiar los requisitos de invitación y correo.</string>
+    <string name="joining_saved">Ajustes de acceso guardados.</string>
+    <string name="joining_unconfirmed">No se pudo confirmar el cambio. Revisa los ajustes actuales antes de volver a intentarlo.</string>
+    <string name="joining_review">Revisar</string>
+    <string name="joining_review_title">Revisar ajustes de acceso</string>
+    <string name="domain_policy">Restricciones de correo</string>
+    <string name="domain_any">Permitir todos los dominios de correo</string>
+    <string name="domain_no_disposable">Bloquear direcciones de correo desechables</string>
+    <string name="domain_listed">Permitir solo los dominios de la lista</string>
+    <string name="domain_plus">Con la lista activa, Zulip también rechaza direcciones con un signo + antes de la @.</string>
+    <string name="domain_effect">Se aplica a cuentas nuevas y cambios de correo. Las cuentas existentes conservan sus direcciones.</string>
+    <string name="allowed_domains">Dominios permitidos</string>
+    <string name="domain_active">La lista se aplicará a cuentas nuevas y cambios de correo en cuanto guardes.</string>
+    <string name="domain_inactive">La lista solo se aplica al elegir «Permitir solo los dominios de la lista».</string>
+    <string name="no_domains">Añade un dominio antes de restringir el correo a esta lista.</string>
+    <string name="add_domain">Añadir dominio</string>
+    <string name="remove_domain">¿Eliminar dominio?</string>
+    <string name="domain_remove">Eliminar</string>
+    <string name="domain_last">Para eliminar el último dominio, añade otro o cambia primero la restricción de correo.</string>
+    <string name="email_domain">Dominio de correo</string>
+    <string name="domain_hint">ejemplo.org</string>
+    <string name="domain_invalid">Introduce un dominio como ejemplo.org, sin arroba, espacios ni URL.</string>
+    <string name="domain_duplicate">El dominio ya está en la lista.</string>
+    <string name="allow_subdomains">Permitir subdominios</string>
+    <string name="domain_example">Los subdominios incluyen direcciones terminadas en @equipo.%1$s.</string>
+    <string name="domain_exact">Solo %1$s</string>
+    <string name="domain_including_subdomains">%1$s y sus subdominios</string>
+</resources>

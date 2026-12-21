@@ -1,0 +1,24 @@
+<resources>
+    <string name="org_deactivate">Desactivar organización</string>
+    <string name="org_deactivated">Organización desactivada</string>
+    <string name="org_deactivate_warning">Se cerrarán todas las sesiones de inmediato y nadie podrá iniciar sesión. Se eliminarán tu cuenta, tus borradores locales y tus archivos sin conexión de este dispositivo.</string>
+    <string name="org_deletion_prompt">¿Cuándo debe eliminar Zulip definitivamente todas las cuentas, canales, mensajes y archivos?</string>
+    <string name="org_demo_deadline">Esta organización de prueba tiene una fecha de eliminación programada. Sus datos deben eliminarse antes de esa fecha o ese mismo día.</string>
+    <string name="org_keep_data">Conservar datos indefinidamente</string>
+    <string name="org_delete_later">Eliminar después de varios días</string>
+    <string name="org_delete_now">Eliminar de inmediato</string>
+    <string name="org_delete_days">Días hasta la eliminación</string>
+    <string name="org_delete_min">Mínimo de días: %1$d</string>
+    <string name="org_delete_range">Introduce un número entero entre %1$d y %2$d.</string>
+    <string name="org_review_keep">Zulip conservará los datos de la organización indefinidamente. Contacta con el administrador del servidor para recuperar el acceso.</string>
+    <string name="org_review_now">Todos los datos se eliminarán definitivamente de inmediato. No se podrá restaurar la organización.</string>
+    <plurals name="org_review_days">
+        <item quantity="one">Zulip eliminará todos los datos definitivamente en %1$d día. Solo el administrador del servidor puede restaurar el acceso antes de la eliminación.</item>
+        <item quantity="many">Zulip eliminará todos los datos definitivamente en %1$d días. Solo el administrador del servidor puede restaurar el acceso antes de la eliminación.</item>
+        <item quantity="other">Zulip eliminará todos los datos definitivamente en %1$d días. Solo el administrador del servidor puede restaurar el acceso antes de la eliminación.</item>
+    </plurals>
+    <string name="org_confirm_host">Escribe %1$s para confirmar</string>
+    <string name="org_host_mismatch">Introduce la dirección exacta de la organización que aparece arriba.</string>
+    <string name="org_delete_confirm">Desactivar y eliminar ahora</string>
+    <string name="org_deactivate_uncertain">Rill no pudo confirmar si se desactivó la organización. Consulta al administrador del servidor antes de reintentarlo.</string>
+</resources>

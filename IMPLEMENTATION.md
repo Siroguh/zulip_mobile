@@ -10,7 +10,6 @@
 
 **To do**
 
-- [ ] Translate Rill’s menus, dialogs and accessibility labels.
 - [ ] Add native passkey sign-in.
 
 ## Lower priority
