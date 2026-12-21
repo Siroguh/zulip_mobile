@@ -2,39 +2,239 @@
 
 ## High priority
 
+- [ ] Load missing conversations as they scroll into view in Inbox.
+- [ ] Reuse downloaded history around the first unread message after checking its position with Zulip.
+- [ ] Refresh changed search results without downloading the entire visible page again.
+- [-] Apply edits, deletions and moves to loaded conversations without reloading history or losing the reading position.
+- [ ] Restore the last feed or search with its filters and scroll position after restarting Rill.
+- [ ] List every existing direct conversation on first open, including older group conversations.
+- [ ] Open a chronological feed of all direct messages at the first unread message.
+- [-] Find channels, topics and direct conversations in a single search beyond recently loaded messages.
+- [ ] Show recent participants in each Recent conversation, newest sender first.
+- [ ] Keep the current channel, topic or DM recipients visible while scrolling through a feed.
+- [ ] Separate days and mark the first unread message when opening a conversation.
+- [-] Show sender avatars and status emoji in conversations, feeds and search results.
+- [ ] Sync composer drafts automatically when enabled and preserve conflicting local edits.
+- [ ] Warn before merging messages into an existing topic during a move or rename.
+- [ ] Show which participants are missing from the destination channel before moving messages.
+- [ ] Offer to unmute a muted topic when composing a reply.
+- [ ] Paste formatted text, links, lists and code as Zulip Markdown with an option to undo the conversion.
+- [ ] Quote or forward selected text directly from a rendered message.
+- [-] Render nested emphasis, multi-paragraph quotes and section breaks in drafts, snippets, scheduled messages and OpenCode reviews.
 - [-] Register Android devices for real-time, end-to-end encrypted push notifications and unregister them on sign-out.
+- [ ] Group Android notifications by conversation and clear individual alerts when messages are read or deleted.
+- [ ] Reply or mark a conversation read from its Android notification.
+- [ ] Let users choose whether unlocked notifications show the sender, destination and message preview.
+- [ ] Open shared profile, channel settings and user group links in the matching account.
+- [x] Sign in with an email and password, LDAP username, personal API key or browser SSO.
+- [x] Find accounts by email and open registration, invitation and password recovery links in the browser.
+- [x] Switch between accounts and sign out of one account without affecting the others.
+- [x] Encrypt each account’s credentials, drafts, interrupted sends and offline history on the device.
 - [x] Restore encrypted messages, channels, topics and reading positions on launch, then sync changes in the background.
 - [x] Keep unread counts up to date across signed-in accounts.
+- [x] Sync messages, reactions, read markers, subscriptions and settings while Rill is open.
+- [x] Reuse recent conversations, channel feeds, topic lists and DM history while connected.
 - [x] Reopen server drafts, snippets, scheduled messages, reminders and uploads without waiting for another download.
 - [x] Reuse people and group lists while connected. Recheck permissions before saving changes.
 - [x] Keep the current conversation and scroll position visible during reconnection.
+- [x] Load missing conversations as they scroll into view in Recent, Direct and Topics.
+- [x] Load older and newer messages automatically near the ends of a conversation, feed or search.
+- [x] Pull down to refresh lists or load earlier messages while reading history.
+- [x] Browse saved conversations offline and search their text and unread messages.
+- [x] Save or remove earlier messages from selected topics and direct conversations.
 - [x] Let users save selected attachments alongside offline messages.
+- [x] Write replies offline and review them before sending when connected.
+- [x] Choose Inbox, Recent conversations or Combined feed as the home view.
+- [x] Filter Recent by unread messages, participation, folder, topic visibility and direct messages.
+- [x] Browse unread topics and DMs in Inbox by folder and channel.
+- [x] Jump to the next unread topic, followed topic or direct conversation.
+- [x] Open a conversation at the newest message, first unread message, a specific message or a date.
+- [x] Return to the same list position and filters after opening a conversation.
+- [x] Configure automatic read marking and inspect message context with reading paused.
+- [x] Mark a message, range, conversation, channel, feed or organization read or unread where supported.
+- [x] Start a new topic, reply in general chat or message one or more people.
+- [x] Reply privately, reply with a mention or start a new group DM from existing recipients.
+- [x] Enforce posting, topic creation and direct messaging permissions in the composer.
+- [x] Show outgoing messages immediately and recover failed or interrupted sends without duplicating them.
+- [x] Apply edits, reactions, stars, read markers, votes and task changes immediately and revert rejected changes.
+- [x] Save local drafts automatically and keep multiple drafts per conversation.
+- [x] Move a draft to another conversation without overwriting existing text.
+- [x] Search messages by text, channel, topic, sender, DM recipients, date, content and flags.
+- [x] Open shared message, conversation, search and saved view links with the correct account.
+- [x] Preview formatted messages and edits before sending.
+- [x] Upload files and photos from the camera, gallery, document picker, clipboard or drag and drop.
+- [x] Share text, links and files into a reviewed draft in the chosen account and conversation.
+- [x] Edit or delete messages within the organization’s permissions and time limits.
+- [x] Rename, resolve, reopen and delete topics where permitted.
+- [x] Move one message, later replies or a whole topic between channels and choose where to send notices.
+- [x] Check for messages in the background and open the matching account and conversation from an alert.
 
 ## Medium priority
 
+- [ ] Show recent participants, channel subscribers and other people in a searchable conversation directory.
+- [ ] Prioritize people with unread DMs and show which recent participants are unsubscribed.
+- [ ] Suggest existing group conversations when choosing DM recipients or searching by participant.
+- [ ] Select a user group directly in the new DM recipient picker and review the expanded recipients.
+- [ ] Hide inactive channels according to the account preference and reveal them per folder or through search.
+- [ ] Sort folders containing only inactive or muted channels below active folders.
+- [ ] Filter channel discovery by folder and sort by weekly traffic or subscriber count.
+- [ ] Pick a channel color from swatches or a color picker alongside hexadecimal input.
+- [ ] Copy subscribers from a channel or user group while creating a channel.
+- [ ] Select several subscribers for removal and review who will lose access.
+- [-] Configure the channel email sender, sender details, footers, quoted replies and HTML conversion.
+- [ ] Suggest search operators while typing and show matching dates for date filters.
+- [ ] Edit or remove individual search filters without rewriting the query.
+- [ ] Copy and share a link to a user’s profile.
+- [ ] Open links, external accounts and referenced people from custom profile fields.
+- [ ] Show user IDs, imported account status, bot type and bot owner on profiles.
+- [ ] Show last active times on profiles when presence data is available.
+- [ ] Open user management directly from a profile with the appropriate permissions.
+- [ ] Offer preset statuses with matching emoji.
+- [ ] Suggest updating the profile time zone when it differs from the device and suggestions are enabled.
+- [ ] Suggest /me, /poll and /todo commands while typing.
+- [ ] Open the global time picker when typing `<time`.
+- [ ] Convert pasted spreadsheet cells into a Markdown table.
+- [ ] Preserve left, center and right column alignment in rendered tables, offline copies and printouts.
+- [ ] Rank frequently used emoji by the current account’s reactions.
+- [ ] Add or remove multiple reactions without closing the emoji picker.
+- [ ] Show a thumbnail strip and jump directly to an image or video in the media viewer.
+- [ ] Preview linked images and video thumbnails through the organization’s media proxy.
+- [ ] Offer suggested delivery times for messages and reminders.
+- [ ] Undo scheduling from the confirmation and restore the message to the composer.
+- [ ] Change the channel, topic or DM recipients of a scheduled message without cancelling it.
+- [ ] Use the full formatting and attachment tools when editing scheduled messages and server drafts.
+- [ ] Change the destination of a server draft without creating a second copy.
+- [ ] Select and delete multiple server drafts without disabling draft synchronization.
+- [ ] Open personal settings, organization settings, invitations and help from Zulip links.
+- [ ] Preview notification sounds before saving a preference.
+- [ ] Choose Android notification sounds separately for each signed-in account.
+- [ ] Show the active Do Not Disturb setting in the account switcher.
+- [ ] Adjust message text size and line spacing in Rill.
+- [ ] Choose a compact or avatar-based people list in Rill.
+- [ ] Browse web-public channels and topics as a spectator before signing in.
+- [ ] Show the organization icon and description beside its name before sign-in.
+- [ ] Export a personal zuliprc file after verifying the account holder’s identity.
+- [ ] Review and remove organization, channel and group permissions assigned to a role or user group.
+- [ ] Filter the group directory by joined groups, roles and groups available to join.
+- [ ] Filter imported accounts separately and sort people by role, visible email, user ID or last activity.
+- [ ] Search channel subscribers and initial invitees by visible email address.
+- [ ] Manage embedded bots and their service settings on servers that offer them.
+- [ ] Open plan management, upgrades and sponsorship requests for authorized accounts.
+- [ ] Show the expiry date of a Zulip Cloud demo organization and offer conversion to a permanent organization.
+- [ ] Show the installed Rill version and release notes alongside the Zulip server version.
+- [ ] Provide searchable in-app references for message formatting and search operators.
 - [x] Translate Rill’s menus, dialogs and accessibility labels into Spanish.
 - [x] Support JWT authentication.
+- [x] Guide new users through finding channels, reading Inbox, starting DMs and setting up a profile.
+- [x] Choose the app theme and language independently of Zulip web and desktop preferences.
+- [x] Configure web and desktop appearance separately from this device’s theme and image playback.
+- [x] Choose the language of Zulip web, desktop, automated messages and notification emails.
+- [x] Configure the home view, channel opening behavior, topic order and unread badges.
+- [x] Browse, pin, mute and color channels and configure notification overrides.
+- [x] Follow, mute or unmute topics and manage those choices across joined channels.
+- [x] Filter a channel’s topics by name, visibility and resolution status.
+- [x] View links between topics and open references in topic names.
 - [x] Show Zulip topic summaries when the server and permissions allow them.
+- [x] Browse starred messages, mentions and reactions to your messages.
+- [x] Save, rename, pin, share and remove personal search views.
+- [x] Search within a conversation and open matching messages in context.
+- [x] Start a search with the current channel or feed selected.
+- [x] Refresh open searches when messages change.
+- [x] Support more combinations of web search filters.
+- [x] Share saved views that follow moved messages.
+- [x] Star messages individually and remove stars by topic or across the organization.
+- [x] Collapse messages, hide link previews and reveal muted messages individually.
+- [x] View read receipts, reaction details, Markdown source and edit or move history.
+- [x] Quote and forward multiple messages or an excerpt selected in Markdown source.
+- [x] Report a message to moderators with a reason and additional details.
+- [x] Format text, headings, lists, quotes, links, code, spoilers, tables and equations in the composer.
+- [x] Complete user, group and silent mentions, channel and topic links, emoji and code languages.
+- [x] Warn about broadcast mentions, unsubscribed recipients and links to private channels.
+- [x] Insert global times and display them in the reader’s time zone.
+- [x] Expand the composer and look up other messages while keeping a draft open.
+- [x] Save, edit, search and insert reusable snippets.
+- [x] Create, edit, restore and delete individual server drafts.
+- [x] Schedule messages, edit or cancel them, return them to drafts or send them now.
+- [x] Set personal reminders with notes, reopen the original messages and cancel reminders.
+- [x] Pair with OpenCode by QR code or link and review generated text before adding it to a draft.
+- [x] Render formatted messages in feeds, search, drafts, snippets, offline history and message reviews.
+- [x] Update link previews as website details arrive while composing.
+- [x] Highlight code, copy its source and open supported languages in organization playgrounds.
+- [x] Create polls and task lists, add choices or tasks, vote, view voters and update completion.
+- [x] Browse images and videos, zoom and pan images, play audio and save or share original files.
+- [x] Search for GIFs and control playback of animated images.
+- [x] Review multiple attachments, resume chunked uploads and convert long pasted text into a file.
+- [x] Search and sort uploads, find messages using a file and remove unused uploads.
+- [x] Insert voice and video call links using the organization’s provider.
+- [x] View profiles, edit custom fields, change profile pictures and mute or unmute people.
+- [x] Set a status and control presence, typing indicators, read receipts and email visibility.
+- [x] Change the account name, email, password, time zone and clock format.
+- [x] View and replace a personal API key or deactivate the current account.
+- [x] Configure desktop, mobile and email notifications for DMs, mentions, channels and followed topics.
+- [x] Manage alert words, automatic topic following, unmuting and resolution notices.
+- [x] Pause and resume alerts for all accounts on the phone.
+- [x] List mobile push registrations and request a test notification for a selected device.
+- [x] Discover, join and leave channels and inspect descriptions, history access and subscribers.
+- [x] Create, rename, archive and restore channels and change their privacy and topic policies.
+- [x] Create, reorder, archive and restore channel folders and group channels in Inbox and Channels.
+- [x] Set default channels for new members and mobile notifications for new subscribers.
+- [x] Manage channel posting, membership, moderation and topic permissions.
+- [x] Subscribe people to a channel in bulk from another channel or a group.
+- [x] Manage a person’s or bot’s channel subscriptions from their profile.
+- [x] Create, edit, deactivate and reactivate user groups and configure their permissions.
+- [x] Join and leave groups, manage members and subgroups and inspect inherited membership.
+- [x] Add a channel’s subscribers to a group.
+- [x] Start a direct conversation with the members of a group.
+- [x] Invite people by email or reusable link and manage pending invitations.
+- [x] Manage roles, profiles, statuses, deactivation and reactivation of organization users.
+- [x] Configure custom profile fields, required values, profile summaries and mention matching.
+- [x] Configure organization sign-in methods, invitation requirements and allowed email domains.
+- [x] Configure organization permissions for guests, new members, groups and roles.
+- [x] Set editing, deletion, move, history visibility and message retention policies.
+- [x] Set the organization name, description, type, language and public directory listing.
 - [x] Let administrators upload an organization icon and separate logos for light and dark themes.
 - [x] Show organization usage statistics.
 - [x] Let owners review and deactivate their organization.
 - [x] Let administrators create accounts directly where permitted.
-- [x] Subscribe people to a channel in bulk from another channel or a group.
-- [x] Add a channel’s subscribers to a group.
-- [x] Support more combinations of web search filters.
-- [x] Share saved views that follow moved messages.
-- [x] Update link previews as website details arrive while composing.
 - [x] Add guest indicators and warnings before messaging guests.
+- [x] Configure onboarding emails, welcome messages, default profile pictures and new user preferences.
 - [x] Reset existing users’ preferences to organization defaults, with an option to preserve personal choices.
+- [x] Configure automated notices, moderation requests and public web access.
+- [x] Manage custom emoji, linkifiers, code playgrounds and default code languages.
+- [x] Configure call providers, GIF ratings, website previews and media thumbnail size.
+- [x] Manage private data export consent and create, download or delete organization exports.
+- [x] Create and manage generic bots, incoming webhooks and outgoing webhooks.
+- [x] Generate integration URLs, rotate bot keys, transfer ownership and export bot configuration files.
 - [x] Set the day for weekly organization digests.
 - [x] Let administrators hide message content in notification emails.
 - [x] Let organizations require encrypted push notifications.
 
 ## Lower priority
 
-- [-] Build a native iPhone and iPad client.
+- [ ] Navigate backward and forward through viewing history with Alt and the arrow keys.
+- [ ] Filter conversations and people with Q and W and cycle channel views with Shift+A and Shift+D.
+- [ ] Toggle previews with Alt+P and reopen the last editable message with the left arrow.
+- [ ] Use keyboard shortcuts to browse, create, join and leave channels in channel settings.
+- [ ] Edit scheduled messages and delete scheduled messages or reminders with the keyboard.
+- [ ] Navigate and zoom gallery items with a hardware keyboard.
+- [ ] Open account and help menus from the keyboard and print the shortcut reference.
+- [ ] Open message actions with a mouse right-click when enabled.
+- [ ] Let users choose the message column width and people list position on large screens.
+- [ ] Show conversations alongside the active chat on wide Android screens.
+- [ ] Navigate between conversation headings, dates and unread messages with TalkBack.
+- [ ] Sort bots by owner, type, role or email.
+- [ ] Sort invitations by recipient, inviter, creation date or expiration.
+- [ ] Find custom emoji by creator and sort by creator or name.
+- [ ] Open Zulip support, integration documentation and feedback options from Help.
+- [ ] Create channels on older servers that support creation through subscriptions.
+- [x] Navigate conversations, messages and local drafts with a hardware keyboard.
+- [x] Configure send keys, emoji appearance, emoticon conversion and reaction names.
+- [x] Open external links in a browser or an in-app browser tab.
+- [x] Share rendered equations, diagrams, tables, polls and task lists and copy their source where available.
+- [x] Export complete message tables as CSV.
 - [x] Add storage management for bot accounts.
 - [x] Render numbered equations and additional LaTeX layouts.
 - [x] Preserve rich formatting and include image previews when printing messages.
 - [x] Allow authorized users to edit workplace billing group membership.
 - [x] Support call provider settings on older Zulip servers.
+- [-] Build a native iPhone and iPad client.
