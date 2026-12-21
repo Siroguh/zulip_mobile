@@ -26,6 +26,42 @@ class OpenCodeTest {
     private fun MockWebServer.reply(key: String, edit: (String) -> String = { it }) =
         enqueue(MockResponse.Builder().body(edit(fixtures.getValue(key).toString())).build())
 
+    @Test fun `CLI QR and printed link redeem the same code at the confirmed HTTPS server`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val client = server.client()
+            val qr = fixtures.getValue("qr").toString()
+            val origin = "https://writer.example.org:8443"
+            val path = "/auth/connect/Test-0123456789_ABCDEF"
+            for (bad in listOf("{", "{}", qr.replace("https:", "http:"), qr.replace("Test-", "../"),
+                    qr.replace(origin, "$origin/other"), qr.replace(origin, "$origin?token=1"),
+                    qr.replace(origin, "$origin\",\"https://other.example.org"))) {
+                assertNull(OpenCode.pairingOrigin(bad))
+                assertTrue(runCatching { client.pair(bad) }.isFailure)
+            }
+            assertEquals(origin, OpenCode.pairingOrigin(qr))
+            assertEquals(0, server.requestCount)
+            server.reply("pair")
+            assertEquals(origin, client.pair(qr).origin)
+            val scan = server.takeRequest()
+            assertEquals(path, scan.url.encodedPath)
+            assertNull(scan.headers["Authorization"])
+            server.enqueue(MockResponse.Builder().code(401).build())
+            val error = runCatching { client.pair(origin + path) }.exceptionOrNull()
+            assertEquals(WritingIssue.PairRejected, (error as PairingFailure).issue)
+            assertEquals(path, server.takeRequest().url.encodedPath)
+        }
+    }
+
+    @Test fun `network and certificate errors have distinct pairing guidance`() = runBlocking {
+        for ((failure, issue) in listOf(java.net.UnknownHostException() to WritingIssue.PairNetwork,
+                javax.net.ssl.SSLHandshakeException("test") to WritingIssue.PairTls)) {
+            val client = OpenCode(OkHttpClient.Builder().addInterceptor { throw failure })
+            val error = runCatching { client.pair(link) }.exceptionOrNull()
+            assertEquals(issue, (error as PairingFailure).issue)
+        }
+    }
+
     @Test fun `pair and hand off without chat data then follow cursors to final text only`() = runBlocking {
         MockWebServer().use { server ->
             server.start()

@@ -25,7 +25,8 @@ class WriterStorage(val service: WritingService, val connection: WriterConnectio
                     val request: WritingRequest? = null, val demo: Boolean = false,
                     val save: suspend (WriterConnection?, WritingRequest?) -> Unit)
 
-enum class WritingIssue { Pair, Connection, Generation, Storage, Test }
+enum class WritingIssue { Pair, PairRejected, PairNetwork, PairTls, Connection, Generation, Storage, Test }
+class PairingFailure(val issue: WritingIssue) : Exception()
 data class WritingState(val origin: String?, val request: WritingRequest?, val saving: Boolean = false,
                         val issue: WritingIssue? = null, val version: String? = null)
 
@@ -69,8 +70,8 @@ class MessageWriter internal constructor(private val scope: CoroutineScope, stor
                 persist(service.pair(link.trim()), null)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                mutable.update { it.copy(saving = false, issue = WritingIssue.Pair) }
+            } catch (e: Exception) {
+                mutable.update { it.copy(saving = false, issue = (e as? PairingFailure)?.issue ?: WritingIssue.Pair) }
             }
         }
     }

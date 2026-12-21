@@ -1,4 +1,5 @@
 {
+  "qr": {"code":"Test-0123456789_ABCDEF","urls":["https://writer.example.org:8443"]},
   "pair": {"token":"synthetic-only"},
   "info": {"version":"2.6.6","pid":100,"urls":[],"paths":{"tmp":"/example"}},
   "created": {"data":{"id":"ses_11111111-2222-4333-8444-555555555555"}},
