@@ -15,7 +15,8 @@ data class SendAttempt(val id: UUID, val topic: String?, val started: Long = Sys
 
 data class LocalDraft(val chat: Conversation, val text: String, val retry: SendAttempt? = null, val problem: Problem? = null,
                       val sending: Boolean = false, val parked: UUID? = null, val redirect: TopicMove? = null,
-                      val unconfirmedSchedule: Long? = null) {
+                      val unconfirmedSchedule: Long? = null, val offline: Boolean = false) {
+    init { require(!offline || parked != null && !sending && retry == null && unconfirmedSchedule == null) }
     val key get() = parked?.let { "parked:$it" } ?: chat.key
     val movable get() = !sending && retry?.uncertain != true && unconfirmedSchedule == null
     override fun toString() = "LocalDraft(redacted)"
@@ -63,6 +64,19 @@ internal class LocalDrafts(scope: CoroutineScope, storage: DraftStorage?) {
         items[saved.key] = saved
     }
 
+    /** A reply made from saved history is always separate from the live composer. */
+    fun editOffline(chat: Conversation, text: String) {
+        val previous = items.values.firstOrNull { it.offline && it.chat.key == chat.key }
+        if (previous?.text == text) return
+        if (previous != null) items.remove(previous.key)
+        if (text.isNotEmpty()) {
+            val draft = LocalDraft(chat, text, parked = previous?.parked ?: UUID.randomUUID(),
+                redirect = routes[chat.key], offline = true)
+            items[draft.key] = draft
+        }
+        publish()
+    }
+
     /** A cancellation may reach Zulip even when Android never gets the response. Persist a
      * separate, visibly unconfirmed copy before issuing DELETE; never displace a reply yet. */
     fun backupScheduled(id: Long, chat: Conversation, text: String): LocalDraft {
@@ -85,7 +99,7 @@ internal class LocalDrafts(scope: CoroutineScope, storage: DraftStorage?) {
         if (draft.parked == null) return true
         items.remove(draft.key)
         items.remove(draft.chat.key)?.let { park(it, UUID.randomUUID()) }
-        items[draft.chat.key] = draft.copy(parked = null, unconfirmedSchedule = null)
+        items[draft.chat.key] = draft.copy(parked = null, unconfirmedSchedule = null, offline = false)
         publish()
         return true
     }

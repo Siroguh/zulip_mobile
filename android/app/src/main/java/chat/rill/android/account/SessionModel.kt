@@ -17,6 +17,7 @@ data class Session(
     val problem: Problem? = null,
     val savedOrigin: String? = null,
     val offline: OfflineCopy? = null,
+    val offlineReplies: OfflineReplies? = null,
     val server: LoginServer? = null,
     val useKey: Boolean = false,
     val browserProvider: String? = null,
@@ -144,7 +145,14 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
                 if (copy == null || copy.rows.isEmpty()) throw e
                 persist(listOf(entry) + saved.filterNot { it.id == entry.id })
             }
-            Session(savedOrigin = entry.account.origin, problem = e.problem, offline = copy)
+            val replies = if (copy == null || copy.destinations.isEmpty()) null else try {
+                val storage = vault.drafts(entry, Person(requireNotNull(entry.userId), ""))
+                OfflineReplies(viewModelScope, storage, copy)
+            } catch (_: Exception) {
+                currentCoroutineContext().ensureActive()
+                null // A draft storage failure must leave saved history readable.
+            }
+            Session(savedOrigin = entry.account.origin, problem = e.problem, offline = copy, offlineReplies = replies)
         }
     }
 
@@ -331,7 +339,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
         Session(workspace = workspaces.open("demo", client, writer = demoWriter()), demo = true)
     }
 
-    fun signOut() = attempt {
+    fun signOut() = attempt(discardOffline = true) {
         if (mutable.value.demo) {
             workspaces.remove(WorkspaceId("demo", requireNotNull(mutable.value.workspace).client.me.id))
         } else {
@@ -342,11 +350,13 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
         resumeFirst()
     }
 
-    private fun attempt(block: suspend () -> Session) {
+    private fun attempt(discardOffline: Boolean = false, block: suspend () -> Session) {
         if (mutable.value.busy || browser != null) return
         mutable.value = mutable.value.copy(busy = true, problem = null)
         viewModelScope.launch {
             val result = try {
+                // Finish any offline edits before a reconnect can load the same draft slot.
+                if (!discardOffline) mutable.value.offlineReplies?.flush()
                 block()
             } catch (e: CancellationException) {
                 throw e

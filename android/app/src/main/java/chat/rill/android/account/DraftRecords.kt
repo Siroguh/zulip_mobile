@@ -7,17 +7,34 @@ import java.util.UUID
 
 /** Local format, encrypted together with destination metadata before it reaches DataStore. */
 internal object DraftRecords {
+    fun destination(chat: Conversation) = when (chat) {
+        is Conversation.Thread -> JSONObject().put("channel", chat.channel.id).put("name", chat.channel.name)
+            .put("private", chat.channel.private).put("topic", chat.topic)
+        is Conversation.Direct -> JSONObject().put("people", JSONArray().apply {
+            chat.people.forEach { put(JSONArray().put(it.id).put(it.name)) }
+        })
+    }
+
+    fun destination(row: JSONObject, me: Person): Conversation {
+        if (row.has("channel")) {
+            val channel = Channel(row.getLong("channel"), row.getString("name"), row.getBoolean("private"))
+            return Conversation.Thread(channel, row.getString("topic"))
+        }
+        val people = row.getJSONArray("people")
+        val recipients = List(people.length()) {
+            val person = people.getJSONArray(it)
+            Person(person.getLong(0), person.getString(1))
+        }
+        // Offline startup has the verified user ID but may not have a fresh profile.
+        val self = if (me.name.isEmpty()) recipients.firstOrNull { it.id == me.id } ?: me else me
+        return Conversation.Direct.of(recipients, self)
+    }
+
     fun encode(drafts: List<LocalDraft>): ByteArray {
         val rows = JSONArray()
         for (draft in drafts) {
-            val row = JSONObject().put("text", draft.text)
-            when (val chat = draft.chat) {
-                is Conversation.Thread -> row.put("channel", chat.channel.id).put("name", chat.channel.name)
-                    .put("private", chat.channel.private).put("topic", chat.topic)
-                is Conversation.Direct -> row.put("people", JSONArray().apply {
-                    chat.people.forEach { put(JSONArray().put(it.id).put(it.name)) }
-                })
-            }
+            val row = destination(draft.chat).put("text", draft.text)
+            if (draft.offline) row.put("offline", true)
             draft.parked?.let { row.put("parked", it.toString()) }
             draft.unconfirmedSchedule?.let { row.put("schedule", it) }
             draft.redirect?.let { row.put("moved", JSONObject().put("channel", it.channel).put("topic", it.topic)
@@ -35,16 +52,7 @@ internal object DraftRecords {
         val rows = JSONArray(String(bytes, Charsets.UTF_8))
         return List(rows.length()) { index ->
             val row = rows.getJSONObject(index)
-            val chat = if (row.has("channel")) {
-                val channel = Channel(row.getLong("channel"), row.getString("name"), row.getBoolean("private"))
-                Conversation.Thread(channel, row.getString("topic"))
-            } else {
-                val people = row.getJSONArray("people")
-                Conversation.Direct.of(List(people.length()) {
-                    val person = people.getJSONArray(it)
-                    Person(person.getLong(0), person.getString(1))
-                }, me)
-            }
+            val chat = destination(row, me)
             val retry = if (row.has("request")) SendAttempt(UUID.fromString(row.getString("request")),
                 if (row.has("request_topic")) row.getString("request_topic") else null,
                 row.optLong("started", 0), row.optBoolean("uncertain", true),
@@ -54,7 +62,8 @@ internal object DraftRecords {
             val move = row.optJSONObject("moved")?.let { TopicMove(chat.key, it.getLong("channel"), it.getString("topic"),
                 it.getLong("anchor"), MoveRange.valueOf(it.getString("range"))) }
             val schedule = if (parked != null && row.has("schedule")) row.getLong("schedule") else null
-            LocalDraft(chat, row.getString("text"), retry, failure, parked = parked, redirect = move, unconfirmedSchedule = schedule)
+            LocalDraft(chat, row.getString("text"), retry, failure, parked = parked, redirect = move,
+                unconfirmedSchedule = schedule, offline = row.optBoolean("offline"))
         }
     }
 }

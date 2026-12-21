@@ -1,13 +1,18 @@
 <resources>
     <string name="offline_messages">Offline messages</string>
-    <string name="offline_demo">Try a read-only copy of Recent. The demo keeps it in memory only, until you leave the workspace.</string>
+    <string name="offline_demo">Try a copy of Recent. The demo keeps messages and drafts in memory only, until you leave the workspace.</string>
     <string name="offline_scope">Keep an encrypted copy of Recent on this device, including private channels and direct messages. It refreshes while you use this account.</string>
     <string name="offline_size">History size</string>
     <string name="offline_size_option">Up to %1$d messages</string>
     <string name="offline_limits">Text only, readable for 24 hours. Long messages can reduce the number saved. Edits, deletions and access changes may be missing until you reconnect.</string>
     <string name="update_copy">Update copy</string>
     <string name="offline_count">%1$d messages · Saved %2$s</string>
-    <string name="offline_read_only">Read-only · Saved %1$s. Reading here won’t mark messages as read.</string>
+    <string name="offline_summary">Saved %1$s. Reading here won’t mark messages as read.</string>
+    <string name="offline_reply">Write a reply</string>
+    <string name="offline_edit">Edit reply draft</string>
+    <string name="offline_draft_hint">Saved separately in Local drafts as you type. When you reconnect, open the draft to check the conversation and send it yourself.</string>
+    <string name="offline_legacy">Refresh this copy while connected to write replies offline.</string>
+    <string name="offline_storage_error">Couldn’t open local drafts. Reconnect and try again.</string>
     <string name="offline_expired">This copy has expired. Reconnect to refresh it.</string>
     <string name="offline_unread">%1$s · Unread when saved</string>
     <string name="save_offline">Save recent messages</string>

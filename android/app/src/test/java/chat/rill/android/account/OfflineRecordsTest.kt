@@ -1,0 +1,47 @@
+package chat.rill.android.account
+
+import chat.rill.core.*
+import org.junit.Assert.*
+import org.junit.Test
+import java.util.UUID
+
+class OfflineRecordsTest {
+    private val me = Person(1, "Alex")
+    private val offline = Person(me.id, "")
+    private val topic = Conversation.Thread(Channel(20, "Design › Mobile", true), "Inbox: Aa › Bb")
+    private val group = Conversation.Direct.of(listOf(me, Person(7, "Pat"), Person(4, "Pat")), me)
+    private val self = Conversation.Direct.of(listOf(me), me)
+
+    @Test fun `preserve exact topics and DM participants even without a loaded profile`() {
+        val chats = listOf(topic, topic.copy(topic = ""), group, self)
+        val rows = chats.mapIndexed { i, chat -> OfflineRow(i + 1L, chat.key, "display", "Pat", 1, "Sample", true) }
+        val bytes = OfflineRecords.encode(OfflineCopy(10, rows, chats.associateBy { it.key }))
+        val restored = OfflineRecords.decode(bytes, OfflineSize.Small, offline)
+        assertEquals(rows, restored.rows)
+        assertEquals(topic, restored.destinations[topic.key])
+        assertEquals(topic.copy(topic = ""), restored.destinations[topic.copy(topic = "").key])
+        assertEquals(group.people, (restored.destinations[group.key] as Conversation.Direct).people)
+        assertEquals(listOf(me), (restored.destinations[self.key] as Conversation.Direct).people)
+    }
+
+    @Test fun `legacy copies remain readable and invalid destinations are rejected`() {
+        val legacy = """[1,10,[[1,"dm:4","Pat","Pat",5,"Sample",true]]]""".toByteArray()
+        val copy = OfflineRecords.decode(legacy, OfflineSize.Small, offline)
+        assertTrue(copy.destinations.isEmpty())
+        assertEquals("dm:4", copy.rows.single().key)
+        val bad = OfflineRecords.encode(copy.copy(destinations = mapOf(topic.key to topic)))
+        assertThrows(IllegalArgumentException::class.java) { OfflineRecords.decode(bad, OfflineSize.Small, offline) }
+    }
+
+    @Test fun `offline draft identity survives alongside delivery recovery and self messages`() {
+        val active = LocalDraft(topic, "Active", SendAttempt(UUID.randomUUID(), topic.topic, uncertain = true))
+        val reply = LocalDraft(topic, "  Later\n", parked = UUID.randomUUID(), offline = true)
+        val own = LocalDraft(self, "Note", parked = UUID.randomUUID(), offline = true)
+        val bytes = DraftRecords.encode(listOf(reply, active, own))
+        val drafts = DraftRecords.decode(bytes, offline)
+        assertEquals(reply, drafts.first())
+        assertEquals(active, drafts[1])
+        assertEquals(own.key, drafts.last().key)
+        assertEquals(listOf(me), (drafts.last().chat as Conversation.Direct).people)
+    }
+}

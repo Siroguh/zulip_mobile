@@ -11,6 +11,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -34,13 +36,13 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-internal fun OfflineSettings(history: OfflineHistory, account: String, demo: Boolean, close: () -> Unit) {
+internal fun OfflineSettings(history: OfflineHistory, replies: OfflineReplies, account: String, demo: Boolean, close: () -> Unit) {
     val state by history.state.collectAsStateWithLifecycle()
     var size by remember(history, state.size) { mutableStateOf(state.size ?: OfflineSize.Small) }
     var reading by remember { mutableStateOf(false) }
     val copy = state.copy
     if (reading && copy != null) {
-        OfflineDialog(copy, account) { reading = false }
+        OfflineDialog(copy, replies, account) { reading = false }
         return
     }
     AlertDialog(onDismissRequest = close, containerColor = palette.surface,
@@ -72,8 +74,9 @@ internal fun OfflineSettings(history: OfflineHistory, account: String, demo: Boo
 private fun savedTime(seconds: Long) = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(seconds * 1000))
 
 @Composable
-internal fun OfflineDialog(copy: OfflineCopy, account: String, close: () -> Unit) {
+internal fun OfflineDialog(copy: OfflineCopy, replies: OfflineReplies?, account: String, close: () -> Unit) {
     var selected by remember { mutableStateOf<String?>(null) }
+    var editing by remember(selected) { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var unreadOnly by remember { mutableStateOf(false) }
     val search = remember(copy) { OfflineSearch(copy) }
@@ -89,7 +92,9 @@ internal fun OfflineDialog(copy: OfflineCopy, account: String, close: () -> Unit
         }
         expired = true
     }
-    fun back() { if (thread == null || expired) close() else selected = null }
+    fun back() {
+        if (thread == null || expired) close() else if (editing) editing = false else selected = null
+    }
     Dialog(::back, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize(), color = palette.surface) {
             Column(Modifier.safeDrawingPadding().wrapContentWidth().widthIn(max = 720.dp).fillMaxSize()) {
@@ -101,7 +106,7 @@ internal fun OfflineDialog(copy: OfflineCopy, account: String, close: () -> Unit
                 }
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(account, style = type.titleSmall)
-                    Text(if (expired) stringResource(R.string.offline_expired) else stringResource(R.string.offline_read_only, savedTime(copy.savedAt)),
+                    Text(if (expired) stringResource(R.string.offline_expired) else stringResource(R.string.offline_summary, savedTime(copy.savedAt)),
                         style = type.bodySmall, color = palette.onSurfaceVariant)
                     if (!expired && thread == null) {
                         Field(query, { query = it }, stringResource(R.string.search_copy), icon = R.drawable.ms_search) {
@@ -129,41 +134,74 @@ internal fun OfflineDialog(copy: OfflineCopy, account: String, close: () -> Unit
                         }
                     }
                 } else key(selected, thread) {
+                    val key = thread.latest.key
+                    val canReply = replies != null && key in copy.destinations
+                    val text = if (canReply) {
+                        val reply = remember(replies, key) { requireNotNull(replies).text(key) }
+                        reply.collectAsStateWithLifecycle("").value
+                    } else ""
                     var position by remember { mutableIntStateOf(thread.matches.lastIndex) }
                     val index = thread.matches[position]
                     val messages = rememberLazyListState(index)
-                    if (filtered) {
-                        LaunchedEffect(index) { messages.scrollToItem(index) }
-                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.offline_match, position + 1, thread.matches.size),
-                                Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = type.labelLarge)
-                            if (thread.matches.size > 1) {
-                                Tool(R.drawable.ms_arrow_upward, stringResource(R.string.offline_previous)) {
-                                    position = if (position == 0) thread.matches.lastIndex else position - 1
-                                }
-                                Tool(R.drawable.ms_arrow_downward, stringResource(R.string.offline_next)) {
-                                    position = (position + 1) % thread.matches.size
+                    if (editing && canReply && replies != null) {
+                        OfflineEditor(text, replies, onEdit = { replies.edit(copy, key, it) }, done = ::back)
+                    } else {
+                        if (filtered) {
+                            LaunchedEffect(index) { messages.scrollToItem(index) }
+                            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(stringResource(R.string.offline_match, position + 1, thread.matches.size),
+                                    Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = type.labelLarge)
+                                if (thread.matches.size > 1) {
+                                    Tool(R.drawable.ms_arrow_upward, stringResource(R.string.offline_previous)) {
+                                        position = if (position == 0) thread.matches.lastIndex else position - 1
+                                    }
+                                    Tool(R.drawable.ms_arrow_downward, stringResource(R.string.offline_next)) {
+                                        position = (position + 1) % thread.matches.size
+                                    }
                                 }
                             }
                         }
-                    }
-                    LazyColumn(state = messages) {
-                        itemsIndexed(thread.messages, key = { _, row -> row.id }) { item, row ->
-                            HorizontalDivider(color = palette.outlineVariant)
-                            val current = filtered && index == item
-                            val background = if (current) palette.secondary.copy(alpha = .09f) else palette.surface
-                            Column(Modifier.fillMaxWidth().background(background).semantics { if (current) this.selected = true }
-                                .padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(highlight(row.sender, query), style = type.titleSmall)
-                                Text(if (row.unread) stringResource(R.string.offline_unread, savedTime(row.timestamp)) else savedTime(row.timestamp),
-                                    style = type.bodySmall, color = palette.onSurfaceVariant)
-                                SelectionContainer { Text(highlight(row.text, query), style = type.bodyLarge) }
+                        LazyColumn(Modifier.weight(1f), state = messages) {
+                            itemsIndexed(thread.messages, key = { _, row -> row.id }) { item, row ->
+                                HorizontalDivider(color = palette.outlineVariant)
+                                val current = filtered && index == item
+                                val background = if (current) palette.secondary.copy(alpha = .09f) else palette.surface
+                                Column(Modifier.fillMaxWidth().background(background).semantics { if (current) this.selected = true }
+                                    .padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(highlight(row.sender, query), style = type.titleSmall)
+                                    Text(if (row.unread) stringResource(R.string.offline_unread, savedTime(row.timestamp)) else savedTime(row.timestamp),
+                                        style = type.bodySmall, color = palette.onSurfaceVariant)
+                                    SelectionContainer { Text(highlight(row.text, query), style = type.bodyLarge) }
+                                }
                             }
+                        }
+                        HorizontalDivider(color = palette.outlineVariant)
+                        Box(Modifier.fillMaxWidth().padding(12.dp)) {
+                            if (canReply) ActionButton(stringResource(if (text.isEmpty()) R.string.offline_reply else R.string.offline_edit),
+                                secondary = true) { editing = true }
+                            else Text(stringResource(if (key in copy.destinations) R.string.offline_storage_error else R.string.offline_legacy),
+                                style = type.bodySmall, color = palette.onSurfaceVariant)
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun OfflineEditor(text: String, replies: OfflineReplies, onEdit: (String) -> Unit, done: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    val failed by replies.failed.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Field(text, onEdit, stringResource(R.string.offline_reply), Modifier.focusRequester(focus), maxLines = 6)
+        Text(stringResource(R.string.offline_draft_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
+        if (failed) {
+            Text(stringResource(R.string.draft_save_failed), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = palette.error)
+            ActionButton(stringResource(R.string.retry), onClick = replies::retry)
+        } else ActionButton(stringResource(R.string.done), onClick = done)
     }
 }
 

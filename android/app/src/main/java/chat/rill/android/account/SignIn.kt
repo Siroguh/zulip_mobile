@@ -49,7 +49,7 @@ fun SignIn(session: Session, model: SessionModel) {
     var reading by remember(session.offline) { mutableStateOf(false) }
     if (reading && session.offline != null && !session.busy) {
         val account = session.accounts.firstOrNull() ?: return
-        OfflineDialog(session.offline, "${account.email} · ${account.id.origin.removePrefix("https://")}") { reading = false }
+        OfflineDialog(session.offline, session.offlineReplies, "${account.email} · ${account.id.origin.removePrefix("https://")}") { reading = false }
         return
     }
     val focus = LocalFocusManager.current

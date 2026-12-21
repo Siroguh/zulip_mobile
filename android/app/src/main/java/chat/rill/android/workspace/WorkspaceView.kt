@@ -450,7 +450,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     }) { navigation = false }
     else if (offlineSettings) {
         val identity = session.accounts.firstOrNull()?.let { "${it.email} · ${it.id.origin.removePrefix("https://")}" } ?: client.organization
-        OfflineSettings(store.offlineHistory, identity, session.demo) { offlineSettings = false }
+        OfflineSettings(store.offlineHistory, store.offlineReplies, identity, session.demo) { offlineSettings = false }
     }
     else if (leaving) ConfirmSignOut(session.accounts.firstOrNull().takeUnless { session.demo }, { leaving = false }) {
         leaving = false

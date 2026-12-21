@@ -63,6 +63,7 @@ dependencies {
     implementation(libs.camera.view)
     implementation(libs.zxing)
     testImplementation(libs.junit)
+    testImplementation(libs.org.json)
     implementation(libs.lifecycle.compose)
     implementation(libs.lifecycle.viewmodel)
 }

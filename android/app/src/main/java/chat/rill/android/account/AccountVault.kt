@@ -172,7 +172,8 @@ internal class AccountVault(private val context: Context) {
         val bytes = saved[slot]?.takeIf { it.isNotEmpty() } ?: return@withContext null
         val size = offlineSize(saved[intPreferencesKey("recent-size:${entry.slot}")])
         val binding = "${slot.name}\n${entry.account.origin}\n${requireNotNull(entry.userId)}".toByteArray()
-        val copy = try { OfflineRecords.decode(unseal(bytes, binding), size) } catch (_: Exception) { null }
+        val copy = try { OfflineRecords.decode(unseal(bytes, binding), size, Person(requireNotNull(entry.userId), "")) }
+            catch (_: Exception) { null }
         if (copy != null && copy.available(System.currentTimeMillis() / 1000)) return@withContext copy
         context.session.edit { if (it[slot].contentEquals(bytes)) it[slot] = byteArrayOf() }
         null

@@ -5,13 +5,14 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** A read-only local view. No HTML, download URLs, navigation targets or live actions. */
+/** Local text only. No HTML, download URLs or live actions. */
 data class OfflineRow(val id: Long, val key: String, val title: String, val sender: String,
                       val timestamp: Long, val text: String, val unread: Boolean)
 
 enum class OfflineSize(val limit: Int) { Small(75), Medium(250), Large(500) }
 
-data class OfflineCopy(val savedAt: Long, val rows: List<OfflineRow>) {
+data class OfflineCopy(val savedAt: Long, val rows: List<OfflineRow>,
+                       val destinations: Map<String, Conversation> = emptyMap()) {
     fun available(now: Long) = now >= savedAt && now - savedAt < lifetime
 
     companion object {
@@ -20,6 +21,7 @@ data class OfflineCopy(val savedAt: Long, val rows: List<OfflineRow>) {
                              subscriptions: Map<Long, Subscription>, policies: Map<String, TopicVisibility>,
                              size: OfflineSize = OfflineSize.Small): OfflineCopy {
             var remaining = 128 * 1024
+            val destinations = mutableMapOf<String, Conversation>()
             val rows = buildList {
                 for (message in messages.takeLast(size.limit).asReversed()) {
                     val chat = message.conversation
@@ -33,13 +35,18 @@ data class OfflineCopy(val savedAt: Long, val rows: List<OfflineRow>) {
                     }
                     val text = message.widget?.let { message.preview } ?: message.body.blocks.visibleText()
                     if (text.isBlank()) continue
-                    val cost = text.length + title.length + chat.key.length + message.sender.name.length
+                    val metadata = if (chat.key in destinations) 0 else when (chat) {
+                        is Conversation.Thread -> chat.channel.name.length + chat.topic.length
+                        is Conversation.Direct -> chat.people.sumOf { it.name.length }
+                    }
+                    val cost = text.length + title.length + chat.key.length + message.sender.name.length + metadata
                     if (cost > remaining) break
                     remaining -= cost
+                    destinations.putIfAbsent(chat.key, chat)
                     add(OfflineRow(message.id, chat.key, title, message.sender.name, message.timestamp, text, message.unread))
                 }
             }
-            return OfflineCopy(now, rows.reversed())
+            return OfflineCopy(now, rows.reversed(), destinations)
         }
     }
 }

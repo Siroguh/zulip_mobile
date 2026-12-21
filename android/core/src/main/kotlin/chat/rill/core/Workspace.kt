@@ -199,6 +199,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private val offline = MutableStateFlow(false)
     val disconnected = offline.asStateFlow()
     val offlineHistory = OfflineHistory(client, scope, offlineStorage)
+    val offlineReplies = OfflineReplies(drafts, { offlineHistory.state.value.copy })
     private val pending = PendingChanges()
     private var current = mutable.value
         set(value) {

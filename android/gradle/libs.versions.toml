@@ -33,3 +33,4 @@ re2j = { module = "com.google.re2j:re2j", version = "1.9" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 mockwebserver = { module = "com.squareup.okhttp3:mockwebserver3", version.ref = "okhttp" }
 junit = { module = "junit:junit", version = "4.13.2" }
+org-json = { module = "org.json:json", version = "20250517" }
