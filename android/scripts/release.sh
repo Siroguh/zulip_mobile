@@ -2,14 +2,19 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-tag=${1:?Usage: release.sh vMAJOR.MINOR.PATCH [Gradle options]}
+tag=${1:?Usage: release.sh vMAJOR.MINOR.PATCH [--apk-only] [Gradle options]}
 shift
 if [[ ! $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     echo "Expected a release tag such as v0.1.1" >&2
     exit 1
 fi
 
-scripts/check.sh :app:assembleRelease "$@"
+if [[ ${1:-} == --apk-only ]]; then
+    shift
+    ./gradlew :app:assembleRelease --exclude-task :app:lintVitalRelease "$@"
+else
+    scripts/check.sh :app:assembleRelease "$@"
+fi
 cd app/build/outputs/apk/release
 jq --exit-status --arg version "${tag#v}" '
     .applicationId == "chat.rill.android" and .variantName == "release" and
