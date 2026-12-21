@@ -931,6 +931,37 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `explicit offline saves start immediately while automatic refresh can reuse a foreground page`() = runTest {
+        val source = Client()
+        val limits = mutableListOf<Int>()
+        val row = Message(10, source.me, first, 100, "Captured", false)
+        val client = object : ChatClient by source {
+            override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
+                assertEquals(Feed.Recent, feed)
+                assertEquals(Position.Latest, position)
+                limits += limit
+                return Page(listOf(row), oldest = true)
+            }
+        }
+        val history = OfflineHistory(client, this, OfflineStorage(null) { _, _ -> })
+        val joined = client.subscriptions()
+        val state = Workspace(mutesLoaded = true, subscriptions = joined.associateBy { it.channel.id })
+        history.apply(setOf(Change.Registered, Change.MutedUsers(emptySet()), Change.Subscriptions(joined)), state)
+        for (size in listOf(OfflineSize.Small, OfflineSize.Small, OfflineSize.Medium, OfflineSize.Large)) {
+            val before = limits.size
+            history.enable(size)
+            runCurrent()
+            assertEquals(before + 1, limits.size)
+            assertEquals(size.limit, limits.last())
+            assertEquals(10L, history.state.first { !it.busy }.copy!!.rows.single().id)
+        }
+        history.apply(setOf(Change.History), state)
+        advanceTimeBy(500)
+        history.receiver()!!(Page(listOf(row.copy(id = 11)), oldest = true))
+        assertEquals(11L, history.state.first { !it.busy }.copy!!.rows.single().id)
+        assertEquals(listOf(75, 75, 250, 500), limits)
+    }
+
     @Test fun `offline pagination accepts a repeated anchor but retries an incomplete range from newest`() = runTest {
         val client = Client()
         val rows = (1L..300L).map { Message(it, client.me, first, 100, "Row $it", true) }

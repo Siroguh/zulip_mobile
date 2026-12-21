@@ -287,10 +287,7 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
     }
 
     fun enable(size: OfflineSize = mutable.value.size ?: OfflineSize.Small) {
-        // Explicit refresh and size changes still request a fresh server snapshot.
-        val seed = if (!mutable.value.enabled) cache?.recent else null
-        replace(size, fetch = true, invalidate = size != mutable.value.size)
-        if (seed != null) recent?.complete(seed)
+        replace(size, fetch = true, invalidate = size != mutable.value.size, explicit = true)
     }
     fun remove() = replace(null, fetch = false)
 
@@ -319,7 +316,7 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
         }
     }
 
-    private fun replace(size: OfflineSize?, fetch: Boolean, invalidate: Boolean = true) {
+    private fun replace(size: OfflineSize?, fetch: Boolean, invalidate: Boolean = true, explicit: Boolean = false) {
         earlier.reset(connected)
         request?.cancel()
         queuedUpdates = null
@@ -338,7 +335,14 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
                 }
                 val hidden = muted ?: throw ChatFailure(Problem.Network)
                 if (!connected) throw ChatFailure(Problem.Network)
-                val recentPage = withTimeoutOrNull(750) { pending.await() }
+                // Queue events can also start a foreground refresh. A tap in Settings
+                // starts no such request, so use an available page or fetch immediately.
+                val recentPage = when {
+                    pending.isCompleted -> pending.await()
+                    !explicit -> withTimeoutOrNull(750) { pending.await() }
+                    !previous.enabled -> cache?.recent
+                    else -> null
+                }
                 if (!connected) throw ChatFailure(Problem.Network)
                 val joined = subscriptions ?: client.subscriptions().associateBy { it.channel.id }
                 ensureActive()
