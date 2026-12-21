@@ -7,7 +7,10 @@ import kotlinx.coroutines.sync.withLock
 
 /** Local text and explicit file choices. Never persist HTML or download URLs. */
 data class OfflineRow(val id: Long, val key: String, val title: String, val sender: String,
-                      val timestamp: Long, val text: String, val unread: Boolean, val files: List<OfflineAttachment> = emptyList())
+                      val timestamp: Long, val text: String, val unread: Boolean, val files: List<OfflineAttachment> = emptyList(),
+                      val blocks: List<Block> = emptyList(), val widget: MessageWidget? = null) {
+    val summary by lazy { if (blocks.isEmpty()) listOf(Run(text)) else blocks.summaryRuns() }
+}
 
 enum class OfflineSize(val limit: Int) { Small(75), Medium(250), Large(500) }
 
@@ -45,7 +48,7 @@ data class OfflineCopy(val savedAt: Long, val rows: List<OfflineRow>,
         const val lifetime = 86_400L
         const val olderLimit = 75
         private const val budget = 128 * 1024
-        private fun OfflineRow.cost() = text.length + title.length + key.length + sender.length +
+        private fun OfflineRow.cost() = text.length + title.length + key.length + sender.length + presentationCost() +
             files.sumOf { it.name.length + it.fingerprint.length + it.path.orEmpty().length }
         private fun Conversation.cost() = when (this) {
             is Conversation.Thread -> channel.name.length + topic.length
@@ -81,7 +84,7 @@ data class OfflineCopy(val savedAt: Long, val rows: List<OfflineRow>,
                     val text = message.visibleText()
                     if (text.isBlank()) continue
                     val row = OfflineRow(message.id, chat.key, title, message.sender.name, message.timestamp, text, message.unread,
-                        message.offlineAttachments(organization))
+                        message.offlineAttachments(organization), message.offlineBlocks(), message.widget?.offlineSnapshot())
                     if (!keep(row, chat)) return@buildList
                 }
                 if (previous != null) for (row in previous.rows.drop(previous.olderCount).asReversed()) {

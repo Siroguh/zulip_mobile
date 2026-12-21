@@ -2,7 +2,6 @@ package chat.rill.android.workspace
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -49,7 +48,7 @@ internal fun EditMessageDialog(view: Inspection, state: Workspace, store: Worksp
                 }
             } else {
                 Text(stringResource(R.string.edit_expired), style = type.bodySmall, color = palette.error)
-                SelectionContainer { Text(text, style = type.bodyMedium) }
+                MarkdownReview(text, sourceToggle = true)
             }
             state.problem?.let { ProblemText(it) }
         } }, confirmButton = { TextButton(::save, enabled = canSave) { Text(stringResource(R.string.save)) } },

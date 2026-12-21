@@ -32,7 +32,25 @@ data class RecentRow(val latest: Message, val unread: Boolean, val count: Unread
 
 /** Use only the sender or the same spoiler-safe preview used by the list. */
 class LocalMatch private constructor(val message: Message, internal val keyword: String, val sender: Boolean,
-                                     val excerpt: String, val range: IntRange) {
+                                     val excerpt: String, val range: IntRange, private val from: Int, private val to: Int) {
+    val runs by lazy {
+        if (sender || message.widget != null) listOf(Run(excerpt)) else buildList {
+            if (from != 0) add(Run("…"))
+            var offset = 0
+            for (run in message.body.previewRuns) {
+                val end = offset + run.text.length
+                if (end > from && offset < to) {
+                    // A math or emoji run is one visual object even when the match is inside its source.
+                    add(if (run.math != null || run.unicode != null || offset >= from && end <= to) run
+                        else run.copy(text = run.text.substring(maxOf(0, from - offset), minOf(run.text.length, to - offset))))
+                }
+                offset = end
+                if (offset >= to) break
+            }
+            if (to < message.preview.length) add(Run("…"))
+        }
+    }
+
     companion object {
         internal fun find(message: Message, keyword: String, preview: String?): LocalMatch? {
             val name = message.sender.name
@@ -53,7 +71,7 @@ class LocalMatch private constructor(val message: Message, internal val keyword:
             val prefix = if (from > 0) "…" else ""
             val excerpt = prefix + text.substring(from, to) + if (to < text.length) "…" else ""
             val offset = prefix.length + start - from
-            return LocalMatch(message, keyword, sender, excerpt, offset until offset + keyword.length)
+            return LocalMatch(message, keyword, sender, excerpt, offset until offset + keyword.length, from, to)
         }
     }
 }

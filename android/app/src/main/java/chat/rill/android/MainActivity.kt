@@ -102,7 +102,7 @@ class MainActivity : ComponentActivity() {
             RillTheme(dark) {
                 Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
                     val store = session.workspace
-                    if (session.preview != null) LaunchScreen(requireNotNull(session.preview), session.accounts.first(), model::dismissPreview)
+                    if (session.preview != null) LaunchScreen(requireNotNull(session.preview), session.accounts.first(), session.offlineFiles, model::dismissPreview)
                     else if (store == null || session.adding) SignIn(session, model)
                     else key(store) {
                         val unreadElsewhere = session.accounts.drop(1).any { account ->

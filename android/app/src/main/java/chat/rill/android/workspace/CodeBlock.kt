@@ -19,7 +19,7 @@ import chat.rill.android.ui.*
 import chat.rill.core.Block
 import chat.rill.core.Syntax
 
-private fun Block.Code.styled(colors: ColorScheme) = buildAnnotatedString {
+private fun Block.Code.styled(colors: ColorScheme, query: String) = buildAnnotatedString {
     append(text)
     val dark = colors.surfaceContainer.luminance() < .5f
     for (span in spans) {
@@ -36,12 +36,14 @@ private fun Block.Code.styled(colors: ColorScheme) = buildAnnotatedString {
             background = if (span.match) colors.secondary.copy(alpha = .24f) else Color.Unspecified,
             fontWeight = if (span.match || span.syntax == Syntax.Keyword) FontWeight.Bold else null), span.start, span.end)
     }
+    markMatches(query, colors)
 }
 
 @Composable
 internal fun CodeBlock(block: Block.Code) {
     val colors = palette
-    val text = remember(block, colors) { block.styled(colors) }
+    val query = LocalMessageQuery.current
+    val text = remember(block, colors, query) { block.styled(colors, query) }
     var wrap by remember(block) { mutableStateOf(false) }
     var diagram by remember(block) { mutableStateOf(block.showDiagram) }
     val rendered = if (diagram) rememberDiagram(block) else null

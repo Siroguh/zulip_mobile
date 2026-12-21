@@ -23,19 +23,20 @@ internal object OfflineRecords {
                 files.put(JSONArray().put(file.name).put(file.fingerprint).put(it.id.toString()).put(it.size))
             }
             if (files.length() > 0) data.put(files)
+            OfflineLayout.encode(row)?.let { data.put(8, it) }
             rows.put(data)
         }
         val destinations = JSONArray()
         for (chat in copy.destinations.values) destinations.put(DraftRecords.destination(chat))
         val place = copy.place
         val position = JSONArray().put(place.tab.name).put(place.channel ?: 0L).put(place.message ?: 0L)
-        return JSONArray().put(5).put(copy.savedAt).put(rows).put(destinations).put(copy.olderCount).put(position).toString().toByteArray()
+        return JSONArray().put(6).put(copy.savedAt).put(rows).put(destinations).put(copy.olderCount).put(position).toString().toByteArray()
     }
 
     fun decode(bytes: ByteArray, size: OfflineSize, me: Person): OfflineCopy {
         val data = JSONArray(String(bytes, Charsets.UTF_8))
         val version = data.getInt(0)
-        require(version in 1..5)
+        require(version in 1..6)
         val rows = data.getJSONArray(2)
         val older = if (version >= 3) data.getInt(4) else 0
         require(older in 0..OfflineCopy.olderLimit && rows.length() - older in 0..size.limit)
@@ -55,8 +56,10 @@ internal object OfflineRecords {
                 require(fingerprint.matches(Regex("[0-9a-f]{64}")))
                 OfflineAttachment(name, fingerprint, blob)
             }
-            OfflineRow(row.getLong(0), row.getString(1), row.getString(2), row.getString(3), row.getLong(4),
+            val message = OfflineRow(row.getLong(0), row.getString(1), row.getString(2), row.getString(3), row.getLong(4),
                 row.getString(5), row.getBoolean(6), files)
+            val layout = row.optJSONArray(8)?.takeIf { version >= 6 }
+            if (layout == null) message else OfflineLayout.decode(message, layout)
         }
         // Keep older copies readable. Never reconstruct a destination from a display label.
         if (version == 1) return OfflineCopy(data.getLong(1), messages)

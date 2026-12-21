@@ -82,11 +82,15 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
                         Text(request.label, style = type.titleSmall)
                         if (!here) Text(stringResource(R.string.writer_elsewhere))
                         else {
-                            Text(request.instruction, style = type.bodyMedium, color = palette.onSurfaceVariant)
-                            val result = request.result
-                            if (result != null) {
-                                HorizontalDivider(color = palette.outlineVariant)
-                                Text(result, style = type.bodyLarge)
+                            LocalReading {
+                                Surface(shape = control, color = palette.surfaceContainerHigh) {
+                                    Box(Modifier.padding(12.dp)) {
+                                        MarkdownReview(request.instruction, widgets = false, sourceToggle = true)
+                                    }
+                                }
+                                request.result?.let { MarkdownReview(it, sourceToggle = true) }
+                            }
+                            if (request.result != null) {
                                 Text(stringResource(R.string.writer_edit), style = type.bodySmall)
                             } else if (writing.issue == null) {
                                 LinearProgressIndicator(Modifier.fillMaxWidth())

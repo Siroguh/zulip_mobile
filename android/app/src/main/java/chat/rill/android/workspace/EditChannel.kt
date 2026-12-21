@@ -79,6 +79,7 @@ internal fun EditChannel(panel: ChannelPanel.Edit, state: ChannelState, channels
                 stringResource(R.string.channel_description), maxLines = 5, enabled = enabled)
             if (panel.descriptionTooLong) LengthError(requireNotNull(panel.descriptionLimit))
             Text(stringResource(R.string.channel_description_tip), style = type.bodySmall)
+            DraftPreview(input.description, widgets = false, images = false)
             FolderPicker(folders, input.folder, enabled) { channels.editChannel(input.copy(folder = it)) }
             if (!panel.joined) return@Column
             Text(stringResource(R.string.channel_access), style = type.titleSmall)

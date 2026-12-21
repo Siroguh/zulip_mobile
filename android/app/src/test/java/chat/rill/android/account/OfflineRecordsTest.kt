@@ -12,6 +12,25 @@ class OfflineRecordsTest {
     private val group = Conversation.Direct.of(listOf(me, Person(7, "Pat"), Person(4, "Pat")), me)
     private val self = Conversation.Direct.of(listOf(me), me)
 
+    @Test fun `rich copies preserve visible blocks and ignore layout fields in earlier versions`() {
+        val math = MessageBody(localMarkdown("```math\n\\frac{x_2}{\\sqrt{2}}\n```")).blocks
+        assertNotNull((math.single() as Block.Paragraph).spans.single().math?.layout)
+        val blocks = math + listOf(Block.Rule, Block.Quote(listOf(Block.Item("•", listOf(
+            Block.Paragraph(listOf(Run("Styled", true, true, true), Run("time", time = java.time.Instant.EPOCH),
+                Run("🙂", unicode = Emoji("slight_smile", "1f642"))), heading = 2))))),
+            Block.Code("kotlin", "val a", listOf(CodeSpan(0, 3, Syntax.Keyword))),
+            Block.Table(listOf(listOf(Cell(true, listOf(Run("A")))))))
+        val row = OfflineRow(1, topic.key, "title", "Sam", 1, "Sample", false, blocks = blocks)
+        val poll = MessageWidget(WidgetKind.Poll, "Vote", listOf(WidgetItem("0", "Yes", savedVotes = 2)))
+        val rows = listOf(row, row.copy(id = 2, blocks = emptyList(), widget = poll))
+        val copy = OfflineCopy(10, rows, mapOf(topic.key to topic))
+        val bytes = OfflineRecords.encode(copy)
+        assertEquals(copy, OfflineRecords.decode(bytes, OfflineSize.Small, offline))
+        val legacy = org.json.JSONArray(String(bytes)).put(0, 5)
+        val plain = OfflineRecords.decode(legacy.toString().toByteArray(), OfflineSize.Small, offline)
+        assertTrue(plain.rows.all { it.blocks.isEmpty() && it.widget == null && it.text == "Sample" })
+    }
+
     @Test fun `only positions inside the saved conversation set survive a restart`() {
         val chats = listOf(topic, group)
         val rows = chats.mapIndexed { i, chat -> OfflineRow(i + 1L, chat.key, "title", "Pat", 1, "Sample", false) }

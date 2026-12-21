@@ -5,6 +5,24 @@ import org.junit.Test
 import java.time.Instant
 
 class MessageBodyTest {
+    @Test fun `local review and matching excerpts preserve structure without treating literal HTML as markup`() {
+        val source = "## Review\n**Result** and " + "x".repeat(60) + " " + "\$\$r=\\sqrt{2}\$\$" +
+            "\n> <script>\n\n| Status | Count |\n| --- | --- |\n| **Ready** | 2 |\n```kotlin\nval a = 1\n```"
+        val message = Message(10, Person(1, "Alex"), Conversation.Thread(Channel(20, "Design"), "Layout"), 1,
+            localMarkdown(source), false)
+        val blocks = message.body.blocks
+        assertEquals(2, (blocks.first() as Block.Paragraph).heading)
+        assertTrue((blocks[1] as Block.Paragraph).spans.first().bold)
+        assertTrue(blocks[2] is Block.Quote)
+        assertTrue(message.preview.contains("<script>"))
+        assertTrue((blocks[3] as Block.Table).rows.last().first().spans.first().bold)
+        assertEquals("val a = 1", (blocks.last() as Block.Code).text)
+        val match = LocalMatch.find(message, "sqrt", message.preview)!!
+        assertNotNull(match.runs.single { it.math != null }.math?.layout)
+        assertEquals(match.excerpt, match.runs.joinToString("") { it.text })
+        assertTrue(LocalMatch.find(message, "Result", message.preview)!!.runs.any { it.bold && it.text == "Result" })
+    }
+
     @Test fun `table export keeps display values and escapes CSV without exposing hidden links or evaluating cells`() {
         val table = Block.Table(listOf(
             listOf(Cell(true, listOf(Run("A, B"))), Cell(true, listOf(Run("He said \"yes\"")))),

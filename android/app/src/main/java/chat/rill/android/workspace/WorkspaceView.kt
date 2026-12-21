@@ -56,11 +56,12 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, un
     }
     val preview by store.preview.collectAsStateWithLifecycle()
     preview?.let {
-        LaunchScreen(it, session.accounts.first(), store::dismissPreview)
+        LaunchScreen(it, session.accounts.first(), store.offlineHistory.files, store::dismissPreview)
         return
     }
     val state by store.state.collectAsStateWithLifecycle()
     val emoji by store.emoji.catalog.collectAsStateWithLifecycle()
+    val linkifiers by store.composer.linkifiers.collectAsStateWithLifecycle()
     val preferences by store.preferences.state.collectAsStateWithLifecycle()
     val device by store.reading.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -69,6 +70,10 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, un
     }
     CompositionLocalProvider(LocalMutedUsers provides state.mutedUsers, LocalDownloads provides store.downloads,
         LocalWebsite provides website,
+        LocalReviewImages provides state.previews.images,
+        LocalReviewRenderer provides remember(store, state.subscriptions, preferences.emoticons, emoji, linkifiers, state.permissionVersion) {
+            { destination: Conversation? -> store.localRenderer(destination) }
+        },
         LocalAutoplayImages provides (device.options?.autoplayImages == true),
         LocalPreviewSize provides state.previews.size,
         LocalEmoji provides emoji,

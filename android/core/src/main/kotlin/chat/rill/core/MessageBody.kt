@@ -86,7 +86,7 @@ class MessageBody(html: String, hidePreviews: Boolean = false, actionAuthor: Per
         action = replacement != null
         blocks = if (replacement == null) parsed else listOf(replacement) + parsed.drop(1)
     }
-    private val summaryRuns = lazy { summary(blocks) }
+    private val summaryRuns = lazy { blocks.summaryRuns() }
     val previewRuns by summaryRuns
     val preview by lazy { previewRuns.joinToString("") { it.text } }
     internal val cachedPreview get() = if (summaryRuns.isInitialized()) preview else null
@@ -131,7 +131,7 @@ private fun Block.Paragraph.action(author: Person): Block.Paragraph? {
 private val whitespace = Regex("\\s+")
 // Reuse the same spoiler-safe summary for list text and local filters. Retain
 // code boundaries and emoji identities so a theme change cannot alter code.
-private fun summary(blocks: List<Block>): List<Run> = buildList {
+fun List<Block>.summaryRuns(): List<Run> = buildList {
     var space = false
     fun collect(spans: List<Run>) {
         for (span in spans) {
@@ -156,7 +156,7 @@ private fun summary(blocks: List<Block>): List<Run> = buildList {
             is Block.LinkPreview, is Block.ImagePreview, Block.Rule -> Unit
         }
     }
-    visit(blocks)
+    visit(this@summaryRuns)
 }
 
 private fun blocks(parent: Element, depth: Int): List<Block> = buildList {
@@ -180,7 +180,7 @@ private fun blocks(parent: Element, depth: Int): List<Block> = buildList {
             node.hasClass("spoiler-block") -> {
                 val header = node.children().firstOrNull { it.hasClass("spoiler-header") }
                 val content = node.children().firstOrNull { it.hasClass("spoiler-content") }
-                add(Block.Spoiler(header?.let { summary(blocks(it, depth + 1)).joinToString("") { run -> run.text } }.orEmpty(),
+                add(Block.Spoiler(header?.let { blocks(it, depth + 1).summaryRuns().joinToString("") { run -> run.text } }.orEmpty(),
                     content?.let { blocks(it, depth + 1) }.orEmpty()))
             }
             node.hasClass("spoiler-content") || node.attr("aria-hidden") == "true" -> Unit

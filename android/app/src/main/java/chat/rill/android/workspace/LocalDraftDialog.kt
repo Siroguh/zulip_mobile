@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
@@ -47,7 +46,7 @@ internal fun LocalDraftDialog(store: WorkspaceStore, state: Workspace, demo: Boo
             title = { Text(if (pending.size == 1) stringResource(R.string.discard_draft)
                 else stringResource(R.string.discard_drafts, pending.size), style = type.titleLarge) },
             text = { LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(pending, key = { it.key }) { DraftSummary(it, state) }
+                items(pending, key = { it.key }) { DraftSummary(it, state, review = true) }
             } },
             confirmButton = { TextButton({ deleting = null; store.discardDrafts(pending) }) {
                 Text(stringResource(R.string.delete), color = palette.error)
@@ -117,14 +116,14 @@ private fun DraftRow(draft: LocalDraft, state: Workspace, selected: Boolean?, ca
 }
 
 @Composable
-private fun DraftSummary(draft: LocalDraft, state: Workspace, opening: Boolean = false) {
+private fun DraftSummary(draft: LocalDraft, state: Workspace, opening: Boolean = false, review: Boolean = false) {
     val chat = draft.chat
     val destination = if (chat is Conversation.Thread) state.subscriptions[chat.channel.id]?.let {
         chat.copy(channel = it.channel)
     } ?: chat else chat
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(destinationLabel(destination), style = type.titleSmall)
-        Text(draft.text, style = type.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+        MarkdownReview(draft.text, lines = if (review) null else 4, destination = draft.chat)
         if (draft.parked != null) Text(stringResource(if (opening) R.string.parked_draft else R.string.separate_draft),
             style = type.bodySmall, color = palette.onSurfaceVariant)
         if (draft.unconfirmedSchedule != null) Text(stringResource(R.string.check_schedule), style = type.bodySmall, color = palette.error)

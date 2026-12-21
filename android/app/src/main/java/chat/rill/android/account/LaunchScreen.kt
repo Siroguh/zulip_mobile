@@ -15,11 +15,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.android.workspace.Tabs
+import chat.rill.android.workspace.LocalReading
 import chat.rill.core.*
 import kotlinx.coroutines.delay
 
 @Composable
-internal fun LaunchScreen(preview: LaunchPreview, account: AccountLabel, dismiss: () -> Unit) {
+internal fun LaunchScreen(preview: LaunchPreview, account: AccountLabel, files: OfflineFiles?, dismiss: () -> Unit) {
+    LocalReading { SavedLaunch(preview, account, files, dismiss) }
+}
+
+@Composable
+private fun SavedLaunch(preview: LaunchPreview, account: AccountLabel, files: OfflineFiles?, dismiss: () -> Unit) {
     val copy = preview.copy
     val at by preview.place.collectAsStateWithLifecycle()
     fun back() = at.back()?.let(preview::show) ?: dismiss()
@@ -61,7 +67,8 @@ internal fun LaunchScreen(preview: LaunchPreview, account: AccountLabel, dismiss
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(row.sender, style = type.titleSmall)
                         Text(savedTime(row.timestamp), style = type.bodySmall, color = palette.onSurfaceVariant)
-                        Text(row.text, style = type.bodyLarge)
+                        OfflineBody(row)
+                        if (files != null) for (file in row.files) OfflineImage(copy, file, files)
                     }
                 }
             }
@@ -82,8 +89,7 @@ internal fun LaunchScreen(preview: LaunchPreview, account: AccountLabel, dismiss
                     Column(Modifier.fillMaxWidth().clickable { preview.show(at.copy(message = row.id)) }.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(row.title, style = type.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text("${row.sender}: ${row.text}", style = type.bodyMedium, color = palette.onSurfaceVariant,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        OfflineSummary(row)
                     }
                 }
                 if (if (channels) preview.channels.isEmpty() else threads.isEmpty()) item {

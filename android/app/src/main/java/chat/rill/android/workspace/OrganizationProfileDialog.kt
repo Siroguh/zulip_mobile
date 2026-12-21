@@ -61,19 +61,19 @@ internal fun OrganizationProfileDialog(panel: OrganizationPanel, settings: Organ
                 if (conflict || review) {
                     if (conflict) Text(stringResource(R.string.org_profile_conflict), color = palette.error)
                     Text(stringResource(R.string.org_profile_current), style = type.titleSmall)
-                    ProfileText(current, organization, render = false)
+                    ProfileText(current, render = false)
                     HorizontalDivider(color = palette.outlineVariant)
                 }
                 if (review) {
                     Text(stringResource(R.string.org_profile_proposed), style = type.titleSmall)
-                    ProfileText(draft, organization, render = false)
+                    ProfileText(draft, render = false)
                     if (draft.directoryConsent != current.directoryConsent) {
                         Text(stringResource(if (draft.directoryConsent == true) R.string.org_directory_scope else R.string.org_directory_revoke),
                             style = type.bodyMedium)
                     }
                     if (draft.description.isNotBlank()) {
                         Text(stringResource(R.string.org_profile_preview), style = type.titleSmall)
-                        ProfileText(draft, organization, render = true)
+                        ProfileText(draft, render = true)
                     }
                 } else {
                     Field(draft.name, { draft = draft.copy(name = it) }, stringResource(R.string.org_profile_name),
@@ -155,7 +155,7 @@ private fun ProfileCount(count: Int, limit: Int) {
 }
 
 @Composable
-private fun ProfileText(value: OrganizationProfile, organization: String, render: Boolean) {
+private fun ProfileText(value: OrganizationProfile, render: Boolean) {
     SelectionContainer {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(value.name, style = type.titleMedium)
@@ -164,12 +164,7 @@ private fun ProfileText(value: OrganizationProfile, organization: String, render
                 Text(stringResource(if (it) R.string.org_directory_allowed else R.string.org_directory_denied), style = type.bodyMedium)
             }
             if (value.description.isBlank()) Text(stringResource(R.string.org_profile_empty), style = type.bodyMedium)
-            else if (render) CompositionLocalProvider(LocalEditPreview provides true) {
-                MessageText(remember(value.description) {
-                    MessageBody(localMarkdown(value.description, imagePreviews = false), hideImages = true)
-                }, organization)
-            }
-            else Text(value.description, style = type.bodyMedium)
+            else MarkdownReview(value.description, widgets = false, images = false, sourceToggle = !render)
         }
     }
 }

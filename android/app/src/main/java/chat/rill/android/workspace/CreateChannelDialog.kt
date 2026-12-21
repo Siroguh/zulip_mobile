@@ -94,6 +94,7 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
                         maxLines = 5, enabled = enabled)
                     if (input.descriptionLength > choices.descriptionLimit) LengthError(choices.descriptionLimit)
                     Text(stringResource(R.string.channel_description_tip), style = type.bodySmall)
+                    DraftPreview(input.description, widgets = false, images = false)
                     FolderPicker(folders, input.folder, enabled) { channels.edit(input.copy(folder = it)) }
                     if (input.folder != null && folders.none { it.id == input.folder })
                         Text(stringResource(R.string.choose_another_folder), color = palette.error, style = type.bodySmall)

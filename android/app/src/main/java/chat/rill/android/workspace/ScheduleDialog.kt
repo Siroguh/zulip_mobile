@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -46,7 +45,7 @@ private fun DeliveryEditor(item: Delivery, busy: Boolean, store: WorkspaceStore,
         val features = LocalSavedFeatures.current
         if (!features.editable(item)) {
             Text(stringResource(R.string.saved_edit_unavailable), style = type.bodySmall, color = palette.error)
-            SelectionContainer { Text(item.content) }
+            MarkdownReview(item.content, item.rendered, widgets = !reminder, sourceToggle = true)
             if (features.reminders) TextButton({ edit(item.copy(content = "")) }, enabled = !busy) { Text(stringResource(R.string.remove_note)) }
             return@Column
         }
@@ -60,6 +59,7 @@ private fun DeliveryEditor(item: Delivery, busy: Boolean, store: WorkspaceStore,
                 Text("$count / $limit", style = type.labelSmall, color = if (count > limit) palette.error else palette.onSurfaceVariant)
             }
         }
+        DraftPreview(item.content, widgets = !reminder, destination = (item.target as? DeliveryTarget.Message)?.chat)
         if (reminder && !features.available(item.kind)) Text(stringResource(R.string.reminder_create_only), style = type.bodySmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton({
@@ -104,7 +104,7 @@ internal fun ScheduleDialog(store: WorkspaceStore, workspace: Workspace) {
             text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("${reclaim.label()}\n${timeLabel(reclaim.at, true)}", style = type.titleSmall)
                 Text(stringResource(R.string.unschedule_review))
-                Text(reclaim.content, style = type.bodyMedium, color = palette.onSurfaceVariant)
+                MarkdownReview(reclaim.content, reclaim.rendered)
             } },
             confirmButton = { TextButton({ reclaiming = null; schedule.sendNow(reclaim) }) { Text(stringResource(R.string.unschedule_open)) } },
             dismissButton = { TextButton({ reclaiming = null }) { Text(stringResource(R.string.cancel)) } })
@@ -114,7 +114,10 @@ internal fun ScheduleDialog(store: WorkspaceStore, workspace: Workspace) {
     if (selected != null) {
         AlertDialog(onDismissRequest = { deleting = null }, containerColor = palette.surface,
             title = { Text(stringResource(R.string.cancel_delivery), style = type.titleLarge) },
-            text = { Text("${selected.label()}\n${timeLabel(selected.at, true)}\n\n${selected.summary}", maxLines = 7) },
+            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("${selected.label()}\n${timeLabel(selected.at, true)}")
+                MarkdownReview(selected.content, selected.rendered, widgets = selected.kind == ScheduleKind.Messages)
+            } },
             confirmButton = { TextButton({ deleting = null; schedule.remove(selected) }) { Text(stringResource(R.string.unschedule), color = palette.error) } },
             dismissButton = { TextButton({ deleting = null }) { Text(stringResource(R.string.keep)) } })
         return
@@ -188,9 +191,10 @@ private fun Deliveries(state: ScheduleState, refresh: () -> Unit, edit: (Deliver
                     Tool(R.drawable.ms_close, stringResource(R.string.unschedule)) { if (!state.busy) remove(item) }
                 }
                 if (item.failed) Text(stringResource(R.string.failed_delivery), style = type.labelMedium, color = palette.error)
-                var source by remember(item) { mutableStateOf(false) }
-                val body = if (source) item.content else item.summary
-                if (body.isNotBlank()) SelectionContainer { Text(body, Modifier.padding(vertical = 10.dp), style = type.bodyMedium) }
+                Box(Modifier.padding(vertical = 10.dp)) {
+                    MarkdownReview(item.content, item.rendered, widgets = item.kind == ScheduleKind.Messages,
+                        sourceToggle = item.rendered != null && item.content.isNotBlank())
+                }
                 if (item.kind == ScheduleKind.Messages) {
                     TextButton({ sendNow(item) }, enabled = !state.busy) { Text(stringResource(R.string.send_now)) }
                 } else {
@@ -198,12 +202,7 @@ private fun Deliveries(state: ScheduleState, refresh: () -> Unit, edit: (Deliver
                         Text(stringResource(R.string.original_unavailable), style = type.bodyMedium, color = palette.error)
                         state.problem?.let { ProblemText(it) }
                     }
-                    FlowRow {
-                        TextButton({ original(item) }, enabled = !state.busy) { Text(stringResource(R.string.open_original)) }
-                        if (item.rendered != null && item.content != item.summary) TextButton({ source = !source }) {
-                            Text(stringResource(if (source) R.string.hide_source else R.string.source))
-                        }
-                    }
+                    TextButton({ original(item) }, enabled = !state.busy) { Text(stringResource(R.string.open_original)) }
                 }
             }
             HorizontalDivider(color = palette.outlineVariant)

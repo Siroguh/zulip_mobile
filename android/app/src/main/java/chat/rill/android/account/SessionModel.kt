@@ -156,7 +156,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
                 }
             } catch (_: Exception) { ensureActive(); null }
             val show = initial != null && !connecting.isCompleted && pending.value == null && openingAlert?.isActive != true
-            if (show) mutable.value = mutable.value.copy(preview = initial,
+            if (show) mutable.value = mutable.value.copy(preview = initial, offlineFiles = vault.offlineFiles(first),
                 accounts = listOf(AccountLabel(first.id, first.account.email)))
             val next = connecting.await()
             if (initial != null && (!show || mutable.value.preview === initial) &&

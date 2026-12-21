@@ -1160,6 +1160,7 @@
     <string name="paste_formula">Paste KaTeX</string>
     <string name="no_copied_formula">Copy a single formula from a website that includes its LaTeX source.</string>
     <string name="latex">LaTeX</string>
+    <string name="equation_label">Equation</string>
     <string name="copy_for_zulip">Copy for Zulip</string>
     <string name="copy_latex">Copy LaTeX source</string>
     <string name="code_language">Code language</string>
@@ -1206,6 +1207,7 @@
     <string name="attach">Attach to draft</string>
     <string name="attach_edit">Insert into edit</string>
     <string name="preview_message">Preview message</string>
+    <string name="hide_preview">Hide preview</string>
     <string name="add_call">Add call link</string>
     <string name="create_poll">Create poll</string>
     <string name="create_tasks">Create to-do list</string>

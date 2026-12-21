@@ -3,7 +3,9 @@ package chat.rill.core
 enum class WidgetKind(val command: String) { Poll("/poll"), Tasks("/todo") }
 
 data class WidgetItem(val key: String, val label: String, val description: String = "",
-                      val completed: Boolean = false, val voters: Set<Long> = emptySet())
+                       val completed: Boolean = false, val voters: Set<Long> = emptySet(), val savedVotes: Int? = null) {
+    val votes get() = savedVotes ?: voters.size
+}
 
 sealed interface WidgetAction {
     data class Vote(val key: String, val add: Boolean) : WidgetAction

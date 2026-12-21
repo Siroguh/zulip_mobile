@@ -40,7 +40,7 @@ internal fun ReportDialog(report: MessageReport, reasons: Map<String, String>, r
                 Surface(shape = control, color = palette.surfaceContainerHigh) {
                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
                         Text(report.message.sender.name, style = type.titleSmall)
-                        MessageSummary(report.message, 4)
+                        MessageReview(report.message)
                     }
                 }
                 Box {

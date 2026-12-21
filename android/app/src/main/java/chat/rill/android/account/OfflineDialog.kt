@@ -30,7 +30,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
-import chat.rill.android.workspace.SelectSetting
+import chat.rill.android.workspace.*
 import chat.rill.core.*
 import kotlinx.coroutines.delay
 import java.text.DateFormat
@@ -83,6 +83,30 @@ internal fun savedTime(seconds: Long) = DateFormat.getDateTimeInstance(DateForma
 @Composable
 internal fun OfflineDialog(copy: OfflineCopy, replies: OfflineReplies?, account: String, history: OfflineHistory? = null,
                            files: OfflineFiles? = history?.files, close: () -> Unit) {
+    LocalReading { OfflineReader(copy, replies, account, history, files, close) }
+}
+
+@Composable
+internal fun OfflineSummary(row: OfflineRow, query: String = "") {
+    SummaryText(row.widget?.summaryRuns() ?: row.summary, lines = 2, prefix = stringResource(R.string.preview, row.sender, ""),
+        color = palette.onSurfaceVariant, query = query)
+}
+
+@Composable
+internal fun OfflineBody(row: OfflineRow, query: String = "") {
+    val widget = row.widget
+    when {
+        widget != null -> WidgetCard(widget)
+        row.blocks.isEmpty() -> SelectionContainer { Text(highlight(row.text, query), style = type.bodyLarge) }
+        else -> CompositionLocalProvider(LocalMessageQuery provides query) {
+            SelectionContainer { key(row.blocks) { BodyBlocks(row.blocks, "") } }
+        }
+    }
+}
+
+@Composable
+private fun OfflineReader(copy: OfflineCopy, replies: OfflineReplies?, account: String, history: OfflineHistory?,
+                          files: OfflineFiles?, close: () -> Unit) {
     var selected by remember { mutableStateOf<String?>(null) }
     var editing by remember(selected) { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -144,11 +168,10 @@ internal fun OfflineDialog(copy: OfflineCopy, replies: OfflineReplies?, account:
                             Column(Modifier.fillMaxWidth().clickable { focus.clearFocus(); selected = row.key }.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(highlight(row.title, query), style = type.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(highlight("${row.sender}: ${row.text}", query), style = type.bodyMedium, maxLines = 2,
-                                        color = palette.onSurfaceVariant, overflow = TextOverflow.Ellipsis)
-                                    val names = row.files.filter { it.saved != null || query.isNotBlank() && it.name.contains(query.trim(), true) }
-                                    if (names.isNotEmpty()) Text(highlight(names.joinToString { it.name }, query),
-                                        style = type.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                OfflineSummary(row, query)
+                                val names = row.files.filter { it.saved != null || query.isNotBlank() && it.name.contains(query.trim(), true) }
+                                if (names.isNotEmpty()) Text(highlight(names.joinToString { it.name }, query),
+                                    style = type.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -192,7 +215,7 @@ internal fun OfflineDialog(copy: OfflineCopy, replies: OfflineReplies?, account:
                                     Text(highlight(row.sender, query), style = type.titleSmall)
                                     Text(if (row.unread) stringResource(R.string.offline_unread, savedTime(row.timestamp)) else savedTime(row.timestamp),
                                         style = type.bodySmall, color = palette.onSurfaceVariant)
-                                    SelectionContainer { Text(highlight(row.text, query), style = type.bodyLarge) }
+                                    OfflineBody(row, query)
                                     if (files != null && row.files.isNotEmpty()) OfflineFileActions(copy, row, saved, files, history)
                                 }
                             }
@@ -282,6 +305,7 @@ private fun OfflineEditor(text: String, replies: OfflineReplies, onEdit: (String
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Field(text, onEdit, stringResource(R.string.offline_reply), Modifier.focusRequester(focus), maxLines = 6)
+        DraftPreview(text)
         Text(stringResource(R.string.offline_draft_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
         if (failed) {
             Text(stringResource(R.string.draft_save_failed), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = palette.error)

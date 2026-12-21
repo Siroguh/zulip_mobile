@@ -180,9 +180,9 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
     }
     if (popup == MessagePopup.Delete) AlertDialog(onDismissRequest = { show(null) }, containerColor = palette.surface,
         title = { Text(stringResource(R.string.confirm_delete), style = type.titleLarge) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(message.sender.name, style = type.titleSmall)
-            MessageSummary(message, 5)
+            MessageReview(message)
             if (failed) Text(stringResource(R.string.delete_check_failed))
             else if (access == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             else if (!canDelete) ProblemText(Problem.Forbidden)

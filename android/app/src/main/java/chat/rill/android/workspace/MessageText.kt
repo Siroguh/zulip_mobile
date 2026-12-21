@@ -25,6 +25,8 @@ import java.time.ZoneId
 
 internal val LocalProfiles = staticCompositionLocalOf<Profiles> { error("No workspace") }
 internal val LocalEditPreview = staticCompositionLocalOf { false }
+internal val LocalReadOnly = staticCompositionLocalOf { false }
+internal val LocalMessageQuery = compositionLocalOf { "" }
 
 @Composable
 internal fun MessageText(body: MessageBody, organization: String, alerts: List<String> = emptyList()) {
@@ -34,19 +36,62 @@ internal fun MessageText(body: MessageBody, organization: String, alerts: List<S
 @Composable
 internal fun MessageSummary(message: Message, lines: Int, modifier: Modifier = Modifier, from: String? = null,
                             color: Color = Color.Unspecified) {
-    val theme = LocalEmojiStyle.current
-    val runs = remember(message.body, message.widget, theme) {
-        theme.runs(if (message.widget == null) message.body.previewRuns else listOf(Run(message.preview)))
-    }
+    val runs = message.widget?.summaryRuns() ?: message.body.previewRuns
     val prefix = if (from != null && !message.body.action) stringResource(R.string.preview, from, "") else ""
-    val text = remember(prefix, runs, theme) {
+    SummaryText(runs, lines, modifier, prefix, color)
+}
+
+/** Summaries share typography with a message, but their entire row remains one tap target. */
+@Composable
+internal fun SummaryText(source: List<Run>, lines: Int, modifier: Modifier = Modifier, prefix: String = "",
+                         color: Color = Color.Unspecified, query: String = "") {
+    val theme = LocalEmojiStyle.current
+    val runs = remember(source, theme) { theme.runs(source) }
+    val math = inlineMath(runs)
+    val clock = LocalClock.current
+    val zone = ZoneId.systemDefault()
+    val colors = palette
+    val equation = stringResource(R.string.equation_label)
+    val text = remember(prefix, runs, theme, math.keys, colors, query, equation, clock, zone) {
         buildAnnotatedString {
             append(prefix)
-            for ((index, run) in runs.withIndex()) appendDisplay(run, index, theme)
+            for ((index, run) in runs.withIndex()) {
+                val start = length
+                when {
+                    index in math -> appendInlineContent("math:$index", run.text)
+                    run.math != null -> append(equation)
+                    else -> appendDisplay(run, index, theme, run.time?.atZone(zone)?.let(clock::global))
+                }
+                if (start < length) styleRun(run, start, colors)
+            }
+            markMatches(query, colors)
         }
     }
     Text(text, modifier, color = color, style = type.bodyMedium, maxLines = lines, overflow = TextOverflow.Ellipsis,
-        inlineContent = unicodeImages(runs))
+        inlineContent = unicodeImages(runs) + math.mapKeys { "math:${it.key}" })
+}
+
+internal fun AnnotatedString.Builder.markMatches(query: String, colors: ColorScheme) {
+    val term = query.trim().takeIf(String::isNotEmpty) ?: return
+    val content = toAnnotatedString().text
+    var start = content.indexOf(term, ignoreCase = true)
+    while (start >= 0) {
+        addStyle(SpanStyle(background = colors.secondary.copy(alpha = .24f)), start, start + term.length)
+        start = content.indexOf(term, start + term.length, ignoreCase = true)
+    }
+}
+
+private fun AnnotatedString.Builder.styleRun(run: Run, start: Int, colors: ColorScheme) {
+    val code = run.code && run.math == null
+    addStyle(SpanStyle(fontWeight = if (run.bold) FontWeight.Bold else null,
+        fontStyle = if (run.italic) FontStyle.Italic else null,
+        textDecoration = if (run.strike) TextDecoration.LineThrough else null,
+        fontFamily = if (code) mono else null,
+        background = when {
+            code || run.time != null -> colors.surfaceContainerHighest
+            run.highlight -> colors.secondary.copy(alpha = .12f)
+            else -> Color.Unspecified
+        }), start, length)
 }
 
 private fun AnnotatedString.Builder.appendDisplay(run: Run, index: Int, theme: EmojiStyle, label: String? = null) {
@@ -57,7 +102,7 @@ private fun AnnotatedString.Builder.appendDisplay(run: Run, index: Int, theme: E
 }
 
 @Composable
-private fun BodyBlocks(blocks: List<Block>, organization: String, alerts: List<String>) {
+internal fun BodyBlocks(blocks: List<Block>, organization: String, alerts: List<String> = emptyList()) {
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         for (block in blocks) when (block) {
             is Block.Paragraph -> {
@@ -76,10 +121,10 @@ private fun BodyBlocks(blocks: List<Block>, organization: String, alerts: List<S
                     start = index + 1
                 }
                 if (start < block.spans.size) RichText(block.spans.subList(start, block.spans.size), organization, alerts, style = style)
-                for (span in block.spans) span.image?.let { MessageImage(it, organization) }
+                if (!LocalReadOnly.current) for (span in block.spans) span.image?.let { MessageImage(it, organization) }
             }
-            is Block.ImagePreview -> MessageImage(block.image, organization)
-            is Block.LinkPreview -> LinkCard(block, organization)
+            is Block.ImagePreview -> if (!LocalReadOnly.current) MessageImage(block.image, organization)
+            is Block.LinkPreview -> if (!LocalReadOnly.current) LinkCard(block, organization)
             is Block.Item -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(block.marker, style = type.bodyLarge, color = palette.onSurfaceVariant)
                 BodyBlocks(block.body, organization, alerts)
@@ -181,17 +226,19 @@ private fun styled(spans: List<Run>, organization: String, alerts: List<String>,
     var review by remember(spans) { mutableStateOf<MathExpression?>(null) }
     review?.let { MathSource(it) { review = null } }
     val colors = palette
-    val profiles = LocalProfiles.current
-    val groups = LocalUserGroups.current
-    val downloads = LocalDownloads.current
-    val conversations = LocalConversationLinks.current
-    val website = LocalWebsite.current
+    val local = LocalReadOnly.current
+    val profiles = if (local) null else LocalProfiles.current
+    val groups = if (local) null else LocalUserGroups.current
+    val downloads = if (local) null else LocalDownloads.current
+    val conversations = if (local) null else LocalConversationLinks.current
+    val website = if (local) null else LocalWebsite.current
     val context = LocalContext.current
     val editing = LocalEditPreview.current
     val zone = ZoneId.systemDefault()
     val clock = LocalClock.current
     val theme = LocalEmojiStyle.current
-    return remember(spans, organization, alerts, colors, profiles, groups, downloads, conversations, website, context, zone, clock, editing, theme, equations) {
+    val query = LocalMessageQuery.current
+    return remember(spans, organization, alerts, colors, profiles, groups, downloads, conversations, website, context, zone, clock, editing, theme, equations, query) {
         val links = TextLinkStyles(SpanStyle(color = colors.secondary))
         buildAnnotatedString {
             for ((index, run) in spans.withIndex()) {
@@ -199,15 +246,7 @@ private fun styled(spans: List<Run>, organization: String, alerts: List<String>,
                 val label = run.time?.atZone(zone)?.let(clock::global)
                 if (index in equations) appendInlineContent("math:$index", run.text) else appendDisplay(run, index, theme, label)
                 if (start == length) continue
-                addStyle(SpanStyle(fontWeight = if (run.bold) FontWeight.Bold else null,
-                    fontStyle = if (run.italic) FontStyle.Italic else null,
-                    textDecoration = if (run.strike) TextDecoration.LineThrough else null,
-                    fontFamily = if (run.code && index !in equations) mono else null,
-                    background = when {
-                        run.code && index !in equations || label != null -> colors.surfaceContainerHighest
-                        run.highlight -> colors.secondary.copy(alpha = .12f)
-                        else -> androidx.compose.ui.graphics.Color.Unspecified
-                    }), start, length)
+                styleRun(run, start, colors)
                 val id = run.mention
                 val group = run.group
                 val href = run.href
@@ -216,6 +255,7 @@ private fun styled(spans: List<Run>, organization: String, alerts: List<String>,
                     addLink(LinkAnnotation.Clickable("math:$index") { review = math }, start, length)
                     continue
                 }
+                if (conversations == null || profiles == null || groups == null || downloads == null || website == null) continue
                 // Navigating to another conversation or a profile would discard the open edit.
                 val destination = href?.let { workspaceLink(it, conversations.origin) }
                 if (editing && (id != null || group != null || destination != null)) {
@@ -237,6 +277,7 @@ private fun styled(spans: List<Run>, organization: String, alerts: List<String>,
                     }
                 }
             }
+            markMatches(query, colors)
             if (alerts.isNotEmpty()) for (range in alertRanges(toAnnotatedString().text, alerts)) {
                 addStyle(SpanStyle(background = colors.secondary.copy(alpha = .21f)), range.first, range.last + 1)
             }

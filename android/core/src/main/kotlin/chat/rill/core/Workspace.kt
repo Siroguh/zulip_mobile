@@ -1686,17 +1686,26 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             sendProblem = draft?.problem, sentId = sent)
     }
 
-    private fun localHtml(text: String, destination: Conversation): String {
+    /** Capture on the UI dispatcher; a review can parse the snapshot on a worker. */
+    fun localRenderer(destination: Conversation? = null): (String, Boolean) -> String {
         val subscribed = current.subscriptions.values
         val channelId = (destination as? Conversation.Thread)?.channel?.id
         val tag = channels.defaultCode(channelId?.let(current.subscriptions::get))
-        return localMarkdown(text, groups = groups.mentionGroups(), defaultCode = tag, imagePreviews = current.previews.images,
-            custom = emoji.catalog.value.names, emoticons = preferences.state.value.emoticons == true,
-            shortcuts = LinkShortcuts(composer.linkifiers.value)) { name, topic ->
-            val channel = subscribed.singleOrNull { it.channel.name.equals(name, ignoreCase = true) }?.channel
-            if (topic == null) channel?.fragment() else channel?.let { Conversation.Thread(it, topic).fragment(client.me) }
+        val directory = groups.mentionGroups()
+        val custom = emoji.catalog.value.names
+        val emoticons = preferences.state.value.emoticons == true
+        val shortcuts = LinkShortcuts(composer.linkifiers.value)
+        val me = client.me
+        return { text, images ->
+            localMarkdown(text, groups = directory, defaultCode = tag, imagePreviews = images,
+                custom = custom, emoticons = emoticons, shortcuts = shortcuts) { name, topic ->
+                val channel = subscribed.singleOrNull { it.channel.name.equals(name, ignoreCase = true) }?.channel
+                if (topic == null) channel?.fragment() else channel?.let { Conversation.Thread(it, topic).fragment(me) }
+            }
         }
     }
+
+    private fun localHtml(text: String, destination: Conversation) = localRenderer(destination)(text, current.previews.images)
 
     private fun send(reviewed: Boolean = false) {
         val chat = (current.screen as? Screen.Thread)?.chat ?: return

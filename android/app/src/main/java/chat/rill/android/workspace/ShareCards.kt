@@ -52,7 +52,7 @@ internal fun ShareWidget(widget: MessageWidget) {
         // Freeze what was reviewed, including counts, for the lifetime of this menu.
         val snapshot = remember { widget }
         val heading = stringResource(if (snapshot.poll) R.string.poll else R.string.task_list)
-        val total = snapshot.items.sumOf { it.voters.size }
+        val total = snapshot.items.sumOf { it.votes }
         val summary = if (snapshot.poll) stringResource(if (total == 1) R.string.one_vote else R.string.votes, total)
             else stringResource(R.string.tasks_completed, snapshot.completed, snapshot.items.size)
         CardFormats(if (snapshot.poll) "poll" else "tasks", snapshot, "${snapshot.title}, $summary", share) {
@@ -174,10 +174,10 @@ private fun CardStyle.widgetPicture(widget: MessageWidget, heading: String, summ
             labels[i].draw(this, left, y + 20)
             details[i]?.draw(this, left, y + 26 + labels[i].height)
             if (widget.poll) {
-                val count = item.voters.size.toString()
+                val count = item.votes.toString()
                 label(count, 680 - strong.measureText(count).roundToInt(), y + 20 - body.ascent().roundToInt(), strong)
                 rect(40, y + heights[i] - 20, 640, 12, surface, 6)
-                rect(40, y + heights[i] - 20, (640f * item.voters.size / maxVotes).roundToInt(), 12, accent, 6)
+                rect(40, y + heights[i] - 20, (640f * item.votes / maxVotes).roundToInt(), 12, accent, 6)
             } else {
                 if (i > 0) rect(40, y, 640, 1, line)
                 rect(40, y + 21, 30, 30, if (item.completed) accent else muted, 6)

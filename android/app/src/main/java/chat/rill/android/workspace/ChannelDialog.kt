@@ -152,7 +152,7 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
                     }
                     val body = remember(info.renderedDescription) { info.descriptionBody() }
                     if (body != null) SelectionContainer { MessageText(body, organization) }
-                    else if (info.description.isNotBlank()) SelectionContainer { Text(info.description, style = type.bodyMedium) }
+                    else if (info.description.isNotBlank()) MarkdownReview(info.description, widgets = false, images = false)
                     info.subscriberCount?.let { Text(stringResource(R.string.channel_subscriber_count, it), style = type.bodySmall) }
                     folders.find { it.id == info.folder }?.let { Text(stringResource(R.string.folder_label, it.name), style = type.bodySmall) }
                     Text(stringResource(if (info.sharedHistory) R.string.shared_history else R.string.no_history), style = type.bodySmall)
@@ -215,8 +215,7 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
                             }
                                 .heightIn(min = 48.dp).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("#${info.channel.name}", style = type.titleSmall, color = palette.onSurface)
-                                if (info.descriptionPreview.isNotBlank()) Text(info.descriptionPreview, style = type.bodySmall,
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                MarkdownReview(info.description, info.renderedDescription, lines = 2, widgets = false)
                             }
                             HorizontalDivider(color = palette.outlineVariant)
                         }

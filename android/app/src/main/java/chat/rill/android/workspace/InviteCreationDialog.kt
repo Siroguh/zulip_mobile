@@ -119,6 +119,7 @@ internal fun InviteCreationDialog(panel: InviteSetup, store: InviteCreation, dem
                             if (input.welcome == InviteWelcome.Custom) {
                                 Field(input.text, { store.edit(input.copy(text = it)) }, stringResource(R.string.invite_welcome_hint),
                                     maxLines = 5, enabled = enabled && options.welcome)
+                                DraftPreview(input.text, widgets = false)
                                 if (input.length > 8000) LengthError(8000)
                             }
                         }
@@ -225,7 +226,9 @@ private fun InviteSummary(input: NewInvite, options: InviteOptions, demo: Boolea
     }
     if (options.welcome) {
         Text(stringResource(R.string.invite_welcome), style = type.titleSmall)
-        Text(input.message?.takeIf { it.isNotEmpty() } ?: stringResource(input.welcome.label))
+        val message = input.message
+        if (message.isNullOrEmpty()) Text(stringResource(input.welcome.label))
+        else MarkdownReview(message, widgets = false, sourceToggle = true)
     }
 }
 

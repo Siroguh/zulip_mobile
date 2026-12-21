@@ -65,7 +65,7 @@ internal fun RevisionHistory(versions: List<Revision>, message: Message?, state:
                         Text(location(versions.firstNotNullOfOrNull { it.previousChannel }, version.topic), style = type.bodySmall)
                     }
                     if (source != null && (previous == null || edited)) {
-                        if (before == null) SelectionContainer { Text(source, style = type.bodyMedium) }
+                        if (before == null) MarkdownReview(source, sourceToggle = true)
                         else CompareRevision(before, source)
                     }
                 }
@@ -82,7 +82,7 @@ private fun CompareRevision(before: String, after: String) {
         }
         RevisionText(before, changes?.removed.orEmpty(), removed = true)
         RevisionText(after, changes?.added.orEmpty(), removed = false)
-    } else SelectionContainer { Text(after, style = type.bodyMedium) }
+    } else MarkdownReview(after)
     TextButton({ compare = !compare }) {
         Text(stringResource(if (compare) R.string.hide_revision_changes else R.string.show_revision_changes))
     }

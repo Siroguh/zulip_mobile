@@ -112,6 +112,7 @@ internal fun FolderDialog(folders: ChannelFolders, state: FolderState, organizat
                     Field(input.description, { folders.update(input.copy(description = it)) }, stringResource(R.string.channel_description),
                         enabled = !state.saving, maxLines = 5)
                     Limit(input.description, limits.description)
+                    DraftPreview(input.description, widgets = false, images = false)
                 }
             }
         } }, confirmButton = {
@@ -158,7 +159,7 @@ private fun FolderList(state: FolderState, folders: ChannelFolders, organization
             Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(folder.name, style = type.titleSmall)
                 if (folder.rendered.isNotBlank()) MessageText(remember(folder) { MessageBody(folder.rendered) }, organization)
-                else if (folder.description.isNotBlank()) Text(folder.description, style = type.bodyMedium)
+                else if (folder.description.isNotBlank()) MarkdownReview(folder.description, widgets = false, images = false)
                 if (state.admin) Row {
                     TextButton({ folders.begin(folder) }, enabled = !state.loading) { Text(stringResource(R.string.edit)) }
                     TextButton({ folders.begin(folder, archive = true) }, enabled = !state.loading) {

@@ -189,7 +189,7 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                     }
                     if (!shared.isNullOrEmpty()) item {
                         HorizontalDivider(color = palette.outlineVariant)
-                        Text(shared, style = type.bodyMedium)
+                        LocalReading { MarkdownReview(shared, sourceToggle = true) }
                     }
                     if (panel.selected.any { (it.conversation as? Conversation.Thread)?.channel?.private != false &&
                             it.conversation.key != panel.destination?.key }) item {
@@ -200,8 +200,8 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                         Text(destinationLabel(row.conversation), style = type.labelMedium)
                         Text(row.sender.name, style = type.titleSmall)
                         val excerpt = panel.excerpt
-                        if (excerpt == null) MessageSummary(row, 6)
-                        else Text(excerpt.text, style = type.bodyMedium, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                        if (excerpt == null) MessageReview(row)
+                        else MarkdownReview(excerpt.text, widgets = false)
                     }
                 }
             }
@@ -253,7 +253,7 @@ private fun DraftDestination(draft: LocalDraft, panel: QuotePanel) {
         if (panel.displaced != null) Text(stringResource(R.string.draft_keep_separate), style = type.bodyMedium)
         Text(stringResource(R.string.move_draft_note), style = type.bodySmall, color = palette.onSurfaceVariant)
         HorizontalDivider(color = palette.outlineVariant)
-        Text(draft.text, style = type.bodyMedium)
+        MarkdownReview(draft.text)
     }
 }
 

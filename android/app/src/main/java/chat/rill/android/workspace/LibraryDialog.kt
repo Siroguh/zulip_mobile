@@ -4,14 +4,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
@@ -56,7 +54,10 @@ internal fun LibraryDialog(library: Library, chat: Conversation?, draft: String,
     if (selected != null) {
         AlertDialog(onDismissRequest = { deleting = null }, containerColor = palette.surface,
             title = { Text(stringResource(R.string.remove_saved), style = type.titleLarge) },
-            text = { Text(selected.text, maxLines = 5, overflow = TextOverflow.Ellipsis) },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(selected.label(), style = type.titleSmall)
+                MarkdownReview(selected.text, destination = (selected as? SavedText.Draft)?.to ?: chat)
+            } },
             confirmButton = { TextButton({ deleting = null; library.remove(selected) }) { Text(stringResource(R.string.delete), color = palette.error) } },
             dismissButton = { TextButton({ deleting = null }) { Text(stringResource(R.string.cancel)) } })
         return
@@ -76,9 +77,8 @@ internal fun LibraryDialog(library: Library, chat: Conversation?, draft: String,
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) editor@{
                         if (!features.editable(editing)) {
                             Text(stringResource(R.string.saved_edit_unavailable), style = type.bodySmall, color = palette.error)
-                            SelectionContainer {
-                                Text("${editing.label()}\n${editing.text}", style = type.bodyMedium)
-                            }
+                            Text(editing.label(), style = type.titleSmall)
+                            MarkdownReview(editing.text, sourceToggle = true, destination = (editing as? SavedText.Draft)?.to ?: chat)
                             return@editor
                         }
                         if (editing is SavedText.Snippet) {
@@ -93,6 +93,7 @@ internal fun LibraryDialog(library: Library, chat: Conversation?, draft: String,
                             is SavedText.Snippet -> editing.copy(text = value)
                         }) }, stringResource(R.string.saved_content), maxLines = 10, enabled = !state.busy)
                         if (editing is SavedText.Snippet) MessageCounter(editing.contentLength, features.messageLimit)
+                        DraftPreview(editing.text, destination = (editing as? SavedText.Draft)?.to ?: chat)
                     }
                 } else {
                     if (snippets && state.entries.isNotEmpty()) Field(query, { query = it }, stringResource(R.string.filter_snippets), icon = R.drawable.ms_search) {
@@ -131,7 +132,7 @@ private fun SavedRow(entry: SavedText, state: LibraryState, library: Library, ch
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
         Text(entry.label(), style = type.titleSmall, color = palette.onSurface)
         if (entry is SavedText.Draft) Text(timeLabel(entry.timestamp, true), style = type.labelSmall)
-        Text(entry.text, style = type.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+        MarkdownReview(entry.text, destination = (entry as? SavedText.Draft)?.to ?: chat)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (entry is SavedText.Snippet && target != null) {
                 TextButton({ insert(entry) }, enabled = state.target == target && !state.busy && state.problem == null) {

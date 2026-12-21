@@ -190,6 +190,10 @@ fun localMarkdown(text: String, groups: Collection<UserGroup> = emptyList(), cus
                 }
             }
             line == "---" -> append("<hr>")
+            line.startsWith('#') && line.takeWhile { it == '#' }.length in 1..6 && line.dropWhile { it == '#' }.startsWith(' ') -> {
+                val level = line.indexOf(' ')
+                append("<h$level>${spans(line.drop(level + 1))}</h$level>")
+            }
             line.startsWith("> ") -> append("<blockquote><p>${spans(line.drop(2))}</p></blockquote>")
             listItem.containsMatchIn(line) -> i = markdownList(lines, i - 1, ::spans)
             line.isNotBlank() -> {

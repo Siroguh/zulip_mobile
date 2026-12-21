@@ -20,8 +20,16 @@ internal val WidgetKind.titleLabel get() = if (this == WidgetKind.Poll) R.string
 internal val WidgetKind.itemLabel get() = if (this == WidgetKind.Poll) R.string.poll_option else R.string.task_name
 private val WidgetKind.editLabel get() = if (this == WidgetKind.Poll) R.string.edit_question else R.string.edit_task_title
 
-internal val MessageWidget.voteScale get() = items.maxOfOrNull { it.voters.size }?.coerceAtLeast(1) ?: 1
+internal val MessageWidget.voteScale get() = items.maxOfOrNull { it.votes }?.coerceAtLeast(1) ?: 1
 internal val MessageWidget.completed get() = items.count { it.completed }
+
+@Composable
+internal fun MessageWidget.summaryRuns(): List<Run> {
+    val label = stringResource(if (poll) R.string.poll else R.string.task_list)
+    return remember(this, label) {
+        listOf(Run("$label: ", bold = true), Run((listOf(title) + items.map { it.label }).filter { it.isNotBlank() }.joinToString(" · ")))
+    }
+}
 
 @Composable
 private fun ResultBar(fraction: Float) {
@@ -60,7 +68,7 @@ internal fun WidgetCard(widget: MessageWidget, message: Message? = null, me: Per
                 }
                 Row(Modifier.weight(1f).heightIn(min = 48.dp).then(toggle).padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Checkbox(checked, onCheckedChange = null, enabled = !busy)
+                    if (!widget.poll || interactive) Checkbox(checked, onCheckedChange = null, enabled = !busy)
                     Column {
                         Text(item.label, style = type.bodyLarge, textDecoration = if (item.completed) TextDecoration.LineThrough else null)
                         if (item.description.isNotBlank()) Text(item.description, style = type.bodyMedium, color = palette.onSurfaceVariant)
@@ -68,11 +76,13 @@ internal fun WidgetCard(widget: MessageWidget, message: Message? = null, me: Per
                 }
                 if (widget.poll && message != null) TextButton({ dispatch(Action.Inspect(message.id, Detail.Voters, item.key)) },
                     enabled = !busy && item.voters.isNotEmpty()) {
-                    Text(stringResource(if (item.voters.size == 1) R.string.one_vote else R.string.votes, item.voters.size))
+                    Text(stringResource(if (item.votes == 1) R.string.one_vote else R.string.votes, item.votes))
+                } else if (widget.poll && item.votes > 0) {
+                    Text(stringResource(if (item.votes == 1) R.string.one_vote else R.string.votes, item.votes), style = type.labelMedium)
                 }
             }
             if (widget.poll) {
-                ResultBar(item.voters.size.toFloat() / scale)
+                ResultBar(item.votes.toFloat() / scale)
                 Spacer(Modifier.height(6.dp))
             }
         }

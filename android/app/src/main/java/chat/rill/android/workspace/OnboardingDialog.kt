@@ -19,7 +19,7 @@ internal fun WelcomeSummary(settings: WelcomeSettings, showText: Boolean = false
     settings.emails?.let { Text(stringResource(if (it) R.string.welcome_emails_on else R.string.welcome_emails_off), style = type.bodyMedium) }
     settings.message?.let {
         Text(stringResource(if (it.isEmpty()) R.string.welcome_message_off else R.string.welcome_message_on), style = type.bodyMedium)
-        if (showText && it.isNotEmpty()) Text(it, style = type.bodyLarge, color = palette.onSurface)
+        if (showText && it.isNotEmpty()) MarkdownReview(it, widgets = false, sourceToggle = true)
     }
 }
 
@@ -68,6 +68,7 @@ internal fun OnboardingDialog(panel: WelcomeEditor, store: Onboarding, organizat
                                 Field(panel.text, { store.edit(text = it) }, stringResource(R.string.invite_welcome_hint),
                                     label = stringResource(R.string.invite_welcome), maxLines = 7, enabled = panel.editable)
                                 if (panel.length > 8000) LengthError(8000)
+                                DraftPreview(panel.text, widgets = false)
                                 if (panel.uncertain) Text(stringResource(R.string.welcome_uncertain), color = palette.error)
                                 if (panel.test == null) {
                                     ActionButton(stringResource(R.string.welcome_send_test), panel.editable && panel.validText, secondary = true) {

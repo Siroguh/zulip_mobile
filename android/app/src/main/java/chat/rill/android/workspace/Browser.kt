@@ -12,8 +12,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -476,15 +474,7 @@ private fun ConversationSummary(modifier: Modifier, chat: Conversation, message:
         if (match != null && match.message.sender.id !in hidden) {
             val name = if (match.message.sender.id == me.id) stringResource(R.string.you) else match.message.sender.name.substringBefore(' ')
             val prefix = if (match.sender) stringResource(R.string.local_match_sender, "") else stringResource(R.string.preview, name, "")
-            val highlight = palette.secondary.copy(alpha = .21f)
-            val text = remember(match, prefix, highlight) {
-                buildAnnotatedString {
-                    append(prefix)
-                    append(match.excerpt)
-                    addStyle(SpanStyle(background = highlight), prefix.length + match.range.first, prefix.length + match.range.last + 1)
-                }
-            }
-            Text(text, style = type.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            SummaryText(match.runs, 2, prefix = prefix, query = match.excerpt.substring(match.range))
             Text(stringResource(R.string.local_view_match), style = type.labelMedium, color = muted)
         } else if (message.sender.id in hidden) Text(stringResource(R.string.muted_message), color = muted, style = type.bodyMedium)
         else if (message.collapsed) Text(stringResource(R.string.collapsed_message), color = muted, style = type.bodyMedium)

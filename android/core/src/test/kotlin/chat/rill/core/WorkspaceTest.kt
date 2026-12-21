@@ -370,6 +370,8 @@ class WorkspaceTest {
         assertTrue(row.unread)
         assertEquals("#design › General chat", row.title)
         assertEquals("Notes\nAnswer\none\n  two", row.text)
+        assertEquals(listOf(Block.Paragraph(listOf(Run("Notes"))), Block.Paragraph(listOf(Run("Answer", italic = true))),
+            Block.Code("", "one\n  two")), row.blocks)
         assertFalse(copy.available(999))
         assertTrue(copy.available(87399))
         assertFalse(copy.available(87400))
@@ -379,6 +381,25 @@ class WorkspaceTest {
         val bounded = OfflineCopy.capture(listOf(large, large.copy(id = 2)), emptySet(), null, 1000, joined, emptyMap())
         assertEquals(2L, bounded.rows.single().id)
         assertEquals(70_000, bounded.rows.single().text.length)
+    }
+
+    @Test fun `offline layout keeps equations formatting and vote totals without hidden material or voter identities`() {
+        val html = localMarkdown("**Heading** \$\$r=\\sqrt{2}\$\$\n- [Example](https://example.org/private)\n" +
+            "```spoiler Details\nHidden\n```\n[image](/user_uploads/1/private/image.png)")
+        val message = Message(1, Person(1, "Alex"), first, 10, html, true)
+        val poll = MessageWidget(WidgetKind.Poll, "Choice", listOf(WidgetItem("canned,1", "Yes", voters = setOf(42L, 7L))))
+        val copy = OfflineCopy.capture(listOf(message, message.copy(id = 2, widget = poll)), emptySet(), null, 50,
+            mapOf(channel.id to Subscription(channel)), emptyMap())
+        val row = copy.rows.first()
+        assertTrue(row.summary.first().bold)
+        assertNotNull(row.summary.single { it.math != null }.math?.layout)
+        assertTrue(row.summary.none { it.image != null || it.href != null })
+        assertFalse(row.blocks.toString().contains("private"))
+        assertFalse(row.blocks.toString().contains("Hidden"))
+        val result = copy.rows.last().widget!!.items.single()
+        assertEquals(2, result.votes)
+        assertTrue(result.voters.isEmpty())
+        assertTrue(copy.rows.last().blocks.isEmpty())
     }
 
     private suspend fun OfflineHistory.withUpload(message: Message): OfflineCopy {
