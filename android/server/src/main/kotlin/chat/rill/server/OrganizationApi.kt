@@ -57,10 +57,23 @@ internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
             language = zulipLanguage(data.string("realm_default_language")), code = code,
             fullContentAccess = level >= 438 && data["realm_owner_full_content_access"] == JsonPrimitive(true), joining = data.joinPolicy(),
             signIn = data.signInMethods(level), externalProviders = data.externalProviders(),
-            permissions = data.organizationRules(level, integer("realm_plan_type")), gifs = data.gifPolicy(level))
+            permissions = data.organizationRules(level, integer("realm_plan_type")), gifs = data.gifPolicy(level),
+            previews = data.previewSettings(level))
     } finally {
         releaseQueue(queue)
     }
+}
+
+internal fun JsonElement?.previewSize(level: Int): PreviewSize? = if (level < 469) null else
+    PreviewSize.entries.find { this == JsonPrimitive(it.percent) }
+
+internal fun JsonObject.previewSettings(level: Int): PreviewSettings? {
+    fun flag(name: String): Boolean? {
+        if (this["server_$name"] != JsonPrimitive(true)) return null
+        return (this["realm_$name"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
+    }
+    val settings = PreviewSettings(flag("inline_image_preview"), flag("inline_url_embed_preview"), this["realm_media_preview_size"].previewSize(level))
+    return settings.takeUnless { it.images == null && it.websites == null && it.size == null }
 }
 
 internal suspend fun Api.setOrganizationLanguage(value: Setting.Language) {

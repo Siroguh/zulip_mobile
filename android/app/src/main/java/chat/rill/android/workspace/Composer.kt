@@ -155,7 +155,7 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     val gifPanel by store.gifs.panel.collectAsStateWithLifecycle()
     gifPanel?.takeIf { it.target.editing == view?.id }?.let { panel ->
         if (!canAttach || panel.target != snippetTarget) LaunchedEffect(panel) { store.gifs.close() }
-        else GifPickerDialog(panel, store.gifs) { item ->
+        else GifPickerDialog(panel, store.gifs, state.previews.images) { item ->
             store.gifs.choose(item, snippetTarget)?.let { next -> transform { next } }
         }
     }

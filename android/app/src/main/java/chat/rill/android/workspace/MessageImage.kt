@@ -42,6 +42,10 @@ internal class ThumbnailCache {
 }
 
 internal val LocalThumbnails = staticCompositionLocalOf<ThumbnailCache> { error("No workspace") }
+internal val LocalPreviewSize = compositionLocalOf { PreviewSize.Normal }
+
+@Composable
+private fun previewWidth(ratio: Float) = (144.dp * LocalPreviewSize.current.percent / 100 * ratio).coerceAtMost(560.dp)
 
 @Composable
 internal fun MessageImage(image: InlineImage, organization: String) {
@@ -72,7 +76,7 @@ internal fun MessageImage(image: InlineImage, organization: String) {
     val file = thumbnail.file
     val open = stringResource(R.string.open_image, file.name)
     val ratio = (image.ratio ?: 1.6f).coerceIn(1f, 3f)
-    Row(Modifier.widthIn(max = 368.dp).fillMaxWidth()) {
+    Row(Modifier.widthIn(max = previewWidth(ratio) + 48.dp).fillMaxWidth()) {
         Box(Modifier.weight(1f).aspectRatio(ratio).clip(control)
             .background(palette.surfaceContainer).border(1.dp, palette.outlineVariant, control)
             .clickable(onClickLabel = open) { downloads.open(file) }, contentAlignment = Alignment.Center) {
@@ -109,10 +113,12 @@ private fun GifPicture(image: LinkedGif) {
         } finally { loading = false }
     }
     val ready = picture
-    if (ready != null) Box(Modifier.widthIn(max = 368.dp).fillMaxWidth()
-        .aspectRatio((ready.bitmap.width.toFloat() / ready.bitmap.height).coerceIn(1f, 3f))
-        .clip(control).background(palette.surfaceContainer).border(1.dp, palette.outlineVariant, control)) {
-        UploadPicture(ready, stringResource(R.string.gif_provider, provider.label), Modifier.fillMaxSize(), compact = true)
+    if (ready != null) {
+        val ratio = (ready.bitmap.width.toFloat() / ready.bitmap.height).coerceIn(1f, 3f)
+        Box(Modifier.widthIn(max = previewWidth(ratio)).fillMaxWidth().aspectRatio(ratio)
+            .clip(control).background(palette.surfaceContainer).border(1.dp, palette.outlineVariant, control)) {
+            UploadPicture(ready, stringResource(R.string.gif_provider, provider.label), Modifier.fillMaxSize(), compact = true)
+        }
     } else if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
     else TextButton({ loading = true }) {
         val source = if (image.proxied) stringResource(R.string.gif_proxy) else provider.label

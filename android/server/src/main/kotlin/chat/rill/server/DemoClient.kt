@@ -98,7 +98,14 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
 
     override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers, language,
-        code, joining = joinPolicy, signIn = signIn, externalProviders = providers, permissions = organizationRules, gifs = gifSettings)
+        code, joining = joinPolicy, signIn = signIn, externalProviders = providers, permissions = organizationRules, gifs = gifSettings,
+        previews = previews)
+    override suspend fun setPreviews(before: PreviewSettings, next: PreviewSettings, level: Int) {
+        if (currentRole() !in setOf(UserRole.Administrator, UserRole.Owner) || before != previews || !before.allows(next) ||
+            level != this.level) throw ChatFailure(Problem.Forbidden)
+        previews = next
+        userUpdates.emit(setOf(previewChange()))
+    }
     override suspend fun setGifRating(policy: GifPolicy, rating: GifRating, level: Int) {
         if (currentRole() !in setOf(UserRole.Administrator, UserRole.Owner) || policy != gifSettings || rating !in policy.ids ||
             this.level != level) throw ChatFailure(Problem.Forbidden)
@@ -634,6 +641,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         groupRules, permissionSettings.channelRules(), grant(OrganizationRule.DeletePolicy))
     private fun userPolicy() = Change.UserPolicy(level, grant(OrganizationRule.DeleteAny), botPolicy, grant(OrganizationRule.AddSubscribers))
     private val organizationQueue = json.parseToJsonElement(load("organization-privacy-queue.json")).jsonObject
+    private var previews = requireNotNull(organizationQueue.previewSettings(level))
+    private fun previewChange() = Change.Previews(previews.images != false, previews.size ?: PreviewSize.Normal)
     private var signIn = requireNotNull(organizationQueue.signInMethods(level))
     private val providers = organizationQueue.externalProviders()
     private val initialSettings = settingsQueue.getValue("user_settings").jsonObject
@@ -661,7 +670,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.Views(views()), history.unreads(), Change.StarCount(history.count { it.starred }),
             Change.Reminders(outbox.values.mapNotNull(Delivery::reminderMark).associateBy(ReminderMark::id)),
             Change.Linkifiers(rules),
-            Change.Playgrounds(code.sites), Change.CodeDefault(code.defaultTag), gifSource(),
+            Change.Playgrounds(code.sites), Change.CodeDefault(code.defaultTag), gifSource(), previewChange(),
             Change.UploadLimit(uploadLimitMiB),
             Change.EmojiList(custom),
             Change.EmojiPolicy(grant(OrganizationRule.Emoji)),
@@ -732,7 +741,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         val channel = (destination as? Conversation.Thread)?.channel
         val tag = channel?.let { directory.channelInfo(it.id).codeTag }.orEmpty().ifEmpty { code.defaultTag }
         return localMarkdown(text, groups, EmojiCatalog(custom).names, shortcuts,
-            emoticons = preferences[Preference.Emoticons] == Setting.Toggle(true), defaultCode = tag, channelLink = ::demoLink)
+            emoticons = preferences[Preference.Emoticons] == Setting.Toggle(true), defaultCode = tag,
+            imagePreviews = previews.images != false, channelLink = ::demoLink)
     }
 
     private fun demoLink(name: String, topic: String?): String? {

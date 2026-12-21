@@ -15,7 +15,7 @@ private const val terminal = ",.;?!()\\[\\] \"'\\n\\t"
 private val emoticon = Regex("(?<![^$terminal])(?:${emoticonNames.keys.joinToString("|", transform = Regex::escape)})(?![^$terminal])")
 
 private fun inlineMarkdown(line: String, directory: Collection<UserGroup>, custom: Map<String, CustomEmoji>, shortcuts: LinkShortcuts,
-                       emoticons: Boolean, channelLink: (String, String?) -> String?): String = buildString {
+                       emoticons: Boolean, imagePreviews: Boolean, channelLink: (String, String?) -> String?): String = buildString {
     fun translate(text: String) = if (!emoticons) text else emoticon.replace(text) {
         EmojiIndex.glyph(emoticonNames.getValue(it.value)) ?: it.value
     }
@@ -48,10 +48,10 @@ private fun inlineMarkdown(line: String, directory: Collection<UserGroup>, custo
                 val file = uploadLink(groups[4], "")
                 val provider = gifProvider(groups[4])
                 val label = groups[3].ifBlank { file?.name ?: provider?.let { "${it.label} GIF" } ?: groups[4] }.escaped()
-                if (file?.isImage == true) {
+                if (imagePreviews && file?.isImage == true) {
                     val thumbnail = "/user_uploads/thumbnail/${url.removePrefix("/user_uploads/")}/840x560.webp"
                     append("<img class=\"inline-image\" alt=\"$label\" data-original-src=\"$url\" src=\"$thumbnail\">")
-                } else if (provider != null) {
+                } else if (imagePreviews && provider != null) {
                     append("<img class=\"inline-image\" alt=\"$label\" data-original-src=\"$url\" src=\"$url\">")
                 } else append("<a href=\"$url\">$label</a>")
             }
@@ -157,8 +157,9 @@ private fun StringBuilder.markdownTable(lines: List<String>, start: Int, inline:
 
 fun localMarkdown(text: String, groups: Collection<UserGroup> = emptyList(), custom: Map<String, CustomEmoji> = emptyMap(),
                           shortcuts: LinkShortcuts = LinkShortcuts(emptyList()), emoticons: Boolean = false,
-                          defaultCode: String = "", channelLink: (String, String?) -> String? = { _, _ -> null }): String = buildString {
-    fun spans(line: String) = inlineMarkdown(line, groups, custom, shortcuts, emoticons, channelLink)
+                          defaultCode: String = "", imagePreviews: Boolean = true,
+                          channelLink: (String, String?) -> String? = { _, _ -> null }): String = buildString {
+    fun spans(line: String) = inlineMarkdown(line, groups, custom, shortcuts, emoticons, imagePreviews, channelLink)
     val lines = text.lines()
     var i = 0
     while (i < lines.size) {

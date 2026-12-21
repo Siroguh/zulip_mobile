@@ -2408,6 +2408,41 @@ class ZulipTest {
         assertEquals("<p>#123</p>", demo.render("#123"))
     }
 
+    @Test fun `message preview controls use supported settings only and coalesce live size and image changes`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val queue = fixture("organization-privacy-queue")
+            suspend fun load(data: String): PreviewSettings? {
+                server.reply(data); server.reply("{}")
+                val value = client.organizationDefaults().previews
+                assertEquals("POST", server.takeRequest().method)
+                assertEquals("DELETE", server.takeRequest().method)
+                return value
+            }
+            val initial = PreviewSettings(true, true, PreviewSize.Normal)
+            assertEquals(initial, load(queue))
+            assertEquals(initial.copy(size = null), load(queue.replace("525", "468")))
+            assertEquals(initial.copy(size = null), load(queue.replace(":100,", ":175,")))
+            assertEquals(initial.copy(images = null), load(queue.replace("server_inline_image_preview\":true", "server_inline_image_preview\":false")))
+            assertNull(load(queue.replace("525", "468").replace("server_inline_image_preview", "missing")
+                .replace("realm_inline_url_embed_preview\":true", "realm_inline_url_embed_preview\":\"true\"")))
+            for ((next, body) in listOf(initial.copy(images = false) to "inline_image_preview=false",
+                initial.copy(websites = false) to "inline_url_embed_preview=false", initial.copy(size = PreviewSize.Large) to "media_preview_size=150")) {
+                server.reply("""{"result":"success"}""")
+                client.setPreviews(initial, next, 469)
+                val patch = server.takeRequest()
+                assertEquals("PATCH", patch.method)
+                assertEquals("/api/v1/realm", patch.url.encodedPath)
+                assertEquals(body, patch.body!!.utf8())
+            }
+            assertTrue(runCatching { client.setPreviews(initial, initial.copy(size = PreviewSize.Double), 468) }.isFailure)
+            server.reply(queue); server.reply(fixture("preview-events")); server.reply("{}")
+            val changes = withTimeout(5_000) { client.changes().take(2).toList() }
+            assertEquals(Change.Previews(), changes.first().filterIsInstance<Change.Previews>().single())
+            assertEquals(Change.Previews(false, PreviewSize.Double), changes.last().filterIsInstance<Change.Previews>().single())
+        }
+    }
+
     @Test fun `GIF policies use the server rating IDs and feature specific names on registration update and write`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

@@ -163,6 +163,7 @@ class WorkspaceTest {
         override suspend fun setOrganizationRetention(value: MessageRetention) = Unit
         override suspend fun setOrganizationLanguage(value: Setting.Language) = error("Unexpected language change")
         override suspend fun setGifRating(policy: GifPolicy, rating: GifRating, level: Int) = error("Unexpected GIF rating change")
+        override suspend fun setPreviews(before: PreviewSettings, next: PreviewSettings, level: Int) = error("Unexpected preview policy change")
         override suspend fun setSignInMethods(enabled: Map<String, Boolean>) = error("Unexpected sign-in change")
         override suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission) = error("Unexpected permission change")
         override suspend fun customFields(): List<CustomField> = error("Unexpected profile field request")
@@ -5055,6 +5056,73 @@ class WorkspaceTest {
         assertTrue(preferences.accepts(Preference.Language, spanish.value))
         assertFalse(preferences.accepts(Preference.Language, Setting.Language("not-a-language")))
         assertNull(preferences.newUserSettings().language)
+    }
+
+    @Test fun `organization previews recheck server capabilities and authority and reconcile one setting at a time`() = runTest {
+        var role = UserRole.Administrator
+        var previews = PreviewSettings(true, false, PreviewSize.Normal)
+        val writes = mutableListOf<PreviewSettings>()
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = role
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false),
+                level = 469, previews = previews)
+            override suspend fun setPreviews(before: PreviewSettings, next: PreviewSettings, level: Int) {
+                assertEquals(previews, before)
+                writes.add(next)
+                previews = next
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        fun panel() = requireNotNull(settings.state.value)
+        settings.open(); advanceUntilIdle()
+        val original = panel()
+        settings.changePreviews(original, previews.copy(images = false, websites = true))
+        settings.changePreviews(original, previews.copy(size = null))
+        val next = previews.copy(size = PreviewSize.Double)
+        previews = previews.copy(images = null)
+        settings.changePreviews(original, next); advanceUntilIdle()
+        assertTrue(panel().changed)
+        settings.changePreviews(panel(), previews.copy(images = true))
+        val old = panel()
+        settings.apply(setOf(Change.Previews(false, PreviewSize.Normal))); advanceUntilIdle()
+        settings.changePreviews(old, previews.copy(websites = true)); advanceUntilIdle()
+        role = UserRole.Member
+        settings.changePreviews(panel(), previews.copy(websites = true)); advanceUntilIdle()
+        assertNull(panel().previews)
+        assertTrue(writes.isEmpty())
+        role = UserRole.Owner
+        settings.apply(setOf(Change.AccountChanged)); advanceUntilIdle()
+        val larger = previews.copy(size = PreviewSize.Large)
+        settings.changePreviews(panel(), larger); advanceUntilIdle()
+        assertEquals(listOf(larger), writes)
+        assertEquals(larger, panel().previews)
+        assertNull(panel().failed)
+    }
+
+    @Test fun `live preview changes affect new optimistic image links without changing drafts or earlier messages`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Previews())); advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        val text = "[Note](/user_uploads/1/a.jpg)\n[](https://media.tenor.com/a/hi.gif)"
+        store.dispatch(Action.Edit(text))
+        client.updates.emit(setOf(Change.Previews(false, PreviewSize.Double))); runCurrent()
+        store.dispatch(Action.Back); advanceUntilIdle()
+        assertEquals(Change.Previews(false, PreviewSize.Double), store.state.value.previews)
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        assertEquals(text, store.state.value.draft)
+        assertEquals(PreviewSize.Double, store.state.value.previews.size)
+        store.dispatch(Action.Send)
+        val earlier = store.state.value.outgoing.last().preview
+        assertTrue(earlier.html.contains("<a href=\"/user_uploads/1/a.jpg\">Note</a>"))
+        assertFalse(earlier.html.contains("<img"))
+        client.updates.emit(setOf(Change.Previews())); runCurrent()
+        store.dispatch(Action.Edit(text)); store.dispatch(Action.Send)
+        assertEquals(2, "<img".toRegex().findAll(store.state.value.outgoing.last().preview.html).count())
+        assertFalse(earlier.html.contains("<img"))
+        advanceUntilIdle(); sync.cancelAndJoin()
     }
 
     @Test fun `GIF rating reviews bind current options and administrator role and read back a lost reply`() = runTest {

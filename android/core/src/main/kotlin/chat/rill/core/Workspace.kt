@@ -30,6 +30,7 @@ data class Workspace(
     val mutedUsers: Set<Long> = emptySet(),
     val mutesLoaded: Boolean = false,
     val canHideLinkPreviews: Boolean = false,
+    val previews: Change.Previews = Change.Previews(),
     val uploadLimitMiB: Int? = null,
     val messageRules: MessagePolicy = MessagePolicy(),
     val posting: PostingIssue? = null,
@@ -1008,6 +1009,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if (postingChanged) checkPosting()
             val rules = changes.filterIsInstance<Change.Topics>().singleOrNull()?.rules
             if (rules != null || Change.Registered in changes) current = current.copy(topicRules = rules ?: TopicRules())
+            val previews = changes.filterIsInstance<Change.Previews>().singleOrNull()
+            if (previews != null || Change.Registered in changes) current = current.copy(previews = previews ?: Change.Previews())
             if (Change.Registered in changes) current = current.copy(canHideLinkPreviews = Change.CanHideLinkPreviews in changes,
                 uploadLimitMiB = changes.filterIsInstance<Change.UploadLimit>().singleOrNull()?.maxMiB)
             val avatar = changes.filterIsInstance<Change.AvatarSettings>().singleOrNull()
@@ -1173,7 +1176,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             inspection = null, moving = null, moveReview = null, topicMoves = current.topicMoves, changing = current.changing, topicSettings = current.topicSettings,
             deletingTopic = current.deletingTopic,
             markingRange = current.markingRange, subscriptions = current.subscriptions, topicRules = current.topicRules,
-            canHideLinkPreviews = current.canHideLinkPreviews, uploadLimitMiB = current.uploadLimitMiB,
+            canHideLinkPreviews = current.canHideLinkPreviews, previews = current.previews, uploadLimitMiB = current.uploadLimitMiB,
             messageRules = current.messageRules, permissionVersion = current.permissionVersion,
             recentFilter = current.recentFilter,
             unreads = current.unreads, starCount = current.starCount, inboxPeople = current.inboxPeople,
@@ -1351,7 +1354,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val subscribed = current.subscriptions.values
         val channelId = (destination as? Conversation.Thread)?.channel?.id
         val tag = channels.defaultCode(channelId?.let(current.subscriptions::get))
-        return localMarkdown(text, groups = groups.mentionGroups(), defaultCode = tag,
+        return localMarkdown(text, groups = groups.mentionGroups(), defaultCode = tag, imagePreviews = current.previews.images,
             custom = emoji.catalog.value.names, emoticons = preferences.state.value.emoticons == true,
             shortcuts = LinkShortcuts(composer.linkifiers.value)) { name, topic ->
             val channel = subscribed.singleOrNull { it.channel.name.equals(name, ignoreCase = true) }?.channel

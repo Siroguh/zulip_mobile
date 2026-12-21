@@ -40,7 +40,7 @@
       "configure-emoticon-translations", "view-your-mentions", "configure-unread-message-counters",
       "inbox", "follow-a-topic", "topic-notifications", "saved-snippets", "view-and-edit-your-message-drafts",
       "edit-a-message", "delete-a-message", "marking-messages-as-unread", "insert-a-link", "add-a-custom-linkifier",
-      "replying-to-messages", "share-and-upload-files", "emoji-and-emoticons",
+      "replying-to-messages", "share-and-upload-files", "emoji-and-emoticons", "animated-gifs",
       "link-to-a-message-or-conversation", "configure-how-links-open", "mention-a-user-or-group", "marking-messages-as-read",
       "dark-theme", "line-spacing", "enable-full-width-display", "configure-organization-language", "code-blocks", "restrict-direct-messages"],
     "partial": [
@@ -67,7 +67,7 @@
       "manage-user-groups", "manage-user-group-membership", "combined-feed", "channel-feed", "left-sidebar",
       "channel-folders", "manage-channel-folders", "desktop-notifications", "email-notifications",
       "mobile-notifications", "digest-emails", "hide-message-content-in-emails", "change-your-profile-picture",
-      "linking-to-zulip", "image-video-and-website-previews", "animated-gifs", "start-a-call",
+      "linking-to-zulip", "image-video-and-website-previews", "start-a-call",
       "create-a-poll", "collaborative-to-do-lists", "custom-emoji", "change-your-timezone", "scroll-to-date", "configure-home-view",
       "configure-email-visibility", "change-your-email-address", "change-your-name", "change-your-password", "view-zulip-version",
       "view-all-bots-in-your-organization", "view-your-bots", "add-a-bot-or-integration", "outgoing-webhooks", "bots-overview",

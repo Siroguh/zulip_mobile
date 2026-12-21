@@ -62,6 +62,11 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
         CodeSettingsDialog(panel, settings, organization) { code = false }
         return
     }
+    var previews by remember(panel.previews != null) { mutableStateOf(false) }
+    if (previews && panel.previews != null) {
+        PreviewSettingsDialog(panel, settings, organization) { previews = false }
+        return
+    }
     var gifs by remember(panel.gifs != null) { mutableStateOf(false) }
     if (gifs && panel.gifs != null) {
         GifPolicyDialog(panel, settings, organization) { gifs = false }
@@ -139,6 +144,9 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
             if (panel.code != null) {
                 HorizontalDivider(color = palette.outlineVariant)
                 ActionButton(stringResource(R.string.code_blocks), ready, secondary = true) { code = true }
+            }
+            if (panel.previews != null) {
+                ActionButton(stringResource(R.string.message_previews), ready, secondary = true) { previews = true }
             }
             if (panel.gifs != null) {
                 ActionButton(stringResource(R.string.gif_policy), ready, secondary = true) { gifs = true }

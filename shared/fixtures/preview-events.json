@@ -1,0 +1,8 @@
+{
+  "result": "success", "msg": "",
+  "events": [
+    {"id": 4, "type": "realm", "op": "update", "property": "media_preview_size", "value": 150},
+    {"id": 5, "type": "realm", "op": "update_dict", "data": {"inline_image_preview": false, "media_preview_size": 200}},
+    {"id": 6, "type": "realm", "op": "update", "property": "inline_url_embed_preview", "value": false}
+  ]
+}

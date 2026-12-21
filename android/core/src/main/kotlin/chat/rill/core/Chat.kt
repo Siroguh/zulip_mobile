@@ -124,6 +124,7 @@ sealed interface Change {
     data class CodeDefault(val tag: String) : Change
     data object GifSettings : Change
     data class Gifs(val source: GifSource?) : Change
+    data class Previews(val images: Boolean = true, val size: PreviewSize = PreviewSize.Normal) : Change
     data class Topics(val rules: TopicRules) : Change
     data object DefaultChannels : Change
     data object Invitations : Change
@@ -194,6 +195,7 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun setOrganizationRetention(value: MessageRetention)
     suspend fun setOrganizationLanguage(value: Setting.Language)
     suspend fun setGifRating(policy: GifPolicy, rating: GifRating, level: Int)
+    suspend fun setPreviews(before: PreviewSettings, next: PreviewSettings, level: Int)
     suspend fun setSignInMethods(enabled: Map<String, Boolean>)
     suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission)
     suspend fun customFields(): List<CustomField>

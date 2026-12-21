@@ -255,6 +255,18 @@ private class ZulipClient(
         require(level >= 55 && rating != policy.current)
         api.updateOrganization(mapOf(gifField(level) to policy.ids.getValue(rating).toString()))
     }
+    override suspend fun setPreviews(before: PreviewSettings, next: PreviewSettings, level: Int) {
+        require(before.allows(next))
+        val field = when {
+            before.images != next.images -> "inline_image_preview" to next.images.toString()
+            before.websites != next.websites -> "inline_url_embed_preview" to next.websites.toString()
+            else -> {
+                require(level >= 469)
+                "media_preview_size" to requireNotNull(next.size).percent.toString()
+            }
+        }
+        api.updateOrganization(mapOf(field))
+    }
     override suspend fun setSignInMethods(enabled: Map<String, Boolean>) = api.setSignInMethods(enabled)
     override suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission) =
         api.setOrganizationPermission(rule, old, value)

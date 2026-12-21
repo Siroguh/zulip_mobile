@@ -9,6 +9,7 @@ import chat.rill.core.ChannelCreationPolicy
 import chat.rill.core.ConfiguredTopic
 import chat.rill.core.FolderLimits
 import chat.rill.core.HistoryAccess
+import chat.rill.core.PreviewSize
 import chat.rill.core.LEGACY_MESSAGE_LIMIT
 import chat.rill.core.MessagePolicy
 import chat.rill.core.DirectRules
@@ -157,6 +158,9 @@ private class Registration(
     @SerialName("realm_linkifiers") val linkifiers: JsonElement? = null,
     @SerialName("realm_playgrounds") val playgrounds: JsonElement? = null,
     @SerialName("realm_default_code_block_language") val codeDefault: String? = null,
+    @SerialName("realm_media_preview_size") val previewSize: JsonElement? = null,
+    @SerialName("server_inline_image_preview") val serverImages: JsonElement? = null,
+    @SerialName("realm_inline_image_preview") val realmImages: JsonElement? = null,
     @SerialName("tenor_api_key") val tenor: String? = null,
     @SerialName("klipy_api_key") val klipy: String? = null,
     @SerialName("giphy_api_key") val giphy: String? = null,
@@ -408,8 +412,13 @@ internal fun Api.eventChanges(me: Person) = flow {
             }
             fun gifs(value: JsonElement?) = gifSource(queue.level, gifPolicy(value, gifOptions)?.current,
                 queue.tenor, queue.klipy, queue.giphy)
+            var size = queue.previewSize.previewSize(queue.level)
+            var images = queue.realmImages
+            fun previews() = Change.Previews(queue.serverImages != JsonPrimitive(false) && images != JsonPrimitive(false),
+                size ?: PreviewSize.Normal)
             emit(buildSet {
                 add(Change.Registered)
+                if (size != null || images != null || queue.serverImages != null) add(previews())
                 gifs(if (queue.level >= 453) queue.gifRating else queue.legacyRating)?.let { add(Change.Gifs(it)) }
                 uploadLimitMiB?.let { add(Change.UploadLimit(it)) }
                 if (queue.level >= 399) queue.reminders?.let { add(Change.Reminders(it.reminderMarks())) }
@@ -527,6 +536,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 var newPolicy: Change.EmojiPolicy? = null
                 var codeDefault: String? = null
                 var gifRating: JsonElement? = null
+                var previewsChanged = false
                 for (event in batch) {
                     calls.token(event)
                     if (event.string("type") != "realm") continue
@@ -543,6 +553,12 @@ internal fun Api.eventChanges(me: Person) = flow {
                     if (setting("send_welcome_emails") != null || setting("welcome_message_custom_text") != null) changes.add(Change.Onboarding)
                     if (setting("default_language") != null || setting("default_code_block_language") != null) changes.add(Change.UserDefaults)
                     setting(gifField(queue.level))?.let { gifRating = it }
+                    setting("inline_image_preview")?.let { images = it; previewsChanged = true }
+                    if (setting("inline_url_embed_preview") != null) previewsChanged = true
+                    if (queue.level >= 469) setting("media_preview_size")?.let {
+                        size = it.previewSize(queue.level)
+                        previewsChanged = true
+                    }
                     if (setting("invite_required") != null || setting("emails_restricted_to_domains") != null ||
                         setting("disallow_disposable_email_addresses") != null) changes.add(Change.Joining)
                     setting("default_code_block_language")?.let { value ->
@@ -600,6 +616,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 }
                 if (groupSettings != before) changes.add(groupSettings)
                 codeDefault?.let { changes.add(Change.CodeDefault(it)) }
+                if (previewsChanged) changes.add(previews())
                 gifRating?.let {
                     changes.add(Change.GifSettings)
                     changes.add(Change.Gifs(gifs(it)))

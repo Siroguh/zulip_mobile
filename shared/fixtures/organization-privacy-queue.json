@@ -2,6 +2,9 @@
   "queue_id":"organization-privacy", "last_event_id":3, "zulip_feature_level":525,
   "realm_plan_type":3, "realm_message_retention_days":-1,
   "realm_enable_read_receipts":true,
+  "realm_media_preview_size":100,
+  "server_inline_image_preview":true, "realm_inline_image_preview":true,
+  "server_inline_url_embed_preview":true, "realm_inline_url_embed_preview":true,
   "realm_owner_full_content_access":false,
   "realm_default_external_accounts":{
     "github":{"name":"GitHub","text":"GitHub","hint":"GitHub username","url_pattern":"https://github.com/%(username)s"},

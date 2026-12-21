@@ -22,7 +22,7 @@ import chat.rill.core.*
 import kotlinx.coroutines.ensureActive
 
 @Composable
-internal fun GifPickerDialog(panel: GifPanel, picker: GifPicker, select: (GifItem) -> Unit) {
+internal fun GifPickerDialog(panel: GifPanel, picker: GifPicker, showImages: Boolean, select: (GifItem) -> Unit) {
     val demo = panel.provider == GifProvider.Demo
     Dialog(onDismissRequest = picker::close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val keyboard = LocalSoftwareKeyboardController.current
@@ -42,6 +42,7 @@ internal fun GifPickerDialog(panel: GifPanel, picker: GifPicker, select: (GifIte
                     Tool(R.drawable.ms_close, stringResource(R.string.close), onClick = picker::close)
                 }
                 if (!demo) Text(stringResource(R.string.gif_privacy, panel.provider.label), style = type.bodyMedium)
+                if (!showImages) Text(stringResource(R.string.gif_link_only), style = type.bodyMedium, color = palette.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Field(panel.query, picker::query, stringResource(R.string.gif_search), Modifier.weight(1f),
                         keyboard = KeyboardOptions(imeAction = ImeAction.Search), actions = KeyboardActions(onSearch = { submit() }),

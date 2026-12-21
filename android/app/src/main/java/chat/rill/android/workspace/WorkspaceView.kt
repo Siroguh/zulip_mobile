@@ -52,6 +52,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, switchAccount: () -> 
     CompositionLocalProvider(LocalMutedUsers provides state.mutedUsers, LocalDownloads provides store.downloads,
         LocalWebsite provides website,
         LocalAutoplayImages provides (device.options?.autoplayImages == true),
+        LocalPreviewSize provides state.previews.size,
         LocalEmoji provides emoji,
         LocalPlaygrounds provides store.playgrounds,
         LocalEmojiStyle provides rememberEmojiStyle(preferences.emojiSet),

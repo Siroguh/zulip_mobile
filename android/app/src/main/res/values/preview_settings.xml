@@ -1,0 +1,10 @@
+<resources>
+    <string name="gif_link_only">Your organization shows GIFs as links. Add a description after inserting one.</string>
+    <string name="message_previews">Message previews</string>
+    <string name="message_preview_scope">These settings apply to new messages for everyone in the organization. Existing messages keep their previews.</string>
+    <string name="message_preview_images">Show linked images and videos</string>
+    <string name="message_preview_websites">Show website previews</string>
+    <string name="message_preview_size">Image and video size</string>
+    <string name="message_preview_size_hint">Set the thumbnail height for everyone. On phones, the available width can limit the size.</string>
+    <string name="message_preview_percent">%1$d%%</string>
+</resources>

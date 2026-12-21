@@ -52,6 +52,16 @@ Tap **Getting started with Rill** to browse channels, find topics, catch up in I
 
 ![Reviewing a sample OpenCode reply in the demo and appending it below an existing draft](android/docs/opencode.png)
 
+### Image and website previews
+
+Owners and administrators can open **Organization settings → Message previews** to choose whether new messages show linked images and videos or website previews. On Zulip 12.0 and newer, choose **100%**, **150%** or **200%** thumbnail height. The phone’s width can limit how large a preview gets.
+
+When linked image previews are off, a GIF appears as a link. Type a description between the brackets to give it a readable label.
+
+![GIF selection in the demo and the organization’s message preview controls](android/docs/gifs.png)
+
+To hide a website or video preview for yourself, open the message menu and choose **Hide link previews**. Choose **Show link previews** to bring it back. This requires Zulip 13.0 or newer.
+
 ### Tables, polls and to-do lists
 
 Choose **Format text → Table** to insert an editable two-column table. To convert a range from a spreadsheet, paste tab-separated text, select it and choose **Table**. The first row becomes the header.

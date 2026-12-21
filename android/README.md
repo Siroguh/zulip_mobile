@@ -363,6 +363,10 @@ Stars and their account total, reactions, read markers, collapsed messages, link
 
 Website and embedded video cards show the host and server-provided details. **Hide link previews** and **Show link previews** change just your view of that message on Zulip 13.0 (feature level 510) or newer. The original links and uploaded images stay available. Rill doesn’t fetch third-party previews.
 
+Owners and administrators can open **Account → Organization settings → Message previews**. Turn website previews and linked image or video previews on or off separately for new messages. Each control appears only if supported by the server. Review the current and proposed setting before saving. Existing messages keep the previews Zulip sent with them.
+
+On Zulip 12.0 (feature level 469) or newer, set the organization’s thumbnail height to **100%**, **150%** or **200%**. The conversation updates without reloading the images. Rill fits thumbnails within the available width. This doesn’t change the original file, gallery zoom or autoplay preference.
+
 Where the organization enables moderation requests (Zulip 11.0 feature level 382 or newer), choose **Report message** from a message’s menu. Review the selected message, choose a reason and add up to 1,000 characters of context. **Other** requires a description. Moderators receive the selected message and report; reporting grants no additional access to the conversation. The demo simulates submission locally.
 
 Open the three-dot menu beside a message to star it, mark it unread, quote it into the current draft, inspect its Markdown, check available read receipts or see its edit history. Marking a message unread exits the transcript to preserve the unread flag. Use Add reaction for quick emoji or enter an emoji name. Tap an existing reaction to add or remove your vote.
