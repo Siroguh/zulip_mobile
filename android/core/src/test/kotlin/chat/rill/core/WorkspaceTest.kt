@@ -171,6 +171,9 @@ class WorkspaceTest {
         override suspend fun setDefaultAvatar(value: DefaultAvatar, level: Int) = error("Unexpected default avatar change")
         override suspend fun moderationChannels(level: Int) = error("Unexpected moderation directory lookup")
         override suspend fun setModerationChannel(channel: Channel?, level: Int) = error("Unexpected moderation destination change")
+        override suspend fun noticeChannels(level: Int) = error("Unexpected notice directory lookup")
+        override suspend fun setAnnouncement(kind: Announcement, next: NoticeChannel?, level: Int) = error("Unexpected announcement")
+        override suspend fun setChannelEvents(enabled: Boolean, level: Int) = error("Unexpected channel event change")
         override suspend fun setSignInMethods(enabled: Map<String, Boolean>) = error("Unexpected sign-in change")
         override suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission) = error("Unexpected permission change")
         override suspend fun customFields(): List<CustomField> = error("Unexpected profile field request")
@@ -6561,13 +6564,39 @@ class WorkspaceTest {
         assertEquals(before, store.state.value)
     }
 
+    @Test fun `creation clears consent when the announcement destination changes and retains channel edits`() = runTest {
+        val channels = WorkspaceStore(Client(), this).channels
+        val own = GroupPermission(setOf(1), emptySet())
+        val policy = ChannelCreationPolicy(own, own, null, null, false, false, 60, 1024)
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Create
+        fun change(id: Long?) {
+            channels.apply(setOf(Change.ChannelCreation(policy.copy(announcementChannel = id))))
+            advanceUntilIdle()
+        }
+        change(10); channels.browse(); advanceUntilIdle(); channels.startCreation(); advanceUntilIdle()
+        val input = NewChannel("Weekly", "Plans", announce = true)
+        channels.edit(input)
+        assertTrue(panel().choices!!.valid(input))
+        assertFalse(panel().choices!!.valid(input.copy(access = ChannelAccess.Private)))
+        change(20)
+        assertTrue(panel().announcementChanged)
+        assertEquals(input.copy(announce = false), panel().input)
+        channels.edit(input)
+        assertFalse(panel().announcementChanged)
+        change(null)
+        assertEquals(input.copy(announce = false), panel().input)
+        assertFalse(panel().choices!!.valid(input))
+        change(10)
+        assertFalse(panel().input.announce)
+    }
+
     @Test fun `channel creation enforces current group access, role, audience and Unicode limits without losing edits`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)
         val sync = store.startRefreshing()
         advanceUntilIdle()
         val group = GroupPermission(emptySet(), setOf(10L))
-        val rules = ChannelCreationPolicy(group, group, group, null, true, true, 4, 3)
+        val rules = ChannelCreationPolicy(group, group, group, null, true, true, 4, 3, announcementChannel = 10)
         client.groups = listOf(UserGroup(10, "Team", "", emptySet(), setOf(11)), UserGroup(11, "Child", "", setOf(1), emptySet()))
         client.admin = true
         fun panel() = store.channels.state.value!!.panel as ChannelPanel.Create
@@ -6865,6 +6894,88 @@ class WorkspaceTest {
         settings.changeProfile(panel(), proposed); advanceUntilIdle()
         assertNull(panel().profile)
         assertEquals(1, edits.size)
+    }
+
+    @Test fun `announcement reviews reject stale audiences and roles and reconcile a lost write response`() = runTest {
+        val kind = Announcement.Users
+        val web = NoticeChannel(Channel(80, "News"), true)
+        val team = NoticeChannel(Channel(85, "alerts", true))
+        var choices = listOf(web, team)
+        var admin = false
+        var level = 525
+        var policy = AutomatedNotices(mapOf(kind to 99L, Announcement.Updates to null), true)
+        var reads = 0
+        val writes = mutableListOf<NoticeChannel?>()
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = if (admin) UserRole.Administrator else UserRole.Moderator
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false),
+                level = level, notices = policy)
+            override suspend fun noticeChannels(level: Int): List<NoticeChannel> { reads++; return choices }
+            override suspend fun setAnnouncement(kind: Announcement, next: NoticeChannel?, level: Int) {
+                writes += next
+                policy = policy.copy(destinations = policy.destinations + (kind to next?.channel?.id))
+                throw ChatFailure(Problem.Network)
+            }
+            override suspend fun setChannelEvents(enabled: Boolean, level: Int) { policy = policy.copy(events = enabled) }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        fun panel() = requireNotNull(settings.state.value)
+        settings.open(); advanceUntilIdle(); assertNull(panel().notices)
+        admin = true; level = 241
+        settings.open(); advanceUntilIdle()
+        assertEquals(AutomatedNotices(mapOf(kind to 99L), null), panel().notices)
+        settings.changeAnnouncement(panel(), kind, null); settings.changeChannelEvents(panel())
+        assertFalse(panel().saving); assertEquals(0, reads)
+        level = 525
+        settings.openNotices(); advanceUntilIdle()
+        val reviewed = panel()
+        assertEquals(listOf(team, web), reviewed.notices?.channels)
+        assertNull(reviewed.notices?.current(kind))
+        assertEquals(99L, reviewed.notices?.destinations?.get(kind))
+        settings.changeAnnouncement(reviewed, Announcement.Channels, web)
+        settings.changeAnnouncement(reviewed, kind, web.copy(webPublic = false))
+        assertFalse(panel().saving)
+        choices = listOf(team, web.copy(webPublic = false))
+        settings.changeAnnouncement(reviewed, kind, web); advanceUntilIdle()
+        assertTrue(panel().changed); assertTrue(writes.isEmpty())
+        settings.changeAnnouncement(reviewed, kind, team); assertFalse(panel().saving)
+        settings.changeAnnouncement(panel(), kind, team); advanceUntilIdle()
+        assertEquals(team, panel().notices?.current(kind)); assertNull(panel().failed)
+        settings.changeAnnouncement(panel(), kind, null); advanceUntilIdle()
+        assertTrue(panel().notices!!.destinations.containsKey(kind)); assertNull(panel().notices!!.destinations[kind])
+        settings.changeChannelEvents(panel()); advanceUntilIdle(); assertEquals(false, panel().notices?.events)
+        admin = false
+        settings.changeAnnouncement(panel(), kind, team); advanceUntilIdle()
+        assertNull(panel().notices); assertEquals(listOf(team, null), writes)
+    }
+
+    @Test fun `notice events invalidate suspended reviews and closing drops private metadata`() = runTest {
+        val kind = Announcement.Channels
+        val team = NoticeChannel(Channel(85, "Team", true))
+        val first = CompletableDeferred<List<NoticeChannel>>()
+        var reads = 0
+        var choices = listOf(team)
+        var destination: Long? = 10L
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = UserRole.Owner
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false),
+                level = 525, notices = AutomatedNotices(mapOf(kind to destination), false))
+            override suspend fun noticeChannels(level: Int) = if (++reads == 1) first.await() else choices
+        }
+        val settings = OrganizationSettings(client, this) {}
+        fun panel() = requireNotNull(settings.state.value)
+        settings.open(); advanceUntilIdle(); settings.openNotices(); runCurrent()
+        destination = 85L
+        settings.apply(setOf(Change.AutomatedNoticesChanged))
+        first.complete(emptyList()); advanceUntilIdle()
+        assertEquals(team, panel().notices?.current(kind))
+        settings.closeNotices(); settings.apply(setOf(Change.Channels)); advanceUntilIdle()
+        assertNull(panel().notices?.channels); assertEquals(2, reads)
+        for (invalid in listOf(listOf(team, team), listOf(team.copy(webPublic = true)), listOf(NoticeChannel(Channel(0, ""))))) {
+            choices = invalid
+            settings.openNotices(); advanceUntilIdle(); assertEquals(Problem.Server, panel().problem)
+            settings.open(); advanceUntilIdle()
+        }
     }
 
     @Test fun `moderation loads private destinations only on demand and rechecks the reviewed policy and role`() = runTest {

@@ -1,0 +1,18 @@
+<resources>
+    <string name="automated_notices">Automated notices</string>
+    <string name="notice_channels">New channel announcements</string>
+    <string name="notice_users">New user announcements</string>
+    <string name="notice_updates">Zulip update announcements</string>
+    <string name="notice_events">Channel events</string>
+    <string name="notice_channels_scope">Creators can announce new public or web-public channels here. Private channels are never announced.</string>
+    <string name="notice_users_scope">Notification Bot announces new members here when they join the organization.</string>
+    <string name="notice_updates_scope">Zulip posts news about features and product changes here.</string>
+    <string name="notice_events_scope">Post changes to the name, description, privacy or posting policy in the affected channel.</string>
+    <string name="notice_events_off">Stop posting channel settings changes in the affected channels?</string>
+    <string name="notice_off">Stop these announcements for the entire organization?</string>
+    <string name="notice_private">Everyone with access to this private channel can read these announcements.</string>
+    <string name="notice_public">Anyone who can read public channels in this organization can read these announcements.</string>
+    <string name="notice_web">Anyone on the internet can read these announcements, including people without an account.</string>
+    <string name="notice_history">This affects future messages only. Channel membership stays the same.</string>
+    <string name="notice_changed">The announcement channel changed. Your announcement selection was cleared.</string>
+</resources>

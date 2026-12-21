@@ -6,6 +6,8 @@
   "server_avatar_changes_disabled":false, "realm_avatar_changes_disabled":false,
   "realm_default_avatar_source":"J",
   "realm_moderation_request_channel_id":85,
+  "realm_new_stream_announcements_stream_id":10, "realm_signup_announcements_stream_id":10,
+  "realm_zulip_update_announcements_stream_id":-1, "realm_send_channel_events_messages":true,
   "realm_email_changes_disabled":false, "realm_require_unique_names":false,
   "realm_enable_read_receipts":true,
   "realm_allow_message_editing":true, "realm_message_edit_history_visibility_policy":"all",

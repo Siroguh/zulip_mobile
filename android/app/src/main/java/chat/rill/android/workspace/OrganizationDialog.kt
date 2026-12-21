@@ -53,6 +53,10 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
     }
     val policy = panel.policy
     val ready = !panel.saving && !panel.loading
+    if (panel.notices?.channels != null) {
+        NoticesDialog(panel, settings, organization)
+        return
+    }
     if (panel.moderation?.channels != null) {
         ModerationDialog(panel, settings, organization)
         return
@@ -155,6 +159,9 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
             }
             if (panel.moderation != null) {
                 ActionButton(stringResource(R.string.moderation_requests), ready, secondary = true, onClick = settings::openModeration)
+            }
+            if (panel.notices != null) {
+                ActionButton(stringResource(R.string.automated_notices), ready, secondary = true, onClick = settings::openNotices)
             }
             if (panel.canViewJoining) {
                 ActionButton(stringResource(R.string.joining_title), ready, secondary = true, onClick = settings::openJoining)

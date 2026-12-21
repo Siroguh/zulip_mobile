@@ -105,7 +105,23 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers, language,
         code, joining = joinPolicy, signIn = signIn, externalProviders = providers, permissions = organizationRules, gifs = gifSettings,
         previews = previews, messages = messageSettings, profile = organizationProfile, identity = identity, calls = callPolicy,
-        defaultAvatar = defaultAvatar, moderation = moderation)
+        defaultAvatar = defaultAvatar, moderation = moderation, notices = notices)
+    override suspend fun noticeChannels(level: Int): List<NoticeChannel> {
+        if (!isAdmin() || level != this.level || notices == null) throw ChatFailure(Problem.Forbidden)
+        return directory.noticeChannels()
+    }
+    override suspend fun setAnnouncement(kind: Announcement, next: NoticeChannel?, level: Int) {
+        val available = noticeChannels(level)
+        val before = notices ?: throw ChatFailure(Problem.Forbidden)
+        if (kind !in before.destinations || next != null && next !in available) throw ChatFailure(Problem.Forbidden)
+        notices = before.copy(destinations = before.destinations + (kind to next?.channel?.id))
+        userUpdates.emit(setOf(Change.AutomatedNoticesChanged, channelCreation()))
+    }
+    override suspend fun setChannelEvents(enabled: Boolean, level: Int) {
+        if (!isAdmin() || level != this.level || notices?.events == null) throw ChatFailure(Problem.Forbidden)
+        notices = notices?.copy(events = enabled)
+        userUpdates.emit(setOf(Change.AutomatedNoticesChanged))
+    }
     override suspend fun moderationChannels(level: Int): List<Channel> {
         if (!isAdmin() || level != this.level || moderation == null) throw ChatFailure(Problem.Forbidden)
         return directory.moderationChannels()
@@ -707,7 +723,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
 
     private fun channelCreation() = Change.ChannelCreation(ChannelCreationPolicy(grant(OrganizationRule.PublicChannel),
         grant(OrganizationRule.PrivateChannel), grant(OrganizationRule.WebChannel), grant(OrganizationRule.TopicPolicy),
-        webEnabled = true, spectators = true, nameLimit = 60, descriptionLimit = 1024))
+        webEnabled = true, spectators = true, nameLimit = 60, descriptionLimit = 1024,
+        announcementChannel = notices?.destinations?.get(Announcement.Channels)))
     private fun groupSettings() = Change.GroupSettings(grant(OrganizationRule.CreateGroups), grant(OrganizationRule.ManageGroups),
         groupRules, permissionSettings.channelRules(), grant(OrganizationRule.DeletePolicy))
     private fun userPolicy() = Change.UserPolicy(level, grant(OrganizationRule.DeleteAny), botPolicy, grant(OrganizationRule.AddSubscribers))
@@ -718,6 +735,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var identity = organizationQueue.identityRules(level)
     private var defaultAvatar = organizationQueue.defaultAvatar(level)
     private var moderation = organizationQueue.moderation(level)
+    private var notices = organizationQueue.notices(level)
     private fun previewChange() = Change.Previews(previews.images != false, previews.size ?: PreviewSize.Normal)
     private var signIn = requireNotNull(organizationQueue.signInMethods(level))
     private val providers = organizationQueue.externalProviders()
@@ -912,6 +930,11 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
 
     override suspend fun archive(id: Long, archived: Boolean) {
         directory.archive(id, archived)
+        val before = notices
+        if (archived && before != null && id in before.destinations.values) {
+            notices = before.copy(destinations = before.destinations.mapValues { it.value?.takeUnless { value -> value == id } })
+            userUpdates.emit(setOf(Change.AutomatedNoticesChanged, channelCreation()))
+        }
         if (archived && moderation?.channelId == id) {
             moderation = Moderation(null)
             userUpdates.emit(setOf(reporting()))

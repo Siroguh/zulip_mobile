@@ -3598,6 +3598,95 @@ class ZulipTest {
         }
     }
 
+    @Test fun `automated notices distinguish missing invalid and disabled settings at each feature level`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val queue = fixture("organization-privacy-queue")
+            suspend fun load(level: Int, data: String = queue): AutomatedNotices? {
+                server.reply(data.replace("525", level.toString())); server.reply("{}")
+                val value = client.organizationDefaults().notices
+                assertEquals("POST", server.takeRequest().method)
+                assertEquals("DELETE", server.takeRequest().method)
+                return value
+            }
+            val first = mapOf(Announcement.Channels to 10L, Announcement.Users to 10L)
+            val all = first + (Announcement.Updates to null)
+            assertNull(load(240))
+            assertEquals(AutomatedNotices(first, null), load(241))
+            assertEquals(AutomatedNotices(all, null), load(242))
+            assertEquals(AutomatedNotices(all, null), load(433))
+            assertEquals(AutomatedNotices(all, true), load(434))
+            for (bad in listOf("-2", "0", "\"85\"", "true", "null", "{}")) {
+                val malformed = queue.replace("announcements_stream_id\":10", "announcements_stream_id\":$bad")
+                    .replace("channel_events_messages\":true", "channel_events_messages\":\"true\"")
+                assertEquals(AutomatedNotices(mapOf(Announcement.Updates to null), null), load(525, malformed))
+            }
+        }
+    }
+
+    @Test fun `notice destinations include unjoined channels and preserve web access and sparse writes`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val web = NoticeChannel(Channel(80, "changelog"), true)
+            val team = NoticeChannel(Channel(85, "moderators", true))
+            for (level in listOf(241, 315, 356)) {
+                server.reply(fixture("notice-channels"))
+                assertEquals(listOf(NoticeChannel(Channel(10, "general")), web, team), client.noticeChannels(level))
+                val request = server.takeRequest()
+                assertEquals("/api/v1/streams", request.url.encodedPath)
+                assertEquals("true", request.url.queryParameter(if (level >= 356) "include_all" else "include_all_active"))
+                assertEquals(if (level >= 315) "true" else null, request.url.queryParameter("exclude_archived"))
+            }
+            assertTrue(runCatching { client.setChannelEvents(false, 433) }.exceptionOrNull() is IllegalArgumentException)
+            assertTrue(runCatching { client.setAnnouncement(Announcement.Updates, team, 241) }.exceptionOrNull() is IllegalArgumentException)
+            suspend fun check(field: String, send: suspend () -> Unit) {
+                server.reply("""{"result":"success"}""")
+                send()
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method)
+                assertEquals("/api/v1/realm", request.url.encodedPath)
+                assertEquals(field, request.body!!.utf8())
+            }
+            check("new_stream_announcements_stream_id=-1") { client.setAnnouncement(Announcement.Channels, null, 241) }
+            check("signup_announcements_stream_id=85") { client.setAnnouncement(Announcement.Users, team, 241) }
+            check("zulip_update_announcements_stream_id=80") { client.setAnnouncement(Announcement.Updates, web, 242) }
+            check("send_channel_events_messages=false") { client.setChannelEvents(false, 434) }
+        }
+    }
+
+    @Test fun `notice events update creation availability and refresh administration independently`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("channel-creation-queue").replace("417", "525"))
+            server.reply(fixture("notice-events"))
+            server.reply("""{"events":[{"id":3,"type":"realm","op":"update_dict","data":{"new_stream_announcements_stream_id":80}}]}""")
+            server.reply("""{"events":[{"id":4,"type":"realm","op":"update","property":"send_channel_events_messages","value":true}]}""")
+            server.reply("{}")
+            val batches = withTimeout(5_000) { client.changes().take(4).toList() }
+            assertEquals(listOf(10L, null, 80L), batches.take(3).map { it.filterIsInstance<Change.ChannelCreation>().single().policy.announcementChannel })
+            assertTrue(batches.drop(1).all { Change.AutomatedNoticesChanged in it })
+            assertTrue(batches.last().none { it is Change.ChannelCreation })
+        }
+    }
+
+    @Test fun `demo notices preserve channel membership and disable archived destinations`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val initial = demo.organizationDefaults()
+        val joined = demo.channels()
+        val team = demo.noticeChannels(initial.level).single { it.channel.id == 85L }
+        assertFalse(team.channel in joined)
+        demo.setAnnouncement(Announcement.Users, team, initial.level)
+        demo.setAnnouncement(Announcement.Channels, null, initial.level)
+        demo.setChannelEvents(false, initial.level)
+        assertEquals(joined, demo.channels())
+        assertNull(demo.changes().first().filterIsInstance<Change.ChannelCreation>().single().policy.announcementChannel)
+        val next = demo.organizationDefaults().notices!!
+        assertEquals(false, next.events); assertEquals(85L, next.destinations[Announcement.Users])
+        demo.archive(team.channel.id, true)
+        assertNull(demo.organizationDefaults().notices!!.destinations[Announcement.Users])
+        assertTrue(runCatching { demo.setAnnouncement(Announcement.Users, team, initial.level) }.exceptionOrNull() is ChatFailure)
+    }
+
     @Test fun `moderation distinguishes unsupported settings from disabled reporting and writes one channel ID`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

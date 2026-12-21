@@ -255,13 +255,24 @@ private class ZulipClient(
     override suspend fun setCallPolicy(before: CallPolicy, next: CallPolicy) = api.updateOrganization(before.fields(next))
     override suspend fun moderationChannels(level: Int): List<Channel> {
         require(level >= Moderation.LEVEL)
-        val all = if (level >= 356) "include_all" else "include_all_active"
-        return api.get<Streams>("streams", mapOf(all to "true", "exclude_archived" to "true")).streams
+        return api.get<Streams>("streams", activeChannelFields(level)).streams
             .filter { it.private && !it.webPublic && !it.archived }.map(Stream::channel)
     }
     override suspend fun setModerationChannel(channel: Channel?, level: Int) {
         require(level >= Moderation.LEVEL && (channel == null || channel.private && channel.id > 0))
         api.updateOrganization(mapOf("moderation_request_channel_id" to (channel?.id ?: -1L).toString()))
+    }
+    override suspend fun noticeChannels(level: Int): List<NoticeChannel> {
+        require(level >= Announcement.Channels.level)
+        return api.get<NoticeDirectory>("streams", activeChannelFields(level)).active()
+    }
+    override suspend fun setAnnouncement(kind: Announcement, next: NoticeChannel?, level: Int) {
+        require(level >= kind.level && (next == null || next.channel.id > 0 && !(next.channel.private && next.webPublic)))
+        api.updateOrganization(mapOf(kind.property to (next?.channel?.id ?: -1L).toString()))
+    }
+    override suspend fun setChannelEvents(enabled: Boolean, level: Int) {
+        require(level >= AutomatedNotices.EVENTS_LEVEL)
+        api.updateOrganization(mapOf(CHANNEL_EVENTS to enabled.toString()))
     }
     override suspend fun setGifRating(policy: GifPolicy, rating: GifRating, level: Int) {
         require(level >= 55 && rating != policy.current)

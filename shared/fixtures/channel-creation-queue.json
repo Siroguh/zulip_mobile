@@ -1,6 +1,7 @@
 {
   "queue_id":"channel-creation", "last_event_id":-1, "zulip_feature_level":417,
   "max_stream_name_length":60, "max_stream_description_length":1024,
+  "realm_new_stream_announcements_stream_id":10,
   "realm_can_create_public_channel_group":9,
   "realm_can_create_private_channel_group":{"direct_members":[1],"direct_subgroups":[11]},
   "realm_can_create_web_public_channel_group":10,

@@ -162,6 +162,7 @@ To let everyone reply to announcements, leave **Send messages** open and restric
 | Membership | Invite people, manage subscriptions and groups, change roles, and deactivate or reactivate users and bots. |
 | Message rules | In **Organization settings → Editing, deletion and moves**, allow or disable editing, choose which history readers see, and set separate time limits for edits, deletions, topic moves and channel moves. |
 | Moderation requests | Owners and administrators can choose a private channel for new reports or turn reporting off. Check the channel’s membership before saving. Existing reports stay in their original channel. |
+| Automated notices | Choose where to announce new channels, new members and Zulip updates. Review who can read each announcement or turn it off. On Zulip 12.0 and later, choose whether to post settings changes in the affected channel. |
 | Organization profile | Review and edit the public name and Markdown description. On Zulip 6.0 and later, choose the organization type used for onboarding. |
 | User identity | In **Organization settings → User identity**, restrict changes to names, email addresses and profile pictures. On Zulip 9.0 and later, require unique names for new accounts and name changes. |
 | Profile pictures | On Zulip 12.0 and later, owners and administrators can open **Organization settings → New user defaults → Default profile pictures** and choose Jdenticon or Gravatar for future members. Existing pictures stay the same. |
@@ -178,6 +179,8 @@ Turning off server draft synchronization deletes the account’s drafts on Zulip
 ![User identity settings, review of the unique name requirement and the four restrictions enabled](android/docs/user-identity.png)
 
 ![Private channels for moderation requests, review of a new destination and confirmation before disabling reports](android/docs/moderation.png)
+
+![Automated notices, filtering destinations and reviewing who can read new user announcements in a web-public channel](android/docs/notices.png)
 
 ![Default profile pictures under New user defaults, local examples and review of a change to Gravatar](android/docs/default-pictures.png)
 

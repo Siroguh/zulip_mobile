@@ -1,0 +1,4 @@
+{"events":[
+  {"id":1,"type":"realm","op":"update","property":"new_stream_announcements_stream_id","value":-1},
+  {"id":2,"type":"realm","op":"update_dict","data":{"signup_announcements_stream_id":85,"send_channel_events_messages":false}}
+]}

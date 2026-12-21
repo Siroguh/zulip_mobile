@@ -82,12 +82,15 @@ internal fun ModerationDialog(panel: OrganizationPanel, settings: OrganizationSe
 }
 
 @Composable
-private fun Destination(channel: Channel?, selected: Boolean, label: String, choose: () -> Unit) {
+internal fun Destination(channel: Channel?, selected: Boolean, label: String, webPublic: Boolean = false, choose: () -> Unit) {
     HorizontalDivider(color = palette.outlineVariant)
     Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton) { if (!selected) choose() }.heightIn(min = 52.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         RadioButton(selected, onClick = null)
-        if (channel != null) ChannelSymbol(channel)
-        Text(label, style = type.bodyLarge)
+        if (channel?.private == true) ChannelSymbol(channel)
+        Column {
+            Text(label, style = type.bodyLarge)
+            if (webPublic) Text(stringResource(R.string.web_public_channel), style = type.bodySmall, color = palette.onSurfaceVariant)
+        }
     }
 }

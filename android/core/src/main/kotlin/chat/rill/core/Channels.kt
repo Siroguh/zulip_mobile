@@ -61,8 +61,11 @@ sealed interface ChannelPanel {
     data class Create(val input: NewChannel = NewChannel(), val choices: ChannelChoices? = null,
                       val directory: Map<Long, ChannelSubscriber> = emptyMap(), val picking: Boolean = false,
                       val grants: ChannelPermissionChoices? = null, val editingRules: Boolean = false,
-                      val changed: Boolean = false) : ChannelPanel {
+                      val changed: Boolean = false, val announcementChanged: Boolean = false) : ChannelPanel {
         val validRules get() = input.permissions.isEmpty() || grants?.valid(input) == true
+        internal fun checkAnnouncement(destination: Long?): Create =
+            if (!input.announce || destination != null && destination == choices?.announcementChannel) this
+            else copy(input = input.copy(announce = false), announcementChanged = true)
     }
     data class Created(val channel: Channel) : ChannelPanel
     data class Details(val info: ChannelInfo, val joined: Boolean, val canSetPush: Boolean = false,
@@ -392,7 +395,7 @@ class Channels(
     private suspend fun permissionChoices() = client.channelPermissionChoices(featureLevel, groupSettings, muted())
 
     fun loadChoices() {
-        val panel = mutable.value?.panel as? ChannelPanel.Create ?: return
+        val panel = (mutable.value?.panel as? ChannelPanel.Create)?.checkAnnouncement(policy?.announcementChannel) ?: return
         if (writing) return
         request?.cancel()
         mutable.value = ChannelState(panel.copy(choices = null, editingRules = false, grants = null))
@@ -435,7 +438,7 @@ class Channels(
     fun edit(input: NewChannel) {
         val panel = mutable.value?.takeUnless { it.busy }?.panel as? ChannelPanel.Create ?: return
         if (input.permissions.isNotEmpty() && input.permissions != panel.input.permissions) return
-        mutable.value = ChannelState(panel.copy(input = input))
+        mutable.value = ChannelState(panel.copy(input = input, announcementChanged = panel.announcementChanged && !input.announce))
     }
 
     fun editChannel(input: ChannelInfo) {
@@ -667,7 +670,7 @@ class Channels(
                 if (choicesChanged && state.panel is ChannelPanel.Create) {
                     choicesChanged = false
                     writing = false
-                    val panel = state.panel.copy(choices = null)
+                    val panel = state.panel.checkAnnouncement(policy?.announcementChannel).copy(choices = null)
                     mutable.value = ChannelState(panel, busy = true)
                     val choices = try { creationChoices() } catch (_: ChatFailure) { null }
                     ensureActive()

@@ -142,6 +142,7 @@ sealed interface Change {
     data class CodeDefault(val tag: String) : Change
     data object GifSettings : Change
     data object CallSettingsChanged : Change
+    data object AutomatedNoticesChanged : Change
     data class Gifs(val source: GifSource?) : Change
     data class Previews(val images: Boolean = true, val size: PreviewSize = PreviewSize.Normal) : Change
     data class Topics(val rules: TopicRules) : Change
@@ -222,6 +223,9 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun setDefaultAvatar(value: DefaultAvatar, level: Int)
     suspend fun moderationChannels(level: Int): List<Channel>
     suspend fun setModerationChannel(channel: Channel?, level: Int)
+    suspend fun noticeChannels(level: Int): List<NoticeChannel>
+    suspend fun setAnnouncement(kind: Announcement, next: NoticeChannel?, level: Int)
+    suspend fun setChannelEvents(enabled: Boolean, level: Int)
     suspend fun setSignInMethods(enabled: Map<String, Boolean>)
     suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission)
     suspend fun customFields(): List<CustomField>

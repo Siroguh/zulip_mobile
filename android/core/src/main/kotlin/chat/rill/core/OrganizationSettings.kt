@@ -59,7 +59,7 @@ data class OrganizationDefaults(val retention: RetentionPolicy, val welcome: Wel
                                 val previews: PreviewSettings? = null, val messages: MessageSettings? = null,
                                 val profile: OrganizationProfile? = null, val identity: Map<IdentityRule, IdentityPolicy> = emptyMap(),
                                 val calls: CallPolicy? = null, val defaultAvatar: DefaultAvatar? = null,
-                                val moderation: Moderation? = null)
+                                val moderation: Moderation? = null, val notices: AutomatedNotices? = null)
 
 data class OrganizationPanel(
     val policy: RetentionPolicy? = null, val owner: Boolean = false, val loading: Boolean = false,
@@ -73,6 +73,7 @@ data class OrganizationPanel(
     val calls: CallPolicy? = null,
     val defaultAvatar: DefaultAvatar? = null,
     val moderation: Moderation? = null,
+    val notices: AutomatedNotices? = null,
     val previews: PreviewSettings? = null,
     val messages: MessageSettings? = null,
     val profile: OrganizationProfile? = null,
@@ -151,7 +152,8 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         if (Change.Registered !in changes && Change.AccountChanged !in changes && Change.Onboarding !in changes &&
             Change.UserDefaults !in changes && Change.SignInMethods !in changes && Change.GifSettings !in changes &&
             Change.OrganizationProfileChanged !in changes && Change.IdentityRules !in changes && Change.CallSettingsChanged !in changes &&
-            !(panel.moderation?.channels != null && Change.Channels in changes) &&
+            Change.AutomatedNoticesChanged !in changes &&
+            !((panel.moderation?.channels != null || panel.notices?.channels != null) && Change.Channels in changes) &&
             changes.none { it is Change.Retention || it is Change.MessageRules || it is Change.Playgrounds || it is Change.Previews || it is Change.Moderation }) return
         if (onboarding.state.value != null) {
             onboarding.refresh()
@@ -167,16 +169,27 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         request = scope.launch { refresh(panel) }
     }
 
-    private suspend fun snapshot(loadChannels: Boolean): OrganizationPanel {
+    private suspend fun snapshot(before: OrganizationPanel): OrganizationPanel {
         val defaults = client.organizationDefaults()
         val role = client.currentRole()
         val admin = role == UserRole.Owner || role == UserRole.Administrator
         val moderation = defaults.moderation?.takeIf { admin && defaults.level >= Moderation.LEVEL }?.let { setting ->
-            if (!loadChannels) setting else {
+            if (before.moderation?.channels == null) setting else {
                 val channels = client.moderationChannels(defaults.level)
                 if (channels.any { !it.private || it.id <= 0 || it.name.isBlank() } || channels.distinctBy { it.id }.size != channels.size)
                     throw ChatFailure(Problem.Server)
                 setting.copy(channels = channels.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }))
+            }
+        }
+        val notices = defaults.notices?.takeIf { admin }?.supported(defaults.level)?.let { setting ->
+            if (before.notices?.channels == null) setting else {
+                val channels = if (setting.destinations.isEmpty()) emptyList() else client.noticeChannels(defaults.level)
+                val ids = mutableSetOf<Long>()
+                for ((channel, web) in channels) {
+                    if (channel.id <= 0 || !ids.add(channel.id) || channel.name.isBlank() || web && channel.private)
+                        throw ChatFailure(Problem.Server)
+                }
+                setting.copy(channels = channels.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.channel.name }))
             }
         }
         val welcome = defaults.welcome.takeIf { !it.empty && admin }
@@ -190,7 +203,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
             gifs = defaults.gifs.takeIf { admin && defaults.level >= 55 }, previews = defaults.previews.takeIf { admin },
             calls = defaults.calls.takeIf { admin && defaults.level >= CallPolicy.LEVEL },
             defaultAvatar = defaults.defaultAvatar.takeIf { admin && defaults.level >= DefaultAvatar.LEVEL },
-            moderation = moderation,
+            moderation = moderation, notices = notices,
             messages = defaults.messages.takeIf { admin && defaults.level >= 162 },
             identity = defaults.identity.filterKeys { admin && defaults.level >= it.level },
             profile = defaults.profile?.takeIf { admin && it.valid }?.let {
@@ -203,13 +216,15 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         do {
             stale = false
             val result = try {
-                val latest = snapshot(before.moderation?.channels != null)
+                val latest = snapshot(before)
                 val changed = before.policy != null && (before.policy != latest.policy || before.owner != latest.owner ||
                     before.privacy != latest.privacy || before.newUsers != latest.newUsers || before.language != latest.language ||
                     before.code != latest.code || before.signIn != latest.signIn || before.gifs != latest.gifs ||
                     before.previews != latest.previews || before.messages != latest.messages || before.profile != latest.profile ||
                     before.identity != latest.identity || before.calls != latest.calls || before.defaultAvatar != latest.defaultAvatar ||
                     before.moderation?.channelId != latest.moderation?.channelId ||
+                    before.notices?.destinations != latest.notices?.destinations || before.notices?.events != latest.notices?.events ||
+                    !before.notices?.channels.isNullOrEmpty() && before.notices != latest.notices ||
                     !before.moderation?.channels.isNullOrEmpty() && before.moderation != latest.moderation)
                 val confirmed = applied?.invoke(latest) == true
                 // A realm event echoing the write may arrive after reconciliation.
@@ -298,10 +313,42 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         }
     }
 
+    fun openNotices() {
+        val panel = mutable.value ?: return
+        val policy = panel.notices ?: return
+        if (panel.saving || panel.loading || policy.channels != null || panel.moderation?.channels != null) return
+        mutable.value = panel.copy(notices = policy.copy(channels = emptyList()), failed = null)
+        open()
+    }
+
+    fun closeNotices() {
+        val panel = mutable.value ?: return
+        if (panel.saving || panel.notices?.channels == null) return
+        request?.cancel()
+        mutable.value = panel.copy(notices = panel.notices.copy(channels = null), loading = false, failed = null)
+        if (panel.loading) open()
+    }
+
+    fun changeAnnouncement(reviewed: OrganizationPanel, kind: Announcement, next: NoticeChannel?) {
+        val before = reviewed.notices ?: return
+        if (!before.accepts(kind, next)) return
+        save(reviewed, allowed = { it.level == reviewed.level && it.owner == reviewed.owner && it.notices == before },
+            applied = { it.notices?.destinations?.containsKey(kind) == true && it.notices.destinations[kind] == next?.channel?.id }) {
+            client.setAnnouncement(kind, next, reviewed.level)
+        }
+    }
+
+    fun changeChannelEvents(reviewed: OrganizationPanel) {
+        val before = reviewed.notices?.takeIf { it.channels != null } ?: return
+        val next = !(before.events ?: return)
+        save(reviewed, allowed = { it.level == reviewed.level && it.owner == reviewed.owner && it.notices?.events == before.events },
+            applied = { it.notices?.events == next }) { client.setChannelEvents(next, reviewed.level) }
+    }
+
     fun openModeration() {
         val panel = mutable.value ?: return
         val policy = panel.moderation ?: return
-        if (panel.saving || panel.loading || policy.channels != null) return
+        if (panel.saving || panel.loading || policy.channels != null || panel.notices?.channels != null) return
         mutable.value = panel.copy(moderation = policy.copy(channels = emptyList()), failed = null)
         open()
     }
@@ -369,7 +416,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         request = scope.launch {
             var attempted = false
             val failure = try {
-                val current = snapshot(reviewed.moderation?.channels != null)
+                val current = snapshot(reviewed)
                 ensureActive()
                 if (!stale && allowed(current)) {
                     attempted = true

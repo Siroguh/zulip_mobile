@@ -1,6 +1,7 @@
 package chat.rill.server
 
 import chat.rill.core.Change
+import chat.rill.core.Announcement
 import chat.rill.core.MessageUpdate
 import chat.rill.core.OrganizationRule
 import chat.rill.core.AccountRules
@@ -98,6 +99,7 @@ private class Registration(
     @SerialName("realm_topics_policy") val topicPolicy: String? = null,
     @SerialName("realm_mandatory_topics") val mandatory: Boolean? = null,
     @SerialName("max_stream_name_length") val channelName: Int? = null,
+    @SerialName("realm_new_stream_announcements_stream_id") val announcementChannel: JsonElement? = null,
     @SerialName("max_stream_description_length") val channelDescription: Int? = null,
     @SerialName("realm_can_create_public_channel_group") val publicChannels: JsonElement? = null,
     @SerialName("realm_can_create_private_channel_group") val privateChannels: JsonElement? = null,
@@ -402,7 +404,7 @@ internal fun Api.eventChanges(me: Person) = flow {
             var creation = if (queue.level >= 417 && queue.channelName != null && queue.channelDescription != null)
                 ChannelCreationPolicy(queue.publicChannels?.permission(), queue.privateChannels?.permission(),
                     queue.webChannels?.permission(), queue.channelTopics?.permission(), queue.webEnabled, queue.spectators,
-                    queue.channelName, queue.channelDescription) else null
+                    queue.channelName, queue.channelDescription, queue.announcementChannel.destinationId()?.takeIf { it > 0 }) else null
             var userPolicy = Change.UserPolicy(queue.level, queue.deleteAny?.permission(),
                 BotPolicy(queue.createBots?.permission(), queue.createIncoming?.permission(), queue.botCreation.takeIf { queue.level < 344 }, queue.botDomain),
                 queue.addSubscribers?.permission())
@@ -556,6 +558,8 @@ internal fun Api.eventChanges(me: Person) = flow {
                     if (setting("name") != null || setting("description") != null || setting("org_type") != null)
                         changes.add(Change.OrganizationProfileChanged)
                     if (IdentityRule.entries.any { setting(it.property) != null }) changes.add(Change.IdentityRules)
+                    if (setting(CHANNEL_EVENTS) != null || Announcement.entries.any { setting(it.property) != null })
+                        changes.add(Change.AutomatedNoticesChanged)
                     if (setting("plan_type") != null || setting("workplace_users_group") != null || setting("enable_spectator_access") != null ||
                         OrganizationRule.entries.any { setting(it.field) != null }) changes.add(Change.OrganizationPermissions)
                     if (setting("video_chat_provider") != null || setting("jitsi_server_url") != null) changes.add(Change.CallSettingsChanged)
@@ -603,6 +607,8 @@ internal fun Api.eventChanges(me: Person) = flow {
                         setDeletePolicy = setting("can_set_delete_message_policy_group")?.permission() ?: groupSettings.setDeletePolicy)
                     fun flag(name: String) = (setting(name) as? JsonPrimitive)?.booleanOrNull
                     creation = creation?.let { policy -> policy.copy(
+                        announcementChannel = (setting(Announcement.Channels.property)?.let { it.destinationId() ?: -1L }
+                            ?: policy.announcementChannel)?.takeIf { it > 0 },
                         public = setting("can_create_public_channel_group")?.permission() ?: policy.public,
                         privateGroup = setting("can_create_private_channel_group")?.permission() ?: policy.privateGroup,
                         web = setting("can_create_web_public_channel_group")?.permission() ?: policy.web,

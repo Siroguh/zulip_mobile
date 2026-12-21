@@ -60,7 +60,7 @@ internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
             permissions = data.organizationRules(level, integer("realm_plan_type")), gifs = data.gifPolicy(level),
             previews = data.previewSettings(level), messages = data.messageSettings(level), profile = data.organizationProfile(level),
             identity = data.identityRules(level), calls = data.callPolicy(level), defaultAvatar = data.defaultAvatar(level),
-            moderation = data.moderation(level))
+            moderation = data.moderation(level), notices = data.notices(level))
     } finally {
         releaseQueue(queue)
     }
@@ -71,14 +71,47 @@ internal val DefaultAvatar.code get() = when (this) {
     DefaultAvatar.Gravatar -> "G"
 }
 
+internal val Announcement.property get() = when (this) {
+    Announcement.Channels -> "new_stream_announcements_stream_id"
+    Announcement.Users -> "signup_announcements_stream_id"
+    Announcement.Updates -> "zulip_update_announcements_stream_id"
+}
+
+internal const val CHANNEL_EVENTS = "send_channel_events_messages"
+
+internal fun JsonElement?.destinationId() = (this as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
+    ?.takeIf { it == -1L || it > 0 }
+
+internal fun JsonObject.notices(level: Int): AutomatedNotices? {
+    val destinations = buildMap {
+        for (kind in Announcement.entries) {
+            if (level < kind.level) continue
+            val id = this@notices["realm_${kind.property}"].destinationId() ?: continue
+            put(kind, id.takeIf { it > 0 })
+        }
+    }
+    val events = (this["realm_$CHANNEL_EVENTS"] as? JsonPrimitive)?.takeIf { level >= AutomatedNotices.EVENTS_LEVEL && !it.isString }?.booleanOrNull
+    return if (destinations.isEmpty() && events == null) null else AutomatedNotices(destinations, events)
+}
+
+internal fun activeChannelFields(level: Int) = buildMap {
+    put(if (level >= 356) "include_all" else "include_all_active", "true")
+    if (level >= 315) put("exclude_archived", "true")
+}
+
+// Require explicit access flags before describing the audience of an automated notice.
+@Serializable internal class NoticeDirectory(private val streams: List<Row>) {
+    @Serializable class Row(@SerialName("stream_id") val id: Long, val name: String,
+        @SerialName("invite_only") val private: Boolean, @SerialName("is_web_public") val web: Boolean,
+        @SerialName("is_archived") val archived: Boolean = false)
+
+    fun active() = streams.filterNot { it.archived }.map { NoticeChannel(Channel(it.id, it.name, it.private), it.web) }
+}
+
 internal fun JsonObject.moderation(level: Int): Moderation? {
     if (level < Moderation.LEVEL) return null
-    val id = (this["realm_moderation_request_channel_id"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull ?: return null
-    return when {
-        id == -1L -> Moderation(null)
-        id > 0 -> Moderation(id)
-        else -> null
-    }
+    val id = this["realm_moderation_request_channel_id"].destinationId() ?: return null
+    return Moderation(id.takeIf { it > 0 })
 }
 
 internal fun JsonObject.defaultAvatar(level: Int) = if (level < DefaultAvatar.LEVEL) null else

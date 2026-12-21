@@ -1,0 +1,6 @@
+{"result":"success","msg":"","streams":[
+  {"stream_id":10,"name":"general","invite_only":false,"is_web_public":false,"is_archived":false},
+  {"stream_id":80,"name":"changelog","invite_only":false,"is_web_public":true,"is_archived":false},
+  {"stream_id":85,"name":"moderators","invite_only":true,"is_web_public":false,"is_archived":false},
+  {"stream_id":90,"name":"archive","invite_only":false,"is_web_public":false,"is_archived":true}
+]}

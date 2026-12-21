@@ -236,7 +236,7 @@
     <string name="web_public_channel">Web-public channel</string>
     <string name="shared_history">New subscribers can read earlier messages</string>
     <string name="no_history">New subscribers can only read messages sent after they join.</string>
-    <string name="announce_channel">Announce to the organization</string>
+    <string name="announce_channel">Announce new channel</string>
     <string name="join_channel">Join channel</string>
     <string name="leave_channel">Leave channel</string>
     <string name="confirm_leave">Leave %1$s? You may need an invitation to rejoin.</string>

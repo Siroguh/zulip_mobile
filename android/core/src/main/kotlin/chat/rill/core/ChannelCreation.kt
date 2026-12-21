@@ -48,6 +48,7 @@ data class NewChannel(
 data class ChannelCreationPolicy(
     val public: GroupPermission?, val privateGroup: GroupPermission?, val web: GroupPermission?, val topics: GroupPermission?,
     val webEnabled: Boolean, val spectators: Boolean, val nameLimit: Int, val descriptionLimit: Int,
+    val announcementChannel: Long? = null,
 ) {
     internal suspend fun resolve(client: ChatClient, pushSupported: Boolean, retention: RetentionPolicy?): ChannelChoices {
         val role = client.currentRole()
@@ -67,15 +68,16 @@ data class ChannelCreationPolicy(
             if (ChannelAccess.Organization in this && webEnabled && spectators && allowed(web)) add(ChannelAccess.Web)
         }
         return ChannelChoices(access, admin, admin || allowed(topics), nameLimit, descriptionLimit, admin && pushSupported,
-            retention?.takeIf { it.customizable && role == UserRole.Owner })
+            retention?.takeIf { it.customizable && role == UserRole.Owner }, announcementChannel = announcementChannel?.takeIf { it > 0 })
     }
 }
 
 data class ChannelChoices(val access: List<ChannelAccess>, val defaults: Boolean, val topics: Boolean,
                           val nameLimit: Int, val descriptionLimit: Int, val defaultPush: Boolean, val retention: RetentionPolicy?,
-                          val code: CodeSettings? = null, val permissionRules: Boolean = false) {
+                          val code: CodeSettings? = null, val permissionRules: Boolean = false, val announcementChannel: Long? = null) {
     fun valid(input: NewChannel) = input.access in access && input.nameLength in 1..nameLimit &&
         input.descriptionLength <= descriptionLimit && (!input.defaultChannel || defaults && !input.private) &&
+        (!input.announce || announcementChannel != null && !input.private) &&
         (topics || input.topics == TopicPolicy.Inherit) && (!input.defaultPush || defaultPush) &&
         (retention != null || input.retention == MessageRetention.Inherit) && (input.codeTag.isEmpty() || code?.supports(input.codeTag) == true) &&
         (input.permissions.isEmpty() || permissionRules && !(input.private && !input.sharedHistory && ChannelRule.CreateTopic in input.permissions))

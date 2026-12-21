@@ -121,7 +121,10 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
                     }
                     if (input.private) Option(input.sharedHistory, R.string.shared_history, enabled) { channels.edit(input.copy(sharedHistory = it)) }
                     else {
-                        Option(input.announce, R.string.announce_channel, enabled) { channels.edit(input.copy(announce = it)) }
+                        if (panel.announcementChanged) Text(stringResource(R.string.notice_changed), style = type.bodySmall, color = palette.error)
+                        if (choices.announcementChannel != null) {
+                            Option(input.announce, R.string.announce_channel, enabled) { channels.edit(input.copy(announce = it)) }
+                        }
                         if (choices.defaults || input.defaultChannel) {
                             Option(input.defaultChannel, R.string.default_for_new_members, enabled) { channels.edit(input.copy(defaultChannel = it)) }
                             if (!choices.defaults) Text(stringResource(R.string.clear_default_channel), color = palette.error)
