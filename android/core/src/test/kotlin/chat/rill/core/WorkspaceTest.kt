@@ -455,6 +455,90 @@ class WorkspaceTest {
         assertNull(writes.last())
     }
 
+    @Test fun `complete arrivals and reads advance the saved window without another Recent request`() = runTest {
+        val client = Client()
+        val writes = mutableListOf<OfflineCopy>()
+        var clock = 500L
+        val history = OfflineHistory(client, this, OfflineStorage(OfflineSize.Small) { _, value -> value?.let(writes::add) }) { clock }
+        val state = Workspace(mutesLoaded = true)
+        history.apply(setOf(Change.Registered, Change.MutedUsers(emptySet())), state)
+        val original = Message(10, client.me, first, 100, "Initial", true)
+        history.receiver()!!(Page(listOf(original), true))
+        val before = history.state.first { !it.busy }.copy!!
+        clock += 50
+        val dm = Conversation.Direct.of(listOf(Person(3, "Sam")), client.me)
+        val read = MessageUpdate.Flags(emptySet(), MessageUpdate.Flag.Read, true, all = true)
+        fun arrival(message: Message) = MessageUpdate.New(message)
+        fun deliver(vararg updates: MessageUpdate) = history.apply(setOf(Change.NewMessage, Change.History,
+            Change.MessageUpdates(updates.toList())), state)
+        deliver(arrival(original.copy(html = "Old echo")), read, arrival(original.copy(id = 11, conversation = dm, html = "DM")))
+        deliver(arrival(original.copy(id = 12, conversation = second, html = "<p>New <strong>text</strong></p>")))
+        history.confirmed(read.copy(all = false, ids = setOf(12)))
+        val after = history.state.first { !it.busy }.copy!!
+        assertEquals(before.savedAt, after.savedAt)
+        assertEquals(listOf("Initial", "DM", "New text"), after.rows.map { it.text })
+        assertEquals(listOf(false, true, false), after.rows.map { it.unread })
+        assertSame(dm, after.destinations[dm.key])
+        assertEquals(second, after.destinations[second.key])
+        deliver(arrival(original.copy(id = 12)))
+        history.state.first { !it.busy }
+        assertEquals(listOf(before, after), writes)
+        assertNull(history.receiver())
+        assertEquals(0, client.fetches)
+    }
+
+    @Test fun `live offline copy matches a full capture including hidden rows and text budget`() = runTest {
+        val client = Client()
+        val joined = Subscription(channel)
+        val muted = Person(3, "Muted")
+        val state = Workspace(mutesLoaded = true, mutedUsers = setOf(muted.id), subscriptions = mapOf(channel.id to joined))
+        val history = OfflineHistory(client, this, OfflineStorage(OfflineSize.Small) { _, _ -> }) { 500L }
+        history.apply(setOf(Change.Registered, Change.MutedUsers(state.mutedUsers), Change.Subscriptions(listOf(joined))), state)
+        val message = Message(1, client.me, first, 100, "Text", true)
+        val all = (1L..75L).map { message.copy(id = it, conversation = if (it <= 4) second else first) }.toMutableList()
+        history.receiver()!!(Page(all.toList(), false))
+        history.state.first { !it.busy }
+        suspend fun append(vararg rows: Message): OfflineCopy {
+            all.addAll(rows)
+            history.apply(setOf(Change.NewMessage, Change.MessageUpdates(rows.map { MessageUpdate.New(it) })), state)
+            val saved = history.state.first { !it.busy }.copy!!
+            assertEquals(OfflineCopy.capture(all, state.mutedUsers, null, 500L, state.subscriptions, emptyMap()), saved)
+            return saved
+        }
+        val saved = append(message.copy(id = 76, sender = muted), message.copy(id = 77, collapsed = true),
+            message.copy(id = 78, conversation = first.copy(channel = Channel(100, "Other"))),
+            message.copy(id = 79, conversation = Conversation.Direct.of(listOf(muted), client.me)))
+        assertEquals(5L, saved.rows.first().id)
+        assertEquals(setOf(first.key), saved.destinations.keys)
+        val long = message.copy(html = "x".repeat(70_000))
+        append(long.copy(id = 80))
+        assertEquals(81L, append(long.copy(id = 81)).rows.single().id)
+        assertTrue(append(long.copy(id = 82, html = "x".repeat(132_000))).rows.isEmpty())
+        assertEquals(0, client.fetches)
+    }
+
+    @Test fun `an unknown earlier arrival reconciles and removal cancels a queued offline update`() = runTest {
+        val client = Client()
+        val writes = mutableListOf<OfflineCopy?>()
+        val history = OfflineHistory(client, this, OfflineStorage(OfflineSize.Small) { _, copy -> writes.add(copy) })
+        val state = Workspace(mutesLoaded = true)
+        val message = Message(10, client.me, first, 100, "Current", true)
+        history.apply(setOf(Change.Registered, Change.MutedUsers(emptySet())), state)
+        history.receiver()!!(Page(listOf(message), true))
+        history.state.first { !it.busy }
+        fun deliver(id: Long) = history.apply(setOf(Change.NewMessage, Change.MessageUpdates(listOf(MessageUpdate.New(message.copy(id = id))))), state)
+        deliver(9)
+        history.state.first { !it.busy }
+        assertEquals(1, client.fetches)
+        deliver(11)
+        assertTrue(history.state.value.busy)
+        history.remove()
+        advanceUntilIdle()
+        assertNull(writes.last())
+        assertNull(history.state.value.copy)
+        assertFalse(history.state.value.enabled)
+    }
+
     @Test fun `late offline writes cannot reverse visibility changes and mixed history still revalidates`() = runTest {
         val client = Client()
         val state = Workspace(mutesLoaded = true)

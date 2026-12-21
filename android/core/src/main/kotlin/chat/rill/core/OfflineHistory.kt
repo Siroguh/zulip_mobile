@@ -19,10 +19,22 @@ data class OfflineCopy(val savedAt: Long, val rows: List<OfflineRow>,
         const val lifetime = 86_400L
         internal fun capture(messages: List<Message>, muted: Set<Long>, emptyTopic: String?, now: Long,
                              subscriptions: Map<Long, Subscription>, policies: Map<String, TopicVisibility>,
-                             size: OfflineSize = OfflineSize.Small): OfflineCopy {
+                             size: OfflineSize = OfflineSize.Small, previous: OfflineCopy? = null,
+                             oldest: Long = 0): OfflineCopy {
             var remaining = 128 * 1024
             val destinations = mutableMapOf<String, Conversation>()
-            val rows = buildList {
+            val rows = buildList<OfflineRow> {
+                fun keep(row: OfflineRow, chat: Conversation): Boolean {
+                    val metadata = if (row.key in destinations) 0 else when (chat) {
+                        is Conversation.Thread -> chat.channel.name.length + chat.topic.length
+                        is Conversation.Direct -> chat.people.sumOf { it.name.length }
+                    }
+                    remaining -= row.text.length + row.title.length + row.key.length + row.sender.length + metadata
+                    if (remaining < 0) return false
+                    destinations.putIfAbsent(row.key, chat)
+                    add(row)
+                    return true
+                }
                 for (message in messages.takeLast(size.limit).asReversed()) {
                     val chat = message.conversation
                     if (message.collapsed || message.sender.id in muted) continue
@@ -35,20 +47,52 @@ data class OfflineCopy(val savedAt: Long, val rows: List<OfflineRow>,
                     }
                     val text = message.widget?.let { message.preview } ?: message.body.blocks.visibleText()
                     if (text.isBlank()) continue
-                    val metadata = if (chat.key in destinations) 0 else when (chat) {
-                        is Conversation.Thread -> chat.channel.name.length + chat.topic.length
-                        is Conversation.Direct -> chat.people.sumOf { it.name.length }
-                    }
-                    val cost = text.length + title.length + chat.key.length + message.sender.name.length + metadata
-                    if (cost > remaining) break
-                    remaining -= cost
-                    destinations.putIfAbsent(chat.key, chat)
-                    add(OfflineRow(message.id, chat.key, title, message.sender.name, message.timestamp, text, message.unread))
+                    val row = OfflineRow(message.id, chat.key, title, message.sender.name, message.timestamp, text, message.unread)
+                    if (!keep(row, chat)) return@buildList
+                }
+                if (previous != null) for (row in previous.rows.asReversed()) {
+                    if (row.id < oldest || !keep(row, previous.destinations.getValue(row.key))) break
                 }
             }
             return OfflineCopy(now, rows.reversed(), destinations)
         }
     }
+}
+
+private fun OfflineCopy.withReads(reads: List<MessageUpdate.Flags>): OfflineCopy {
+    if (reads.isEmpty()) return this
+    val changed = rows.map { row ->
+        val flag = reads.lastOrNull { it.all || row.id in it.ids } ?: return@map row
+        if (row.unread == !flag.enabled) row else row.copy(unread = !flag.enabled)
+    }
+    return if (changed == rows) this else copy(rows = changed)
+}
+
+private fun OfflineCopy.advance(ids: List<Long>, batch: List<MessageUpdate>, size: OfflineSize,
+                                muted: Set<Long>, joined: Map<Long, Subscription>, label: String?,
+                                policies: Map<String, TopicVisibility>): Pair<List<Long>, OfflineCopy>? {
+    val arrivals = mutableMapOf<Long, Message>()
+    val reads = mutableListOf<MessageUpdate.Flags>()
+    for (update in batch) when (update) {
+        is MessageUpdate.New -> {
+            val message = update.message
+            // A snapshot can race ahead of the queue. Never replace its content with
+            // an older echo or guess where a missing earlier message belonged.
+            if (message.id in ids) continue
+            if (message.id <= (ids.lastOrNull() ?: 0L)) return null
+            arrivals.putIfAbsent(message.id, message)
+        }
+        is MessageUpdate.Flags -> {
+            reads += update
+            arrivals.replaceAll { _, message -> message.apply(update) }
+        }
+        is MessageUpdate.React -> Unit
+    }
+    val previous = withReads(reads)
+    if (arrivals.isEmpty()) return ids to previous
+    val messages = arrivals.values.sortedBy { it.id }
+    val window = (ids + messages.map { it.id }).takeLast(size.limit)
+    return window to OfflineCopy.capture(messages, muted, label, savedAt, joined, policies, size, previous, window.first())
 }
 
 private fun List<Block>.visibleText(): String = joinToString("\n") { block ->
@@ -70,8 +114,7 @@ data class OfflineState(val size: OfflineSize?, val copy: OfflineCopy? = null, v
     val enabled get() = size != null
 }
 
-/** Only a fresh Recent response can supply rows. Live read flags can update existing
- * rows but must never extend their lifetime or resurrect inaccessible messages. */
+/** A fresh Recent response seeds the copy. Only complete live batches can advance it. */
 class OfflineHistory internal constructor(private val client: ChatClient, private val scope: CoroutineScope,
                                           private val storage: OfflineStorage?, private val now: () -> Long = { System.currentTimeMillis() / 1000 }) {
     private val mutable = MutableStateFlow(OfflineState(storage?.size))
@@ -79,6 +122,10 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
     private val writes = Mutex()
     private var request: Job? = null
     private var recent: CompletableDeferred<Page>? = null
+    // Count even invisible arrivals toward the selected Recent window. Keep only IDs,
+    // never the hidden messages, and discard this index with its live queue.
+    private var window = emptyList<Long>()
+    private var queuedUpdates: MutableList<MessageUpdate>? = null
     private var muted: Set<Long>? = null
     private var subscriptions: Map<Long, Subscription>? = null
     private var policies = emptyMap<String, TopicVisibility>()
@@ -112,50 +159,77 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
         val size = mutable.value.size ?: return
         val updates = changes.filterIsInstance<Change.MessageUpdates>().singleOrNull()?.items
         val flags = updates?.filterIsInstance<MessageUpdate.Flags>()
-        val contentChanged = Change.History in changes && (flags == null || flags.any { it.flag == MessageUpdate.Flag.Collapsed })
+        val contentChanged = (Change.History in changes && flags == null) || flags.orEmpty().any { it.flag == MessageUpdate.Flag.Collapsed }
         if (contentChanged || changes.any { it == Change.Registered || it == Change.Channels || it == Change.AccountChanged ||
                 it == Change.People || it == Change.Groups || it is Change.Retention || it is Change.MutedUsers || it is Change.TopicMoves ||
                 it is Change.Subscriptions || it is Change.Visibility }) {
             replace(size, fetch = true)
             return
         }
-        val reads = flags.orEmpty().filter { it.flag == MessageUpdate.Flag.Read }
-        if (Change.NewMessage in changes) replace(size, fetch = true, invalidate = false)
-        else if (reads.isNotEmpty()) updateReads(reads)
+        if (Change.NewMessage in changes && updates.orEmpty().none { it is MessageUpdate.New }) {
+            replace(size, fetch = true, invalidate = false)
+            return
+        }
+        val live = updates.orEmpty().filter { it is MessageUpdate.New || it is MessageUpdate.Flags && it.flag == MessageUpdate.Flag.Read }
+        if (live.isNotEmpty()) update(live)
     }
 
     internal fun confirmed(update: MessageUpdate.Flags) {
         if (update.flag == MessageUpdate.Flag.Read && connected && mutable.value.copy != null && recent == null)
-            updateReads(listOf(update))
+            update(listOf(update))
     }
 
-    private fun updateReads(reads: List<MessageUpdate.Flags>) {
+    private fun update(updates: List<MessageUpdate>) {
         val state = mutable.value
         val size = state.size ?: return
         val copy = state.copy
         // A pending Recent request may predate this batch. Replace its receiver so a
-        // late response cannot overwrite newer flags, including for rows not yet saved.
-        if (!connected || recent != null || state.problem != null || copy == null || !copy.available(now())) {
+        // late response cannot overwrite newer arrivals or read flags.
+        val hidden = muted
+        val joined = subscriptions
+        if (!connected || hidden == null || joined == null || recent != null || state.problem != null ||
+            copy == null || !copy.available(now()) || updates.size + queuedUpdates.orEmpty().size > 2 * size.limit) {
             replace(size, fetch = true, invalidate = false)
             return
         }
-        val rows = copy.rows.map { row ->
-            val flag = reads.lastOrNull { it.all || row.id in it.ids } ?: return@map row
-            val unread = !flag.enabled
-            if (row.unread == unread) row else row.copy(unread = unread)
-        }
-        if (rows == copy.rows) return
-        val updated = copy.copy(rows = rows)
-        // Publish before writing so the next batch includes every preceding change.
+        // While rendering on a worker, keep subsequent batches in event order. A
+        // read-only change outside that interval can still publish immediately.
+        queuedUpdates?.let { it.addAll(updates); return }
+        val arrivals = updates.any { it is MessageUpdate.New }
+        val initial = if (arrivals) copy else copy.withReads(updates.filterIsInstance<MessageUpdate.Flags>())
+        if (!arrivals && initial === copy) return
+        val queue = if (arrivals) updates.toMutableList() else mutableListOf()
+        if (arrivals) queuedUpdates = queue
         request?.cancel()
-        mutable.value = OfflineState(size, updated, busy = true)
+        mutable.value = OfflineState(size, initial, busy = true)
         request = scope.launch {
+            var updated = initial
             try {
-                writes.withLock { storage?.save?.invoke(size, updated) }
+                while (queue.isNotEmpty()) {
+                    val batch = queue.toList()
+                    queue.clear()
+                    val ids = window
+                    val label = emptyLabel
+                    val visibility = policies
+                    val result = withContext(Dispatchers.Default) {
+                        updated.advance(ids, batch, size, hidden, joined, label, visibility)
+                    }
+                    ensureActive()
+                    if (result == null || !updated.available(now())) {
+                        replace(size, fetch = true, invalidate = false)
+                        return@launch
+                    }
+                    window = result.first
+                    updated = result.second
+                }
+                queuedUpdates = null
+                mutable.value = OfflineState(size, updated, busy = true)
+                if (state.busy || updated != copy) writes.withLock { storage?.save?.invoke(size, updated) }
                 ensureActive()
                 mutable.value = OfflineState(size, updated)
             } catch (_: Exception) {
                 ensureActive()
+                queuedUpdates = null
                 mutable.value = OfflineState(size, updated, problem = Problem.Storage)
             }
         }
@@ -173,6 +247,8 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
 
     private fun replace(size: OfflineSize?, fetch: Boolean, invalidate: Boolean = true) {
         request?.cancel()
+        queuedUpdates = null
+        window = emptyList()
         val previous = mutable.value
         val pending = CompletableDeferred<Page>()
         recent = pending.takeIf { fetch }
@@ -217,6 +293,7 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
         val copy = withContext(Dispatchers.Default) { OfflineCopy.capture(page.messages, hidden, label, now(), joined, visibility, size) }
         writes.withLock { storage?.save?.invoke(size, copy) }
         currentCoroutineContext().ensureActive()
+        window = page.messages.takeLast(size.limit).map { it.id }
         mutable.value = OfflineState(size, copy)
     }
 }

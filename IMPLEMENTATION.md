@@ -213,7 +213,7 @@ In **Account → Offline messages**, choose up to 75, 250 or 500 recent messages
 
 The copy contains text and stays readable for 24 hours. Long messages can reduce the number saved. Private channels and DMs can be included. Muted conversations, muted authors, collapsed messages, spoiler contents and media are excluded.
 
-In **Read offline**, search by sender, conversation or text. Select **Unread when saved** to see messages marked unread in the copy. While connected, Rill updates read status without downloading those messages again. Open a result and use the arrows to move between matches while keeping the surrounding messages visible. Reading the copy does not change read status.
+In **Read offline**, search by sender, conversation or text. Select **Unread when saved** to see messages marked unread in the copy. While connected, Rill adds new messages and updates read status from live events without downloading the whole list again. Open a result and use the arrows to move between matches while keeping the surrounding messages visible. Reading the copy does not change read status.
 
 Choose **Write a reply** in a saved conversation. Rill keeps one separate draft per conversation as you type. You can reopen it with **Edit reply draft**. When connected, go to **Account → Local drafts**, open the reply, check the destination and tap **Send**. Rill never sends it automatically.
 
