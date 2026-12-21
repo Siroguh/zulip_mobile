@@ -103,7 +103,8 @@ data class SearchData(val source: SearchSource? = null, val people: List<Person>
                       val topics: List<Topic> = emptyList(), val loading: Boolean = false, val problem: Problem? = null)
 
 /** Request one directory per active operand, not once per keystroke. Never send partial queries. */
-class SearchSuggestions(private val client: ChatClient, private val scope: CoroutineScope) {
+class SearchSuggestions internal constructor(private val client: ChatClient, private val scope: CoroutineScope,
+                                             private val cache: WorkspaceCache = WorkspaceCache()) {
     private val mutable = MutableStateFlow(SearchData())
     val state = mutable.asStateFlow()
     private var request: Job? = null
@@ -115,8 +116,28 @@ class SearchSuggestions(private val client: ChatClient, private val scope: Corou
 
     internal fun apply(changes: Set<Change>) {
         val source = mutable.value.source ?: return
-        if (Change.Registered in changes || source == SearchSource.People && Change.People in changes ||
-            source is SearchSource.Topics && (Change.History in changes || Change.Channels in changes)) load(source)
+        when {
+            Change.AccessDenied in changes || Change.Disconnected in changes -> {
+                request?.cancel()
+                mutable.value = SearchData(source, problem = if (Change.AccessDenied in changes) Problem.Forbidden else Problem.Network)
+            }
+            Change.Registered in changes || source == SearchSource.People && Change.People in changes -> load(source)
+            source is SearchSource.Topics && source.channel != null -> {
+                if (Change.Channels in changes || Change.AccountChanged in changes || changes.any {
+                        it is Change.Subscriptions || it is Change.TopicMoves || it is Change.Retention
+                    } ||
+                    (Change.History in changes || Change.NewMessage in changes) && changes.none { it is Change.MessageUpdates }) load(source)
+            }
+        }
+    }
+
+    internal fun receiveTopics(activity: Map<Long, TopicActivity>) {
+        val data = mutable.value
+        val channel = (data.source as? SearchSource.Topics)?.channel ?: return
+        val updates = activity[channel.id] ?: return
+        if (!data.loading && data.problem == null) {
+            mutable.value = data.copy(topics = cache.cachedTopics(channel) ?: updates.merge(data.topics))
+        }
     }
 
     fun retry() = load(mutable.value.source)
@@ -124,13 +145,17 @@ class SearchSuggestions(private val client: ChatClient, private val scope: Corou
     private fun load(source: SearchSource?) {
         request?.cancel()
         val channel = (source as? SearchSource.Topics)?.channel
+        if (channel != null) cache.cachedTopics(channel)?.let {
+            mutable.value = SearchData(source, topics = it)
+            return
+        }
         val remote = source == SearchSource.People || channel != null
         mutable.value = SearchData(source, loading = remote)
         if (!remote) return
         request = scope.launch {
             delay(120)
             try {
-                val data = if (channel != null) SearchData(source, topics = client.topics(channel))
+                val data = if (channel != null) SearchData(source, topics = cache.lookupTopics(channel, client))
                     else SearchData(source, people = client.people())
                 ensureActive()
                 mutable.value = data

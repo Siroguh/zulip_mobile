@@ -147,7 +147,8 @@ private fun parseConversation(hash: String): ParsedLink? {
 
 data class LinkRequest(val link: ConversationLink, val problem: Problem? = null)
 
-class ConversationLinks(private val client: ChatClient, private val scope: CoroutineScope,
+class ConversationLinks internal constructor(private val client: ChatClient, private val scope: CoroutineScope,
+                        private val cache: WorkspaceCache,
                         private val workspace: () -> Workspace,
                         private val featureLevel: () -> Int,
                         private val awaitRegistration: suspend () -> Workspace,
@@ -253,11 +254,32 @@ class ConversationLinks(private val client: ChatClient, private val scope: Corou
 
     private suspend fun selectTopic(selection: ChannelSelection): Screen {
         val channel = selection.channel
-        val topics = client.topics(channel).orderedBy(selection.order)
-            .map { Conversation.Thread(channel, it.name) }
+        var topics = cache.lookupTopics(channel, client)
+        var ordered = topics.orderedBy(selection.order)
+        val revision = cache.revision
         currentCoroutineContext().ensureActive()
-        fun visible() = topics.filterNot { workspace().policies[it.key] == TopicVisibility.Muted }
-        if (selection.unread && visible().isNotEmpty()) {
+        fun visible(): Sequence<Conversation.Thread> {
+            val policies = workspace().policies
+            val latest = cache.cachedTopics(channel)
+            if (latest != null && latest !== topics) {
+                topics = latest
+                ordered = latest.orderedBy(selection.order)
+            }
+            return ordered.asSequence().map { Conversation.Thread(channel, it.name) }
+                .filterNot { policies[it.key] == TopicVisibility.Muted }
+        }
+        val initial = visible()
+        val top = initial.firstOrNull() ?: return Screen.Timeline(channel)
+        if (selection.unread) {
+            val state = workspace()
+            val index = state.unreads
+            if (cache.indexedUnreads && index != null && !index.incomplete && state.subscriptions[channel.id]?.channel == channel) {
+                for (chat in initial) {
+                    val unread = index.byConversation[chat.key] ?: continue
+                    return Screen.Thread(chat, unread.first)
+                }
+                return Screen.Thread(top)
+            }
             // A topic's newest message may already be read. Rank by the topic list, not by
             // the date of the newest unread message, and don't assume one page is complete.
             val feed = Feed.Results(Search("channel:${channel.id} is:unread"))
@@ -266,16 +288,17 @@ class ConversationLinks(private val client: ChatClient, private val scope: Corou
             while (true) {
                 val page = client.messages(feed, before?.let(Position::Before) ?: Position.Latest, 250)
                 currentCoroutineContext().ensureActive()
+                if (revision != cache.revision) throw ChatFailure(Problem.Network)
                 for (message in page.messages.asReversed()) if (message.unread) unread[message.conversation.key] = message.id
                 val candidates = visible()
                 val next = page.messages.firstOrNull()?.id
                 if (page.oldest || next == null || before != null && next >= before || candidates.firstOrNull()?.key in unread) {
                     candidates.firstOrNull { it.key in unread }?.let { return Screen.Thread(it, unread[it.key]) }
-                    break
+                    return candidates.firstOrNull()?.let { Screen.Thread(it) } ?: Screen.Timeline(channel)
                 }
                 before = next
             }
         }
-        return visible().firstOrNull()?.let { Screen.Thread(it) } ?: Screen.Timeline(channel)
+        return Screen.Thread(top)
     }
 }

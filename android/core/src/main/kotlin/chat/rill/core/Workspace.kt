@@ -273,6 +273,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if (chat.channel.id == visible?.id) topicChanges?.record(chat.topic, message.id)
         }
         val cached = cache.updateTopics(activity, visible)
+        searchSuggestions.receiveTopics(activity)
         if (visible != null) activity[visible.id]?.let { current = current.copy(topics = cached ?: it.merge(current.topics)) }
     }
 
@@ -307,7 +308,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val broadcasts = BroadcastChecks(client, scope) { current }
     val audience = ComposeAudience(client, scope, profiles.subscriptions) { current }
     val transcriptPeople = TranscriptPeople(client, scope)
-    val searchSuggestions = SearchSuggestions(client, scope)
+    val searchSuggestions = SearchSuggestions(client, scope, cache)
     val quotes = MessageQuotes(client, scope, { current }, drafts, { push(Screen.Thread(it)) }, ::canAppendQuote, ::postingIssue, ::appendQuote)
     fun share(text: String, files: List<Upload> = emptyList()) {
         interaction()
@@ -360,7 +361,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private suspend fun registeredWorkspace(): Workspace = withTimeoutOrNull(15_000) { state.first { it.mutesLoaded } }
         ?: throw ChatFailure(Problem.Network)
 
-    val links = ConversationLinks(client, scope, { current }, { preferences.state.value.featureLevel }, ::registeredWorkspace, verifyExternal = { screen ->
+    val links = ConversationLinks(client, scope, cache, { state.value }, { preferences.state.value.featureLevel }, ::registeredWorkspace, verifyExternal = { screen ->
         val chat = (screen as? Screen.Thread)?.chat
         if (chat is Conversation.Direct) {
             // Account activation can finish before the first registration snapshot.
@@ -959,6 +960,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             deferredRefresh?.cancel()
             if (refreshGeneration == generation) {
                 cache.clear()
+                searchSuggestions.apply(setOf(Change.Disconnected))
                 groups.disconnect()
                 playgrounds.apply(setOf(Change.Disconnected))
                 gifs.apply(setOf(Change.Disconnected))
@@ -1081,6 +1083,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             offline.value = Change.Disconnected in changes
             if (offline.value) {
                 deferredRefresh?.cancel()
+                searchSuggestions.apply(changes)
                 offlineHistory.apply(changes, current)
                 return@collect
             }
@@ -1089,7 +1092,6 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (Change.Registered in changes || Change.Saved(it.kind) in changes) library.invalidate()
             }
             schedule.apply(changes)
-            searchSuggestions.apply(changes)
             lookup.apply(changes)
             if (Change.Registered in changes || changes.any { it is Change.Visibility }) {
                 val base = if (Change.Registered in changes) TopicSettings() else current.topicSettings
@@ -1111,6 +1113,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     if (arrivals.isNotEmpty()) links.topics.load { Page(arrivals.map { it.message }, false) }
                 }
             }
+            searchSuggestions.apply(changes)
             val thread = current.screen as? Screen.Thread
             if (thread != null && current.newer && confirmed.any { it.message.conversation.key == thread.chat.key }) dispatch(Action.Latest)
             // Only the first registration can choose the initial view. A delayed response must

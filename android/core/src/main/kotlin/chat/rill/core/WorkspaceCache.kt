@@ -1,5 +1,8 @@
 package chat.rill.core
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
 /** Only operations with an explicit end state can safely be applied twice (HTTP + event). */
 sealed interface MessageUpdate {
     data class New(val message: Message, val localId: String? = null) : MessageUpdate {
@@ -55,11 +58,14 @@ internal fun List<Message>.updated(feed: Feed, updates: List<MessageUpdate>, tai
 internal class WorkspaceCache {
     private val pages = LinkedHashMap<String, Page>(16, .75f, true)
     private val topics = LinkedHashMap<Channel, List<Topic>>(16, .75f, true)
+    private val topicLookups = mutableMapOf<TopicActivity, Long>()
     private var people: List<Person>? = null
     var queue: Any? = null
         private set
     private val connected get() = queue != null
     private var channels = false
+    private var unreadSnapshot = false
+    val indexedUnreads get() = channels && unreadSnapshot
     // Increment only when a pending page cannot be reconciled by replaying its updates.
     var revision = 0L
         private set
@@ -81,6 +87,7 @@ internal class WorkspaceCache {
 
     fun invalidateMessages() {
         revision++
+        unreadSnapshot = false
         pages.clear()
         topics.clear()
     }
@@ -105,7 +112,14 @@ internal class WorkspaceCache {
             channels = false
         }
         if (changes.any { it is Change.Subscriptions }) channels = connected
-        if ((Change.History in changes || Change.NewMessage in changes) && changes.none { it is Change.MessageUpdates }) invalidateMessages()
+        val updates = changes.filterIsInstance<Change.MessageUpdates>().singleOrNull()?.items
+        if (changes.any { it is Change.TopicMoves } ||
+            (Change.History in changes || Change.NewMessage in changes) && updates == null) invalidateMessages()
+        // A count from before a missed event may remain visible, but cannot select an anchor.
+        if (changes.any { it is Change.ReadFlags } || updates.orEmpty().any {
+                it is MessageUpdate.New && it.message.unread || it is MessageUpdate.Flags && it.flag == MessageUpdate.Flag.Read
+            }) unreadSnapshot = false
+        changes.filterIsInstance<Change.Unreads>().singleOrNull()?.let { unreadSnapshot = connected && !it.incomplete }
     }
 
     /** Recent can paint the first frame while the exact conversation's older rows load. */
@@ -167,7 +181,35 @@ internal class WorkspaceCache {
         while (topics.size > 12 || topics.values.sumOf { it.size } > 10000) topics.remove(topics.keys.first())
     }
 
+    fun cachedTopics(channel: Channel): List<Topic>? = topics[channel]
+
+    /** For choosing a destination or completing a name. Permission checks use the server directly. */
+    suspend fun lookupTopics(channel: Channel, client: ChatClient, retry: Boolean = true): List<Topic> {
+        cachedTopics(channel)?.let { return it }
+        val started = revision
+        val activity = TopicActivity()
+        topicLookups[activity] = channel.id
+        try {
+            val rows = client.topics(channel)
+            currentCoroutineContext().ensureActive()
+            if (started != revision) {
+                if (!connected) throw ChatFailure(Problem.Network)
+                if (!retry) throw ChatFailure(Problem.Server)
+                return lookupTopics(channel, client, retry = false)
+            }
+            val merged = activity.merge(rows)
+            if (connected) {
+                topics[channel] = merged
+                trimTopics()
+            }
+            return merged
+        } finally {
+            topicLookups.remove(activity)
+        }
+    }
+
     fun updateTopics(activity: Map<Long, TopicActivity>, visible: Channel?): List<Topic>? {
+        for ((pending, channel) in topicLookups) activity[channel]?.let(pending::record)
         if (topics.isEmpty() || activity.isEmpty()) return null
         topics.replaceAll { channel, rows -> activity[channel.id]?.merge(rows) ?: rows }
         trimTopics()

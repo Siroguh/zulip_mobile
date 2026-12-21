@@ -7106,6 +7106,157 @@ class WorkspaceTest {
         assertEquals(Screen.Timeline(channel), store.state.value.screen)
     }
 
+    @Test fun `topic completion and channel navigation share a live list including arrivals during lookup`() = runTest {
+        val base = Client()
+        var loads = 0
+        val client = object : ChatClient by base {
+            override suspend fun topics(channel: Channel): List<Topic> {
+                loads++
+                val rows = base.channelTopics
+                delay(500)
+                return rows
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.Subscriptions(base.subscriptions())))
+        advanceUntilIdle()
+        val suggestions = store.searchSuggestions
+        val source = SearchSource.Topics(channel)
+        suggestions.show(source); advanceTimeBy(200)
+        suspend fun deliver(chat: Conversation.Thread, id: Long) {
+            val arrival = MessageUpdate.New(Message(id, base.me, chat, 100, "Hello", false))
+            base.updates.emit(setOf(Change.NewMessage, Change.MessageUpdates(listOf(arrival))))
+            advanceUntilIdle()
+        }
+        deliver(second, 4)
+        assertEquals(Topic(second.topic, 4), suggestions.state.value.topics.first())
+        deliver(first, 5)
+        assertEquals(Topic(first.topic, 5), suggestions.state.value.topics.first())
+        base.updates.emit(setOf(Change.History, Change.MessageUpdates(listOf(
+            MessageUpdate.Flags(setOf(5), MessageUpdate.Flag.Starred, true)))))
+        advanceUntilIdle()
+        suggestions.show(null); suggestions.show(source)
+        assertFalse(suggestions.state.value.loading)
+        assertEquals(2, suggestions.state.value.topics.size)
+        store.preferences.apply(Change.Preferences(mapOf(Preference.ChannelView to Setting.ChannelView.TopTopic), featureLevel = 401), true)
+        store.dispatch(Action.SelectChannel(channel)); advanceUntilIdle()
+        assertEquals(Screen.Thread(first), store.state.value.screen)
+        store.dispatch(Action.OpenChannel(channel))
+        assertFalse(store.state.value.loading)
+        assertEquals(2, store.state.value.topics.size)
+        assertEquals(1, loads)
+        store.dispatch(Action.Back)
+        suggestions.show(source)
+        base.channelTopics = listOf(Topic("Moved", 5))
+        base.updates.emit(setOf(Change.History)); advanceUntilIdle()
+        assertEquals(base.channelTopics, suggestions.state.value.topics)
+        assertEquals(2, loads)
+        base.updates.emit(setOf(Change.Disconnected)); runCurrent()
+        assertTrue(suggestions.state.value.topics.isEmpty())
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `late topic responses cannot restore a previous subscription or expose suggestions after access loss`() = runTest {
+        val base = Client()
+        var loads = 0
+        val client = object : ChatClient by base {
+            override suspend fun topics(channel: Channel): List<Topic> {
+                val previous = base.channelTopics
+                loads++
+                withContext(NonCancellable) { delay(300) }
+                return previous
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.Subscriptions(base.subscriptions())))
+        advanceUntilIdle()
+        val source = SearchSource.Topics(channel)
+        val suggestions = store.searchSuggestions
+        suggestions.show(source); advanceTimeBy(150)
+        base.channelTopics = listOf(Topic(second.topic, 12))
+        base.updates.emit(setOf(Change.Subscriptions(base.subscriptions())))
+        advanceTimeBy(280)
+        assertTrue(suggestions.state.value.loading)
+        assertTrue(suggestions.state.value.topics.isEmpty())
+        advanceUntilIdle()
+        assertEquals(base.channelTopics, suggestions.state.value.topics)
+        assertEquals(2, loads)
+        base.updates.emit(setOf(Change.Channels)); advanceTimeBy(150)
+        base.updates.emit(setOf(Change.AccessDenied)); advanceUntilIdle()
+        assertEquals(SearchData(source, problem = Problem.Forbidden), suggestions.state.value)
+        assertEquals(3, loads)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `top unread uses the live first ID and projected reads but falls back for partial or stale indexes`() = runTest {
+        val base = Client()
+        base.channelTopics = listOf(Topic(first.topic, 11), Topic(second.topic, 7))
+        var topics = 0
+        var searches = 0
+        val client = object : ChatClient by base {
+            override suspend fun topics(channel: Channel) = base.topics(channel).also { topics++ }
+            override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
+                if (feed is Feed.Results) {
+                    searches++
+                    return Page(listOf(Message(6, base.me, second, 0, "Fallback", true)), true)
+                }
+                return base.messages(feed, position, limit)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        val counts = Change.Unreads(listOf(UnreadRevision(listOf(7)).row(second), UnreadRevision(listOf(3)).row(first)))
+        base.updates.emit(setOf(Change.Registered, Change.Subscriptions(base.subscriptions()), counts, Change.MutedUsers(emptySet())))
+        advanceUntilIdle()
+        store.preferences.apply(Change.Preferences(mapOf(Preference.ChannelView to Setting.ChannelView.TopUnread), featureLevel = 401), true)
+        store.dispatch(Action.Select(Tab.Channels)); store.dispatch(Action.SelectChannel(channel)); advanceUntilIdle()
+        assertEquals(Screen.Thread(first, 3), store.state.value.screen)
+        store.dispatch(Action.Seen(listOf(3)))
+        store.dispatch(Action.Back); store.dispatch(Action.SelectChannel(channel)); runCurrent()
+        assertTrue(base.read.isEmpty())
+        assertEquals(Screen.Thread(second, 7), store.state.value.screen)
+        advanceUntilIdle()
+        base.updates.emit(setOf(Change.Visibility(listOf(second.setting(TopicVisibility.Muted)))))
+        runCurrent()
+        store.dispatch(Action.Back); store.dispatch(Action.SelectChannel(channel)); advanceUntilIdle()
+        assertEquals(Screen.Thread(first), store.state.value.screen)
+        assertEquals(1, topics)
+        assertEquals(0, searches)
+        base.updates.emit(setOf(counts.copy(incomplete = true), Change.Visibility(listOf(second.setting(TopicVisibility.Default)))))
+        runCurrent()
+        store.dispatch(Action.Back); store.dispatch(Action.SelectChannel(channel)); advanceUntilIdle()
+        assertEquals(Screen.Thread(second, 6), store.state.value.screen)
+        assertEquals(1, searches)
+        base.updates.emit(setOf(counts)); runCurrent()
+        base.updates.emit(setOf(Change.Disconnected)); runCurrent()
+        store.dispatch(Action.Back); store.dispatch(Action.SelectChannel(channel)); advanceUntilIdle()
+        assertEquals(Screen.Thread(second, 6), store.state.value.screen)
+        assertEquals(2, searches)
+        assertEquals(2, topics)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `unread navigation needs subscriptions and unread membership from the same queue`() {
+        val cache = WorkspaceCache()
+        val counts = Change.Unreads(listOf(UnreadRevision(listOf(3)).row(first)))
+        val subscriptions = Change.Subscriptions(listOf(Subscription(channel)))
+        cache.invalidate(setOf(Change.Registered, subscriptions, counts))
+        assertTrue(cache.indexedUnreads)
+        cache.invalidate(setOf(Change.Registered, counts))
+        assertFalse(cache.indexedUnreads)
+        cache.invalidate(setOf(subscriptions, counts))
+        assertTrue(cache.indexedUnreads)
+        cache.invalidate(setOf(Change.History, Change.MessageUpdates(listOf(
+            MessageUpdate.Flags(setOf(3), MessageUpdate.Flag.Read, true)))))
+        assertFalse(cache.indexedUnreads)
+        cache.invalidate(setOf(counts))
+        assertTrue(cache.indexedUnreads)
+        cache.invalidate(setOf(Change.AccessDenied, counts))
+        assertFalse(cache.indexedUnreads)
+    }
+
     @Test fun `top unread ranks across pages, skips muted topics, falls back and cancels stale navigation`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

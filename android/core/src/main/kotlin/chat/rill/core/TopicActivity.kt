@@ -4,6 +4,10 @@ package chat.rill.core
 internal class TopicActivity {
     private val newest = mutableMapOf<String, Topic>()
 
+    fun record(batch: TopicActivity) {
+        for (topic in batch.newest.values) record(topic.name, topic.lastMessageId)
+    }
+
     fun record(name: String, id: Long) {
         val key = name.lowercase()
         if (id > (newest[key]?.lastMessageId ?: 0L)) newest[key] = Topic(name, id)
