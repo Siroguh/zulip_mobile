@@ -15,6 +15,7 @@ import chat.rill.core.*
 
 @Composable
 internal fun OrganizationDialog(panel: OrganizationPanel, settings: OrganizationSettings, organization: String, demo: Boolean) {
+    val menuScroll = rememberScrollState()
     val permissions by settings.permissions.state.collectAsStateWithLifecycle()
     permissions?.let {
         OrganizationPermissionsDialog(it, settings.permissions, organization)
@@ -99,7 +100,8 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
         return
     }
     var defaults by remember { mutableStateOf(false) }
-    if (defaults && panel.newUsers.values.isNotEmpty()) {
+    val hasDefaults = panel.newUsers.values.isNotEmpty() || panel.defaultAvatar != null
+    if (defaults && hasDefaults) {
         NewUserDialog(panel, settings, organization) { defaults = false }
         return
     }
@@ -117,7 +119,7 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
     }
     AlertDialog(onDismissRequest = settings::close, containerColor = palette.surface,
         title = { Text(stringResource(R.string.organization_settings), style = type.titleLarge) },
-        text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        text = { Column(Modifier.fillMaxWidth().verticalScroll(menuScroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(organization, style = type.titleMedium)
             if (!ready) LinearProgressIndicator(Modifier.fillMaxWidth())
             panel.problem?.let {
@@ -162,7 +164,7 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
             if (panel.canReviewExports) {
                 ActionButton(stringResource(R.string.export_consent), ready, secondary = true, onClick = settings::openConsents)
             }
-            if (panel.newUsers.values.isNotEmpty()) {
+            if (hasDefaults) {
                 HorizontalDivider(color = palette.outlineVariant)
                 ActionButton(stringResource(R.string.new_user_defaults), ready, secondary = true) { defaults = true }
             }

@@ -12,6 +12,12 @@ enum class OrganizationPrivacy(val level: Int, val default: Privacy? = null) {
 enum class IdentityRule(val level: Int = 0) { Name, Email, Picture, UniqueNames(246) }
 enum class IdentityPolicy { Off, On, ServerRequired }
 
+enum class DefaultAvatar {
+    Jdenticon, Gravatar;
+
+    companion object { const val LEVEL = 456 }
+}
+
 data class SignInMethod(val enabled: Boolean, val available: Boolean, val reason: String? = null)
 
 enum class GifRating(val key: String) { Disabled("disabled"), G("g"), PG("pg"), PG13("pg-13"), R("r") }
@@ -52,7 +58,7 @@ data class OrganizationDefaults(val retention: RetentionPolicy, val welcome: Wel
                                 val permissions: OrganizationRules? = null, val gifs: GifPolicy? = null,
                                 val previews: PreviewSettings? = null, val messages: MessageSettings? = null,
                                 val profile: OrganizationProfile? = null, val identity: Map<IdentityRule, IdentityPolicy> = emptyMap(),
-                                val calls: CallPolicy? = null)
+                                val calls: CallPolicy? = null, val defaultAvatar: DefaultAvatar? = null)
 
 data class OrganizationPanel(
     val policy: RetentionPolicy? = null, val owner: Boolean = false, val loading: Boolean = false,
@@ -64,6 +70,7 @@ data class OrganizationPanel(
     val code: CodeSettings? = null,
     val gifs: GifPolicy? = null,
     val calls: CallPolicy? = null,
+    val defaultAvatar: DefaultAvatar? = null,
     val previews: PreviewSettings? = null,
     val messages: MessageSettings? = null,
     val profile: OrganizationProfile? = null,
@@ -171,6 +178,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
             signIn = defaults.signIn.takeIf { admin }, canViewPermissions = admin && defaults.permissions != null,
             gifs = defaults.gifs.takeIf { admin && defaults.level >= 55 }, previews = defaults.previews.takeIf { admin },
             calls = defaults.calls.takeIf { admin && defaults.level >= CallPolicy.LEVEL },
+            defaultAvatar = defaults.defaultAvatar.takeIf { admin && defaults.level >= DefaultAvatar.LEVEL },
             messages = defaults.messages.takeIf { admin && defaults.level >= 162 },
             identity = defaults.identity.filterKeys { admin && defaults.level >= it.level },
             profile = defaults.profile?.takeIf { admin && it.valid }?.let {
@@ -188,7 +196,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
                     before.privacy != latest.privacy || before.newUsers != latest.newUsers || before.language != latest.language ||
                     before.code != latest.code || before.signIn != latest.signIn || before.gifs != latest.gifs ||
                     before.previews != latest.previews || before.messages != latest.messages || before.profile != latest.profile ||
-                    before.identity != latest.identity || before.calls != latest.calls)
+                    before.identity != latest.identity || before.calls != latest.calls || before.defaultAvatar != latest.defaultAvatar)
                 val confirmed = applied?.invoke(latest) == true
                 // A realm event echoing the write may arrive after reconciliation.
                 val saved = if (applied == null) before.signInSaved && !changed else savingSignIn && confirmed
@@ -233,6 +241,13 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
             applied = { it.signIn?.providers?.mapValues { row -> row.value.enabled } == next }, savingSignIn = true) {
             client.setSignInMethods(next)
         }
+    }
+
+    fun changeDefaultAvatar(reviewed: OrganizationPanel, next: DefaultAvatar) {
+        val before = reviewed.defaultAvatar ?: return
+        if (before == next) return
+        save(reviewed, allowed = { it.level == reviewed.level && it.owner == reviewed.owner && it.defaultAvatar == before },
+            applied = { it.defaultAvatar == next }) { client.setDefaultAvatar(next, reviewed.level) }
     }
 
     fun changeIdentity(reviewed: OrganizationPanel, rule: IdentityRule) {

@@ -2537,6 +2537,47 @@ class ZulipTest {
         }
     }
 
+    @Test fun `default avatar sources accept only supported codes and change one organization field`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val queue = fixture("organization-privacy-queue")
+            suspend fun load(snapshot: String): DefaultAvatar? {
+                server.reply(snapshot); server.reply("{}")
+                val value = client.organizationDefaults().defaultAvatar
+                assertEquals("POST", server.takeRequest().method)
+                assertEquals("DELETE", server.takeRequest().method)
+                return value
+            }
+            assertNull(load(queue.replace("525", "455")))
+            assertNull(load(queue.replace("realm_default_avatar_source", "other")))
+            for (invalid in listOf("\"U\"", "\"g\"", "null", "1", "{}")) assertNull(load(queue.replace("\"J\"", invalid)))
+            assertTrue(runCatching { client.setDefaultAvatar(DefaultAvatar.Gravatar, 455) }.exceptionOrNull() is IllegalArgumentException)
+            for ((code, source) in mapOf("J" to DefaultAvatar.Jdenticon, "G" to DefaultAvatar.Gravatar)) {
+                assertEquals(source, load(queue.replace("525", "456").replace("\"J\"", "\"$code\"")))
+                server.reply("""{"result":"success"}""")
+                client.setDefaultAvatar(source, 456)
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method)
+                assertEquals("/api/v1/realm", request.url.encodedPath)
+                assertEquals("default_avatar_source=$code", request.body!!.utf8())
+            }
+            server.reply(queue); server.reply(fixture("default-avatar-events")); server.reply("{}")
+            val changes = withTimeout(5_000) { client.changes().take(2).toList().last() }
+            assertTrue(Change.UserDefaults in changes)
+            assertFalse(changes.any { it is Change.AvatarSettings || it is Change.AccountPolicy })
+        }
+    }
+
+    @Test fun `demo picture defaults leave user identity settings and personal details intact`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val before = demo.organizationDefaults()
+        val account = demo.myAccount()
+        assertEquals(DefaultAvatar.Jdenticon, before.defaultAvatar)
+        demo.setDefaultAvatar(DefaultAvatar.Gravatar, before.level)
+        assertEquals(before.copy(defaultAvatar = DefaultAvatar.Gravatar), demo.organizationDefaults())
+        assertEquals(account, demo.myAccount())
+    }
+
     @Test fun `identity policies respect server locks strict booleans and the unique name feature level`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

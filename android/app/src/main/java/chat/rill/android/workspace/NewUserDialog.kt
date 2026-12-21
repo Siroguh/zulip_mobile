@@ -45,6 +45,11 @@ internal fun NewUserDialog(panel: OrganizationPanel, settings: OrganizationSetti
     var section by remember { mutableStateOf<DefaultSection?>(null) }
     val selected = section?.takeIf { it.rows.keys.any(defaults::available) }
     val menuScroll = rememberScrollState()
+    var pictures by remember(panel.defaultAvatar != null) { mutableStateOf(false) }
+    if (pictures && panel.defaultAvatar != null) {
+        DefaultAvatarDialog(panel, settings, organization) { pictures = false }
+        return
+    }
     val scroll = key(selected) { rememberScrollState() }
     var review by remember(panel) { mutableStateOf<DefaultReview?>(null) }
     fun back() {
@@ -76,13 +81,18 @@ internal fun NewUserDialog(panel: OrganizationPanel, settings: OrganizationSetti
             if (panel.changed) Text(stringResource(R.string.organization_changed), color = palette.error)
             panel.failed?.let { ProblemText(it) }
             if (selected == null) Column(Modifier.verticalScroll(menuScroll)) {
-                for (item in sections) if (item.rows.keys.any(defaults::available)) {
+                @Composable fun entry(title: Int, open: () -> Unit) {
                     HorizontalDivider(color = palette.outlineVariant)
-                    Row(Modifier.fillMaxWidth().clickable(ready) { section = item }.heightIn(min = 52.dp),
+                    Row(Modifier.fillMaxWidth().clickable(ready, onClick = open).heightIn(min = 52.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(item.title), Modifier.weight(1f), style = type.titleSmall, color = palette.onSurface)
+                        Text(stringResource(title), Modifier.weight(1f), style = type.titleSmall, color = palette.onSurface)
                         Symbol(R.drawable.ms_chevron_right)
                     }
+                }
+                for (item in sections) {
+                    if (item.rows.keys.any(defaults::available)) entry(item.title) { section = item }
+                    if (item.title == R.string.default_messages && panel.defaultAvatar != null)
+                        entry(R.string.default_pictures) { pictures = true }
                 }
             } else Column(Modifier.verticalScroll(scroll)) {
                 for ((preference, label) in selected.rows) {

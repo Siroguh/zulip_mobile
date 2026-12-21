@@ -59,11 +59,19 @@ internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
             signIn = data.signInMethods(level), externalProviders = data.externalProviders(),
             permissions = data.organizationRules(level, integer("realm_plan_type")), gifs = data.gifPolicy(level),
             previews = data.previewSettings(level), messages = data.messageSettings(level), profile = data.organizationProfile(level),
-            identity = data.identityRules(level), calls = data.callPolicy(level))
+            identity = data.identityRules(level), calls = data.callPolicy(level), defaultAvatar = data.defaultAvatar(level))
     } finally {
         releaseQueue(queue)
     }
 }
+
+internal val DefaultAvatar.code get() = when (this) {
+    DefaultAvatar.Jdenticon -> "J"
+    DefaultAvatar.Gravatar -> "G"
+}
+
+internal fun JsonObject.defaultAvatar(level: Int) = if (level < DefaultAvatar.LEVEL) null else
+    DefaultAvatar.entries.find { this["realm_default_avatar_source"] == JsonPrimitive(it.code) }
 
 internal val IdentityRule.property get() = when (this) {
     IdentityRule.Name -> "name_changes_disabled"

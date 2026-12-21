@@ -4,6 +4,7 @@
   "realm_name":"Northstar", "realm_description":"Welcome to **Northstar**.", "realm_org_type":10,
   "server_name_changes_disabled":false, "realm_name_changes_disabled":false,
   "server_avatar_changes_disabled":false, "realm_avatar_changes_disabled":false,
+  "realm_default_avatar_source":"J",
   "realm_email_changes_disabled":false, "realm_require_unique_names":false,
   "realm_enable_read_receipts":true,
   "realm_allow_message_editing":true, "realm_message_edit_history_visibility_policy":"all",

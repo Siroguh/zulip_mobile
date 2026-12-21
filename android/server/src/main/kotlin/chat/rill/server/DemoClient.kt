@@ -104,7 +104,13 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
 
     override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers, language,
         code, joining = joinPolicy, signIn = signIn, externalProviders = providers, permissions = organizationRules, gifs = gifSettings,
-        previews = previews, messages = messageSettings, profile = organizationProfile, identity = identity, calls = callPolicy)
+        previews = previews, messages = messageSettings, profile = organizationProfile, identity = identity, calls = callPolicy,
+        defaultAvatar = defaultAvatar)
+    override suspend fun setDefaultAvatar(value: DefaultAvatar, level: Int) {
+        if (!isAdmin() || level != this.level || defaultAvatar == null) throw ChatFailure(Problem.Forbidden)
+        defaultAvatar = value
+        userUpdates.emit(setOf(Change.UserDefaults))
+    }
     private fun callOptions() = when (callPolicy.provider) {
         CallProvider.Jitsi -> CallOptions(CallProvider.Jitsi, voice = true, jitsi = callPolicy.jitsi)
         CallProvider.BigBlueButton -> CallOptions(CallProvider.BigBlueButton, voice = true)
@@ -699,6 +705,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var messageSettings = requireNotNull(organizationQueue.messageSettings(level))
     private var organizationProfile = requireNotNull(organizationQueue.organizationProfile(level))
     private var identity = organizationQueue.identityRules(level)
+    private var defaultAvatar = organizationQueue.defaultAvatar(level)
     private fun previewChange() = Change.Previews(previews.images != false, previews.size ?: PreviewSize.Normal)
     private var signIn = requireNotNull(organizationQueue.signInMethods(level))
     private val providers = organizationQueue.externalProviders()

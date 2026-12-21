@@ -168,6 +168,7 @@ class WorkspaceTest {
         override suspend fun setMessageSetting(before: MessageSettings, change: MessageSetting, level: Int) = error("Unexpected message policy change")
         override suspend fun setOrganizationProfile(before: OrganizationProfile, next: OrganizationProfile) = error("Unexpected profile change")
         override suspend fun setIdentityRule(rule: IdentityRule, enabled: Boolean, level: Int) = error("Unexpected identity change")
+        override suspend fun setDefaultAvatar(value: DefaultAvatar, level: Int) = error("Unexpected default avatar change")
         override suspend fun setSignInMethods(enabled: Map<String, Boolean>) = error("Unexpected sign-in change")
         override suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission) = error("Unexpected permission change")
         override suspend fun customFields(): List<CustomField> = error("Unexpected profile field request")
@@ -6781,6 +6782,48 @@ class WorkspaceTest {
         settings.changeProfile(panel(), proposed); advanceUntilIdle()
         assertNull(panel().profile)
         assertEquals(1, edits.size)
+    }
+
+    @Test fun `default pictures require a current review and administrator access and reconcile without retrying`() = runTest {
+        var role = UserRole.Administrator
+        var serverLevel = 455
+        var source = DefaultAvatar.Jdenticon
+        val writes = mutableListOf<DefaultAvatar>()
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = role
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false),
+                level = serverLevel, defaultAvatar = source)
+            override suspend fun setDefaultAvatar(value: DefaultAvatar, level: Int) {
+                assertEquals(serverLevel, level)
+                writes += value
+                source = value
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        fun panel() = requireNotNull(settings.state.value)
+        settings.open(); advanceUntilIdle()
+        assertNull(panel().defaultAvatar)
+        serverLevel = 456
+        settings.apply(setOf(Change.UserDefaults)); advanceUntilIdle()
+        val reviewed = panel()
+        assertEquals(source, reviewed.defaultAvatar)
+        settings.changeDefaultAvatar(reviewed, source)
+        assertFalse(panel().saving)
+        source = DefaultAvatar.Gravatar
+        settings.changeDefaultAvatar(reviewed, source); advanceUntilIdle()
+        assertEquals(source, panel().defaultAvatar)
+        settings.changeDefaultAvatar(reviewed, DefaultAvatar.Gravatar); advanceUntilIdle()
+        role = UserRole.Owner
+        settings.changeDefaultAvatar(panel(), DefaultAvatar.Jdenticon); advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        settings.changeDefaultAvatar(panel(), DefaultAvatar.Jdenticon); advanceUntilIdle()
+        assertEquals(DefaultAvatar.Jdenticon, panel().defaultAvatar)
+        assertNull(panel().failed)
+        role = UserRole.Member
+        settings.changeDefaultAvatar(panel(), DefaultAvatar.Gravatar); advanceUntilIdle()
+        assertNull(panel().defaultAvatar)
+        assertEquals(listOf(DefaultAvatar.Jdenticon), writes)
     }
 
     @Test fun `identity changes recheck administrator role policies and level and reconcile a dropped response`() = runTest {

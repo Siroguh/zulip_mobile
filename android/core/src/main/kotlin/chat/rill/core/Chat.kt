@@ -219,6 +219,7 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun setMessageSetting(before: MessageSettings, change: MessageSetting, level: Int)
     suspend fun setOrganizationProfile(before: OrganizationProfile, next: OrganizationProfile)
     suspend fun setIdentityRule(rule: IdentityRule, enabled: Boolean, level: Int)
+    suspend fun setDefaultAvatar(value: DefaultAvatar, level: Int)
     suspend fun setSignInMethods(enabled: Map<String, Boolean>)
     suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission)
     suspend fun customFields(): List<CustomField>

@@ -258,6 +258,10 @@ private class ZulipClient(
         api.updateOrganization(mapOf(gifField(level) to policy.ids.getValue(rating).toString()))
     }
     override suspend fun setOrganizationProfile(before: OrganizationProfile, next: OrganizationProfile) = api.updateProfile(before, next)
+    override suspend fun setDefaultAvatar(value: DefaultAvatar, level: Int) {
+        require(level >= DefaultAvatar.LEVEL)
+        api.updateOrganization(mapOf("default_avatar_source" to value.code))
+    }
     override suspend fun setIdentityRule(rule: IdentityRule, enabled: Boolean, level: Int) {
         require(level >= rule.level)
         api.updateOrganization(mapOf(rule.property to enabled.toString()))

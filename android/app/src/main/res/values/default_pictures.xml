@@ -1,0 +1,8 @@
+<resources>
+    <string name="default_pictures">Default profile pictures</string>
+    <string name="picture_scope">Choose a starting picture for new members. Existing accounts keep their pictures.</string>
+    <string name="picture_jdenticon" translatable="false">Jdenticon</string>
+    <string name="picture_gravatar" translatable="false">Gravatar</string>
+    <string name="picture_generated">Zulip generates an abstract design for each member.</string>
+    <string name="picture_linked">Use the picture linked to the member’s email on Gravatar, or a pattern if none is set.</string>
+</resources>
