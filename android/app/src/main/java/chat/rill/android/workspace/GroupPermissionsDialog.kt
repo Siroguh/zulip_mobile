@@ -68,17 +68,15 @@ internal fun permissionLabels(directory: GroupDirectory): (GroupPermission, Bool
 @Composable
 internal fun <R> PermissionEditor(title: Int, scope: String, rule: R, old: GroupPermission, choices: PermissionChoices<R>,
                                   close: () -> Unit, hint: @Composable () -> Unit, save: (GroupPermission) -> Unit) {
-    var candidate by remember(rule, old) { mutableStateOf(old) }
-    var review by remember(rule, old) { mutableStateOf(false) }
-    if (!review) {
-        PermissionPicker(title, choices.editable.getValue(rule), candidate, choices.choices(rule), close, previous = old) {
-            candidate = it
-            review = true
-        }
+    val directory = remember(choices, rule) { choices.choices(rule) }
+    val picker = remember(choices, rule, old) { PermissionPickerState(old) }
+    if (!picker.review) {
+        PermissionSelection(title, choices.editable.getValue(rule), picker, directory, close, old) { picker.review = true }
         return
     }
+    val candidate = picker.value
     val labels = permissionLabels(choices.directory)
-    AlertDialog(onDismissRequest = { review = false }, containerColor = palette.surface,
+    AlertDialog(onDismissRequest = { picker.review = false }, containerColor = palette.surface,
         title = { Text(stringResource(title), style = type.titleLarge) },
         text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(scope, style = type.titleMedium)
@@ -90,53 +88,74 @@ internal fun <R> PermissionEditor(title: Int, scope: String, rule: R, old: Group
             hint()
         } }, confirmButton = { TextButton({ close(); save(candidate) }, enabled = choices.valid(rule, candidate, old)) {
             Text(stringResource(R.string.save))
-        } }, dismissButton = { TextButton({ review = false }) { Text(stringResource(R.string.back)) } })
+        } }, dismissButton = { TextButton({ picker.review = false }) { Text(stringResource(R.string.back)) } })
+}
+
+private class PermissionPickerState(initial: GroupPermission) {
+    var review by mutableStateOf(false)
+    var value by mutableStateOf(initial)
+    var filter by mutableStateOf("")
+        private set
+    val list = LazyListState()
+    fun search(text: String) {
+        if (text.trim() != filter.trim()) list.requestScrollToItem(0)
+        filter = text
+    }
 }
 
 @Composable
 internal fun PermissionPicker(title: Int, options: PermissionOptions, initial: GroupPermission, directory: GroupDirectory,
-                             close: () -> Unit, previous: GroupPermission? = null, accept: (GroupPermission) -> Unit) {
-    var filter by remember { mutableStateOf("") }
-    var value by remember { mutableStateOf(initial) }
+                             close: () -> Unit, accept: (GroupPermission) -> Unit) {
+    val picker = remember(title, initial) { PermissionPickerState(initial) }
+    PermissionSelection(title, options, picker, directory, close, null, accept)
+}
+
+@Composable
+private fun PermissionSelection(title: Int, options: PermissionOptions, picker: PermissionPickerState, directory: GroupDirectory,
+                                close: () -> Unit, previous: GroupPermission?, accept: (GroupPermission) -> Unit) {
+    val filter = picker.filter
+    val value = picker.value
     val hidden = LocalMutedUsers.current
-    val query = filter.trim()
-    val groups = directory.groups.values.filter { options.accepts(it) && it.displayName.contains(query, true) }
-        .sortedBy { !it.system }
-    val people = if (options.systemOnly) emptyList() else directory.people.filter { it.id !in hidden && it.name.contains(query, true) }
-    val unavailableGroups = value.groups.filter { id -> directory.groups[id]?.let(options::accepts) != true }
-    val unavailableUsers = value.users.filter { id -> options.systemOnly || id in hidden || directory.people.none { it.id == id } }
+    val choices = remember(directory, options, hidden) { PermissionList(directory, options, hidden) }
+    val rows = remember(choices, filter.trim()) { choices.matching(filter) }
+    val unavailableGroups = remember(directory, options, value.groups) {
+        value.groups.filter { id -> directory.groups[id]?.let(options::accepts) != true }
+    }
+    val unavailableUsers = remember(choices, value.users) { choices.unavailableUsers(value) }
     AlertDialog(onDismissRequest = close, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
         title = { Text(stringResource(title), style = type.titleLarge) },
         text = { Column(Modifier.fillMaxWidth()) {
-            Field(filter, { filter = it }, stringResource(R.string.permission_filter), icon = R.drawable.ms_search)
+            Field(filter, picker::search, stringResource(R.string.permission_filter), icon = R.drawable.ms_search) {
+                if (filter.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { picker.search("") }
+            }
             Text(stringResource(R.string.permission_counts, value.users.size, value.groups.size), Modifier.padding(vertical = 8.dp), style = type.bodySmall)
-            LazyColumn {
+            LazyColumn(state = picker.list) {
                 items(unavailableGroups) { id ->
                     MemberChoice(directory.groups[id]?.displayName ?: "#$id", stringResource(R.string.unavailable_choice), true, true) {
-                        value = value.copy(groups = value.groups - id)
+                        picker.value = picker.value.copy(groups = picker.value.groups - id)
                     }
                 }
                 items(unavailableUsers) { id ->
                     MemberChoice("#$id", stringResource(R.string.unavailable_choice), true, true) {
-                        value = value.copy(users = value.users - id)
+                        picker.value = picker.value.copy(users = picker.value.users - id)
                     }
                 }
-                if (groups.isEmpty() && people.isEmpty()) item { Text(stringResource(R.string.empty)) }
-                items(groups, key = { "group:${it.id}" }) { group ->
+                if (rows.groups.isEmpty() && rows.people.isEmpty()) item { Text(stringResource(R.string.empty)) }
+                items(rows.groups, key = { "group:${it.id}" }) { group ->
                     val label = stringResource(if (group.system) R.string.group_role else R.string.mention_group)
                     MemberChoice(group.displayName, label, group.id in value.groups, true) {
-                        value = options.toggle(value, group, directory)
+                        picker.value = options.toggle(picker.value, group, directory)
                     }
                 }
-                items(people, key = { it.id }) { person ->
+                items(rows.people, key = { it.id }) { person ->
                     MemberChoice(person.name, "#${person.id}", person.id in value.users, true) {
-                        value = options.toggle(value, person, directory)
+                        picker.value = options.toggle(picker.value, person, directory)
                     }
                 }
             }
         } }, confirmButton = {
-            TextButton({ accept(value) }, enabled = value != previous && options.valid(value, directory)) {
+            TextButton({ accept(picker.value) }, enabled = value != previous && options.valid(value, directory)) {
                 Text(stringResource(if (previous == null) R.string.done else R.string.channel_rule_review))
             }
         }, dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel)) } })

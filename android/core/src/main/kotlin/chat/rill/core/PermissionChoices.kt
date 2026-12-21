@@ -1,5 +1,34 @@
 package chat.rill.core
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+class PermissionRows(val groups: List<UserGroup>, val people: List<Person>)
+
+/** Eligible rows for one open rule. Removing an unavailable grant must remain
+ * possible even when its name is hidden or the search matches no one. */
+class PermissionList(directory: GroupDirectory, options: PermissionOptions, hidden: Set<Long>) {
+    private val all: PermissionRows
+
+    init {
+        val (roles, groups) = directory.groups.values.filter(options::accepts).partition { it.system }
+        val visible = if (options.systemOnly) emptyList() else directory.people.filterNot { it.id in hidden }
+        all = PermissionRows(roles + groups, visible)
+    }
+
+    private val people by lazy { all.people.mapTo(mutableSetOf()) { it.id } }
+
+    fun matching(query: String): PermissionRows {
+        val term = query.trim()
+        if (term.isEmpty()) return all
+        val id = term.takeIf { it.startsWith('#') }?.drop(1)?.toLongOrNull()
+        return PermissionRows(all.groups.filter { it.displayName.contains(term, true) },
+            all.people.filter { it.id == id || it.name.contains(term, true) })
+    }
+
+    fun unavailableUsers(value: GroupPermission) = value.users.filterNot { it in people }
+}
+
 data class PermissionChoices<R>(
     val directory: GroupDirectory, val editable: Map<R, PermissionOptions>, val guests: Set<Long>,
     val muted: Set<Long>, val me: Long, val actor: UserRole,
@@ -12,8 +41,12 @@ data class PermissionChoices<R>(
     fun valid(rule: R, value: GroupPermission, before: GroupPermission? = null): Boolean {
         val options = editable[rule] ?: return false
         if (value == before || !options.valid(value, directory)) return false
-        val people = choices(rule).people.mapTo(mutableSetOf()) { it.id }
-        return (value.users - before?.users.orEmpty()).all { it in people }
+        val added = value.users.toMutableSet()
+        added.removeAll(before?.users.orEmpty())
+        if (added.isEmpty()) return true
+        if (added.any { it in muted || !options.everyone && it in guests }) return false
+        for (person in directory.people) if (added.remove(person.id) && added.isEmpty()) return true
+        return false
     }
 
     /** A confirmation describes a specific set of people and groups, including nested groups. */
@@ -22,16 +55,21 @@ data class PermissionChoices<R>(
         val ids = value.users
         val groups = value.groups.flatMapTo(mutableSetOf()) { directory.closure(it) }
         return groups.all { directory.groups[it] != null && directory.groups[it] == before.directory.groups[it] } &&
-            directory.people.filter { it.id in ids } == before.directory.people.filter { it.id in ids } &&
+            (ids.isEmpty() || directory.people.filter { it.id in ids } == before.directory.people.filter { it.id in ids }) &&
             ids.none { (it in muted) != (it in before.muted) || (it in guests) != (it in before.guests) }
     }
 }
 
 internal suspend fun <R> ChatClient.permissionChoices(rules: Map<R, PermissionOptions>, muted: Set<Long>): PermissionChoices<R> {
     val groups = groups().associateBy { it.id }
-    val users = organizationUsers().filter { it.active && !it.deleted && !it.imported && !it.system && it.role != UserRole.Unknown }
-    val people = users.map { it.person }.sortedWith(compareBy({ it.name.lowercase() }, { it.id }))
-    val guests = users.filter { it.role == UserRole.Guest || it.botRole == UserRole.Guest }.mapTo(mutableSetOf()) { it.person.id }
-    val actor = users.singleOrNull { it.person.id == me.id }?.role ?: UserRole.Unknown
-    return PermissionChoices(GroupDirectory(groups, people), rules, guests, muted, me.id, actor)
+    val rows = organizationUsers()
+    val self = me.id
+    fun build(): PermissionChoices<R> {
+        val users = rows.filter { it.active && !it.deleted && !it.imported && !it.system && it.role != UserRole.Unknown }
+        val people = users.map { it.person }.sortedWith(compareBy<Person, String>(String.CASE_INSENSITIVE_ORDER) { it.name }.thenBy { it.id })
+        val guests = users.filter { it.role == UserRole.Guest || it.botRole == UserRole.Guest }.mapTo(mutableSetOf()) { it.person.id }
+        val actor = users.singleOrNull { it.person.id == self }?.role ?: UserRole.Unknown
+        return PermissionChoices(GroupDirectory(groups, people), rules, guests, muted, self, actor)
+    }
+    return if (rows.size < 512) build() else withContext(Dispatchers.Default) { build() }
 }

@@ -7605,6 +7605,24 @@ class WorkspaceTest {
         assertNull(settings.state.value)
     }
 
+    @Test fun `large permission directories sort duplicate names by id and refresh eligibility for each review`() = runTest {
+        val base = Client()
+        val rows = (10000L downTo 2L).map { OrganizationUser(Person(it, if (it % 2 == 0L) "Lee" else "lee"), UserRole.Member, true) }
+        var role = UserRole.Owner
+        val client = object : ChatClient by base {
+            override suspend fun organizationUsers() = rows + OrganizationUser(me, role, true)
+        }
+        val options = PermissionOptions(false, false, false, true, emptySet(), "role:members")
+        val first = client.permissionChoices(mapOf(1 to options), setOf(3L))
+        assertEquals(UserRole.Owner, first.actor)
+        assertEquals((1L..10000L).toList(), first.directory.people.map { it.id })
+        assertEquals(listOf(1L, 2L, 4L), first.choices(1).people.take(3).map { it.id })
+        role = UserRole.Member
+        val second = client.permissionChoices(mapOf(1 to options), emptySet())
+        assertEquals(UserRole.Member, second.actor)
+        assertFalse(second.sameAudience(first, 1, GroupPermission(setOf(2L), emptySet())))
+    }
+
     @Test fun `waiting period requires an owner and an unchanged review and reconciles lost responses`() = runTest {
         val base = Client()
         val rule = OrganizationRule.PublicChannel

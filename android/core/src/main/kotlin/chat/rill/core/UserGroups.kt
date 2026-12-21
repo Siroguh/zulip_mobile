@@ -8,7 +8,9 @@ data class UserGroup(
     val members: Set<Long>, val subgroups: Set<Long>, val system: Boolean = false, val inactive: Boolean = false,
     val mentionPermission: GroupPermission? = null,
     val permissions: GroupPermissions = GroupPermissions(),
-)
+) {
+    val displayName get() = if (system) description.ifBlank { name } else name
+}
 
 data class GroupPermission(val users: Set<Long>, val groups: Set<Long>)
 data class GroupPermissions(val manage: GroupPermission? = null, val add: GroupPermission? = null,

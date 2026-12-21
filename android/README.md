@@ -187,7 +187,7 @@ A banner appears if the connection drops. Rill clears the navigation cache and r
 
 ## Organization permissions
 
-In **Account → Organization settings → Organization permissions**, owners and administrators can search by action, group or name on servers at feature level 326 or higher. Choose an action, select a role or combine eligible groups and people, then review the current and proposed access. **Back** from review returns to the selection. **Cancel** discards it.
+In **Account → Organization settings → Organization permissions**, owners and administrators can search by action, group or name on servers at feature level 326 or higher. Choose an action, select a role or combine eligible groups and people, then review the current and proposed access. In both organization and channel permissions, search by name or enter a person’s ID with `#` (for example `#42`). **Back** from review restores the filter, scroll position and selection. **Clear search** returns to the top without changing selections. **Cancel** discards the edit.
 
 Owners can choose **New member waiting period → No waiting period**, **3 days** or **Custom period**. Enter a positive whole number of days for a custom wait. Review the change before saving. Zulip counts from the date each member joined and updates the **Full members** group, including existing members. To restrict an action, assign it to **Full members** and check for other grants. With no wait, this group stays visible in organization permissions that already use it. The demo treats Theo as having joined one day ago and Sam as having joined thirty days ago.
 

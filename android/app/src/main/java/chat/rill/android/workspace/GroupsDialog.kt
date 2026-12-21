@@ -16,7 +16,6 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 internal val LocalUserGroups = staticCompositionLocalOf<UserGroups> { error("No workspace") }
-internal val UserGroup.displayName get() = if (system) description.ifBlank { name } else name
 
 @Composable
 internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> Unit) {
