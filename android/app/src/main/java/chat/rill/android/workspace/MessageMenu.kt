@@ -193,7 +193,7 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
 
 @Composable
 internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Action) -> Unit, me: Person) {
-    val widget = state.messages.find { it.id == view.id && !it.collapsed }?.widget
+    val widget = state.messages.messageById(view.id)?.takeUnless { it.collapsed }?.widget
     if (view.detail == Detail.RenameWidget || view.detail == Detail.AddItem) {
         WidgetEditor(view, widget, me, state, dispatch)
         return
@@ -206,7 +206,7 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
         Detail.AddItem, Detail.RenameWidget, Detail.Reactions, Detail.Readers, Detail.Voters -> return
     }
     val original = (view.info as? MessageInfo.Source)?.text
-    val message = state.messages.find { it.id == view.id }
+    val message = state.messages.messageById(view.id)
     if (view.detail == Detail.Source && original != null) {
         MarkdownSource(view, original, message != null && !message.conversation.mutedDirect(state.mutedUsers),
             message != null && !message.collapsed && message.sender.id !in state.mutedUsers && !message.conversation.mutedDirect(state.mutedUsers), dispatch)

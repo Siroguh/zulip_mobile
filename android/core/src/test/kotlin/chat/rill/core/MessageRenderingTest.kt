@@ -31,6 +31,52 @@ class MessageRenderingTest {
         assertSame(updates.last(), events.last())
     }
 
+    @Test fun `viewport reads and edit reviews access only the requested rows in long feeds`() {
+        var reads = 0
+        val window = object : AbstractList<Message>() {
+            override val size = 10_000
+            override fun get(index: Int): Message {
+                check(++reads <= 70)
+                return row.copy(id = index * 2L + 1, unread = index != 2)
+            }
+        }
+        val state = Workspace(screen = Screen.Timeline(), messages = window, changing = 3L, mutesLoaded = true,
+            messageRules = MessagePolicy(editing = true))
+        assertEquals(listOf(1L, 19999L), state.visibleReads(listOf(19999, 5, 5, 3, 10, 7, 1, 19999), setOf(7)))
+        reads = 0
+        assertEquals(19999L, state.unreadFrom(19999, 530)?.id)
+        val editor = state.copy(inspection = Inspection(19999, Detail.Edit, MessageInfo.Source("Heading", chat.key)))
+        assertEquals(19999L, editor.editTarget(row.sender.id)?.id)
+        assertNull(editor.copy(topicSettings = TopicSettings().apply(listOf(chat.setting(TopicVisibility.Muted)))).editTarget(row.sender.id))
+        reads = 0
+        assertTrue(state.visibleReads(emptyList(), emptySet()).isEmpty())
+        assertEquals(0, reads)
+    }
+
+    @Test fun `individual lookups and viewport reads use the same visible rows as timelines and searches`() {
+        val other = chat.copy(channel = Channel(12, "other"))
+        val muted = chat.copy(topic = "Muted")
+        val followed = chat.copy(topic = "Followed")
+        val sender = Person(3, "Sam")
+        val dm = Conversation.Direct.of(listOf(sender), row.sender)
+        val rows = listOf(chat, other, muted, followed, dm).mapIndexed { index, target -> row.copy(id = index + 1L, conversation = target) }
+        val state = Workspace(messages = rows, mutedUsers = setOf(sender.id),
+            subscriptions = mapOf(10L to Subscription(chat.channel, ChannelOptions(muted = true))),
+            topicSettings = TopicSettings().apply(listOf(muted.setting(TopicVisibility.Muted), followed.setting(TopicVisibility.Followed))))
+        fun check(screen: Screen, vararg expected: Long) {
+            val view = state.copy(screen = screen)
+            assertEquals(expected.toList(), view.transcriptMessages().map { it.id })
+            assertEquals(expected.toList(), rows.mapNotNull { view.transcriptMessage(it.id)?.id })
+            assertEquals(expected.toList(), view.visibleReads(rows.map { it.id }, emptySet()))
+        }
+        check(Screen.Timeline(), 2, 4)
+        check(Screen.Timeline(chat.channel), 1, 4)
+        check(Screen.Results(Search("is:unread")), 1, 2, 3, 4)
+        check(Screen.Results(Search("dm:3")), 1, 2, 3, 4, 5)
+        check(Screen.Results(Search("dm:3 with:5")), 1, 2, 3, 4)
+        check(Screen.Results(Search("-dm:3")), 1, 2, 3, 4)
+    }
+
     @Test fun `single message events locate the row without rebuilding unrelated history`() {
         val reaction = Reaction(Emoji("wave"), 2)
         val pages = List(10_000) { row.copy(id = it * 2L + 1) }

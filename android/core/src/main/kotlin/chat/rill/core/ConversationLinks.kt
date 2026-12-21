@@ -47,9 +47,8 @@ private data class ContextSelection(val visit: Long, val id: Long, val chat: Str
             is Screen.Timeline -> Unit
             else -> return false
         }
-        return state.transcriptMessages().any {
-            it.id == id && it.sender.id == sender && it.conversation.key == chat && !it.conversation.mutedDirect(state.mutedUsers)
-        }
+        val message = state.transcriptMessage(id) ?: return false
+        return message.sender.id == sender && message.conversation.key == chat && !message.conversation.mutedDirect(state.mutedUsers)
     }
 }
 

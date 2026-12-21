@@ -13,7 +13,7 @@ sealed interface Conversation {
 
     data class Thread(val channel: Channel, val topic: String) : Conversation {
         override val title get() = topic
-        override val key get() = topicKey(channel.id, topic)
+        override val key = topicKey(channel.id, topic)
     }
 
     // Exclude the current user except for a conversation with oneself.
@@ -79,6 +79,9 @@ data class Message(
         else -> null
     }
 }
+
+/** Server history and its filtered subsets retain ascending, unique message IDs. */
+fun List<Message>.messageById(id: Long): Message? = getOrNull(binarySearchBy(id) { it.id })
 
 sealed interface Feed {
     data object Recent : Feed

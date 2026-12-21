@@ -71,7 +71,7 @@ fun Inspection.participants(message: Message?, muted: Set<Long>): MessagePartici
 fun Workspace.editTarget(me: Long, now: Long = messageRules.now()): Message? {
     val view = inspection?.takeIf { it.detail == Detail.Edit } ?: return null
     val source = view.info as? MessageInfo.Source ?: return null
-    return transcriptMessages().find { it.id == view.id }?.takeIf {
+    return transcriptMessage(view.id)?.takeIf {
         it.conversation.key == source.destination && !it.conversation.mutedDirect(mutedUsers) &&
             messageRules.editable(it, me, now)
     }

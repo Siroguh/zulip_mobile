@@ -177,6 +177,8 @@ New messages, reactions and message flags update matching conversations as event
 
 Rill reuses the rendered message when you mark it read, star it, collapse it or react. Editing the message or hiding its link previews updates the rendering. While changes are being saved, typing in the composer reuses the displayed messages. New events, confirmations and failed requests update the affected rows independently.
 
+In long conversations, typing reuses the message order for keyboard navigation and scroll position. Rill checks the visible message IDs against the current feed before marking them read or looking up reaction names. A topic that disappears after a mute stays unread.
+
 A banner appears if the connection drops. Rill clears the navigation cache and reconciles the open view on reconnect. Use **Refresh** for a fresh server response at any time. For reading without a connection, use **Account → Offline messages**.
 
 ## Organization permissions

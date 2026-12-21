@@ -29,9 +29,8 @@ class MessageMove internal constructor(val id: Long, val thread: Conversation.Th
             is Screen.Timeline -> Unit
             else -> return false
         }
-        return state.transcriptMessages().any {
-            it.id == id && it.timestamp == timestamp && it.sender.id == sender && it.conversation == thread
-        }
+        val message = state.transcriptMessage(id) ?: return false
+        return message.timestamp == timestamp && message.sender.id == sender && message.conversation == thread
     }
 }
 

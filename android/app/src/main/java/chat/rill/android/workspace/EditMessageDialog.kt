@@ -17,7 +17,7 @@ import chat.rill.core.*
 internal fun EditMessageDialog(view: Inspection, state: Workspace, store: WorkspaceStore, preferences: PreferenceState) {
     val source = view.info as? MessageInfo.Source ?: return
     val text = view.edit?.text ?: return
-    val message = state.messages.find { it.id == view.id }
+    val message = state.messages.messageById(view.id)
     val target = message?.let { state.editTarget(store.client.me.id, policyTime(state.messageRules, it.timestamp)) }
     val busy = state.changing != null
     val changed = source.text != text

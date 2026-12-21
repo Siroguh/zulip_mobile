@@ -18,6 +18,22 @@ import chat.rill.android.R
 import chat.rill.core.*
 import kotlinx.coroutines.launch
 
+/** LazyColumn always receives newest first, even when reverseLayout puts it at the bottom. */
+internal fun List<Long>.displayIndex(id: Long?): Int {
+    val index = binarySearch(id ?: return -1)
+    return if (index < 0) -1 else lastIndex - index
+}
+
+internal fun List<Long>.focusTarget(from: Long?, forward: Boolean, visible: () -> List<Long>): Long? {
+    if (from == null) {
+        val candidates = visible().filter { binarySearch(it) >= 0 }
+        return if (forward) candidates.minOrNull() else candidates.maxOrNull()
+    }
+    val index = binarySearch(from)
+    if (index < 0) return null
+    return getOrNull(if (forward) index + 1 else index - 1)
+}
+
 internal enum class MessageKey(val label: Int, val keys: String, val character: Char? = null) {
     Next(R.string.shortcut_messages, "↓ ↑  ·  J K", 'j'),
     Previous(R.string.shortcut_messages, "K", 'k'),
@@ -97,14 +113,13 @@ internal class MessageFocus {
     }
 
     @Composable
-    fun Bind(list: LazyListState, messages: List<Message>, state: Workspace, positioned: Boolean, leading: Int, dispatch: (Action) -> Unit) {
+    fun Bind(list: LazyListState, messages: List<Message>, ids: List<Long>, state: Workspace, positioned: Boolean, leading: Int, dispatch: (Action) -> Unit) {
         val results = state.screen is Screen.Results
         val muted = state.mutedUsers
         val scope = rememberCoroutineScope()
         val order = remember(messages, muted) {
-            messages.filterNot { it.sender.id in muted || it.conversation.mutedDirect(muted) }.map { it.id }
+            if (muted.isEmpty()) ids else messages.mapNotNull { if (it.sender.id in muted || it.conversation.mutedDirect(muted)) null else it.id }
         }
-        val ids = remember(messages) { messages.asReversed().map { it.id } }
         // A server jump replaces the window. Wait for the new layout before moving keyboard
         // focus, and don't take it back from a text field while the request is in flight.
         var pending by remember { mutableStateOf<Pair<Long, Boolean>?>(null) }
@@ -137,7 +152,7 @@ internal class MessageFocus {
             if (state.loading || state.jump == expected && !positioned && messages.isNotEmpty()) return@LaunchedEffect
             if (state.jump == expected && order.isNotEmpty()) {
                 val id = if (oldest) order.first() else order.last()
-                if (headers[id] == null) list.showAnchor(ids.indexOf(id) + leading, id, !results)
+                if (headers[id] == null) list.showAnchor(ids.displayIndex(id) + leading, id, !results)
                 withFrameNanos {
                     val input = view.context.getSystemService(InputMethodManager::class.java)
                     if (view.hasWindowFocus() && input?.isAcceptingText != true) headers[id]?.requestFocus()
@@ -148,18 +163,11 @@ internal class MessageFocus {
         DisposableEffect(list, ids, order, results, leading) {
             var active = true
             navigate = move@{ from, down ->
-                val forward = down != results
-                val rows = if (forward) order else order.asReversed()
-                val id = if (from == null) {
-                    val visible = list.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Long }.toSet()
-                    rows.firstOrNull { it in visible }
-                } else {
-                    val index = rows.indexOf(from)
-                    if (index < 0) return@move false
-                    rows.getOrNull(index + 1)
+                val id = order.focusTarget(from, down != results) {
+                    list.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Long }
                 } ?: return@move false
                 headers[id]?.let { return@move it.requestFocus() }
-                val index = ids.indexOf(id)
+                val index = ids.displayIndex(id)
                 scope.launch {
                     list.scrollToItem(index + leading)
                     withFrameNanos { if (active) headers[id]?.requestFocus() }

@@ -81,10 +81,12 @@ class UserMutes(private val client: ChatClient, private val scope: CoroutineScop
 
 fun Conversation.mutedDirect(muted: Set<Long>) = this is Conversation.Direct && people.singleOrNull()?.id in muted
 
-fun Workspace.browsableMessages(): List<Message> {
-    if (mutedUsers.isEmpty()) return messages
-    val query = (screen as? Screen.Results)?.query
+internal fun Workspace.hideMutedDirects(): Boolean {
+    if (mutedUsers.isEmpty()) return false
+    val query = (screen as? Screen.Results)?.query ?: return true
     // A with: target overrides even an explicit dm: fallback, possibly with a different person.
-    val explicit = query != null && !query.followsMessage && query.terms.any { it.operator == "dm" && !it.negated }
-    return if (explicit) messages else messages.filterNot { it.conversation.mutedDirect(mutedUsers) }
+    return query.followsMessage || query.terms.none { it.operator == "dm" && !it.negated }
 }
+
+fun Workspace.browsableMessages(): List<Message> =
+    if (hideMutedDirects()) messages.filterNot { it.conversation.mutedDirect(mutedUsers) } else messages

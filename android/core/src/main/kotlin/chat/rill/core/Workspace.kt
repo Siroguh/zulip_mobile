@@ -120,14 +120,21 @@ data class Workspace(
 
     /** A deliberately opened channel shows even a muted channel, but skips its muted topics.
      * Keep the unfiltered page for pagination and for live visibility changes. */
-    fun transcriptMessages(): List<Message> {
-        if (screen is Screen.Results) return browsableMessages()
-        if (screen !is Screen.Timeline) return messages
-        val channel = screen.channel
-        return messages.filter { message ->
-            val chat = message.conversation
-            if (channel != null) chat is Conversation.Thread && chat.channel.id == channel.id && policies[chat.key] != TopicVisibility.Muted
-            else !chat.mutedDirect(mutedUsers) && chat.visibility(policies, subscriptions) != TopicVisibility.Muted
+    private fun inTimeline(chat: Conversation, channel: Channel?): Boolean =
+        if (channel != null) chat is Conversation.Thread && chat.channel.id == channel.id && policies[chat.key] != TopicVisibility.Muted
+        else !chat.mutedDirect(mutedUsers) && chat.visibility(policies, subscriptions) != TopicVisibility.Muted
+
+    fun transcriptMessages(): List<Message> = when (screen) {
+        is Screen.Results -> browsableMessages()
+        is Screen.Timeline -> messages.filter { inTimeline(it.conversation, screen.channel) }
+        else -> messages
+    }
+
+    internal fun transcriptMessage(id: Long): Message? = messages.messageById(id)?.takeIf {
+        when (screen) {
+            is Screen.Results -> !hideMutedDirects() || !it.conversation.mutedDirect(mutedUsers)
+            is Screen.Timeline -> inTimeline(it.conversation, screen.channel)
+            else -> true
         }
     }
 }
@@ -474,7 +481,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val chat = (current.screen as? Screen.Thread)?.chat
         if (chat?.mutedDirect(ids) == true) typing.stop()
         val viewing = current.inspection?.id
-        val hide = viewing != null && current.messages.any { it.id == viewing && it.sender.id in ids }
+        val hide = viewing != null && current.messages.messageById(viewing)?.sender?.id in ids
         if (hide) {
             inspection?.cancel()
             calls.close()
@@ -685,7 +692,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (visit != current.visit || !current.mutesLoaded || current.inspection != null || current.moving != null) return false
         val screen = current.screen
         if (screen !is Screen.Thread && screen !is Screen.Timeline && (screen !is Screen.Results || screen.inbox)) return false
-        val live = current.transcriptMessages().firstOrNull { it.id == message.id } ?: return false
+        val live = current.transcriptMessage(message.id) ?: return false
         if (live.sender != message.sender || live.sender.id in current.mutedUsers || live.conversation.key != message.conversation.key ||
             live.conversation.mutedDirect(current.mutedUsers) || screen is Screen.Thread && screen.chat.key != live.conversation.key) return false
         val chat = if (kind == Reply.Sender) Conversation.Direct.of(listOf(live.sender), client.me) else live.conversation
@@ -1517,7 +1524,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (position is Position.After) return copy(messages = (messages + page.messages).distinctBy { it.id }, newer = after)
         if (position is Position.Around || reconcile) return copy(messages = page.messages, more = before, newer = after, historyLimited = limited)
         val first = page.messages.firstOrNull()?.id
-        val overlap = messages.indexOfFirst { it.id == first }
+        val overlap = first?.let { id -> messages.binarySearchBy(id) { it.id } } ?: -1
         // Only retain older pages when the server snapshot and our window overlap.
         if (!page.oldest && overlap >= 0) return copy(messages = messages.take(overlap) + page.messages)
         return copy(messages = page.messages, more = before, newer = after, historyLimited = limited)
@@ -1723,7 +1730,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     private fun moveTimestamp(move: Move): Long? {
         if (current.moving?.source?.visible(current) == false) return null
-        val loaded = current.messages.firstOrNull { it.id == move.messageId }
+        val loaded = current.messages.messageById(move.messageId)
         if (loaded != null) return loaded.timestamp.takeIf { loaded.conversation.key == move.from.key }
         // A server-proposed starting message can be outside the visible page.
         return current.moving?.takeIf { it.move.from == move.from }?.start?.takeIf { it.id == move.messageId }?.timestamp
@@ -1887,10 +1894,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private val interruptedEdits = mutableMapOf<Long, Inspection>()
 
     private fun inspect(id: Long, detail: Detail, item: String?, selection: MessageInfo.Source? = null) {
-        val message = current.messages.firstOrNull { it.id == id } ?: return
+        val message = current.messages.messageById(id) ?: return
         if (!current.messageRules.canInspect(message, client.me.id, detail)) return
         if (detail == Detail.Edit) {
-            if (current.changing != null || id in pending || message.conversation.mutedDirect(current.mutedUsers) || message !in current.transcriptMessages()) return
+            if (current.changing != null || id in pending || message.conversation.mutedDirect(current.mutedUsers) || current.transcriptMessage(id) == null) return
             typing.stop()
         }
         if (detail == Detail.RenameWidget && message.sender.id != client.me.id) return
@@ -1940,7 +1947,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         currentCoroutineContext().ensureActive()
         if (chat is Conversation.Direct && postingIssue(chat) != null) throw ChatFailure(Problem.QuoteUnavailable)
         val thread = current.screen as? Screen.Thread
-        val live = current.transcriptMessages().firstOrNull { it.id == message.id }
+        val live = current.transcriptMessage(message.id)
         if (chat.key != source.destination || live?.conversation?.key != chat.key || live.sender.id != message.sender.id ||
             thread != null && thread.chat.key != chat.key) throw ChatFailure(Problem.QuoteUnavailable)
         appendQuote(chat, message.id, message.id, live.copy(conversation = chat).quoted(source.text, client.me))
@@ -1989,7 +1996,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if ((change is MessageChange.Star || change == MessageChange.Unread) && current.markingRange) return
         if (change is MessageChange.HidePreviews && !current.canHideLinkPreviews) return
         if (current.changing != null || id in pending) return
-        val message = current.messages.firstOrNull { it.id == id } ?: return
+        val message = current.messages.messageById(id) ?: return
         val view = current.inspection
         if (change is MessageChange.Edit) {
             if (current.editTarget(client.me.id)?.id != id || (view?.info as? MessageInfo.Source)?.text != change.original ||
@@ -2040,7 +2047,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     val access = deleteAccess(message)
                     if (!current.messageRules.deletable(message, access) || client.messageConversation(id).key != message.conversation.key ||
                         current.permissionVersion != version || current.visit != visit ||
-                        current.messages.none { it.id == id && it.html == message.html && it.conversation.key == message.conversation.key } ||
+                        current.messages.messageById(id)?.let { it.html == message.html && it.conversation.key == message.conversation.key } != true ||
                         !current.messageRules.deletable(message, access)) throw ChatFailure(Problem.Forbidden)
                 }
                 // A mark-as-read already in flight must not undo the user's explicit unread action.
@@ -2168,7 +2175,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val screen = current.screen
         val search = screen is Screen.Results && !screen.inbox
         if (current.markingRange || screen !is Screen.Thread && screen !is Screen.Timeline && !(manual && search)) return
-        val ids = current.transcriptMessages().filter { it.unread && it.id in visible && it.id != current.changing && it.id !in reads }.map { it.id }
+        val ids = current.visibleReads(visible, reads.keys)
         if (ids.isEmpty()) return
         pending.read(ids)
         publish()
@@ -2184,7 +2191,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             } catch (e: Exception) {
                 ensureActive()
                 // Automatic reads retry on a subsequent visible snapshot.
-                if (manual && current.messages.any { it.id in ids }) {
+                if (manual && ids.any { current.messages.messageById(it) != null }) {
                     current = current.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)
                 }
             } finally {

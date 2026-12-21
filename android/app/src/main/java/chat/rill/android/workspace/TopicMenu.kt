@@ -281,7 +281,7 @@ internal fun MoveDialog(editor: MoveEditor, state: Workspace, check: suspend (Mo
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(destinationLabel(move.from), style = type.titleSmall)
             if (move.range != MoveRange.EntireTopic) {
-                val timestamp = editor.start?.timestamp ?: state.messages.find { it.id == move.messageId }?.timestamp
+                val timestamp = editor.start?.timestamp ?: state.messages.messageById(move.messageId)?.timestamp
                 if (timestamp != null) Text(stringResource(R.string.move_start, move.messageId, LocalClock.current.exact(timestamp)),
                     style = type.bodySmall, color = palette.onSurfaceVariant)
             }

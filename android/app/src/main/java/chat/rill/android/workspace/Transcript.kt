@@ -58,6 +58,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     val screen = state.screen as? Screen.Thread
     val results = state.screen is Screen.Results
     val messages = remember(state.screen, state.messages, state.policies, state.subscriptions, state.mutedUsers) { state.transcriptMessages() }
+    val ids = remember(messages) { messages.map { it.id } }
     val outgoing = state.outgoing
     val leading = outgoing.size + if (state.newer) 1 else 0
     // Keep a route to the conversation in sight even during a long run of replies.
@@ -110,11 +111,11 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     val reminders by store.schedule.reminders.collectAsStateWithLifecycle()
     val inlineNames = preferences.reactionNames == true
     val inspected = state.inspection?.takeIf { it.detail == Detail.Reactions }
-    val selected = inspected?.let { view -> messages.find { it.id == view.id && !it.collapsed } }
+    val selected = inspected?.let { view -> messages.messageById(view.id)?.takeUnless { it.collapsed } }
     val history = state.inspection?.info as? MessageInfo.History
     val participants = remember(state.inspection, messages, state.mutedUsers) {
         state.inspection?.takeIf { it.detail == Detail.Readers || it.detail == Detail.Voters }?.let { view ->
-            view.participants(messages.find { it.id == view.id }, state.mutedUsers)
+            view.participants(messages.messageById(view.id), state.mutedUsers)
         }
     }
     val names by store.transcriptPeople.state.collectAsStateWithLifecycle()
@@ -124,18 +125,20 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
             store.transcriptPeople.show(emptySet())
             return@LaunchedEffect
         }
-        val rows = if (inlineNames) messages.filter { it.inlineReactions() && it.sender.id !in state.mutedUsers }.associateBy { it.id } else emptyMap()
         snapshotFlow {
-            buildSet {
+            if (inlineNames) list.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Long } else emptyList()
+        }.collect { visible ->
+            store.transcriptPeople.show(buildSet {
                 selected?.reactions?.mapTo(this) { it.userId }
                 history?.revisions?.mapNotNullTo(this) { it.author }
                 participants?.let { addAll(it.ids) }
-                if (rows.isNotEmpty()) for (item in list.layoutInfo.visibleItemsInfo) {
-                    rows[item.key as? Long]?.reactions?.mapTo(this) { it.userId }
+                for (id in visible) {
+                    val row = messages.messageById(id) ?: continue
+                    if (row.inlineReactions() && row.sender.id !in state.mutedUsers) row.reactions.mapTo(this) { it.userId }
                 }
                 removeAll(state.mutedUsers)
-            }
-        }.collect(store.transcriptPeople::show)
+            })
+        }
     }
     val typists = remember(screen?.chat?.key, active, messages, state.mutedUsers) {
         if (screen == null) return@remember emptyMap()
@@ -154,11 +157,11 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     LaunchedEffect(editingWidget) {
         if (editingWidget) {
             val first = list.firstVisibleItemIndex - leading
-            widgetAnchor = messages.asReversed().getOrNull(first)?.id?.let { it to list.firstVisibleItemScrollOffset }
+            widgetAnchor = ids.getOrNull(ids.lastIndex - first)?.let { it to list.firstVisibleItemScrollOffset }
         } else {
             val (id, offset) = widgetAnchor ?: return@LaunchedEffect
             widgetAnchor = null
-            val index = messages.asReversed().indexOfFirst { it.id == id }
+            val index = ids.displayIndex(id)
             if (index >= 0) list.scrollToItem(index + leading, offset)
         }
     }
@@ -171,7 +174,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     LaunchedEffect(state.sentId, messages.lastOrNull()?.id, state.newer, hidden) {
         if (hidden) return@LaunchedEffect
         val sent = state.sentId ?: return@LaunchedEffect
-        if (sent != scrolledTo && !state.newer && messages.any { it.id == sent }) {
+        if (sent != scrolledTo && !state.newer && ids.binarySearch(sent) >= 0) {
             list.scrollToItem(0)
             scrolledTo = sent
             positioned = true
@@ -182,10 +185,10 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     val automatic = enabled && !state.pausedForLink
     // A rejected automatic read restores its dot. Retry on the next visit or viewport
     // change, never in a loop triggered by the rollback itself.
-    LaunchedEffect(owner, list, messages.map { it.id }, automatic, state.jump, hidden) {
+    LaunchedEffect(owner, list, ids, automatic, state.jump, hidden) {
         if (hidden) return@LaunchedEffect
         if (!positioned && state.messages.isNotEmpty()) {
-            val index = messages.asReversed().indexOfFirst { it.id == target }
+            val index = ids.displayIndex(target)
             if (index < 0) list.scrollToItem(0) else list.showAnchor(index + leading, target, !results)
             positioned = true
         }
@@ -197,7 +200,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     }
     if (lookup != null && screen != null) LookupMessages(lookup, store.lookup, state, screen.chat, client.organization)
     if (!hidden && !searching && state.jump == 0L && screen?.target != null && !state.loading && state.problem == null &&
-        messages.none { it.id == target }) {
+        ids.displayIndex(target) < 0) {
         Text(stringResource(R.string.anchor_missing), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             style = type.bodySmall, color = palette.onSurfaceVariant)
     }
@@ -209,7 +212,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
         }
     }
     if (!hidden) Box(Modifier.weight(1f).fillMaxWidth()) {
-        focus.Bind(list, messages, state, positioned, leading, dispatch)
+        focus.Bind(list, messages, ids, state, positioned, leading, dispatch)
         @Composable fun row(message: Message, local: Outgoing? = null, muted: Boolean = false) {
             val channel = (message.conversation as? Conversation.Thread)?.channel
             MessageRow(message, client, focus, channel != null && state.subscriptions[channel.id]?.channel == channel,
@@ -278,7 +281,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
     }
     if (inspected != null) ReactionDialog(selected, names, client.me, store.transcriptPeople::resolve, dispatch)
     else if (history != null) {
-        val message = state.messages.find { it.id == state.inspection?.id }
+        val message = state.inspection?.let { state.messages.messageById(it.id) }
         RevisionHistory(history.revisions, message, state, client.me, names.people) { dispatch(Action.CloseInspection) }
     }
     else state.inspection?.let { view ->

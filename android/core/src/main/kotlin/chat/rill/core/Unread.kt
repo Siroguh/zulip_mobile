@@ -53,9 +53,14 @@ fun Workspace.canUnreadFrom(level: Int): Boolean {
     }
 }
 
+/** A viewport can contain stale keys after a mute or a page change. Recheck only those
+ * rows, keeping the server request in history order regardless of scroll direction. */
+internal fun Workspace.visibleReads(visible: List<Long>, pending: Set<Long>): List<Long> =
+    visible.distinct().filter { it != changing && it !in pending && transcriptMessage(it)?.unread == true }.sorted()
+
 fun Workspace.unreadFrom(id: Long, level: Int): UnreadFrom? {
     if (!canUnreadFrom(level) || inspection != null || moving != null) return null
-    val message = transcriptMessages().find { it.id == id } ?: return null
+    val message = transcriptMessage(id) ?: return null
     val chat = message.conversation
     if (message.sender.id in mutedUsers || chat.mutedDirect(mutedUsers) || chat.key in topicMoves ||
         screen is Screen.Thread && screen.chat.key != chat.key) return null
