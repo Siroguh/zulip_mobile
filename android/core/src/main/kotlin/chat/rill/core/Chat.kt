@@ -63,6 +63,13 @@ data class Message(
         if (unread == this.unread && starred == this.starred && collapsed == this.collapsed && reactions === this.reactions) return this
         return copy(unread = unread, starred = starred, collapsed = collapsed, reactions = reactions).also { it.rendered = rendered }
     }
+
+    internal fun withChannelPrivacy(subscriptions: Map<Long, Subscription>): Message {
+        val thread = conversation as? Conversation.Thread ?: return this
+        val channel = thread.channel.withPrivacy(subscriptions)
+        if (channel === thread.channel) return this
+        return copy(conversation = thread.copy(channel = channel)).also { it.rendered = rendered }
+    }
     val topicMatches by lazy { match?.topicRanges((conversation as? Conversation.Thread)?.topic.orEmpty()).orEmpty() }
     val preview get() = widget?.let { listOf(it.title).plus(it.items.map(WidgetItem::label)).joinToString(" ") } ?: body.preview
     // Filtering must never start or wait for an HTML parse on the UI thread.

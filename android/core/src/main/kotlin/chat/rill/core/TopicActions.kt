@@ -46,6 +46,26 @@ enum class TopicVisibility { Default, Muted, Unmuted, Followed }
 
 fun topicKey(channelId: Long, name: String) = "channel:$channelId:${name.lowercase()}"
 
+/** Messages carry the channel ID and name. Only a matching subscription supplies privacy. */
+internal fun Channel.withPrivacy(subscriptions: Map<Long, Subscription>): Channel {
+    val joined = subscriptions[id]?.channel ?: return this
+    return if (joined.id == id && joined.name == name && joined.private != private) joined else this
+}
+
+internal fun List<Message>.withChannelPrivacy(subscriptions: Map<Long, Subscription>): List<Message> =
+    if (subscriptions.isEmpty()) this else replacingEach { it.withChannelPrivacy(subscriptions) }
+
+internal fun List<MessageUpdate>.resolveArrivals(subscriptions: Map<Long, Subscription>): List<MessageUpdate> {
+    var changed: MutableList<MessageUpdate>? = null
+    for ((index, update) in withIndex()) if (update is MessageUpdate.New) {
+        val resolved = update.message.withChannelPrivacy(subscriptions)
+        if (resolved === update.message) continue
+        if (changed == null) changed = toMutableList()
+        changed[index] = update.copy(message = resolved)
+    }
+    return changed ?: this
+}
+
 /** Display names are never conversation keys, narrow operands or wire topics. */
 data class TopicRules(
     val emptyLabel: String? = null,

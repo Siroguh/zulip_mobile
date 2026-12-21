@@ -37,6 +37,10 @@ Tap **Getting started with Rill** to browse channels, find topics, catch up in I
 
 ![Recent conversations, unread topics grouped by channel in Inbox, and a message opened with automatic reading paused](android/docs/reading.png)
 
+A lock marks a private channel. In **Recent** or **Inbox**, tap the menu beside a topic to follow it, mute it or change its read status without opening the conversation.
+
+![Private topic actions in Recent, the unread topic in Inbox and its follow status in Configured topics](android/docs/private-topics.png)
+
 ![A match in an earlier reply, the highlighted message in Inbox layout, and a matching DM in Direct](android/docs/local-search.png)
 
 ### Printing messages

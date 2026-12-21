@@ -198,7 +198,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                     for ((source, threads) in list) {
                         val folded = foldable && source.id in filter.foldedChannels
                         item("inbox:${source.id}") {
-                            FolderHeading("#${source.name}", threads.sumOf { it.count }, folded, foldable, unread = true,
+                            FolderHeading("#${source.name}", threads.sumOf { it.count }, folded, foldable, unread = true, channel = source,
                                 mark = mark?.let { read -> { read(Feed.ChannelHistory(source)) } }) {
                                 val ids = if (folded) filter.foldedChannels - source.id else filter.foldedChannels + source.id
                                 dispatch(Action.FilterInbox(filter.copy(foldedChannels = ids)))
@@ -398,6 +398,13 @@ private fun ConversationRow(message: Message?, unread: Boolean, me: Person,
 }
 
 @Composable
+internal fun ChannelSymbol(channel: Channel) {
+    val label = if (channel.private) stringResource(R.string.private_channel) else null
+    val icon = if (channel.private) R.drawable.ms_lock_fill else R.drawable.ms_tag
+    Symbol(icon, Modifier.size(16.dp).semantics { if (label != null) contentDescription = label }, palette.onSurfaceVariant)
+}
+
+@Composable
 private fun ConversationSummary(modifier: Modifier, chat: Conversation, message: Message?, unread: Boolean, me: Person,
                                 availability: AvailabilityState?, count: UnreadRow?, visibility: TopicVisibility?, grouped: Boolean,
                                 match: LocalMatch?) {
@@ -408,11 +415,9 @@ private fun ConversationSummary(modifier: Modifier, chat: Conversation, message:
         .padding(start = if (grouped) 48.dp else 16.dp, end = if (count != null) 4.dp else 16.dp, top = 13.dp, bottom = 13.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)) {
         if (!grouped) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Symbol(when {
-                channel != null -> R.drawable.ms_tag
-                chat is Conversation.Direct && chat.people.size > 1 -> R.drawable.ms_group
-                else -> R.drawable.ms_chat_bubble
-            }, Modifier.size(16.dp), muted)
+            if (channel != null) ChannelSymbol(channel)
+            else Symbol(if (chat is Conversation.Direct && chat.people.size > 1) R.drawable.ms_group else R.drawable.ms_chat_bubble,
+                Modifier.size(16.dp), muted)
             val person = (chat as? Conversation.Direct)?.people?.singleOrNull()?.takeUnless { it.id in hidden }
             val status = if (person == null) null else availability?.description(person)
             StatusText(status, Modifier.weight(1f), channel?.name ?: stringResource(R.string.direct_messages), type.labelMedium, maxLines = 1)

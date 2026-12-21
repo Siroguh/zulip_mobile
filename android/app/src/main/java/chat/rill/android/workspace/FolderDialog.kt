@@ -22,7 +22,7 @@ import chat.rill.core.*
 
 @Composable
 internal fun FolderHeading(name: String, count: Int, folded: Boolean, toggle: Boolean, unread: Boolean = false,
-                          mark: (() -> Unit)? = null, click: () -> Unit) {
+                          channel: Channel? = null, mark: (() -> Unit)? = null, click: () -> Unit) {
     val status = stringResource(if (folded) R.string.folder_collapsed else R.string.folder_expanded)
     val action = if (toggle) Modifier.clickable(onClick = click).semantics { stateDescription = status } else Modifier
     val label = if (unread) stringResource(R.string.unread_count, count) else count.toString()
@@ -30,6 +30,7 @@ internal fun FolderHeading(name: String, count: Int, folded: Boolean, toggle: Bo
         Row(Modifier.weight(1f).then(action).heightIn(min = 48.dp).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (toggle) Symbol(R.drawable.ms_chevron_right, Modifier.rotate(if (folded) 0f else 90f), palette.onSurfaceVariant)
+            if (channel?.private == true) ChannelSymbol(channel)
             Text(name, Modifier.weight(1f), style = type.titleSmall)
             if (mark == null) Text(label, style = type.labelSmall, color = palette.onSurfaceVariant)
         }

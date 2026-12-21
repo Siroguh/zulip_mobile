@@ -12440,6 +12440,82 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `private topics in Recent retain menu actions through live arrivals Back and lookup without accepting stale targets`() = runTest {
+        val source = Client()
+        val joined = channel.copy(private = true)
+        val thread = first.copy(channel = joined)
+        val initial = Message(10, source.me, first, 0, "hello", false)
+        source.pageFor = { _, _ -> Page(listOf(initial), true) }
+        val writes = mutableListOf<Conversation.Thread>()
+        val client = object : ChatClient by source {
+            override suspend fun visibility(thread: Conversation.Thread, value: TopicVisibility) { writes += thread }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Preferences(emptyMap(), featureLevel = 525),
+            Change.Unreads(emptyList()), Change.Subscriptions(listOf(Subscription(joined)))))
+        advanceUntilIdle()
+        val recent = store.state.value
+        assertEquals(thread, recent.messages.single().conversation)
+        assertNotNull(recent.listedUnread(Feed.Chat(thread), 525))
+        assertNull(recent.listedUnread(Feed.Chat(first), 525))
+        store.dispatch(Action.SetVisibility(TopicVisibility.Followed, first))
+        store.dispatch(Action.SetVisibility(TopicVisibility.Followed, thread))
+        advanceUntilIdle()
+        assertEquals(listOf(thread), writes)
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(thread), store.state.value.screen)
+        store.lookup.open()
+        advanceUntilIdle()
+        store.lookup.refresh()
+        advanceUntilIdle()
+        assertEquals(thread, store.lookup.state.value!!.messages.single().conversation)
+        val arrival = initial.copy(id = 11, conversation = second)
+        source.updates.emit(setOf(Change.MessageUpdates(listOf(MessageUpdate.New(arrival)))))
+        advanceUntilIdle()
+        val next = second.copy(channel = joined)
+        assertEquals(next, store.lookup.state.value!!.messages.last().conversation)
+        store.lookup.close()
+        store.dispatch(Action.Back)
+        assertEquals(next, store.state.value.messages.last().conversation)
+        val follow = Action.SetVisibility(TopicVisibility.Followed, next)
+        for (items in listOf(listOf(Subscription(joined.copy(name = "Renamed"))), emptyList())) {
+            source.updates.emit(setOf(Change.Subscriptions(items)))
+            advanceUntilIdle()
+            store.dispatch(follow)
+            advanceUntilIdle()
+        }
+        assertEquals(listOf(thread), writes)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `late channel privacy changes update the open topic and its history without replacing drafts`() = runTest {
+        val source = Client()
+        val initial = Message(10, source.me, first, 0, "hello", false)
+        source.pageFor = { _, _ -> Page(listOf(initial), true) }
+        val store = WorkspaceStore(source, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        store.dispatch(Action.Open(first, 10))
+        advanceUntilIdle()
+        store.dispatch(Action.Edit("keep"))
+        val visit = store.state.value.visit
+        for (private in listOf(true, false)) {
+            val joined = channel.copy(private = private)
+            source.updates.emit(setOf(Change.Subscriptions(listOf(Subscription(joined)))))
+            advanceUntilIdle()
+            val state = store.state.value
+            assertEquals(visit, state.visit)
+            assertEquals("keep", state.draft)
+            assertEquals(Screen.Thread(first.copy(channel = joined), 10), state.screen)
+            assertEquals(first.copy(channel = joined), state.messages.single().conversation)
+            assertSame(initial.body, state.messages.single().body)
+        }
+        sync.cancelAndJoin()
+    }
+
     @Test fun `Inbox and Recent topic menus check exact current destinations without opening or reading messages`() = runTest {
         val source = Client()
         val writes = mutableListOf<ConfiguredTopic>()

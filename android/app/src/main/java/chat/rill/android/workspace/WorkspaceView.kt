@@ -540,6 +540,7 @@ private fun Header(state: Workspace, organization: String, availability: Availab
     }
     Column(modifier.padding(horizontal = 4.dp, vertical = 6.dp), verticalArrangement = Arrangement.Center) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            screen.channelContext?.takeIf { it.private }?.let { ChannelSymbol(it) }
             Text(title, Modifier.weight(1f, fill = false), style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (count != null) UnreadCount(count)
         }

@@ -68,11 +68,11 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
         val cached = if (caughtUp(feed)) cache.forDisplay(feed) else null
         if (cached != null) {
             cancelRequest()
-            current = LookupPage(feed, messages = cached.messages, more = !cached.oldest && cached.messages.isNotEmpty(),
+            current = LookupPage(feed, messages = cached.messages.withChannelPrivacy(workspace().subscriptions), more = !cached.oldest && cached.messages.isNotEmpty(),
                 limited = cached.historyLimited, loading = false)
         } else {
             val preview = if (feed is Feed.Chat) cache.preview(feed) else emptyList()
-            load(LookupPage(feed, messages = preview))
+            load(LookupPage(feed, messages = preview.withChannelPrivacy(workspace().subscriptions)))
         }
     }
 
@@ -155,7 +155,7 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
         val invalidate = changes.any { it == Change.Registered || it == Change.Channels || it is Change.Subscriptions ||
             it == Change.People || it == Change.AccountChanged || it == Change.Groups || it is Change.Retention ||
             it is Change.TopicMoves || it is Change.Linkifiers }
-        val updates = changes.filterIsInstance<Change.MessageUpdates>().singleOrNull()?.items
+        val updates = changes.filterIsInstance<Change.MessageUpdates>().singleOrNull()?.items?.resolveArrivals(workspace().subscriptions)
         val visibility = changes.any { it is Change.Visibility }
         if (!invalidate && updates == null && !visibility && Change.History !in changes && Change.NewMessage !in changes) return
         // A search's membership and highlights are server-defined. Recent is filtered
@@ -183,7 +183,7 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
             try {
                 val limit = if (older || newer) historyPageSize else page.messages.size.coerceIn(historyPageSize, 999)
                 val response = topics.load { client.messages(page.feed, position, limit) }
-                val rows = response.messages
+                val rows = response.messages.withChannelPrivacy(workspace().subscriptions)
                 val messages = when {
                     older -> (rows + page.messages).distinctBy { it.id }
                     newer -> (page.messages + rows).distinctBy { it.id }

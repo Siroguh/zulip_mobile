@@ -89,6 +89,18 @@ data class Workspace(
     val problem: Problem? = null,
 ) {
     val policies get() = topicSettings.policies
+    internal fun withChannelPrivacy(): Workspace {
+        val rows = messages.withChannelPrivacy(subscriptions)
+        val source = screen.channelContext
+        val channel = source?.withPrivacy(subscriptions)
+        val destination = if (channel == null || channel === source) screen else when (screen) {
+            is Screen.Thread -> screen.copy(chat = (screen.chat as Conversation.Thread).copy(channel = channel))
+            is Screen.Topics -> screen.copy(channel = channel)
+            is Screen.Timeline -> screen.copy(channel = channel)
+            else -> screen
+        }
+        return if (rows === messages && destination === screen) this else copy(messages = rows, screen = destination)
+    }
     val orderedSubscriptions get() = subscriptions.values.sortedWith(compareByDescending<Subscription> { it.options.pinned }
         .thenBy { it.options.muted }.thenBy { it.channel.name.lowercase() })
     val channels get() = orderedSubscriptions.map { it.channel }
@@ -228,7 +240,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private var current = mutable.value
         set(value) {
             if (value.topicSettings !== field.topicSettings || value.subscriptions !== field.subscriptions) cache.invalidateCombined()
-            field = value
+            // A subscription snapshot can arrive after history. Never rescan pages on a flag or draft change.
+            field = if (value.subscriptions !== field.subscriptions || value.visit != field.visit) value.withChannelPrivacy() else value
             publish()
         }
     private fun publish() { mutable.value = outbox.display(pending.display(current)) }
@@ -1201,16 +1214,17 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             val feed = current.feed
             val incremental = updates != null && feed != null && feed !is Feed.Results && current.problem == null
             if (updates != null) {
-                pageChanges?.updates?.addAll(updates)
-                val remaining = if (readFlags.isEmpty()) updates else updates.filterNot { it is MessageUpdate.Flags && it.flag == MessageUpdate.Flag.Read }
+                val resolved = if (arrivals.isEmpty()) updates else updates.resolveArrivals(current.subscriptions)
+                pageChanges?.updates?.addAll(resolved)
+                val remaining = if (readFlags.isEmpty()) resolved else resolved.filterNot { it is MessageUpdate.Flags && it.flag == MessageUpdate.Flag.Read }
                 pending.receive(remaining)
-                updateCache(updates)
+                updateCache(resolved)
                 if (arrivals.isNotEmpty()) receiveTopics(arrivals)
                 if (!current.newer && current.problem == null) outbox.rendered(arrivals)
                 if (incremental) {
                     // Already applied reads to existing messages above. Replay them in
                     // order when a new message can also be marked read in this batch.
-                    val batch = if (arrivals.isEmpty()) remaining else updates
+                    val batch = if (arrivals.isEmpty()) remaining else resolved
                     val rows = current.messages.updated(requireNotNull(feed), batch, !current.newer)
                     if (rows !== current.messages) current = current.copy(messages = rows) else publish()
                     if (arrivals.isNotEmpty()) links.topics.load { Page(arrivals.map { it.message }, false) }
@@ -1324,9 +1338,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             else -> cache.restore(current, landing, next.visit)
         }
         if (restored != null) {
-            current = restored
+            current = if (restored.messages === current.messages) restored else restored.withChannelPrivacy()
             emptyThreadWindow = restored.screen is Screen.Thread && restored.messages.isEmpty()
-        } else if (current.messages.isEmpty()) current = current.copy(messages = cache.preview(current, landing))
+        } else if (current.messages.isEmpty()) current = current.copy(messages = cache.preview(current, landing).withChannelPrivacy(current.subscriptions))
         checkPosting()
         if (restored == null || subscriptionsStale && current.screen == Screen.Home(Tab.Channels)) {
             if (!restoreInbox()) load(reconcile = next.messages.isEmpty() && current.messages.isNotEmpty() ||
@@ -1337,7 +1351,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
 
     private fun restoreInbox(): Boolean {
-        val messages = cache.inboxMessages(current) ?: return false
+        val messages = cache.inboxMessages(current)?.withChannelPrivacy(current.subscriptions) ?: return false
         // Switching All topics can supersede an in-flight request for the previous scope.
         request?.cancel()
         pageChanges = null
@@ -1405,7 +1419,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                         val receive = if (feed == Feed.Recent && position == Position.Latest) offlineHistory.receiver() else null
                         val receipts = outbox.snapshot(feed)
                         val snapshot = links.topics.load { client.messages(feed, position, limit) }
-                        val page = requireNotNull(writes).apply(snapshot, feed, position)
+                        val received = requireNotNull(writes).apply(snapshot, feed, position)
+                        val page = received.copy(messages = received.messages.withChannelPrivacy(current.subscriptions))
                         if (position == Position.Latest && page.newest) outbox.reconcile(receipts, page)
                         receive?.invoke(page)
                         val jump = searchPosition != null || position is Position.Date || position == Position.FirstUnread ||

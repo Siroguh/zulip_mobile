@@ -344,8 +344,8 @@ internal fun FeedDestination(message: Message, open: () -> Unit) {
             links.url(Screen.Thread(message.conversation), message.id)?.let { copy(it, thread?.channel, thread?.topic, false) }
         }),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Symbol(if (message.conversation is Conversation.Direct) R.drawable.ms_chat_bubble else R.drawable.ms_tag,
-            Modifier.size(16.dp), palette.onSurfaceVariant)
+        if (thread != null) ChannelSymbol(thread.channel)
+        else Symbol(R.drawable.ms_chat_bubble, Modifier.size(16.dp), palette.onSurfaceVariant)
         val label = destinationLabel(message.conversation).removePrefix("#")
         val highlight = palette.secondary.copy(alpha = .24f)
         val title = remember(label, message, highlight) { buildAnnotatedString {

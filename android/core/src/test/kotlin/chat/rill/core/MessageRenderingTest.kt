@@ -7,6 +7,30 @@ class MessageRenderingTest {
     private val chat = Conversation.Thread(Channel(10, "design"), "Layout")
     private val row = Message(10, Person(1, "Alex"), chat, 1, "<p><strong>Heading</strong></p>", true)
 
+    @Test fun `channel privacy requires a matching ID and exact name and preserves the rendered message`() {
+        val joined = chat.channel.copy(private = true)
+        val rows = listOf(row)
+        for (different in listOf(joined.copy(id = 11), joined.copy(name = "Design"), chat.channel)) {
+            assertSame(rows, rows.withChannelPrivacy(mapOf(10L to Subscription(different))))
+        }
+        val subscriptions = mapOf(10L to Subscription(joined))
+        val resolved = rows.withChannelPrivacy(subscriptions)
+        assertSame(resolved, resolved.withChannelPrivacy(subscriptions))
+        assertEquals(chat.copy(channel = joined), resolved.single().conversation)
+        assertSame(row.body, resolved.single().body)
+        assertSame(chat, row.conversation)
+        for (screen in listOf(Screen.Timeline(chat.channel), Screen.Topics(chat.channel))) {
+            val state = Workspace(screen = screen, subscriptions = subscriptions, mutesLoaded = true).withChannelPrivacy()
+            assertEquals(joined, state.screen.channelContext)
+            assertNull(state.newTopicIssue(joined))
+            assertEquals(PostingIssue.Unavailable, state.newTopicIssue(chat.channel))
+        }
+        val updates = listOf(MessageUpdate.New(row, "local"), MessageUpdate.Flags(setOf(10), MessageUpdate.Flag.Read, true))
+        val events = updates.resolveArrivals(subscriptions)
+        assertEquals(MessageUpdate.New(resolved.single(), "local"), events.first())
+        assertSame(updates.last(), events.last())
+    }
+
     @Test fun `single message events locate the row without rebuilding unrelated history`() {
         val reaction = Reaction(Emoji("wave"), 2)
         val pages = List(10_000) { row.copy(id = it * 2L + 1) }

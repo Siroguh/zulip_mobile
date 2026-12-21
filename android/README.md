@@ -310,6 +310,8 @@ On Zulip 11.0 (feature level 407) or later, administrators can use **Organizatio
 
 ## Channels
 
+A lock identifies private channels in Recent, Inbox, feeds, search results and conversation headers. Open a topic’s menu in Recent or Inbox to follow or mute it without opening the conversation. These controls require a current subscription matching the channel ID and name.
+
 Tap the header of a topic, channel feed or topic list to open **Channel information**. Read the full description, open a linked conversation or see the subscriber count when the server provides it. **Browse channels** searches the visible description, including link labels. Spoiler contents stay out of previews and search.
 
 Channel administrators can use **Edit channel** to pin references in the description. Use `#**design**`, `#**design>Inbox layout**`, `#**design>Inbox layout@109**` or `[label](URL)`. The editor keeps the Markdown source. Images appear as links. Saving from a topic keeps the topic and reply open. From feature level 349, administrators can also edit the name, description and folder of a channel they can browse without joining it.

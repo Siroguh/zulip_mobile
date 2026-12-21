@@ -107,7 +107,10 @@ internal fun ConfiguredTopics(browser: TopicBrowser, state: Workspace, level: In
                         Column(Modifier.weight(1f).combinedClickable(enabled = state.changing == null, onClickLabel = stringResource(R.string.open_link),
                             onLongClickLabel = stringResource(R.string.topic_actions), onLongClick = { menu = true }, onClick = { dispatch(Action.Open(chat)) })
                             .heightIn(min = 56.dp).padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(destinationLabel(chat), style = type.titleSmall, color = palette.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (chat.channel.private) ChannelSymbol(chat.channel)
+                                Text(destinationLabel(chat), style = type.titleSmall, color = palette.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            }
                             val labels = listOfNotNull(stringResource(row.visibility.label),
                                 if (sub.options.muted) stringResource(R.string.in_muted_channel) else null,
                                 row.updated?.let { timeLabel(it, full = true) })
