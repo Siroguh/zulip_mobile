@@ -280,6 +280,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private fun confirm(update: MessageUpdate, stars: Int? = current.starCount, unread: UnreadMark? = null) {
         pageChanges?.updates?.add(update)
         cache.update(listOf(update))
+        if (update is MessageUpdate.Flags) offlineHistory.confirmed(update)
         val counts = if (update is MessageUpdate.Flags && update.flag == MessageUpdate.Flag.Read)
             current.unreads?.let { pending.confirmedReads.confirm(it, update.ids, unread) } else current.unreads
         current = current.copy(messages = current.messages.map { it.apply(update) }, starCount = stars, unreads = counts)

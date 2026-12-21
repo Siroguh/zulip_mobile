@@ -411,6 +411,83 @@ class WorkspaceTest {
         assertFalse(history.state.value.enabled)
     }
 
+    @Test fun `live read flags reuse offline rows without renewing the snapshot or fetching Recent`() = runTest {
+        val client = Client()
+        var now = 500L
+        val writes = mutableListOf<OfflineCopy?>()
+        val history = OfflineHistory(client, this, OfflineStorage(OfflineSize.Small) { _, value -> writes.add(value) }) { now }
+        val state = Workspace(mutesLoaded = true)
+        history.apply(setOf(Change.Registered, Change.MutedUsers(emptySet())), state)
+        val message = Message(10, client.me, first, 100, "Initial", true)
+        history.receiver()!!(Page(listOf(message, message.copy(id = 11), message.copy(id = 12)), true))
+        val initial = history.state.first { !it.busy }.copy!!
+        writes.clear()
+        now += 60
+        fun update(vararg flags: MessageUpdate.Flags) = history.apply(setOf(Change.History, Change.MessageUpdates(flags.toList())), state)
+        val read = MessageUpdate.Flags(setOf(10L), MessageUpdate.Flag.Read, true)
+        val unread = read.copy(enabled = false)
+        update(read.copy(ids = setOf(99L)), read, unread)
+        assertSame(initial, history.state.value.copy)
+        history.confirmed(read)
+        val confirmed = history.state.value.copy
+        update(read)
+        assertSame(confirmed, history.state.value.copy)
+        assertEquals(listOf(false, true, true), history.state.value.copy!!.rows.map { it.unread })
+        update(read.copy(ids = setOf(11L)))
+        advanceUntilIdle()
+        val saved = writes.single()!!
+        assertEquals(initial.savedAt, saved.savedAt)
+        assertSame(initial.rows.last(), saved.rows.last())
+        assertEquals(listOf(false, false, true), saved.rows.map { it.unread })
+        update(read.copy(ids = emptySet(), all = true), unread)
+        advanceUntilIdle()
+        assertEquals(listOf(true, false, false), writes.last()!!.rows.map { it.unread })
+        update(unread)
+        advanceUntilIdle()
+        assertEquals(2, writes.size)
+        assertEquals(0, client.fetches)
+        assertNull(history.receiver())
+        now += OfflineCopy.lifetime
+        update(read)
+        assertNotNull(history.receiver())
+        history.remove()
+        advanceUntilIdle()
+        assertNull(writes.last())
+    }
+
+    @Test fun `late offline writes cannot reverse visibility changes and mixed history still revalidates`() = runTest {
+        val client = Client()
+        val state = Workspace(mutesLoaded = true)
+        val finish = CompletableDeferred<Unit>()
+        var stored: OfflineCopy? = null
+        val history = OfflineHistory(client, this, OfflineStorage(OfflineSize.Small) { _, value ->
+            if (value?.rows?.singleOrNull()?.unread == false) withContext(NonCancellable) { finish.await() }
+            stored = value
+        })
+        val message = Message(10, client.me, first, 100, "Initial", true)
+        history.apply(setOf(Change.Registered, Change.MutedUsers(emptySet())), state)
+        val before = history.receiver()!!
+        val read = MessageUpdate.Flags(setOf(10L), MessageUpdate.Flag.Read, true)
+        val changes = setOf(Change.History, Change.MessageUpdates(listOf(read)))
+        history.apply(changes, state)
+        before(Page(listOf(message.copy(id = 9)), true))
+        history.receiver()!!(Page(listOf(message), true))
+        assertEquals(10L, history.state.first { !it.busy }.copy!!.rows.single().id)
+        history.apply(changes, state)
+        runCurrent()
+        assertFalse(history.state.value.copy!!.rows.single().unread)
+        history.apply(changes + Change.MutedUsers(setOf(client.me.id)), state.copy(mutedUsers = setOf(client.me.id)))
+        assertNull(history.state.value.copy)
+        finish.complete(Unit)
+        history.receiver()!!(Page(listOf(message), true))
+        history.state.first { !it.busy }
+        assertTrue(stored!!.rows.isEmpty())
+        history.apply(setOf(Change.History, Change.ReadFlags(listOf(read))), state)
+        assertNull(history.state.value.copy)
+        assertNotNull(history.receiver())
+        history.remove()
+    }
+
     @Test fun `offline capture waits for muted users and cannot return after removal during a slow request`() = runTest {
         val client = Client()
         var stored: OfflineCopy? = null

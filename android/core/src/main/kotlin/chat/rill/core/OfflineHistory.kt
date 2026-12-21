@@ -63,8 +63,8 @@ data class OfflineState(val size: OfflineSize?, val copy: OfflineCopy? = null, v
     val enabled get() = size != null
 }
 
-/** Only a fresh Recent response can replace a snapshot. Older pages, searches and
- * retained navigation state must never resurrect deleted or inaccessible rows. */
+/** Only a fresh Recent response can supply rows. Live read flags can update existing
+ * rows but must never extend their lifetime or resurrect inaccessible messages. */
 class OfflineHistory internal constructor(private val client: ChatClient, private val scope: CoroutineScope,
                                           private val storage: OfflineStorage?, private val now: () -> Long = { System.currentTimeMillis() / 1000 }) {
     private val mutable = MutableStateFlow(OfflineState(storage?.size))
@@ -104,13 +104,54 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
         emptyLabel = workspace.topicRules.emptyLabel
         val size = mutable.value.size ?: return
         val updates = changes.filterIsInstance<Change.MessageUpdates>().singleOrNull()?.items
-        val affectsCopy = updates == null || updates.any { it is MessageUpdate.Flags &&
-            (it.flag == MessageUpdate.Flag.Read || it.flag == MessageUpdate.Flag.Collapsed) }
-        if (changes.any { it == Change.Registered || it == Change.History && affectsCopy || it == Change.Channels || it == Change.AccountChanged ||
+        val flags = updates?.filterIsInstance<MessageUpdate.Flags>()
+        val contentChanged = Change.History in changes && (flags == null || flags.any { it.flag == MessageUpdate.Flag.Collapsed })
+        if (contentChanged || changes.any { it == Change.Registered || it == Change.Channels || it == Change.AccountChanged ||
                 it == Change.People || it == Change.Groups || it is Change.Retention || it is Change.MutedUsers || it is Change.TopicMoves ||
                 it is Change.Subscriptions || it is Change.Visibility }) {
             replace(size, fetch = true)
-        } else if (Change.NewMessage in changes) replace(size, fetch = true, invalidate = false)
+            return
+        }
+        val reads = flags.orEmpty().filter { it.flag == MessageUpdate.Flag.Read }
+        if (Change.NewMessage in changes) replace(size, fetch = true, invalidate = false)
+        else if (reads.isNotEmpty()) updateReads(reads)
+    }
+
+    internal fun confirmed(update: MessageUpdate.Flags) {
+        if (update.flag == MessageUpdate.Flag.Read && connected && mutable.value.copy != null && recent == null)
+            updateReads(listOf(update))
+    }
+
+    private fun updateReads(reads: List<MessageUpdate.Flags>) {
+        val state = mutable.value
+        val size = state.size ?: return
+        val copy = state.copy
+        // A pending Recent request may predate this batch. Replace its receiver so a
+        // late response cannot overwrite newer flags, including for rows not yet saved.
+        if (!connected || recent != null || state.problem != null || copy == null || !copy.available(now())) {
+            replace(size, fetch = true, invalidate = false)
+            return
+        }
+        val rows = copy.rows.map { row ->
+            val flag = reads.lastOrNull { it.all || row.id in it.ids } ?: return@map row
+            val unread = !flag.enabled
+            if (row.unread == unread) row else row.copy(unread = unread)
+        }
+        if (rows == copy.rows) return
+        val updated = copy.copy(rows = rows)
+        // Publish before writing so the next batch includes every preceding change.
+        request?.cancel()
+        mutable.value = OfflineState(size, updated, busy = true)
+        request = scope.launch {
+            try {
+                writes.withLock { storage?.save?.invoke(size, updated) }
+                ensureActive()
+                mutable.value = OfflineState(size, updated)
+            } catch (_: Exception) {
+                ensureActive()
+                mutable.value = OfflineState(size, updated, problem = Problem.Storage)
+            }
+        }
     }
 
     internal fun mutesChanged(ids: Set<Long>) {
