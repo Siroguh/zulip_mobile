@@ -23,4 +23,3 @@
 
 - [ ] Render numbered equations and additional LaTeX layouts.
 - [ ] Preserve rich formatting and include media when printing messages.
-- [ ] Allow authorized users to edit workplace billing group membership.

@@ -24,6 +24,7 @@ class PermissionList(directory: GroupDirectory, options: PermissionOptions, hidd
 data class PermissionChoices<R>(
     val directory: GroupDirectory, val editable: Map<R, PermissionOptions>, val guests: Set<Long>,
     val muted: Set<Long>, val me: Long, val actor: UserRole,
+    val bots: Set<Long> = emptySet(),
 ) {
     fun choices(rule: R): GroupDirectory {
         val allowGuests = editable[rule]?.everyone == true
@@ -61,7 +62,8 @@ internal suspend fun <R> ChatClient.permissionChoices(rules: Map<R, PermissionOp
         val people = users.map { it.person }.sortedWith(compareBy<Person, String>(String.CASE_INSENSITIVE_ORDER) { it.name }.thenBy { it.id })
         val guests = users.filter { it.role == UserRole.Guest || it.botRole == UserRole.Guest }.mapTo(mutableSetOf()) { it.person.id }
         val actor = users.singleOrNull { it.person.id == self }?.role ?: UserRole.Unknown
-        return PermissionChoices(GroupDirectory(groups, people), rules, guests, muted, self, actor)
+        val bots = users.filter { it.role == UserRole.Bot }.mapTo(mutableSetOf()) { it.person.id }
+        return PermissionChoices(GroupDirectory(groups, people), rules, guests, muted, self, actor, bots)
     }
     return if (rows.size < 512) build() else withContext(Dispatchers.Default) { build() }
 }

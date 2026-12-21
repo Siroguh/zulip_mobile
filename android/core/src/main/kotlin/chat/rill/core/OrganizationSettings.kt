@@ -107,6 +107,7 @@ data class OrganizationPanel(
 
 class OrganizationSettings(private val client: ChatClient, private val scope: CoroutineScope, muted: () -> Set<Long> = { emptySet() },
                            now: () -> Long = { System.currentTimeMillis() / 1000 },
+                           groupsChanged: () -> Unit = {},
                            private val updated: (RetentionPolicy) -> Unit) {
     private val mutable = MutableStateFlow<OrganizationPanel?>(null)
     val state = mutable.asStateFlow()
@@ -119,7 +120,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
     val exports = OrganizationExports(client, scope)
     val joining = Joining(client, scope)
     val fields = ProfileFieldSettings(client, scope)
-    val permissions = OrganizationPermissions(client, scope, muted)
+    val permissions = OrganizationPermissions(client, scope, groupsChanged, muted)
     val usage = UsageStatistics(client, scope) { mutable.value?.let { it.canViewUsage && !it.loading && !it.saving } == true }
     val deactivation = OrganizationDeactivation(client, scope, now) { open() }
     val reset = PreferenceReset(client, scope) { open() }

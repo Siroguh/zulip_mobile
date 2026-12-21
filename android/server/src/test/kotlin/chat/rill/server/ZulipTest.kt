@@ -408,6 +408,31 @@ class ZulipTest {
         assertFalse(client.profile(2).fields.any { it.id == github.id })
     }
 
+    @Test fun `workplace assignment is read separately and a direct change posts only the member delta`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val sample = fixture("workplace-group")
+            val rule = sample.substringAfter("\"realm_workplace_users_group\": ").substringBefore(",\n")
+            server.reply(fixture("organization-permissions").replace("\"realm_workplace_users_group\":9", "\"realm_workplace_users_group\":$rule"))
+            server.reply("{}")
+            val workplace = client.organizationDefaults().permissions!!.workplace!!
+            assertEquals(GroupPermission(setOf(5), setOf(14)), workplace)
+            server.takeRequest(); server.takeRequest()
+            server.reply(sample)
+            val group = client.groups().single { it.id in workplace.groups }
+            assertEquals(setOf(15L), group.subgroups); server.takeRequest()
+            suspend fun change(members: Set<Long>, expected: String) {
+                server.reply("""{"result":"success"}""")
+                client.saveGroup(GroupEdit(GroupAction.Members, group, group.copy(members = members)))
+                val request = server.takeRequest()
+                assertEquals("POST", request.method); assertEquals("/api/v1/user_groups/14/members", request.url.encodedPath)
+                assertEquals(expected, java.net.URLDecoder.decode(request.body!!.utf8(), "UTF-8"))
+            }
+            change(group.members + 4L, "add=[4]")
+            change(group.members - 2L, "delete=[2]")
+        }
+    }
+
     @Test fun `organization permissions require complete fields supported by this server and plan`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

@@ -659,7 +659,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (current.subscriptions[joined.id]?.topics == TopicPolicy.GeneralOnly) dispatch(Action.Open(Conversation.Thread(joined, "")))
         else dispatch(Action.OpenChannel(joined))
     }
-    val organization = OrganizationSettings(client, scope, { current.mutedUsers }, { current.messageRules.now() }) {
+    val organization = OrganizationSettings(client, scope, { current.mutedUsers }, { current.messageRules.now() }, groups::invalidate) {
         channels.apply(setOf(Change.Retention(it)))
     }
     private fun canReply(chat: Conversation) = current.topicIssue(chat) == null && current.postingIssue(chat) == null &&

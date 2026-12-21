@@ -23,6 +23,7 @@ data class OrganizationRules(
 data class OrganizationGrants(val rules: OrganizationRules, val choices: PermissionChoices<OrganizationRule>, val level: Int,
                               val webChannels: List<WebPublicChannel>? = null) {
     val waitingDays get() = rules.waitingDays?.takeIf { it >= 0 && choices.actor == UserRole.Owner }
+    val workplace by lazy { WorkplaceMembership(this) }
 
     fun valid(rule: OrganizationRule, value: GroupPermission): Boolean {
         val old = rules.values[rule] ?: return false
@@ -70,9 +71,11 @@ suspend fun ChatClient.organizationGrants(muted: Set<Long>): OrganizationGrants 
 class OrganizationPermissionPanel(val grants: OrganizationGrants? = null, val busy: Boolean = false,
                                   val problem: Problem? = null, val changed: Boolean = false, val saved: OrganizationRule? = null,
                                   val unconfirmed: Boolean = false, val waitingSaved: Boolean = false,
-                                  val loadingWeb: Boolean = false, val webSaved: Boolean = false, val guestSaved: GuestSetting? = null)
+                                  val loadingWeb: Boolean = false, val webSaved: Boolean = false, val guestSaved: GuestSetting? = null,
+                                  val workplaceSaved: Boolean = false)
 
-class OrganizationPermissions(private val client: ChatClient, private val scope: CoroutineScope, private val muted: () -> Set<Long>) {
+class OrganizationPermissions(private val client: ChatClient, private val scope: CoroutineScope,
+                              private val groupsChanged: () -> Unit = {}, private val muted: () -> Set<Long>) {
     private val mutable = MutableStateFlow<OrganizationPermissionPanel?>(null)
     val state = mutable.asStateFlow()
     private var request: Job? = null
@@ -101,7 +104,7 @@ class OrganizationPermissions(private val client: ChatClient, private val scope:
                 val changed = previous?.grants != null && previous.grants != latest
                 mutable.value = OrganizationPermissionPanel(latest, changed = changed, saved = previous?.saved.takeUnless { changed },
                     waitingSaved = !changed && previous?.waitingSaved == true, webSaved = !changed && previous?.webSaved == true,
-                    guestSaved = previous?.guestSaved.takeUnless { changed })
+                    guestSaved = previous?.guestSaved.takeUnless { changed }, workplaceSaved = !changed && previous?.workplaceSaved == true)
             } catch (e: ChatFailure) { ensureActive(); mutable.value = OrganizationPermissionPanel(problem = e.problem) }
         }
     }
@@ -191,6 +194,23 @@ class OrganizationPermissions(private val client: ChatClient, private val scope:
             when (after.rules.guests[setting]) {
                 !old -> OrganizationPermissionPanel(after, guestSaved = setting)
                 old -> OrganizationPermissionPanel(after, problem = failure ?: Problem.Server)
+                else -> OrganizationPermissionPanel(after, changed = true)
+            }
+        }
+    }
+
+    fun saveWorkplaceMember(reviewed: OrganizationPermissionPanel, edit: WorkplaceChange) {
+        val before = reviewed.grants ?: return
+        if (before.workplace.review(edit.group, edit.person) != edit) return
+        val updated = edit.updated
+        change(reviewed, allowed = { it.workplace.matches(before, edit) }, write = {
+            try { client.saveGroup(GroupEdit(GroupAction.Members, edit.group, updated)) }
+            finally { groupsChanged() }
+        }) { after, failure ->
+            when {
+                after.rules.workplace != before.rules.workplace -> OrganizationPermissionPanel(after, changed = true)
+                updated in after.workplace.groups -> OrganizationPermissionPanel(after, workplaceSaved = true)
+                edit.group in after.workplace.groups -> OrganizationPermissionPanel(after, problem = failure ?: Problem.Server)
                 else -> OrganizationPermissionPanel(after, changed = true)
             }
         }

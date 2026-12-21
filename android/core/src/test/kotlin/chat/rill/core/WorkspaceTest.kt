@@ -9518,6 +9518,77 @@ class WorkspaceTest {
         assertNull(editor.state.value)
     }
 
+    @Test fun `workplace members require current grants and nested membership even after lost responses`() = runTest {
+        val source = Client()
+        val maya = Person(2, "Maya")
+        val sam = Person(4, "Sam")
+        val owners = UserGroup(10, "role:owners", "", setOf(1), emptySet(), system = true)
+        val team = UserGroup(11, "Team", "", setOf(2), emptySet())
+        val office = UserGroup(12, "Office", "", setOf(2), setOf(11))
+        source.groups = listOf(owners, team, office)
+        val manage = GroupPermission(emptySet(), setOf(10))
+        val rules = OrganizationRules(mapOf(OrganizationRule.ManageGroups to manage), emptyMap(),
+            workplace = GroupPermission(emptySet(), setOf(12)))
+        var role = UserRole.Owner
+        var invalidated = 0
+        val client = object : ChatClient by source {
+            override suspend fun organizationUsers() = listOf(OrganizationUser(me, role, true), OrganizationUser(maya, UserRole.Member, true),
+                OrganizationUser(sam, UserRole.Member, true), OrganizationUser(Person(5, "Bot"), UserRole.Bot, true))
+            override suspend fun organizationDefaults() = source.organizationDefaults().copy(level = 530, permissions = rules)
+            override suspend fun saveGroup(edit: GroupEdit): Long {
+                source.saveGroup(edit)
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val editor = OrganizationPermissions(client, this, { invalidated++ }) { setOf(1L) }
+        fun panel() = editor.state.value!!
+        fun membership() = panel().grants!!.workplace
+        editor.open(); advanceUntilIdle()
+        assertEquals(listOf(office, team), membership().groups)
+        assertEquals(listOf(maya, sam), membership().people(team, ""))
+        assertEquals(listOf(sam), membership().people(team, "SAM"))
+        assertNull(membership().review(owners, maya)); assertNull(membership().review(team, source.me))
+        val remove = membership().review(team, maya)!!
+        assertTrue(remove.otherMembership); assertFalse(remove.add)
+        source.groups = listOf(owners, team, office.copy(members = emptySet()))
+        editor.saveWorkplaceMember(panel(), remove); advanceUntilIdle()
+        assertTrue(panel().changed); assertEquals(0, source.groupWrites)
+        val latest = membership().review(team, maya)!!
+        assertFalse(latest.otherMembership)
+        val reviewed = panel()
+        editor.saveWorkplaceMember(reviewed, latest); editor.saveWorkplaceMember(reviewed, latest); advanceUntilIdle()
+        assertTrue(panel().workplaceSaved); assertEquals(1, source.groupWrites); assertEquals(1, invalidated)
+        val updated = membership().groups.single { it.id == team.id }
+        val restore = membership().review(updated, maya)!!
+        assertTrue(restore.add)
+        role = UserRole.Administrator
+        editor.saveWorkplaceMember(panel(), restore); advanceUntilIdle()
+        assertTrue(panel().changed); assertEquals(1, source.groupWrites)
+        assertNull(membership().review(updated, maya))
+    }
+
+    @Test fun `workplace groups honor separate add and remove grants and reject incomplete membership`() {
+        val admin = Person(1, "Admin")
+        val member = Person(2, "Member")
+        val direct = GroupPermission(setOf(1), emptySet())
+        val team = UserGroup(11, "Team", "", setOf(2), emptySet(), permissions = GroupPermissions(add = direct))
+        fun workplace(group: UserGroup, level: Int = 477): WorkplaceMembership {
+            val directory = GroupDirectory(mapOf(11L to group), listOf(admin, member))
+            val rules = OrganizationRules(emptyMap(), emptyMap(), workplace = GroupPermission(setOf(1), setOf(11)))
+            return OrganizationGrants(rules, PermissionChoices(directory, emptyMap(), emptySet(), emptySet(), 1, UserRole.Administrator), level).workplace
+        }
+        assertTrue(workplace(team).review(team, admin)!!.otherMembership)
+        assertNull(workplace(team).review(team, member))
+        val remove = team.copy(permissions = GroupPermissions(remove = direct))
+        assertEquals(listOf(member), workplace(remove).people(remove, ""))
+        assertFalse(workplace(remove).review(remove, member)!!.add)
+        val partial = team.copy(subgroups = setOf(8))
+        assertNull(workplace(partial).review(partial, admin))
+        assertNull(workplace(team, 476).review(team, admin))
+        assertTrue(workplace(team.copy(system = true)).groups.isEmpty())
+        assertTrue(workplace(team.copy(inactive = true)).groups.isEmpty())
+    }
+
     @Test fun `organization permission choices respect owner plan and workplace restrictions`() = runTest {
         val base = Client()
         base.groups = listOf(UserGroup(10, "role:owners", "", setOf(1), emptySet(), system = true),

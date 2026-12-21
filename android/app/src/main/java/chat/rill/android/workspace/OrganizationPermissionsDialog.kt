@@ -79,6 +79,13 @@ internal fun OrganizationPermissionsDialog(panel: OrganizationPermissionPanel, s
     var filter by remember { mutableStateOf("") }
     val list = key(filter.trim()) { rememberLazyListState() }
     var selection by remember(panel) { mutableStateOf<OrganizationRule?>(null) }
+    var workplaceGroup by remember(panel) { mutableStateOf<UserGroup?>(null) }
+    workplaceGroup?.let { group ->
+        if (ready) {
+            WorkplaceDialog(organization, grants.workplace, group, { workplaceGroup = null }) { settings.saveWorkplaceMember(panel, it) }
+            return
+        }
+    }
     var editingWait by remember(panel) { mutableStateOf(false) }
     var guestSetting by remember(panel) { mutableStateOf<GuestSetting?>(null) }
     val guest = guestSetting
@@ -127,6 +134,7 @@ internal fun OrganizationPermissionsDialog(panel: OrganizationPermissionPanel, s
             panel.saved?.let { Text(stringResource(R.string.channel_rule_saved, stringResource(it.label))) }
             if (panel.waitingSaved) Text(stringResource(R.string.channel_rule_saved, stringResource(R.string.waiting_period)))
             if (panel.webSaved) Text(stringResource(R.string.channel_rule_saved, stringResource(R.string.web_access)))
+            if (panel.workplaceSaved) Text(stringResource(R.string.workplace_saved))
             panel.guestSaved?.let { Text(stringResource(R.string.channel_rule_saved, stringResource(it.label))) }
             if (grants != null) {
                 val labels = permissionLabels(grants.choices.directory)
@@ -137,7 +145,9 @@ internal fun OrganizationPermissionsDialog(panel: OrganizationPermissionPanel, s
                 }.filter { (_, title, names) -> title.contains(query, true) || names.contains(query, true) }.groupBy { it.first.section }
                 val workplace = grants.rules.workplace?.let { labels(it, false).ifBlank { stringResource(R.string.empty) } }
                 val workplaceLabel = stringResource(R.string.org_workplace)
-                val showWorkplace = workplace != null && (workplaceLabel.contains(query, true) || workplace.contains(query, true))
+                val workplaceGroups = grants.workplace.groups
+                val showWorkplace = workplace != null && (workplaceLabel.contains(query, true) || workplace.contains(query, true) ||
+                    stringResource(R.string.org_billing_section).contains(query, true) || workplaceGroups.any { it.name.contains(query, true) })
                 val waitTitle = stringResource(R.string.waiting_period)
                 val waitLabel = days?.let { waitingLabel(it) }
                 val showWait = waitLabel != null && (waitTitle.contains(query, true) || waitLabel.contains(query, true) ||
@@ -179,7 +189,13 @@ internal fun OrganizationPermissionsDialog(panel: OrganizationPermissionPanel, s
                         HorizontalDivider(color = palette.outlineVariant)
                         Text(workplaceLabel, Modifier.padding(top = 10.dp), style = type.titleSmall)
                         Text(workplace.orEmpty(), style = type.bodySmall)
-                        Text(stringResource(R.string.org_workplace_hint), color = palette.onSurfaceVariant, style = type.bodySmall)
+                        Text(stringResource(if (workplaceGroups.isEmpty()) R.string.org_workplace_hint else R.string.workplace_groups),
+                            color = palette.onSurfaceVariant, style = type.bodySmall)
+                    }
+                    if (showWorkplace) items(workplaceGroups, key = { "workplace:${it.id}" }) { group ->
+                        val editable = grants.workplace.allowed(group, true) || grants.workplace.allowed(group, false)
+                        if (editable) GroupRow(group.name, stringResource(R.string.manage_members), ready) { workplaceGroup = group }
+                        else Text(group.name, Modifier.padding(vertical = 8.dp), style = type.titleSmall)
                     }
                 }
             }

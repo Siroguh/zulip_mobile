@@ -1,0 +1,7 @@
+{
+  "realm_workplace_users_group": {"direct_members":[5], "direct_subgroups":[14]},
+  "user_groups": [
+    {"id":14,"name":"Staff","description":"Workplace billing","members":[1,2],"direct_subgroup_ids":[15],"is_system_group":false,"can_manage_group":7,"can_add_members_group":7,"can_remove_members_group":7,"can_join_group":8,"can_leave_group":8},
+    {"id":15,"name":"Operations","description":"Staff subgroup","members":[2,3],"direct_subgroup_ids":[],"is_system_group":false,"can_manage_group":7,"can_add_members_group":7,"can_remove_members_group":7,"can_join_group":8,"can_leave_group":8}
+  ]
+}

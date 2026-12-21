@@ -225,7 +225,9 @@ Owners can choose **New member waiting period → No waiting period**, **3 days*
 
 **Public web access** appears for owners and administrators when the server supports web-public channels and the plan allows them. Review all channels marked web-public, including archived ones. Enabling access can expose existing history and files without sign-in, along with organization settings, user and group information and channel metadata. Acknowledge the warning before enabling. **Create web-public channels** controls who can create them while access is on; they also need permission to create public channels. Disabling access preserves the channel designations and the creation rule. The demo includes unjoined **#changelog**.
 
-Only owners can change who may invite people, create reusable invitation links, create groups, manage all groups or manage billing. Some settings depend on the plan or server configuration. Workplace billing membership is read-only. A change to a permission, group membership or account can interrupt review. Check the latest list before saving again.
+Only owners can change who may invite people, create reusable invitation links, create groups, manage all groups or manage billing. Some settings depend on the plan or server configuration. A change to a permission, group membership or account can interrupt review. Check the latest list before saving again.
+
+In **Organization permissions → Workplace users**, owners and administrators with membership permissions can open a named group or subgroup used for workplace billing. Search by name or user ID. Select a person to review adding or removing direct membership, including whether another assignment would keep them in the billing rule. This can affect access elsewhere. Rill checks the rule, membership and permissions again before submitting one change, then verifies it on the server. System roles, individual assignments in the rule and the billing rule itself are read-only.
 
 ### Editing, deletion and moves
 
