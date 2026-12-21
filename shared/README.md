@@ -1,6 +1,6 @@
 # Zulip client contract
 
-`fixtures/` contains synthetic Zulip responses for the Android demo and loopback tests. Keep production content, credentials and personal information out of these files.
+`fixtures/` contains synthetic Zulip responses for the Android and iOS demos and tests. Keep production content, credentials and personal information out of these files.
 
 `fixtures/opencode-compose.json` contains synthetic [OpenCode V2](https://opencode.ai/docs/build/api/) pairing, server info, session, prompt acknowledgement and message excerpts. `opencode pair` prints a link and encodes `code` and `urls` in its QR. Require a single unambiguous HTTPS origin, show it for confirmation and redeem the code there once at `/auth/connect/{code}`. Use authenticated `GET /api/info` to test connectivity. Keep one encrypted request per verified account, separate from drafts. Persist its ID before dispatch, reuse it for uncertain delivery, and check matching history on resume. Offer only completed assistant text from a successful turn for review in the original conversation. Insertion preserves existing text and requires a separate Send action.
 
@@ -22,6 +22,7 @@ Mark a surface partial if any options or user flows remain missing; move it to c
 
 | Fixture | `/api/v1/…` (GET unless noted) | What it exercises |
 | --- | --- | --- |
+| `messages.json`, `message-sent.json` | `messages`, `POST messages` | On iPhone and iPad, show recent topics and direct messages immediately, load visible threads, keep replies separate by destination and reconcile each send by message ID. Only store credentials in the device Keychain when requested. |
 | `animated-images.json`, `preferences-queue.json` | `messages`, `POST register` | Both link previews and Markdown images can have `data-animated="true"` on a still thumbnail. Select an animated variant from `server_thumbnail_formats` (273+) only for a matching upload. |
 | `organization-privacy-queue.json`, `preview-events.json` | `POST register`, `events`, `PATCH realm` | Offer `inline_image_preview` and `inline_url_embed_preview` only for explicit `server_` support and boolean `realm_` values. At level 469+, `media_preview_size` accepts 100, 150 or 200. Review and recheck a single change as administrator or owner, then read the settings back. Apply the last size in a batch to existing thumbnails; keep server-rendered message contents intact. |
 | `gif-queue.json`, `gif-events.json` | `POST register`, `events`, `PATCH realm` | Use unique server option IDs. From level 55 use `giphy_rating` with `giphy_rating_options`; at 442 the options become `gif_rating_options`; at 453 use `gif_rating_policy` with `gif_rating_policy_options`. Registration prefixes the selected setting with `realm_`. Recheck administrator access and the reviewed choices before writing. |

@@ -33,7 +33,7 @@
 
 ## Lower priority
 
-- [ ] Build a native iPhone and iPad client.
+- [-] Build a native iPhone and iPad client.
 - [x] Add storage management for bot accounts.
 - [x] Render numbered equations and additional LaTeX layouts.
 - [x] Preserve rich formatting and include image previews when printing messages.
