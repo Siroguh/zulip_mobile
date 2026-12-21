@@ -1,10 +1,34 @@
 package chat.rill.server
 
 import chat.rill.core.*
-import kotlinx.serialization.json.JsonObject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.*
 
-internal class AccountApi(private val api: Api) : AccountClient {
+@Serializable internal class StorageResponse(val result: String, val storage: Map<String, String>)
+
+internal class AccountApi(private val api: Api, private val bot: Boolean) : AccountClient {
     override suspend fun myAccount() = api.get<ProfileUser>("users/me").profile(emptyList(), emptyMap())
+
+    override suspend fun botStorage(): Map<String, String> {
+        if (!bot) throw ChatFailure(Problem.Forbidden)
+        val response = api.get<StorageResponse>("bot_storage")
+        if (response.result != "success") throw ChatFailure(Problem.Server)
+        return response.storage
+    }
+
+    override suspend fun writeBotEntry(key: String, value: String?) = withContext(Dispatchers.IO) {
+        if (!bot || '\u0000' in key || value?.contains('\u0000') == true) throw ChatFailure(Problem.Forbidden)
+        if (value == null) {
+            // Omitting keys would delete the bot's entire store, even for an empty-string key.
+            val keys = buildJsonArray { add(key) }
+            api.form<JsonObject>("DELETE", "bot_storage", mapOf("keys" to keys.toString())).requireApplied()
+        } else {
+            val entry = buildJsonObject { put(key, value) }
+            api.form<JsonObject>("PUT", "bot_storage", mapOf("storage" to entry.toString())).requireApplied()
+        }
+    }
 
     override suspend fun changeName(name: String): Profile {
         api.patchSettings(mapOf("full_name" to name))

@@ -297,6 +297,10 @@ Administrators can use the three-dot menu beside a person to change their name o
 
 **Account → Account details** shows your full name, delivery email and Zulip server version. Tap your name to change it, or your email address to request a confirmation link. The existing address stays in use until you follow the link. If required, sign in again with your new address. Organization and server restrictions apply, with administrator and owner exceptions for name and email changes.
 
+When signed in with a bot’s own API key, open **Account → Account details → Bot storage**. Filter keys, pull to refresh, open one value or add a new entry. Values are exact strings, including whitespace and empty strings. Review the quoted key and values before saving or deleting one entry. Values longer than 65,536 UTF-16 code units can be viewed and deleted. The character count includes keys and values; the server sets the quota.
+
+The protected dialog clears on dismissal, backgrounding and account or connection changes. Rill checks the current bot and key before each write and reads back the result. A concurrent change during the write is still possible because Zulip provides no conditional update. Refresh if the outcome is uncertain. Storage stays in memory and is separate from bot management by owners.
+
 **Change password** appears when Zulip email authentication is enabled. Enter your current password and confirm a new one within the server’s length limits. The server checks its strength. Passwords are cleared when the app goes into the background. The demo accepts `demo-only` as its current password, discards the replacement and sends no email.
 
 **Personal API key** requires a fresh password or LDAP check, or Android device unlock with a strong biometric or screen lock. The key starts hidden. Show it or copy it to the sensitive clipboard; leaving the screen or backgrounding Rill ends access. The demo accepts `demo-only` and uses a sample key.

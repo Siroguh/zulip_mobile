@@ -17,7 +17,6 @@
 
 **To do**
 
-- [ ] Add storage management for bot accounts.
 - [ ] Build a native iPhone and iPad client.
 
 **Partially implemented**

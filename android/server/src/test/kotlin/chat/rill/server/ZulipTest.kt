@@ -28,6 +28,48 @@ class ZulipTest {
         return client
     }
 
+    @Test fun `storage requires a signed in bot and always sends an explicit single key even on delete`() = runBlocking {
+        MockWebServer().use { server ->
+            val human = server.login()
+            assertTrue(runCatching { human.botStorage() }.exceptionOrNull() is ChatFailure)
+            assertTrue(runCatching { human.writeBotEntry("key", null) }.exceptionOrNull() is ChatFailure)
+            assertEquals(1, server.requestCount)
+            server.reply("""{"user_id":7,"full_name":"Build reports","is_bot":true,"role":400}""")
+            val client = Zulip().connect(account, server.url("/").toString().dropLast(1))
+            server.takeRequest()
+            server.reply(fixture("bot-storage"))
+            assertEquals("Ready for review.\nNext: Android", client.botStorage()["release notes"])
+            assertEquals("GET", server.takeRequest().method)
+            suspend fun change(key: String, value: String?): String {
+                server.reply("""{"result":"success"}""")
+                client.writeBotEntry(key, value)
+                val request = server.takeRequest()
+                assertEquals("/api/v1/bot_storage", request.url.encodedPath); assertNull(request.url.query)
+                assertEquals(if (value == null) "DELETE" else "PUT", request.method)
+                return java.net.URLDecoder.decode(request.body!!.utf8(), "UTF-8")
+            }
+            assertEquals("""storage={"café & tea":"a\n\"b\""}""", change("café & tea", "a\n\"b\""))
+            assertEquals("""storage={"key":""}""", change("key", ""))
+            assertEquals("""keys=["café & tea"]""", change("café & tea", null))
+            assertEquals("""keys=[""]""", change("", null))
+            server.reply("""{"result":"success","storage":{"key":12}}""")
+            assertTrue(runCatching { client.botStorage() }.exceptionOrNull() is ChatFailure)
+            server.reply("""{"result":"success","ignored_parameters_unsupported":["keys"]}""")
+            assertTrue(runCatching { client.writeBotEntry("key", null) }.exceptionOrNull() is ChatFailure)
+        }
+    }
+
+    @Test fun `demo bot keeps its own storage in memory and rejects missing keys`() = runBlocking {
+        fun demo() = DemoClient(load = { name -> fixture(name.removeSuffix(".json")).let {
+            if (name == "members.json") it.replace("\"role\":100", "\"role\":400,\"is_bot\":true") else it
+        } })
+        val client = demo()
+        assertEquals(UserRole.Bot, client.myAccount().role)
+        client.writeBotEntry("empty", null)
+        assertFalse("empty" in client.botStorage()); assertEquals("", demo().botStorage()["empty"])
+        assertTrue(runCatching { client.writeBotEntry("empty", null) }.exceptionOrNull() is ChatFailure)
+    }
+
     @Test fun `usage charts match the demo, group at UTC midnight and keep personal categories separate`() = runBlocking {
         val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
         val data = json.parseToJsonElement(fixture("usage-charts")) as kotlinx.serialization.json.JsonObject

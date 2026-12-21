@@ -1,0 +1,22 @@
+<resources>
+    <string name="bot_storage">Bot storage</string>
+    <string name="bot_entries">Keys: %1$d · Characters: %2$d</string>
+    <string name="bot_storage_empty">This bot hasn’t stored anything yet.</string>
+    <string name="bot_find_key">Filter keys</string>
+    <string name="bot_new_key">Add entry</string>
+    <string name="bot_storage_key">Storage key</string>
+    <string name="bot_storage_value">Value</string>
+    <string name="bot_value_hint">An empty value is allowed</string>
+    <string name="bot_duplicate_key">This key already exists. Open it from the list to edit its value.</string>
+    <string name="bot_remove_key">Delete this entry?</string>
+    <string name="bot_remove_warning">This permanently removes the key and its value. The bot may depend on this data.</string>
+    <string name="bot_discard_key">Discard changes to this entry?</string>
+    <string name="bot_key_changed">This key changed on the server. Review the latest data before editing again.</string>
+    <string name="bot_key_saved">Entry saved</string>
+    <string name="bot_key_deleted">Entry deleted</string>
+    <string name="bot_key_uncertain">Couldn’t confirm the change. Refresh before trying again.</string>
+    <string name="bot_before">Previous value</string>
+    <string name="bot_after">New value</string>
+    <string name="bot_large_value">This value is too long to edit here. The editor supports up to 65,536 UTF-16 code units.</string>
+    <string name="bot_text_invalid">Remove null characters before saving.</string>
+</resources>

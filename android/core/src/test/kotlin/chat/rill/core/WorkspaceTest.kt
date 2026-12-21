@@ -14,6 +14,73 @@ class WorkspaceTest {
     private val first = Conversation.Thread(channel, "Inbox")
     private val second = Conversation.Thread(channel, "Typography")
 
+    @Test fun `only the authenticated active bot can review storage and a changed key stops the write`() = runTest {
+        var actor = Profile(Person(1, "Alex"), UserRole.Owner)
+        var values = mapOf("key" to "private value", "empty" to "")
+        var reads = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun myAccount() = actor
+            override suspend fun botStorage() = values.also { reads++ }
+            override suspend fun writeBotEntry(key: String, value: String?) = error("Unexpected write")
+        }
+        val account = AccountDetails(client, this)
+        val storage = account.botStorage
+        fun panel() = requireNotNull(storage.state.value)
+        fun open() { account.open(); advanceUntilIdle(); account.openBotStorage(); advanceUntilIdle() }
+        open(); assertNull(storage.state.value)
+        actor = actor.copy(role = UserRole.Bot, active = false)
+        open(); assertNull(storage.state.value); assertEquals(0, reads)
+        actor = actor.copy(active = true)
+        open(); assertEquals(listOf("empty", "key"), panel().entries!!.keys)
+        storage.review(panel(), "empty", "accidental replacement", true)
+        storage.review(panel(), "missing", null, false)
+        storage.review(panel(), "key", "private value", false)
+        assertNull(panel().review)
+        storage.review(panel(), "key", "sensitive update", false)
+        assertFalse(panel().toString().contains("private value")); assertFalse(panel().toString().contains("sensitive update"))
+        values = values + ("key" to "concurrent edit")
+        storage.submit(panel()); advanceUntilIdle()
+        assertEquals(BotStorageNotice.Changed, panel().notice)
+        assertEquals("concurrent edit", panel().entries!!.values["key"])
+        storage.review(panel(), "key", null, false)
+        actor = actor.copy(person = Person(7, "Someone else"))
+        storage.submit(panel()); advanceUntilIdle()
+        assertEquals(Problem.Forbidden, panel().problem); assertNull(panel().entries); assertEquals(2, reads)
+        account.apply(setOf(Change.Disconnected)); assertNull(storage.state.value)
+    }
+
+    @Test fun `bot writes preserve empty strings reconcile lost responses and never replay after dismissal`() = runTest {
+        val values = mutableMapOf("existing" to "☀")
+        var writes = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun myAccount() = Profile(me, UserRole.Bot)
+            override suspend fun botStorage(): Map<String, String> { delay(10); return values.toMap() }
+            override suspend fun writeBotEntry(key: String, value: String?) {
+                writes++
+                if (key != "unknown") {
+                    if (value == null) values.remove(key) else values[key] = value
+                }
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val storage = AccountDetails(client, this).botStorage
+        fun panel() = requireNotNull(storage.state.value)
+        storage.open(client.myAccount()); advanceUntilIdle()
+        fun apply(key: String, value: String?, creating: Boolean) {
+            storage.review(panel(), key, value, creating)
+            val review = panel(); assertNotNull(review.review)
+            storage.submit(review); storage.submit(review); advanceUntilIdle()
+        }
+        apply(" test ", "", true); assertEquals(BotStorageNotice.Saved, panel().notice)
+        assertEquals("", values[" test "])
+        apply(" test ", "😀", false); assertEquals(16L, panel().entries!!.characters)
+        apply(" test ", null, false); assertEquals(BotStorageNotice.Deleted, panel().notice)
+        assertEquals(mapOf("existing" to "☀"), values)
+        apply("unknown", "lost", true); assertEquals(BotStorageNotice.Unconfirmed, panel().notice)
+        storage.review(panel(), "existing", null, false); storage.submit(panel()); runCurrent(); storage.clear(); advanceUntilIdle()
+        assertEquals(4, writes); assertNull(storage.state.value)
+    }
+
     @Test fun `guest lookups batch visible identities without changing DM targets and forget stale roles`() = runTest {
         val source = Client()
         val guest = Person(6, "Lee")

@@ -8,6 +8,7 @@
       "update-profile-data", "remove-profile-data", "mute-user", "unmute-user", "mute-topic", "report-message",
       "get-alert-words", "add-alert-words", "remove-alert-words", "get-file-temporary-url", "upload-file", "check-thumbnail-status", "get-user-status", "update-status-for-user",
       "get-custom-emoji", "upload-custom-emoji", "deactivate-custom-emoji", "get-bot-api-key", "regenerate-bot-api-key",
+      "get-bot-storage", "update-bot-storage", "remove-bot-storage",
       "deactivate-user-group", "update-user-group-members", "update-user-group-subgroups",
       "get-invites", "resend-email-invite", "revoke-email-invite", "revoke-invite-link", "create-invite-link", "send-invites",
       "test-welcome-bot-custom-message", "get-navigation-views", "edit-navigation-view", "remove-navigation-view", "render-message",

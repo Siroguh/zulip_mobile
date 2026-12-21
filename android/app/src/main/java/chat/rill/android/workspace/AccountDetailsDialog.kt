@@ -29,6 +29,11 @@ internal fun AccountDetailsDialog(panel: AccountPanel, account: AccountDetails, 
     val demo = session.demo
     val rules by account.rules.collectAsStateWithLifecycle()
     val keys by account.keys.state.collectAsStateWithLifecycle()
+    val storage by account.botStorage.state.collectAsStateWithLifecycle()
+    storage?.let {
+        BotStorageDialog(it, account.botStorage, panel.profile?.person?.name.orEmpty(), organization)
+        return
+    }
     val notice by account.keys.notice.collectAsStateWithLifecycle()
     keys?.let {
         PersonalKeyDialog(it, account.keys, organization, rules, demo)
@@ -107,7 +112,10 @@ internal fun AccountDetailsDialog(panel: AccountPanel, account: AccountDetails, 
                 row(R.string.full_name, profile.person.name, AccountField.Name)
                 profile.email?.let { row(R.string.email, it, AccountField.Email) }
                 if (rules.password) row(R.string.change_password, null, AccountField.Password)
-                if (profile.active && profile.role != UserRole.Bot) {
+                if (profile.active && profile.role == UserRole.Bot) {
+                    ActionButton(stringResource(R.string.bot_storage), !panel.busy && !session.busy && panel.problem == null,
+                        secondary = true, onClick = account::openBotStorage)
+                } else if (profile.active) {
                     Row(Modifier.fillMaxWidth().clickable(!panel.busy && !session.busy && panel.problem == null, onClick = account::openKeys)
                         .heightIn(min = 56.dp).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.personal_key), Modifier.weight(1f), style = type.titleSmall)

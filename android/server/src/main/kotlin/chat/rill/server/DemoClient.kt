@@ -446,6 +446,16 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         userUpdates.emit(setOf(Change.DefaultChannels))
     }
     override suspend fun myAccount() = profile(me.id)
+    private val storage by lazy { json.decodeFromString<StorageResponse>(load("bot-storage.json")).storage.toMutableMap() }
+    override suspend fun botStorage(): Map<String, String> {
+        if (currentRole() != UserRole.Bot) throw ChatFailure(Problem.Forbidden)
+        return storage.toMap()
+    }
+    override suspend fun writeBotEntry(key: String, value: String?) {
+        if (currentRole() != UserRole.Bot) throw ChatFailure(Problem.Forbidden)
+        if (value != null) storage[key] = value
+        else if (storage.remove(key) == null) throw ChatFailure(Problem.Server)
+    }
     override suspend fun changeName(name: String): Profile {
         if (restricted(IdentityRule.Name) && !isAdmin()) throw ChatFailure(Problem.Forbidden)
         if (!validFullName(name)) throw ChatFailure(Problem.Server)
