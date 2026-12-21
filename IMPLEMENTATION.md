@@ -29,7 +29,7 @@ Tap **Getting started with Rill** to browse channels, find topics, catch up in I
 | View, copy or replace a personal API key | **Account → Account details → Personal API key**. Verify your identity with your password or Android device unlock. Replacing the key invalidates the old one immediately. Rill keeps your drafts and updates this sign-in. |
 | Review private data exports | **Account → Privacy → Let administrators export my private data**. Review the account and scope before granting consent. Turn it off there to withdraw consent. |
 | Catch up | **Recent**, **Inbox** or **Combined feed**. Filter by unread, followed or participated conversations, collapse sections in Inbox or jump to the next unread conversation. |
-| Find a message | Filter by channel, topic, participant, sender, text or message flags. Save a search, share a link or open a result in its original conversation. |
+| Find a message | Type in **Recent** or **Direct** to filter loaded conversations immediately. Use **Search all messages** to include older history. Save a search, share a link or open a result in its original conversation. |
 | Share a view | In **Recent → Views**, tap the link icon beside a view. Recipients see their own Inbox, drafts and other personal views. Saved search links include the filters and search text. |
 | Keep your place | Jump to a date or the beginning or end of a conversation. Open a message in context without marking replies as read. Choose **Resume** to restore automatic reading. |
 | Manage unread messages | Mark a message and the replies after it as unread, or mark a topic, channel or larger selection as read. Review the scope before applying a bulk change. |

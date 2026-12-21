@@ -86,8 +86,10 @@ class MessageBody(html: String, hidePreviews: Boolean = false, actionAuthor: Per
         action = replacement != null
         blocks = if (replacement == null) parsed else listOf(replacement) + parsed.drop(1)
     }
-    val previewRuns by lazy { summary(blocks) }
+    private val summaryRuns = lazy { summary(blocks) }
+    val previewRuns by summaryRuns
     val preview by lazy { previewRuns.joinToString("") { it.text } }
+    internal val cachedPreview get() = if (summaryRuns.isInitialized()) preview else null
 }
 
 /** Only explicit inline links, never previews or the contents of a spoiler. */

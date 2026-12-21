@@ -65,6 +65,12 @@ data class Message(
     }
     val topicMatches by lazy { match?.topicRanges((conversation as? Conversation.Thread)?.topic.orEmpty()).orEmpty() }
     val preview get() = widget?.let { listOf(it.title).plus(it.items.map(WidgetItem::label)).joinToString(" ") } ?: body.preview
+    // Filtering must never start or wait for an HTML parse on the UI thread.
+    internal val cachedPreview: String? get() = when {
+        widget != null -> preview
+        rendered.isInitialized() -> body.cachedPreview
+        else -> null
+    }
 }
 
 sealed interface Feed {

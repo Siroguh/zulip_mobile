@@ -23,23 +23,30 @@ import chat.rill.core.*
 internal fun Browser(state: Workspace, me: Person, availability: AvailabilityState, query: String, dispatch: (Action) -> Unit,
                      folders: FolderState, preferences: PreferenceState, inbox: Inbox?, counters: Map<Long, ChannelCounter>,
                      openFolders: () -> Unit, openDefaults: () -> Unit, modifier: Modifier) {
-    val visible = remember(state.messages, state.outgoing, state.screen, state.mutedUsers) {
-        if (state.screen == Screen.Home(Tab.Direct)) state.conversationPreviews().filterNot { it.conversation.mutedDirect(state.mutedUsers) }
-        else state.browsableMessages()
-    }
     val emptyTopic = LocalEmptyTopic.current
+    val list = rememberLazyListState()
     val recent = state.screen == Screen.Home(Tab.Recent)
-    val rows = remember(recent, state.messages, state.outgoing, state.policies, state.subscriptions, state.mutedUsers, state.unreads, state.recentFilter, emptyTopic, me.id) {
-        if (recent) state.recentRows(me.id, emptyTopic) else emptyList()
+    val inInbox = (state.screen as? Screen.Results)?.inbox == true
+    val visible = remember(inInbox, state.messages, state.mutedUsers, state.screen) {
+        if (inInbox) state.browsableMessages() else emptyList()
     }
-    val groups = remember(visible, query, state.screen, state.mutedUsers) {
-        if (recent || state.screen is Screen.Results) return@remember emptyList()
-        visible.asReversed().groupBy { it.conversation.key }.values.filter { messages ->
-            val chat = messages.first().conversation
-            query.isEmpty() || (chat is Conversation.Direct && chat.people.any { it.id !in state.mutedUsers && it.name.contains(query, true) }) ||
-                messages.any { it.sender.id !in state.mutedUsers && (it.sender.name.contains(query, true) || !it.collapsed && it.preview.contains(query, true)) }
-        }
+    val direct = state.screen == Screen.Home(Tab.Direct)
+    val summaries = remember(recent, direct, state.messages, state.outgoing, state.policies, state.subscriptions,
+        state.mutedUsers, state.unreads, emptyTopic, me.id, if (direct) inbox else null) {
+        if (recent || direct) ConversationSummaries(state, me.id, emptyTopic, inbox) else null
     }
+    val matches = remember(summaries, state.recentFilter, query) {
+        summaries?.search(if (recent) state.recentFilter else RecentFilter(query = query))
+    }
+    var completed by remember(matches) { mutableStateOf<List<RecentRow>?>(null) }
+    val searching = matches?.searching == true && completed == null
+    if (matches != null && searching) LaunchedEffect(matches) {
+        completed = matches.complete()
+        // A newer match can precede the first visible result. Keep the top in view
+        // unless the reader has already scrolled down.
+        if (!list.canScrollBackward && !list.isScrollInProgress) list.requestScrollToItem(0)
+    }
+    val rows = completed ?: matches?.rows.orEmpty()
     val available = remember(state.subscriptions, state.screen) {
         if (state.screen == Screen.Home(Tab.Channels)) state.channels else emptyList()
     }
@@ -67,9 +74,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
     val people = remember(state.people, query, state.recipients != null, state.mutedUsers) {
         state.people.filter { it.id !in state.mutedUsers && (state.recipients == null || it.id != me.id) && it.name.contains(query, true) }
     }
-    val list = rememberLazyListState()
-    if (recent) LaunchedEffect(state.recentFilter) { list.scrollToItem(0) }
-    val inInbox = (state.screen as? Screen.Results)?.inbox == true
+    if (recent || direct) LaunchedEffect(state.recentFilter, query) { list.scrollToItem(0) }
     val level = preferences.featureLevel
     var review by remember(state.visit) { mutableStateOf<CounterRead?>(null) }
     var unread by remember(state.visit) { mutableStateOf<ListedUnread?>(null) }
@@ -218,7 +223,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                 if (preferences.enabled(Preference.ChannelFolders) == false) rows(rest)
                 else folderSections(rest, folders.active, collapsed, query.isEmpty(), { collapsed = it },
                     { state.subscriptions[it.id]?.folder }, ::rows)
-            } else if (recent) {
+            } else {
                 items(rows, key = { it.latest.conversation.key }) { row ->
                     ConversationRow(row.latest, row.unread, me, availability = availability, count = row.count, visibility = row.visibility,
                         modifier = rowKeys(row.latest.conversation),
@@ -227,20 +232,12 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                         dispatch(Action.Open(row.latest.conversation))
                     }
                 }
-            } else {
-                items(groups, key = { it.first().conversation.key }) { messages ->
-                    val count = inbox?.conversations?.get(messages.first().conversation.key)
-                    val unread = if (inbox != null) count != null else messages.any { it.unread && it.sender.id !in state.mutedUsers }
-                    ConversationRow(messages.first(), unread, me, availability = availability, count = count, mark = count?.let { markChat(it.chat) },
-                        options = { chat, menu, show -> Options(chat, messages.first().id, menu, show) }) {
-                        dispatch(Action.Open(messages.first().conversation))
-                    }
-                }
             }
         }
         val lookingUpEmail = state.screen == Screen.Directory && state.recipients == null && '@' in query
-        val noMessages = if (inInbox) sections.empty && inbox?.incomplete != true else if (recent) rows.isEmpty() else groups.isEmpty()
-        if (!lookingUpEmail && noMessages && channels.isEmpty() && topics.isEmpty() && people.isEmpty() && !state.loading && state.problem == null) {
+        val noMessages = if (inInbox) sections.empty && inbox?.incomplete != true else rows.isEmpty()
+        if (searching) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        else if (!lookingUpEmail && noMessages && channels.isEmpty() && topics.isEmpty() && people.isEmpty() && !state.loading && state.problem == null) {
             item { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
                 val filtered = query.isNotBlank() || channel != null && state.topicFilter != TopicFilter() || recent && state.recentFilter.active ||
                     inInbox && filter.filtered

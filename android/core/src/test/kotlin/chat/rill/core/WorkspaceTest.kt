@@ -7920,7 +7920,9 @@ class WorkspaceTest {
         assertEquals(Screen.Thread(client.linked, 2), store.state.value.screen)
     }
 
-    @Test fun `Recent combines participation folder visibility and indexed unread counts without exposing hidden text`() {
+    private fun Workspace.recentRows(me: Long, emptyTopic: String) = ConversationSummaries(this, me, emptyTopic).search(recentFilter).rows
+
+    @Test fun `Recent combines participation folder visibility and indexed unread counts without exposing hidden text`() = runTest {
         val me = Person(1, "Alex")
         val sam = Person(2, "Sam")
         val muted = Person(3, "Hidden")
@@ -7934,7 +7936,8 @@ class WorkspaceTest {
             subscriptions = mapOf(10L to Subscription(channel, ChannelOptions(muted = true), folder = 4), 20L to Subscription(support)),
             mutedUsers = setOf(muted.id), topicSettings = TopicSettings().apply(listOf(first.setting(TopicVisibility.Followed))),
             unreads = Change.Unreads(listOf(UnreadRow(first, 1, 1, 1, 0), UnreadRow(second, 2, 2, 1, 1))))
-        fun ids(filter: RecentFilter) = base.copy(recentFilter = filter).recentRows(me.id, "general chat").map { it.latest.id }
+        val summaries = ConversationSummaries(base, me.id, "general chat")
+        suspend fun ids(filter: RecentFilter) = summaries.search(filter).complete().map { it.latest.id }
         assertEquals(listOf(5L, 4L, 3L), ids(RecentFilter()))
         assertEquals(listOf(4L, 3L), ids(RecentFilter(RecentTopics.Followed)))
         assertEquals(listOf(3L), ids(RecentFilter(RecentTopics.Followed, includeDirect = false)))
@@ -7945,6 +7948,64 @@ class WorkspaceTest {
         for (word in listOf("Hidden", "private", "secret")) assertTrue(ids(RecentFilter(RecentTopics.All, query = word)).isEmpty())
         val incomplete = base.copy(recentFilter = RecentFilter(unread = true), unreads = Change.Unreads(emptyList(), true))
         assertEquals(dm.key, incomplete.recentRows(me.id, "general chat").single().latest.conversation.key)
+    }
+
+    @Test fun `Recent shows warm matches immediately and merges cold previews in activity order without regrouping`() = runTest {
+        val me = Person(1, "Alex")
+        val sam = Person(2, "Sam")
+        val other = Channel(20, "support")
+        val original = listOf(
+            Message(1, sam, first, 0, "<p>a <b>plan</b></p>", false),
+            Message(2, sam, Conversation.Thread(other, "Plan A"), 0, "untouched", false),
+            Message(3, me, second, 0, "plan", false),
+            Message(4, sam, first, 0, "latest", false),
+            Message(5, sam, Conversation.Thread(other, "Help"), 0, "PLAN", false),
+            Message(6, me, Conversation.Thread(other, "Workshop"), 0, "warm plan", false),
+            Message(7, me, Conversation.Thread(other, "Date"), 0, "plan", true))
+        original[5].preview
+        var reads = 0
+        val source = object : AbstractList<Message>() {
+            override val size = original.size
+            override fun get(index: Int) = original[index].also { reads++ }
+        }
+        val summaries = ConversationSummaries(Workspace(messages = source), me.id, "")
+        val filter = RecentFilter(query = "plan")
+        val initial = summaries.search(filter)
+        assertEquals(listOf(6L, 2L), initial.rows.map { it.latest.id })
+        assertTrue(initial.searching)
+        assertEquals(1, original.count { it.cachedPreview != null })
+        val all = initial.complete()
+        assertEquals(listOf(7L, 6L, 5L, 4L, 3L, 2L), all.map { it.latest.id })
+        assertNull(original[1].cachedPreview)
+        val again = summaries.search(filter.copy(query = "Plan", participated = true))
+        assertFalse(again.searching)
+        assertEquals(listOf(7L, 6L, 3L), again.rows.map { it.latest.id })
+        assertSame(all.first(), again.rows.first())
+        assertEquals(original.size, reads)
+    }
+
+    @Test fun `Direct filters skip hidden previews and respect exact participant and unread rules`() = runTest {
+        val me = Person(1, "Alex")
+        val sam = Person(2, "Sam")
+        val pat = Person(3, "Pat")
+        val muted = Person(4, "Hidden")
+        val group = Conversation.Direct.of(listOf(sam, pat, muted), me)
+        val dm = Conversation.Direct.of(listOf(sam), me)
+        val hidden = Conversation.Direct.of(listOf(muted), me)
+        val rows = listOf(Message(1, muted, group, 0, "private", false),
+            Message(2, sam, group, 0, "private", false, collapsed = true),
+            Message(3, sam, dm, 0, "<div class='spoiler-block'><div class='spoiler-header'>Details</div><div class='spoiler-content'>private</div></div>", true),
+            Message(4, me, hidden, 0, "private", false), Message(5, sam, group, 0, "visible", true))
+        val state = Workspace(screen = Screen.Home(Tab.Direct), messages = rows, mutedUsers = setOf(muted.id),
+            unreads = Change.Unreads(listOf(UnreadRow(group, 1, 5, 2, 0))))
+        val summaries = ConversationSummaries(state, me.id, "", state.inbox(me))
+        fun find(text: String) = summaries.search(RecentFilter(query = text))
+        assertEquals(listOf(true, false), find("").rows.map { it.unread })
+        assertEquals(2, find("Pat").rows.single().count?.count)
+        for (text in listOf("Sam Pat", "private", "Hidden")) assertTrue(find(text).complete().isEmpty())
+        assertEquals(3L, find("Details").rows.single().latest.id)
+        assertEquals(5L, find("visible").rows.single().latest.id)
+        assertEquals(listOf(3L, 5L), rows.filter { it.cachedPreview != null }.map { it.id })
     }
 
     @Test fun `Recent filter and keyword survive Back and tab switches in one workspace only`() = runTest {
