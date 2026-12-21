@@ -4,7 +4,7 @@ package chat.rill.core
  * Leave unfamiliar TeX intact so a preview never silently changes the expression. */
 internal fun localMath(source: String, display: Boolean): String {
     val mode = if (display) " display=\"block\"" else ""
-    val body = if (source.length <= 512) LocalFormula(source).row(0) else null
+    val body = if (source.length <= 512) LocalFormula(source, display).row(0) else null
     val math = "<span class=\"katex\"><span class=\"katex-mathml\"><math xmlns=\"http://www.w3.org/1998/Math/MathML\"$mode>" +
         "<semantics>${body.orEmpty()}<annotation encoding=\"application/x-tex\">${source.escaped()}</annotation></semantics></math></span></span>"
     return if (display) "<span class=\"katex-display\">$math</span>" else math
@@ -15,7 +15,8 @@ private val mathOperators = mapOf("cdot" to "⋅", "times" to "×", "sum" to "�
     "leq" to "≤", "geq" to "≥", "neq" to "≠", "pm" to "±", "to" to "→", "approx" to "≈")
 private val mathSymbols = mapOf("infty" to "∞", "forall" to "∀", "exists" to "∃", "partial" to "∂", "nabla" to "∇")
 
-private class LocalFormula(private val source: String) {
+private class LocalFormula(private val source: String, private val display: Boolean) {
+    private enum class Cell { Matrix, Left, Right }
     private var cursor = 0
     private fun take(c: Char): Boolean {
         if (source.getOrNull(cursor) != c) return false
@@ -23,12 +24,14 @@ private class LocalFormula(private val source: String) {
         return true
     }
 
-    fun row(depth: Int, cell: Boolean = false): String? {
+    fun row(depth: Int): String? = row(depth, null)
+
+    private fun row(depth: Int, cell: Cell?): String? {
         if (depth > 12) return null
         val items = StringBuilder()
         while (cursor < source.length && source[cursor] != '}') {
             if (source[cursor].isWhitespace()) { cursor++; continue }
-            if (cell && (source[cursor] == '&' || source.startsWith("\\\\", cursor) || source.startsWith("\\end{", cursor))) break
+            if (cell != null && (source[cursor] == '&' || source.startsWith("\\\\", cursor) || source.startsWith("\\end{", cursor))) break
             val base = atom(depth) ?: return null
             var sub: String? = null
             var sup: String? = null
@@ -46,33 +49,62 @@ private class LocalFormula(private val source: String) {
                 else -> base
             })
         }
-        if (cell) {
-            if (items.isEmpty()) return null
+        if (cell != null) {
+            if (items.isEmpty() && cell != Cell.Left) return null
+            // KaTeX starts the right side with an empty group before the relation.
+            if (cell == Cell.Right) items.insert(0, "<mrow></mrow>")
         } else if (depth == 0 && cursor < source.length || depth > 0 && !take('}')) return null
         return "<mrow>$items</mrow>"
     }
 
-    private fun matrix(depth: Int): String? {
-        val fence = MatrixFence.entries.find { source.startsWith("{${it.environment}}", cursor) } ?: return null
-        cursor += fence.environment.length + 2
-        val end = "\\end{${fence.environment}}"
-        val table = StringBuilder("<mtable><mtr>")
+    private fun table(depth: Int): String? {
+        val fence = MatrixFence.entries.find { source.startsWith("{${it.environment}}", cursor) }
+        val environment = when {
+            fence != null -> fence.environment
+            source.startsWith("{aligned}", cursor) -> "aligned"
+            display && depth == 0 && source.startsWith("{align*}", cursor) && source.substring(0, cursor).trim() == "\\begin" -> "align*"
+            else -> return null
+        }
+        cursor += environment.length + 2
+        if (fence == null && source.substring(cursor).trimStart().startsWith('[')) return null
+        val end = "\\end{$environment}"
+        val body = StringBuilder("<mtr>")
+        var columns = 0
         while (true) {
-            table.append("<mtd>").append(row(depth + 1, cell = true) ?: return null).append("</mtd>")
+            val cell = when {
+                fence != null -> Cell.Matrix
+                columns % 2 == 0 -> Cell.Left
+                else -> Cell.Right
+            }
+            val value = row(depth + 1, cell) ?: return null
+            body.append("<mtd>$value</mtd>")
+            columns++
             when {
                 take('&') -> continue
                 source.startsWith("\\\\", cursor) -> {
                     cursor += 2
                     // A row-spacing option is not a cell containing a bracketed value.
                     if (source.substring(cursor).trimStart().startsWith('[')) return null
-                    table.append("</mtr><mtr>")
+                    if (fence == null && source.substring(cursor).trimStart().startsWith(end)) {
+                        cursor = source.indexOf(end, cursor) + end.length
+                        break
+                    }
+                    body.append("</mtr><mtr>")
+                    columns = 0
                 }
                 source.startsWith(end, cursor) -> { cursor += end.length; break }
                 else -> return null
             }
         }
-        table.append("</mtr></mtable>")
-        if (fence == MatrixFence.None) return table.toString()
+        body.append("</mtr></mtable>")
+        if (fence == null) {
+            if (columns % 2 != 0 || environment == "align*" && source.substring(cursor).isNotBlank()) return null
+            val alignment = alignedColumns(columns / 2)
+            val spacing = alignedSpacing(columns / 2)
+            return """<mtable rowspacing="0.25em" columnalign="$alignment" columnspacing="$spacing">$body"""
+        }
+        val table = "<mtable>$body"
+        if (fence == MatrixFence.None) return table
         return "<mrow><mo fence=\"true\">${fence.left}</mo>$table<mo fence=\"true\">${fence.right}</mo></mrow>"
     }
 
@@ -92,7 +124,7 @@ private class LocalFormula(private val source: String) {
                 mathOperators[name]?.let { return "<mo>$it</mo>" }
                 mathSymbols[name]?.let { return "<mi mathvariant=\"normal\">$it</mi>" }
                 when (name) {
-                    "begin" -> matrix(depth)
+                    "begin" -> table(depth)
                     "quad", "qquad" -> "<mspace width=\"${if (name == "quad") 1 else 2}em\"/>"
                     "mathbb" -> {
                         if (!take('{')) return null

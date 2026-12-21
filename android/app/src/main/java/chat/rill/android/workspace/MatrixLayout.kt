@@ -3,15 +3,41 @@ package chat.rill.android.workspace
 import android.graphics.Path
 import chat.rill.core.MatrixFence
 
+internal class MathColumns(rows: List<List<MathLayout>>, size: Float, private val aligned: Boolean) {
+    private val widths = rows.first().indices.map { column -> rows.maxOf { it[column].width } }
+    private val left = FloatArray(widths.size)
+    val width: Float
+
+    // In aligned equations the two halves meet at &, with a gap only between pairs.
+    init {
+        var end = 0f
+        for (column in widths.indices) {
+            if (column > 0 && (!aligned || column % 2 == 0)) end += size
+            left[column] = end
+            end += widths[column]
+        }
+        width = end
+    }
+
+    fun offset(column: Int, box: MathLayout): Float {
+        val space = widths[column] - box.width
+        return left[column] + when {
+            !aligned -> space / 2
+            column % 2 == 0 -> space
+            else -> 0f
+        }
+    }
+}
+
 /** Each row shares a baseline, so a tall fraction can't overlap the adjacent row.
  * Center the complete matrix on the surrounding equation's mathematical axis. */
-internal fun matrixLayout(rows: List<List<MathLayout>>, fence: MatrixFence, size: Float): MathLayout {
-    val widths = rows.first().indices.map { column -> rows.maxOf { it[column].width } }
+internal fun matrixLayout(rows: List<List<MathLayout>>, fence: MatrixFence, size: Float, aligned: Boolean = false): MathLayout {
+    val columns = MathColumns(rows, size, aligned)
     val above = rows.map { row -> maxOf(size * .76f, row.maxOf { it.above }) }
     val below = rows.map { row -> maxOf(size * .18f, row.maxOf { it.below }) }
     val gap = size * .32f
     val side = if (fence == MatrixFence.None) .12f * size else .56f * size
-    val width = widths.sum() + widths.lastIndex * size + 2 * side
+    val width = columns.width + 2 * side
     val height = above.sum() + below.sum() + gap * rows.size
     val ascent = height / 2 + size * .26f
     return MathLayout(width, ascent, height - ascent) { paint, x, y ->
@@ -19,10 +45,8 @@ internal fun matrixLayout(rows: List<List<MathLayout>>, fence: MatrixFence, size
         var baseline = top + gap * 50
         for ((i, row) in rows.withIndex()) {
             baseline += above[i] * 100
-            var left = x + side * 100
             for ((j, box) in row.withIndex()) {
-                box.draw(this, paint, left + (widths[j] - box.width) * 50, baseline)
-                left += (widths[j] + size) * 100
+                box.draw(this, paint, x + (side + columns.offset(j, box)) * 100, baseline)
             }
             baseline += (below[i] + gap) * 100
         }

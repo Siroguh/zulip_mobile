@@ -102,6 +102,10 @@ For a matrix, separate columns with `&` and rows with `\\`. For example, put `A=
 
 ![Matrices and a determinant in a conversation, copying a matrix for Zulip and previewing the pasted equation](android/docs/matrices.png)
 
+To line up the equals signs in a calculation, put `\begin{aligned}x+y&=5\\x&=2\\y&=5-x\\&=3\end{aligned}` in a math block. Each `\\` starts another row. Use `&=` at the start of a row to continue without repeating the left side. The same alignment appears in the preview and in SVG and PNG exports.
+
+![Two aligned calculations, the original LaTeX and the preview after pasting into the composer](android/docs/aligned.png)
+
 ### Mermaid diagrams
 
 Choose **Mermaid diagram** on the formatting bar to start with an editable flowchart or wrap selected text in a `mermaid` block. Use **Preview message** to check the drawing before sending. Other clients can read the original Mermaid code even if they don’t draw diagrams.
@@ -227,7 +231,7 @@ The list shows who requested each export and whether it is ready, in progress, f
 | --- | --- | --- |
 | Notifications | Live updates while Rill is open. Optional background checks for DMs, mentions, followed topics and channels on Zulip feature level 366 or later. | Real-time Android push delivery. |
 | Offline messages | Search encrypted Recent messages, keep earlier text from selected topics and DMs across refreshes on Zulip 10+, and draft replies. | Saving attachments offline. |
-| LaTeX | Fractions, roots, scripts, limits, rectangular matrices and double-struck symbols such as ℝ appear in messages and previews. Long equations wrap at operators or scroll sideways. | Unsupported layouts such as aligned systems of equations show the original TeX. |
+| LaTeX | Fractions, roots, scripts, limits, rectangular matrices, unnumbered aligned equations and double-struck symbols such as ℝ appear in messages and previews. Long equations wrap at operators or scroll sideways. | Unsupported layouts such as numbered equations show the original TeX. |
 | Search and links | Open conversation, message, built-in view and saved search links. | Some web filter combinations. Searches that follow a message after it moves cannot be shared as saved views. |
 | Sign-in | Browser sign-in through providers offered by the organization. | Native passkey sign-in. |
 | Language | Set the language of Zulip web, desktop, personal notifications and organization notices. | Translations of Rill’s own menus, which are in English. |

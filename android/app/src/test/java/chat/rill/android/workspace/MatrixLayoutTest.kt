@@ -5,6 +5,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MatrixLayoutTest {
+    @Test fun `both sides meet at a common alignment point with one em between equation pairs`() {
+        fun box(width: Int) = MathLayout(width.toFloat(), .8f, .2f) { _, _, _ -> }
+        val rows = listOf(listOf(box(3), box(2), box(1), box(4)), listOf(box(1), box(3), box(2), box(1)))
+        val aligned = MathColumns(rows, .75f, aligned = true)
+        for (row in rows) {
+            assertEquals(3f, aligned.offset(0, row[0]) + row[0].width, .001f)
+            assertEquals(3f, aligned.offset(1, row[1]), .001f)
+            assertEquals(8.75f, aligned.offset(2, row[2]) + row[2].width, .001f)
+            assertEquals(8.75f, aligned.offset(3, row[3]), .001f)
+        }
+        assertEquals(12.75f, aligned.width, .001f)
+        val matrix = MathColumns(rows, .75f, aligned = false)
+        assertEquals(1f, matrix.offset(0, rows.last().first()), .001f)
+        assertEquals(14.25f, matrix.width, .001f)
+    }
+
     @Test fun `each column fits its widest term and each row fits both high and low terms`() {
         val tall = MathLayout(1f, 2f, .2f) { _, _, _ -> }
         val deep = MathLayout(2f, .5f, 1f) { _, _, _ -> }

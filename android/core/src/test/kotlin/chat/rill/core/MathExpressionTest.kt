@@ -81,6 +81,40 @@ class MathExpressionTest {
             "\\begin{vmatrix}a&b", "\\begin{cases}a&b\\end{cases}")) assertNull(math(source).layout)
     }
 
+    @Test fun `aligned local equations allow independent pairs and continuations only in supported environments`() {
+        fun math(source: String, display: Boolean = true): MathNode? {
+            val body = MessageBody(localMath(source, display))
+            val formula = (body.blocks.single() as Block.Paragraph).spans.single().math!!
+            assertEquals(source, formula.source)
+            return formula.layout
+        }
+        val source = """\begin{aligned}x&=1 &a+b&=3\\&=y &b&=3-a\\ \end{aligned}"""
+        val grid = math(source, display = false) as MathNode.Aligned
+        assertEquals(listOf(4, 4), grid.rows.map { it.size })
+        assertEquals(MathNode.Row(emptyList()), grid.rows.last().first())
+        val block = source.replace("aligned", "align*")
+        assertEquals(grid, math(block))
+        assertNull(math(block, display = false))
+        for (invalid in listOf("a+$block", "$block+2", source.replace("aligned", "align"),
+            source.replace("{aligned}x", "{aligned}[t]x"), source.replace(" &b&=3-a", ""),
+            source.replace("=1", "\\unknown"), source.replace("&=y", "&"), source.replace("&=1", ""),
+            """\begin{aligned}x&=2\\[2em]y&=3\end{aligned}""")) assertNull(math(invalid))
+    }
+
+    @Test fun `aligned tables reject numbering spans rules and incompatible spacing or styles`() {
+        val cell = """<mtd><mstyle scriptlevel="0" displaystyle="true"><mi>x</mi></mstyle></mtd>"""
+        val table = """<mtable rowspacing="0.25em" columnalign="right left" columnspacing="0em"><mtr>$cell$cell</mtr></mtable>"""
+        assertTrue(expression(table, "original", true).math!!.layout is MathNode.Aligned)
+        for (invalid in listOf(table.replace("right left", "left right"), table.replace("0em", "1em"),
+            table.replace("0.25em", "0.1em"), table.replace("true", "false"), table.replace("<mtd>", "<mtd rowspan='2'>"),
+            table.replace("</mtr>", "<mtd class='mml-eqn-num'></mtd></mtr>"), table.replace("<mtable ", "<mtable frame='solid' "),
+            "<mrow><mo fence='true'>(</mo>$table<mo fence='true'>)</mo></mrow>")) {
+            val math = expression(invalid, "original", true).math!!
+            assertNull(math.layout)
+            assertEquals("original", math.source)
+        }
+    }
+
     @Test fun `unsupported table structures or excessive dimensions fall back as a whole`() {
         val cell = "<mtd><mi>x</mi></mtd>"
         val row = "<mtr>$cell</mtr>"

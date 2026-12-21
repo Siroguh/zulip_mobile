@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
 import chat.rill.core.MathNode
+import chat.rill.core.MatrixFence
 import kotlin.math.ceil
 
 /** Local coordinates are relative to the baseline, in ems at the surrounding font size. */
@@ -96,6 +97,7 @@ internal fun MathNode.layout(size: Float = 1f): MathLayout {
         }
         is MathNode.Row -> row(items.map { it.layout(size) })
         is MathNode.Matrix -> matrixLayout(rows.map { row -> row.map { it.layout(size) } }, fence, size)
+        is MathNode.Aligned -> matrixLayout(rows.map { row -> row.map { it.layout(size) } }, MatrixFence.None, size, aligned = true)
         is MathNode.Fraction -> {
             val a = top.layout((size * .9f).coerceAtLeast(.52f))
             val b = bottom.layout((size * .9f).coerceAtLeast(.52f))

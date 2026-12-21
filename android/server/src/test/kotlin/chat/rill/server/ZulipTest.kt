@@ -4552,6 +4552,24 @@ class ZulipTest {
         }
     }
 
+    @Test fun `KaTeX and local aligned previews share one grid and preserve empty continuation terms`() = runBlocking {
+        val source = """\begin{aligned}x+y&=5\\x&=\frac{3}{2}\\y&=5-x\\&=\frac{7}{2}\end{aligned}"""
+        val markdown = "```math\n$source\n```"
+        fun equation(html: String) = (MessageBody(html).blocks.single() as Block.Paragraph).spans.single().math!!
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("math-aligned"))
+            val math = equation(client.render(markdown))
+            assertEquals(markdown, math.markdown)
+            assertEquals(math, equation(localMarkdown(markdown)))
+            val grid = math.layout as MathNode.Aligned
+            assertEquals(4, grid.rows.size)
+            assertEquals(MathNode.Row(emptyList()), grid.rows.last().first())
+            for (row in grid.rows) assertEquals("=", ((row.last() as MathNode.Row).items[1] as MathNode.Glyph).text)
+            assertTrue((grid.rows.last().last() as MathNode.Row).items.last() is MathNode.Fraction)
+        }
+    }
+
     @Test fun `KaTeX and local matrix previews preserve signs scripts fractions and exact fenced source`() = runBlocking {
         val source = """A=\begin{bmatrix}1 & -2 \\ x_1 & \frac{3}{4}\end{bmatrix}"""
         val markdown = "```math\n$source\n```"
