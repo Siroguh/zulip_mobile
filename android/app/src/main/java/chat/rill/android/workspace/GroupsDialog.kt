@@ -19,6 +19,7 @@ internal val LocalUserGroups = staticCompositionLocalOf<UserGroups> { error("No 
 
 private class GroupPage {
     val list = LazyListState()
+    var directOnly by mutableStateOf(false)
     var filter by mutableStateOf("")
         private set
     fun search(value: String) {
@@ -47,15 +48,11 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
     val results = remember(directory, path, inactive, query) {
         if (path.isEmpty()) directory?.browser?.matching(inactive, query).orEmpty() else emptyList()
     }
-    val members = remember(directory, selected) { selected?.let { directory?.members(it.id) }.orEmpty() }
-    val rows = remember(directory, selected, members, hidden) {
-        val children = if (directory != null && selected != null) selected.subgroups.mapNotNull(directory.groups::get) else emptyList()
-        GroupRows(children, if (hidden.isEmpty()) members else members.filterNot { it.id in hidden })
+    val roster = remember(directory, selected, hidden, me) {
+        if (directory == null || selected == null) null else GroupRoster(directory, selected, me.id, hidden)
     }
-    val matching = remember(rows, query) { rows.matching(query) }
-    val canMessage = remember(directory, selected, hidden, me) {
-        selected != null && !directory?.recipients(selected.id, me.id, hidden).isNullOrEmpty()
-    }
+    val directOnly = page.directOnly && !selected?.subgroups.isNullOrEmpty()
+    val matching = remember(roster, directOnly, query) { roster?.matching(directOnly, query) }
     AlertDialog(onDismissRequest = groups::back, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
         title = { Row(verticalAlignment = Alignment.CenterVertically) {
@@ -72,6 +69,15 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
                     inactive = !inactive
                     page.list.requestScrollToItem(0)
                 }, label = { Text(stringResource(R.string.inactive_groups)) })
+                else if (matching != null && selected != null) Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (selected.subgroups.isNotEmpty()) FilterChip(directOnly, {
+                        page.directOnly = !directOnly
+                        page.list.requestScrollToItem(0)
+                    }, label = { Text(stringResource(R.string.group_direct_only)) })
+                    Text(stringResource(R.string.member_counts, matching.people.size, matching.groups.size),
+                        Modifier.weight(1f).padding(vertical = 10.dp), style = type.bodySmall, color = palette.onSurfaceVariant)
+                }
             }
             LazyColumn(Modifier.fillMaxWidth(), state = page.list) {
                 if (state.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
@@ -87,17 +93,23 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
                     items(results, key = { it.id }) { group ->
                         GroupRow(group.name, group.description) { groups.select(group.id) }
                     }
-                } else if (selected == null) {
+                } else if (selected == null || roster == null || matching == null) {
                     if (!state.loading) item { Text(stringResource(R.string.group_missing)) }
                 } else {
                     item {
                         if (!selected.system && selected.description.isNotBlank()) Text(selected.description, style = type.bodyMedium)
                         if (selected.inactive) Text(stringResource(R.string.inactive_group), style = type.labelSmall)
+                        if (roster.incomplete) Text(stringResource(R.string.group_incomplete), style = type.bodySmall)
+                        if (roster.hidden) Text(stringResource(R.string.hidden_members), style = type.bodySmall)
                     }
                     items(matching.groups, key = { "sub:${it.id}" }) { child ->
-                        GroupRow(child.displayName, stringResource(if (child.system) R.string.group_role else R.string.subgroup)) { groups.select(child.id) }
+                        val label = when {
+                            child.id !in selected.subgroups -> R.string.nested_subgroup
+                            child.system -> R.string.group_role
+                            else -> R.string.subgroup
+                        }
+                        GroupRow(child.displayName, stringResource(label)) { groups.select(child.id) }
                     }
-                    if (rows.people.size != members.size) item { Text(stringResource(R.string.hidden_members), style = type.bodySmall) }
                     if (matching.people.isEmpty() && matching.groups.isEmpty()) item { Text(stringResource(R.string.empty)) }
                     items(matching.people, key = { it.id }) { person ->
                         GroupRow(person.name, if (person.id in selected.members) "" else stringResource(R.string.inherited_member)) {
@@ -107,7 +119,7 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
                 }
             }
         } } }, confirmButton = {
-            if (canMessage && selected != null) TextButton({ dispatch(Action.MessageGroup(selected.id)) },
+            if (!roster?.recipients.isNullOrEmpty() && selected != null) TextButton({ dispatch(Action.MessageGroup(selected.id)) },
                 enabled = !state.loading && state.problem == null) { Text(stringResource(R.string.message_group)) }
             else TextButton(groups::close) { Text(stringResource(R.string.close)) }
         }, dismissButton = {

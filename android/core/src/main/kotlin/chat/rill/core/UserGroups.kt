@@ -55,22 +55,8 @@ data class GroupDirectory(val groups: Map<Long, UserGroup>, val people: List<Per
         }
     }
 
-    fun members(id: Long): List<Person> {
-        val ids = closure(id).flatMapTo(mutableSetOf()) { groups[it]?.members.orEmpty() }
-        return people.filter { it.id in ids }
-    }
-
-    fun recipients(id: Long, self: Long, muted: Set<Long>): List<Person> {
-        val ids = mutableSetOf<Long>()
-        for (next in closure(id)) {
-            val group = groups[next] ?: return emptyList()
-            if (group.inactive) return emptyList()
-            ids.addAll(group.members)
-        }
-        ids.remove(self)
-        if (ids.any { it in muted }) return emptyList()
-        return people.filter { it.id in ids }.takeIf { it.size == ids.size }.orEmpty()
-    }
+    fun recipients(id: Long, self: Long, muted: Set<Long>) =
+        groups[id]?.let { GroupRoster(this, it, self, muted).recipients }.orEmpty()
 }
 
 data class GroupState(

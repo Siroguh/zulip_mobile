@@ -45,7 +45,7 @@
       "link-to-a-message-or-conversation", "configure-how-links-open", "mention-a-user-or-group", "marking-messages-as-read",
       "dark-theme", "line-spacing", "enable-full-width-display", "configure-organization-language", "configure-default-profile-pictures", "code-blocks", "restrict-direct-messages",
       "enable-moderation-requests", "configure-automated-notices", "restrict-permissions-of-new-members", "public-access-option",
-      "communities-directory"],
+      "communities-directory", "view-group-members"],
     "partial": [
       "change-your-language", "font-size", "manage-inactive-channels", "direct-messages", "emoji-reactions", "finding-a-conversation-to-read", "list-of-topics",
       "logging-in", "logging-out", "join-a-zulip-organization", "create-an-organization", "protect-your-account", "switching-between-organizations", "reading-conversations", "recent-conversations",
@@ -66,7 +66,7 @@
       "user-cards", "user-list", "view-someones-profile", "edit-your-profile", "custom-profile-fields", "mute-a-user", "dm-mention-alert-notifications",
       "format-a-quote", "format-your-message-using-markdown", "latex",
       "global-times", "paragraph-and-section-formatting", "spoilers", "tables",
-      "view-images-and-videos", "user-groups", "view-group-members", "create-user-groups", "deactivate-a-user-group",
+      "view-images-and-videos", "user-groups", "create-user-groups", "deactivate-a-user-group",
       "manage-user-groups", "manage-user-group-membership", "combined-feed", "channel-feed", "left-sidebar",
       "channel-folders", "manage-channel-folders", "desktop-notifications", "email-notifications",
       "mobile-notifications", "do-not-disturb", "digest-emails", "hide-message-content-in-emails", "change-your-profile-picture",

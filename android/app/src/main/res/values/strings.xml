@@ -894,7 +894,10 @@
     <string name="direct_members_note">Select direct members. Each subgroup includes all its members. Changes can affect access and notify people.</string>
     <string name="filter_groups">Find a group</string>
     <string name="filter_members">Find a member or subgroup</string>
-    <string name="message_group">Message members</string>
+    <string name="message_group">Message all members</string>
+    <string name="group_direct_only">Direct only</string>
+    <string name="nested_subgroup">Nested subgroup</string>
+    <string name="group_incomplete">Some members or subgroups are unavailable. You can’t message the whole group.</string>
     <string name="inactive_groups">Deactivated groups</string>
     <string name="inactive_group">Deactivated</string>
     <string name="group_missing">This group is no longer available.</string>

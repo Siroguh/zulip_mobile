@@ -269,7 +269,9 @@ Administrators can use the three-dot menu beside a person to change their name o
 
 Open **Profile picture** on a profile to load its picture. **Account → My profile → Profile picture** lets you choose an image, adjust the square crop, preview it and save, or reset to the organization default. Rill uploads just the cropped PNG, scaled down to fit the server limit. Organizations can reserve changes for owners and administrators. The demo keeps the picture in memory until you leave.
 
-Open **Account → User groups** or tap a group mention. Search active or deactivated groups, follow subgroups and open members’ profiles. **Message members** opens a DM or preselects the recipients for review. It excludes yourself, counts each member once, and is unavailable if membership is incomplete or includes muted users. Zulip restricts the group directory for guests.
+Open **Account → User groups** or tap a group mention. Search active or deactivated groups, follow subgroups and open members’ profiles. **Direct only** shows the people and subgroups added directly. Turn it off to see nested subgroups and inherited members. Counts reflect the visible matches. Zulip restricts the group directory for guests.
+
+**Message all members** opens a DM or preselects the recipients for review. It includes everyone in the group regardless of your search or **Direct only** filter, excludes yourself, counts each member once, and is unavailable if membership is incomplete or includes muted users.
 
 Search groups by name or description. In a group or **Manage members**, search for a person by name or `#` followed by their user ID. **Clear search** keeps your member selections. Back restores the search and scroll position at each level, including nested groups. Closing the browser clears those searches.
 
