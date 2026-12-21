@@ -45,4 +45,11 @@
     <string name="offline_older_refresh">Refreshing keeps earlier messages that are still visible in the same conversations and fit in the copy.</string>
     <string name="offline_older_replace">On this server, refreshing the copy removes earlier history.</string>
     <string name="offline_older_failed">Recent was saved. Couldn’t check earlier messages. Tap Refresh copy to try again.</string>
+    <string name="offline_remove">Remove</string>
+    <string name="offline_remove_title">Remove earlier messages?</string>
+    <plurals name="offline_remove_detail">
+        <item quantity="one">Remove %1$d earlier message from %2$s on this device. Recent, drafts and messages on Zulip will stay unchanged.</item>
+        <item quantity="other">Remove %1$d earlier messages from %2$s on this device. Recent, drafts and messages on Zulip will stay unchanged.</item>
+    </plurals>
+    <string name="offline_remove_failed">Couldn’t remove earlier messages. Tap Remove to try again.</string>
 </resources>

@@ -207,6 +207,18 @@ private fun OlderControls(history: OfflineHistory, copy: OfflineCopy, key: Strin
     val error = state.failure?.takeIf { it.first == key }?.second ?: current.problem
     val remaining = OfflineCopy.olderLimit - copy.olderCount
     val saved = remember(copy, key) { copy.rows.take(copy.olderCount).count { it.key == key } }
+    var removing by remember(copy, key) { mutableStateOf(false) }
+    val canRemove = !current.busy && current.problem == null && state.loading == null
+    if (removing && saved > 0) {
+        val title = copy.rows.first { it.key == key }.title
+        AlertDialog(onDismissRequest = { removing = false }, containerColor = palette.surface,
+            title = { Text(stringResource(R.string.offline_remove_title), style = type.titleLarge) },
+            text = { Text(pluralStringResource(R.plurals.offline_remove_detail, saved, saved, title)) },
+            confirmButton = { TextButton({ removing = false; history.removeOlder(copy, key) }, enabled = canRemove) {
+                Text(stringResource(R.string.offline_remove), color = palette.error)
+            } },
+            dismissButton = { TextButton({ removing = false }) { Text(stringResource(R.string.cancel)) } })
+    }
     var requested by remember { mutableStateOf(false) }
     LaunchedEffect(page, error, state.loading) {
         if (state.loading == key) return@LaunchedEffect
@@ -225,12 +237,15 @@ private fun OlderControls(history: OfflineHistory, copy: OfflineCopy, key: Strin
             Text(stringResource(R.string.offline_older_busy), style = type.bodySmall)
             LinearProgressIndicator(Modifier.fillMaxWidth())
         } else {
-            when {
-                error != null -> ProblemText(error)
-                saved > 0 && (page?.added != 0 || end != null) -> Text(stringResource(R.string.offline_older_saved, saved), style = type.bodySmall)
-                end == null -> Text(if (page == null) pluralStringResource(R.plurals.offline_older_explain, remaining, remaining)
-                    else stringResource(R.string.offline_older_none), style = type.bodySmall, color = palette.onSurfaceVariant)
+            if (saved > 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.offline_older_saved, saved), Modifier.weight(1f), style = type.bodySmall)
+                TextButton({ removing = true }, enabled = canRemove) { Text(stringResource(R.string.offline_remove)) }
             }
+            if (state.removalFailed == key) Text(stringResource(R.string.offline_remove_failed), style = type.bodySmall, color = palette.error)
+            if (error != null) ProblemText(error)
+            else if (end == null && (saved == 0 || page?.added == 0))
+                Text(if (page == null) pluralStringResource(R.plurals.offline_older_explain, remaining, remaining)
+                    else stringResource(R.string.offline_older_none), style = type.bodySmall, color = palette.onSurfaceVariant)
             if (page == null && saved == 0 && end == null && !history.keepsEarlier)
                 Text(stringResource(R.string.offline_older_replace), style = type.bodySmall, color = palette.onSurfaceVariant)
             if (end != null) Text(stringResource(end), style = type.bodySmall, color = palette.onSurfaceVariant)

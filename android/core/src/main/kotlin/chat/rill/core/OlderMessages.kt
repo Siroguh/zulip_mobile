@@ -8,7 +8,7 @@ enum class OlderEnd { Oldest, Restricted, Full }
 data class OlderPage(val before: Long, val added: Int, val end: OlderEnd? = null)
 data class OlderState(val connected: Boolean = false, val boundary: OlderEnd? = null, val loading: String? = null,
                       val pages: Map<String, OlderPage> = emptyMap(), val failure: Pair<String, Problem>? = null,
-                      val refreshFailed: Boolean = false)
+                      val refreshFailed: Boolean = false, val removalFailed: String? = null)
 
 /** Across a refresh retain only the selection. All text and destinations must come from the new response. */
 internal class EarlierSelection(copy: OfflineCopy) {
@@ -49,6 +49,23 @@ internal class OlderMessages(private val client: ChatClient, private val scope: 
 
     fun refreshFailed() {
         mutable.value = mutable.value.copy(refreshFailed = true)
+    }
+
+    fun remove(key: String, save: suspend () -> Unit) {
+        request = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                save()
+                ensureActive()
+                val state = mutable.value
+                // Removing one conversation can free the shared text budget for another.
+                val pages = state.pages.filter { (chat, page) -> chat != key && page.end != OlderEnd.Full }
+                mutable.value = state.copy(pages = pages, failure = state.failure?.takeUnless { it.first == key },
+                    removalFailed = null, refreshFailed = false)
+            } catch (_: Exception) {
+                ensureActive()
+                mutable.value = mutable.value.copy(removalFailed = key)
+            }
+        }
     }
 
     fun retain(copy: OfflineCopy) {

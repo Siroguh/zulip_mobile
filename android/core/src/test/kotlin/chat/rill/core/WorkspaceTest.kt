@@ -1042,6 +1042,84 @@ class WorkspaceTest {
         }
     }
 
+    @Test fun `removing earlier text is local to one conversation and frees space without changing Recent or expiry`() = runTest {
+        val source = Client()
+        val dm = Conversation.Direct.of(listOf(Person(9, "Pat")), source.me)
+        val old = Message(96, source.me, dm, 10, "Private", false)
+        var stored: OfflineCopy? = null
+        var calls = 0
+        source.pageFor = { feed, _ ->
+            calls++
+            if (feed == Feed.Chat(second)) Page(listOf(old.copy(id = 97, conversation = second, html = "Earlier")), true)
+            else Page(listOf(old), true)
+        }
+        val history = OfflineHistory(source, this, OfflineStorage(OfflineSize.Small) { _, value -> stored = value }) { 200L }
+        val recent = history.seedEarlier(source, dm)
+        history.saveOlder(recent, dm.key)
+        history.older.first { it.loading == null }
+        val firstSave = stored!!
+        history.saveOlder(firstSave, second.key)
+        history.older.first { it.loading == null }
+        val both = stored!!
+        assertEquals(2, both.olderCount)
+        history.removeOlder(firstSave, dm.key)
+        assertSame(both, stored)
+        history.removeOlder(both, second.key)
+        val reduced = history.state.value.copy!!
+        assertEquals(firstSave, reduced)
+        assertSame(stored, reduced)
+        assertEquals(setOf(dm.key), history.older.value.pages.keys)
+        assertEquals(2, calls)
+        val onlyDM = reduced.copy(rows = reduced.rows.filter { it.key == dm.key }.take(1) + recent.rows.filter { it.key != dm.key })
+        assertFalse(dm.key in onlyDM.withoutEarlier(dm.key).destinations)
+        history.saveOlder(reduced, second.key)
+        history.older.first { it.loading == null }
+        assertEquals(3, calls)
+        assertEquals(both, stored)
+        history.removeOlder(stored!!, dm.key)
+        history.removeOlder(stored!!, second.key)
+        assertEquals(recent, stored)
+    }
+
+    @Test fun `failed earlier removal rolls back then replays read changes and removal cannot outlive the copy`() = runTest {
+        val source = Client()
+        val row = Message(96, source.me, first, 10, "Earlier", false)
+        source.pageFor = { _, _ -> Page(listOf(row), true) }
+        val finish = CompletableDeferred<Unit>()
+        var stored: OfflineCopy? = null
+        var attempts = 0
+        val history = OfflineHistory(source, this, OfflineStorage(OfflineSize.Small) { _, value ->
+            if (value?.olderCount == 0 && stored?.olderCount == 1) {
+                if (++attempts == 1) {
+                    finish.await()
+                    throw ChatFailure(Problem.Storage)
+                }
+                withContext(NonCancellable) { delay(100) }
+            }
+            stored = value
+        })
+        history.saveOlder(history.seedEarlier(source), first.key)
+        history.older.first { it.loading == null }
+        val before = stored!!
+        history.removeOlder(before, first.key)
+        assertEquals(0, history.state.value.copy!!.olderCount)
+        assertTrue(history.state.value.busy)
+        history.confirmed(MessageUpdate.Flags(setOf(96), MessageUpdate.Flag.Read, false))
+        finish.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(first.key, history.older.value.removalFailed)
+        assertEquals(1, stored!!.olderCount)
+        assertTrue(stored!!.rows.first().unread)
+        assertEquals(stored, history.state.value.copy)
+        history.removeOlder(stored!!, first.key)
+        assertEquals(0, history.state.value.copy!!.olderCount)
+        history.remove()
+        advanceUntilIdle()
+        assertNull(stored)
+        assertNull(history.state.value.copy)
+        assertFalse(history.state.value.enabled)
+    }
+
     @Test fun `first offline save reuses a live Recent window but manual refresh and invalidation fetch again`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

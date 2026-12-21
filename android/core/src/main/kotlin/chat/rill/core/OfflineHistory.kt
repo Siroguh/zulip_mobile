@@ -15,6 +15,14 @@ data class OfflineCopy(val savedAt: Long, val rows: List<OfflineRow>,
                        val destinations: Map<String, Conversation> = emptyMap(), val olderCount: Int = 0) {
     fun available(now: Long) = now >= savedAt && now - savedAt < lifetime
 
+    internal fun withoutEarlier(key: String): OfflineCopy {
+        val kept = rows.take(olderCount).filterNot { it.key == key }
+        if (kept.size == olderCount) return this
+        val recent = rows.drop(olderCount)
+        val targets = if (recent.any { it.key == key }) destinations else destinations - key
+        return copy(rows = kept + recent, destinations = targets, olderCount = kept.size)
+    }
+
     // Earlier messages precede the entire raw Recent window, including hidden rows.
     // Never evict a recent message or renew its expiry to make room for more context.
     internal fun extend(earlier: List<OfflineRow>, chats: Map<String, Conversation>): OfflineCopy {
@@ -300,22 +308,40 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
         val size = current.size ?: return
         if (!connected || current.copy !== copy || current.busy || current.problem != null) return
         earlier.fetch(copy, key, window.firstOrNull() ?: return, muted ?: return, subscriptions ?: return,
-            policies, emptyLabel) { extended ->
-            // Serialize only the local write. A refresh or removal cancels this job and
-            // clears the queue; changes received while writing are applied afterwards.
-            val queue = mutableListOf<MessageUpdate>()
-            queuedUpdates = queue
-            mutable.value = mutable.value.copy(busy = true)
-            try {
-                writes.withLock { storage?.save?.invoke(size, extended) }
-                currentCoroutineContext().ensureActive()
-                mutable.value = OfflineState(size, extended)
-            } finally {
-                if (queuedUpdates === queue) {
-                    queuedUpdates = null
-                    mutable.value = mutable.value.copy(busy = false)
-                    if (queue.isNotEmpty()) update(queue)
-                }
+            policies, emptyLabel) { extended -> writeEarlier(size, extended) }
+    }
+
+    fun removeOlder(copy: OfflineCopy, key: String) {
+        val current = mutable.value
+        val size = current.size ?: return
+        if (!connected || current.copy !== copy || current.busy || current.problem != null ||
+            older.value.loading != null || !copy.available(now())) return
+        val reduced = copy.withoutEarlier(key)
+        if (reduced === copy) return
+        earlier.remove(key) {
+            writeEarlier(size, reduced, optimistic = true)
+            selection = null
+        }
+    }
+
+    // Keep live changes ordered across the storage write, even if it rolls back.
+    private suspend fun writeEarlier(size: OfflineSize, next: OfflineCopy, optimistic: Boolean = false) {
+        val before = mutable.value
+        val queue = mutableListOf<MessageUpdate>()
+        queuedUpdates = queue
+        mutable.value = before.copy(copy = if (optimistic) next else before.copy, busy = true)
+        try {
+            writes.withLock { storage?.save?.invoke(size, next) }
+            currentCoroutineContext().ensureActive()
+            mutable.value = OfflineState(size, next)
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            mutable.value = before
+            throw e
+        } finally {
+            if (queuedUpdates === queue) {
+                queuedUpdates = null
+                if (queue.isNotEmpty()) update(queue)
             }
         }
     }

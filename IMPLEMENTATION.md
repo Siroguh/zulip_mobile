@@ -228,7 +228,9 @@ While connected, open a saved topic or DM and tap **Save older messages** if ear
 
 On Zulip 10 or later, **Refresh copy** and reconnecting check the earlier messages with Zulip. Rill keeps the latest text of messages still visible in the same conversations. Expired copies and older servers start again with Recent.
 
-![Adding three earlier messages from Inbox layout, refreshing a copy with six earlier messages and finding an unread match](android/docs/offline-older.png)
+To free space for another conversation, tap **Remove** beside the earlier message count and check the conversation and number of messages before confirming. This removes only the extra messages saved on this device. Recent, drafts and the messages on Zulip stay unchanged.
+
+![Removing three earlier messages from Inbox layout, keeping the draft and refreshing the copy with three earlier messages from another conversation](android/docs/offline-older.png)
 
 Choose **Write a reply** in a saved conversation. Rill keeps one separate draft per conversation as you type. You can reopen it with **Edit reply draft**. When connected, go to **Account → Local drafts**, open the reply, check the destination and tap **Send**. Rill never sends it automatically.
 
