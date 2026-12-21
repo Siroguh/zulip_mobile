@@ -67,7 +67,7 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
         if (!state.mutesLoaded || thread.chat.mutedDirect(state.mutedUsers) || state.inspection != null || state.moving != null) return
         if (current == null) session++
         results = null
-        latest(Feed.Recent)
+        browse(Feed.Recent)
     }
 
     fun search(query: Search) {
@@ -80,16 +80,22 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
         val page = current ?: return
         if (!page.canOpen(message, workspace())) return
         results = page.copy(anchor = message.id, returnTo = returnTo)
-        val feed = Feed.Chat(message.conversation)
-        if (page.feed == Feed.Recent) latest(feed) else load(LookupPage(feed, Position.Around(message.id)))
+        browse(Feed.Chat(message.conversation), message.takeIf { page.feed is Feed.Results })
     }
 
-    private fun latest(feed: Feed) {
-        val cached = if (caughtUp(feed)) cache.forDisplay(feed) else null
+    private fun browse(feed: Feed, hit: Message? = null) {
+        val cached = when {
+            !caughtUp(feed) -> null
+            hit == null -> cache.forDisplay(feed)
+            else -> cache.around(hit, workspace())
+        }
+        val position = hit?.let { Position.Around(it.id) } ?: Position.Latest
         if (cached != null) {
             cancelRequest()
-            current = LookupPage(feed, messages = cached.messages.withChannelPrivacy(workspace().subscriptions), more = !cached.oldest && cached.messages.isNotEmpty(),
-                limited = cached.historyLimited, loading = false)
+            current = LookupPage(feed, position, messages = cached.messages.withChannelPrivacy(workspace().subscriptions),
+                more = !cached.oldest && cached.messages.isNotEmpty(), limited = cached.historyLimited, anchor = hit?.id, loading = false)
+        } else if (hit != null) {
+            load(LookupPage(feed, position))
         } else {
             val preview = if (feed is Feed.Chat) cache.preview(feed) else emptyList()
             load(LookupPage(feed, messages = preview.withChannelPrivacy(workspace().subscriptions)))

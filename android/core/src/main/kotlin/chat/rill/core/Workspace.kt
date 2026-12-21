@@ -856,9 +856,13 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 }
             }
             is Action.Open -> {
-                if (current.screen is Screen.Timeline || current.screen is Screen.Results) current = current.copy(feedAnchor = action.target)
+                val fromFeed = current.screen is Screen.Timeline || current.screen is Screen.Results
+                val hit = if (fromFeed && action.target != null) state.value.transcriptMessage(action.target) else null
+                val page = if (hit != null && hit.conversation.key == action.chat.key && outbox.snapshot(Feed.Chat(action.chat)).isEmpty())
+                    cache.around(hit, current) else null
+                if (fromFeed) current = current.copy(feedAnchor = action.target)
                 if (current.screen == Screen.Directory) show(Workspace(screen = Screen.Thread(action.chat)))
-                else push(Screen.Thread(action.chat, action.target))
+                else push(Screen.Thread(action.chat, action.target), matchPage = page)
             }
             is Action.Find -> {
                 if (action.text.isBlank()) return

@@ -231,12 +231,23 @@ internal class WorkspaceCache {
             loading = false, problem = null)
     }
 
-    /** A locally selected hit may use an exact, up-to-date chat page. Parent feeds
-     * don't establish continuity, even if they happen to contain the same ID. */
-    fun context(selected: Message): Page? {
+    /** A server result needs as much preceding context as an Around request or
+     * the start of available history. The chat page already reaches the live tail. */
+    fun around(selected: Message, state: Workspace): Page? {
+        if (!state.mutesLoaded || selected.sender.id in state.mutedUsers || selected.conversation.mutedDirect(state.mutedUsers) ||
+            selected.conversation.key in state.topicMoves) return null
+        return context(selected, before = historyPageSize / 2)
+    }
+
+    /** Only an exact conversation establishes continuity. Compare original HTML
+     * and keep any search highlights confined to the results list. */
+    fun context(selected: Message, before: Int = 0): Page? {
+        if (selected.collapsed || selected.id <= 0) return null
         val page = latest(Feed.Chat(selected.conversation)) ?: return null
-        val row = page.messages.find { it.id == selected.id } ?: return null
-        return page.takeIf { !row.collapsed && row.conversation.key == selected.conversation.key && row.match == selected.match &&
+        val index = page.messages.binarySearchBy(selected.id) { it.id }
+        if (index < 0 || !page.oldest && index < before) return null
+        val row = page.messages[index]
+        return page.takeIf { !row.collapsed && row.conversation.key == selected.conversation.key && row.match == null &&
             row.sender == selected.sender && row.html == selected.html && row.widget == selected.widget &&
             row.previewsHidden == selected.previewsHidden && row.action == selected.action }
     }

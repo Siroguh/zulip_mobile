@@ -173,7 +173,9 @@ While Rill is open, the active account keeps recent conversations, channel feeds
 
 **Direct** can open from **Recent**, and an existing DM can open from either list, including in **Look up messages**. When opening at the newest message, Rill skips the history request if it has a full page for that exact set of participants or the beginning of available history. A shorter preview appears while Zulip fills the page. Rill checks empty conversations with Zulip before treating them as new. Channel feeds and topics still request their own history because they may include messages from before you joined.
 
-New messages, reactions and message flags update matching conversations as events arrive. A new channel message also updates the topic list, even while you’re reading another conversation. Topics use the spelling from the latest message. Search results, specific message links and first-unread jumps use the server to find the right position. Edits, deletions and incomplete events refresh the current window (up to 1,000 messages). Reload older pages to see earlier changes.
+Tap a heading in search results, a channel feed or the Combined feed to open the message in context. Rill can show it immediately when the same topic or DM is up to date and includes the matching message and enough earlier replies. Otherwise Rill requests history around that message. Search highlights stay in the results list. Searches, specific message links and first-unread jumps still use the server to find the right position.
+
+New messages, reactions and message flags update matching conversations as events arrive. A new channel message also updates the topic list, even while you’re reading another conversation. Topics use the spelling from the latest message. Edits, deletions and incomplete events refresh the current window (up to 1,000 messages). Reload older pages to see earlier changes.
 
 Rill reuses the rendered message when you mark it read, star it, collapse it or react. Editing the message or hiding its link previews updates the rendering. While changes are being saved, typing in the composer reuses the displayed messages. New events, confirmations and failed requests update the affected rows independently.
 
@@ -542,7 +544,7 @@ Choose **Message tools → Look up messages** to read another conversation while
 
 When you return from a conversation, Rill restores the first visible message and its scroll offset in the lookup list. If the list changed and that row disappeared, Rill looks for the result you opened. A search that needs fresh results after a change asks Zulip for the area around that result.
 
-While connected, lookup and normal browsing share the latest Recent and conversation pages. When opening a conversation for the first time from Recent, matching messages can appear while the rest load. New messages and flag changes update the open conversation and the Recent list behind it. Search, opening a specific search result and **Refresh** still request the server’s current results.
+While connected, lookup and normal browsing share the latest Recent and conversation pages. When opening a conversation for the first time from Recent, matching messages can appear while the rest load. New messages and flag changes update the open conversation and the Recent list behind it. A search result can open directly in a conversation that already contains its context. Search and **Refresh** always request current results from Zulip. In a conversation opened from search, **Refresh** loads the messages around the selected result.
 
 By default a successful send returns you to the sent message. Turn off **Account → Navigation → Automatically go to the conversation after sending** to keep reading instead. This setting syncs with Zulip web and desktop when available. Failed sends keep the draft and lookup open.
 

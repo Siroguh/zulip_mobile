@@ -8908,6 +8908,75 @@ class WorkspaceTest {
         assertNull(cache.context(selected))
     }
 
+    @Test fun `server hits require a visible matching row and enough preceding conversation history`() {
+        val cache = WorkspaceCache().apply { clear(registered = true) }
+        val state = Workspace(mutesLoaded = true)
+        val rows = (1L..75L).map { Message(it, Person(2, "Sam"), first, 101, "plan", false) }
+        val feed = Feed.Chat(first)
+        val page = Page(rows, oldest = false)
+        val hit = rows[37].copy(match = SearchMatch("<b>plan</b>", null))
+        cache.rememberLatest(Feed.Recent, page, cache.revision)
+        assertNull(cache.around(hit, state))
+        cache.rememberLatest(feed, page, cache.revision)
+        assertEquals(page, cache.around(hit, state))
+        assertNull(cache.around(rows[36], state))
+        assertNull(cache.around(hit, state.copy(mutesLoaded = false)))
+        assertNull(cache.around(hit, state.copy(mutedUsers = setOf(2L))))
+        assertNull(cache.around(hit.copy(collapsed = true), state))
+        assertNull(cache.around(hit.copy(previewsHidden = true), state))
+        assertNull(cache.around(hit.copy(html = "revised plan"), state))
+        cache.rememberLatest(feed, page.copy(oldest = true, historyLimited = true), cache.revision)
+        assertTrue(cache.around(rows.first(), state)!!.historyLimited)
+        cache.invalidate(setOf(Change.Disconnected))
+        assertNull(cache.around(hit, state))
+    }
+
+    @Test fun `search and channel headings open live context without copying search highlights or changing reading policy`() = runTest {
+        val client = Client()
+        val hit = Message(10, Person(2, "Sam"), first, 101, "plan", true)
+        val result = hit.copy(match = SearchMatch("<b>plan</b>", null))
+        val rows = listOf(hit.copy(id = 9), hit, hit.copy(id = 11))
+        val calls = mutableListOf<Pair<Feed, Position>>()
+        client.pageFor = { feed, position ->
+            calls += feed to position
+            Page(when (feed) {
+                is Feed.Results -> listOf(result)
+                is Feed.Chat -> rows
+                else -> listOf(hit)
+            }, true)
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(client.subscriptions())))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        store.dispatch(Action.Edit("draft"))
+        for (action in listOf(Action.Find("plan"), Action.OpenFeed(channel))) {
+            store.dispatch(action); advanceUntilIdle()
+            val before = store.state.value
+            if (action is Action.Find) assertNotNull(before.messages.single().match)
+            calls.clear()
+            store.dispatch(Action.Open(first, hit.id))
+            val opened = store.state.value
+            assertEquals(Screen.Thread(first, hit.id), opened.screen)
+            assertEquals(rows, opened.messages)
+            assertFalse(opened.loading || opened.pausedForLink)
+            assertEquals("draft", opened.draft)
+            advanceUntilIdle()
+            assertTrue(calls.isEmpty())
+            store.dispatch(Action.Back); advanceUntilIdle()
+            assertEquals(before.screen, store.state.value.screen)
+            assertEquals(hit.id, store.state.value.feedAnchor)
+            if (action is Action.Find) assertNotNull(store.state.value.messages.single().match)
+            store.dispatch(Action.Back); advanceUntilIdle()
+        }
+        store.dispatch(Action.Find("plan")); advanceUntilIdle()
+        calls.clear()
+        store.dispatch(Action.Open(first, 9)); advanceUntilIdle()
+        assertEquals(listOf(Feed.Chat(first) to Position.Around(9)), calls)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `a loaded match opens the exact live conversation without a request and protects unread state and drafts`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)
@@ -9750,7 +9819,53 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
-    @Test fun `lookup bypasses latest pages for searches anchors refresh and disconnected reads`() = runTest {
+    @Test fun `lookup reuses exact DM context for a highlighted result and refreshes around the original ID`() = runTest {
+        val client = Client()
+        val sam = Person(2, "Sam")
+        val dm = Conversation.Direct.of(listOf(sam), client.me)
+        val hit = Message(10, sam, dm, 101, "reference", true)
+        val result = hit.copy(match = SearchMatch("<b>reference</b>", null))
+        val calls = mutableListOf<Pair<Feed, Position>>()
+        client.pageFor = { feed, position ->
+            calls += feed to position
+            when (feed) {
+                is Feed.Results -> Page(listOf(result), true)
+                Feed.Chat(dm) -> Page(listOf(hit, hit.copy(id = 11)), true, historyLimited = true)
+                else -> Page(listOf(hit.copy(id = 9, conversation = first)), true)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(client.subscriptions())))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(dm)); advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        store.dispatch(Action.Edit("draft"))
+        val lookup = store.lookup
+        fun page() = requireNotNull(lookup.state.value)
+        val query = Search("reference")
+        calls.clear()
+        lookup.open(); lookup.search(query); advanceUntilIdle()
+        lookup.read(result, LookupPosition(hit.id, 26))
+        assertFalse(page().loading || page().more || page().newer)
+        assertTrue(page().limited)
+        assertEquals(Position.Around(hit.id), page().position)
+        assertEquals(hit.id, page().anchor)
+        assertSame(hit, page().messages.first())
+        advanceUntilIdle()
+        assertEquals(listOf(Feed.Results(query) to Position.Latest), calls)
+        lookup.refresh(); advanceUntilIdle()
+        assertEquals(Feed.Chat(dm) to Position.Around(hit.id), calls.last())
+        lookup.back()
+        assertSame(result, page().messages.single())
+        assertEquals(LookupPosition(hit.id, 26), page().returnTo)
+        assertEquals("draft", store.state.value.draft)
+        assertEquals(Feed.Chat(first), store.state.value.feed)
+        assertTrue(client.read.isEmpty())
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `lookup bypasses latest pages for searches changed hits refresh and disconnected reads`() = runTest {
         val client = Client()
         val hit = Message(10, client.me, first, 101, "reference", true)
         val calls = mutableListOf<Pair<Feed, Position>>()
@@ -9759,7 +9874,11 @@ class WorkspaceTest {
         client.pageFor = { feed, position ->
             calls += feed to position
             if (deny) throw ChatFailure(Problem.Forbidden)
-            Page(listOf(if (position is Position.Around) hit.copy(html = "context") else hit), true)
+            Page(listOf(when {
+                feed is Feed.Results -> hit.copy(html = "updated reference")
+                position is Position.Around -> hit.copy(html = "context")
+                else -> hit
+            }), true)
         }
         val store = WorkspaceStore(client, this)
         val sync = store.startRefreshing(); runCurrent()
