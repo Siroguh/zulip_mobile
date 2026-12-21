@@ -93,6 +93,7 @@ data class OrganizationPanel(
     val canViewJoining: Boolean = false,
     val canManageFields: Boolean = false,
     val canViewPermissions: Boolean = false,
+    val canViewUsage: Boolean = false,
     val signIn: SignInMethods? = null,
     val signInSaved: Boolean = false,
     // Distinguish identical refreshes so a conflated UI collector gets the new review target.
@@ -115,6 +116,9 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
     val joining = Joining(client, scope)
     val fields = ProfileFieldSettings(client, scope)
     val permissions = OrganizationPermissions(client, scope, muted)
+    val usage = UsageStatistics(client, scope) { mutable.value?.let { it.canViewUsage && !it.loading && !it.saving } == true }
+
+    fun openUsage() = usage.open()
 
     fun openPermissions() {
         val panel = mutable.value ?: return
@@ -159,6 +163,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         joining.apply(changes)
         fields.apply(changes)
         permissions.apply(changes)
+        if (changes.any { it == Change.AccountChanged || it == Change.Registered || it == Change.Disconnected || it == Change.AccessDenied }) usage.close()
         if (Change.Registered !in changes && Change.AccountChanged !in changes && Change.Onboarding !in changes &&
             Change.UserDefaults !in changes && Change.SignInMethods !in changes && Change.GifSettings !in changes &&
             Change.OrganizationProfileChanged !in changes && Change.IdentityRules !in changes && Change.CallSettingsChanged !in changes &&
@@ -210,6 +215,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
             code = defaults.code.takeIf { admin && defaults.level >= 196 }, canReviewExports = admin && defaults.level >= 295,
             canManageExports = admin, canViewJoining = admin && defaults.joining != null, canManageFields = admin,
             signIn = defaults.signIn.takeIf { admin }, canViewPermissions = admin && defaults.permissions != null,
+            canViewUsage = admin || role == UserRole.Member || role == UserRole.Moderator,
             gifs = defaults.gifs.takeIf { admin && defaults.level >= 55 }, previews = defaults.previews.takeIf { admin },
             calls = defaults.calls.takeIf { admin && defaults.level >= CallPolicy.LEVEL },
             defaultAvatar = defaults.defaultAvatar.takeIf { admin && defaults.level >= DefaultAvatar.LEVEL },
@@ -256,6 +262,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
                 if (!result.canViewJoining) joining.close()
                 if (!result.canManageFields) fields.close()
                 if (!result.canViewPermissions) permissions.dismiss()
+                if (!result.canViewUsage) usage.close()
                 mutable.value = result
                 result.policy?.let(updated)
             }
@@ -479,6 +486,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
     fun close() {
         if (mutable.value?.saving == true) return
         permissions.dismiss()
+        usage.close()
         onboarding.close()
         linkifiers.close()
         consents.close()

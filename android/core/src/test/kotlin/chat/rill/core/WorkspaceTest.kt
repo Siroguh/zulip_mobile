@@ -9201,6 +9201,73 @@ class WorkspaceTest {
         assertNull(grants().waitingDays); assertFalse(panel().waitingSaved)
     }
 
+    @Test fun `usage charts reuse data until refresh and discard it after a role change`() = runTest {
+        var role = UserRole.Member
+        val requests = mutableListOf<UsageChart>()
+        var details = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = role
+            override suspend fun usageHistory(chart: UsageChart): UsageHistory {
+                requests.add(chart)
+                val days = (1L..8L).map { day -> UsageDay(day, mapOf("human" to day, "bot" to 1L)) }
+                return if (chart == UsageChart.People) UsageHistory(9 * 86400L, days.map {
+                    UsageDay(it.date, mapOf("all_time" to it.date, "_1day" to 1L, "_15day" to 3L))
+                }, null) else UsageHistory(9 * 86400L, days, days.map { UsageDay(it.date, mapOf("human" to 1L)) })
+            }
+            override suspend fun organizationUsers() = listOf(OrganizationUser(me, role, true),
+                OrganizationUser(Person(2, "Guest"), UserRole.Guest, true), OrganizationUser(Person(3, "Former"), UserRole.Guest, false))
+            override suspend fun files(): UploadSnapshot { details++; return UploadSnapshot(emptyList(), 500) }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        val usage = settings.usage
+        fun panel() = usage.state.value!!
+        settings.open(); advanceUntilIdle()
+        assertTrue(settings.state.value!!.canViewUsage)
+        assertTrue(requests.isEmpty())
+        settings.openUsage(); advanceUntilIdle()
+        assertEquals(44L, panel().report!!.total)
+        usage.filter(UsagePeriod.Week, true)
+        assertEquals(7L, panel().report!!.total)
+        usage.select(UsageChart.People); advanceUntilIdle()
+        assertFalse(panel().personal)
+        assertEquals(8L, panel().report!!.total)
+        usage.select(UsageChart.Sent)
+        assertEquals(42L, panel().report!!.total)
+        assertEquals(2, requests.size)
+        usage.select(UsageChart.Sent, true); advanceUntilIdle()
+        assertEquals(3, requests.size)
+        assertEquals(0, details)
+        usage.loadDetails(); advanceUntilIdle()
+        assertEquals(1, panel().guests); assertEquals(500L, panel().storage)
+        usage.hideDetails(); assertFalse(panel().showingDetails)
+        usage.loadDetails(); advanceUntilIdle(); assertEquals(1, details)
+        usage.loadDetails(); advanceUntilIdle(); assertEquals(2, details)
+        role = UserRole.Guest
+        settings.apply(setOf(Change.AccountChanged)); assertNull(usage.state.value)
+        advanceUntilIdle(); settings.openUsage(); advanceUntilIdle()
+        assertFalse(settings.state.value!!.canViewUsage); assertEquals(3, requests.size)
+    }
+
+    @Test fun `usage failures retry explicitly and closing cancels outstanding chart work`() = runTest {
+        var calls = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun usageHistory(chart: UsageChart): UsageHistory {
+                calls++
+                if (calls == 1) throw ChatFailure(Problem.Network)
+                delay(500)
+                return UsageHistory(null, emptyList(), emptyList())
+            }
+        }
+        val usage = UsageStatistics(client, this) { true }
+        usage.open(); advanceUntilIdle()
+        assertEquals(Problem.Network, usage.state.value!!.problem)
+        usage.select(UsageChart.Sent, true); runCurrent()
+        usage.close(); advanceUntilIdle()
+        assertNull(usage.state.value)
+        usage.open(); advanceUntilIdle()
+        assertEquals(3, calls); assertTrue(usage.state.value!!.report!!.days.isEmpty())
+    }
+
     @Test fun `organization permissions recheck nested audiences and reconcile a single lost response`() = runTest {
         val base = Client()
         val team = UserGroup(11, "Team", "", setOf(2), emptySet())

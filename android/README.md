@@ -209,6 +209,12 @@ In long conversations, typing reuses the message order for keyboard navigation a
 
 A banner appears if the connection drops. Rill keeps the current conversation and draft visible while it clears the navigation cache. When you reconnect or tap **Refresh** partway through a conversation, timeline or search, Rill asks Zulip for the messages around the one you’re reading. If that message is still available, the list keeps its position even after a burst of new replies. Use **Jump to latest** to catch up. For reading without a connection, use **Account → Offline messages**.
 
+## Usage statistics
+
+Open **Account → Organization settings → Usage statistics** as a member, moderator, administrator or owner. Choose messages sent, messages read, users, message types or apps. Tap a category to see its daily counts and bars. Choose the last 7, 30 or 365 days or all available history. The latest UTC day can be incomplete. User counts show the latest snapshot for each day; message totals cover the selected period. **My activity only** switches message charts to your own data.
+
+Rill loads each chart on demand and keeps it until you close statistics or lose access. Pull down or tap **Refresh** to reload the current chart. **Guests and storage** separately requests the visible directory and the organization’s reported upload usage. Zulip’s web chart endpoint is undocumented; servers without it may return an error.
+
 ## Organization permissions
 
 Search for **Guest labels** or **Guest warning in direct messages** to review and change either organization-wide setting independently. The warning requires feature level 348 or later. Each review applies to one switch. Refresh to see changes made by another administrator.

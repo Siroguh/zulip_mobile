@@ -12,7 +12,6 @@
 
 - [ ] Translate Rill’s menus, dialogs and accessibility labels.
 - [ ] Add native passkey sign-in.
-- [ ] Show organization usage statistics.
 - [ ] Let owners review and deactivate their organization.
 
 **Partially implemented**

@@ -28,6 +28,50 @@ class ZulipTest {
         return client
     }
 
+    @Test fun `usage charts match the demo, group at UTC midnight and keep personal categories separate`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val data = json.parseToJsonElement(fixture("usage-charts")) as kotlinx.serialization.json.JsonObject
+        MockWebServer().use { server ->
+            val client = server.login()
+            for ((chart, name) in UsageChart.entries.zip(listOf("messages_sent_over_time", "messages_read_over_time",
+                "number_of_humans", "messages_sent_by_message_type", "messages_sent_by_client"))) {
+                server.reply(data.getValue(name).toString())
+                val history = client.usageHistory(chart)
+                val request = server.takeRequest()
+                assertEquals("GET", request.method)
+                assertEquals("/api/v1/analytics/chart_data", request.url.encodedPath)
+                assertEquals("chart_name=$name", request.url.query)
+                assertTrue(request.headers["Authorization"]!!.startsWith("Basic "))
+                val expected = demo.usageHistory(chart)
+                assertEquals(expected.everyone, history.everyone)
+                assertEquals(expected.personal, history.personal)
+                when (chart) {
+                    UsageChart.Sent -> {
+                        assertEquals(listOf(15L, 11L), history.everyone.map { it.counts["human"] })
+                        assertEquals(listOf(4L, 2L), history.personal!!.map { it.counts["human"] })
+                        assertEquals(1797656400L, history.through)
+                    }
+                    UsageChart.People -> assertNull(history.personal)
+                    UsageChart.Clients -> assertFalse("Desktop app" in history.personal!!.first().counts)
+                    else -> assertTrue(history.everyone.isNotEmpty())
+                }
+            }
+        }
+    }
+
+    @Test fun `usage charts reject uneven, negative, overflowing or mismatched series`() = runBlocking {
+        val valid = """{"result":"success","frequency":"hour","end_times":[3600,7200],"everyone":{"read":[12,5]},"user":{"read":[0,1]}}"""
+        MockWebServer().use { server ->
+            val client = server.login()
+            for (bad in listOf(valid.replace("hour", "day"), valid.replace("7200", "7201"), valid.replace("7200", "3600"),
+                valid.replace("12,5", "12"), valid.replace("12,5", "-1,5"), valid.replace("12,5", "${Long.MAX_VALUE},1"),
+                valid.replace("read", "bot"), valid.replace("success", "error"), valid.replace("user", "absent"))) {
+                server.reply(bad)
+                assertEquals(Problem.Server, (runCatching { client.usageHistory(UsageChart.Read) }.exceptionOrNull() as ChatFailure).problem)
+            }
+        }
+    }
+
     @Test fun `member creation posts only the reviewed identity and password and checks the assigned ID`() = runBlocking {
         val member = NewMember("Taylor Reed", "taylor+demo@example.org")
         val secret = " demo +&=123 "

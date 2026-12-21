@@ -16,6 +16,11 @@ import chat.rill.core.*
 @Composable
 internal fun OrganizationDialog(panel: OrganizationPanel, settings: OrganizationSettings, organization: String, demo: Boolean) {
     val menuScroll = rememberScrollState()
+    val usage by settings.usage.state.collectAsStateWithLifecycle()
+    usage?.let {
+        UsageDialog(it, settings.usage, organization)
+        return
+    }
     val permissions by settings.permissions.state.collectAsStateWithLifecycle()
     permissions?.let {
         OrganizationPermissionsDialog(it, settings.permissions, organization)
@@ -150,6 +155,9 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
             }
             if (panel.images.isNotEmpty()) {
                 ActionButton(stringResource(R.string.org_images), ready && panel.problem == null, secondary = true) { images = true }
+            }
+            if (panel.canViewUsage) {
+                ActionButton(stringResource(R.string.usage_title), ready, secondary = true, onClick = settings::openUsage)
             }
             if (policy != null) {
                 RetentionRow(policy.organization, policy, panel.canChangeRetention, ready) { editing = true }

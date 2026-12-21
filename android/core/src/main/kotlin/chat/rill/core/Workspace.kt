@@ -1203,6 +1203,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 playgrounds.apply(setOf(Change.Disconnected))
                 gifs.apply(setOf(Change.Disconnected))
                 pushDevices.close()
+                organization.usage.close()
                 offlineHistory.disconnect()
                 typing.reset()
                 availability.reset()

@@ -212,6 +212,7 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun organizationUsers(): List<OrganizationUser>
     suspend fun organizationUsersById(ids: Set<Long>) = organizationUsers().filter { it.person.id in ids }
     suspend fun organizationDefaults(): OrganizationDefaults
+    suspend fun usageHistory(chart: UsageChart): UsageHistory = throw ChatFailure(Problem.Forbidden)
     suspend fun domains(): List<AllowedDomain>
     suspend fun changeJoining(change: JoinChange)
     suspend fun exportConsents(): List<ExportConsent>

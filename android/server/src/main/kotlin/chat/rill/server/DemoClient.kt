@@ -27,6 +27,11 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         this(load, now, json.decodeFromString<Members>(load("members.json")).members.associateBy(User::id).toMutableMap())
     override val organization = "Northstar · Demo"
     override val webOrigin = "https://demo.example.org"
+    private val usage by lazy { demoUsage(load("usage-charts.json")) }
+    override suspend fun usageHistory(chart: UsageChart): UsageHistory {
+        if (currentRole() == UserRole.Guest) throw ChatFailure(Problem.Forbidden)
+        return withContext(Dispatchers.Default) { usage.getValue(chart.wireName) }
+    }
     override suspend fun createCall(options: CallOptions, name: String, voice: Boolean): String {
         if (options != callOptions()) throw ChatFailure(Problem.Forbidden)
         return if (options.provider == CallProvider.BigBlueButton) "https://meet.example.org/join/demo-room" else jitsiLink(options, voice)

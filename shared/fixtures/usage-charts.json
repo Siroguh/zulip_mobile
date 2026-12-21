@@ -1,0 +1,30 @@
+{
+  "messages_sent_over_time": {
+    "result":"success", "msg":"", "frequency":"hour", "display_order":null,
+    "end_times":[1797631200,1797634800,1797638400,1797642000,1797645600,1797649200,1797652800,1797656400],
+    "everyone":{"human":[3,7,5,4,0,1,2,4],"bot":[1,2,3,2,1,0,0,2]},
+    "user":{"human":[1,2,1,1,0,0,1,0],"bot":[0,0,0,0,0,0,0,0]}
+  },
+  "messages_read_over_time": {
+    "result":"success", "msg":"", "frequency":"hour", "display_order":null,
+    "end_times":[1797631200,1797634800,1797638400,1797642000,1797645600,1797649200,1797652800,1797656400],
+    "everyone":{"read":[12,26,17,14,2,5,4,13]}, "user":{"read":[4,8,2,2,0,0,3,1]}
+  },
+  "number_of_humans": {
+    "result":"success", "msg":"", "frequency":"day", "display_order":null,
+    "end_times":[1797033600,1797120000,1797206400,1797292800,1797379200,1797465600,1797552000,1797638400],
+    "everyone":{"_1day":[1,3,2,4,3,6,3,4],"_15day":[3,4,4,4,5,6,6,6],"all_time":[5,5,5,5,6,6,6,6]}
+  },
+  "messages_sent_by_message_type": {
+    "result":"success", "msg":"", "frequency":"day", "display_order":["Public channels","Private channels","Direct messages","Group direct messages"],
+    "end_times":[1797033600,1797120000,1797206400,1797292800,1797379200,1797465600,1797552000,1797638400],
+    "everyone":{"Public channels":[8,12,9,16,24,17,10,14],"Private channels":[4,5,3,7,5,2,8,3],"Direct messages":[1,2,3,4,2,1,4,3],"Group direct messages":[1,2,1,0,0,2,0,1]},
+    "user":{"Public channels":[2,1,3,4,0,5,2,3],"Private channels":[1,0,1,0,2,0,0,1],"Direct messages":[0,0,2,1,0,0,2,0],"Group direct messages":[0,1,0,0,0,0,0,0]}
+  },
+  "messages_sent_by_client": {
+    "result":"success", "msg":"", "frequency":"day", "display_order":["Web app","Rill","Desktop app"],
+    "end_times":[1797033600,1797120000,1797206400,1797292800,1797379200,1797465600,1797552000,1797638400],
+    "everyone":{"Web app":[8,11,7,16,16,12,12,10],"Rill":[4,6,6,6,12,7,6,7],"Desktop app":[2,4,3,5,3,3,4,4]},
+    "user":{"Web app":[1,0,2,4,1,1,2,1],"Rill":[2,2,4,1,1,4,2,3]}
+  }
+}
