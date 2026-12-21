@@ -76,7 +76,7 @@ data class OfflineCopy(val savedAt: Long, val rows: List<OfflineRow>,
                         is Conversation.Thread -> "#${chat.channel.name} › ${chat.topic.ifEmpty { emptyTopic ?: "(no topic)" }}"
                         is Conversation.Direct -> chat.title
                     }
-                    val text = message.widget?.let { message.preview } ?: message.body.blocks.visibleText()
+                    val text = message.visibleText()
                     if (text.isBlank()) continue
                     val row = OfflineRow(message.id, chat.key, title, message.sender.name, message.timestamp, text, message.unread)
                     if (!keep(row, chat)) return@buildList
@@ -127,19 +127,6 @@ private fun OfflineCopy.advance(ids: List<Long>, batch: List<MessageUpdate>, siz
     val window = (ids + messages.map { it.id }).takeLast(size.limit)
     return window to OfflineCopy.capture(messages, muted, label, savedAt, joined, policies, size, previous, window.first())
 }
-
-private fun List<Block>.visibleText(): String = joinToString("\n") { block ->
-    when (block) {
-        is Block.Paragraph -> block.spans.joinToString("") { it.text }
-        is Block.Item -> block.marker + " " + block.body.visibleText()
-        is Block.Quote -> block.body.visibleText().prependIndent("> ")
-        is Block.Code -> block.text.removeSuffix("\n")
-        is Block.Spoiler -> block.header.ifBlank { "…" }
-        is Block.Table -> block.rows.joinToString("\n") { row -> row.joinToString(" | ") { cell -> cell.spans.joinToString("") { it.text } } }
-        Block.Rule -> "———"
-        is Block.ImagePreview, is Block.LinkPreview -> ""
-    }
-}.trimEnd('\n')
 
 /** A null size disables storage. A size without a copy keeps the choice across invalidations. */
 class OfflineStorage(val size: OfflineSize?, val restore: suspend () -> OfflineCopy? = { null },

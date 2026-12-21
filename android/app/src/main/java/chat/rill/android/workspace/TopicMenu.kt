@@ -54,6 +54,7 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
     val review = state.topicDeletion()
     var deleting by remember(screen, review) { mutableStateOf(false) }
     var jumping by remember(screen) { mutableStateOf(false) }
+    var printing by remember(state.visit) { mutableStateOf(false) }
     var read by remember(state.visit, featureLevel) { mutableStateOf<Boolean?>(null) }
     val topicReads = state.topicReads(featureLevel)
     var reviewTopics by remember(state.visit, topicReads) { mutableStateOf<TopicRead?>(null) }
@@ -140,6 +141,10 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
             if (screen is Screen.Thread || screen is Screen.Timeline || screen is Screen.Results && !screen.inbox) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.jump_to)) }, enabled = available && !state.sending,
                     onClick = { menu = false; jumping = true })
+                if (context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PRINTING))
+                    DropdownMenuItem(text = { Text(stringResource(R.string.print_messages)) },
+                        enabled = anchor != null && state.mutesLoaded && !state.loading && state.changing == null && state.problem == null,
+                        onClick = { menu = false; printing = true })
             }
             if (screen is Screen.Results && !screen.query.canMarkRange) return@DropdownMenu
             if (featureLevel >= 155) DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_read)) }, enabled = available,
@@ -186,6 +191,7 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
         }
     }
     if (jumping) JumpDialog(screen !is Screen.Results, featureLevel >= 445, { jumping = false }, dispatch)
+    if (printing) PrintDialog(state) { printing = false }
     reviewTopics?.let { scope ->
         AlertDialog(onDismissRequest = { reviewTopics = null }, containerColor = palette.surface,
             title = { Text(stringResource(scope.label), style = type.titleLarge) },

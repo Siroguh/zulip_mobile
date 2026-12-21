@@ -1,5 +1,18 @@
 <resources>
     <string name="app_name">Rill</string>
+    <string name="print_messages">Print messages</string>
+    <string name="print_job">Rill messages</string>
+    <string name="print_preview">Print preview</string>
+    <string name="print_scope">Only loaded messages are included. Load older messages first if you need more history.</string>
+    <string name="print_text">Android will receive the text, names and times for these messages. Attachments, hidden messages and spoiler contents are omitted.</string>
+    <string name="print_empty">No visible message text to print.</string>
+    <string name="print_large">Too much text to print at once. Narrow your search or open a single conversation.</string>
+    <string name="print_failed">Couldn’t prepare this document. Try a larger paper size or fewer messages.</string>
+    <string name="print_unavailable">Couldn’t open Android printing. Check your device’s print settings.</string>
+    <plurals name="print_count">
+        <item quantity="one">%1$d message</item>
+        <item quantity="other">%1$d messages</item>
+    </plurals>
     <string name="sign_in">Sign In</string>
     <string name="sign_in_with">Sign in with %1$s</string>
     <string name="browser_wait">Finish signing in with %1$s in your browser. If Android asks which app to open, choose Rill.</string>

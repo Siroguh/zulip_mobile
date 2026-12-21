@@ -38,6 +38,14 @@ Tap **Getting started with Rill** to browse channels, find topics, catch up in I
 
 ![A match in an earlier reply, the highlighted message in Inbox layout, and a matching DM in Direct](android/docs/local-search.png)
 
+### Printing messages
+
+Open a topic, DM, feed or search results and load the messages you need. Choose **Topic actions** or **View actions → Print messages**. Check the message count, then tap **Print preview** to choose pages, print or **Save as PDF** on Android.
+
+The document includes loaded text, conversation names, authors and local timestamps. It omits drafts, hidden messages, spoiler contents and media. Large selections may need a narrower search.
+
+![Print messages in a topic, review the four selected messages and save as PDF in Android](android/docs/printing.png)
+
 ### Messages and drafts
 
 - Start a topic, a one-to-one conversation or a group DM. Reply privately, mention a sender, quote messages or forward several messages together.

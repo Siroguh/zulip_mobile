@@ -133,6 +133,10 @@ Tap the link icon beside a view to copy its URL. Personal links open the recipie
 
 **Account → Navigation → Show counts for starred messages** syncs with Zulip. **Views → Starred** and its pinned shortcut show the account-wide total when enabled. The count follows live changes, including stars outside the loaded message history. Zero and unavailable counts are hidden.
 
+On devices with Android printing, open a topic, DM, channel feed, Combined feed or search results. Load any older messages you want, then choose **Topic actions** or **View actions → Print messages**. Check the conversation or search and message count before **Print preview** sends the selected text to the system print service. Choose pages, a printer or **Save as PDF**. Back cancels without changing your draft.
+
+Each message includes its conversation, sender, local date, time and UTC offset. Rill uses loaded text only. It leaves out drafts, pending sends, collapsed messages, muted senders, spoiler bodies and media previews. Visible link labels remain. The print job stays fixed after you open Android’s preview. If the selection exceeds 256 Ki UTF-16 code units including labels and spacing allowances, or 200 pages, use a narrower search or a smaller conversation.
+
 Use **Topic actions → Unstar all in this topic** or **Views → Starred → View actions → Unstar all messages** (feature level 155+). Review the scope before confirming: the change includes older messages and, for the full account only, DMs. More specific searches never offer an account-wide removal. If a batch fails, review the refreshed results before starting another removal.
 
 **Inbox** lists unread conversations, even those outside the latest page of previews. **Standard view** hides muted topics. **All topics** includes them without changing account counts. **Followed topics** narrows channel conversations to topics you follow. DMs remain visible in all three views.
