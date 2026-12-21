@@ -33,6 +33,7 @@ import chat.rill.android.openBrowser
 import chat.rill.android.account.Session
 import chat.rill.android.account.ConfirmSignOut
 import chat.rill.android.account.OfflineSettings
+import chat.rill.android.account.LaunchScreen
 import chat.rill.android.ui.*
 import chat.rill.core.*
 
@@ -42,6 +43,22 @@ internal val LocalWebsite = staticCompositionLocalOf<(String) -> Boolean> { erro
 @Composable
 fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, unreadElsewhere: Boolean,
                   switchAccount: () -> Unit, signOut: () -> Unit, signInAgain: () -> Unit) {
+    var reconnect by remember(store) { mutableIntStateOf(0) }
+    val credentials by store.account.keys.generation.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(store, reconnect, credentials) {
+        val job = store.startRefreshing()
+        store.writer?.visible(true)
+        onPauseOrDispose {
+            store.rememberPlace(immediate = true)
+            store.writer?.visible(false)
+            job.cancel()
+        }
+    }
+    val preview by store.preview.collectAsStateWithLifecycle()
+    preview?.let {
+        LaunchScreen(it, session.accounts.first(), store::dismissPreview)
+        return
+    }
     val state by store.state.collectAsStateWithLifecycle()
     val emoji by store.emoji.catalog.collectAsStateWithLifecycle()
     val preferences by store.preferences.state.collectAsStateWithLifecycle()
@@ -62,7 +79,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, un
         LocalClock provides rememberClock(preferences),
         LocalThumbnails provides remember(store) { ThumbnailCache() },
         LocalProfiles provides store.profiles, LocalUserGroups provides store.groups, LocalConversationLinks provides store.links) {
-        WorkspaceContent(store, session, state, preferences, pause, unreadElsewhere, switchAccount, signOut, signInAgain)
+        WorkspaceContent(store, session, state, preferences, pause, unreadElsewhere, switchAccount, signOut, signInAgain) { reconnect++ }
         BroadcastDialog(store.broadcasts)
         ConversationLinkDialog(store.links)
         val quotes by store.quotes.state.collectAsStateWithLifecycle()
@@ -76,7 +93,8 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, un
 
 @Composable
 private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Workspace, preferences: PreferenceState, pause: AlertPause,
-                             unreadElsewhere: Boolean, switchAccount: () -> Unit, signOut: () -> Unit, signInAgain: () -> Unit) {
+                             unreadElsewhere: Boolean, switchAccount: () -> Unit, signOut: () -> Unit, signInAgain: () -> Unit,
+                             reconnect: () -> Unit) {
     val disconnected by store.disconnected.collectAsStateWithLifecycle()
     val dispatch = store::dispatch
     val client = store.client
@@ -223,16 +241,6 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         WorkspaceKeys(store, inbox, rowFocus, messageFocus.takeIf { transcript && !filtering }, { openSearch() }, startTopic,
             if (canReply) ({ replyFocus.requestFocus() }) else null) { shortcuts = true }
     }
-    var reconnect by remember(store) { mutableIntStateOf(0) }
-    val credentials by store.account.keys.generation.collectAsStateWithLifecycle()
-    LifecycleResumeEffect(store, reconnect, credentials) {
-        val job = store.startRefreshing()
-        store.writer?.visible(true)
-        onPauseOrDispose {
-            store.writer?.visible(false)
-            job.cancel()
-        }
-    }
     val stars = state.starCount?.takeIf { it > 0 && preferences.showStarCount == true }
     val canDrop = !session.busy && !session.choosing && state.mutesLoaded && state.inspection == null &&
         state.moving == null && state.uploadLimitMiB != 0 && !state.browsingDrafts
@@ -285,7 +293,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 }
             }
             Tool(R.drawable.ms_refresh, stringResource(R.string.refresh)) {
-                if (disconnected) reconnect++
+                if (disconnected) reconnect()
                 dispatch(Action.Refresh)
             }
         }
@@ -575,7 +583,7 @@ private fun Header(state: Workspace, organization: String, availability: Availab
 }
 
 @Composable
-private fun Tabs(active: Tab, dispatch: (Action) -> Unit) {
+internal fun Tabs(active: Tab, dispatch: (Action.Select) -> Unit) {
     Row(Modifier.fillMaxWidth().selectableGroup()) {
         Tab.entries.forEach { tab ->
             val (icon, label) = when (tab) {

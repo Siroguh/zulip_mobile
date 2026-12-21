@@ -12,7 +12,8 @@ data class OfflineRow(val id: Long, val key: String, val title: String, val send
 enum class OfflineSize(val limit: Int) { Small(75), Medium(250), Large(500) }
 
 data class OfflineCopy(val savedAt: Long, val rows: List<OfflineRow>,
-                       val destinations: Map<String, Conversation> = emptyMap(), val olderCount: Int = 0) {
+                       val destinations: Map<String, Conversation> = emptyMap(), val olderCount: Int = 0,
+                       val place: ReadingPlace = ReadingPlace()) {
     fun available(now: Long) = now >= savedAt && now - savedAt < lifetime
 
     internal fun withoutEarlier(key: String): OfflineCopy {
@@ -142,6 +143,33 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
     private val mutable = MutableStateFlow(OfflineState(storage?.size))
     val state = mutable.asStateFlow()
     private val writes = Mutex()
+    private var place = ReadingPlace()
+    private var bookmark: Job? = null
+
+    private fun OfflineCopy.positioned(): OfflineCopy {
+        val next = this@OfflineHistory.place.takeIf { it.validIn(this) } ?: ReadingPlace()
+        return if (place == next) this else copy(place = next)
+    }
+
+    /** Coalesce scrolling and navigation. Never restore an invalidated copy or renew its lifetime. */
+    internal fun remember(next: ReadingPlace, immediate: Boolean) {
+        if (storage == null || !mutable.value.enabled || next == place && (!immediate || bookmark?.isActive != true)) return
+        place = next
+        bookmark?.cancel()
+        bookmark = scope.launch {
+            if (!immediate) delay(900)
+            try {
+                mutable.first { !it.busy }
+                writes.withLock {
+                    val state = mutable.value
+                    val copy = state.copy ?: return@withLock
+                    if (!state.busy && state.problem == null && copy.available(now())) storage.save(state.size, copy.positioned())
+                }
+            } catch (_: Exception) {
+                ensureActive() // A failed bookmark must not disable offline reading.
+            }
+        }
+    }
     private var request: Job? = null
     private var recent: CompletableDeferred<Page>? = null
     // Count even invisible arrivals toward the selected Recent window. Keep only IDs,
@@ -158,6 +186,14 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
     val keepsEarlier get() = client.supportsMessageIds
     private var restore = storage?.takeIf { it.size != null }?.restore
     private var selection: EarlierSelection? = null
+
+    // The vault has already decrypted this slot on launch. Retain just the IDs
+    // needed for revalidation, never publish cached text as a current snapshot.
+    internal fun resume(copy: OfflineCopy) {
+        restore = null
+        place = copy.place
+        if (copy.olderCount > 0) selection = EarlierSelection(copy)
+    }
 
     // Capture this receiver before starting a foreground request. An event that
     // invalidates its result will also replace the receiver.
@@ -268,7 +304,7 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
                 queuedUpdates = null
                 if (arrivals) earlier.retain(updated)
                 mutable.value = OfflineState(size, updated, busy = true)
-                if (state.busy || updated != copy) writes.withLock { storage?.save?.invoke(size, updated) }
+                if (state.busy || updated != copy) writes.withLock { storage?.save?.invoke(size, updated.positioned()) }
                 ensureActive()
                 mutable.value = OfflineState(size, updated)
             } catch (_: Exception) {
@@ -318,7 +354,7 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
         queuedUpdates = queue
         mutable.value = before.copy(copy = if (optimistic) next else before.copy, busy = true)
         try {
-            writes.withLock { storage?.save?.invoke(size, next) }
+            writes.withLock { storage?.save?.invoke(size, next.positioned()) }
             currentCoroutineContext().ensureActive()
             mutable.value = OfflineState(size, next)
         } catch (e: Exception) {
@@ -336,6 +372,8 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
     private fun replace(size: OfflineSize?, fetch: Boolean, invalidate: Boolean = true, explicit: Boolean = false,
                         forget: Boolean = false) {
         earlier.reset(connected)
+        bookmark?.cancel()
+        if (forget) place = ReadingPlace()
         request?.cancel()
         queuedUpdates = null
         window = emptyList()
@@ -433,7 +471,7 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
                 recent.extend(extra.rows, extra.destinations)
             }
         }
-        writes.withLock { storage?.save?.invoke(size, copy) }
+        writes.withLock { storage?.save?.invoke(size, copy.positioned()) }
         currentCoroutineContext().ensureActive()
         if (!older.value.refreshFailed) selection = null
         window = ids

@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import chat.rill.android.account.SessionModel
 import chat.rill.android.account.AccountPicker
+import chat.rill.android.account.LaunchScreen
 import chat.rill.android.account.AndroidAlerts
 import chat.rill.android.account.SignIn
 import chat.rill.android.account.ShareAccount
@@ -32,13 +33,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onUserInteraction() {
         super.onUserInteraction()
-        model.session.value.workspace?.interaction()
+        model.session.value.workspace?.takeIf { it.preview.value == null }?.interaction()
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val session = model.session.value
         val store = session.workspace
-        if (store != null && !session.adding && !session.choosing && !session.busy) {
+        if (store != null && store.preview.value == null && !session.adding && !session.choosing && !session.busy) {
             if (store.lookup.state.value != null && event.deviceId >= 0 && event.hasModifiers(KeyEvent.META_CTRL_ON) &&
                 event.getUnicodeChar(0) == '.'.code) {
                 if (event.repeatCount == 0) store.lookup.close()
@@ -101,7 +102,8 @@ class MainActivity : ComponentActivity() {
             RillTheme(dark) {
                 Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
                     val store = session.workspace
-                    if (store == null || session.adding) SignIn(session, model)
+                    if (session.preview != null) LaunchScreen(requireNotNull(session.preview), session.accounts.first(), model::dismissPreview)
+                    else if (store == null || session.adding) SignIn(session, model)
                     else key(store) {
                         val unreadElsewhere = session.accounts.drop(1).any { account ->
                             counts[account.id]?.let { !it.failed && (it.total?.count ?: 0) > 0 } == true

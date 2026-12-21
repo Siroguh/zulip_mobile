@@ -654,6 +654,86 @@ class WorkspaceTest {
         history.remove()
     }
 
+    @Test fun `launch shows a saved thread then resumes only its verified message without marking it read`() = runTest {
+        val client = Client()
+        val joined = listOf(Subscription(channel))
+        val registration = setOf(Change.Registered, Change.Subscriptions(joined), Change.MutedUsers(emptySet()))
+        val now = System.currentTimeMillis() / 1000
+        val original = OfflineCopy.capture(listOf(Message(3, client.me, first, 1, "Saved", true)), emptySet(), null,
+            now, joined.associateBy { it.channel.id }, emptyMap()).copy(place = ReadingPlace(Tab.Channels, channel.id, 3))
+        var stored: OfflineCopy? = original
+        val store = WorkspaceStore(client, this, offlineStorage = OfflineStorage(OfflineSize.Small) { _, value -> stored = value })
+        val preview = LaunchPreview(original)
+        store.restorePreview(preview)
+        assertSame(preview, store.preview.value)
+        assertEquals(listOf(channel), preview.channels)
+        assertEquals("Saved", preview.threads(preview.place.value).single().latest.text)
+        assertTrue(store.state.value.messages.isEmpty())
+        val sync = store.startRefreshing(); runCurrent()
+        client.updates.emit(registration); runCurrent()
+        assertSame(preview, store.preview.value)
+        store.offlineHistory.state.first { !it.busy }; advanceUntilIdle()
+        assertNull(store.preview.value)
+        val live = store.state.value
+        assertEquals(Screen.Thread(first, 3), live.screen)
+        assertTrue(live.pausedForLink)
+        assertTrue(live.messages.last().unread)
+        assertEquals("hello", live.messages.last().html)
+        val lifetime = stored!!.savedAt
+        store.rememberReadingMessage(live.visit, 2); store.rememberPlace(immediate = true); runCurrent()
+        assertEquals(ReadingPlace(Tab.Channels, channel.id, 2), stored!!.place)
+        assertEquals(lifetime, stored!!.savedAt)
+        store.rememberReadingMessage(live.visit, 3)
+        store.offlineHistory.remove(); advanceUntilIdle()
+        assertNull(stored)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `expired moved removed and muted launch anchors never reopen a destination`() {
+        val sender = Person(4, "Pat")
+        val original = Message(10, sender, first, 1, "Sample", false)
+        val joined = mapOf(channel.id to Subscription(channel))
+        fun copy(row: Message, muted: Set<Long> = emptySet()) = OfflineCopy.capture(listOf(row), muted, null, 50, joined, emptyMap())
+        val preview = LaunchPreview(copy(original).copy(place = ReadingPlace(message = 10)))
+        assertNull(preview.resolve(copy(original), 50 + OfflineCopy.lifetime))
+        assertNull(preview.resolve(copy(original.copy(conversation = second)), 51))
+        assertNull(preview.resolve(copy(original.copy(id = 11)), 51))
+        assertNull(preview.resolve(copy(original, setOf(sender.id)), 51))
+        assertNull(preview.resolve(copy(original.copy(collapsed = true)), 51))
+        preview.show(ReadingPlace(Tab.Channels, channel.id))
+        assertEquals(Screen.Topics(channel), preview.resolve(copy(original), 51))
+        preview.show(ReadingPlace(Tab.Direct))
+        assertEquals(Screen.Home(Tab.Direct), preview.resolve(copy(original), 51))
+        preview.show(ReadingPlace())
+        assertEquals(Screen.Home(Tab.Recent), preview.resolve(copy(original), 51))
+    }
+
+    @Test fun `late foreground refresh cannot replace navigation or resurrect an access denied preview`() = runTest {
+        for (denied in listOf(false, true)) {
+            val client = Client()
+            val joined = listOf(Subscription(channel))
+            val copy = OfflineCopy.capture(listOf(Message(3, client.me, first, 1, "Saved", true)), emptySet(), null,
+                System.currentTimeMillis() / 1000, joined.associateBy { it.channel.id }, emptyMap())
+            var stored: OfflineCopy? = copy
+            val store = WorkspaceStore(client, this, offlineStorage = OfflineStorage(OfflineSize.Small) { _, v -> stored = v })
+            store.restorePreview(LaunchPreview(copy.copy(place = ReadingPlace(message = 3))))
+            val sync = store.startRefreshing(); runCurrent()
+            client.updates.emit(setOf(Change.Registered, Change.Subscriptions(joined), Change.MutedUsers(emptySet()))); runCurrent()
+            if (denied) client.updates.emit(setOf(Change.Disconnected, Change.AccessDenied))
+            else { store.dispatch(Action.Open(second)); store.dispatch(Action.Edit("Draft")) }
+            advanceUntilIdle()
+            assertNull(store.preview.value)
+            if (denied) {
+                assertNull(stored)
+                assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+            } else {
+                assertEquals(Screen.Thread(second), store.state.value.screen)
+                assertEquals("Draft", store.state.value.draft)
+            }
+            sync.cancelAndJoin()
+        }
+    }
+
     @Test fun `explicit mark unread saves the confirmed flag without invalidating the copy`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this, offlineStorage = OfflineStorage(OfflineSize.Small) { _, _ -> })

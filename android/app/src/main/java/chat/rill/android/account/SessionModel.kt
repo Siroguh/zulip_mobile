@@ -17,6 +17,7 @@ data class Session(
     val problem: Problem? = null,
     val savedOrigin: String? = null,
     val offline: OfflineCopy? = null,
+    val preview: LaunchPreview? = null,
     val offlineReplies: OfflineReplies? = null,
     val server: LoginServer? = null,
     val useKey: Boolean = false,
@@ -136,15 +137,34 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
     fun restore() = attempt {
         saved = vault.load()
         // A system force-stop can remove the persisted job. Scheduling must never prevent sign-in.
-        try { alerts.restore() } catch (_: Exception) { currentCoroutineContext().ensureActive() }
-        resumeFirst()
+        viewModelScope.launch {
+            try { alerts.restore() } catch (_: Exception) { ensureActive() }
+        }
+        resumeFirst(preview = true)
     }
 
-    private suspend fun resumeFirst(): Session {
+    private suspend fun resumeFirst(preview: Boolean = false): Session {
         val first = saved.firstOrNull() ?: return Session()
         mutable.value = Session(busy = true, savedOrigin = first.account.origin)
-        return resumeSaved(first)
+        if (!preview || first.slot == null || first.id == null || workspaces[first.id] != null) return resumeSaved(first)
+        return coroutineScope {
+            val connecting = async { resumeSaved(first) }
+            val initial = try {
+                withContext(Dispatchers.IO) {
+                    vault.cached(first)?.takeIf { it.destinations.isNotEmpty() }?.let(::LaunchPreview)
+                }
+            } catch (_: Exception) { ensureActive(); null }
+            val show = initial != null && !connecting.isCompleted && pending.value == null && openingAlert?.isActive != true
+            if (show) mutable.value = mutable.value.copy(preview = initial,
+                accounts = listOf(AccountLabel(first.id, first.account.email)))
+            val next = connecting.await()
+            if (initial != null && (!show || mutable.value.preview === initial) &&
+                pending.value == null && openingAlert?.isActive != true) next.workspace?.restorePreview(initial)
+            next
+        }
     }
+
+    internal fun dismissPreview() { mutable.value = mutable.value.copy(preview = null) }
 
     private suspend fun resumeSaved(entry: StoredAccount): Session {
         return try { activate(entry) } catch (e: ChatFailure) {
@@ -371,7 +391,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                mutable.value.copy(busy = false, problem = (e as? ChatFailure)?.problem ?: Problem.Storage)
+                mutable.value.copy(busy = false, preview = null, problem = (e as? ChatFailure)?.problem ?: Problem.Storage)
             }
             mutable.value = result.copy(accounts = saved.mapNotNull { entry ->
                 entry.id?.let { AccountLabel(it, entry.account.email) }

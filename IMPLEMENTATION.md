@@ -4,7 +4,6 @@
 
 **To do**
 
-- [ ] Restore encrypted messages, channels, topics and reading positions on launch, then sync changes in the background.
 - [ ] Register Android devices for real-time, end-to-end encrypted push notifications and unregister them on sign-out.
 
 **Partially implemented**

@@ -258,7 +258,25 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     // means the reader is following the live end of the conversation.
     private var readingMessage: Long? = null
     fun rememberReadingMessage(visit: Long, id: Long?) {
-        if (visit == current.visit) readingMessage = id
+        if (visit != current.visit) return
+        readingMessage = id
+        rememberPlace()
+    }
+
+    fun rememberPlace(immediate: Boolean = false) {
+        if (!offlineHistory.state.value.enabled || launching.value != null) return
+        val place = when (val screen = current.screen) {
+            is Screen.Home -> ReadingPlace(screen.tab)
+            is Screen.Topics -> ReadingPlace(Tab.Channels, screen.channel.id)
+            is Screen.Thread -> {
+                val message = readingMessage ?: current.messages.lastOrNull()?.id ?: return
+                if (current.messages.messageById(message)?.conversation?.key != screen.chat.key) return
+                val channel = (screen.chat as? Conversation.Thread)?.channel?.id
+                ReadingPlace(if (channel == null) Tab.Direct else Tab.Channels, channel, message)
+            }
+            else -> ReadingPlace()
+        }
+        offlineHistory.remember(place, immediate)
     }
 
     /** The outgoing list is disposed after push. Record its position once, off the scrolling path. */
@@ -502,6 +520,34 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
     private var refreshGeneration = 0L
     private var awaitingHome = true
+    private val launching = MutableStateFlow<LaunchPreview?>(null)
+    val preview = launching.asStateFlow()
+
+    fun restorePreview(value: LaunchPreview) {
+        if (awaitingHome && refreshGeneration == 0L && offlineHistory.state.value.enabled &&
+            value.copy.available(System.currentTimeMillis() / 1000)) {
+            launching.value = value
+            offlineHistory.resume(value.copy)
+        }
+    }
+
+    fun dismissPreview() { launching.value = null }
+
+    private suspend fun resumeReading(value: LaunchPreview) {
+        // The offline refresh has already checked subscription, mute, retention
+        // and message identity, including any earlier messages saved by hand.
+        offlineHistory.state.first { !it.busy }
+        if (launching.value !== value) return
+        val fresh = offlineHistory.state.value
+        dismissPreview()
+        if (fresh.busy || fresh.problem != null || fresh.copy == null || cache.queue == null) return
+        when (val screen = value.resolve(fresh.copy, System.currentTimeMillis() / 1000)) {
+            is Screen.Thread -> push(screen, pausedForLink = true)
+            is Screen.Topics -> push(screen)
+            is Screen.Home -> if (screen != current.screen) dispatch(Action.Select(screen.tab)) else rememberPlace()
+            else -> if (preferences.state.value.home?.view in listOf(BuiltInView.Inbox, BuiltInView.Feed)) goHome()
+        }
+    }
     private fun channelsChanged() {
         val changes = setOf(Change.Channels)
         cache.invalidate(changes)
@@ -695,6 +741,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     init { load() }
 
     fun interaction() {
+        dismissPreview()
         awaitingHome = false
         availability.interaction()
     }
@@ -1103,6 +1150,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
         }.collect { changes ->
             cache.invalidate(changes)
+            if (Change.Disconnected in changes || Change.AccessDenied in changes) dismissPreview()
             if (Change.AccessDenied in changes) {
                 users.close()
                 groups.close()
@@ -1263,7 +1311,11 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if (thread != null && current.newer && confirmed.any { it.message.conversation.key == thread.chat.key }) dispatch(Action.Latest)
             // Only the first registration can choose the initial view. A delayed response must
             // never replace navigation or a search the user has already started.
-            if (awaitingHome && Change.Registered in changes) {
+            val preview = launching.value
+            if (preview != null && Change.Registered in changes) {
+                awaitingHome = false
+                launch { resumeReading(preview) }
+            } else if (awaitingHome && Change.Registered in changes) {
                 awaitingHome = false
                 if (preferences.state.value.home?.view in listOf(BuiltInView.Inbox, BuiltInView.Feed)) {
                     goHome()
@@ -1312,6 +1364,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private fun awaitingCombinedDelivery() = outbox.snapshot(Feed.Recent).isNotEmpty()
 
     private fun show(next: Workspace, matchPage: Page? = null) {
+        dismissPreview()
         request?.cancel()
         readingMessage = null
         pageChanges = null
@@ -1377,6 +1430,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
         next.returnReminder?.let { schedule.open(ScheduleKind.Reminders, it) }
         next.returnUploads?.let(uploads::open)
+        rememberPlace()
     }
 
     private fun restoreInbox(): Boolean {
@@ -1517,8 +1571,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     groups.disconnect()
                     outbox.clearDelivered()
                 }
-                if (e is ChatFailure && (e.problem == Problem.Credentials || feed == Feed.Recent && e.problem == Problem.Forbidden))
+                if (e is ChatFailure && (e.problem == Problem.Credentials || feed == Feed.Recent && e.problem == Problem.Forbidden)) {
+                    dismissPreview()
                     offlineHistory.disconnect(denied = true)
+                }
                 current = current.copy(loading = false, problem = problem)
             } finally {
                 if (pageChanges === writes) pageChanges = null

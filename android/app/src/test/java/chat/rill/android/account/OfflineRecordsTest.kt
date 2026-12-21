@@ -12,6 +12,21 @@ class OfflineRecordsTest {
     private val group = Conversation.Direct.of(listOf(me, Person(7, "Pat"), Person(4, "Pat")), me)
     private val self = Conversation.Direct.of(listOf(me), me)
 
+    @Test fun `only positions inside the saved conversation set survive a restart`() {
+        val chats = listOf(topic, group)
+        val rows = chats.mapIndexed { i, chat -> OfflineRow(i + 1L, chat.key, "title", "Pat", 1, "Sample", false) }
+        val original = OfflineCopy(10, rows, chats.associateBy { it.key })
+        fun restored(place: ReadingPlace): ReadingPlace = OfflineRecords.decode(
+            OfflineRecords.encode(original.copy(place = place)), OfflineSize.Small, offline).place
+        for (place in listOf(ReadingPlace(Tab.Direct, message = 2), ReadingPlace(Tab.Channels, 20, 1),
+            ReadingPlace(Tab.Channels, 20), ReadingPlace(message = 1))) assertEquals(place, restored(place))
+        for (place in listOf(ReadingPlace(Tab.Direct, message = 1), ReadingPlace(Tab.Channels, 21, 1),
+            ReadingPlace(Tab.Channels, 20, 2), ReadingPlace(message = 3))) assertEquals(ReadingPlace(), restored(place))
+        val legacy = org.json.JSONArray(String(OfflineRecords.encode(original))).put(0, 3)
+        legacy.remove(5)
+        assertEquals(ReadingPlace(), OfflineRecords.decode(legacy.toString().toByteArray(), OfflineSize.Small, offline).place)
+    }
+
     @Test fun `preserve exact topics and DM participants even without a loaded profile`() {
         val chats = listOf(topic, topic.copy(topic = ""), group, self)
         val rows = chats.mapIndexed { i, chat -> OfflineRow(i + 1L, chat.key, "display", "Pat", 1, "Sample", true) }

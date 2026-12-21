@@ -78,7 +78,7 @@ internal fun OfflineSettings(history: OfflineHistory, replies: OfflineReplies, a
         } }, confirmButton = { TextButton(close) { Text(stringResource(R.string.back)) } })
 }
 
-private fun savedTime(seconds: Long) = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(seconds * 1000))
+internal fun savedTime(seconds: Long) = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(seconds * 1000))
 
 @Composable
 internal fun OfflineDialog(copy: OfflineCopy, replies: OfflineReplies?, account: String, history: OfflineHistory? = null, close: () -> Unit) {

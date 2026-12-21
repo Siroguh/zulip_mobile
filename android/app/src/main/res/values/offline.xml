@@ -1,7 +1,10 @@
 <resources>
     <string name="offline_messages">Offline messages</string>
     <string name="offline_demo">Try a copy of Recent. The demo keeps messages and drafts in memory only, until you leave the workspace.</string>
-    <string name="offline_scope">Keep an encrypted copy of Recent on this device, including private channels and direct messages. It refreshes while you use this account.</string>
+    <string name="offline_scope">Keep an encrypted copy of Recent on this device, including private channels and direct messages. Rill shows saved conversations and your reading position while it connects on launch.</string>
+    <string name="launch_sync">Syncing · Saved %1$s · Read only</string>
+    <string name="launch_empty">No saved messages here. Waiting for Zulip…</string>
+    <string name="launch_dismiss">Close saved preview</string>
     <string name="offline_size">History size</string>
     <string name="offline_size_option">Up to %1$d messages</string>
     <string name="offline_limits">Text only, readable for 24 hours. Long messages can reduce the number saved. Edits, deletions and access changes may be missing until you reconnect.</string>
