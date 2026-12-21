@@ -318,6 +318,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         tools.insert(file.attachment)
     }
     val calls = CallLinks(client, scope, ::attachmentTarget)
+    val gifs = GifPicker(scope) { target ->
+        target.visit == current.visit && canAttachUpload(target.editing) &&
+            if (target.editing == null) current.draft == target.selection.text else current.inspection?.edit == target.selection
+    }
     private suspend fun registeredWorkspace(): Workspace = withTimeoutOrNull(15_000) { state.first { it.mutesLoaded } }
         ?: throw ChatFailure(Problem.Network)
 
@@ -868,6 +872,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (current.inspection?.detail == Detail.Edit) uploads.close()
                 editTools.close()
                 calls.close()
+                gifs.close()
                 typing.stop()
                 inspection?.cancel()
                 current = current.copy(inspection = null)
@@ -921,6 +926,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 cache.clear()
                 groups.disconnect()
                 playgrounds.apply(setOf(Change.Disconnected))
+                gifs.apply(setOf(Change.Disconnected))
                 pushDevices.close()
                 offlineHistory.disconnect()
                 typing.reset()
@@ -955,6 +961,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             defaults.apply(changes)
             invitations.apply(changes)
             playgrounds.apply(changes)
+            gifs.apply(changes)
             composer.apply(changes)
             profiles.subscriptions.apply(changes)
             val policy = changes.filterIsInstance<Change.MessageRules>().singleOrNull()?.policy
@@ -1124,6 +1131,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         downloads.close()
         uploads.close()
         calls.close()
+        gifs.close()
         profiles.close()
         account.close()
         users.close()
@@ -1658,6 +1666,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             editTools.close()
             typing.stop()
             calls.close()
+            gifs.close()
         }
     }
 

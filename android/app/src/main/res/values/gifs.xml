@@ -1,4 +1,16 @@
 <resources>
+    <string name="insert_gif">Insert GIF</string>
+    <string name="gif_demo">Offline demo · Sample GIFs</string>
+    <string name="gif_provider">Powered by %1$s</string>
+    <string name="gif_privacy">%1$s receives your search terms when you tap Search. Searching or browsing Featured also shares your IP address with %1$s.</string>
+    <string name="gif_proxy">Zulip</string>
+    <string name="gif_search">Search GIFs</string>
+    <string name="gif_submit">Search for GIFs</string>
+    <string name="gif_featured">Featured</string>
+    <string name="gif_result">GIF %1$d</string>
+    <string name="gif_more">More GIFs</string>
+    <string name="gif_load">Load GIF from %1$s</string>
+    <string name="gif_retry">Couldn’t load GIF from %1$s. Retry</string>
     <string name="gif_policy">GIF picker</string>
     <string name="gif_disabled">Disabled</string>
     <string name="gif_g">G · General audiences</string>

@@ -103,7 +103,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         if (currentRole() !in setOf(UserRole.Administrator, UserRole.Owner) || policy != gifSettings || rating !in policy.ids ||
             this.level != level) throw ChatFailure(Problem.Forbidden)
         gifSettings = policy.copy(current = rating)
-        userUpdates.emit(setOf(Change.GifSettings))
+        userUpdates.emit(setOf(Change.GifSettings, gifSource()))
     }
     override suspend fun domains() = allowedDomains.toList()
     override suspend fun changeJoining(change: JoinChange) {
@@ -544,6 +544,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
     private val Message.topic get() = (conversation as? Conversation.Thread)?.topic.orEmpty()
     private val documents = java.util.concurrent.ConcurrentHashMap<String, Upload>()
+    private val demoGifs = DemoGifs(documents)
+    private fun gifSource() = Change.Gifs(demoGifs.takeUnless { gifSettings.current == GifRating.Disabled })
     private val uploads = mutableListOf<OwnedFile>()
     private var nextFileId = 1L
 
@@ -659,7 +661,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.Views(views()), history.unreads(), Change.StarCount(history.count { it.starred }),
             Change.Reminders(outbox.values.mapNotNull(Delivery::reminderMark).associateBy(ReminderMark::id)),
             Change.Linkifiers(rules),
-            Change.Playgrounds(code.sites), Change.CodeDefault(code.defaultTag),
+            Change.Playgrounds(code.sites), Change.CodeDefault(code.defaultTag), gifSource(),
             Change.UploadLimit(uploadLimitMiB),
             Change.EmojiList(custom),
             Change.EmojiPolicy(grant(OrganizationRule.Emoji)),

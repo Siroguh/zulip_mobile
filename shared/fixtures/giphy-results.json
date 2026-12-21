@@ -1,0 +1,7 @@
+{
+  "data": [{"title": "Wave", "images": {
+    "fixed_height": {"url": "https://media2.giphy.com/media/example/200.gif?cid=example&rid=200.gif"},
+    "downsized_medium": {"url": "https://media.giphy.com/media/example/giphy.gif?cid=example&rid=giphy.gif"}
+  }}],
+  "pagination": {"count": 1, "offset": 0, "total_count": 2}
+}

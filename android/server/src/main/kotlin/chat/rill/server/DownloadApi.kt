@@ -36,6 +36,11 @@ internal fun List<ThumbnailFormat>.preferredAnimation() = asSequence().filter {
 }.minByOrNull { kotlin.math.abs(it.width - 840) }?.name
 
 internal class DownloadApi(private val api: Api) : DownloadClient {
+    override suspend fun linkedGif(image: LinkedGif): ByteArray {
+        val url = if (image.proxied) api.origin + image.path else image.original
+        return api.gifHttp.gifRequest(url.toHttpUrl(), 8 * 1024 * 1024)
+    }
+
     // Signed links are single-purpose. Never add the API Authorization header or cache the response.
     private val files = api.http.newBuilder().cache(null).followRedirects(true).followSslRedirects(false)
         .callTimeout(0, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()

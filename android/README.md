@@ -489,6 +489,10 @@ Rill displays matching Zulip thumbnails inline, capped at 2 MiB each and held in
 
 Animated GIF and WebP uploads start on the first frame. Tap **Play animation** to loop and **Stop animation** to return to the first frame. If Zulip sends a still thumbnail, Rill requests an advertised animated thumbnail only when playback starts. If there’s no playable thumbnail, tap the image to open the original. The gallery shows a cached thumbnail while the original loads. **Account → Appearance → Play animated images automatically** applies to all accounts on this device, independently of web and desktop playback. Playback stops while Rill is in the background. Sharing and saving use the original file.
 
+In a reply or edit, choose **Message tools → Insert GIF**. The picker names the provider before you search. Submit a search or tap **Featured** to contact that provider. It receives your IP address and any submitted search terms. Tap the play button to preview motion or tap the picture to insert a link. You can type a description between the brackets and keep writing before sending. The demo has eight offline samples.
+
+When a message contains a supported GIF link, tap **Load GIF** to fetch it. Rill uses Zulip’s image proxy when provided. A direct download identifies the provider before you tap. The picker and linked GIFs never send Zulip credentials. An image you just chose can appear immediately from memory.
+
 Owners and administrators can review the maximum rating or disable GIF searches under **Organization settings → GIF picker**. The server supplies the available ratings. This setting applies to everyone using the organization’s picker. Members can still paste GIF links or upload GIF files when the picker is disabled.
 
 Use the share icon beside an image, in the media viewer or in the file dialog to send the original attachment through Android. Sharing uses a temporary read-only copy of up to 128 MiB. For larger files, choose **Save file** first. On an external website preview the icon shares the web address.

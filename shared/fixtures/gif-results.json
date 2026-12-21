@@ -1,0 +1,13 @@
+{
+  "results": [
+    {"content_description": "A waving hand", "media_formats": {
+      "tinygif": {"url": "https://media.tenor.com/example/small.gif"},
+      "mediumgif": {"url": "https://media.tenor.com/example/wave.gif"}
+    }},
+    {"media_formats": {
+      "tinygif": {"url": "https://media.tenor.com/example/other.gif"},
+      "mediumgif": {"url": "https://media.tenor.com.example.org/example/wave.gif"}
+    }}
+  ],
+  "next": "next+page/2="
+}

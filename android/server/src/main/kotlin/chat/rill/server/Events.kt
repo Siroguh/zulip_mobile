@@ -59,7 +59,7 @@ internal suspend fun Api.releaseQueue(id: String) = withContext(NonCancellable) 
 }
 
 @Serializable
-private data class Registration(
+private class Registration(
     @SerialName("queue_id") val queue: String,
     @SerialName("last_event_id") val cursor: Long,
     @SerialName("event_queue_longpoll_timeout_seconds") val timeout: Long = 90,
@@ -157,6 +157,14 @@ private data class Registration(
     @SerialName("realm_linkifiers") val linkifiers: JsonElement? = null,
     @SerialName("realm_playgrounds") val playgrounds: JsonElement? = null,
     @SerialName("realm_default_code_block_language") val codeDefault: String? = null,
+    @SerialName("tenor_api_key") val tenor: String? = null,
+    @SerialName("klipy_api_key") val klipy: String? = null,
+    @SerialName("giphy_api_key") val giphy: String? = null,
+    @SerialName("realm_gif_rating_policy") val gifRating: JsonElement? = null,
+    @SerialName("realm_giphy_rating") val legacyRating: JsonElement? = null,
+    @SerialName("gif_rating_policy_options") val gifOptions: JsonElement? = null,
+    @SerialName("gif_rating_options") val legacyOptions: JsonElement? = null,
+    @SerialName("giphy_rating_options") val giphyOptions: JsonElement? = null,
     @SerialName("channel_folders") val folders: List<FolderWire>? = null,
     @SerialName("max_channel_folder_name_length") val folderName: Int = 60,
     @SerialName("max_channel_folder_description_length") val folderDescription: Int = 1024,
@@ -238,7 +246,7 @@ private val interests = mapOf(
 
 private suspend fun Api.register() = form<Registration>("POST", "register", mapOf(
     "event_types" to json.encodeToString(interests.keys.toList() + callEvents + listOf("realm", "realm_bot", "realm_emoji", "realm_linkifiers", "realm_playgrounds", "user_topic", "user_settings", "typing", "typing_edit_message", "presence", "user_status", "muted_users", "alert_words")),
-    "fetch_event_types" to json.encodeToString(listOf("message", "update_message_flags", "starred_messages", "realm", "realm_emoji", "realm_linkifiers", "realm_playgrounds", "video_calls", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views", "channel_folders", "reminders")),
+    "fetch_event_types" to json.encodeToString(listOf("message", "update_message_flags", "starred_messages", "realm", "realm_emoji", "realm_linkifiers", "realm_playgrounds", "video_calls", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views", "channel_folders", "reminders", "tenor", "klipy", "giphy")),
     "include_subscribers" to "false",
     "slim_presence" to "true",
     "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true,"stream_typing_notifications":true,"user_settings_object":true,"simplified_presence_events":true,"individual_emoji_changes":true,"linkifier_url_template":true,"notification_settings_null":true}""",
@@ -393,8 +401,16 @@ internal fun Api.eventChanges(me: Person) = flow {
                 queue.emailAuth, queue.minimum, queue.maximum, queue.version, queue.level, queue.passwordLogin)
             val calls = CallSettings(queue.level, queue.callProvider, queue.jitsi, queue.defaultJitsi ?: queue.legacyJitsi,
                 queue.zoom, queue.webex, queue.google)
+            val gifOptions = when {
+                queue.level >= 453 -> queue.gifOptions
+                queue.level >= 442 -> queue.legacyOptions
+                else -> queue.giphyOptions
+            }
+            fun gifs(value: JsonElement?) = gifSource(queue.level, gifPolicy(value, gifOptions)?.current,
+                queue.tenor, queue.klipy, queue.giphy)
             emit(buildSet {
                 add(Change.Registered)
+                gifs(if (queue.level >= 453) queue.gifRating else queue.legacyRating)?.let { add(Change.Gifs(it)) }
                 uploadLimitMiB?.let { add(Change.UploadLimit(it)) }
                 if (queue.level >= 399) queue.reminders?.let { add(Change.Reminders(it.reminderMarks())) }
                 if (initialUnreads != null) add(initialUnreads)
@@ -510,6 +526,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 val previousCalls = calls.options()
                 var newPolicy: Change.EmojiPolicy? = null
                 var codeDefault: String? = null
+                var gifRating: JsonElement? = null
                 for (event in batch) {
                     calls.token(event)
                     if (event.string("type") != "realm") continue
@@ -525,7 +542,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                     setting("message_retention_days")?.let { days = (it as? JsonPrimitive)?.intOrNull ?: 0 }
                     if (setting("send_welcome_emails") != null || setting("welcome_message_custom_text") != null) changes.add(Change.Onboarding)
                     if (setting("default_language") != null || setting("default_code_block_language") != null) changes.add(Change.UserDefaults)
-                    if (setting(gifField(queue.level)) != null) changes.add(Change.GifSettings)
+                    setting(gifField(queue.level))?.let { gifRating = it }
                     if (setting("invite_required") != null || setting("emails_restricted_to_domains") != null ||
                         setting("disallow_disposable_email_addresses") != null) changes.add(Change.Joining)
                     setting("default_code_block_language")?.let { value ->
@@ -583,6 +600,10 @@ internal fun Api.eventChanges(me: Person) = flow {
                 }
                 if (groupSettings != before) changes.add(groupSettings)
                 codeDefault?.let { changes.add(Change.CodeDefault(it)) }
+                gifRating?.let {
+                    changes.add(Change.GifSettings)
+                    changes.add(Change.Gifs(gifs(it)))
+                }
                 if (topicRules != previousTopics) changes.add(Change.Topics(topicRules))
                 if (messagePolicy != previousMessages) changes.add(Change.MessageRules(messagePolicy))
                 if (creation != previousCreation) creation?.let { changes.add(Change.ChannelCreation(it)) }

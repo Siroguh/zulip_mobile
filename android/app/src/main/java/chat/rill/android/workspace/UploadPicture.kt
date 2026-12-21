@@ -38,7 +38,8 @@ internal suspend fun decodeUpload(bytes: ByteArray, maxSide: Int): UploadImage {
 }
 
 @Composable
-internal fun BoxScope.UploadPicture(picture: UploadImage, label: String, modifier: Modifier, variant: Thumbnail? = null) {
+internal fun BoxScope.UploadPicture(picture: UploadImage, label: String, modifier: Modifier, variant: Thumbnail? = null,
+                                    compact: Boolean = false) {
     if (picture.animation == null && variant == null) return Image(picture.bitmap, label, modifier)
     val downloads = LocalDownloads.current
     val cache = LocalThumbnails.current
@@ -88,12 +89,16 @@ internal fun BoxScope.UploadPicture(picture: UploadImage, label: String, modifie
     }
     val action = Modifier.align(Alignment.TopEnd).padding(6.dp)
     if (motion && player == null) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.BottomCenter))
-    Button({ if (failed) failed = false else playing = !playing }, action.heightIn(min = 48.dp), shape = control,
+    val description = stringResource(when {
+        failed -> R.string.animation_error
+        playing -> R.string.stop_animation
+        else -> R.string.play_animation
+    })
+    fun toggle() { if (failed) failed = false else playing = !playing }
+    if (compact && !failed) Surface(action, shape = control, color = palette.surfaceContainerHigh) {
+        Tool(if (playing) R.drawable.ms_stop else R.drawable.ms_play_arrow, description, ::toggle)
+    } else Button(::toggle, action.heightIn(min = 48.dp), shape = control,
         colors = ButtonDefaults.buttonColors(palette.surfaceContainerHigh, palette.onSurface)) {
-        Text(stringResource(when {
-            failed -> R.string.animation_error
-            playing -> R.string.stop_animation
-            else -> R.string.play_animation
-        }), style = type.labelLarge)
+        Text(description, style = type.labelLarge)
     }
 }

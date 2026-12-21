@@ -6,3 +6,6 @@ the 64 px PNGs to lossless WebP. Image resources are distributed under Apache
 License 2.0 (see Material-Symbols-Apache-2.0.txt); the upstream font license
 is included in Noto-Emoji-OFL.txt. Region flags are public domain or exempt:
 https://github.com/googlefonts/noto-emoji/blob/v2.048/third_party/region-flags/LICENSE
+
+The demo GIFs (applause, cat, celebrate, great, hello, love, party and rocket)
+animate these graphics using rotation, scaling and translation on a solid background.

@@ -37,7 +37,7 @@ internal fun ContentResolver.document(uri: Uri): Upload {
 @Composable
 internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String, call: (() -> Unit)?,
                           chat: Conversation, startAnother: ((LocalDraft) -> Unit)?,
-                          widget: (String) -> Unit, emoji: () -> Unit, uploadLimitMiB: Int?, canAttach: Boolean,
+                          widget: (String) -> Unit, emoji: () -> Unit, gif: (() -> Unit)?, uploadLimitMiB: Int?, canAttach: Boolean,
                           format: () -> Unit, action: () -> Unit, globalTime: () -> Unit, mention: () -> Unit, channelLink: () -> Unit,
                           sendLater: (() -> Unit)?, sendKeys: (() -> Unit)?, expand: (() -> Unit)?, snippets: (() -> Unit)?) {
     val tools = if (editing) store.editTools else store.composer
@@ -77,6 +77,8 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
             } }, enabled = uploadsAllowed, onClick = { menu = false; pick(AttachmentSource.Files) })
             DropdownMenuItem(text = { Text(stringResource(R.string.pick_media)) }, enabled = uploadsAllowed,
                 onClick = { menu = false; pick(AttachmentSource.Media) })
+            if (gif != null) DropdownMenuItem(text = { Text(stringResource(R.string.insert_gif)) }, enabled = canAttach,
+                onClick = { menu = false; gif() })
             if (camera) DropdownMenuItem(text = { Text(stringResource(R.string.take_photo)) }, enabled = uploadsAllowed,
                 onClick = { menu = false; pick(AttachmentSource.Camera) })
             DropdownMenuItem(text = { Text(stringResource(R.string.paste_files)) }, enabled = uploadsAllowed,

@@ -4,7 +4,7 @@ import java.time.OffsetDateTime
 
 // Used only for immediate local display and the demo. Zulip's HTML replaces this on delivery.
 internal fun String.escaped() = replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
-private val token = Regex("""`([^`]+)`|<time:([^>]+)>|\[([^\]]+)]\(((?:https?://|/user_uploads/|/?#narrow/)[^\s)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*|~~([^~]+)~~|(?<![^\s'"({\[<])@(_?)(?:\*\*([^*|]+)(?:\|(\d+))?\*\*|\*([^*]+)\*)|(?<![^\s'"({/<])#\*\*([^*>]+)(?:>([^*]*?)(?:@([0-9]+))?)?\*\*|\$\$(.+?)\$\$""")
+private val token = Regex("""`([^`]+)`|<time:([^>]+)>|\[([^\]]*)]\(((?:https?://|/user_uploads/|/?#narrow/)[^\s)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*|~~([^~]+)~~|(?<![^\s'"({\[<])@(_?)(?:\*\*([^*|]+)(?:\|(\d+))?\*\*|\*([^*]+)\*)|(?<![^\s'"({/<])#\*\*([^*>]+)(?:>([^*]*?)(?:@([0-9]+))?)?\*\*|\$\$(.+?)\$\$""")
 
 private val emojiToken = Regex(""":([\p{L}0-9_+-]+):""")
 // Match Zulip's token boundaries. Translate to Unicode before escaping HTML, never into custom shortcodes.
@@ -43,13 +43,16 @@ private fun inlineMarkdown(line: String, directory: Collection<UserGroup>, custo
                 val instant = runCatching { OffsetDateTime.parse(groups[2]).toInstant() }.getOrNull()
                 if (instant == null) append(match.value.escaped()) else append("<time datetime=\"$instant\">$instant</time>")
             }
-            groups[3].isNotEmpty() -> {
+            groups[4].isNotEmpty() -> {
                 val url = groups[4].escaped()
-                val label = groups[3].escaped()
                 val file = uploadLink(groups[4], "")
+                val provider = gifProvider(groups[4])
+                val label = groups[3].ifBlank { file?.name ?: provider?.let { "${it.label} GIF" } ?: groups[4] }.escaped()
                 if (file?.isImage == true) {
                     val thumbnail = "/user_uploads/thumbnail/${url.removePrefix("/user_uploads/")}/840x560.webp"
                     append("<img class=\"inline-image\" alt=\"$label\" data-original-src=\"$url\" src=\"$thumbnail\">")
+                } else if (provider != null) {
+                    append("<img class=\"inline-image\" alt=\"$label\" data-original-src=\"$url\" src=\"$url\">")
                 } else append("<a href=\"$url\">$label</a>")
             }
             groups[5].isNotEmpty() -> append("<strong>${withEmoji(groups[5])}</strong>")

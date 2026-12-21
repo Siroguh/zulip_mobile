@@ -1,6 +1,7 @@
 {
   "result": "success", "msg": "", "queue_id": "gif-demo", "last_event_id": -1,
   "zulip_feature_level": 530, "realm_plan_type": 3, "realm_message_retention_days": -1,
+  "tenor_api_key": "demo-tenor", "klipy_api_key": "demo-klipy", "giphy_api_key": "demo-giphy",
   "realm_gif_rating_policy": 1,
   "gif_rating_policy_options": {
     "disabled": {"name": "Disabled", "id": 0},

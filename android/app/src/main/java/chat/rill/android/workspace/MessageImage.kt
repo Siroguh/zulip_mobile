@@ -45,6 +45,8 @@ internal val LocalThumbnails = staticCompositionLocalOf<ThumbnailCache> { error(
 
 @Composable
 internal fun MessageImage(image: InlineImage, organization: String) {
+    val gif = remember(image, organization) { LinkedGif.from(image, organization) }
+    if (gif != null) return GifPicture(gif)
     val downloads = LocalDownloads.current
     // History can arrive before registration publishes the organization's formats.
     val format = if (image.pending) downloads.pendingThumbnailFormat.collectAsStateWithLifecycle().value else null
@@ -76,11 +78,44 @@ internal fun MessageImage(image: InlineImage, organization: String) {
             .clickable(onClickLabel = open) { downloads.open(file) }, contentAlignment = Alignment.Center) {
             val ready = picture
             when {
-                ready != null -> UploadPicture(ready, file.name, Modifier.fillMaxSize(), variant)
+                ready != null -> UploadPicture(ready, file.name, Modifier.fillMaxSize(), variant, compact = true)
                 failed -> Text(open, Modifier.padding(12.dp), style = type.labelLarge, color = palette.secondary)
                 else -> CircularProgressIndicator(Modifier.size(24.dp))
             }
         }
         ShareAttachment(downloads, file)
+    }
+}
+
+/** A sender can paste a tracking URL. Only contact the named provider on an explicit tap. */
+@Composable
+private fun GifPicture(image: LinkedGif) {
+    val url = image.original
+    val provider = image.provider
+    val downloads = LocalDownloads.current
+    val cache = LocalThumbnails.current
+    var picture by remember(cache, url) { mutableStateOf(cache.upload(url)) }
+    var loading by remember(cache, image.path) { mutableStateOf(false) }
+    var failed by remember(cache, image.path) { mutableStateOf(false) }
+    if (loading) LaunchedEffect(cache, image.path) {
+        try {
+            val decoded = downloads.linkedGif(image) { decodeUpload(it, 720) }
+            ensureActive()
+            cache.put(url, decoded)
+            picture = decoded
+        } catch (_: Exception) {
+            ensureActive()
+            failed = true
+        } finally { loading = false }
+    }
+    val ready = picture
+    if (ready != null) Box(Modifier.widthIn(max = 368.dp).fillMaxWidth()
+        .aspectRatio((ready.bitmap.width.toFloat() / ready.bitmap.height).coerceIn(1f, 3f))
+        .clip(control).background(palette.surfaceContainer).border(1.dp, palette.outlineVariant, control)) {
+        UploadPicture(ready, stringResource(R.string.gif_provider, provider.label), Modifier.fillMaxSize(), compact = true)
+    } else if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+    else TextButton({ loading = true }) {
+        val source = if (image.proxied) stringResource(R.string.gif_proxy) else provider.label
+        Text(stringResource(if (failed) R.string.gif_retry else R.string.gif_load, source))
     }
 }

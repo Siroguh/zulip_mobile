@@ -150,6 +150,22 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     }
     val calls by store.calls.options.collectAsStateWithLifecycle()
     val canAttach = active && store.canAttachUpload(view?.id)
+    val gifProvider by store.gifs.available.collectAsStateWithLifecycle()
+    val gifPanel by store.gifs.panel.collectAsStateWithLifecycle()
+    gifPanel?.takeIf { it.target.editing == view?.id }?.let { panel ->
+        if (!canAttach || panel.target != snippetTarget) LaunchedEffect(panel) { store.gifs.close() }
+        else GifPickerDialog(panel, store.gifs) { item ->
+            store.gifs.choose(item, snippetTarget)?.let { next -> transform { next } }
+        }
+    }
+    fun openGifs() {
+        val language = preferences.language?.code ?: "en"
+        val locale = if (gifProvider == GifProvider.Klipy) {
+            val full = android.icu.util.ULocale.addLikelySubtags(android.icu.util.ULocale.forLanguageTag(language))
+            "${full.language}_${full.country}"
+        } else language
+        store.gifs.open(snippetTarget, locale)
+    }
     CallDialog(store.calls, view?.id) { label, url ->
         if (store.canAttachUpload(view?.id)) transform { it.insertCall(label, url) }
     }
@@ -299,6 +315,7 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
                 }
             },
             uploadLimitMiB = state.uploadLimitMiB, canAttach = canAttach, emoji = { emojiPicker = true },
+            gif = if (gifProvider != null) ::openGifs else null,
             call = if (calls == null || !canAttach) null else { { store.calls.open(view?.id) } },
             widget = { if (text.isBlank() && !busy) change(TextFieldValue(it, TextRange(it.length))) },
             format = { dismissal = selection; formatting = true }, globalTime = { timePicker = true },

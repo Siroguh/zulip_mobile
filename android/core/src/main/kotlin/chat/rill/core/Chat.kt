@@ -123,6 +123,7 @@ sealed interface Change {
     data class Playgrounds(val items: List<Playground>) : Change
     data class CodeDefault(val tag: String) : Change
     data object GifSettings : Change
+    data class Gifs(val source: GifSource?) : Change
     data class Topics(val rules: TopicRules) : Change
     data object DefaultChannels : Change
     data object Invitations : Change
