@@ -130,12 +130,7 @@ class SearchSuggestions internal constructor(private val client: ChatClient, pri
                 mutable.value = SearchData(source, problem = if (Change.AccessDenied in changes) Problem.Forbidden else Problem.Network)
             }
             Change.Registered in changes || source == SearchSource.People && changes.affectDirectory() -> load(source)
-            source is SearchSource.Topics && source.channel != null -> {
-                if (Change.Channels in changes || Change.AccountChanged in changes || changes.any {
-                        it is Change.Subscriptions || it is Change.TopicMoves || it is Change.Retention
-                    } ||
-                    (Change.History in changes || Change.NewMessage in changes) && changes.none { it is Change.MessageUpdates }) load(source)
-            }
+            source is SearchSource.Topics && source.channel != null && changes.affectTopicList() -> load(source)
         }
     }
 

@@ -129,9 +129,11 @@ class MessageQuotes internal constructor(
         }
         val previous = panel.copy(step = step, destination = null, displaced = null, busy = false, problem = null,
             posting = panel.posting.takeIf { step == QuoteStep.Topic })
-        if (step == QuoteStep.People && (cache.queue != null || panel.problem != null || panel.people.isEmpty())) {
-            people(previous)
-        } else mutable.value = previous
+        when {
+            step == QuoteStep.People && (cache.queue != null || panel.problem != null || panel.people.isEmpty()) -> people(previous)
+            step == QuoteStep.Topic -> topics(previous)
+            else -> mutable.value = previous
+        }
     }
 
     private fun at(step: QuoteStep) = mutable.value?.takeIf { it.step == step && !it.busy && !it.awaitingFiles }
@@ -160,7 +162,20 @@ class MessageQuotes internal constructor(
     fun channel(channel: Channel) {
         val panel = at(QuoteStep.Channels) ?: return
         if (workspace().subscriptions[channel.id]?.channel != channel) return
-        load(panel.copy(step = QuoteStep.Topic, channel = channel, topics = emptyList(), posting = PostingIssue.Checking))
+        topics(panel.copy(step = QuoteStep.Topic, channel = channel))
+    }
+
+    private fun topics(panel: QuotePanel, verifySubscription: Boolean = false) {
+        load(panel.copy(topics = emptyList(), posting = PostingIssue.Checking, busy = false, problem = null), verifySubscription)
+    }
+
+    internal fun receiveTopics(activity: Map<Long, TopicActivity>) {
+        val panel = at(QuoteStep.Topic) ?: return
+        val channel = panel.channel ?: return
+        val update = activity[channel.id] ?: return
+        if (panel.problem == null && (panel.posting == null || panel.posting == PostingIssue.RepliesOnly)) {
+            mutable.value = panel.copy(topics = cache.cachedTopics(channel) ?: update.merge(panel.topics))
+        }
     }
 
     fun direct() {
@@ -175,9 +190,22 @@ class MessageQuotes internal constructor(
         else load(panel.copy(people = emptyList(), busy = false, problem = null))
     }
 
-    internal fun applyDirectory(changes: Set<Change>) {
+    internal fun apply(changes: Set<Change>) {
         val panel = mutable.value ?: return
         if (Change.AccessDenied in changes) return close()
+        if (Change.Disconnected in changes) {
+            if (panel.step == QuoteStep.Topic || panel.step == QuoteStep.People) {
+                request?.cancel()
+                mutable.value = panel.copy(busy = false, problem = Problem.Network, people = emptyList(), topics = emptyList(),
+                    posting = PostingIssue.Checking.takeIf { panel.step == QuoteStep.Topic })
+            }
+            return
+        }
+        if (panel.step == QuoteStep.Topic && changes.affectTopicList()) {
+            request?.cancel()
+            val verify = (Change.Channels in changes || Change.Registered in changes) && changes.none { it is Change.Subscriptions }
+            return topics(panel, verify)
+        }
         if (!changes.affectDirectory()) return
         if (panel.step == QuoteStep.People) {
             request?.cancel()
@@ -187,16 +215,19 @@ class MessageQuotes internal constructor(
 
     fun retry() {
         val panel = mutable.value?.takeIf { !it.busy && it.problem != null } ?: return
-        if (panel.step == QuoteStep.People || panel.step == QuoteStep.Topic) load(panel)
+        if (panel.step == QuoteStep.People) people(panel) else if (panel.step == QuoteStep.Topic) topics(panel)
     }
 
-    private fun load(panel: QuotePanel) = run(panel) {
+    private fun load(panel: QuotePanel, verifySubscription: Boolean = false) = run(panel, start = CoroutineStart.UNDISPATCHED) {
         val result = if (panel.step == QuoteStep.People) panel.copy(people = cache.directory.load(client))
             else {
                 val channel = requireNotNull(panel.channel)
-                val subscription = workspace().subscriptions[channel.id] ?: throw ChatFailure(Problem.QuoteUnavailable)
+                val subscription = if (verifySubscription) client.subscriptions().singleOrNull { it.channel == channel }
+                    else workspace().subscriptions[channel.id]
+                currentCoroutineContext().ensureActive()
+                if (subscription == null || subscription.channel != channel) throw ChatFailure(Problem.QuoteUnavailable)
                 val posting = PostingCheck(client).issue(channel, subscription)
-                val topics = if (posting == null || posting == PostingIssue.RepliesOnly) client.topics(channel) else emptyList()
+                val topics = if (posting == null || posting == PostingIssue.RepliesOnly) cache.lookupTopics(channel, client) else emptyList()
                 panel.copy(topics = topics, posting = posting)
             }
         currentCoroutineContext().ensureActive()
@@ -261,9 +292,9 @@ class MessageQuotes internal constructor(
         }
     }
 
-    private fun run(panel: QuotePanel, work: suspend () -> Unit) {
+    private fun run(panel: QuotePanel, start: CoroutineStart = CoroutineStart.DEFAULT, work: suspend () -> Unit) {
         mutable.value = panel.copy(busy = true, problem = null)
-        request = scope.launch {
+        request = scope.launch(start = start) {
             try { work() } catch (e: Exception) {
                 ensureActive()
                 mutable.value = mutable.value?.stopped((e as? ChatFailure)?.problem ?: Problem.Server)
@@ -334,9 +365,13 @@ class MessageQuotes internal constructor(
             is Conversation.Thread -> {
                 val version = workspace().permissionVersion
                 val fresh = client.subscriptions().singleOrNull { it.channel.id == destination.channel.id }
-                if (fresh == null || PostingCheck(client).issue(destination, fresh) != null) throw ChatFailure(Problem.QuoteUnavailable)
+                if (fresh == null || fresh.channel != destination.channel || PostingCheck(client).issue(destination, fresh) != null) {
+                    currentCoroutineContext().ensureActive()
+                    if (workspace().permissionVersion == version) cache.invalidateConversation(destination)
+                    throw ChatFailure(Problem.QuoteUnavailable)
+                }
                 val current = workspace()
-                current.permissionVersion == version && fresh.channel == destination.channel &&
+                current.permissionVersion == version &&
                     current.subscriptions[destination.channel.id]?.channel == destination.channel &&
                     current.topicRules.canonical(destination.topic) == destination.topic && current.topicRules.issue(destination.topic, fresh.topics) == null
             }

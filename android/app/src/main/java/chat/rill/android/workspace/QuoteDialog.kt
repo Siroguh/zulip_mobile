@@ -122,7 +122,12 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                     if (policy != TopicPolicy.GeneralOnly && (panel.posting == null || panel.posting == PostingIssue.RepliesOnly)) {
                         TopicField(topic, { topic = it }, enabled = enabled, search = true)
                         if (issue != null && topic.isNotEmpty()) Text(issue.label(state.topicRules), color = palette.error, style = type.bodySmall)
-                        val rows = panel.topics.filter { it.name.ifEmpty { state.topicRules.emptyLabel.orEmpty() }.contains(topic.trim(), true) }
+                        val rows = remember(panel.topics, state.topicRules.emptyLabel, topic) {
+                            val query = topic.trim()
+                            if (query.isEmpty()) panel.topics else panel.topics.filter {
+                                it.name.ifEmpty { state.topicRules.emptyLabel.orEmpty() }.contains(query, true)
+                            }
+                        }
                         if (rows.isEmpty() && !panel.busy && panel.problem == null) Text(stringResource(
                             if (panel.posting == PostingIssue.RepliesOnly) R.string.no_matches else R.string.forward_no_topics), style = type.bodySmall)
                         LazyColumn(Modifier.weight(1f, fill = false)) {

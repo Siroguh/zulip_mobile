@@ -97,6 +97,8 @@ Under **Direct → New direct message**, tap one person or choose **New group me
 
 New direct messages, search filters and **Choose DM recipients** share the active account’s list of names and IDs while connected. **Refresh** in New direct message reloads the list. Rill checks recipients again with Zulip before moving a draft, forwarding messages or inserting shared content. If someone is no longer available, return to the picker to review your selection.
 
+When moving a draft, forwarding messages or sharing into Rill, select a channel to see the same topics as in the channel browser. While connected, new messages update this list. After you select a topic, the review keeps that exact destination. Back shows the latest list. Rill checks the subscription and posting rules again before adding anything to the destination.
+
 If the organization restricts direct messages, the composer explains whether you can reply or need someone else to start the conversation. From Zulip feature level 270, at least one participant, including you, must be allowed to authorize the conversation. Starting one requires a separate permission. Earlier messages with a different set of people don’t count. Messages to yourself or only to bots are exempt. A permission change keeps your draft and also affects scheduling, uploads, calls and forwarding. If history is incomplete, use **Retry** to check again.
 
 In **Inbox** and **Recent**, navigate rows with **J** and **K** or the down and up arrows. Use **L** and **H** or the right and left arrows to move between a conversation, its counter and its menu. Press **Enter** to activate the focused item or expand or collapse a section.

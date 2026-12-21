@@ -45,6 +45,7 @@ Tap **Getting started with Rill** to browse channels, find topics, catch up in I
 - [Write with OpenCode](android/README.md#message-tools) by scanning a QR code or pasting an HTTPS pairing link. Test the connection without starting a session. New sessions use `/home/writer/zulip-opencode` and can run tools without asking. The server must restrict writes to that directory. Once accepted, one request per account can finish while Rill is closed. Review the reply in its original conversation, append it to your draft and send it yourself.
 - Tap the message field to show formatting icons for text, lists, quotes, links, tables, spoilers and code. Hold an icon to see its name. Insert mentions, emoji, local times, saved snippets and call links. Create and participate in polls and shared to-do lists.
 - Keep multiple local drafts per conversation. Save drafts to Zulip separately. If a send is interrupted, **Check latest** lets you look for the message before sending again.
+- **Message tools → Change destination** moves a draft to another topic or DM after review. The topic picker shares live updates with the channel browser. Moving a draft never sends it.
 - React, star, collapse or report messages. See read receipts and edit history where permitted. Edit, remove content, delete or move messages. Follow, mute, resolve or reopen topics.
 - Attach files from the camera, gallery, file picker, clipboard, drag and drop or Android’s share menu. Review the destination and file order before uploading. Resume eligible large uploads, browse **My uploads**, view images and play audio or video.
 - Choose **Message tools → Insert GIF** in a reply or edit. Search or browse **Featured**, preview the animation, then tap a picture to insert it. Type a description between the brackets. The picker shows which provider receives your search. Administrators can set a rating limit or disable the picker in **Organization settings → GIF picker**.
@@ -54,6 +55,8 @@ Tap **Getting started with Rill** to browse channels, find topics, catch up in I
 ![Mention suggestions, a photo and video ready for upload, and two local drafts for the same topic](android/docs/composing.png)
 
 ![Looking up Recent, a DM and a search result while the reply stays addressed to Inbox layout](android/docs/lookup.png)
+
+![Choosing a channel and topic, then reviewing a draft move from Inbox layout to Type scale](android/docs/draft-destination.png)
 
 ![Reviewing a sample OpenCode reply in the demo and appending it below an existing draft](android/docs/opencode.png)
 

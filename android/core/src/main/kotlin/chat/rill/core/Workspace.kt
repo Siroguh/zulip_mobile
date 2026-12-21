@@ -275,6 +275,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
         val cached = cache.updateTopics(activity, visible)
         searchSuggestions.receiveTopics(activity)
+        quotes.receiveTopics(activity)
         if (visible != null) activity[visible.id]?.let { current = current.copy(topics = cached ?: it.merge(current.topics)) }
     }
 
@@ -995,7 +996,6 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
         }.collect { changes ->
             cache.invalidate(changes)
-            quotes.applyDirectory(changes)
             val updates = changes.filterIsInstance<Change.MessageUpdates>().singleOrNull()?.items
             val arrivals = updates.orEmpty().filterIsInstance<MessageUpdate.New>()
             // Delivery is independent of page loading. Release the next send before a
@@ -1105,6 +1105,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             else if (Change.Registered in changes && !current.mutesLoaded) mutes.apply(emptySet())
             channels.apply(changes)
             organization.apply(changes)
+            quotes.apply(changes)
             lookup.apply(changes)
             offline.value = Change.Disconnected in changes
             if (current.screen == Screen.Directory && Change.AccessDenied in changes) {

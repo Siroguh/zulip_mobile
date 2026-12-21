@@ -7929,6 +7929,102 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `draft destinations and navigation share live topics but restricted transfers still check the server`() = runTest {
+        val source = Client()
+        var loads = 0
+        val restricted = Subscription(channel, posting = PostingRules(create = GroupPermission(emptySet(), emptySet())))
+        val client = object : ChatClient by source {
+            override suspend fun subscriptions() = listOf(restricted)
+            override suspend fun topics(channel: Channel): List<Topic> {
+                loads++
+                val rows = source.channelTopics
+                delay(200)
+                return rows
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(client.subscriptions())))
+        store.dispatch(Action.Open(first)); store.dispatch(Action.Edit("draft")); advanceUntilIdle()
+        val picker = store.quotes
+        fun panel() = requireNotNull(picker.state.value)
+        picker.moveDraft(); picker.channel(channel); runCurrent()
+        assertTrue(panel().busy)
+        suspend fun deliver(name: String, id: Long) {
+            val row = Message(id, source.me, second.copy(topic = name), 12, "Hello", false)
+            source.updates.emit(setOf(Change.NewMessage, Change.MessageUpdates(listOf(MessageUpdate.New(row)))))
+            advanceUntilIdle()
+        }
+        deliver(second.topic, 8)
+        assertEquals(PostingIssue.RepliesOnly, panel().posting)
+        assertEquals(Topic(second.topic, 8), panel().topics.first())
+        deliver("Typography", 9)
+        assertEquals(2, panel().topics.size)
+        picker.reviewTopic("New topic")
+        assertEquals(QuoteStep.Topic, panel().step)
+        picker.reviewTopic(second.topic)
+        val review = panel()
+        deliver("TYPOGRAPHY", 10)
+        assertSame(review, panel())
+        assertEquals(second, panel().destination)
+        picker.back()
+        assertFalse(panel().busy)
+        assertEquals(Topic("TYPOGRAPHY", 10), panel().topics.first())
+        picker.close()
+        store.dispatch(Action.OpenChannel(channel))
+        assertFalse(store.state.value.loading)
+        assertEquals(Topic("TYPOGRAPHY", 10), store.state.value.topics.first())
+        store.dispatch(Action.Back); advanceUntilIdle()
+        picker.moveDraft(); picker.channel(channel)
+        assertFalse(panel().busy)
+        assertEquals(1, loads)
+        picker.reviewTopic(second.topic)
+        picker.confirmMove(panel()); advanceUntilIdle()
+        assertEquals(2, loads)
+        assertEquals(Problem.QuoteUnavailable, panel().problem)
+        picker.back(); advanceUntilIdle()
+        assertEquals(3, loads)
+        assertEquals(source.channelTopics, panel().topics)
+        assertEquals("draft", store.state.value.draft)
+        assertEquals(0, source.sends)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `the topic picker discards old lists and late results after a move disconnect or lost subscription`() = runTest {
+        val source = Client()
+        val client = object : ChatClient by source {
+            override suspend fun topics(channel: Channel): List<Topic> {
+                val rows = source.channelTopics
+                withContext(NonCancellable) { delay(100) }
+                return rows
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        val registered = setOf(Change.Registered, Change.Subscriptions(client.subscriptions()))
+        source.updates.emit(registered); advanceUntilIdle()
+        store.share("draft")
+        val picker = store.quotes
+        fun panel() = requireNotNull(picker.state.value)
+        picker.channel(channel); runCurrent()
+        source.channelTopics = listOf(Topic("Moved", 4))
+        source.updates.emit(setOf(Change.History)); advanceUntilIdle()
+        assertEquals(source.channelTopics, panel().topics)
+        source.updates.emit(setOf(Change.Disconnected)); runCurrent()
+        assertTrue(panel().topics.isEmpty())
+        assertEquals(Problem.Network, panel().problem)
+        source.updates.emit(registered); runCurrent()
+        source.updates.emit(setOf(Change.Subscriptions(emptyList()))); advanceUntilIdle()
+        assertTrue(panel().topics.isEmpty())
+        assertEquals(Problem.QuoteUnavailable, panel().problem)
+        picker.reviewTopic(first.topic)
+        assertEquals(QuoteStep.Topic, panel().step)
+        source.updates.emit(registered); runCurrent()
+        source.updates.emit(setOf(Change.Disconnected, Change.AccessDenied)); advanceUntilIdle()
+        assertNull(picker.state.value)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `late topic responses cannot restore a previous subscription or expose suggestions after access loss`() = runTest {
         val base = Client()
         var loads = 0

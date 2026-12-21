@@ -1,5 +1,8 @@
 package chat.rill.core
 
+internal fun Set<Change>.affectTopicList() = affectDirectory() || any { it is Change.TopicMoves || it is Change.Retention } ||
+    (Change.History in this || Change.NewMessage in this) && none { it is Change.MessageUpdates }
+
 /** A topic's latest message determines both its list position and its displayed spelling. */
 internal class TopicActivity {
     private val newest = mutableMapOf<String, Topic>()
