@@ -167,7 +167,9 @@ In **Recent**, **Combined feed** or the unfiltered **Inbox**, open **View action
 
 If Zulip truncates its unread snapshot, Inbox warns that counts may be incomplete and offers **Search all unread messages** for paged results. If the server omits the snapshot entirely, Inbox groups paged unread search results instead. These page-only counts have no mark-as-read action.
 
-While Rill is open, the active account keeps recent conversations, channel feeds, topic lists and the people directory in memory. Back and repeated visits can reuse those rows immediately. On a first visit, **Direct** and channel feeds can already show matching messages from **Recent**. When opening a conversation at the newest message, Rill also uses messages from Direct or the channel feed while loading the rest of the conversation.
+While Rill is open, the active account keeps recent conversations, channel feeds, topic lists and the people directory in memory. Back and repeated visits can reuse those rows immediately.
+
+**Direct** can open from **Recent**, and an existing DM can open from either list, including in **Look up messages**. When opening at the newest message, Rill skips the history request if it has a full page for that exact set of participants or the beginning of available history. A shorter preview appears while Zulip fills the page. Rill checks empty conversations with Zulip before treating them as new. Channel feeds and topics still request their own history because they may include messages from before you joined.
 
 New messages, reactions and message flags update matching conversations as events arrive. A new channel message also updates the topic list, even while you’re reading another conversation. Topics use the spelling from the latest message. Search results, specific message links and first-unread jumps use the server to find the right position. Edits, deletions and incomplete events refresh the current window (up to 1,000 messages). Reload older pages to see earlier changes.
 

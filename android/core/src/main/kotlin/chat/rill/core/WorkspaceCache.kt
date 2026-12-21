@@ -71,6 +71,38 @@ internal class WorkspaceCache {
     val recent: Page? get() = latest(Feed.Recent)
     fun latest(feed: Feed): Page? = if (connected && feed !is Feed.Results) pages[key(feed)] else null
 
+    /** Only for opening the latest window. Public channel history can include rows
+     * from before joining. Direct messages always belong to the user's own history. */
+    fun forDisplay(feed: Feed, previous: List<Message> = emptyList()): Page? {
+        latest(feed)?.let { return it }
+        if (feed != Feed.Directs && (feed !is Feed.Chat || feed.conversation !is Conversation.Direct)) return null
+        val direct = if (feed is Feed.Chat) latest(Feed.Directs) else null
+        val source = direct ?: recent ?: return null
+        val page = source.subset(previous, feed::includes) ?: return null
+        // Only a conversation-specific response may establish an empty DM for posting rules.
+        if (page.messages.isEmpty() && feed is Feed.Chat || !page.fullWindow()) return null
+        // A lagging Direct response must not hide a more recent DM already shown in Recent.
+        if (direct != null) {
+            val known = recent?.messages?.lastOrNull(feed::includes)
+            if (known != null && page.messages.none { it.id == known.id }) return null
+        }
+        return page
+    }
+
+    private fun Page.fullWindow() = oldest || messages.size >= historyPageSize
+
+    // Both windows are ordered. Preserve older pages or newer server results on Back,
+    // even if some of those rows have since been muted.
+    private inline fun Page.subset(previous: List<Message>, include: (Message) -> Boolean): Page? {
+        if (previous.size > messages.size) return null
+        var covered = 0
+        val rows = messages.filter { message ->
+            if (previous.getOrNull(covered)?.id == message.id) covered++
+            include(message)
+        }
+        return if (covered == previous.size) copy(messages = rows) else null
+    }
+
     /** Only the built-in Inbox has an independent membership index. Require every
      * unread ID in its scope, even those before a conversation's last preview. */
     fun inboxMessages(state: Workspace): List<Message>? {
@@ -107,24 +139,17 @@ internal class WorkspaceCache {
         val screen = state.screen
         if (screen !is Screen.Timeline || screen.channel != null || !channels || !state.mutesLoaded ||
             state.newer || state.jump != 0L || state.feedAnchor != null || landing?.position(screen) != Position.Latest) return null
-        val page = recent ?: return null
-        // Preserve pages fetched before Recent's lower bound, and any newer server
-        // results. Both windows are ordered, so no additional ID index is needed.
-        if (state.messages.size > page.messages.size) return null
-        var covered = 0
-        val rows = page.messages.filter { message ->
-            if (state.messages.getOrNull(covered)?.id == message.id) covered++
+        return recent?.subset(state.messages) { message ->
             val chat = message.conversation
             // Message payloads carry the channel ID and name; privacy is on the subscription.
             if (chat is Conversation.Thread && state.subscriptions[chat.channel.id]?.channel?.name != chat.channel.name) return null
             chat.visibility(state.policies, state.subscriptions) != TopicVisibility.Muted
         }
-        return if (covered == state.messages.size) page.copy(messages = rows) else null
     }
 
     fun combined(state: Workspace, landing: Landing?): Workspace? {
         val page = homePage(state, landing) ?: return null
-        if (!page.oldest && page.messages.size < historyPageSize) return null
+        if (!page.fullWindow()) return null
         return state.copy(messages = page.messages, more = !page.oldest, historyLimited = page.historyLimited,
             loading = false, problem = null)
     }
@@ -253,7 +278,7 @@ internal class WorkspaceCache {
                 val feed = state.feed?.takeUnless { it is Feed.Results } ?: return null
                 if (screen is Screen.Thread && (screen.target != null || screen.firstUnread) || state.newer || state.jump != 0L) return null
                 if ((screen is Screen.Thread || screen is Screen.Timeline) && landing?.position(screen) != Position.Latest) return null
-                val page = pages[key(feed)] ?: return null
+                val page = forDisplay(feed, state.messages) ?: return null
                 state.copy(messages = page.messages, more = !page.oldest, historyLimited = page.historyLimited, newer = false,
                     verifiedEmptyDirect = screen is Screen.Thread && screen.chat is Conversation.Direct && page.provesEmpty())
             }

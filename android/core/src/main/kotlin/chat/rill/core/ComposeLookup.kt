@@ -65,7 +65,7 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
     }
 
     private fun latest(feed: Feed) {
-        val cached = cache.latest(feed)?.takeIf { caughtUp(feed) }
+        val cached = if (caughtUp(feed)) cache.forDisplay(feed) else null
         if (cached != null) {
             cancelRequest()
             current = LookupPage(feed, messages = cached.messages, more = !cached.oldest && cached.messages.isNotEmpty(),
@@ -178,7 +178,7 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
             val older = position is Position.Before
             val newer = position is Position.After
             try {
-                val limit = if (older || newer) 75 else page.messages.size.coerceIn(75, 999)
+                val limit = if (older || newer) historyPageSize else page.messages.size.coerceIn(historyPageSize, 999)
                 val response = topics.load { client.messages(page.feed, position, limit) }
                 val rows = response.messages
                 val messages = when {

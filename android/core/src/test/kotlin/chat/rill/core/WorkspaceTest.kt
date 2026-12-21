@@ -2581,6 +2581,156 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `Direct and existing DM windows reuse complete Recent including live updates and composer lookup`() = runTest {
+        val client = Client()
+        val sam = Person(2, "Sam")
+        val lee = Person(3, "Lee")
+        val dm = Conversation.Direct.of(listOf(sam), client.me)
+        val group = Conversation.Direct.of(listOf(lee, sam), client.me)
+        val one = Message(10, sam, dm, 101, "Latest", true)
+        val two = one.copy(id = 11, conversation = group)
+        val topic = one.copy(id = 12, conversation = first)
+        val three = one.copy(id = 13)
+        val calls = mutableListOf<Pair<Feed, Position>>()
+        client.pageFor = { feed, position ->
+            calls += feed to position
+            when (feed) {
+                Feed.Recent -> Page(listOf(one, two, topic), true)
+                Feed.Chat(dm) -> Page(listOf(one, three), true)
+                else -> error("unexpected feed")
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(client.subscriptions()), Change.MutedUsers(emptySet())))
+        advanceUntilIdle()
+        calls.clear()
+        fun expect(vararg ids: Long) {
+            assertEquals(ids.toList(), store.state.value.messages.map { it.id })
+            assertFalse(store.state.value.loading)
+            assertFalse(store.state.value.more)
+        }
+        store.dispatch(Action.Select(Tab.Direct))
+        expect(10, 11)
+        store.dispatch(Action.Open(group))
+        expect(11)
+        store.dispatch(Action.Edit("Draft"))
+        store.lookup.open()
+        store.lookup.read(one)
+        assertEquals(listOf(one), store.lookup.state.value!!.messages)
+        assertFalse(store.lookup.state.value!!.loading)
+        client.updates.emit(setOf(Change.NewMessage, Change.MessageUpdates(listOf(MessageUpdate.New(three),
+            MessageUpdate.Flags(setOf(10), MessageUpdate.Flag.Read, true)))))
+        advanceUntilIdle()
+        assertEquals(listOf(10L, 13L), store.lookup.state.value!!.messages.map { it.id })
+        store.lookup.close()
+        assertEquals("Draft", store.state.value.draft)
+        store.dispatch(Action.Back)
+        expect(10, 11, 13)
+        store.dispatch(Action.Open(dm))
+        expect(10, 13)
+        assertFalse(store.state.value.messages.first().unread)
+        advanceUntilIdle()
+        assertTrue(calls.isEmpty())
+        store.dispatch(Action.Refresh); advanceUntilIdle()
+        assertEquals(listOf(Feed.Chat(dm) to Position.Latest), calls)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `a full Direct window can supply a DM and keeps the raw pagination anchor`() = runTest {
+        val client = Client()
+        val dm = Conversation.Direct.of(listOf(Person(8, "Theo")), client.me)
+        val one = Message(10, client.me, dm, 101, "Latest", true)
+        val rows = List(75) { one.copy(id = it + 10L) }
+        val calls = mutableListOf<Pair<Feed, Position>>()
+        client.pageFor = { feed, position ->
+            calls += feed to position
+            when (feed) {
+                Feed.Recent -> Page(rows.takeLast(1), false)
+                Feed.Directs -> Page(rows, false)
+                Feed.Chat(dm) -> Page(listOf(one.copy(id = 9)), true, newest = false, historyLimited = true)
+                else -> error("unexpected feed")
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.MutedUsers(emptySet())))
+        advanceUntilIdle()
+        calls.clear()
+        store.dispatch(Action.Select(Tab.Direct)); advanceUntilIdle()
+        store.dispatch(Action.Open(dm))
+        assertFalse(store.state.value.loading)
+        assertTrue(store.state.value.more)
+        assertEquals(rows, store.state.value.messages)
+        store.dispatch(Action.Older); advanceUntilIdle()
+        assertTrue(store.state.value.historyLimited)
+        assertEquals(76, store.state.value.messages.size)
+        assertEquals(listOf(Feed.Directs to Position.Latest, Feed.Chat(dm) to Position.Before(10)), calls)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `DM reuse excludes unknown and new recipients, anchored navigation, incomplete windows and public history`() {
+        val cache = WorkspaceCache()
+        cache.clear(registered = true)
+        val me = Person(1, "Alex")
+        val sam = Person(2, "Sam")
+        val dm = Conversation.Direct.of(listOf(sam), me)
+        val group = Conversation.Direct.of(listOf(sam, Person(4, "Lee")), me)
+        val row = Message(10, sam, dm, 101, "Latest", false)
+        val state = Workspace(screen = Screen.Thread(dm), mutesLoaded = true)
+        fun restore(screen: Screen) = cache.restore(state.copy(screen = screen), Landing.Newest)
+        cache.rememberLatest(Feed.Recent, Page(List(74) { row.copy(id = it + 1L) }, false), cache.revision)
+        assertNull(restore(state.screen))
+        assertNull(restore(Screen.Home(Tab.Direct)))
+        cache.rememberLatest(Feed.Recent, Page(listOf(row, row.copy(id = 11, conversation = first)), true, historyLimited = true), cache.revision)
+        assertTrue(restore(state.screen)!!.historyLimited)
+        assertNull(restore(Screen.Thread(group)))
+        assertNull(restore(Screen.Thread(dm, firstUnread = true)))
+        assertNull(restore(Screen.Thread(dm, 10)))
+        assertNull(restore(Screen.Thread(first)))
+        assertNull(restore(Screen.Timeline(channel)))
+        assertNull(restore(Screen.Results(Search("is:dm"))))
+        assertNull(cache.restore(state, Landing.Conversations))
+        assertNull(cache.restore(state.copy(messages = listOf(row.copy(id = 1), row)), Landing.Newest))
+        assertNull(cache.context(row))
+        cache.rememberLatest(Feed.Directs, Page(listOf(row.copy(id = 7)), true), cache.revision)
+        assertNull(restore(state.screen))
+        cache.invalidate(setOf(Change.Disconnected))
+        assertNull(restore(state.screen))
+        assertNull(restore(Screen.Home(Tab.Direct)))
+    }
+
+    @Test fun `an HTTP-confirmed DM still checks the server before the queue echo arrives`() = runTest {
+        val source = Client()
+        val client = object : ChatClient by source, EchoClient {
+            override val echoQueue = "live"
+            override suspend fun send(to: Conversation, text: String, attempt: SendAttempt) = 11L
+        }
+        val dm = Conversation.Direct.of(listOf(Person(8, "Theo")), client.me)
+        val row = Message(10, client.me, dm, 101, "Latest", false)
+        val calls = mutableListOf<Feed>()
+        source.pageFor = { feed, _ ->
+            calls += feed
+            Page(if (feed == Feed.Directs) listOf(row, row.copy(id = 11)) else listOf(row), true)
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.MutedUsers(emptySet())))
+        advanceUntilIdle()
+        calls.clear()
+        store.dispatch(Action.Open(dm))
+        store.dispatch(Action.Edit("Reply")); store.dispatch(Action.Send); runCurrent()
+        assertEquals(11L, store.state.value.outgoing.single().delivered)
+        store.dispatch(Action.Select(Tab.Direct))
+        assertTrue(store.state.value.loading)
+        assertEquals(11L, store.state.value.outgoing.single().delivered)
+        advanceUntilIdle()
+        assertEquals(listOf(Feed.Directs), calls)
+        assertTrue(store.state.value.outgoing.isEmpty())
+        assertEquals(listOf(10L, 11L), store.state.value.messages.map { it.id })
+        sync.cancelAndJoin()
+    }
+
     @Test fun `Combined feed reuses live Recent through arrivals reads mute changes and Back while explicit in home searches fetch`() = runTest {
         val client = Client()
         val dm = Conversation.Direct.of(listOf(Person(8, "Theo")), client.me)

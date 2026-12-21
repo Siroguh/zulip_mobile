@@ -1262,8 +1262,12 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             unreads = current.unreads, starCount = current.starCount, inboxPeople = current.inboxPeople,
             mutedUsers = current.mutedUsers, mutesLoaded = current.mutesLoaded, verifiedEmptyDirect = false)
         val landing = reading.state.value.options?.landing
-        val restored = if (matchPage == null) cache.restore(current, landing) else current.copy(messages = matchPage.messages,
-            more = !matchPage.oldest, historyLimited = matchPage.historyLimited, loading = false)
+        val restored = when {
+            matchPage != null -> current.copy(messages = matchPage.messages, more = !matchPage.oldest,
+                historyLimited = matchPage.historyLimited, loading = false)
+            current.feed?.let { outbox.snapshot(it).isNotEmpty() } == true -> null
+            else -> cache.restore(current, landing)
+        }
         if (restored != null) {
             current = restored
             emptyThreadWindow = restored.screen is Screen.Thread && restored.messages.isEmpty()
