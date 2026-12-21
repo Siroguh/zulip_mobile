@@ -27,7 +27,10 @@ internal fun AlertWordsDialog(alerts: AlertWords) {
     val canAdd = !busy && !duplicate && panel.input.isNotBlank()
     AlertDialog(onDismissRequest = alerts::close, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
-        title = { Text(stringResource(R.string.alert_words), style = type.titleLarge) },
+        title = { Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.alert_words), Modifier.weight(1f), style = type.titleLarge)
+            if (!busy) Tool(R.drawable.ms_refresh, stringResource(R.string.refresh), alerts::refresh)
+        } },
         text = { LazyColumn(Modifier.fillMaxWidth()) {
             item {
                 Text(stringResource(R.string.alert_explanation), style = type.bodyMedium, color = palette.onSurfaceVariant)
@@ -35,17 +38,12 @@ internal fun AlertWordsDialog(alerts: AlertWords) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Field(panel.input, alerts::edit, stringResource(R.string.alert_prompt), Modifier.weight(1f),
                         keyboard = KeyboardOptions(imeAction = ImeAction.Done),
-                        actions = KeyboardActions(onDone = { if (canAdd) alerts.add() }), enabled = !busy)
+                        actions = KeyboardActions(onDone = { if (canAdd) alerts.add() }), enabled = !panel.loading)
                     TextButton(alerts::add, enabled = canAdd) { Text(stringResource(R.string.add_alert)) }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (duplicate) Text(stringResource(R.string.alert_exists), style = type.bodySmall, color = palette.onSurfaceVariant)
-                panel.problem?.let { problem ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ProblemText(problem, Modifier.weight(1f))
-                        TextButton(alerts::open) { Text(stringResource(R.string.refresh)) }
-                    }
-                }
+                if (duplicate && !busy) Text(stringResource(R.string.alert_exists), style = type.bodySmall, color = palette.onSurfaceVariant)
+                panel.problem?.let { ProblemText(it) }
                 Spacer(Modifier.height(12.dp))
                 if (words.isEmpty() && !busy && panel.problem == null) Text(stringResource(R.string.no_alerts), style = type.bodyMedium)
             }

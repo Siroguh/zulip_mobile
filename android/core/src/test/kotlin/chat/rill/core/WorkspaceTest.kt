@@ -3530,6 +3530,89 @@ class WorkspaceTest {
         assertEquals("Release", alerts.panel.value?.input)
     }
 
+    @Test fun `both alert word entry points reuse a complete live list including an empty one until the queue changes`() = runTest {
+        val source = Client()
+        var fetches = 0
+        val client = object : ChatClient by source {
+            override suspend fun alertWords(): List<String> {
+                fetches++
+                return source.alertWords()
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        val alerts = store.alerts
+        source.updates.emit(setOf(Change.Registered, Change.Alerts(emptyList()))); advanceUntilIdle()
+        alerts.open()
+        assertEquals(AlertPanel(), alerts.panel.value)
+        alerts.close()
+        source.updates.emit(setOf(Change.Alerts(listOf("Mobile", "design", "mobile")))); advanceUntilIdle()
+        alerts.open(); advanceUntilIdle()
+        assertEquals(listOf("design", "Mobile"), alerts.words.value)
+        assertEquals(0, fetches)
+        alerts.edit("draft")
+        alerts.refresh(); runCurrent()
+        assertTrue(alerts.panel.value!!.loading)
+        source.updates.emit(setOf(Change.Alerts(listOf("Newer")))); advanceUntilIdle()
+        assertEquals(listOf("Newer"), alerts.words.value)
+        assertEquals(AlertPanel(input = "draft"), alerts.panel.value)
+        alerts.close()
+        source.updates.emit(setOf(Change.Registered)); advanceUntilIdle()
+        alerts.open(); advanceUntilIdle()
+        assertEquals(source.alerts, alerts.words.value)
+        alerts.close(); alerts.open(); advanceUntilIdle()
+        assertEquals(2, fetches)
+        alerts.close(); sync.cancelAndJoin()
+        repeat(2) { alerts.open(); advanceUntilIdle(); alerts.close() }
+        assertEquals(4, fetches)
+    }
+
+    @Test fun `alert changes appear immediately and a failed write preserves later typing and incoming changes`() = runTest {
+        val source = Client()
+        val session = Any()
+        val alerts = AlertWords(source, this) { session }
+        alerts.apply(source.alerts)
+        alerts.open(); alerts.edit("Beta"); alerts.add()
+        assertEquals(listOf("Beta", "Design"), alerts.words.value)
+        assertEquals(listOf("Design"), source.alerts)
+        alerts.edit("Next"); alerts.add(); advanceUntilIdle()
+        assertEquals(AlertPanel(input = "Next"), alerts.panel.value)
+        assertEquals(listOf("Design", "Beta"), source.alerts)
+        source.fail = true
+        alerts.remove("Beta")
+        assertEquals(listOf("Design"), alerts.words.value)
+        alerts.edit("Next phrase"); advanceUntilIdle()
+        assertEquals(listOf("Beta", "Design"), alerts.words.value)
+        assertEquals(AlertPanel(input = "Next phrase", problem = Problem.Network), alerts.panel.value)
+        alerts.add()
+        assertTrue("Next phrase" in alerts.words.value)
+        alerts.apply(listOf("Changed elsewhere")); advanceUntilIdle()
+        assertEquals(listOf("Changed elsewhere"), alerts.words.value)
+        assertEquals("Next phrase", alerts.panel.value?.input)
+        alerts.close(); alerts.open()
+        assertEquals(AlertPanel(), alerts.panel.value)
+    }
+
+    @Test fun `alert words never cache a delayed lookup under a replacement queue and reconcile conflicting confirmations`() = runTest {
+        val source = Client()
+        var session = Any()
+        val alerts = AlertWords(source, this) { session }
+        alerts.open(); runCurrent()
+        session = Any(); advanceUntilIdle()
+        assertEquals(Problem.Network, alerts.panel.value?.problem)
+        assertTrue(alerts.words.value.isEmpty())
+        alerts.close(); alerts.open(); advanceUntilIdle()
+        alerts.edit("Later"); alerts.add(); runCurrent()
+        alerts.apply(listOf("Concurrent"))
+        source.alerts = listOf("Concurrent", "More")
+        advanceTimeBy(110); runCurrent()
+        assertTrue(alerts.panel.value!!.loading)
+        assertEquals(listOf("Concurrent"), alerts.words.value)
+        advanceUntilIdle()
+        assertEquals(listOf("Concurrent", "Later", "More"), alerts.words.value)
+        assertEquals(AlertPanel(), alerts.panel.value)
+    }
+
     @Test fun `alert highlighting matches literal phrases at punctuation boundaries`() {
         val text = "C++! (Dark Mode), darker mode. NotC++ or C++builder; dark mode?"
         val ranges = alertRanges(text, listOf("c++", "dark mode", ""))

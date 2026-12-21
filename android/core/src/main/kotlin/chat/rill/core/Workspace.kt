@@ -358,7 +358,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         quotes.share(text, files)
     }
     val reports = Reports(client, scope)
-    val alerts = AlertWords(client, scope)
+    val alerts = AlertWords(client, scope) { cache.queue }
     val emoji = EmojiManager(client, scope)
     val downloads = Downloads(client, scope)
     val uploads = MyUploads(client, scope) { chat, id, view ->

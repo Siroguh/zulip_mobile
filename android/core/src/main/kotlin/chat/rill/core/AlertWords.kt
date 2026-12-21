@@ -10,16 +10,18 @@ data class AlertPanel(
     val problem: Problem? = null,
 )
 
-class AlertWords(private val client: ChatClient, private val scope: CoroutineScope) {
+class AlertWords(private val client: ChatClient, private val scope: CoroutineScope, private val queue: () -> Any? = { null }) {
     private val current = MutableStateFlow(emptyList<String>())
     val words = current.asStateFlow()
     private val mutable = MutableStateFlow<AlertPanel?>(null)
     val panel = mutable.asStateFlow()
     private var request: Job? = null
     private var revision = 0L
+    private var loadedOn: Any? = null
 
     internal fun apply(snapshot: List<String>) {
         revision++
+        loadedOn = queue()
         current.value = snapshot.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
         val panel = mutable.value ?: return
         if (panel.loading) {
@@ -29,13 +31,25 @@ class AlertWords(private val client: ChatClient, private val scope: CoroutineSco
     }
 
     fun open() {
-        val panel = mutable.value ?: AlertPanel()
+        if (mutable.value != null) return
+        mutable.value = AlertPanel()
+        if (loadedOn == null || loadedOn !== queue()) refresh()
+    }
+
+    fun refresh() {
+        val panel = mutable.value ?: return
         if (panel.saving || panel.loading) return
+        val start = queue()
+        loadedOn = null
         mutable.value = panel.copy(loading = true, problem = null)
         request = scope.launch {
             try {
                 val snapshot = client.alertWords()
                 ensureActive()
+                if (start !== queue()) {
+                    mutable.value = panel.copy(problem = Problem.Network)
+                    return@launch
+                }
                 mutable.value = panel.copy(problem = null)
                 apply(snapshot)
             } catch (e: ChatFailure) {
@@ -52,7 +66,7 @@ class AlertWords(private val client: ChatClient, private val scope: CoroutineSco
     }
 
     fun edit(input: String) {
-        val panel = mutable.value?.takeUnless { it.saving || it.loading } ?: return
+        val panel = mutable.value?.takeUnless { it.loading } ?: return
         mutable.value = panel.copy(input = input, problem = null)
     }
 
@@ -63,18 +77,26 @@ class AlertWords(private val client: ChatClient, private val scope: CoroutineSco
         val panel = mutable.value?.takeUnless { it.saving || it.loading } ?: return
         if (word.isBlank() || current.value.any { it.equals(word, true) } == add) return
         val start = revision
+        val session = queue()
+        val before = current.value
+        current.value = if (add) (before + word).sortedBy { it.lowercase() } else before.filterNot { it.equals(word, true) }
         mutable.value = panel.copy(saving = true, problem = null)
         scope.launch {
             try {
                 val snapshot = client.changeAlertWord(word, add)
                 ensureActive()
-                mutable.value = panel.copy(input = if (add) "" else panel.input, problem = null)
+                val input = mutable.value?.input.orEmpty()
+                mutable.value = panel.copy(input = if (add && input == panel.input) "" else input, problem = null)
                 // A concurrent event can precede or follow the write on the server.
-                if (revision == start) apply(snapshot)
-                else if (snapshot.toSet() != current.value.toSet()) open()
+                if (revision == start && session === queue()) apply(snapshot)
+                else if (revision == start || snapshot.toSet() != current.value.toSet()) refresh()
             } catch (e: ChatFailure) {
                 ensureActive()
-                mutable.value = panel.copy(problem = e.problem)
+                if (revision == start) {
+                    current.value = before
+                    loadedOn = null
+                }
+                mutable.value = mutable.value?.copy(saving = false, problem = e.problem)
             }
         }
     }
