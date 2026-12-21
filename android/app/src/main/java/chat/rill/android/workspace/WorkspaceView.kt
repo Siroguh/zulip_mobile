@@ -393,7 +393,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 Tool(R.drawable.ms_close, stringResource(R.string.close)) { dispatch(Action.DismissError) }
             }
         }
-        if (state.mutesLoaded || screen is Screen.Topics || screen == Screen.Home(Tab.Channels)) key(screen, state.visit) {
+        if (state.mutesLoaded || screen is Screen.Topics || screen == Screen.Home(Tab.Channels)) key(state.visit) {
             if (transcript)
                 Transcript(state, store, searching = filtering, expanded = writing, page, messageFocus, replyFocus, ::replyTo) {
                     store.lookup.close()

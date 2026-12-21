@@ -150,6 +150,15 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
         }
     }
     var positioned by remember(state.jump) { mutableStateOf(target == null && state.jump == 0L) }
+    // LazyColumn retains the offset by message key, provided the new page still
+    // contains that row. Track the key independently of automatic read marking.
+    LaunchedEffect(list, state.visit, state.newer, positioned, hidden) {
+        if (!positioned || hidden) return@LaunchedEffect
+        snapshotFlow {
+            if (!state.newer && !list.canScrollBackward) null
+            else list.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull { it.key as? Long }
+        }.collect { store.rememberReadingMessage(state.visit, it) }
+    }
     // The IME can pan the underlying list while a widget dialog is open. Keep the
     // card at its original offset, even if another message arrived during editing.
     val editingWidget = state.inspection?.detail in listOf(Detail.AddItem, Detail.RenameWidget)

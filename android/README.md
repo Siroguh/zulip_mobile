@@ -183,7 +183,7 @@ Rill reuses the rendered message when you mark it read, star it, collapse it or 
 
 In long conversations, typing reuses the message order for keyboard navigation and scroll position. Rill checks the visible message IDs against the current feed before marking them read or looking up reaction names. A topic that disappears after a mute stays unread.
 
-A banner appears if the connection drops. Rill clears the navigation cache and reconciles the open view on reconnect. Use **Refresh** for a fresh server response at any time. For reading without a connection, use **Account → Offline messages**.
+A banner appears if the connection drops. Rill keeps the current conversation and draft visible while it clears the navigation cache. When you reconnect or tap **Refresh** partway through a conversation, timeline or search, Rill asks Zulip for the messages around the one you’re reading. If that message is still available, the list keeps its position even after a burst of new replies. Use **Jump to latest** to catch up. For reading without a connection, use **Account → Offline messages**.
 
 ## Organization permissions
 

@@ -3335,6 +3335,53 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `reconnection stays at the visible message across a burst without reusing the anchor on another visit`() = runTest {
+        val source = Client()
+        val requests = mutableListOf<Position>()
+        var last = 100L
+        var removed: Long? = null
+        source.pageFor = { feed, position ->
+            val chat = (feed as? Feed.Chat)?.conversation ?: first
+            requests.add(position)
+            val center = (position as? Position.Around)?.id
+            val ids = if (center == null) last - 74..last else center - 37..center + 37
+            delay(100)
+            Page(ids.filter { it != removed }.map { Message(it, source.me, chat, it, "row", false) },
+                oldest = false, newest = ids.last == last)
+        }
+        val store = WorkspaceStore(source, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered)); advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        store.dispatch(Action.Edit("In progress"))
+        val before = store.state.value
+        store.rememberReadingMessage(before.visit, 68)
+        source.updates.emit(setOf(Change.Disconnected)); runCurrent()
+        assertTrue(store.disconnected.value)
+        last += 500
+        removed = 69
+        source.updates.emit(setOf(Change.Registered)); runCurrent()
+        assertEquals(Position.Around(68), requests.last())
+        assertSame(before.messages, store.state.value.messages)
+        advanceUntilIdle()
+        val after = store.state.value
+        assertEquals(before.visit, after.visit)
+        assertEquals(before.jump, after.jump)
+        assertEquals("In progress", after.draft)
+        assertTrue(after.newer)
+        assertTrue(after.messages.any { it.id == 68L })
+        assertFalse(after.messages.any { it.id == removed })
+        store.dispatch(Action.Latest); advanceUntilIdle()
+        assertEquals(Position.Latest, requests.last())
+        store.rememberReadingMessage(before.visit, 580)
+        store.dispatch(Action.Open(second)); advanceUntilIdle()
+        store.rememberReadingMessage(before.visit, 590)
+        source.updates.emit(setOf(Change.Registered)); advanceUntilIdle()
+        assertEquals(Position.Latest, requests.last())
+        assertEquals(Screen.Thread(second), store.state.value.screen)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `registration closes the initial snapshot gap and foreground events preserve drafts`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

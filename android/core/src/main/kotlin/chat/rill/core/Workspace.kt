@@ -254,6 +254,13 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private fun publish() { mutable.value = outbox.display(pending.display(current)) }
     private val history = ArrayDeque<Workspace>()
 
+    // Not UI state: scrolling must not recompose the workspace. A null anchor
+    // means the reader is following the live end of the conversation.
+    private var readingMessage: Long? = null
+    fun rememberReadingMessage(visit: Long, id: Long?) {
+        if (visit == current.visit) readingMessage = id
+    }
+
     /** The outgoing list is disposed after push. Record its position once, off the scrolling path. */
     fun rememberBrowserPosition(visit: Long, position: BrowserPosition?) {
         val index = history.indexOfLast { it.visit == visit }
@@ -886,7 +893,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     if (current.screen.channelContext != null) subscriptionsStale = true
                 }
                 checkPosting()
-                load()
+                load(reconcile = readingMessage != null)
             }
             Action.Older -> if (current.more && request?.isActive != true) load(Position.Before(current.messages.first().id))
             Action.Newer -> if (current.newer && request?.isActive != true) load(Position.After(current.messages.last().id))
@@ -1301,6 +1308,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     private fun show(next: Workspace, matchPage: Page? = null) {
         request?.cancel()
+        readingMessage = null
         pageChanges = null
         topicChanges = null
         awaitingHome = false
@@ -1420,6 +1428,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             try {
                 when {
                     feed != null -> {
+                        val visible = if (pagePosition == null && reconcile && (screen is Screen.Thread || screen is Screen.Timeline ||
+                            screen is Screen.Results && !screen.inbox)) readingMessage?.let(current::transcriptMessage) else null
                         val searchPosition = if (current.messages.isEmpty() && current.jump == 0L && pagePosition == null)
                             (screen as? Screen.Results)?.query?.initialPosition() else null
                         val position = pagePosition ?: when {
@@ -1428,6 +1438,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                             current.messages.isEmpty() && current.jump == 0L && screen is Screen.Thread && screen.firstUnread -> Position.FirstUnread
                             current.messages.isEmpty() && current.jump == 0L && (screen is Screen.Thread || screen is Screen.Timeline) ->
                                 reading.initialPosition(screen)
+                            visible != null -> Position.Around(visible.id)
                             current.newer -> Position.Around(current.messages[current.messages.size / 2].id)
                             else -> Position.Latest
                         }
