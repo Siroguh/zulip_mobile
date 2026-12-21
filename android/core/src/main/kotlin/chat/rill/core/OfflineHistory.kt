@@ -154,6 +154,7 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
         if (Change.Registered in changes || Change.Channels in changes) subscriptions = null
         if (changes.any { it is Change.Subscriptions }) subscriptions = workspace.subscriptions
         if (connected && changes.any { it is Change.MutedUsers }) muted = workspace.mutedUsers
+        val before = policies
         policies = workspace.policies
         emptyLabel = workspace.topicRules.emptyLabel
         val size = mutable.value.size ?: return
@@ -162,7 +163,7 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
         val contentChanged = (Change.History in changes && flags == null) || flags.orEmpty().any { it.flag == MessageUpdate.Flag.Collapsed }
         if (contentChanged || changes.any { it == Change.Registered || it == Change.Channels || it == Change.AccountChanged ||
                 it == Change.People || it == Change.Groups || it is Change.Retention || it is Change.MutedUsers || it is Change.TopicMoves ||
-                it is Change.Subscriptions || it is Change.Visibility }) {
+                it is Change.Subscriptions || it is Change.Visibility && it.affectsCopy(before) }) {
             replace(size, fetch = true)
             return
         }
@@ -174,8 +175,20 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
         if (live.isNotEmpty()) update(live)
     }
 
+    // Zulip can auto-follow a visible topic on the first reply. Only crossing the
+    // effective mute boundary changes which messages can be kept on this device.
+    private fun Change.Visibility.affectsCopy(before: Map<String, TopicVisibility>): Boolean {
+        val joined = subscriptions ?: return true
+        return topics.any { topic ->
+            val channel = joined[topic.channel]?.channel ?: return@any true
+            val chat = Conversation.Thread(channel, topic.name)
+            val wasMuted = chat.visibility(before, joined) == TopicVisibility.Muted
+            wasMuted != (chat.visibility(policies, joined) == TopicVisibility.Muted)
+        }
+    }
+
     internal fun confirmed(update: MessageUpdate.Flags) {
-        if (update.flag == MessageUpdate.Flag.Read && connected && mutable.value.copy != null && recent == null)
+        if (update.flag == MessageUpdate.Flag.Read && connected && (mutable.value.copy != null || recent != null))
             update(listOf(update))
     }
 

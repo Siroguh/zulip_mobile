@@ -616,6 +616,67 @@ class WorkspaceTest {
         assertTrue(refresh().isEmpty())
     }
 
+    @Test fun `auto following a visible topic keeps the copy but reverting to a muted channel clears it`() = runTest {
+        val client = Client()
+        val history = OfflineHistory(client, this, OfflineStorage(OfflineSize.Small) { _, _ -> }) { 500L }
+        val quiet = second.copy(channel = Channel(12, "Quiet"))
+        val joined = listOf(Subscription(channel), Subscription(quiet.channel, ChannelOptions(muted = true)))
+        val unmute = quiet.setting(TopicVisibility.Unmuted)
+        var state = Workspace(mutesLoaded = true, subscriptions = joined.associateBy { it.channel.id },
+            topicSettings = TopicSettings().apply(listOf(unmute)))
+        history.apply(setOf(Change.Registered, Change.MutedUsers(emptySet()), Change.Subscriptions(joined)), state)
+        val original = Message(10, client.me, first, 100, "Initial", true)
+        history.receiver()!!(Page(listOf(original, original.copy(id = 11, conversation = quiet)), true))
+        val before = history.state.first { !it.busy }.copy!!
+        val follow = listOf(first.setting(TopicVisibility.Followed), quiet.setting(TopicVisibility.Followed))
+        state = state.copy(topicSettings = state.topicSettings.apply(follow))
+        history.apply(setOf(Change.Visibility(follow)), state)
+        assertSame(before, history.state.value.copy)
+        val arrival = MessageUpdate.New(original.copy(id = 12, unread = false))
+        history.apply(setOf(Change.NewMessage, Change.MessageUpdates(listOf(arrival)), Change.Visibility(follow)), state)
+        assertEquals(listOf(10L, 11L, 12L), history.state.first { !it.busy }.copy!!.rows.map { it.id })
+        assertEquals(0, client.fetches)
+        val reset = listOf(quiet.setting(TopicVisibility.Default))
+        history.apply(setOf(Change.Visibility(reset)), state.copy(topicSettings = state.topicSettings.apply(reset)))
+        assertNull(history.state.value.copy)
+        assertNotNull(history.receiver())
+        history.remove()
+    }
+
+    @Test fun `explicit mark unread saves the confirmed flag without invalidating the copy`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this, offlineStorage = OfflineStorage(OfflineSize.Small) { _, _ -> })
+        val sync = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel))), Change.MutedUsers(emptySet())))
+        runCurrent()
+        val history = store.offlineHistory
+        val saved = history.state.first { !it.busy }.copy!!
+        assertFalse(saved.rows.single { it.id == 2L }.unread)
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        val count = client.fetches
+        store.dispatch(Action.ChangeMessage(2, MessageChange.Unread))
+        assertSame(saved, history.state.value.copy)
+        advanceUntilIdle()
+        val current = history.state.first { !it.busy }.copy!!
+        assertTrue(current.rows.single { it.id == 2L }.unread)
+        assertEquals(count, client.fetches)
+        assertEquals(saved.savedAt, current.savedAt)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `confirmation during a Recent fetch rejects the older receiver`() = runTest {
+        val client = Client()
+        val history = OfflineHistory(client, this, OfflineStorage(OfflineSize.Small) { _, _ -> })
+        history.apply(setOf(Change.Registered, Change.MutedUsers(emptySet())), Workspace(mutesLoaded = true))
+        val late = history.receiver()!!
+        val message = Message(10, client.me, first, 100, "Initial", false)
+        history.confirmed(MessageUpdate.Flags(setOf(10L), MessageUpdate.Flag.Read, false))
+        late(Page(listOf(message), true))
+        history.receiver()!!(Page(listOf(message.copy(unread = true)), true))
+        assertTrue(history.state.first { !it.busy }.copy!!.rows.single().unread)
+    }
+
     @Test fun `larger offline windows survive short foreground refreshes and shrink before a failed fetch`() = runTest {
         val client = Client()
         val limits = mutableListOf<Int>()

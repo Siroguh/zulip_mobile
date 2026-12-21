@@ -1919,7 +1919,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     for (index in history.indices) history[index] = content.apply(history[index])
                     current = content.apply(current)
                 }
-                if (reload || change is MessageChange.Collapse || change == MessageChange.Unread)
+                if (reload || change is MessageChange.Collapse)
                     offlineHistory.apply(setOf(Change.History), current)
                 if (change == MessageChange.Delete || change is MessageChange.Edit || change is MessageChange.Collapse)
                     links.topics.apply(listOf(LinkUpdate(listOf(id), edited = id, deleted = change == MessageChange.Delete)))
