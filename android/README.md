@@ -141,7 +141,9 @@ In **Recent**, **Combined feed** or the unfiltered **Inbox**, open **View action
 
 If Zulip truncates its unread snapshot, Inbox warns that counts may be incomplete and offers **Search all unread messages** for paged results. If the server omits the snapshot entirely, Inbox groups paged unread search results instead. These page-only counts have no mark-as-read action.
 
-While Rill is open, the active account keeps recent conversations, channel feeds, topic lists and the people directory in memory. Back and repeated visits can reuse those rows immediately. New messages, reactions and message flags update matching conversations as events arrive. A new channel message also updates the topic list, even while you’re reading another conversation. Topics use the spelling from the latest message. Search results, specific message links and first-unread jumps use the server to find the right position. Edits, deletions and incomplete events refresh the current window (up to 1,000 messages). Reload older pages to see earlier changes.
+While Rill is open, the active account keeps recent conversations, channel feeds, topic lists and the people directory in memory. Back and repeated visits can reuse those rows immediately. On a first visit, **Direct** and channel feeds can already show matching messages from **Recent**. When opening a conversation at the newest message, Rill also uses messages from Direct or the channel feed while loading the rest of the conversation.
+
+New messages, reactions and message flags update matching conversations as events arrive. A new channel message also updates the topic list, even while you’re reading another conversation. Topics use the spelling from the latest message. Search results, specific message links and first-unread jumps use the server to find the right position. Edits, deletions and incomplete events refresh the current window (up to 1,000 messages). Reload older pages to see earlier changes.
 
 Rill reuses the rendered message when you mark it read, star it, collapse it or react. Editing the message or hiding its link previews updates the rendering.
 

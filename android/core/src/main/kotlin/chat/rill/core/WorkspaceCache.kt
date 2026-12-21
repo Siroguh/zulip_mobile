@@ -40,6 +40,11 @@ private fun Feed.includes(message: Message) = when (this) {
     is Feed.Results -> false // membership and highlighting belong to the server
 }
 
+private fun Conversation.parentFeed() = when (this) {
+    is Conversation.Direct -> Feed.Directs
+    is Conversation.Thread -> Feed.ChannelHistory(channel)
+}
+
 internal fun List<Message>.updated(feed: Feed, updates: List<MessageUpdate>, tail: Boolean): List<Message> {
     var rows = this
     for (update in updates) {
@@ -122,11 +127,32 @@ internal class WorkspaceCache {
         changes.filterIsInstance<Change.Unreads>().singleOrNull()?.let { unreadSnapshot = connected && !it.incomplete }
     }
 
-    /** Recent can paint the first frame while the exact conversation's older rows load. */
+    /** Show matching messages immediately while the first exact page loads. Parent
+     * feeds cannot prove the conversation's pagination or that it is empty. */
     fun preview(state: Workspace, landing: Landing?): List<Message> {
-        val screen = state.screen as? Screen.Thread ?: return emptyList()
-        if (!connected || landing != Landing.Newest || screen.target != null || screen.firstUnread || state.jump != 0L) return emptyList()
-        return pages[key(Feed.Recent)]?.messages.orEmpty().filter { it.conversation.key == screen.chat.key }
+        if (!connected || state.newer || state.jump != 0L || state.feedAnchor != null) return emptyList()
+        val screen = state.screen
+        val feed = state.feed ?: return emptyList()
+        val parent = when (screen) {
+            is Screen.Thread -> {
+                if (landing != Landing.Newest || screen.target != null || screen.firstUnread) return emptyList()
+                screen.chat.parentFeed()
+            }
+            is Screen.Timeline -> {
+                if (screen.channel == null || landing?.position(screen) != Position.Latest) return emptyList()
+                null
+            }
+            is Screen.Home -> {
+                if (screen.tab != Tab.Direct) return emptyList()
+                null
+            }
+            else -> return emptyList()
+        }
+        val recent = pages[key(Feed.Recent)]?.messages.orEmpty().filter(feed::includes)
+        val specific = parent?.let { pages[key(it)] }?.messages.orEmpty().filter(feed::includes)
+        if (specific.isEmpty()) return recent
+        if (recent.isEmpty()) return specific
+        return (specific + recent).distinctBy { it.id }.sortedBy { it.id }.takeLast(150)
     }
 
     fun restore(state: Workspace, landing: Landing?): Workspace? {
@@ -222,8 +248,7 @@ internal class WorkspaceCache {
             if (update is MessageUpdate.New) {
                 val row = update.message
                 val chat = row.conversation
-                val other = if (chat is Conversation.Thread) Feed.ChannelHistory(chat.channel) else Feed.Directs
-                for (id in listOf(key(Feed.Recent), key(other), chat.key)) {
+                for (id in listOf(key(Feed.Recent), key(chat.parentFeed()), chat.key)) {
                     val page = pages[id] ?: continue
                     val rows = page.messages.updated(Feed.Recent, listOf(update), true)
                     pages[id] = page.copy(messages = rows.takeLast(150), oldest = page.oldest && rows.size <= 150,

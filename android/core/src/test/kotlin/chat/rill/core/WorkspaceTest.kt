@@ -1991,6 +1991,82 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `Direct and channel feeds preview Recent then supply missing rows to unopened conversations`() = runTest {
+        val client = Client()
+        val dm = Conversation.Direct.of(listOf(Person(8, "Theo")), client.me)
+        val other = Conversation.Direct.of(listOf(Person(8, "Theo"), Person(9, "Lee")), client.me)
+        val topic = Message(10, client.me, first, 101, "Latest", false)
+        val direct = topic.copy(id = 11, conversation = dm)
+        val calls = mutableListOf<Feed>()
+        client.pageFor = { feed, position ->
+            calls += feed
+            assertEquals(Position.Latest, position)
+            delay(300)
+            val rows = when (feed) {
+                Feed.Recent -> listOf(topic, direct)
+                Feed.Directs -> listOf(direct.copy(id = 2), direct.copy(id = 4, conversation = other), direct)
+                is Feed.ChannelHistory -> listOf(topic.copy(id = 3), topic.copy(id = 5, conversation = second), topic)
+                is Feed.Chat -> if (feed.conversation.key == dm.key) listOf(direct.copy(id = 1), direct.copy(id = 2), direct)
+                    else listOf(topic.copy(id = 3), topic.copy(id = 6), topic)
+                else -> error("unexpected feed")
+            }
+            Page(rows, false)
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(client.subscriptions()), Change.MutedUsers(emptySet())))
+        advanceUntilIdle()
+        calls.clear()
+        fun ids() = store.state.value.messages.map { it.id }
+        store.dispatch(Action.Select(Tab.Direct))
+        assertEquals(listOf(11L), ids())
+        assertTrue(store.state.value.loading)
+        assertFalse(store.state.value.more)
+        advanceUntilIdle()
+        store.dispatch(Action.Open(dm))
+        assertEquals(listOf(2L, 11L), ids())
+        assertFalse(store.state.value.verifiedEmptyDirect)
+        advanceUntilIdle()
+        assertEquals(listOf(1L, 2L, 11L), ids())
+        store.dispatch(Action.OpenFeed(channel))
+        assertEquals(listOf(10L), ids())
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first))
+        assertEquals(listOf(3L, 10L), ids())
+        assertTrue(store.state.value.loading)
+        val arrival = MessageUpdate.New(topic.copy(id = 12))
+        client.updates.emit(setOf(Change.NewMessage, Change.MessageUpdates(listOf(arrival))))
+        advanceUntilIdle()
+        assertEquals(listOf(3L, 6L, 10L, 12L), ids())
+        assertTrue(store.state.value.more)
+        store.dispatch(Action.Back); store.dispatch(Action.Open(first)); advanceUntilIdle()
+        assertEquals(listOf(3L, 6L, 10L, 12L), ids())
+        assertEquals(listOf(Feed.Directs, Feed.Chat(dm), Feed.ChannelHistory(channel), Feed.Chat(first)), calls)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `feed previews respect anchors unread landing and queue invalidation`() {
+        val cache = WorkspaceCache()
+        cache.clear(registered = true)
+        val row = Message(10, Person(1, "Theo"), first, 101, "Latest", false)
+        cache.remember(Workspace(messages = listOf(row)), cache.revision)
+        val feed = Workspace(screen = Screen.Timeline(channel))
+        fun preview(screen: Screen, landing: Landing? = Landing.Newest) = cache.preview(Workspace(screen = screen), landing)
+        assertSame(row, preview(feed.screen, Landing.Conversations).single())
+        assertTrue(preview(feed.screen, Landing.Unread).isEmpty())
+        assertTrue(preview(feed.screen, null).isEmpty())
+        assertTrue(preview(Screen.Thread(first), Landing.Conversations).isEmpty())
+        assertTrue(preview(Screen.Thread(first, firstUnread = true)).isEmpty())
+        assertTrue(preview(Screen.Thread(first, 10)).isEmpty())
+        assertTrue(preview(Screen.Timeline()).isEmpty())
+        assertTrue(preview(Screen.Timeline(Channel(42, "design"))).isEmpty())
+        assertTrue(preview(Screen.Results(Search("channel:design"))).isEmpty())
+        assertTrue(cache.preview(feed.copy(feedAnchor = 10L), Landing.Newest).isEmpty())
+        cache.invalidate(setOf(Change.Disconnected))
+        assertTrue(preview(feed.screen).isEmpty())
+        assertTrue(preview(Screen.Thread(first)).isEmpty())
+    }
+
     @Test fun `live topic additions respect the cache budget and cannot revive an invalidated list`() {
         val cache = WorkspaceCache()
         cache.clear(registered = true)
