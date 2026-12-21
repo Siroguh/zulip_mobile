@@ -4270,9 +4270,9 @@ class ZulipTest {
             server.reply("""{"result":"success"}""")
             val changes = withTimeout(5_000) { client.changes().take(2).toList() }
             assertEquals(setOf(Change.Saved(CollectionKind.Drafts), Change.Saved(CollectionKind.Snippets),
-                Change.Pending(ScheduleKind.Messages), Change.Pending(ScheduleKind.Reminders)), changes.last())
+                Change.Pending(ScheduleKind.Messages), Change.Pending(ScheduleKind.Reminders), Change.Uploads), changes.last())
             val body = server.takeRequest().body!!.utf8()
-            for (event in listOf("drafts", "saved_snippets", "scheduled_messages", "reminders")) assertTrue(event in body)
+            for (event in listOf("drafts", "saved_snippets", "scheduled_messages", "reminders", "attachment")) assertTrue(event in body)
         }
     }
 

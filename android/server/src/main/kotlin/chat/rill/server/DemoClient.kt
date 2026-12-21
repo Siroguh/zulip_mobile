@@ -888,6 +888,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         val attachment = Attachment(file.name, "/user_uploads/1/demo/$id/$name")
         uploads.add(OwnedFile(id, attachment, size, now(), emptyList()))
         documents[attachment.url] = file
+        userUpdates.tryEmit(setOf(Change.Uploads))
         return attachment
     }
     override suspend fun files() = UploadSnapshot(uploads.map { file ->
@@ -895,7 +896,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }, uploads.sumOf { it.size })
     override suspend fun removeFile(id: Long) {
         uploads.find { it.id == id }?.let { documents.remove(it.attachment.url) }
-        uploads.removeAll { it.id == id }
+        if (uploads.removeAll { it.id == id }) userUpdates.tryEmit(setOf(Change.Uploads))
     }
 
     override val pendingThumbnailFormat = MutableStateFlow("840x560.webp").asStateFlow()
@@ -1031,11 +1032,13 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
 
     override suspend fun deleteTopic(thread: Conversation.Thread) {
         directory.checkActive(thread.channel.id)
+        val linked = history.any { it.conversation.key == thread.key && "/user_uploads/" in it.html }
         history = history.filterNot {
             val match = it.conversation.key == thread.key
             if (match) versions.remove(it.id)
             match
         }
+        if (linked) userUpdates.tryEmit(setOf(Change.Uploads))
     }
     override suspend fun people() = people
     override suspend fun mentionPeople(): MentionPeople {
@@ -1203,6 +1206,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             avatar = avatar?.let { "/user_avatars/demo.png" })
         history = history + message
         versions[id] = mutableListOf(Revision(me.id, message.timestamp, message.topic, text))
+        if ("/user_uploads/" in message.html) userUpdates.tryEmit(setOf(Change.Uploads))
         participate(message, sent = true)
         if (echo != null) userUpdates.emit(setOf(Change.NewMessage, Change.MessageUpdates(listOf(MessageUpdate.New(message, echo)))))
         return id
@@ -1266,6 +1270,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             }
         }
         history = history.mapNotNull { if (it.id == id) updated else it }
+        if (message.html != updated?.html && ("/user_uploads/" in message.html || "/user_uploads/" in updated?.html.orEmpty()))
+            userUpdates.tryEmit(setOf(Change.Uploads))
         if (change is MessageChange.Interact || change is MessageChange.React && change.add &&
             message.reactions.none { it.userId == me.id && it.emoji.key == change.emoji.key }) {
             participate(message, sent = false)

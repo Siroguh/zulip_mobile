@@ -46,20 +46,25 @@ data class UploadPanel(
 class MyUploads internal constructor(
     private val client: ChatClient,
     private val scope: CoroutineScope,
+    private val cache: WorkspaceCache,
     private val navigate: (Conversation, Long, UploadView) -> Unit,
 ) {
     private val mutable = MutableStateFlow<UploadPanel?>(null)
     val state = mutable.asStateFlow()
     private var request: Job? = null
+    private var stale = false
 
     fun open(view: UploadView = UploadView()) {
         close()
-        mutable.value = UploadPanel(view)
-        refresh()
+        // Returning from a linked message always rechecks the selected file and its uses.
+        val snapshot = if (view.selected == null) cache.uploads else null
+        mutable.value = UploadPanel(view, snapshot)
+        if (snapshot == null) refresh()
     }
 
     fun close() {
         request?.cancel()
+        stale = false
         mutable.value = null
     }
 
@@ -81,7 +86,26 @@ class MyUploads internal constructor(
             notice = notice ?: if (missing) UploadNotice.Changed else null)
     }
 
-    fun refresh() = run { it.updated(client.files()) }
+    internal fun invalidate() {
+        cache.uploads = null
+        val panel = mutable.value ?: return
+        if (panel.busy) stale = true else reload(panel.notice)
+    }
+
+    fun refresh() = reload(null)
+
+    private fun reload(notice: UploadNotice?) = run { panel ->
+        cache.uploads = null
+        val queue = cache.queue
+        val snapshot = client.files()
+        currentCoroutineContext().ensureActive()
+        val files = snapshot.files
+        if (!stale && queue != null && queue === cache.queue && files.size <= 2_000 &&
+            files.sumOf { it.uses.size.toLong() } <= 20_000 &&
+            files.sumOf { it.attachment.name.length.toLong() + it.attachment.url.length } <= 500_000)
+            cache.uploads = snapshot
+        panel.updated(snapshot, notice)
+    }
 
     fun message(id: Long) = run { panel ->
         if (panel.selected?.uses?.contains(id) != true) return@run panel
@@ -93,6 +117,7 @@ class MyUploads internal constructor(
 
     fun remove(reviewed: OwnedFile) = run { panel ->
         if (reviewed != panel.selected) return@run panel
+        cache.uploads = null
         val latest = client.files()
         currentCoroutineContext().ensureActive()
         if (latest.files.singleOrNull { it.id == reviewed.id } != reviewed)
@@ -121,6 +146,10 @@ class MyUploads internal constructor(
             val result = try { work(start) } catch (e: Exception) { start.copy(problem = e.problem()) }
             ensureActive()
             mutable.value = result
+            if (stale && result != null) {
+                stale = false
+                reload(result.notice)
+            }
         }
     }
 }

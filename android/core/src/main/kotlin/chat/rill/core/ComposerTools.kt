@@ -51,6 +51,7 @@ class ComposerTools(
     private val canUpload: () -> Boolean,
     private val limit: () -> Int?,
     private val append: (String) -> Unit,
+    private val uploadsChanged: () -> Unit = {},
 ) {
     private val mutable = MutableStateFlow<ComposerPanel?>(null)
     val panel = mutable.asStateFlow()
@@ -152,6 +153,7 @@ class ComposerTools(
         fun check() { if (!canUpload() || conversion?.valid() == false) throw ChatFailure(Problem.Forbidden) }
         mutable.value = ComposerPanel.Files(files, conversion = conversion)
         val completed = client.uploadBatch(files, limit, ::check) { rows, uploading ->
+            if (uploading == null || (mutable.value as? ComposerPanel.Files)?.uploading !== uploading) uploadsChanged()
             mutable.value = ComposerPanel.Files(rows, uploading, conversion = conversion)
         }
         check()

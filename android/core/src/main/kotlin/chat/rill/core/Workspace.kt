@@ -392,7 +392,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val alerts = AlertWords(client, scope) { cache.queue }
     val emoji = EmojiManager(client, scope)
     val downloads = Downloads(client, scope)
-    val uploads = MyUploads(client, scope) { chat, id, view ->
+    val uploads = MyUploads(client, scope, cache) { chat, id, view ->
         if (!current.mutesLoaded || chat.mutedDirect(current.mutedUsers)) throw ChatFailure(Problem.Forbidden)
         push(Screen.Thread(chat, id), returnUploads = view)
     }
@@ -667,16 +667,16 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         return library.pick(entry, target)
     }
 
-    val composer = ComposerTools(client, scope, { canAttachUpload(null) }, { current.uploadLimitMiB }) { link ->
+    val composer = ComposerTools(client, scope, { canAttachUpload(null) }, { current.uploadLimitMiB }, append = { link ->
         val prefix = current.draft.let { if (it.isBlank() || it.endsWith('\n')) it else "$it\n" }
         dispatch(Action.Edit("$prefix$link\n"))
-    }
+    }, uploadsChanged = uploads::invalidate)
     val editTools = ComposerTools(client, scope, {
         current.inspection?.detail == Detail.Edit && canAttachUpload()
-    }, { current.uploadLimitMiB }) { link ->
+    }, { current.uploadLimitMiB }, append = { link ->
         val view = current.inspection
         if (view?.edit != null) updateEdit(view, view.edit.insertBlock(link))
-    }
+    }, uploadsChanged = uploads::invalidate)
 
     fun updateEdit(view: Inspection, selection: Selection) {
         val active = current.inspection ?: return
@@ -1095,6 +1095,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
         }.collect { changes ->
             cache.invalidate(changes)
+            if (Change.AccessDenied in changes) uploads.close()
+            else if (Change.Registered in changes || Change.Uploads in changes) uploads.invalidate()
             val updates = changes.filterIsInstance<Change.MessageUpdates>().singleOrNull()?.items
             val arrivals = updates.orEmpty().filterIsInstance<MessageUpdate.New>()
             // Delivery is independent of page loading. Release the next send before a

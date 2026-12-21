@@ -11577,6 +11577,81 @@ class WorkspaceTest {
         assertEquals(listOf(older, newer, unused), UploadView(order = UploadOrder.Message).rows(files))
     }
 
+    @Test fun `upload lists reuse complete metadata until file events refresh deletion or disconnection`() = runTest {
+        val source = Client()
+        val file = OwnedFile(1, Attachment("Notes", "/user_uploads/1/a/notes"), 10, 100, emptyList())
+        var files = listOf(file)
+        var reads = 0
+        val store = WorkspaceStore(object : ChatClient by source {
+            override suspend fun files(): UploadSnapshot {
+                reads++
+                val snapshot = UploadSnapshot(files, 123)
+                delay(50)
+                return snapshot
+            }
+            override suspend fun removeFile(id: Long) { files = emptyList() }
+        }, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered)); advanceUntilIdle()
+        val uploads = store.uploads
+        uploads.open(); advanceUntilIdle(); uploads.close()
+        repeat(10) {
+            uploads.open()
+            assertEquals(UploadPanel(UploadView(), UploadSnapshot(files, 123)), uploads.state.value)
+            uploads.close()
+        }
+        assertEquals(1, reads)
+        source.updates.emit(setOf(Change.Uploads)); runCurrent()
+        assertEquals(1, reads)
+        val filter = UploadView(query = "Notes", order = UploadOrder.Size)
+        uploads.open(filter); runCurrent()
+        val linked = file.copy(uses = listOf(14))
+        files = listOf(linked)
+        source.updates.emit(setOf(Change.Uploads)); advanceUntilIdle()
+        assertEquals(3, reads)
+        assertEquals(filter, uploads.state.value!!.view)
+        uploads.close(); uploads.open(); assertEquals(files, uploads.state.value!!.snapshot!!.files)
+        uploads.change(filter.copy(selected = file.id))
+        uploads.refresh(); advanceUntilIdle(); assertEquals(4, reads)
+        uploads.remove(linked); advanceUntilIdle(); assertEquals(5, reads)
+        assertEquals(UploadNotice.Deleted, uploads.state.value!!.notice)
+        uploads.close(); uploads.open(); advanceUntilIdle(); assertEquals(6, reads)
+        uploads.close(); uploads.open(); assertFalse(uploads.state.value!!.busy)
+        files = listOf(file)
+        source.updates.emit(setOf(Change.Registered)); advanceUntilIdle()
+        assertEquals(files, uploads.state.value!!.snapshot!!.files)
+        source.updates.emit(setOf(Change.AccessDenied)); runCurrent()
+        assertNull(uploads.state.value)
+        uploads.open(); advanceUntilIdle(); uploads.close(); uploads.open(); advanceUntilIdle()
+        assertEquals(9, reads)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `local uploads invalidate even before an event and large reference lists stay out of memory between visits`() = runTest {
+        val source = Client()
+        var files = emptyList<OwnedFile>()
+        val store = WorkspaceStore(object : ChatClient by source {
+            override suspend fun files() = UploadSnapshot(files)
+            override suspend fun upload(file: Upload): Attachment = source.upload(file).also {
+                files = listOf(OwnedFile(1, it, 1, 100, (1L..20_001L).toList()))
+            }
+        }, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered)); advanceUntilIdle()
+        val uploads = store.uploads
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        uploads.open(); runCurrent(); uploads.close(); uploads.open(); assertFalse(uploads.state.value!!.busy); uploads.close()
+        store.composer.selectFiles(1) { Upload("Notes", null, 1) { error("unused") } }
+        store.composer.panel.first { it !is ComposerPanel.Working }
+        assertEquals(1, files.size)
+        repeat(2) {
+            uploads.open(); assertTrue(uploads.state.value!!.busy); runCurrent()
+            assertEquals(files, uploads.state.value!!.snapshot!!.files)
+            uploads.close()
+        }
+        sync.cancelAndJoin()
+    }
+
     @Test fun `opening an upload reference checks the current destination and returns to a refreshed selection`() = runTest {
         val file = OwnedFile(1, Attachment("Notes", "/user_uploads/1/a/notes"), 10, 100, listOf(2))
         var files = listOf(file)

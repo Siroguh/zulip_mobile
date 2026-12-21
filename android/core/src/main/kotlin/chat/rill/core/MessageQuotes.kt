@@ -342,6 +342,7 @@ class MessageQuotes internal constructor(
                     is Conversation.Thread -> current.subscriptions[to.channel.id]?.channel != to.channel
                 }) throw ChatFailure(Problem.QuoteUnavailable)
         }) { completed, uploading ->
+            cache.uploads = null
             mutable.value = panel.copy(busy = true, problem = null, files = completed, uploading = uploading)
         }
         if (panel.files != files) validate(to)

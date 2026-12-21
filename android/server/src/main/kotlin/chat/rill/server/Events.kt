@@ -250,6 +250,7 @@ private val interests = mapOf(
     "saved_snippets" to Change.Saved(CollectionKind.Snippets),
     "scheduled_messages" to Change.Pending(ScheduleKind.Messages),
     "reminders" to Change.Pending(ScheduleKind.Reminders),
+    "attachment" to Change.Uploads,
 )
 
 private suspend fun Api.register() = form<Registration>("POST", "register", mapOf(

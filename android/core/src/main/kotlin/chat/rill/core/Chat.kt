@@ -164,6 +164,7 @@ sealed interface Change {
         val channelRules: Map<ChannelRule, PermissionOptions> = emptyMap(), val setDeletePolicy: GroupPermission? = null) : Change
     data class Saved(val kind: CollectionKind) : Change
     data class Pending(val kind: ScheduleKind) : Change
+    data object Uploads : Change
     /** A registration replaces all marks. In subsequent batches null removes a reminder by ID. */
     data class Reminders(val updates: Map<Long, ReminderMark?>) : Change
     data class Visibility(val topics: List<ConfiguredTopic>) : Change

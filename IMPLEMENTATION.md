@@ -10,7 +10,6 @@
 
 **Partially implemented**
 
-- [ ] Reopen My uploads without waiting for another download.
 - [ ] Reuse people and group lists while connected. Recheck permissions before saving changes.
 - [ ] Keep the current conversation and scroll position visible during reconnection.
 - [ ] Let users save selected attachments alongside offline messages.

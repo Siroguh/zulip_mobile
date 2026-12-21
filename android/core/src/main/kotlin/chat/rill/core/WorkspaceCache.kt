@@ -118,6 +118,7 @@ internal class WorkspaceCache {
     // confirmation, or a partial list assembled after a single write.
     val saved = mutableMapOf<CollectionKind, List<SavedText>>()
     val pending = mutableMapOf<ScheduleKind, List<Delivery>>()
+    var uploads: UploadSnapshot? = null
     var queue: Any? = null
         private set
     private val connected get() = queue != null
@@ -317,6 +318,7 @@ internal class WorkspaceCache {
         directory.clear()
         saved.clear()
         pending.clear()
+        uploads = null
         invalidateMessages()
     }
 
