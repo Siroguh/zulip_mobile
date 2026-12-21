@@ -176,6 +176,7 @@ class WorkspaceTest {
         override suspend fun setChannelEvents(enabled: Boolean, level: Int) = error("Unexpected channel event change")
         override suspend fun setSignInMethods(enabled: Map<String, Boolean>) = error("Unexpected sign-in change")
         override suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission) = error("Unexpected permission change")
+        override suspend fun setWaitingPeriod(days: Int) = error("Unexpected change to the waiting period")
         override suspend fun customFields(): List<CustomField> = error("Unexpected profile field request")
         override suspend fun changeCustomFields(change: FieldChange, level: Int): Long? = error("Unexpected profile field change")
         override suspend fun changeCodeSettings(change: CodeChange) = error("Unexpected code settings change")
@@ -7500,6 +7501,66 @@ class WorkspaceTest {
         assertEquals(1, writes.size)
         parent.apply(setOf(Change.AccessDenied))
         assertNull(settings.state.value)
+    }
+
+    @Test fun `waiting period requires an owner and an unchanged review and reconciles lost responses`() = runTest {
+        val base = Client()
+        val rule = OrganizationRule.PublicChannel
+        val full = UserGroup(4, "role:fullmembers", "Full members", setOf(1), emptySet(), system = true)
+        base.groups = listOf(full)
+        val options = PermissionOptions(false, false, false, true, emptySet(), "role:members")
+        var current = GroupPermission(setOf(1), emptySet())
+        val restricted = GroupPermission(emptySet(), setOf(full.id))
+        var role = UserRole.Administrator
+        var days: Int? = 0
+        val writes = mutableListOf<Int>()
+        val client = object : ChatClient by base {
+            override suspend fun organizationUsers() = listOf(OrganizationUser(me, role, true))
+            override suspend fun organizationDefaults() = base.organizationDefaults().copy(level = 530,
+                permissions = OrganizationRules(mapOf(rule to current), mapOf(rule to options), waitingDays = days))
+            override suspend fun setWaitingPeriod(days: Int) {
+                writes += days
+                if (days != 7) update(days)
+                throw ChatFailure(Problem.Network)
+            }
+            private fun update(value: Int) { days = value }
+        }
+        val editor = OrganizationPermissions(client, this) { emptySet() }
+        fun panel() = requireNotNull(editor.state.value)
+        fun grants() = requireNotNull(panel().grants)
+        editor.open(); advanceUntilIdle()
+        assertNull(grants().waitingDays)
+        editor.saveWaitingPeriod(panel(), 3); assertFalse(panel().busy)
+        role = UserRole.Owner
+        editor.refresh(); advanceUntilIdle()
+        assertEquals(0, grants().waitingDays)
+        assertFalse(grants().valid(rule, restricted))
+        editor.saveWaitingPeriod(panel(), -1); editor.saveWaitingPeriod(panel(), 0); assertFalse(panel().busy)
+        val stale = panel()
+        days = 1
+        editor.saveWaitingPeriod(stale, 3); advanceUntilIdle()
+        assertTrue(panel().changed); assertEquals(1, grants().waitingDays)
+        assertTrue(grants().valid(rule, restricted))
+        editor.saveWaitingPeriod(stale, 3); assertFalse(panel().busy)
+        role = UserRole.Administrator
+        editor.saveWaitingPeriod(panel(), 3); advanceUntilIdle()
+        assertTrue(panel().changed); assertNull(grants().waitingDays); assertTrue(writes.isEmpty())
+        role = UserRole.Owner
+        editor.refresh(); advanceUntilIdle()
+        val reviewed = grants()
+        editor.saveWaitingPeriod(panel(), 3); advanceUntilIdle()
+        assertTrue(panel().waitingSaved); assertNull(panel().problem); assertEquals(3, grants().waitingDays)
+        assertFalse(grants().matches(reviewed, rule, restricted))
+        editor.saveWaitingPeriod(panel(), 7); advanceUntilIdle()
+        assertEquals(Problem.Network, panel().problem); assertEquals(3, grants().waitingDays)
+        current = restricted
+        editor.saveWaitingPeriod(panel(), 0); advanceUntilIdle(); assertTrue(panel().changed)
+        editor.saveWaitingPeriod(panel(), 0); advanceUntilIdle()
+        assertEquals(listOf(3, 7, 0), writes)
+        assertTrue(grants().choices.editable.getValue(rule).accepts(full))
+        days = null
+        editor.apply(setOf(Change.OrganizationPermissions)); advanceUntilIdle()
+        assertNull(grants().waitingDays); assertFalse(panel().waitingSaved)
     }
 
     @Test fun `organization permissions recheck nested audiences and reconcile a single lost response`() = runTest {

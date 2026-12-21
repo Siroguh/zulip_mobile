@@ -560,6 +560,10 @@ internal fun Api.eventChanges(me: Person) = flow {
                     if (IdentityRule.entries.any { setting(it.property) != null }) changes.add(Change.IdentityRules)
                     if (setting(CHANNEL_EVENTS) != null || Announcement.entries.any { setting(it.property) != null })
                         changes.add(Change.AutomatedNoticesChanged)
+                    if (setting(WAITING_PERIOD) != null) {
+                        changes.add(Change.OrganizationPermissions)
+                        changes.add(Change.Groups)
+                    }
                     if (setting("plan_type") != null || setting("workplace_users_group") != null || setting("enable_spectator_access") != null ||
                         OrganizationRule.entries.any { setting(it.field) != null }) changes.add(Change.OrganizationPermissions)
                     if (setting("video_chat_provider") != null || setting("jitsi_server_url") != null) changes.add(Change.CallSettingsChanged)

@@ -13,9 +13,12 @@ enum class OrganizationRule(val level: Int = 326, val ownerOnly: Boolean = false
 data class OrganizationRules(
     val values: Map<OrganizationRule, GroupPermission>, val options: Map<OrganizationRule, PermissionOptions>,
     val planLocked: Set<OrganizationRule> = emptySet(), val workplace: GroupPermission? = null,
+    val waitingDays: Int? = null,
 )
 
 data class OrganizationGrants(val rules: OrganizationRules, val choices: PermissionChoices<OrganizationRule>, val level: Int) {
+    val waitingDays get() = rules.waitingDays?.takeIf { it >= 0 && choices.actor == UserRole.Owner }
+
     fun valid(rule: OrganizationRule, value: GroupPermission): Boolean {
         val old = rules.values[rule] ?: return false
         return choices.valid(rule, value, old)
@@ -23,7 +26,7 @@ data class OrganizationGrants(val rules: OrganizationRules, val choices: Permiss
 
     internal fun matches(reviewed: OrganizationGrants, rule: OrganizationRule, value: GroupPermission): Boolean {
         val old = rules.values[rule] ?: return false
-        return level == reviewed.level && old == reviewed.rules.values[rule] && valid(rule, value) &&
+        return level == reviewed.level && rules.waitingDays == reviewed.rules.waitingDays && old == reviewed.rules.values[rule] && valid(rule, value) &&
             choices.sameAudience(reviewed.choices, rule, old) && choices.sameAudience(reviewed.choices, rule, value)
     }
 }
@@ -37,6 +40,13 @@ suspend fun ChatClient.organizationGrants(muted: Set<Long>): OrganizationGrants 
     val options = rules.options.filterKeys { rule ->
         rule in rules.values && snapshot.level >= rule.level && rule !in rules.planLocked && (owner || !rule.ownerOnly)
     }.toMutableMap()
+    // At zero days the roles are equivalent. Keep an existing full-members grant editable.
+    if (rules.waitingDays == 0) {
+        val full = choices.directory.groups.values.singleOrNull { it.system && it.name == "role:fullmembers" }
+        if (full != null) options.replaceAll { rule, option ->
+            option.copy(allowFullMembers = full.id in rules.values.getValue(rule).groups)
+        }
+    }
     // Managing a group used to classify workplace users can affect billing.
     val manage = OrganizationRule.ManageGroups
     if (snapshot.level >= 477 && rules.workplace?.groups?.all { choices.directory.groups[it]?.system == true } != true) {
@@ -53,7 +63,7 @@ suspend fun ChatClient.organizationGrants(muted: Set<Long>): OrganizationGrants 
 // Every refresh replaces the review target, even when the displayed names are unchanged.
 class OrganizationPermissionPanel(val grants: OrganizationGrants? = null, val busy: Boolean = false,
                                   val problem: Problem? = null, val changed: Boolean = false, val saved: OrganizationRule? = null,
-                                  val unconfirmed: Boolean = false)
+                                  val unconfirmed: Boolean = false, val waitingSaved: Boolean = false)
 
 class OrganizationPermissions(private val client: ChatClient, private val scope: CoroutineScope, private val muted: () -> Set<Long>) {
     private val mutable = MutableStateFlow<OrganizationPermissionPanel?>(null)
@@ -81,7 +91,8 @@ class OrganizationPermissions(private val client: ChatClient, private val scope:
             try {
                 val latest = snapshot()
                 val changed = previous?.grants != null && previous.grants != latest
-                mutable.value = OrganizationPermissionPanel(latest, changed = changed, saved = previous?.saved.takeUnless { changed })
+                mutable.value = OrganizationPermissionPanel(latest, changed = changed, saved = previous?.saved.takeUnless { changed },
+                    waitingSaved = !changed && previous?.waitingSaved == true)
             } catch (e: ChatFailure) { ensureActive(); mutable.value = OrganizationPermissionPanel(problem = e.problem) }
         }
     }
@@ -99,27 +110,49 @@ class OrganizationPermissions(private val client: ChatClient, private val scope:
 
     fun save(reviewed: OrganizationPermissionPanel, rule: OrganizationRule, value: GroupPermission) {
         val before = reviewed.grants ?: return
-        if (reviewed !== mutable.value || reviewed.busy || !before.valid(rule, value)) return
+        if (!before.valid(rule, value)) return
+        val old = before.rules.values[rule] ?: return
+        change(reviewed, allowed = { it.matches(before, rule, value) }, write = { client.setOrganizationPermission(rule, old, value) }) { after, failure ->
+            when (after.rules.values[rule]) {
+                value -> OrganizationPermissionPanel(after, saved = rule)
+                old -> OrganizationPermissionPanel(after, problem = failure ?: Problem.Server)
+                else -> OrganizationPermissionPanel(after, changed = true)
+            }
+        }
+    }
+
+    fun saveWaitingPeriod(reviewed: OrganizationPermissionPanel, days: Int) {
+        val before = reviewed.grants ?: return
+        val old = before.waitingDays ?: return
+        if (days < 0 || days == old) return
+        change(reviewed, allowed = { it.level == before.level && it.waitingDays == old && it.rules == before.rules },
+            write = { client.setWaitingPeriod(days) }) { after, failure ->
+            when (after.waitingDays) {
+                days -> OrganizationPermissionPanel(after, waitingSaved = true)
+                old -> OrganizationPermissionPanel(after, problem = failure ?: Problem.Server)
+                else -> OrganizationPermissionPanel(after, changed = true)
+            }
+        }
+    }
+
+    private fun change(reviewed: OrganizationPermissionPanel, allowed: (OrganizationGrants) -> Boolean, write: suspend () -> Unit,
+                       reconcile: (OrganizationGrants, Problem?) -> OrganizationPermissionPanel) {
+        val before = reviewed.grants ?: return
+        if (reviewed !== mutable.value || reviewed.busy) return
         writing = true
         mutable.value = OrganizationPermissionPanel(before, busy = true)
         request = scope.launch {
             var attempted = false
             try {
                 val fresh = snapshot()
-                if (!fresh.matches(before, rule, value)) {
+                if (!allowed(fresh)) {
                     mutable.value = OrganizationPermissionPanel(fresh, changed = true)
                     return@launch
                 }
-                val old = fresh.rules.values.getValue(rule)
                 attempted = true
-                val failure = try { client.setOrganizationPermission(rule, old, value); null } catch (e: ChatFailure) { e.problem }
+                val failure = try { write(); null } catch (e: ChatFailure) { e.problem }
                 ensureActive()
-                val after = snapshot()
-                mutable.value = when (after.rules.values[rule]) {
-                    value -> OrganizationPermissionPanel(after, saved = rule)
-                    old -> OrganizationPermissionPanel(after, problem = failure ?: Problem.Server)
-                    else -> OrganizationPermissionPanel(after, changed = true)
-                }
+                mutable.value = reconcile(snapshot(), failure)
             } catch (e: ChatFailure) {
                 ensureActive()
                 mutable.value = OrganizationPermissionPanel(problem = e.problem, unconfirmed = attempted)

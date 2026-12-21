@@ -59,7 +59,7 @@ private fun durationText(seconds: Int?): String {
 }
 
 @Composable
-private fun RuleChoice(label: String, selected: Boolean, enabled: Boolean, choose: () -> Unit) {
+internal fun RuleChoice(label: String, selected: Boolean, enabled: Boolean, choose: () -> Unit) {
     Row(Modifier.fillMaxWidth().selectable(selected, enabled, Role.RadioButton) { if (!selected) choose() }
         .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         RadioButton(selected, onClick = null, enabled = enabled)

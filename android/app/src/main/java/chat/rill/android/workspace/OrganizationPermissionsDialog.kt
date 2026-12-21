@@ -74,8 +74,14 @@ internal fun OrganizationPermissionsDialog(panel: OrganizationPermissionPanel, s
     var filter by remember { mutableStateOf("") }
     val list = key(filter.trim()) { rememberLazyListState() }
     var selection by remember(panel) { mutableStateOf<OrganizationRule?>(null) }
+    var editingWait by remember(panel) { mutableStateOf(false) }
+    val days = grants?.waitingDays
+    if (editingWait && ready && days != null) {
+        WaitingPeriodDialog(organization, days, { editingWait = false }) { settings.saveWaitingPeriod(panel, it) }
+        return
+    }
     val rule = selection
-    if (rule != null && ready && grants != null) {
+    if (rule != null && ready) {
         PermissionEditor(rule.label, organization, rule, grants.rules.values.getValue(rule), grants.choices, { selection = null }, {
             Text(stringResource(R.string.org_permission_scope), style = type.bodySmall)
             rule.hint?.let { Text(stringResource(it), style = type.bodySmall) }
@@ -93,6 +99,7 @@ internal fun OrganizationPermissionsDialog(panel: OrganizationPermissionPanel, s
             if (panel.unconfirmed) Text(stringResource(R.string.fields_unconfirmed), color = palette.error)
             if (panel.changed) Text(stringResource(R.string.organization_changed), color = palette.error)
             panel.saved?.let { Text(stringResource(R.string.channel_rule_saved, stringResource(it.label))) }
+            if (panel.waitingSaved) Text(stringResource(R.string.channel_rule_saved, stringResource(R.string.waiting_period)))
             if (grants != null) {
                 val labels = permissionLabels(grants.choices.directory)
                 val query = filter.trim()
@@ -102,9 +109,16 @@ internal fun OrganizationPermissionsDialog(panel: OrganizationPermissionPanel, s
                 val workplace = grants.rules.workplace?.let { labels(it, false).ifBlank { stringResource(R.string.empty) } }
                 val workplaceLabel = stringResource(R.string.org_workplace)
                 val showWorkplace = workplace != null && (workplaceLabel.contains(query, true) || workplace.contains(query, true))
+                val waitTitle = stringResource(R.string.waiting_period)
+                val waitLabel = days?.let { waitingLabel(it) }
+                val showWait = waitLabel != null && (waitTitle.contains(query, true) || waitLabel.contains(query, true) ||
+                    stringResource(R.string.full_members).contains(query, true))
                 Field(filter, { filter = it }, stringResource(R.string.org_filter), icon = R.drawable.ms_search)
                 LazyColumn(state = list) {
-                    if (rows.isEmpty() && !showWorkplace) item { Text(stringResource(R.string.no_matches)) }
+                    if (rows.isEmpty() && !showWorkplace && !showWait) item { Text(stringResource(R.string.no_matches)) }
+                    if (showWait) item(key = "waiting") {
+                        GroupRow(waitTitle, waitLabel.orEmpty(), enabled = ready) { editingWait = true }
+                    }
                     for ((section, entries) in rows) {
                         item(key = section) { Text(stringResource(section), Modifier.padding(vertical = 10.dp), style = type.titleMedium) }
                         items(entries, key = { it.first.name }) { (item, label, summary) ->

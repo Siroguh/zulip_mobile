@@ -42,6 +42,8 @@ internal fun JsonElement?.grant(): GroupPermission? {
     return GroupPermission(ids("direct_members") ?: return null, ids("direct_subgroups") ?: return null)
 }
 
+internal const val WAITING_PERIOD = "waiting_period_threshold"
+
 internal fun JsonObject.organizationRules(level: Int, plan: Int): OrganizationRules? {
     if (level < 326) return null
     val metadata = this["server_supported_permission_settings"] as? JsonObject ?: return null
@@ -61,8 +63,9 @@ internal fun JsonObject.organizationRules(level: Int, plan: Int): OrganizationRu
         if (plan !in setOf(1, 10)) add(OrganizationRule.Directory)
         if (plan !in setOf(1, 3, 4, 10)) add(OrganizationRule.CreateGroups)
     }
+    val waiting = (this["realm_$WAITING_PERIOD"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it >= 0 }
     return OrganizationRules(values, options.filterKeys { it in values }, locked,
-        if (level >= 477) this["realm_workplace_users_group"].grant() else null)
+        if (level >= 477) this["realm_workplace_users_group"].grant() else null, waiting)
 }
 
 internal suspend fun Api.setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission) {

@@ -243,9 +243,13 @@ Renaming or moving a dropdown option preserves everyone’s selections. Removing
 
 Owners and administrators can open **Account → Organization settings → Organization permissions** and search by permission, group or person. Choose who can create channels, invite people, send direct messages, move or delete messages, manage groups and bots, and more. The available choices depend on your server, plan and role.
 
+Owners can set a **New member waiting period**. For example, choose **3 days**, then set **Create public channels** to **Full members**. People who joined less than three days ago will need to wait unless another grant allows them to create channels. Increasing the wait can affect existing members too.
+
 Compare the current and proposed access before saving. Changes apply to existing accounts. If someone changes a permission or its group membership during review, check the updated selection before saving.
 
 ![Organization permissions, group and person selection, and review before saving](android/docs/organization-permissions.png)
+
+![Custom waiting period, effect on existing members and the Full members choice for creating public channels](android/docs/waiting-period.png)
 
 ### Organization exports
 

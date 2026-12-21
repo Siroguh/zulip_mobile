@@ -7,6 +7,12 @@
     <string name="org_workplace">Workplace users</string>
     <string name="org_workplace_hint">Zulip uses this group for workplace billing. You can view this setting here and change it in the web app.</string>
     <string name="org_filter">Search permissions</string>
+    <string name="waiting_period">New member waiting period</string>
+    <string name="full_members">Full members</string>
+    <string name="no_wait">No waiting period</string>
+    <string name="wait_scope">Zulip counts days since each member joined. Choose Full members for a permission to limit it to people who have completed the waiting period. Other permissions stay the same.</string>
+    <string name="wait_longer">Some existing members may lose access to actions reserved for full members until they complete the longer wait.</string>
+    <string name="wait_shorter">Members who meet the new requirement gain access to actions reserved for full members immediately.</string>
     <string name="org_permission_scope">This change applies across the organization, including to existing accounts.</string>
     <string name="org_owner_only">Only organization owners can change this permission.</string>
     <string name="org_plan_locked">Your plan doesn’t allow changes to this permission.</string>

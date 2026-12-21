@@ -4,7 +4,7 @@ enum class GroupRule { Manage, Add, Remove, Join, Leave, Mention }
 
 data class PermissionOptions(
     val systemOnly: Boolean, val everyone: Boolean, val internet: Boolean, val nobody: Boolean,
-    val roles: Set<String>, val default: String,
+    val roles: Set<String>, val default: String, val allowFullMembers: Boolean = true,
 ) {
     fun accepts(group: UserGroup): Boolean {
         if (group.inactive) return false
@@ -14,6 +14,7 @@ data class PermissionOptions(
             "role:internet" -> internet
             "role:nobody" -> nobody
             "role:everyone" -> everyone
+            "role:fullmembers" -> allowFullMembers
             else -> true
         }
     }

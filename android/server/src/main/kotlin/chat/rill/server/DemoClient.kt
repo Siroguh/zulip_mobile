@@ -473,6 +473,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
                     "role:administrators" -> it.copy(members = admins)
                     "role:moderators" -> it.copy(members = moderators)
                     "role:members" -> it.copy(members = members)
+                    "role:fullmembers" -> it.copy(members = fullMembers(members))
                     else -> it
                 } }
             }
@@ -699,6 +700,19 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var callPolicy = requireNotNull(json.parseToJsonElement(load("call-policy.json")).jsonObject.callPolicy(level))
     private var organizationRules = requireNotNull(json.parseToJsonElement(load("organization-permissions.json")).jsonObject.organizationRules(level, 1))
     private fun grant(rule: OrganizationRule) = organizationRules.values.getValue(rule)
+
+    // In the demo Theo joined yesterday; the other regular members joined a month ago.
+    private fun fullMembers(members: Set<Long>) = members.filterTo(mutableSetOf()) { id ->
+        (organizationRules.waitingDays ?: 0) <= (if (id == 3L) 1 else 30)
+    }
+
+    override suspend fun setWaitingPeriod(days: Int) {
+        if (currentRole() != UserRole.Owner || days < 0 || organizationRules.waitingDays == null) throw ChatFailure(Problem.Forbidden)
+        organizationRules = organizationRules.copy(waitingDays = days)
+        val members = groups.single { it.system && it.name == "role:members" }.members
+        groups = groups.map { if (it.system && it.name == "role:fullmembers") it.copy(members = fullMembers(members)) else it }
+        userUpdates.emit(setOf(Change.OrganizationPermissions, Change.Groups))
+    }
 
     override suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission) {
         if (grant(rule) != old || !organizationGrants(mutedUsers.toSet()).valid(rule, value)) throw ChatFailure(Problem.Forbidden)

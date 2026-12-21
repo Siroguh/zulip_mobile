@@ -96,9 +96,9 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
 }
 
 @Composable
-internal fun GroupRow(title: String, subtitle: String, click: () -> Unit) {
+internal fun GroupRow(title: String, subtitle: String, enabled: Boolean = true, click: () -> Unit) {
     HorizontalDivider(color = palette.outlineVariant)
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = click).padding(vertical = 10.dp),
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = enabled, onClick = click).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = type.titleSmall, color = palette.onSurface)

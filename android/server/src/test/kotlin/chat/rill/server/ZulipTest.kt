@@ -269,6 +269,55 @@ class ZulipTest {
         }
     }
 
+    @Test fun `waiting period rejects malformed days and writes a single integer including zero`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val queue = fixture("organization-permissions")
+            for (value in listOf("0", "3", "10", "-1", "null", "2.5", "true", "\"7\"", "2147483648")) {
+                server.reply(queue.replace("threshold\":0", "threshold\":$value")); server.reply("{}")
+                val rules = requireNotNull(client.organizationDefaults().permissions)
+                assertEquals(value.toIntOrNull()?.takeIf { it >= 0 }, rules.waitingDays)
+                repeat(2) { server.takeRequest() }
+            }
+            assertTrue(runCatching { client.setWaitingPeriod(-1) }.exceptionOrNull() is IllegalArgumentException)
+            for (days in listOf(3, 10, 0)) {
+                server.reply("""{"result":"success"}""")
+                client.setWaitingPeriod(days)
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method)
+                assertEquals("/api/v1/realm", request.url.encodedPath)
+                assertEquals("waiting_period_threshold=$days", request.body!!.utf8())
+            }
+            server.reply(queue); server.reply(fixture("waiting-period-events"))
+            server.reply("""{"events":[{"id":2,"type":"realm","op":"update_dict","data":{"waiting_period_threshold":0}}]}""")
+            server.reply("{}")
+            val updates = withTimeout(5_000) { client.changes().take(3).toList().drop(1) }
+            assertTrue(updates.all { Change.OrganizationPermissions in it && Change.Groups in it })
+        }
+    }
+
+    @Test fun `demo waiting period updates full members and leaves existing grants intact`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val initial = demo.organizationGrants(emptySet())
+        val rule = OrganizationRule.PublicChannel
+        val full = initial.choices.directory.groups.values.single { it.name == "role:fullmembers" }
+        val selection = GroupPermission(emptySet(), setOf(full.id))
+        assertFalse(initial.valid(rule, selection))
+        demo.setWaitingPeriod(3)
+        val after = demo.organizationGrants(emptySet())
+        assertEquals(initial.rules.values, after.rules.values)
+        assertTrue(after.valid(rule, selection))
+        assertFalse(after.choices.directory.allows(selection, 3))
+        assertTrue(after.choices.directory.allows(selection, 4))
+        assertTrue(after.choices.directory.allows(selection, 1))
+        demo.setOrganizationPermission(rule, after.rules.values.getValue(rule), selection)
+        demo.setWaitingPeriod(0)
+        val restored = demo.organizationGrants(emptySet())
+        assertEquals(selection, restored.rules.values[rule])
+        assertTrue(restored.choices.directory.allows(selection, 3))
+        assertTrue(restored.valid(rule, initial.rules.values.getValue(rule)))
+    }
+
     @Test fun `organization permissions send one guarded field and invalidate on live changes`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
