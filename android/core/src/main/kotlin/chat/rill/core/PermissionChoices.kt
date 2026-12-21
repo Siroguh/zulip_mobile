@@ -3,28 +3,20 @@ package chat.rill.core
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-class PermissionRows(val groups: List<UserGroup>, val people: List<Person>)
-
 /** Eligible rows for one open rule. Removing an unavailable grant must remain
  * possible even when its name is hidden or the search matches no one. */
 class PermissionList(directory: GroupDirectory, options: PermissionOptions, hidden: Set<Long>) {
-    private val all: PermissionRows
+    private val all: GroupRows
 
     init {
         val (roles, groups) = directory.groups.values.filter(options::accepts).partition { it.system }
         val visible = if (options.systemOnly) emptyList() else directory.people.filterNot { it.id in hidden }
-        all = PermissionRows(roles + groups, visible)
+        all = GroupRows(roles + groups, visible)
     }
 
     private val people by lazy { all.people.mapTo(mutableSetOf()) { it.id } }
 
-    fun matching(query: String): PermissionRows {
-        val term = query.trim()
-        if (term.isEmpty()) return all
-        val id = term.takeIf { it.startsWith('#') }?.drop(1)?.toLongOrNull()
-        return PermissionRows(all.groups.filter { it.displayName.contains(term, true) },
-            all.people.filter { it.id == id || it.name.contains(term, true) })
-    }
+    fun matching(query: String) = all.matching(query)
 
     fun unavailableUsers(value: GroupPermission) = value.users.filterNot { it in people }
 }

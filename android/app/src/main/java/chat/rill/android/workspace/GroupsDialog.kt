@@ -17,22 +17,42 @@ import chat.rill.core.*
 
 internal val LocalUserGroups = staticCompositionLocalOf<UserGroups> { error("No workspace") }
 
+private class GroupPage {
+    val list = LazyListState()
+    var filter by mutableStateOf("")
+        private set
+    fun search(value: String) {
+        if (filter.trim() != value.trim()) list.requestScrollToItem(0)
+        filter = value
+    }
+}
+
 @Composable
 internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> Unit) {
     val state by groups.state.collectAsStateWithLifecycle()
     val path = state.path ?: return
     val selected = state.selected
     val directory = state.directory
-    var filter by remember(path) { mutableStateOf("") }
+    // Keep a page for each ancestor, and drop descendants as soon as Back pops them.
+    var page = remember { GroupPage() }
+    for (id in path) page = remember(id) { GroupPage() }
     var inactive by remember { mutableStateOf(false) }
-    val query = filter.trim()
+    val query = page.filter.trim()
     val hidden = LocalMutedUsers.current
     val edit = state.edit
     if (edit != null && directory != null) {
         GroupEditor(groups, state, edit, directory, me.id)
         return
     }
+    val results = remember(directory, path, inactive, query) {
+        if (path.isEmpty()) directory?.browser?.matching(inactive, query).orEmpty() else emptyList()
+    }
     val members = remember(directory, selected) { selected?.let { directory?.members(it.id) }.orEmpty() }
+    val rows = remember(directory, selected, members, hidden) {
+        val children = if (directory != null && selected != null) selected.subgroups.mapNotNull(directory.groups::get) else emptyList()
+        GroupRows(children, if (hidden.isEmpty()) members else members.filterNot { it.id in hidden })
+    }
+    val matching = remember(rows, query) { rows.matching(query) }
     val canMessage = remember(directory, selected, hidden, me) {
         selected != null && !directory?.recipients(selected.id, me.id, hidden).isNullOrEmpty()
     }
@@ -42,8 +62,18 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
             Text(selected?.displayName ?: stringResource(R.string.user_groups), Modifier.weight(1f), style = type.titleLarge)
             if (!state.loading && state.problem == null) GroupMenu(state, me.id, groups::begin)
         } },
-        text = { key(path) {
-            LazyColumn(Modifier.fillMaxWidth()) {
+        text = { key(path) { Column(Modifier.fillMaxWidth()) {
+            if (directory != null && state.problem == null && (path.isEmpty() || selected != null)) {
+                Field(page.filter, page::search, stringResource(if (path.isEmpty()) R.string.filter_groups else R.string.filter_members),
+                    icon = R.drawable.ms_search) {
+                    if (page.filter.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { page.search("") }
+                }
+                if (path.isEmpty()) FilterChip(inactive, {
+                    inactive = !inactive
+                    page.list.requestScrollToItem(0)
+                }, label = { Text(stringResource(R.string.inactive_groups)) })
+            }
+            LazyColumn(Modifier.fillMaxWidth(), state = page.list) {
                 if (state.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 state.problem?.let { problem -> item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -53,12 +83,6 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
                 } }
                 if (directory == null || state.problem != null) return@LazyColumn
                 if (path.isEmpty()) {
-                    item {
-                        Field(filter, { filter = it }, stringResource(R.string.filter_groups), icon = R.drawable.ms_search)
-                        FilterChip(inactive, { inactive = !inactive }, label = { Text(stringResource(R.string.inactive_groups)) })
-                    }
-                    val results = directory.groups.values.filter { !it.system && it.inactive == inactive &&
-                        (it.name.contains(query, true) || it.description.contains(query, true)) }.sortedBy { it.name.lowercase() }
                     if (results.isEmpty()) item { Text(stringResource(R.string.empty)) }
                     items(results, key = { it.id }) { group ->
                         GroupRow(group.name, group.description) { groups.select(group.id) }
@@ -69,23 +93,20 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
                     item {
                         if (!selected.system && selected.description.isNotBlank()) Text(selected.description, style = type.bodyMedium)
                         if (selected.inactive) Text(stringResource(R.string.inactive_group), style = type.labelSmall)
-                        Field(filter, { filter = it }, stringResource(R.string.filter_members), Modifier.padding(vertical = 12.dp), icon = R.drawable.ms_search)
                     }
-                    val children = selected.subgroups.mapNotNull(directory.groups::get).filter { it.displayName.contains(query, true) }
-                    items(children, key = { "sub:${it.id}" }) { child ->
+                    items(matching.groups, key = { "sub:${it.id}" }) { child ->
                         GroupRow(child.displayName, stringResource(if (child.system) R.string.group_role else R.string.subgroup)) { groups.select(child.id) }
                     }
-                    val visible = members.filter { it.id !in hidden && it.name.contains(query, true) }
-                    if (members.any { it.id in hidden }) item { Text(stringResource(R.string.hidden_members), style = type.bodySmall) }
-                    if (visible.isEmpty() && children.isEmpty()) item { Text(stringResource(R.string.empty)) }
-                    items(visible, key = { it.id }) { person ->
+                    if (rows.people.size != members.size) item { Text(stringResource(R.string.hidden_members), style = type.bodySmall) }
+                    if (matching.people.isEmpty() && matching.groups.isEmpty()) item { Text(stringResource(R.string.empty)) }
+                    items(matching.people, key = { it.id }) { person ->
                         GroupRow(person.name, if (person.id in selected.members) "" else stringResource(R.string.inherited_member)) {
                             dispatch(Action.ViewProfile(person))
                         }
                     }
                 }
             }
-        } }, confirmButton = {
+        } } }, confirmButton = {
             if (canMessage && selected != null) TextButton({ dispatch(Action.MessageGroup(selected.id)) },
                 enabled = !state.loading && state.problem == null) { Text(stringResource(R.string.message_group)) }
             else TextButton(groups::close) { Text(stringResource(R.string.close)) }

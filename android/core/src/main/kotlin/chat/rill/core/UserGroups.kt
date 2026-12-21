@@ -39,6 +39,8 @@ interface GroupClient {
 }
 
 data class GroupDirectory(val groups: Map<Long, UserGroup>, val people: List<Person>) {
+    val browser by lazy { GroupIndex(groups.values) }
+
     fun allows(permission: GroupPermission, user: Long) = user in permission.users || permission.groups.any { id ->
         closure(id).any { groups[it]?.let { group -> !group.inactive && user in group.members } == true }
     }
@@ -279,7 +281,9 @@ class UserGroups(private val client: ChatClient, private val scope: CoroutineSco
         request = scope.launch {
             try {
                 val candidates = if (mentions) client.mentionPeople() else null
-                val people = (candidates?.people ?: client.people()).sortedBy { it.name.lowercase() }
+                val rows = candidates?.people ?: client.people()
+                fun ordered() = rows.sortedWith(compareBy<Person, String>(String.CASE_INSENSITIVE_ORDER) { it.name }.thenBy { it.id })
+                val people = if (rows.size < 512) ordered() else withContext(Dispatchers.Default) { ordered() }
                 val groups = try { client.groups() } catch (e: ChatFailure) {
                     // Guests can still mention people even when they cannot list groups.
                     ensureActive()
@@ -287,8 +291,11 @@ class UserGroups(private val client: ChatClient, private val scope: CoroutineSco
                         mentionAliases = candidates?.aliases)
                     return@launch
                 }
+                val browsing = current.path != null
+                fun directory() = GroupDirectory(groups.associateBy { it.id }, people).also { if (browsing) it.browser }
+                val data = if (groups.size < 512) directory() else withContext(Dispatchers.Default) { directory() }
                 ensureActive()
-                current = current.copy(directory = GroupDirectory(groups.associateBy { it.id }, people), loading = false,
+                current = current.copy(directory = data, loading = false,
                     mentionAliases = candidates?.aliases)
             } catch (e: Exception) {
                 ensureActive()

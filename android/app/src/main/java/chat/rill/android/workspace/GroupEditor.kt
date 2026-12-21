@@ -53,19 +53,20 @@ internal fun GroupEditor(groups: UserGroups, state: GroupState, edit: GroupEdit,
     val members = creating || edit.action == GroupAction.Members
     val rules = state.settings?.rules.orEmpty().filterKeys { creating || edit.original?.permission(it) != null }
     var permissions by remember { mutableStateOf(false) }
+    var filter by remember { mutableStateOf("") }
+    val list = rememberLazyListState()
     if (permissions && rules.isNotEmpty()) {
         GroupPermissionsDialog(input, directory, rules, me, groups::update) { permissions = false }
         return
     }
-    val duplicate = edit.duplicate(directory)
+    val duplicate = remember(directory, edit.action, input.name) { edit.duplicate(directory) }
     val hidden = LocalMutedUsers.current
-    var filter by remember { mutableStateOf("") }
-    val query = filter.trim()
     val enabled = !state.saving && state.can(edit.action, me)
-    val candidates = remember(directory, input.id) {
-        directory.groups.values.filter { !it.inactive && it.name !in setOf("role:internet", "role:nobody") &&
-            input.id !in directory.closure(it.id) }.sortedBy { it.name.lowercase() }
+    val candidates = remember(directory, input.id, members, hidden) {
+        if (members) GroupRows(directory.browser.candidates(input.id),
+            if (hidden.isEmpty()) directory.people else directory.people.filterNot { it.id in hidden }) else null
     }
+    val rows = remember(candidates, filter.trim()) { candidates?.matching(filter) }
     AlertDialog(onDismissRequest = groups::back, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
         title = { Text(stringResource(edit.action.label), style = type.titleLarge) },
@@ -73,7 +74,7 @@ internal fun GroupEditor(groups: UserGroups, state: GroupState, edit: GroupEdit,
             if (state.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.problem?.let { ProblemText(it) }
             if (!state.can(edit.action, me)) ProblemText(Problem.Forbidden)
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (details) item {
                     Field(input.name, { groups.update(input.copy(name = it)) }, stringResource(R.string.group_name), enabled = enabled)
                     if (duplicate) Text(stringResource(R.string.duplicate_group), color = palette.error, style = type.bodySmall)
@@ -83,19 +84,19 @@ internal fun GroupEditor(groups: UserGroups, state: GroupState, edit: GroupEdit,
                         Text(stringResource(R.string.group_permissions))
                     }
                 }
-                if (members) {
+                if (rows != null) {
                     val add = enabled && state.canChangeMember(true, me)
                     val remove = enabled && state.canChangeMember(false, me)
                     item {
                         Text(stringResource(R.string.member_counts, input.members.size, input.subgroups.size),
                             Modifier.padding(vertical = 8.dp), style = type.titleSmall)
                         Text(stringResource(R.string.direct_members_note), style = type.bodySmall, color = palette.onSurfaceVariant)
-                        Field(filter, { filter = it }, stringResource(R.string.filter_members), Modifier.padding(top = 10.dp), icon = R.drawable.ms_search)
+                        Field(filter, { filter = it }, stringResource(R.string.filter_members), Modifier.padding(top = 10.dp), icon = R.drawable.ms_search) {
+                            if (filter.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { filter = "" }
+                        }
                     }
-                    val children = candidates.filter { it.displayName.contains(query, true) }
-                    val people = directory.people.filter { it.id !in hidden && it.name.contains(query, true) }
-                    if (children.isEmpty() && people.isEmpty()) item { Text(stringResource(R.string.empty)) }
-                    items(children, key = { "sub:${it.id}" }) { child ->
+                    if (rows.groups.isEmpty() && rows.people.isEmpty()) item { Text(stringResource(R.string.empty)) }
+                    items(rows.groups, key = { "sub:${it.id}" }) { child ->
                         val selected = child.id in input.subgroups
                         val original = child.id in edit.original?.subgroups.orEmpty()
                         val label = stringResource(if (child.system) R.string.group_role else R.string.subgroup)
@@ -103,7 +104,7 @@ internal fun GroupEditor(groups: UserGroups, state: GroupState, edit: GroupEdit,
                             groups.update(input.copy(subgroups = if (selected) input.subgroups - child.id else input.subgroups + child.id))
                         }
                     }
-                    items(people, key = { it.id }) { person ->
+                    items(rows.people, key = { it.id }) { person ->
                         val selected = person.id in input.members
                         val original = person.id in edit.original?.members.orEmpty()
                         MemberChoice(person.name, "#${person.id}", selected, if (original) remove else add) {
