@@ -223,6 +223,8 @@ Depending on the server and field type, you can require a value, restrict who ca
 
 Large directories are sorted and grouped off the UI thread. Switching roles reuses the groups for the current directory. Enter an ID such as `#42` to distinguish people with the same name.
 
+While connected, reopening **Organization users** or **User groups** reuses the last complete list. **Refresh** checks it again without clearing your search. Changes to people or membership and reconnection invalidate both lists. Rill retains up to 20,000 people per directory and up to 5,000 groups with 200,000 membership links. Larger directories load on each visit. Editors, confirmations and bot credentials are never part of these lists.
+
 **Organization settings → Joining the organization** shows the invitation requirement, email restrictions and allowed domains. Owners can require invitations independently of email restrictions. Choose all domains, block disposable addresses or allow only listed domains. The email rule covers both sign-ups and email changes. Add domains before activating the list. **Allow subdomains** includes addresses such as `alex@team.example.org` under `example.org`. To remove the last active domain, add another or switch restrictions first. Administrators can inspect these settings and can edit domain entries on servers before feature level 143.
 
 **Organization settings → Sign-in methods** lists the methods the server offers, with availability details when supplied. Administrators can inspect the list. Owners can enable or disable methods, review who may lose access and save the changes together. Test another way to sign in before disabling one. At least one method must stay enabled. An enabled method that’s no longer available can be disabled, but can’t be enabled again until the organization qualifies. LDAP sign-in alone doesn’t allow changing a local Zulip password.
@@ -270,6 +272,8 @@ Administrators can use the three-dot menu beside a person to change their name o
 Open **Profile picture** on a profile to load its picture. **Account → My profile → Profile picture** lets you choose an image, adjust the square crop, preview it and save, or reset to the organization default. Rill uploads just the cropped PNG, scaled down to fit the server limit. Organizations can reserve changes for owners and administrators. The demo keeps the picture in memory until you leave.
 
 Open **Account → User groups** or tap a group mention. Search active or deactivated groups, follow subgroups and open members’ profiles. **Direct only** shows the people and subgroups added directly. Turn it off to see nested subgroups and inherited members. Counts reflect the visible matches. Zulip restricts the group directory for guests.
+
+Before saving user or group changes, Rill checks the selected accounts, group membership and permissions again. If the details changed, go back and review the current list. An unsaved group edit stays visible until you leave the editor.
 
 **Message all members** opens a DM or preselects the recipients for review. It includes everyone in the group regardless of your search or **Direct only** filter, excludes yourself, counts each member once, and is unavailable if membership is incomplete or includes muted users.
 

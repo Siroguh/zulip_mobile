@@ -114,6 +114,17 @@ internal class WorkspaceCache {
     private val topics = LinkedHashMap<Channel, List<Topic>>(16, .75f, true)
     private val topicLookups = mutableMapOf<TopicActivity, Long>()
     val directory = ActivePeople { connected }
+    var users: UserIndex? = null
+    var groups: GroupDirectory? = null
+    var directoryVersion = 0L
+        private set
+
+    fun clearDirectories() {
+        directoryVersion++
+        directory.clear()
+        users = null
+        groups = null
+    }
     // Only complete server reads belong here. Never retain an editor, selection,
     // confirmation, or a partial list assembled after a single write.
     val saved = mutableMapOf<CollectionKind, List<SavedText>>()
@@ -315,7 +326,7 @@ internal class WorkspaceCache {
     fun clear(registered: Boolean = false) {
         queue = if (registered) Any() else null
         channels = false
-        directory.clear()
+        clearDirectories()
         saved.clear()
         pending.clear()
         uploads = null
@@ -347,7 +358,7 @@ internal class WorkspaceCache {
         if (Change.Registered in changes) clear(registered = true)
         else if (changes.affectDirectory() || changes.any { it is Change.Retention || it is Change.Linkifiers || it is Change.MutedUsers }) {
             invalidateMessages()
-            if (changes.affectDirectory()) directory.clear()
+            if (changes.affectDirectory()) clearDirectories()
             channels = false
         }
         if (changes.any { it is Change.Subscriptions }) channels = connected

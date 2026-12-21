@@ -88,7 +88,10 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, dispatch: (Action) 
     val results = remember(panel.users, muted, search.trim(), inactive, filter, me) { panel.matching(filter, inactive, search, me, muted) }
     AlertDialog(onDismissRequest = users::close, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
-        title = { Text(stringResource(R.string.organization_users), style = type.titleLarge) },
+        title = { Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.organization_users), Modifier.weight(1f), style = type.titleLarge)
+            if (!panel.loading) Tool(R.drawable.ms_refresh, stringResource(R.string.refresh), users::open)
+        } },
         text = {
             val focus = LocalFocusManager.current
             LazyColumn(Modifier.fillMaxWidth(), state = list) {

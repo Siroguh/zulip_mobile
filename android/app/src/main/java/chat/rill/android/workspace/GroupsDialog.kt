@@ -57,6 +57,7 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
         title = { Row(verticalAlignment = Alignment.CenterVertically) {
             Text(selected?.displayName ?: stringResource(R.string.user_groups), Modifier.weight(1f), style = type.titleLarge)
+            if (!state.loading) Tool(R.drawable.ms_refresh, stringResource(R.string.refresh), groups::load)
             if (!state.loading && state.problem == null) GroupMenu(state, me.id, groups::begin)
         } },
         text = { key(path) { Column(Modifier.fillMaxWidth()) {

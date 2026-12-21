@@ -1799,6 +1799,140 @@ class WorkspaceTest {
         job.cancel()
     }
 
+    @Test fun `reopening organization users groups and memberships shares only complete directory reads on one queue`() = runTest {
+        val source = Client()
+        val member = Person(2, "Sam")
+        val team = UserGroup(11, "Team", "", setOf(1, 2), emptySet())
+        var users = 0
+        var groups = 0
+        var people = 0
+        val client = object : ChatClient by source {
+            override suspend fun people(): List<Person> { people++; return listOf(me, member) }
+            override suspend fun groups(): List<UserGroup> { groups++; return listOf(team) }
+            override suspend fun organizationUsers(): List<OrganizationUser> {
+                users++
+                return listOf(OrganizationUser(me, UserRole.Owner, true), OrganizationUser(member, UserRole.Member, true))
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered)); advanceUntilIdle()
+        fun open() {
+            store.users.open(); store.groups.open(team.id); advanceUntilIdle()
+            assertEquals(team, store.groups.state.value.selected)
+            assertNull(store.users.state.value!!.edit)
+            assertNull(store.groups.state.value.profile)
+        }
+        fun close() { store.users.close(); store.groups.close() }
+        open()
+        val index = store.users.state.value!!.users
+        val directory = store.groups.state.value.directory
+        close()
+        repeat(10) {
+            open()
+            assertSame(index, store.users.state.value!!.users)
+            assertSame(directory, store.groups.state.value.directory)
+            store.groups.memberships(member)
+            assertEquals(team, store.groups.state.value.memberships(1).single().group)
+            store.users.begin(index.single { it.person == member }, UserAction.Rename)
+            close()
+        }
+        assertEquals(listOf(1, 1, 1), listOf(users, groups, people))
+        open(); store.users.open(); store.groups.load(); advanceUntilIdle(); close()
+        assertEquals(listOf(2, 2, 2), listOf(users, groups, people))
+        source.updates.emit(setOf(Change.People)); runCurrent()
+        open(); close()
+        assertEquals(listOf(3, 3, 3), listOf(users, groups, people))
+        source.updates.emit(setOf(Change.Disconnected)); runCurrent()
+        open(); close(); open(); close()
+        source.updates.emit(setOf(Change.Registered)); advanceUntilIdle()
+        open(); close(); open(); close()
+        assertEquals(listOf(6, 6, 6), listOf(users, groups, people))
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `cached group edits check active permission paths and the people actually selected before writing`() = runTest {
+        val source = Client()
+        val sam = Person(2, "Sam")
+        val grant = GroupPermission(emptySet(), setOf(12))
+        val team = UserGroup(11, "Team", "", emptySet(), emptySet(), permissions = GroupPermissions(add = grant))
+        val parent = UserGroup(12, "Leads", "", emptySet(), setOf(13))
+        val child = UserGroup(13, "Staff", "", setOf(1), emptySet())
+        source.groups = listOf(team, parent, child)
+        source.directory = listOf(source.me, sam)
+        val cache = WorkspaceCache().apply { clear(true) }
+        val groups = UserGroups(source, this, cache)
+        groups.open(11); advanceUntilIdle(); groups.close()
+        groups.open(11); groups.begin(GroupAction.Members)
+        val update = team.copy(members = setOf(2))
+        groups.update(update)
+        source.groups = listOf(team, parent.copy(inactive = true), child)
+        groups.save(); advanceUntilIdle()
+        assertEquals(Problem.DirectoryChanged, groups.state.value.problem)
+        assertEquals(update, groups.state.value.edit?.input)
+        assertEquals(0, source.groupWrites)
+        source.groups = listOf(team, parent, child)
+        source.directory = listOf(source.me, sam.copy(name = "Jo"))
+        groups.save(); advanceUntilIdle()
+        assertEquals(0, source.groupWrites)
+        groups.back(); advanceUntilIdle()
+        groups.begin(GroupAction.Members); groups.update(update); groups.save(); advanceUntilIdle()
+        assertEquals(1, source.groupWrites)
+        groups.close(); groups.open(11)
+        assertEquals(update, groups.state.value.selected)
+    }
+
+    @Test fun `a profile membership review cannot overwrite a change missed by the queue`() = runTest {
+        val source = Client()
+        val sam = Person(2, "Sam")
+        source.directory = listOf(source.me, sam)
+        val team = UserGroup(11, "Team", "", setOf(2), emptySet())
+        source.groups = listOf(team)
+        val groups = UserGroups(source, this, WorkspaceCache().apply { clear(true) })
+        groups.configure(Change.GroupSettings(null, GroupPermission(setOf(1), emptySet())))
+        groups.open(); advanceUntilIdle(); groups.close()
+        groups.memberships(sam)
+        groups.askMembership(groups.state.value.memberships(1).single())
+        source.groups = listOf(team.copy(members = emptySet()))
+        groups.confirmMembership(); advanceUntilIdle()
+        assertEquals(0, source.groupWrites)
+        assertEquals(Problem.DirectoryChanged, groups.state.value.profile?.problem)
+        assertFalse(groups.state.value.memberships(1).single().direct)
+    }
+
+    @Test fun `a cached administrator cannot promote users after a silent role change or mid check event`() = runTest {
+        val source = Client()
+        val member = OrganizationUser(Person(2, "Sam"), UserRole.Member, true)
+        var actor = OrganizationUser(source.me, UserRole.Owner, true)
+        var writes = 0
+        val client = object : ChatClient by source {
+            override suspend fun organizationUsers(): List<OrganizationUser> {
+                val rows = listOf(actor, member)
+                delay(50)
+                return rows
+            }
+            override suspend fun updateUser(id: Long, change: UserMutation) { writes++ }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered)); advanceUntilIdle()
+        val users = store.users
+        users.open(); advanceUntilIdle(); users.close(); users.open()
+        users.begin(member, UserAction.ChangeRole)
+        val change = UserMutation.ChangeRole(UserRole.Owner)
+        actor = actor.copy(role = UserRole.Administrator)
+        users.save(change); advanceUntilIdle()
+        assertEquals(Problem.DirectoryChanged, users.state.value!!.edit?.problem)
+        assertEquals(0, writes)
+        actor = actor.copy(role = UserRole.Owner)
+        users.open(); advanceUntilIdle(); users.save(change); runCurrent()
+        source.updates.emit(setOf(Change.People)); advanceUntilIdle()
+        assertEquals(0, writes)
+        users.save(change); advanceUntilIdle()
+        assertEquals(1, writes)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `mention suggestions reuse one live directory across conversations and discard revoked aliases`() = runTest {
         val source = Client()
         var people = 0

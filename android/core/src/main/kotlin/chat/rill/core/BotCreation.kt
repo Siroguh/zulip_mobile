@@ -85,6 +85,13 @@ class BotCreation internal constructor(private val client: ChatClient, private v
         mutable.value = state.copy(saving = true, failed = null)
         request = scope.launch {
             val result = try {
+                val reviewed = policy
+                val index = client.organizationUsers().orderedIndex()
+                val actor = index.byId[client.me.id] ?: throw ChatFailure(Problem.DirectoryChanged)
+                val allowed = reviewed.permits(actor, state.input.kind, client::groups)
+                ensureActive()
+                if (!allowed || reviewed != policy || directory()?.loading != false ||
+                    !state.ready(UsersPanel(index, botDomain = reviewed.domain))) throw ChatFailure(Problem.DirectoryChanged)
                 val id = client.createBot(state.input.normalized)
                 state.copy(created = id, failed = null, input = state.input.copy(url = ""))
             } catch (failure: ChatFailure) {

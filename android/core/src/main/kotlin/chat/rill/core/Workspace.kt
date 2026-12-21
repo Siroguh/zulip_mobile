@@ -378,8 +378,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val availability = Availability(client, scope)
     val profiles = Profiles(client, scope)
     val account = AccountDetails(client, scope, keyStorage)
-    val users = OrganizationUsers(client, scope) { id, status -> availability.apply(setOf(Change.Statuses(mapOf(id to status)))) }
-    val groups = UserGroups(client, scope)
+    val users = OrganizationUsers(client, scope, cache) { id, status -> availability.apply(setOf(Change.Statuses(mapOf(id to status)))) }
+    val groups = UserGroups(client, scope, cache)
     val views = NavigationViews(client, scope)
     val folders = ChannelFolders(client, scope)
     val defaults = DefaultChannels(client, scope)
@@ -885,7 +885,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             Action.Back -> history.removeLastOrNull()?.let(::show)
             Action.Refresh -> {
-                if (current.screen == Screen.Directory) cache.directory.clear() else cache.invalidateMessages()
+                cache.clearDirectories()
+                if (current.screen != Screen.Directory) cache.invalidateMessages()
                 groups.invalidate()
                 emptyThreadWindow = false
                 if (postingCheck != null) {
@@ -1102,6 +1103,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
         }.collect { changes ->
             cache.invalidate(changes)
+            if (Change.AccessDenied in changes) {
+                users.close()
+                groups.close()
+            }
             if (Change.AccessDenied in changes) uploads.close()
             else if (Change.Registered in changes || Change.Uploads in changes) uploads.invalidate()
             val updates = changes.filterIsInstance<Change.MessageUpdates>().singleOrNull()?.items

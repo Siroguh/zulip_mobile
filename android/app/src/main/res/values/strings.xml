@@ -1091,6 +1091,7 @@
     <string name="delete_check_failed">Couldn’t check deletion permissions. Reopen this menu to retry.</string>
     <string name="edit_expired">This message can no longer be edited.</string>
     <string name="edit_changed">The message changed or moved. Copy any unsaved edits, then reopen the message to review it.</string>
+    <string name="directory_changed">People, groups or permissions changed. Nothing was saved. Go back and review the latest details.</string>
     <string name="edit_interrupted">Your edit wasn’t saved. Review the restored text before saving again.</string>
     <string name="delete_message">Delete message</string>
     <string name="confirm_delete">Permanently delete this message?</string>

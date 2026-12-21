@@ -10,7 +10,6 @@
 
 **Partially implemented**
 
-- [ ] Reuse people and group lists while connected. Recheck permissions before saving changes.
 - [ ] Let users save selected attachments alongside offline messages.
 
 ## Medium priority

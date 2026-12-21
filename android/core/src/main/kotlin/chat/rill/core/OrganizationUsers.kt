@@ -167,7 +167,8 @@ data class UsersPanel(
 }
 
 /** Load the larger organization directory only while it is open. */
-class OrganizationUsers(private val client: ChatClient, private val scope: CoroutineScope,
+class OrganizationUsers internal constructor(private val client: ChatClient, private val scope: CoroutineScope,
+                        private val cache: WorkspaceCache = WorkspaceCache(),
                         private val onStatus: (Long, UserStatus) -> Unit = { _, _ -> }) {
     private val mutable = MutableStateFlow<UsersPanel?>(null)
     val state = mutable.asStateFlow()
@@ -196,10 +197,8 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
         val avatar = changes.filterIsInstance<Change.AvatarSettings>().singleOrNull()
         if (avatar != null || Change.Registered in changes) avatarMiB = avatar?.maxMiB ?: 0
         if (updated != null || Change.Registered in changes) policy = updated ?: Change.UserPolicy(0)
-        if (updated != null || avatar != null || Change.Registered in changes || Change.People in changes ||
-            edit?.action == UserAction.Webhook && Change.BotService(edit.target.person.id) in changes ||
-            Change.Groups in changes && (edit?.action == UserAction.Deactivate || edit?.action == UserAction.ReactivateBot)) invalidate()
-        else if (Change.Groups in changes) bots.reload()
+        if (updated != null || avatar != null || changes.affectDirectory() || changes.any { it is Change.DeliveryEmails } ||
+            edit?.action == UserAction.Webhook && Change.BotService(edit.target.person.id) in changes) invalidate()
     }
 
     private suspend fun canDeleteMessages(): Boolean {
@@ -223,8 +222,16 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
         return edit.copy(profile = refreshed)
     }
 
+    private fun listing(index: UserIndex) = UsersPanel(index, level = policy.level, botDomain = policy.bots.domain, avatarMiB = avatarMiB)
+
     fun open() {
         if (mutable.value?.loading == true || mutable.value?.edit?.saving == true) return
+        if (mutable.value == null) cache.users?.let {
+            mutable.value = listing(it)
+            bots.configure(policy.bots)
+            return
+        }
+        cache.users = null
         val previous = mutable.value ?: UsersPanel()
         val editor = previous.edit
         val cleared = if (editor?.action == UserAction.BotKey) editor.copy(keyPanel = BotKeyPanel(uncertain = editor.keyPanel?.uncertain == true)) else editor
@@ -232,13 +239,13 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
         request = scope.launch {
             do {
                 stale = false
+                val version = cache.directoryVersion
                 val panel = try {
                     val index = client.organizationUsers().orderedIndex()
                     val deleting = mutable.value?.edit?.action == UserAction.Deactivate && policy.level >= 459
-                    val fresh = UsersPanel(index, level = policy.level, deleteMessages = deleting && canDeleteMessages(),
-                        botDomain = policy.bots.domain, avatarMiB = avatarMiB)
+                    val fresh = listing(index).copy(deleteMessages = deleting && canDeleteMessages())
                     val edit = mutable.value?.edit
-                    when {
+                    val result = when {
                         edit?.action == UserAction.Webhook -> {
                             val webhook = if (edit.action !in fresh.actions(client.me.id, edit.target)) null else {
                                 val latest = client.webhook(edit.target.person.id)
@@ -257,6 +264,9 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
                         }
                         else -> fresh
                     }
+                    ensureActive()
+                    if (!stale && cache.queue != null && version == cache.directoryVersion && index.rows.size <= 20_000) cache.users = index
+                    result
                 } catch (error: ChatFailure) {
                     UsersPanel(problem = error.problem)
                 }
@@ -271,6 +281,7 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
     }
 
     internal fun invalidate() {
+        cache.users = null
         val panel = mutable.value ?: return
         if (panel.loading || panel.edit?.saving == true) stale = true else open()
     }
@@ -334,15 +345,20 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
         val working = edit.copy(keyPanel = BotKeyPanel(rotating = regenerate), saving = true, problem = null)
         mutable.value = panel.copy(edit = working)
         request = scope.launch {
+            var rotating = false
             val result = try {
+                val latest = listing(client.organizationUsers().orderedIndex())
+                ensureActive()
+                if (stale || edit.action !in latest.actions(client.me.id, edit.target)) throw ChatFailure(Problem.DirectoryChanged)
+                rotating = regenerate
                 val value = client.botKey(edit.target.person.id, regenerate)
                 edit.copy(keyPanel = BotKeyPanel(value, replaced = regenerate), problem = null)
             } catch (error: ChatFailure) {
-                edit.copy(keyPanel = BotKeyPanel(uncertain = key.uncertain || regenerate), problem = error.problem)
+                edit.copy(keyPanel = BotKeyPanel(uncertain = key.uncertain || rotating), problem = error.problem)
             }
             ensureActive()
-            if (stale) {
-                mutable.value = panel.copy(edit = edit.copy(keyPanel = BotKeyPanel(uncertain = key.uncertain || regenerate)))
+            if (stale || result.problem == Problem.DirectoryChanged) {
+                mutable.value = panel.copy(edit = edit.copy(keyPanel = BotKeyPanel(uncertain = key.uncertain || rotating), problem = result.problem))
                 open()
             } else mutable.value = panel.copy(edit = result)
         }
@@ -370,12 +386,10 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
         if (panel.edit?.saving != true) mutable.value = panel.copy(edit = null)
     }
 
-    fun save(change: UserMutation) {
-        val panel = mutable.value ?: return
-        val editor = panel.edit ?: return
+    private fun valid(panel: UsersPanel, editor: UserEdit, change: UserMutation): Boolean {
         val target = editor.target
-        if (panel.loading || editor.saving || editor.problem == Problem.PartialDeactivation || editor.action !in panel.actions(client.me.id, target)) return
-        val valid = when (change) {
+        if (editor.action !in panel.actions(client.me.id, target)) return false
+        return when (change) {
             is BotEdit -> change.valid(panel, client.me.id, target, editor.action) &&
                 (change !is BotEdit.Webhook || editor.webhook?.conflict == false && change == editor.webhook.change)
             is UserMutation.Rename -> target.role != UserRole.Bot && editor.action == UserAction.Rename && validFullName(change.name) &&
@@ -392,17 +406,43 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
             is UserMutation.ReactivateBot -> editor.action == UserAction.ReactivateBot && panel.canRestoreBot &&
                 panel.ownerState(target) == change.owner
         }
-        if (!valid) return
+    }
+
+    private suspend fun recheck(editor: UserEdit, change: UserMutation) {
+        val version = cache.directoryVersion
+        val index = client.organizationUsers().orderedIndex()
+        val panel = listing(index)
+        val fresh = when (change) {
+            is UserMutation.Deactivate -> panel.copy(deleteMessages = change.delete.any { it != UserDeletion.Profile } && canDeleteMessages())
+            is UserMutation.ReactivateBot -> {
+                val actor = index.byId[client.me.id] ?: throw ChatFailure(Problem.DirectoryChanged)
+                panel.copy(canRestoreBot = policy.bots.permits(actor, requireNotNull(editor.target.botKind), client::groups))
+            }
+            else -> panel
+        }
+        currentCoroutineContext().ensureActive()
+        if (version != cache.directoryVersion || !valid(fresh, editor, change)) throw ChatFailure(Problem.DirectoryChanged)
+    }
+
+    fun save(change: UserMutation) {
+        val panel = mutable.value ?: return
+        val editor = panel.edit ?: return
+        val target = editor.target
+        if (panel.loading || editor.saving || editor.problem == Problem.PartialDeactivation || !valid(panel, editor, change)) return
+        cache.users = null
         mutable.value = panel.copy(edit = editor.copy(saving = true, problem = null))
         request = scope.launch {
             val failure = try {
+                recheck(editor, change)
                 client.updateUser(target.person.id, change)
+                ensureActive()
+                cache.clearDirectories()
                 null
             } catch (error: ChatFailure) { error.problem }
             ensureActive()
             if (failure == null && change is UserMutation.Status && !stale) onStatus(target.person.id, change.value)
             mutable.value = panel.copy(edit = failure?.let { editor.copy(problem = it) })
-            if (failure == null || stale || change is UserMutation.Deactivate || change == UserMutation.Reactivate ||
+            if (failure == null || failure == Problem.DirectoryChanged || stale || change is UserMutation.Deactivate || change == UserMutation.Reactivate ||
                 change == UserMutation.DeactivateBot || change is UserMutation.ReactivateBot || change is BotEdit) open()
         }
     }

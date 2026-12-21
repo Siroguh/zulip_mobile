@@ -29,6 +29,31 @@ data class GroupEdit(val action: GroupAction, val original: UserGroup?, val inpu
     val changedRules get() = GroupRule.entries.filter { input.permission(it) != original?.permission(it) }
     fun duplicate(directory: GroupDirectory) = action in listOf(GroupAction.Create, GroupAction.Edit) &&
         directory.groups.values.any { it.id != original?.id && it.name.equals(name, true) }
+
+    // Unrelated directory edits should not block saving. Recheck the identities
+    // picked in this editor, including grants and changes to subgroup membership.
+    internal fun sameChoices(before: GroupDirectory, after: GroupDirectory): Boolean {
+        val users = mutableSetOf<Long>()
+        val groups = mutableSetOf<Long>()
+        fun changes(old: Set<Long>, new: Set<Long>, to: MutableSet<Long>) {
+            to.addAll(new - old)
+            to.addAll(old - new)
+        }
+        if (action == GroupAction.Create || action == GroupAction.Members) {
+            changes(original?.members.orEmpty(), input.members, users)
+            changes(original?.subgroups.orEmpty(), input.subgroups, groups)
+        }
+        for (rule in changedRules) {
+            val old = original?.permission(rule)
+            val new = input.permission(rule) ?: return false
+            changes(old?.users.orEmpty(), new.users, users)
+            changes(old?.groups.orEmpty(), new.groups, groups)
+        }
+        if (groups.any { before.groups[it] == null || before.groups[it] != after.groups[it] }) return false
+        if (users.isEmpty()) return true
+        val prior = before.people.filter { it.id in users }
+        return prior.size == users.size && prior == after.people.filter { it.id in users }
+    }
 }
 
 interface GroupClient {
@@ -41,8 +66,18 @@ interface GroupClient {
 data class GroupDirectory(val groups: Map<Long, UserGroup>, val people: List<Person>) {
     val browser by lazy { GroupIndex(groups.values) }
 
-    fun allows(permission: GroupPermission, user: Long) = user in permission.users || permission.groups.any { id ->
-        closure(id).any { groups[it]?.let { group -> !group.inactive && user in group.members } == true }
+    fun allows(permission: GroupPermission, user: Long): Boolean {
+        if (user in permission.users) return true
+        val queue = ArrayDeque(permission.groups)
+        val seen = mutableSetOf<Long>()
+        while (queue.isNotEmpty()) {
+            val id = queue.removeFirst()
+            if (!seen.add(id)) continue
+            val group = groups[id]?.takeUnless { it.inactive } ?: continue
+            if (user in group.members) return true
+            queue.addAll(group.subgroups)
+        }
+        return false
     }
 
     /** A role can be a subgroup. A user can be both a direct member and reachable via several paths. */
@@ -92,7 +127,8 @@ data class GroupState(
 }
 
 /** Load the directory only for an open group browser or a mention lookup. */
-class UserGroups(private val client: ChatClient, private val scope: CoroutineScope) {
+class UserGroups internal constructor(private val client: ChatClient, private val scope: CoroutineScope,
+                                      private val cache: WorkspaceCache = WorkspaceCache()) {
     private val mutable = MutableStateFlow(GroupState())
     val state = mutable.asStateFlow()
     private var current by mutable::value
@@ -106,8 +142,7 @@ class UserGroups(private val client: ChatClient, private val scope: CoroutineSco
         return directory?.groups?.values.orEmpty()
     }
 
-    /** Only a completed mention lookup can survive navigation on the same live queue.
-     * Group administration and membership checks always load their own directory. */
+    /** Mention aliases are separate from the directory for browsing groups. */
     internal fun navigate(connected: Boolean) {
         val directory = current.directory
         val aliases = current.mentionAliases
@@ -136,7 +171,7 @@ class UserGroups(private val client: ChatClient, private val scope: CoroutineSco
     fun memberships(person: Person) {
         if (current.edit != null || current.saving) return
         current = current.copy(profile = ProfileGroups(person))
-        load()
+        browse()
     }
 
     fun backFromProfile() {
@@ -158,9 +193,12 @@ class UserGroups(private val client: ChatClient, private val scope: CoroutineSco
         val group = row.group
         val id = profile.person.id
         val updated = group.copy(members = if (row.direct) group.members - id else group.members + id)
+        cache.groups = null
+        suggestions = null
         current = current.copy(saving = true, profile = profile.copy(problem = null))
         request = scope.launch {
             try {
+                checkDirectory { fresh -> row in fresh.memberships(client.me.id) }
                 client.saveGroup(GroupEdit(GroupAction.Members, group, updated))
                 ensureActive()
                 current = current.copy(saving = false, profile = ProfileGroups(profile.person))
@@ -193,24 +231,47 @@ class UserGroups(private val client: ChatClient, private val scope: CoroutineSco
         current = current.copy(edit = edit.copy(input = input), problem = null)
     }
 
+    private fun GroupState.valid(edit: GroupEdit): Boolean {
+        val directory = directory ?: return false
+        if (selected != edit.original || !edit.changed || edit.duplicate(directory) || !can(edit.action, client.me.id)) return false
+        val input = edit.input
+        for (rule in edit.changedRules) {
+            val permission = input.permission(rule) ?: return false
+            if (settings?.rules?.get(rule)?.valid(permission, directory) != true) return false
+        }
+        if (input.subgroups.any { input.id in directory.closure(it) }) return false
+        if (edit.action == GroupAction.Members) {
+            val before = edit.original ?: return false
+            if ((!before.members.containsAll(input.members) || !before.subgroups.containsAll(input.subgroups)) && !canChangeMember(true, client.me.id)) return false
+            if ((!input.members.containsAll(before.members) || !input.subgroups.containsAll(before.subgroups)) && !canChangeMember(false, client.me.id)) return false
+        }
+        return true
+    }
+
+    // Keep edits intact on a conflict. Back reloads the directory for a new review.
+    private suspend fun checkDirectory(accept: (GroupState) -> Boolean) {
+        val version = cache.directoryVersion
+        val people = client.people().orderedPeople()
+        val groups = client.groups().associateBy { it.id }
+        currentCoroutineContext().ensureActive()
+        val fresh = current.copy(directory = GroupDirectory(groups, people))
+        if (version != cache.directoryVersion || !accept(fresh)) {
+            stale = true
+            throw ChatFailure(Problem.DirectoryChanged)
+        }
+    }
+
     fun save() {
         val edit = current.edit ?: return
         val directory = current.directory ?: return
-        if (current.saving || !edit.changed || edit.duplicate(directory) || !current.can(edit.action, client.me.id)) return
+        if (current.saving || !current.valid(edit)) return
         val input = edit.input
-        for (rule in edit.changedRules) {
-            val permission = input.permission(rule) ?: return
-            if (current.settings?.rules?.get(rule)?.valid(permission, directory) != true) return
-        }
-        if (input.subgroups.any { input.id in directory.closure(it) }) return
-        if (edit.action == GroupAction.Members) {
-            val before = edit.original ?: return
-            if ((!before.members.containsAll(input.members) || !before.subgroups.containsAll(input.subgroups)) && !current.canChangeMember(true, client.me.id)) return
-            if ((!input.members.containsAll(before.members) || !input.subgroups.containsAll(before.subgroups)) && !current.canChangeMember(false, client.me.id)) return
-        }
+        cache.groups = null
+        suggestions = null
         current = current.copy(saving = true, problem = null)
         request = scope.launch {
             try {
+                checkDirectory { fresh -> fresh.valid(edit) && edit.sameChoices(directory, requireNotNull(fresh.directory)) }
                 val id = client.saveGroup(edit.copy(input = input.copy(name = edit.name)))
                 ensureActive()
                 current = current.copy(edit = null, saving = false, path = if (edit.original == null) listOf(id) else current.path)
@@ -223,8 +284,15 @@ class UserGroups(private val client: ChatClient, private val scope: CoroutineSco
     }
 
     fun open(id: Long? = null) {
+        if (current.edit != null || current.saving) return
         current = current.copy(path = listOfNotNull(id))
-        load()
+        browse()
+    }
+
+    private fun browse() {
+        val data = cache.groups ?: return load()
+        request?.cancel()
+        current = current.copy(directory = data, loading = false, problem = null, mentionAliases = null)
     }
 
     fun select(id: Long) {
@@ -250,19 +318,22 @@ class UserGroups(private val client: ChatClient, private val scope: CoroutineSco
     }
 
     fun invalidate() {
+        cache.groups = null
         suggestions = null
         if (current.path != null || current.directory != null || current.loading || current.profile != null || current.problem != null) load()
     }
 
     fun load() {
         suggestions = null
+        val mentions = current.path == null && current.profile == null
+        if (!mentions) cache.groups = null
         if (current.edit != null || current.saving) {
             stale = true
             return
         }
         stale = false
         request?.cancel()
-        val mentions = current.path == null && current.profile == null
+        val version = cache.directoryVersion
         current = current.copy(loading = true, problem = null, mentionAliases = null)
         request = scope.launch {
             try {
@@ -275,10 +346,11 @@ class UserGroups(private val client: ChatClient, private val scope: CoroutineSco
                         mentionAliases = candidates?.aliases)
                     return@launch
                 }
-                val browsing = current.path != null
-                fun directory() = GroupDirectory(groups.associateBy { it.id }, people).also { if (browsing) it.browser }
+                fun directory() = GroupDirectory(groups.associateBy { it.id }, people).also { if (!mentions) it.browser }
                 val data = if (groups.size < 512) directory() else withContext(Dispatchers.Default) { directory() }
                 ensureActive()
+                if (!mentions && cache.queue != null && version == cache.directoryVersion && data.people.size <= 20_000 &&
+                    groups.size <= 5_000 && groups.sumOf { it.members.size.toLong() + it.subgroups.size } <= 200_000) cache.groups = data
                 current = current.copy(directory = data, loading = false,
                     mentionAliases = candidates?.aliases)
             } catch (e: Exception) {
