@@ -86,11 +86,11 @@ internal fun rememberAttachmentPicker(tools: ComposerTools): (AttachmentSource) 
         if (!success) tools.cancelPicker(token)
         else tools.picked(token, 1, reviewSingle = true) { CameraProvider.photo(app, token).capturedPhoto() }
     }
-    return pick@{ source ->
-        if (pending?.let(tools::isPicking) == true) return@pick
+    fun pick(source: AttachmentSource) {
+        if (pending?.let(tools::isPicking) == true) return
         val token = UUID.randomUUID().toString()
         val photo = if (source == AttachmentSource.Camera) CameraProvider.photo(app, token) else null
-        if (!tools.startPicker(token, photo?.let { { CameraProvider.discard(it) } })) return@pick
+        if (!tools.startPicker(token, photo?.let { { CameraProvider.discard(it) } })) return
         pending = token
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
@@ -113,6 +113,14 @@ internal fun rememberAttachmentPicker(tools: ComposerTools): (AttachmentSource) 
                 Toast.makeText(app, R.string.picker_unavailable, Toast.LENGTH_SHORT).show()
             }
         }
+    }
+    // Android also requires the declared camera permission for ACTION_IMAGE_CAPTURE.
+    val permission = rememberLauncherForActivityResult(RequestPermission()) { granted ->
+        if (granted) pick(AttachmentSource.Camera)
+    }
+    return { source ->
+        if (source == AttachmentSource.Camera && !app.cameraAllowed()) permission.launch(android.Manifest.permission.CAMERA)
+        else pick(source)
     }
 }
 

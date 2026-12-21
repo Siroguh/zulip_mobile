@@ -5,6 +5,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.*
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
@@ -19,19 +20,31 @@ class OpenCode internal constructor(builder: OkHttpClient.Builder) : WritingServ
         builder.followRedirects(false).retryOnConnectionFailure(false).callTimeout(30, TimeUnit.SECONDS).build()
     }
 
-    override suspend fun pair(link: String): WriterConnection {
-        val url = link.toHttpUrl()
-        require(url.isHttps && url.username.isEmpty() && url.password.isEmpty() && url.query == null && url.fragment == null)
-        require(url.encodedPath.matches(Regex("/auth/connect/[A-Za-z0-9_-]+")))
-        val token = exchange(url).string("token")
-        require(!token.isNullOrBlank())
-        return WriterConnection(url.newBuilder().encodedPath("/").build().toString().dropLast(1), token)
+    companion object {
+        /** Preview the exact origin before either a QR scan or a paste can cause network traffic. */
+        fun pairingOrigin(link: String): String? {
+            val url = link.trim().toHttpUrlOrNull() ?: return null
+            if (!url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() || url.query != null || url.fragment != null ||
+                !url.encodedPath.matches(Regex("/auth/connect/[A-Za-z0-9_-]+"))) return null
+            return url.newBuilder().encodedPath("/").build().toString().dropLast(1)
+        }
     }
 
-    private suspend fun WriterConnection.api(path: String, body: JsonObject? = null, page: Boolean = false, cursor: String? = null): JsonObject {
-        val url = "$origin/api/session$path".toHttpUrl().newBuilder().apply {
-            if (cursor != null) addQueryParameter("cursor", cursor) else if (page) addQueryParameter("order", "asc")
-        }.build()
+    override suspend fun pair(link: String): WriterConnection {
+        val origin = requireNotNull(pairingOrigin(link))
+        val token = exchange(link.trim().toHttpUrl()).string("token")
+        require(!token.isNullOrBlank())
+        return WriterConnection(origin, token)
+    }
+
+    override suspend fun version(connection: WriterConnection): String {
+        val version = connection.api("info").string("version")
+        return requireNotNull(version?.takeIf { it.matches(Regex("[A-Za-z0-9.+_-]{1,80}")) })
+    }
+
+    private suspend fun WriterConnection.api(path: String, body: JsonObject? = null,
+                                             query: HttpUrl.Builder.() -> Unit = {}): JsonObject {
+        val url = "$origin/api/$path".toHttpUrl().newBuilder().apply(query).build()
         require(url.isHttps)
         return exchange(url, Credentials.basic("opencode", token), body)
     }
@@ -39,7 +52,7 @@ class OpenCode internal constructor(builder: OkHttpClient.Builder) : WritingServ
     override suspend fun submit(connection: WriterConnection, request: WritingRequest) {
         val session = "ses_${request.id}"
         val prompt = "msg_${request.id}"
-        val created = connection.api("", buildJsonObject {
+        val created = connection.api("session", buildJsonObject {
             put("id", session)
             put("title", "Rill")
             putJsonArray("permissions") {
@@ -47,7 +60,7 @@ class OpenCode internal constructor(builder: OkHttpClient.Builder) : WritingServ
             }
         })
         check(created.getValue("data").jsonObject.string("id") == session)
-        val queued = connection.api("/$session/prompt", buildJsonObject {
+        val queued = connection.api("session/$session/prompt", buildJsonObject {
             put("id", prompt)
             put("text", "Write a Zulip message for me in the language of my instruction unless specified. " +
                 "Return only the message body in Zulip Markdown. Do not use tools or send anything.\n\n${request.instruction}")
@@ -57,10 +70,13 @@ class OpenCode internal constructor(builder: OkHttpClient.Builder) : WritingServ
 
     override suspend fun answer(connection: WriterConnection, request: WritingRequest): String? {
         var cursor: String? = null
+        val seen = mutableSetOf<String>()
         var matched = false
         var reply: JsonObject? = null
         do {
-            val page = connection.api("/ses_${request.id}/message", page = true, cursor = cursor)
+            val page = connection.api("session/ses_${request.id}/message") {
+                if (cursor == null) addQueryParameter("order", "asc") else addQueryParameter("cursor", cursor)
+            }
             for (item in page.getValue("data").jsonArray) {
                 val message = item.jsonObject
                 when (message.string("type")) {
@@ -79,6 +95,7 @@ class OpenCode internal constructor(builder: OkHttpClient.Builder) : WritingServ
                 }
             }
             cursor = page.getValue("cursor").jsonObject.string("next")
+            if (cursor != null) check(seen.add(cursor) && seen.size <= 32)
         } while (cursor != null)
         return null
     }
@@ -112,6 +129,7 @@ class OpenCode internal constructor(builder: OkHttpClient.Builder) : WritingServ
 fun demoWriter(): WriterStorage {
     val service = object : WritingService {
         override suspend fun pair(link: String): WriterConnection = error("Demo is already connected")
+        override suspend fun version(connection: WriterConnection): String = error("No demo server")
         override suspend fun submit(connection: WriterConnection, request: WritingRequest) = Unit
         override suspend fun answer(connection: WriterConnection, request: WritingRequest): String {
             kotlinx.coroutines.delay(3000)

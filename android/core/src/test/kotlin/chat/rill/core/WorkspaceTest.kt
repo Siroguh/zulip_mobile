@@ -21,6 +21,7 @@ class WorkspaceTest {
         var polls = 0
         val service = object : WritingService {
             override suspend fun pair(link: String) = connection
+            override suspend fun version(connection: WriterConnection) = "2.6.6"
             override suspend fun submit(connection: WriterConnection, request: WritingRequest) {
                 assertEquals(saved?.id, request.id)
                 submissions++

@@ -1,5 +1,9 @@
 package chat.rill.android.workspace
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -7,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -15,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
+import chat.rill.server.OpenCode
 
 @Composable
 internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversation, expanded: Boolean,
@@ -36,23 +42,41 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
 
     // Neither field participates in saved instance state or the Zulip draft lifecycle.
     var link by remember(writing.origin) { mutableStateOf("") }
-    var instruction by remember(request?.id) { mutableStateOf("") }
+    var instruction by remember(request?.id, writing.origin) { mutableStateOf("") }
+    var change by remember { mutableStateOf(false) }
+    var connecting by remember { mutableStateOf(false) }
     val busy = writing.saving
+    val pairing = writing.origin == null || change
+    val preview = remember(link) { OpenCode.pairingOrigin(link) }
+    LaunchedEffect(connecting, writing) {
+        if (connecting && !busy) {
+            connecting = false
+            if (writing.issue == null) {
+                change = false
+                link = ""
+            }
+        }
+    }
     AlertDialog(onDismissRequest = close, containerColor = palette.surface,
         title = { Text(stringResource(R.string.write_opencode), style = type.titleLarge) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (writing.origin == null) {
-                    Text(stringResource(R.string.writer_pair_info))
-                    Field(link, { link = it }, stringResource(R.string.writer_link), enabled = !busy,
-                        transformation = PasswordVisualTransformation(), keyboard = KeyboardOptions(keyboardType = KeyboardType.Password))
+                if (pairing) {
+                    PairingInput(link, preview, !busy) { link = it }
                 } else {
                     Text(if (writer.demo) stringResource(R.string.writer_demo) else writing.origin.orEmpty(),
                         style = type.bodySmall, color = palette.onSurfaceVariant)
                     if (request == null) {
                         if (!writer.demo) Text(stringResource(R.string.writer_privacy))
                         Field(instruction, { instruction = it }, stringResource(R.string.writer_prompt), maxLines = 6, enabled = !busy)
-                        if (!writer.demo) TextButton(writer::disconnect, enabled = !busy) { Text(stringResource(R.string.writer_disconnect)) }
+                        if (!writer.demo) {
+                            TextButton(writer::testConnection, enabled = !busy) { Text(stringResource(R.string.writer_test)) }
+                            writing.version?.let { Text(stringResource(R.string.writer_connected, it), style = type.bodyMedium) }
+                            FlowRow {
+                                TextButton({ change = true }, enabled = !busy) { Text(stringResource(R.string.writer_change)) }
+                                TextButton(writer::disconnect, enabled = !busy) { Text(stringResource(R.string.writer_disconnect)) }
+                            }
+                        }
                     } else {
                         Text(request.label, style = type.titleSmall)
                         if (!here) Text(stringResource(R.string.writer_elsewhere))
@@ -76,18 +100,20 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
                         TextButton({ writer.discard(request); close() }, enabled = !busy) { Text(stringResource(R.string.discard)) }
                     }
                 }
-                writing.issue?.let { issue ->
+                if (busy && request == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                writing.issue?.takeUnless { pairing && it == WritingIssue.Test }?.let { issue ->
                     Text(stringResource(when (issue) {
                         WritingIssue.Pair -> R.string.writer_pair_error
                         WritingIssue.Connection -> R.string.writer_connection_error
                         WritingIssue.Generation -> R.string.writer_generation_error
                         WritingIssue.Storage -> R.string.writer_storage_error
+                        WritingIssue.Test -> R.string.writer_test_error
                     }), color = palette.error)
                 }
             }
         }, confirmButton = {
             when {
-                writing.origin == null -> TextButton({ writer.pair(link) }, enabled = !busy && link.isNotBlank()) {
+                pairing -> TextButton({ connecting = true; writer.pair(link) }, enabled = !busy && preview != null) {
                     Text(stringResource(R.string.writer_pair))
                 }
                 request == null -> TextButton({ writer.compose(chat, instruction) }, enabled = !busy && instruction.isNotBlank()) {
@@ -100,4 +126,40 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
                 else -> Unit
             }
         }, dismissButton = { TextButton(close) { Text(stringResource(R.string.close)) } })
+}
+
+@Composable
+private fun PairingInput(link: String, preview: String?, enabled: Boolean, update: (String) -> Unit) {
+    val context = LocalContext.current
+    var scanning by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<Int?>(null) }
+    val permission = rememberLauncherForActivityResult(RequestPermission()) { allowed ->
+        if (allowed) scanning = true else problem = R.string.writer_camera_error
+    }
+    fun accept(text: String) {
+        problem = if (text.isBlank()) R.string.writer_invalid else null
+        update(text.trim())
+    }
+    Text(stringResource(R.string.writer_pair_info))
+    FlowRow {
+        TextButton({
+            problem = null
+            when {
+                !context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA) -> problem = R.string.writer_camera_error
+                context.cameraAllowed() -> scanning = true
+                else -> permission.launch(Manifest.permission.CAMERA)
+            }
+        }, enabled = enabled) { Text(stringResource(R.string.writer_scan)) }
+        TextButton({
+            val clip = context.readClip()?.takeIf { it.itemCount == 1 }?.getItemAt(0)
+            accept(clip?.text?.toString().orEmpty())
+        }, enabled = enabled) { Text(stringResource(R.string.writer_paste)) }
+    }
+    Field(link, { problem = null; update(it) }, stringResource(R.string.writer_link), enabled = enabled,
+        transformation = PasswordVisualTransformation(), keyboard = KeyboardOptions(keyboardType = KeyboardType.Password))
+    if (preview != null) Text(preview, style = type.titleSmall)
+    if (problem != null || preview == null && link.isNotBlank()) {
+        Text(stringResource(problem ?: R.string.writer_invalid), color = palette.error)
+    }
+    if (scanning) PairingCamera({ scanning = false }) { scanning = false; accept(it) }
 }

@@ -14,6 +14,7 @@ class WritingRequest(val destination: String, val label: String, val instruction
 
 interface WritingService {
     suspend fun pair(link: String): WriterConnection
+    suspend fun version(connection: WriterConnection): String
     suspend fun submit(connection: WriterConnection, request: WritingRequest)
     /** Null while queued or generating. Never return streamed or intermediate content. */
     suspend fun answer(connection: WriterConnection, request: WritingRequest): String?
@@ -24,9 +25,9 @@ class WriterStorage(val service: WritingService, val connection: WriterConnectio
                     val request: WritingRequest? = null, val demo: Boolean = false,
                     val save: suspend (WriterConnection?, WritingRequest?) -> Unit)
 
-enum class WritingIssue { Pair, Connection, Generation, Storage }
+enum class WritingIssue { Pair, Connection, Generation, Storage, Test }
 data class WritingState(val origin: String?, val request: WritingRequest?, val saving: Boolean = false,
-                        val issue: WritingIssue? = null)
+                        val issue: WritingIssue? = null, val version: String? = null)
 
 /** One outstanding composition per account. Only the initial handoff needs to finish before leaving. */
 class MessageWriter internal constructor(private val scope: CoroutineScope, storage: WriterStorage) {
@@ -61,7 +62,7 @@ class MessageWriter internal constructor(private val scope: CoroutineScope, stor
     }
 
     fun pair(link: String) {
-        if (connection != null || mutable.value.saving) return
+        if (demo || mutable.value.request != null || mutable.value.saving) return
         mutable.update { it.copy(saving = true, issue = null) }
         work = scope.launch {
             try {
@@ -70,6 +71,22 @@ class MessageWriter internal constructor(private val scope: CoroutineScope, stor
                 throw e
             } catch (_: Exception) {
                 mutable.update { it.copy(saving = false, issue = WritingIssue.Pair) }
+            }
+        }
+    }
+
+    fun testConnection() {
+        val server = connection ?: return
+        if (demo || mutable.value.request != null || mutable.value.saving) return
+        mutable.update { it.copy(saving = true, version = null, issue = null) }
+        work = scope.launch {
+            try {
+                val version = service.version(server)
+                mutable.update { it.copy(saving = false, version = version) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                mutable.update { it.copy(saving = false, issue = WritingIssue.Test) }
             }
         }
     }

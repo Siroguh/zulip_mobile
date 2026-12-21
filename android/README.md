@@ -431,7 +431,9 @@ Your own sends start read even with automatic reading disabled. Scheduled messag
 
 ## Message tools
 
-**Message tools → Write with OpenCode** connects this account to a trusted [OpenCode V2 server](https://opencode.ai/docs/build/api/). Paste a one-time `https://…/auth/connect/…` link from `opencode pair` for a server reachable from the phone. The pairing token grants server access. Rill encrypts it with the account’s local request and removes it on disconnect or sign-out. The demo uses a fixed local reply.
+**Message tools → Write with OpenCode** connects this account to a trusted [OpenCode V2 server](https://opencode.ai/docs/build/api/). Run `opencode pair --url https://your-server` on the machine running OpenCode, using its HTTPS address reachable from the phone. Choose **Scan QR code** or **Paste link**, check the displayed server and tap **Connect**. Scanning is local and saves no photos. Android asks for camera access when scanning or taking a photo. Pasting works without camera access.
+
+**Test connection** checks authenticated server access and shows the version without creating a session. **Change server** keeps the current connection until a new pairing succeeds. The pairing token grants server access. Rill encrypts it with the account’s local request and removes it on disconnect or sign-out. The demo uses a fixed local reply.
 
 Enter an instruction and tap **Generate**. Rill starts a new session with tools denied and sends only the instruction and writing directions. OpenCode and its configured model process that text. Once accepted, OpenCode can finish while Rill is closed. Keep OpenCode running. Return to the same conversation and tap **Review OpenCode reply**. **Insert** or **Append to draft** lets you edit the result and send it as yourself with the usual Zulip controls.
 

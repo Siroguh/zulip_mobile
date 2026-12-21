@@ -1,5 +1,6 @@
 {
   "pair": {"token":"synthetic-only"},
+  "info": {"version":"2.6.6","pid":100,"urls":[],"paths":{"tmp":"/example"}},
   "created": {"data":{"id":"ses_11111111-2222-4333-8444-555555555555"}},
   "queued": {"data":{"id":"msg_11111111-2222-4333-8444-555555555555","sessionID":"ses_11111111-2222-4333-8444-555555555555","type":"user","time":{"created":1},"payload":{"text":"Confirm receipt"},"delivery":"steer"}},
   "running": {"data":[

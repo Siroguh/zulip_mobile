@@ -37,6 +37,13 @@ class OpenCodeTest {
             assertEquals("application/json", pair.headers["Accept"])
             assertNull(pair.headers["Authorization"])
             val auth = Credentials.basic("opencode", "synthetic-only")
+            assertEquals("https://writer.example.org:8443", OpenCode.pairingOrigin(link.replace(".org/", ".org:8443/")))
+            server.reply("info")
+            assertEquals("2.6.6", client.version(connection))
+            val test = server.takeRequest()
+            assertEquals("GET", test.method)
+            assertEquals("/api/info", test.url.encodedPath)
+            assertEquals(auth, test.headers["Authorization"])
             repeat(2) {
                 server.reply("created")
                 server.reply("queued")

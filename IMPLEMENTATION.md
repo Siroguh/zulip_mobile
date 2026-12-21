@@ -39,7 +39,7 @@ Tap **Getting started with Rill** to browse channels, find topics, catch up in I
 
 - Start a topic, a one-to-one conversation or a group DM. Reply privately, mention a sender, quote messages or forward several messages together.
 - Write in the compact or expanded composer. Look up another conversation without changing where the reply will go. Preview a message, schedule it or set a reminder.
-- [Write with OpenCode](android/README.md#message-tools) using a paired HTTPS server. Once accepted, one request per account can finish while Rill is closed. Review the reply in its original conversation, append it to your draft and send it yourself.
+- [Write with OpenCode](android/README.md#message-tools) by scanning a QR code or pasting an HTTPS pairing link. Test the connection without starting a session. Once accepted, one request per account can finish while Rill is closed. Review the reply in its original conversation, append it to your draft and send it yourself.
 - Format text, lists, quotes, links, tables, spoilers and code. Insert mentions, emoji, local times, saved snippets and call links. Create and participate in polls and shared to-do lists.
 - Keep multiple local drafts per conversation. Save drafts to Zulip separately. If a send is interrupted, **Check latest** lets you look for the message before sending again.
 - React, star, collapse or report messages. See read receipts and edit history where permitted. Edit, remove content, delete or move messages. Follow, mute, resolve or reopen topics.

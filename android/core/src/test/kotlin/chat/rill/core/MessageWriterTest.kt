@@ -13,6 +13,7 @@ class MessageWriterTest {
     private val answer = CompletableDeferred<String>()
     private val service = object : WritingService {
         override suspend fun pair(link: String) = connection
+        override suspend fun version(connection: WriterConnection) = "2.6.6"
         override suspend fun submit(connection: WriterConnection, request: WritingRequest) {
             submissions += request
             if (submissions.size == 1) error("Dropped acknowledgement")
@@ -28,6 +29,10 @@ class MessageWriterTest {
         writer.pair("test")
         runCurrent()
         assertSame(connection, paired)
+        writer.testConnection()
+        runCurrent()
+        assertEquals("2.6.6", writer.state.value.version)
+        assertTrue(submissions.isEmpty())
         writer.compose(chat, "Private instruction")
         runCurrent()
         assertEquals(WritingIssue.Connection, writer.state.value.issue)
@@ -54,6 +59,26 @@ class MessageWriterTest {
         advanceUntilIdle()
         assertEquals(WritingIssue.Storage, writer.state.value.issue)
         assertNull(writer.state.value.request)
+        assertTrue(submissions.isEmpty())
+    }
+
+    @Test fun `failed re-pair keeps the original server and checking it never dispatches a prompt`() = runTest {
+        val failing = object : WritingService by service {
+            override suspend fun pair(link: String): WriterConnection = error("Expired")
+            override suspend fun version(connection: WriterConnection): String {
+                assertSame(this@MessageWriterTest.connection, connection)
+                return "2.6.6"
+            }
+        }
+        val writer = MessageWriter(this, WriterStorage(failing, connection) { _, _ -> fail("Unexpected write") })
+        writer.pair("expired")
+        runCurrent()
+        assertEquals(WritingIssue.Pair, writer.state.value.issue)
+        assertEquals(connection.origin, writer.state.value.origin)
+        writer.testConnection()
+        runCurrent()
+        assertEquals("2.6.6", writer.state.value.version)
+        assertNull(writer.state.value.issue)
         assertTrue(submissions.isEmpty())
     }
 }

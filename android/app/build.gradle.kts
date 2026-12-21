@@ -56,6 +56,11 @@ dependencies {
     implementation(libs.compose.material)
     implementation(libs.activity)
     implementation(libs.browser)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
+    implementation(libs.zxing)
+    testImplementation(libs.junit)
     implementation(libs.lifecycle.compose)
     implementation(libs.lifecycle.viewmodel)
 }

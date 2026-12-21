@@ -1,6 +1,14 @@
 <resources>
     <string name="write_opencode">Write with OpenCode</string>
-    <string name="writer_pair_info">Paste a one-time HTTPS pairing link from your trusted OpenCode server. Rill stores the connection on this device for this account.</string>
+    <string name="writer_pair_info">Run opencode pair on your server. Scan the QR code or paste the HTTPS pairing link. Check the server address before connecting.</string>
+    <string name="writer_scan">Scan QR code</string>
+    <string name="writer_paste">Paste link</string>
+    <string name="writer_camera_error">Camera unavailable. Allow camera access or paste a pairing link.</string>
+    <string name="writer_invalid">Use an HTTPS OpenCode pairing link. For a remote server, run opencode pair --url https://your-server on that server.</string>
+    <string name="writer_test">Test connection</string>
+    <string name="writer_connected">Connected · OpenCode %1$s</string>
+    <string name="writer_test_error">Connection failed. Check the server address and network, or pair again.</string>
+    <string name="writer_change">Change server</string>
     <string name="writer_link">Pairing link</string>
     <string name="writer_pair">Connect</string>
     <string name="writer_disconnect">Disconnect</string>
