@@ -9839,6 +9839,78 @@ class WorkspaceTest {
         assertEquals(listOf(add), writes)
     }
 
+    @Test fun `reset review excludes private settings and bots and sends one reviewed human audience`() = runTest {
+        val actor = OrganizationUser(Person(1, "Alex"), UserRole.Owner, true)
+        val directory = listOf(actor.copy(person = Person(8, "Inactive"), active = false, role = UserRole.Member),
+            actor.copy(person = Person(6, "Guest"), role = UserRole.Guest), actor,
+            actor.copy(person = Person(7, "Bot"), role = UserRole.Bot), actor.copy(person = Person(9, "Removed"), deleted = true))
+        val defaults = PreferenceState(mapOf(Preference.HomeView to Setting.Home.Inbox, Preference.Digest to Setting.Toggle(true),
+            Preference.EmailVisibility to Setting.EmailAudience.Everyone, Preference.DraftSync to Setting.Toggle(false)))
+        var level = 443
+        var calls = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun myAccount() = Profile(me, actor.role)
+            override suspend fun currentRole() = actor.role
+            override suspend fun organizationUsers() = directory
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false),
+                level = level, newUsers = defaults, resetLanguage = Setting.Language("es"))
+            override suspend fun resetPreference(key: Preference, value: Setting, ids: List<Long>, preserve: Boolean) {
+                calls++; assertEquals(listOf(1L, 6L, 8L), ids); assertFalse(preserve)
+                assertEquals(Preference.DraftSync, key); assertEquals(Setting.Toggle(false), value)
+                delay(50)
+            }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        fun panel() = settings.state.value!!
+        val reset = settings.reset
+        fun review() = reset.state.value!!
+        settings.open(); advanceUntilIdle(); assertTrue(panel().resetValues.isEmpty())
+        level++; settings.open(); advanceUntilIdle()
+        assertEquals(setOf(Preference.HomeView, Preference.Language, Preference.DraftSync), panel().resetValues.keys)
+        settings.openReset(panel(), Preference.EmailVisibility); assertNull(reset.state.value)
+        settings.openReset(panel(), Preference.DraftSync); advanceUntilIdle()
+        assertTrue(review().preserve); assertFalse(review().ready)
+        assertEquals(listOf(8L), review().audience!!.inactive)
+        reset.acknowledge(true); val old = review(); reset.preserve(false); reset.submit(old); reset.submit(review())
+        advanceUntilIdle(); assertEquals(0, calls)
+        reset.acknowledge(true); val target = review(); reset.submit(target); reset.submit(target); reset.close(); settings.close()
+        assertEquals(ResetStage.Saving, review().stage); advanceUntilIdle()
+        assertEquals(ResetStage.Saved, review().stage); assertEquals(1, calls)
+        reset.close(); assertNull(reset.state.value)
+    }
+
+    @Test fun `preference resets recheck authorization membership and defaults and never retry uncertain writes`() = runTest {
+        var actor = OrganizationUser(Person(1, "Alex"), UserRole.Administrator, true)
+        var home = Setting.Home.Recent
+        var member = OrganizationUser(Person(2, "Sam"), UserRole.Member, true)
+        var calls = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = actor.role
+            override suspend fun myAccount() = Profile(me, actor.role)
+            override suspend fun organizationUsers() = listOf(actor, member)
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false),
+                level = 530, newUsers = PreferenceState(mapOf(Preference.HomeView to home)))
+            override suspend fun resetPreference(key: Preference, value: Setting, ids: List<Long>, preserve: Boolean) {
+                calls++; assertTrue(preserve); throw ChatFailure(Problem.Network)
+            }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        val reset = settings.reset
+        fun tryReset(change: () -> Unit): ResetStage {
+            reset.close(); settings.open(); advanceUntilIdle()
+            settings.openReset(settings.state.value!!, Preference.HomeView); advanceUntilIdle()
+            val review = reset.state.value!!; assertTrue(review.ready)
+            change(); reset.submit(review); advanceUntilIdle(); reset.submit(review); advanceUntilIdle()
+            return reset.state.value!!.stage
+        }
+        assertEquals(ResetStage.Changed, tryReset { settings.apply(setOf(Change.People)) })
+        assertEquals(ResetStage.Changed, tryReset { member = member.copy(person = Person(3, "Pat")) })
+        assertEquals(ResetStage.Changed, tryReset { home = Setting.Home.Inbox })
+        assertEquals(ResetStage.Changed, tryReset { actor = actor.copy(role = UserRole.Member) })
+        assertEquals(0, calls); actor = actor.copy(role = UserRole.Administrator)
+        assertEquals(ResetStage.Unconfirmed, tryReset {}); assertEquals(1, calls)
+    }
+
     @Test fun `new user preferences recheck role choices and reviewed value then reconcile an uncertain save once`() = runTest {
         var role = UserRole.Administrator
         val home = Preference.HomeView

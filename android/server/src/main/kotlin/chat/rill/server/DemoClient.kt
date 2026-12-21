@@ -121,7 +121,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         code, joining = joinPolicy, signIn = signIn, externalProviders = providers, permissions = organizationRules, gifs = gifSettings,
         previews = previews, messages = messageSettings, profile = organizationProfile, identity = identity, calls = callPolicy,
         defaultAvatar = defaultAvatar, moderation = moderation, notices = notices, notifications = notifications, images = images,
-        deletion = DeletionPolicy(null, null))
+        deletion = DeletionPolicy(null, null), resetLanguage = language)
     override suspend fun deactivateOrganization(days: Int?) {
         if (currentRole() != UserRole.Owner || days != null && days < 0) throw ChatFailure(Problem.Forbidden)
         // Successful local sign-out discards the synthetic organization.
@@ -834,7 +834,18 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         digest = notifications?.digests == true, cloud = cloud, emailContent = notifications?.emailContent != false)
     private var newUsers = PreferenceState(preferences, notificationOptions(cloud = false),
         level, initialSettings.emojiChoices()).newUserSettings()
+    private val personalChoices = mutableSetOf<Preference>()
+    override suspend fun resetPreference(key: Preference, value: Setting, ids: List<Long>, preserve: Boolean) {
+        if (!isAdmin() || !key.canReset(level) || ids.isEmpty() || ids.any { accounts[it]?.bot != false })
+            throw ChatFailure(Problem.Forbidden)
+        if (me.id !in ids || preserve && key in personalChoices || preferences[key] == value) return
+        val clear = key == Preference.DraftSync && value == Setting.Toggle(false)
+        if (key == Preference.DraftSync && value is Setting.Toggle) library.sync(value.enabled)
+        preferences = preferences + (key to value)
+        userUpdates.emit(setOf(Change.Preferences(mapOf(key to value), draftsCleared = clear)))
+    }
     override suspend fun setPreference(key: Preference, value: Setting) {
+        if (preferences[key] != value) personalChoices.add(key)
         if (key == Preference.DraftSync && value is Setting.Toggle) library.sync(value.enabled)
         preferences = preferences + (key to value)
     }

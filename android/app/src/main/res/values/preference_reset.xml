@@ -1,0 +1,17 @@
+<resources>
+    <string name="reset_existing">Reset settings for existing users</string>
+    <string name="reset_find">Search settings</string>
+    <string name="reset_help">Choose one setting to apply its current default. You’ll review who is included before anything changes.</string>
+    <string name="reset_review">Reset user settings?</string>
+    <string name="reset_default">Default: %1$s</string>
+    <string name="reset_targets">Active accounts: %1$d · Deactivated: %2$d</string>
+    <string name="reset_included">Includes your account and guests. Bots are excluded.</string>
+    <string name="reset_preserve">Keep personal choices</string>
+    <string name="reset_override">Reset everyone, including users who changed this setting</string>
+    <string name="reset_preserve_hint">Zulip skips anyone who previously set this preference themselves.</string>
+    <string name="reset_drafts_warning">I understand that disabling synchronization permanently deletes affected users’ server drafts.</string>
+    <string name="reset_apply">Apply default</string>
+    <string name="reset_accepted">Zulip accepted the reset. It doesn’t report how many accounts changed.</string>
+    <string name="reset_changed">The default, user list or your access may have changed. Go back and review the current settings.</string>
+    <string name="reset_uncertain">Rill couldn’t confirm the reset. Check with an affected user before trying again.</string>
+</resources>

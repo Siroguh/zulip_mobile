@@ -129,6 +129,12 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
             problem = panel.failed, changed = panel.changed, close = { language = false }) { settings.changeLanguage(panel, it) }
         return
     }
+    var resetting by remember { mutableStateOf(false) }
+    val reset by settings.reset.state.collectAsStateWithLifecycle()
+    if (reset != null || resetting && panel.resetValues.isNotEmpty()) {
+        ResetPreferencesDialog(panel, settings, organization) { resetting = false }
+        return
+    }
     var defaults by remember { mutableStateOf(false) }
     val hasDefaults = panel.newUsers.values.isNotEmpty() || panel.defaultAvatar != null
     if (defaults && hasDefaults) {
@@ -212,6 +218,9 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
             if (hasDefaults) {
                 HorizontalDivider(color = palette.outlineVariant)
                 ActionButton(stringResource(R.string.new_user_defaults), ready, secondary = true) { defaults = true }
+            }
+            if (panel.resetValues.isNotEmpty()) {
+                ActionButton(stringResource(R.string.reset_existing), ready, secondary = true) { resetting = true }
             }
             if (panel.language != null) {
                 HorizontalDivider(color = palette.outlineVariant)

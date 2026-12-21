@@ -68,7 +68,7 @@ data class OrganizationDefaults(val retention: RetentionPolicy, val welcome: Wel
                                 val calls: CallPolicy? = null, val defaultAvatar: DefaultAvatar? = null,
                                 val moderation: Moderation? = null, val notices: AutomatedNotices? = null,
                                 val notifications: NotificationPolicy? = null, val images: Map<OrganizationImage, ImageSetting> = emptyMap(),
-                                val deletion: DeletionPolicy? = null)
+                                val deletion: DeletionPolicy? = null, val resetLanguage: Setting.Language? = null)
 
 data class OrganizationPanel(
     val policy: RetentionPolicy? = null, val owner: Boolean = false, val loading: Boolean = false,
@@ -76,6 +76,7 @@ data class OrganizationPanel(
     val changed: Boolean = false, val welcome: WelcomeSettings? = null, val level: Int = 0,
     val privacy: Map<OrganizationPrivacy, Boolean> = emptyMap(),
     val newUsers: PreferenceState = PreferenceState(),
+    val resetValues: Map<Preference, Setting> = emptyMap(),
     val language: Setting.Language? = null,
     val code: CodeSettings? = null,
     val gifs: GifPolicy? = null,
@@ -121,6 +122,11 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
     val permissions = OrganizationPermissions(client, scope, muted)
     val usage = UsageStatistics(client, scope) { mutable.value?.let { it.canViewUsage && !it.loading && !it.saving } == true }
     val deactivation = OrganizationDeactivation(client, scope, now) { open() }
+    val reset = PreferenceReset(client, scope) { open() }
+
+    fun openReset(panel: OrganizationPanel, key: Preference) {
+        if (panel === mutable.value) reset.open(panel, key)
+    }
 
     fun openDeactivation(panel: OrganizationPanel) {
         if (panel === mutable.value) deactivation.open(panel)
@@ -165,6 +171,8 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
 
     internal fun apply(changes: Set<Change>) {
         val panel = mutable.value ?: return
+        if (Change.AccountChanged in changes || Change.Registered in changes || Change.Disconnected in changes ||
+            Change.AccessDenied in changes || Change.UserDefaults in changes || Change.People in changes) reset.invalidate()
         linkifiers.apply(changes)
         consents.apply(changes)
         exports.apply(changes)
@@ -222,6 +230,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         val newUsers = if (admin) defaults.newUsers.copy(featureLevel = defaults.level).newUserSettings() else PreferenceState()
         return OrganizationPanel(defaults.retention, role == UserRole.Owner, welcome = welcome, level = defaults.level,
             privacy = privacy, newUsers = newUsers, language = defaults.language.takeIf { admin },
+            resetValues = if (admin) newUsers.resetValues(defaults.level, defaults.resetLanguage) else emptyMap(),
             code = defaults.code.takeIf { admin && defaults.level >= 196 }, canReviewExports = admin && defaults.level >= 295,
             canManageExports = admin, canViewJoining = admin && defaults.joining != null, canManageFields = admin,
             signIn = defaults.signIn.takeIf { admin }, canViewPermissions = admin && defaults.permissions != null,
@@ -249,6 +258,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
                 val latest = snapshot(before)
                 val changed = before.policy != null && (before.policy != latest.policy || before.owner != latest.owner ||
                     before.privacy != latest.privacy || before.newUsers != latest.newUsers || before.language != latest.language ||
+                    before.resetValues != latest.resetValues ||
                     before.code != latest.code || before.signIn != latest.signIn || before.gifs != latest.gifs ||
                     before.previews != latest.previews || before.messages != latest.messages || before.profile != latest.profile ||
                     before.identity != latest.identity || before.calls != latest.calls || before.defaultAvatar != latest.defaultAvatar || before.images != latest.images ||
@@ -495,7 +505,8 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
     }
 
     fun close() {
-        if (mutable.value?.saving == true || deactivation.state.value?.locked == true) return
+        if (mutable.value?.saving == true || deactivation.state.value?.locked == true || reset.state.value?.stage == ResetStage.Saving) return
+        reset.close(reloadChanged = false)
         deactivation.close()
         permissions.dismiss()
         usage.close()

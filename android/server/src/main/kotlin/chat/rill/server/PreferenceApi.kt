@@ -1,6 +1,8 @@
 package chat.rill.server
 
 import chat.rill.core.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 
 private val Preference.property get() = when (this) {
@@ -128,6 +130,17 @@ internal suspend fun Api.setPreference(key: Preference, value: Setting) {
 internal suspend fun Api.setUserDefault(key: Preference, value: Setting) {
     if (!key.supportsDefault(featureLevel)) throw ChatFailure(Problem.Forbidden)
     form<JsonObject>("PATCH", "realm/user_settings_defaults", preferenceField(key, value)).requireApplied()
+}
+
+internal suspend fun Api.resetPreference(key: Preference, value: Setting, ids: List<Long>, preserve: Boolean) = withContext(Dispatchers.IO) {
+    if (!key.canReset(featureLevel) || ids.isEmpty() || ids.any { it <= 0 } || ids.distinct().size != ids.size)
+        throw ChatFailure(Problem.Forbidden)
+    val targets = buildJsonObject {
+        putJsonArray("user_ids") { ids.sorted().forEach { add(it) } }
+        put("skip_if_already_edited", preserve)
+    }
+    val fields = preferenceField(key, value) + ("target_users" to targets.toString())
+    form<JsonObject>("PATCH", "settings", fields).requireApplied()
 }
 
 private fun Api.preferenceField(key: Preference, value: Setting): Map<String, String> {

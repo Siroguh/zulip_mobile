@@ -13,10 +13,6 @@
 - [ ] Translate Rill’s menus, dialogs and accessibility labels.
 - [ ] Add native passkey sign-in.
 
-**Partially implemented**
-
-- [ ] Reset existing users’ preferences to organization defaults, with an option to preserve personal choices.
-
 ## Lower priority
 
 **To do**

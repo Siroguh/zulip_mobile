@@ -350,6 +350,8 @@ private class ZulipClient(
     override suspend fun changeCodeSettings(change: CodeChange) = api.changeCodeSettings(change)
     override suspend fun setOrganizationPrivacy(setting: OrganizationPrivacy, value: Boolean) = api.setOrganizationPrivacy(setting, value)
     override suspend fun setUserDefault(key: Preference, value: Setting) = api.setUserDefault(key, value)
+    override suspend fun resetPreference(key: Preference, value: Setting, ids: List<Long>, preserve: Boolean) =
+        api.resetPreference(key, value, ids, preserve)
     override suspend fun setWelcome(changes: WelcomeSettings) = api.setWelcome(changes)
     override suspend fun sendWelcomeTest(text: String) = api.sendWelcomeTest(text)
     override suspend fun welcomeTestBody(id: Long): MessageBody {

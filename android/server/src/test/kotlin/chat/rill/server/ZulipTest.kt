@@ -2009,6 +2009,47 @@ class ZulipTest {
         }
     }
 
+    @Test fun `bulk reset uses settings with explicit sorted human targets and a server enforced preservation flag`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val ids = listOf(8L, 6L, 1L, 5L, 2L, 4L, 3L)
+            server.registerLevel(client, 443)
+            suspend fun denied(key: Preference, targets: List<Long> = ids) {
+                val error = runCatching { client.resetPreference(key, Setting.Toggle(true), targets, true) }.exceptionOrNull()
+                assertEquals(Problem.Forbidden, (error as ChatFailure).problem)
+            }
+            denied(Preference.Clock24)
+            server.registerLevel(client, 444)
+            for (key in listOf(Preference.PrivateExport, Preference.EmailVisibility, Preference.LoginEmails, Preference.Digest,
+                    Preference.Marketing, Preference.ProfileZone)) denied(key)
+            denied(Preference.Clock24, emptyList()); denied(Preference.Clock24, listOf(1L, 1L))
+            val fixture = json.parseToJsonElement(fixture("reset-user-preference")) as kotlinx.serialization.json.JsonObject
+            for (preserve in listOf(true, false)) {
+                server.reply("""{"result":"success"}""")
+                client.resetPreference(Preference.HomeView, Setting.Home.Inbox, ids, preserve)
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method); assertEquals("/api/v1/settings", request.url.encodedPath)
+                val targets = fixture.getValue("target_users").toString().replace("true", preserve.toString())
+                assertEquals("web_home_view=inbox&target_users=$targets", java.net.URLDecoder.decode(request.body!!.utf8(), "UTF-8"))
+            }
+            server.reply("""{"result":"success","ignored_parameters_unsupported":["target_users"]}""")
+            val failure = runCatching { client.resetPreference(Preference.HomeView, Setting.Home.Recent, ids, true) }.exceptionOrNull()
+            assertEquals(Problem.Server, (failure as ChatFailure).problem)
+            assertTrue(server.takeRequest().body!!.utf8().startsWith("web_home_view=recent_topics&"))
+        }
+    }
+
+    @Test fun `demo honors personal choices separately from organization preferences`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        suspend fun home() = demo.changes().first().filterIsInstance<Change.Preferences>().single().values[Preference.HomeView]
+        demo.setPreference(Preference.HomeView, Setting.Home.Combined)
+        demo.resetPreference(Preference.HomeView, Setting.Home.Inbox, listOf(1L), true)
+        assertEquals(Setting.Home.Combined, home())
+        demo.resetPreference(Preference.HomeView, Setting.Home.Inbox, listOf(1L), false)
+        assertEquals(Setting.Home.Inbox, home())
+        assertEquals(Setting.Home.Recent, demo.organizationDefaults().newUsers.home)
+    }
+
     @Test fun `language settings use plain codes and separate personal and organization endpoints and events`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
@@ -2023,7 +2064,9 @@ class ZulipTest {
             assertTrue(Change.UserDefaults in updates)
             server.reply(fixture("organization-privacy-queue"))
             server.reply("{}")
-            assertEquals(Setting.Language("pt-pt"), client.organizationDefaults().language)
+            val defaults = client.organizationDefaults()
+            assertEquals(Setting.Language("pt-pt"), defaults.language)
+            assertEquals(Setting.Language("es"), defaults.resetLanguage)
             repeat(2) { server.takeRequest() }
             server.reply("""{"result":"success"}""")
             client.setPreference(key, Setting.Language("zh-hans"))

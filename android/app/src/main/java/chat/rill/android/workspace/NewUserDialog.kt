@@ -16,9 +16,9 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 import chat.rill.core.Preference.*
 
-private class DefaultSection(val title: Int, val rows: Map<Preference, Int>)
+internal class DefaultSection(val title: Int, val rows: Map<Preference, Int>)
 
-private val sections = listOf(
+internal val defaultSections = listOf(
     DefaultSection(R.string.navigation_settings, mapOf(
         HomeView to R.string.home_view, EscapeHome to R.string.escape_home, GoToSent to R.string.go_to_sent,
         ChannelView to R.string.channel_opens, TopicOrder to R.string.topic_order, WebRead to R.string.default_read_web,
@@ -89,7 +89,7 @@ internal fun NewUserDialog(panel: OrganizationPanel, settings: OrganizationSetti
                         Symbol(R.drawable.ms_chevron_right)
                     }
                 }
-                for (item in sections) {
+                for (item in defaultSections) {
                     if (item.rows.keys.any(defaults::available)) entry(item.title) { section = item }
                     if (item.title == R.string.default_messages && panel.defaultAvatar != null)
                         entry(R.string.default_pictures) { pictures = true }

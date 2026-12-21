@@ -1207,6 +1207,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 pushDevices.close()
                 organization.usage.close()
                 organization.deactivation.invalidate()
+                organization.reset.invalidate()
                 offlineHistory.disconnect()
                 typing.reset()
                 availability.reset()

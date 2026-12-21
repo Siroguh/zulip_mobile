@@ -38,6 +38,7 @@
   "realm_digest_weekday":1, "realm_message_content_allowed_in_email_notifications":true,
   "realm_require_e2ee_push_notifications":false,
   "realm_user_settings_defaults":{
+    "default_language":"es",
     "send_read_receipts":false, "send_private_typing_notifications":true,
     "send_stream_typing_notifications":false, "receives_typing_notifications":true,
     "presence_enabled":true, "email_address_visibility":3, "hide_ai_features":false,

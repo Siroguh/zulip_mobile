@@ -63,7 +63,8 @@ internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
             previews = data.previewSettings(level), messages = data.messageSettings(level), profile = data.organizationProfile(level),
             identity = data.identityRules(level), calls = data.callPolicy(level), defaultAvatar = data.defaultAvatar(level),
             moderation = data.moderation(level), notices = data.notices(level), notifications = data.notificationPolicy(level),
-            images = data.organizationImages(level), deletion = data.deletionPolicy(level))
+            images = data.organizationImages(level), deletion = data.deletionPolicy(level),
+            resetLanguage = zulipLanguage(fields?.string("default_language")))
     } finally {
         releaseQueue(queue)
     }
