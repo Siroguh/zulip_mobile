@@ -116,7 +116,8 @@ data class OfflineState(val size: OfflineSize?, val copy: OfflineCopy? = null, v
 
 /** A fresh Recent response seeds the copy. Only complete live batches can advance it. */
 class OfflineHistory internal constructor(private val client: ChatClient, private val scope: CoroutineScope,
-                                          private val storage: OfflineStorage?, private val now: () -> Long = { System.currentTimeMillis() / 1000 }) {
+                                          private val storage: OfflineStorage?, private val cache: WorkspaceCache? = null,
+                                          private val now: () -> Long = { System.currentTimeMillis() / 1000 }) {
     private val mutable = MutableStateFlow(OfflineState(storage?.size))
     val state = mutable.asStateFlow()
     private val writes = Mutex()
@@ -254,8 +255,12 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
         mutable.value.size?.let { replace(it, fetch = connected) }
     }
 
-    fun enable(size: OfflineSize = mutable.value.size ?: OfflineSize.Small) =
+    fun enable(size: OfflineSize = mutable.value.size ?: OfflineSize.Small) {
+        // Explicit refresh and size changes still request a fresh server snapshot.
+        val seed = if (!mutable.value.enabled) cache?.recent else null
         replace(size, fetch = true, invalidate = size != mutable.value.size)
+        if (seed != null) recent?.complete(seed)
+    }
     fun remove() = replace(null, fetch = false)
 
     private fun replace(size: OfflineSize?, fetch: Boolean, invalidate: Boolean = true) {
@@ -281,10 +286,7 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
                 val joined = subscriptions ?: client.subscriptions().associateBy { it.channel.id }
                 ensureActive()
                 subscriptions = joined
-                // A normal foreground refresh only asks for 75 rows. It can satisfy a
-                // larger copy only if it reaches the start of accessible history.
-                val page = recentPage?.takeIf { it.oldest || it.messages.size >= size.limit }
-                    ?: client.messages(Feed.Recent, Position.Latest, size.limit)
+                val page = completeRecent(recentPage, size.limit)
                 ensureActive()
                 if (!page.newest) throw ChatFailure(Problem.Server)
                 save(page, hidden, joined, size)
@@ -298,6 +300,21 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
                 if (recent === pending) recent = null
             }
         }
+    }
+
+    private suspend fun completeRecent(tail: Page?, limit: Int): Page {
+        if (tail == null || !tail.newest || tail.messages.isEmpty() && !tail.oldest)
+            return client.messages(Feed.Recent, Position.Latest, limit)
+        val missing = limit - tail.messages.size
+        if (tail.oldest || missing <= 0) return tail
+        val anchor = tail.messages.first().id
+        val previous = client.messages(Feed.Recent, Position.Before(anchor), missing)
+        currentCoroutineContext().ensureActive()
+        // Older servers can include the anchor. Keep the queue's newer copy of it.
+        val older = previous.messages.dropLastWhile { it.id == anchor }
+        if (older.any { it.id >= anchor } || older.zipWithNext().any { (a, b) -> a.id >= b.id } ||
+            !previous.oldest && older.size < missing) return client.messages(Feed.Recent, Position.Latest, limit)
+        return Page(older + tail.messages, previous.oldest, historyLimited = previous.historyLimited)
     }
 
     private suspend fun save(page: Page, hidden: Set<Long>, joined: Map<Long, Subscription>, size: OfflineSize) {

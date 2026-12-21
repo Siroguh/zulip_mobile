@@ -68,6 +68,7 @@ internal class WorkspaceCache {
     var queue: Any? = null
         private set
     private val connected get() = queue != null
+    val recent: Page? get() = if (connected) pages[key(Feed.Recent)] else null
     private var channels = false
     private var unreadSnapshot = false
     val indexedUnreads get() = channels && unreadSnapshot
@@ -110,7 +111,7 @@ internal class WorkspaceCache {
     fun invalidate(changes: Set<Change>) {
         if (Change.Disconnected in changes || Change.AccessDenied in changes) return clear()
         if (Change.Registered in changes) clear(registered = true)
-        else if (Change.Channels in changes || Change.AccountChanged in changes || Change.People in changes ||
+        else if (Change.Channels in changes || Change.AccountChanged in changes || Change.People in changes || Change.Groups in changes ||
             changes.any { it is Change.Retention || it is Change.Linkifiers || it is Change.MutedUsers || it is Change.Subscriptions }) {
             invalidateMessages()
             people = null

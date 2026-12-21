@@ -677,6 +677,67 @@ class WorkspaceTest {
         assertTrue(history.state.first { !it.busy }.copy!!.rows.single().unread)
     }
 
+    @Test fun `first offline save reuses a live Recent window but manual refresh and invalidation fetch again`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        val messages = (1L..75L).map { Message(it, client.me, first, 100, "Row $it", true) }
+        var fetches = 0
+        client.pageFor = { feed, _ ->
+            assertEquals(Feed.Recent, feed)
+            fetches++
+            Page(messages, false)
+        }
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(client.subscriptions()), Change.MutedUsers(emptySet())))
+        advanceUntilIdle()
+        val count = fetches
+        val change = MessageUpdate.Flags(setOf(75), MessageUpdate.Flag.Read, true)
+        client.updates.emit(setOf(Change.History, Change.MessageUpdates(listOf(change))))
+        runCurrent()
+        val history = store.offlineHistory
+        history.enable()
+        val saved = history.state.first { !it.busy }.copy!!
+        assertEquals(75, saved.rows.size)
+        assertFalse(saved.rows.last().unread)
+        assertEquals(count, fetches)
+        history.enable()
+        history.state.first { !it.busy }
+        assertEquals(count + 1, fetches)
+        history.remove(); advanceUntilIdle()
+        store.dispatch(Action.Select(Tab.Channels)); advanceUntilIdle()
+        client.updates.emit(setOf(Change.History)); advanceUntilIdle()
+        history.enable()
+        history.state.first { !it.busy }
+        assertEquals(count + 2, fetches)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `offline pagination accepts a repeated anchor but retries an incomplete range from newest`() = runTest {
+        val client = Client()
+        val rows = (1L..300L).map { Message(it, client.me, first, 100, "Row $it", true) }
+        val calls = mutableListOf<Position>()
+        client.pageFor = { _, position ->
+            calls += position
+            when (position) {
+                Position.Before(226) -> Page(rows.slice(50..224) + rows[225].copy(html = "Stale"), false, newest = false)
+                Position.Before(227) -> Page(rows.slice(100..225), false, newest = false)
+                Position.Latest -> Page(rows.takeLast(250), false)
+                else -> error("unexpected position")
+            }
+        }
+        val history = OfflineHistory(client, this, OfflineStorage(OfflineSize.Medium) { _, _ -> })
+        val state = Workspace(mutesLoaded = true)
+        history.apply(setOf(Change.Registered, Change.MutedUsers(emptySet())), state)
+        for (count in listOf(75, 74)) {
+            if (count == 74) history.apply(setOf(Change.History), state)
+            history.receiver()!!(Page(rows.takeLast(count), false))
+            val saved = history.state.first { !it.busy }.copy!!
+            assertEquals((51L..300L).toList(), saved.rows.map { it.id })
+            assertEquals("Row 226", saved.rows.single { it.id == 226L }.text)
+        }
+        assertEquals(listOf(Position.Before(226), Position.Before(227), Position.Latest), calls)
+    }
+
     @Test fun `larger offline windows survive short foreground refreshes and shrink before a failed fetch`() = runTest {
         val client = Client()
         val limits = mutableListOf<Int>()
@@ -684,8 +745,9 @@ class WorkspaceTest {
         val api = object : ChatClient by client {
             override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
                 assertEquals(Feed.Recent, feed)
-                assertEquals(Position.Latest, position)
                 limits += limit
+                if (position == Position.Before(526)) return Page(messages.dropLast(75).takeLast(limit), oldest = false, newest = false)
+                assertEquals(Position.Latest, position)
                 if (limit == 75) throw ChatFailure(Problem.Network)
                 return Page(messages.takeLast(limit), oldest = false)
             }
@@ -704,7 +766,7 @@ class WorkspaceTest {
         history.receiver()!!(Page(messages.takeLast(10), oldest = true))
         history.state.first { !it.busy }
         assertEquals(10, writes.last().second!!.rows.size)
-        assertEquals(listOf(250, 500), limits)
+        assertEquals(listOf(175, 500), limits)
         history.apply(setOf(Change.NewMessage), state)
         val late = history.receiver()!!
         history.enable(OfflineSize.Small)
@@ -712,7 +774,7 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(OfflineSize.Small to null, writes.last())
         assertEquals(OfflineState(OfflineSize.Small, problem = Problem.Network), history.state.value)
-        assertEquals(listOf(250, 500, 75), limits)
+        assertEquals(listOf(175, 500, 75), limits)
     }
 
     @Test fun `turning off offline storage wins over an already committing write`() = runTest {

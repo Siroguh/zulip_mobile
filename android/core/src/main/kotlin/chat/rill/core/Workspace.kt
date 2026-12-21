@@ -198,7 +198,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val state = mutable.asStateFlow()
     private val offline = MutableStateFlow(false)
     val disconnected = offline.asStateFlow()
-    val offlineHistory = OfflineHistory(client, scope, offlineStorage)
+    private val cache = WorkspaceCache()
+    val offlineHistory = OfflineHistory(client, scope, offlineStorage, cache)
     val offlineReplies = OfflineReplies(drafts, { offlineHistory.state.value.copy })
     private val pending = PendingChanges()
     private var current = mutable.value
@@ -208,7 +209,6 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
     private fun publish() { mutable.value = outbox.display(pending.display(current)) }
     private val history = ArrayDeque<Workspace>()
-    private val cache = WorkspaceCache()
     val localDrafts = drafts.state
     val draftSaveFailed = drafts.writer.failure
     fun retryDraftSave() = drafts.writer.retry()
