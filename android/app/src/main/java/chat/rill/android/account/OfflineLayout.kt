@@ -84,7 +84,7 @@ internal object OfflineLayout {
         is MathNode.Radical -> array("root", math(value.body), value.index?.let(::math))
         is MathNode.Scripts -> array("scripts", math(value.base), value.sub?.let(::math), value.sup?.let(::math), value.stacked)
         is MathNode.Matrix -> array("matrix", value.rows.pack { it.pack(::math) }, value.fence.name)
-        is MathNode.Aligned -> array("aligned", value.rows.pack { it.pack(::math) })
+        is MathNode.Aligned -> array("aligned", value.rows.pack { it.pack(::math) }, JSONArray(value.labels))
     }
 
     private fun readMath(data: JSONArray): MathNode = when (data.getString(0)) {
@@ -96,7 +96,8 @@ internal object OfflineLayout {
         "scripts" -> MathNode.Scripts(readMath(data.getJSONArray(1)), data.optJSONArray(2)?.let(::readMath),
             data.optJSONArray(3)?.let(::readMath), data.getBoolean(4))
         "matrix" -> MathNode.Matrix(data.getJSONArray(1).unpack { it.unpack(::readMath) }, MatrixFence.valueOf(data.getString(2)))
-        "aligned" -> MathNode.Aligned(data.getJSONArray(1).unpack { it.unpack(::readMath) })
+        "aligned" -> MathNode.Aligned(data.getJSONArray(1).unpack { it.unpack(::readMath) },
+            data.optJSONArray(2)?.let { labels -> List(labels.length()) { labels.getString(it) } }.orEmpty())
         else -> error("Unknown offline formula")
     }
 }

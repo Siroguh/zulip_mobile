@@ -39,7 +39,7 @@ internal fun OfflineRow.presentationCost(): Int {
         is MathNode.Fraction -> 4 + math(node.top) + math(node.bottom)
         is MathNode.Radical -> 4 + math(node.body) + math(node.index)
         is MathNode.Scripts -> 4 + math(node.base) + math(node.sub) + math(node.sup)
-        is MathNode.Aligned -> 4 + node.rows.sumOf { it.sumOf(::math) }
+        is MathNode.Aligned -> 4 + node.rows.sumOf { it.sumOf(::math) } + node.labels.sumOf { 4 + it.length }
         is MathNode.Matrix -> 4 + node.rows.sumOf { it.sumOf(::math) }
     }
     fun spans(runs: List<Run>) = runs.sumOf { 8 + math(it.math?.layout) + it.unicode?.name.orEmpty().length + it.unicode?.code.orEmpty().length }

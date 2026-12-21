@@ -31,6 +31,18 @@ class OfflineRecordsTest {
         assertTrue(plain.rows.all { it.blocks.isEmpty() && it.widget == null && it.text == "Sample" })
     }
 
+    @Test fun `offline equations retain labels blank rows and one sided braces`() {
+        val blocks = listOf("""\begin{align}a&=1\tag{A}\\b&=2\notag\\c&=3\end{align}""",
+            """\begin{cases}x&x>0\\0&x<0\end{cases}""").flatMap { MessageBody(localMarkdown("```math\n$it\n```")).blocks }
+        val row = OfflineRow(1, topic.key, "title", "Sam", 1, "Sample", false, blocks = blocks)
+        val copy = OfflineCopy(10, listOf(row), mapOf(topic.key to topic))
+        val restored = OfflineRecords.decode(OfflineRecords.encode(copy), OfflineSize.Small, offline)
+        assertEquals(copy, restored)
+        val nodes = restored.rows.single().blocks.map { (it as Block.Paragraph).spans.single().math!!.layout }
+        assertEquals(listOf("(A)", "", "(1)"), (nodes.first() as MathNode.Aligned).labels)
+        assertEquals(MatrixFence.Cases, (nodes.last() as MathNode.Matrix).fence)
+    }
+
     @Test fun `only positions inside the saved conversation set survive a restart`() {
         val chats = listOf(topic, group)
         val rows = chats.mapIndexed { i, chat -> OfflineRow(i + 1L, chat.key, "title", "Pat", 1, "Sample", false) }

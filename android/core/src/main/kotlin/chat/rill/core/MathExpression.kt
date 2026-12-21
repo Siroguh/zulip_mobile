@@ -20,16 +20,43 @@ sealed interface MathNode {
     data class Radical(val body: MathNode, val index: MathNode?) : MathNode
     data class Scripts(val base: MathNode, val sub: MathNode?, val sup: MathNode?, val stacked: Boolean) : MathNode
     data class Matrix(val rows: List<List<MathNode>>, val fence: MatrixFence) : MathNode
-    data class Aligned(val rows: List<List<MathNode>>) : MathNode
+    /** A single column is centered. Other columns meet in right/left pairs.
+     * An empty label suppresses the number for that row. */
+    data class Aligned(val rows: List<List<MathNode>>, val labels: List<String> = emptyList()) : MathNode
 }
 
 enum class MatrixFence(internal val environment: String, internal val left: String, internal val right: String) {
     None("matrix", "", ""), Round("pmatrix", "(", ")"), Square("bmatrix", "[", "]"), Curly("Bmatrix", "{", "}"),
-    Single("vmatrix", "∣", "∣"), Double("Vmatrix", "∥", "∥")
+    Single("vmatrix", "∣", "∣"), Double("Vmatrix", "∥", "∥"), Cases("cases", "{", "")
 }
 
 internal fun alignedColumns(pairs: Int) = List(pairs) { "right left" }.joinToString(" ")
 internal fun alignedSpacing(pairs: Int) = List(pairs) { "0em" }.joinToString(" 1em ")
+
+internal val equationTag = Regex("""\\tag(\*?)\{([A-Za-z0-9.:-]{1,32})\}""")
+
+// MathML has the same empty marker for automatic and explicit labels. Only
+// accept simple literal tags when the annotation maps unambiguously to rows.
+private fun equationLabels(source: String, numbered: List<Boolean>): List<String>? {
+    val lines = if ("\\tag" in source) {
+        if ('%' in source || source.indexOf("\\begin{") != source.lastIndexOf("\\begin{")) return null
+        source.split("\\\\").takeIf { it.size == numbered.size } ?: return null
+    } else null
+    var number = 0
+    return numbered.mapIndexed { index, show ->
+        val line = lines?.get(index).orEmpty()
+        when {
+            "\\tag" in line -> {
+                val match = equationTag.find(line) ?: return null
+                if (!show || line.indexOf("\\tag") != match.range.first || line.lastIndexOf("\\tag") != match.range.first) return null
+                val (bare, text) = match.destructured
+                if (bare.isEmpty()) "($text)" else text
+            }
+            show -> "(${++number})"
+            else -> ""
+        }
+    }
+}
 
 internal fun Element.mathExpression(): MathExpression? {
     val math = selectFirst(".katex-mathml math") ?: children().singleOrNull { it.normalName() == "math" } ?: return null
@@ -39,7 +66,7 @@ internal fun Element.mathExpression(): MathExpression? {
     val source = annotation.wholeText().takeIf { it.isNotBlank() } ?: return null
     val display = math.attr("display") == "block" || parent()?.hasClass("katex-display") == true
     val root = semantics.children().singleOrNull { it !== annotation }
-    val layout = if (root == null || source.length > 4096) null else MathReader().read(root)
+    val layout = if (root == null || source.length > 4096) null else MathReader(source, display).read(root)
     return MathExpression(source, display, layout)
 }
 
@@ -62,7 +89,7 @@ private fun String.doubleStruck(): String? = buildString {
 }
 
 /** Unsupported layout must fall back as a whole: dropping one sign changes the equation. */
-private class MathReader {
+private class MathReader(private val source: String, private val display: Boolean) {
     private var remaining = 192
     private var letters = 1024
 
@@ -81,6 +108,12 @@ private class MathReader {
         }
         if (element.textNodes().any { !it.isBlank }) return null
         if (tag == "mtable") return table(element, depth, MatrixFence.None)
+        if (tag == "mrow" && element.childrenSize() == 2 && element.child(1).normalName() == "mtable" &&
+            element.child(0).normalName() == "mo" && element.child(0).attr("fence") == "true" &&
+            element.child(0).childrenSize() == 0 && element.child(0).wholeText() == "{") {
+            remaining -= 2
+            return table(element.child(1), depth + 1, MatrixFence.Cases)
+        }
         if (tag == "mrow" && element.childrenSize() == 3 && element.child(1).normalName() == "mtable" &&
             (element.child(0).hasAttr("fence") || element.child(2).hasAttr("fence"))) {
             fun fence(part: Element) = part.takeIf { it.normalName() == "mo" && it.attr("fence") == "true" && it.childrenSize() == 0 }?.wholeText()
@@ -113,29 +146,54 @@ private class MathReader {
         }
     }
 
-    // KaTeX uses adjacent right/left column pairs for unnumbered aligned equations.
-    // Rules, spans, equation numbers and other arrangements need their own layout.
+    // KaTeX adds three empty cells around a numbered row. Never drop a malformed
+    // marker, a custom layout or a nonempty cell to make the grid rectangular.
     private fun table(table: Element, depth: Int, fence: MatrixFence): MathNode? {
         if (table.childrenSize() !in 1..10 || table.textNodes().any { !it.isBlank } ||
             table.attributes().any { it.key !in setOf("columnalign", "rowspacing", "columnspacing") }) return null
-        val columns = table.child(0).childrenSize()
+        fun Element.plain(tag: String) = normalName() == tag && attributes().size() == 0 && textNodes().all { it.isBlank }
+        fun Element.marker(name: String) = normalName() == "mtd" && attributes().size() == 1 && attr("class") == name &&
+            childrenSize() == 0 && textNodes().all { it.isBlank }
+        val numbered = mutableListOf<Boolean>()
+        val cells = table.children().map { row ->
+            if (!row.plain("mtr") || row.childrenSize() !in 1..13 || --remaining < 0) return null
+            val tagged = row.child(0).marker("mtr-glue")
+            numbered.add(tagged)
+            if (!tagged) row.children().toList() else {
+                val count = row.childrenSize()
+                if (!display || count < 4 || !row.child(count - 2).marker("mtr-glue") ||
+                    !row.child(count - 1).marker("mml-eqn-num")) return null
+                remaining -= 3
+                row.children().subList(1, count - 2)
+            }
+        }
+        val columns = cells.first().size
         if (columns !in 1..10 || columns * table.childrenSize() > 36) return null
         val alignment = table.attr("columnalign")
         val aligned = alignment.startsWith("right")
-        if (aligned) {
+        val spacing = table.attr("columnspacing")
+        val gap = table.attr("rowspacing")
+        val centered = fence == MatrixFence.None && columns == 1 &&
+            (alignment == "center" && spacing == "0em" && gap == "0.25em" ||
+                alignment.isEmpty() && spacing == "1em" && gap == "0.16em" && cells.size == 1 &&
+                cells.first().first().children().singleOrNull()?.attr("displaystyle") == "true")
+        if (fence == MatrixFence.Cases) {
+            if (columns != 2 || alignment != "left left" || gap != "0.36em" || spacing != "1em") return null
+        } else if (aligned) {
             if (fence != MatrixFence.None || columns % 2 != 0 || alignment != alignedColumns(columns / 2) ||
-                table.attr("columnspacing") != alignedSpacing(columns / 2) || table.attr("rowspacing") != "0.25em") return null
+                spacing != alignedSpacing(columns / 2) || gap != "0.25em") return null
         } else if (alignment.isNotEmpty() && alignment != "center" && alignment != List(columns) { "center" }.joinToString(" ")) return null
-        fun Element.plain(tag: String) = normalName() == tag && attributes().size() == 0 && textNodes().all { it.isBlank }
-        val rows = table.children().map { row ->
-            if (!row.plain("mtr") || row.childrenSize() != columns || --remaining < 0) return null
-            row.children().map { cell ->
+        val rows = cells.map { row ->
+            if (row.size != columns) return null
+            row.map { cell ->
                 if (!cell.plain("mtd") || --remaining < 0) return null
                 val value = cell.children().singleOrNull() ?: return null
-                cellValue(value, depth + 3, aligned) ?: return null
+                cellValue(value, depth + 3, aligned || centered) ?: return null
             }
         }
-        return if (aligned) MathNode.Aligned(rows) else MathNode.Matrix(rows, fence)
+        if (!aligned && !centered) return if (numbered.any { it }) null else MathNode.Matrix(rows, fence)
+        val labels = if (numbered.none { it }) emptyList() else equationLabels(source, numbered) ?: return null
+        return MathNode.Aligned(rows, labels)
     }
 
     private fun cellValue(value: Element, depth: Int, aligned: Boolean): MathNode? {

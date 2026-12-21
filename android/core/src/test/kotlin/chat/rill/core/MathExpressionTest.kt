@@ -78,7 +78,7 @@ class MathExpressionTest {
         }
         for (source in listOf("\\begin{pmatrix}a\\end{bmatrix}", "\\begin{matrix}x&y\\\\z\\end{matrix}",
             "\\begin{bmatrix}x & \\unknown{2}\\end{bmatrix}", "\\begin{matrix}a\\\\[1em]b\\end{matrix}",
-            "\\begin{vmatrix}a&b", "\\begin{cases}a&b\\end{cases}")) assertNull(math(source).layout)
+            "\\begin{vmatrix}a&b", "\\begin{cases}a&b&c\\end{cases}")) assertNull(math(source).layout)
     }
 
     @Test fun `aligned local equations allow independent pairs and continuations only in supported environments`() {
@@ -95,13 +95,34 @@ class MathExpressionTest {
         val block = source.replace("aligned", "align*")
         assertEquals(grid, math(block))
         assertNull(math(block, display = false))
-        for (invalid in listOf("a+$block", "$block+2", source.replace("aligned", "align"),
+        assertEquals(listOf("(1)", "(2)"), (math(source.replace("aligned", "align")) as MathNode.Aligned).labels)
+        for (invalid in listOf("a+$block", "$block+2", source.replace("aligned", "alignat"),
             source.replace("{aligned}x", "{aligned}[t]x"), source.replace(" &b&=3-a", ""),
             source.replace("=1", "\\unknown"), source.replace("&=y", "&"), source.replace("&=1", ""),
             """\begin{aligned}x&=2\\[2em]y&=3\end{aligned}""")) assertNull(math(invalid))
     }
 
-    @Test fun `aligned tables reject numbering spans rules and incompatible spacing or styles`() {
+    @Test fun `equation labels belong to one display and unsupported tags keep the original source`() {
+        fun math(source: String, display: Boolean = true): MathNode? {
+            val formula = (MessageBody(localMath(source, display)).blocks.single() as Block.Paragraph).spans.single().math!!
+            assertEquals(source, formula.source)
+            return formula.layout
+        }
+        val line = """\begin{equation}x=2\end{equation}"""
+        val grid = math(line) as MathNode.Aligned
+        assertEquals(listOf("(1)"), grid.labels)
+        assertEquals(1, grid.rows.single().size)
+        assertNull(math(line, false))
+        assertEquals(emptyList<String>(), (math(line.replace("equation", "equation*")) as MathNode.Aligned).labels)
+        val gather = """\begin{gather}x=1\tag*{A.3}\\y=2\nonumber\\z=3\end{gather}"""
+        assertEquals(listOf("A.3", "", "(1)"), (math(gather) as MathNode.Aligned).labels)
+        assertTrue(math("""\begin{gathered}x=1\\y=2\end{gathered}""", false) is MathNode.Aligned)
+        for (invalid in listOf(gather.replace("A.3", "\\alpha"), gather.replace("x=1", "x&=1"),
+            line.replace("x=2", "x=2\\\\y=1"), line.replace("x=2", "x=2\\tag{A}\\tag{B}"),
+            line.replace("x=2", "x=2\\notag+3"))) assertNull(math(invalid))
+    }
+
+    @Test fun `aligned tables reject malformed numbering spans rules and incompatible spacing or styles`() {
         val cell = """<mtd><mstyle scriptlevel="0" displaystyle="true"><mi>x</mi></mstyle></mtd>"""
         val table = """<mtable rowspacing="0.25em" columnalign="right left" columnspacing="0em"><mtr>$cell$cell</mtr></mtable>"""
         assertTrue(expression(table, "original", true).math!!.layout is MathNode.Aligned)

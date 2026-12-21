@@ -5588,6 +5588,26 @@ class ZulipTest {
         }
     }
 
+    @Test fun `KaTeX and local previews agree on numbered lines suppressed tags and piecewise functions`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            fun equation(html: String) = (MessageBody(html).blocks.single() as Block.Paragraph).spans.single().math!!
+            suspend fun check(name: String, source: String): MathNode {
+                val markdown = "```math\n$source\n```"
+                server.reply(fixture(name))
+                val math = equation(client.render(markdown))
+                assertEquals(markdown, math.markdown)
+                assertEquals(math, equation(localMarkdown(markdown)))
+                return requireNotNull(math.layout)
+            }
+            val grid = check("math-numbered", """\begin{align}x&=2\\y&=3\notag\\z&=4\tag{A}\\w&=5\end{align}""") as MathNode.Aligned
+            assertEquals(listOf("(1)", "", "(A)", "(2)"), grid.labels)
+            val cases = check("math-cases", """\begin{cases}x&x>0\\0&x<0\end{cases}""") as MathNode.Matrix
+            assertEquals(MatrixFence.Cases, cases.fence)
+            assertEquals(2, cases.rows.size)
+        }
+    }
+
     @Test fun `KaTeX and local aligned previews share one grid and preserve empty continuation terms`() = runBlocking {
         val source = """\begin{aligned}x+y&=5\\x&=\frac{3}{2}\\y&=5-x\\&=\frac{7}{2}\end{aligned}"""
         val markdown = "```math\n$source\n```"

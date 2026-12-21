@@ -16,7 +16,7 @@ private val mathOperators = mapOf("cdot" to "⋅", "times" to "×", "sum" to "�
 private val mathSymbols = mapOf("infty" to "∞", "forall" to "∀", "exists" to "∃", "partial" to "∂", "nabla" to "∇")
 
 private class LocalFormula(private val source: String, private val display: Boolean) {
-    private enum class Cell { Matrix, Left, Right }
+    private enum class Cell { Matrix, Left, Right, Center }
     private var cursor = 0
     private fun take(c: Char): Boolean {
         if (source.getOrNull(cursor) != c) return false
@@ -32,6 +32,8 @@ private class LocalFormula(private val source: String, private val display: Bool
         while (cursor < source.length && source[cursor] != '}') {
             if (source[cursor].isWhitespace()) { cursor++; continue }
             if (cell != null && (source[cursor] == '&' || source.startsWith("\\\\", cursor) || source.startsWith("\\end{", cursor))) break
+            if (cell != null && cell != Cell.Matrix && (source.startsWith("\\notag", cursor) ||
+                source.startsWith("\\nonumber", cursor) || source.startsWith("\\tag", cursor))) break
             val base = atom(depth) ?: return null
             var sub: String? = null
             var sup: String? = null
@@ -59,29 +61,49 @@ private class LocalFormula(private val source: String, private val display: Bool
 
     private fun table(depth: Int): String? {
         val fence = MatrixFence.entries.find { source.startsWith("{${it.environment}}", cursor) }
-        val environment = when {
-            fence != null -> fence.environment
-            source.startsWith("{aligned}", cursor) -> "aligned"
-            display && depth == 0 && source.startsWith("{align*}", cursor) && source.substring(0, cursor).trim() == "\\begin" -> "align*"
-            else -> return null
-        }
+        val environment = fence?.environment ?: listOf("aligned", "gathered", "align*", "align", "gather", "gather*", "equation", "equation*")
+            .find { source.startsWith("{$it}", cursor) } ?: return null
+        val standalone = fence == null && environment != "aligned" && environment != "gathered"
+        if (standalone && (!display || depth != 0 || source.substring(0, cursor).trim() != "\\begin")) return null
+        val single = environment.startsWith("equation")
+        val centered = single || environment.startsWith("gather")
         cursor += environment.length + 2
         if (fence == null && source.substring(cursor).trimStart().startsWith('[')) return null
         val end = "\\end{$environment}"
-        val body = StringBuilder("<mtr>")
+        val body = StringBuilder()
+        val cells = StringBuilder()
         var columns = 0
         while (true) {
             val cell = when {
                 fence != null -> Cell.Matrix
+                centered -> Cell.Center
                 columns % 2 == 0 -> Cell.Left
                 else -> Cell.Right
             }
             val value = row(depth + 1, cell) ?: return null
-            body.append("<mtd>$value</mtd>")
+            val content = if (single) """<mstyle scriptlevel="0" displaystyle="true">$value</mstyle>""" else value
+            cells.append("<mtd>$content</mtd>")
             columns++
+            if (take('&')) {
+                if (centered) return null
+                continue
+            }
+            var numbered = standalone && !environment.endsWith('*')
+            if (standalone) {
+                val suppress = listOf("\\notag", "\\nonumber").find { source.startsWith(it, cursor) }
+                val tag = equationTag.matchAt(source, cursor)
+                if (suppress != null) { cursor += suppress.length; numbered = false }
+                if (tag != null) { cursor += tag.value.length; numbered = true }
+                while (source.getOrNull(cursor)?.isWhitespace() == true) cursor++
+            }
+            body.append("<mtr>")
+            if (numbered) body.append("""<mtd class="mtr-glue"></mtd>""")
+            body.append(cells)
+            if (numbered) body.append("""<mtd class="mtr-glue"></mtd><mtd class="mml-eqn-num"></mtd>""")
+            body.append("</mtr>")
             when {
-                take('&') -> continue
                 source.startsWith("\\\\", cursor) -> {
+                    if (single) return null
                     cursor += 2
                     // A row-spacing option is not a cell containing a bracketed value.
                     if (source.substring(cursor).trimStart().startsWith('[')) return null
@@ -89,22 +111,26 @@ private class LocalFormula(private val source: String, private val display: Bool
                         cursor = source.indexOf(end, cursor) + end.length
                         break
                     }
-                    body.append("</mtr><mtr>")
+                    cells.clear()
                     columns = 0
                 }
                 source.startsWith(end, cursor) -> { cursor += end.length; break }
                 else -> return null
             }
         }
-        body.append("</mtr></mtable>")
+        body.append("</mtable>")
         if (fence == null) {
-            if (columns % 2 != 0 || environment == "align*" && source.substring(cursor).isNotBlank()) return null
+            if (standalone && source.substring(cursor).isNotBlank()) return null
+            if (single) return """<mtable rowspacing="0.16em" columnspacing="1em">$body"""
+            if (centered) return """<mtable rowspacing="0.25em" columnalign="center" columnspacing="0em">$body"""
+            if (columns % 2 != 0) return null
             val alignment = alignedColumns(columns / 2)
             val spacing = alignedSpacing(columns / 2)
             return """<mtable rowspacing="0.25em" columnalign="$alignment" columnspacing="$spacing">$body"""
         }
         val table = "<mtable>$body"
         if (fence == MatrixFence.None) return table
+        if (fence == MatrixFence.Cases) return """<mrow><mo fence="true">{</mo><mtable rowspacing="0.36em" columnalign="left left" columnspacing="1em">$body</mrow>"""
         return "<mrow><mo fence=\"true\">${fence.left}</mo>$table<mo fence=\"true\">${fence.right}</mo></mrow>"
     }
 

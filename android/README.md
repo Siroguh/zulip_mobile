@@ -506,7 +506,9 @@ Long equations get their own space, even with `$$` markers. Rill wraps them at o
 
 Use `matrix`, `pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix` or `Vmatrix` for a centered grid, parentheses, brackets, braces, single bars or double bars. For example, put `A=\begin{bmatrix}1 & -2 \\ x_1 & \frac{3}{4}\end{bmatrix}` in a math block. The entire matrix stays together when the equation wraps. Each matrix is limited to 10 rows, 10 columns and 36 cells within the equation’s overall size and complexity limits. Uneven rows, merged cells and unsupported alignment show the original TeX.
 
-For aligned equations, put `\begin{aligned}x+y&=5\\y&=5-x\\&=3\end{aligned}` in a math block. The `&` marks where the two sides meet. Leave the left side blank to continue a calculation. You can put multiple pairs on each line, with the same number of columns per row and the same size limits as matrices. A standalone `align*` block also works. Numbered `align` equations fall back to their source.
+For aligned equations, put `\begin{aligned}x+y&=5\\y&=5-x\\&=3\end{aligned}` in a math block. The `&` marks where the two sides meet. Leave the left side blank to continue a calculation. You can put multiple pairs on each line, with the same number of columns per row and the same size limits as matrices.
+
+Use `align`, `gather` or `equation` as a standalone math block for numbered rows. Numbering starts at 1 in each block. Append `\notag` or `\nonumber` to skip a row, or `\tag{A}` or `\tag*{A}` for a short label with or without parentheses. Add `*` to the environment name to turn off automatic numbers. For centered lines inside another expression use `gathered`. For a piecewise function use `f(x)=\begin{cases}x&x>0\\0&x\le 0\end{cases}`. Saved messages and image exports keep the labels and alignment.
 
 For a single formula copied from a website, **+ → More formatting → Paste KaTeX** or **Ctrl + V** uses the original LaTeX if the browser includes it. **Undo · Paste as plain text** restores the browser’s text. **Ctrl + Shift + V** pastes plain text directly. Mixed selections and websites that omit the source don’t support formula conversion.
 
