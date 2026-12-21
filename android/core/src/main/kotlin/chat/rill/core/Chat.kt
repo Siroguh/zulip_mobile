@@ -141,6 +141,7 @@ sealed interface Change {
     data class Playgrounds(val items: List<Playground>) : Change
     data class CodeDefault(val tag: String) : Change
     data object GifSettings : Change
+    data object CallSettingsChanged : Change
     data class Gifs(val source: GifSource?) : Change
     data class Previews(val images: Boolean = true, val size: PreviewSize = PreviewSize.Normal) : Change
     data class Topics(val rules: TopicRules) : Change
@@ -213,6 +214,7 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun setOrganizationRetention(value: MessageRetention)
     suspend fun setOrganizationLanguage(value: Setting.Language)
     suspend fun setGifRating(policy: GifPolicy, rating: GifRating, level: Int)
+    suspend fun setCallPolicy(before: CallPolicy, next: CallPolicy)
     suspend fun setPreviews(before: PreviewSettings, next: PreviewSettings, level: Int)
     suspend fun setMessageSetting(before: MessageSettings, change: MessageSetting, level: Int)
     suspend fun setOrganizationProfile(before: OrganizationProfile, next: OrganizationProfile)

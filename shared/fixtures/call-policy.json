@@ -1,0 +1,12 @@
+{
+  "result": "success", "msg": "", "queue_id": "call-policy", "last_event_id": -1,
+  "zulip_feature_level": 530, "realm_plan_type": 3, "realm_message_retention_days": -1,
+  "realm_video_chat_provider": 1,
+  "realm_available_video_chat_providers": {
+    "disabled": {"name": "None", "id": 0},
+    "jitsi_meet": {"name": "Jitsi Meet", "id": 1},
+    "big_blue_button": {"name": "BigBlueButton", "id": 4}
+  },
+  "realm_jitsi_server_url": null,
+  "server_jitsi_server_url": "https://meet.example.org"
+}

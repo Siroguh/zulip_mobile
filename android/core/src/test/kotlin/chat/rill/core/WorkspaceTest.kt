@@ -163,6 +163,7 @@ class WorkspaceTest {
         override suspend fun setOrganizationRetention(value: MessageRetention) = Unit
         override suspend fun setOrganizationLanguage(value: Setting.Language) = error("Unexpected language change")
         override suspend fun setGifRating(policy: GifPolicy, rating: GifRating, level: Int) = error("Unexpected GIF rating change")
+        override suspend fun setCallPolicy(before: CallPolicy, next: CallPolicy) = error("Unexpected call policy change")
         override suspend fun setPreviews(before: PreviewSettings, next: PreviewSettings, level: Int) = error("Unexpected preview policy change")
         override suspend fun setMessageSetting(before: MessageSettings, change: MessageSetting, level: Int) = error("Unexpected message policy change")
         override suspend fun setOrganizationProfile(before: OrganizationProfile, next: OrganizationProfile) = error("Unexpected profile change")
@@ -6968,6 +6969,71 @@ class WorkspaceTest {
         assertEquals(2, "<img".toRegex().findAll(store.state.value.outgoing.last().preview.html).count())
         assertFalse(earlier.html.contains("<img"))
         advanceUntilIdle(); sync.cancelAndJoin()
+    }
+
+    @Test fun `call reviews check the role, server addresses and choices again and recover a lost response`() = runTest {
+        var role = UserRole.Administrator
+        var level = 211
+        var policy = CallPolicy(null, setOf(null, CallProvider.Jitsi, CallProvider.Zoom), "https://meet.example.org", null)
+        val writes = mutableListOf<CallPolicy>()
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = role
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false),
+                level = level, calls = policy)
+            override suspend fun setCallPolicy(before: CallPolicy, next: CallPolicy) {
+                assertEquals(policy, before)
+                writes.add(next)
+                policy = next
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        fun panel() = requireNotNull(settings.state.value)
+        settings.open(); advanceUntilIdle()
+        assertNull(panel().calls)
+        level = 530
+        settings.apply(setOf(Change.CallSettingsChanged)); advanceUntilIdle()
+        val first = panel()
+        val change = policy.copy(provider = CallProvider.Jitsi)
+        settings.changeCalls(first, policy.copy(provider = CallProvider.Webex))
+        settings.changeCalls(first, change.copy(customJitsi = "http://meet.example.org"))
+        policy = policy.copy(defaultJitsi = "https://new.example.org")
+        settings.changeCalls(first, change); advanceUntilIdle()
+        assertTrue(panel().changed)
+        val before = policy
+        policy = policy.copy(available = setOf(null, CallProvider.Jitsi))
+        settings.changeCalls(panel(), before.copy(provider = CallProvider.Zoom)); advanceUntilIdle()
+        assertTrue(panel().changed)
+        role = UserRole.Member
+        settings.changeCalls(panel(), policy.copy(provider = CallProvider.Jitsi)); advanceUntilIdle()
+        assertNull(panel().calls)
+        role = UserRole.Owner
+        settings.apply(setOf(Change.AccountChanged)); advanceUntilIdle()
+        settings.changeCalls(first, change); advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        val next = policy.copy(provider = CallProvider.Jitsi, customJitsi = "https://video.example.org/team")
+        settings.changeCalls(panel(), next); advanceUntilIdle()
+        assertEquals(listOf(next), writes)
+        assertEquals(next, panel().calls)
+        assertNull(panel().failed)
+        assertFalse(panel().changed)
+    }
+
+    @Test fun `call provider changes keep inactive overrides and require a usable Jitsi address`() {
+        val policy = CallPolicy(null, setOf(null, CallProvider.Jitsi, CallProvider.Zoom), null, null)
+        val jitsi = policy.copy(provider = CallProvider.Jitsi)
+        assertFalse(policy.allows(jitsi))
+        for (invalid in listOf("", "default", "http://meet.example.org", "https://user@meet.example.org",
+            "https://meet.example.org#part", "https://meet.example.org:70000", "https://meet.example.org/" + "x".repeat(180))) {
+            assertFalse(policy.allows(jitsi.copy(customJitsi = invalid)))
+        }
+        val valid = jitsi.copy(customJitsi = "https://meet.example.org:8443/team?lang=en")
+        assertTrue(policy.allows(valid))
+        assertFalse(valid.allows(valid))
+        assertFalse(valid.allows(policy))
+        assertTrue(valid.allows(valid.copy(provider = null)))
+        assertFalse(valid.allows(valid.copy(provider = CallProvider.Zoom, customJitsi = null)))
+        assertFalse(valid.allows(valid.copy(provider = CallProvider.Webex, available = valid.available + CallProvider.Webex)))
     }
 
     @Test fun `GIF rating reviews bind current options and administrator role and read back a lost reply`() = runTest {

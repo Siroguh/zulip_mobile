@@ -753,6 +753,65 @@ class ZulipTest {
         }
     }
 
+    @Test fun `call provider snapshots require unambiguous supported choices and explicit Jitsi settings`() {
+        val source = fixture("call-policy")
+        fun policy(data: String = source, level: Int = 530) =
+            (json.parseToJsonElement(data) as kotlinx.serialization.json.JsonObject).callPolicy(level)
+        assertNull(policy(level = 211))
+        val initial = requireNotNull(policy(level = 212))
+        assertEquals(setOf(null, CallProvider.Jitsi, CallProvider.BigBlueButton), initial.available)
+        assertEquals(CallProvider.Jitsi, initial.provider)
+        assertNull(initial.customJitsi)
+        assertNull(policy(source.replace("\"id\": 4", "\"id\": 1")))
+        assertNull(policy(source.replace("\"id\": 1", "\"id\": \"1\"")))
+        assertNull(policy(source.replace("jitsi_meet", "unknown")))
+        assertNull(policy(source.replace("realm_jitsi_server_url", "missing")))
+        assertNull(policy(source.replace("https://", "http://")))
+        assertNull(policy(source.replace("provider\": 1", "provider\": 9")))
+        val google = source.replace("big_blue_button", "google_meet").replace("\"id\": 4", "\"id\": 9")
+        assertFalse(CallProvider.GoogleMeet in requireNotNull(policy(google, 513)).available)
+        assertTrue(CallProvider.GoogleMeet in requireNotNull(policy(google, 514)).available)
+        assertNull(requireNotNull(policy(source.replace("\"https://meet.example.org\"", "null"))).defaultJitsi)
+    }
+
+    @Test fun `call settings write changed fields only and encode the Jitsi default as a JSON string`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("call-policy")); server.reply("{}")
+            val initial = requireNotNull(client.organizationDefaults().calls)
+            assertEquals("POST", server.takeRequest().method)
+            assertEquals("DELETE", server.takeRequest().method)
+            suspend fun change(before: CallPolicy, next: CallPolicy): String {
+                server.reply("""{"result":"success"}""")
+                client.setCallPolicy(before, next)
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method)
+                assertEquals("/api/v1/realm", request.url.encodedPath)
+                return java.net.URLDecoder.decode(request.body!!.utf8(), "UTF-8")
+            }
+            val off = initial.copy(provider = null)
+            val custom = initial.copy(customJitsi = "https://video.example.org/team?lang=en&mode=1")
+            assertEquals("video_chat_provider=0", change(initial, off))
+            assertEquals("video_chat_provider=1&jitsi_server_url=\"${custom.jitsi}\"", change(off, custom))
+            assertEquals("jitsi_server_url=\"default\"", change(custom, initial))
+            assertEquals("video_chat_provider=4", change(custom, custom.copy(provider = CallProvider.BigBlueButton)))
+        }
+    }
+
+    @Test fun `demo call settings reconfigure the composer and reject outdated selections`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val initial = requireNotNull(demo.organizationDefaults().calls)
+        suspend fun options() = demo.changes().first().filterIsInstance<Change.Calls>().single().options
+        val old = requireNotNull(options())
+        val off = initial.copy(provider = null)
+        demo.setCallPolicy(initial, off)
+        assertNull(options())
+        assertTrue(runCatching { demo.createCall(old, "", false) }.exceptionOrNull() is ChatFailure)
+        assertTrue(runCatching { demo.setCallPolicy(initial, off) }.exceptionOrNull() is ChatFailure)
+        demo.setCallPolicy(off, initial.copy(customJitsi = "https://video.example.org"))
+        assertTrue(demo.createCall(requireNotNull(options()), "", true).startsWith("https://video.example.org/"))
+    }
+
     @Test fun `calls respect Jitsi overrides, provider changes, OAuth and disabling calls`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
@@ -762,8 +821,9 @@ class ZulipTest {
             server.reply("""{"events":[{"id":4,"type":"realm","op":"update","property":"video_chat_provider","value":1}]}""")
             server.reply("""{"events":[{"id":5,"type":"realm","op":"update","property":"video_chat_provider","value":0}]}""")
             server.reply("""{"result":"success"}""")
-            val options = withTimeout(5_000) { client.changes().take(5).toList() }
-                .map { it.filterIsInstance<Change.Calls>().single().options }
+            val events = withTimeout(5_000) { client.changes().take(5).toList() }
+            assertEquals(listOf(false, true, false, true, true), events.map { Change.CallSettingsChanged in it })
+            val options = events.map { it.filterIsInstance<Change.Calls>().single().options }
             val registration = server.takeRequest().body!!.utf8()
             for (event in callEvents + "video_calls") assertTrue(registration.contains(event))
             repeat(5) { server.takeRequest() }

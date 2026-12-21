@@ -82,6 +82,11 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
         PreviewSettingsDialog(panel, settings, organization) { previews = false }
         return
     }
+    var calls by remember(panel.calls != null) { mutableStateOf(false) }
+    if (calls && panel.calls != null) {
+        CallPolicyDialog(panel, settings, organization) { calls = false }
+        return
+    }
     var gifs by remember(panel.gifs != null) { mutableStateOf(false) }
     if (gifs && panel.gifs != null) {
         GifPolicyDialog(panel, settings, organization) { gifs = false }
@@ -174,6 +179,9 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
             }
             if (panel.gifs != null) {
                 ActionButton(stringResource(R.string.gif_policy), ready, secondary = true) { gifs = true }
+            }
+            if (panel.calls != null) {
+                ActionButton(stringResource(R.string.call_provider), ready, secondary = true) { calls = true }
             }
             panel.welcome?.let { welcome ->
                 HorizontalDivider(color = palette.outlineVariant)

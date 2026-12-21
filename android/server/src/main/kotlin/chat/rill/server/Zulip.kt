@@ -252,6 +252,7 @@ private class ZulipClient(
     }
     override suspend fun setOrganizationRetention(value: MessageRetention) = api.setOrganizationRetention(value)
     override suspend fun setOrganizationLanguage(value: Setting.Language) = api.setOrganizationLanguage(value)
+    override suspend fun setCallPolicy(before: CallPolicy, next: CallPolicy) = api.updateOrganization(before.fields(next))
     override suspend fun setGifRating(policy: GifPolicy, rating: GifRating, level: Int) {
         require(level >= 55 && rating != policy.current)
         api.updateOrganization(mapOf(gifField(level) to policy.ids.getValue(rating).toString()))

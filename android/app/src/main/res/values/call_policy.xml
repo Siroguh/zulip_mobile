@@ -1,0 +1,17 @@
+<resources>
+    <string name="call_provider">Call provider</string>
+    <string name="call_none">None</string>
+    <string name="call_scope">Choose how everyone in this organization creates call links. Existing links stay in messages.</string>
+    <string name="call_disabled">Everyone will lose the Add call link option. People can still paste meeting links.</string>
+    <string name="call_custom">Use a custom Jitsi server</string>
+    <string name="call_server">Jitsi server URL</string>
+    <string name="call_example" translatable="false">https://meet.example.org</string>
+    <string name="call_default">Server default: %1$s</string>
+    <string name="call_custom_address">Custom server: %1$s</string>
+    <string name="call_missing">This server has no default Jitsi address. Enter a custom address to use Jitsi Meet.</string>
+    <string name="call_invalid">Enter an HTTPS address of up to 200 characters, without credentials or a # fragment.</string>
+    <string name="call_discard">Discard call provider changes?</string>
+    <string name="call_review_title">Review call provider</string>
+    <string name="call_before">Current</string>
+    <string name="call_after">Proposed</string>
+</resources>

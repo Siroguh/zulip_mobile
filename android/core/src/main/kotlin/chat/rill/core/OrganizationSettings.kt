@@ -51,7 +51,8 @@ data class OrganizationDefaults(val retention: RetentionPolicy, val welcome: Wel
                                 val signIn: SignInMethods? = null, val externalProviders: Map<String, ExternalProvider> = emptyMap(),
                                 val permissions: OrganizationRules? = null, val gifs: GifPolicy? = null,
                                 val previews: PreviewSettings? = null, val messages: MessageSettings? = null,
-                                val profile: OrganizationProfile? = null, val identity: Map<IdentityRule, IdentityPolicy> = emptyMap())
+                                val profile: OrganizationProfile? = null, val identity: Map<IdentityRule, IdentityPolicy> = emptyMap(),
+                                val calls: CallPolicy? = null)
 
 data class OrganizationPanel(
     val policy: RetentionPolicy? = null, val owner: Boolean = false, val loading: Boolean = false,
@@ -62,6 +63,7 @@ data class OrganizationPanel(
     val language: Setting.Language? = null,
     val code: CodeSettings? = null,
     val gifs: GifPolicy? = null,
+    val calls: CallPolicy? = null,
     val previews: PreviewSettings? = null,
     val messages: MessageSettings? = null,
     val profile: OrganizationProfile? = null,
@@ -139,7 +141,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         permissions.apply(changes)
         if (Change.Registered !in changes && Change.AccountChanged !in changes && Change.Onboarding !in changes &&
             Change.UserDefaults !in changes && Change.SignInMethods !in changes && Change.GifSettings !in changes &&
-            Change.OrganizationProfileChanged !in changes && Change.IdentityRules !in changes &&
+            Change.OrganizationProfileChanged !in changes && Change.IdentityRules !in changes && Change.CallSettingsChanged !in changes &&
             changes.none { it is Change.Retention || it is Change.MessageRules || it is Change.Playgrounds || it is Change.Previews }) return
         if (onboarding.state.value != null) {
             onboarding.refresh()
@@ -168,6 +170,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
             canManageExports = admin, canViewJoining = admin && defaults.joining != null, canManageFields = admin,
             signIn = defaults.signIn.takeIf { admin }, canViewPermissions = admin && defaults.permissions != null,
             gifs = defaults.gifs.takeIf { admin && defaults.level >= 55 }, previews = defaults.previews.takeIf { admin },
+            calls = defaults.calls.takeIf { admin && defaults.level >= CallPolicy.LEVEL },
             messages = defaults.messages.takeIf { admin && defaults.level >= 162 },
             identity = defaults.identity.filterKeys { admin && defaults.level >= it.level },
             profile = defaults.profile?.takeIf { admin && it.valid }?.let {
@@ -185,7 +188,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
                     before.privacy != latest.privacy || before.newUsers != latest.newUsers || before.language != latest.language ||
                     before.code != latest.code || before.signIn != latest.signIn || before.gifs != latest.gifs ||
                     before.previews != latest.previews || before.messages != latest.messages || before.profile != latest.profile ||
-                    before.identity != latest.identity)
+                    before.identity != latest.identity || before.calls != latest.calls)
                 val confirmed = applied?.invoke(latest) == true
                 // A realm event echoing the write may arrive after reconciliation.
                 val saved = if (applied == null) before.signInSaved && !changed else savingSignIn && confirmed
@@ -264,6 +267,13 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         save(reviewed, allowed = { it.level == reviewed.level && it.previews == before }, applied = { it.previews == next }) {
             client.setPreviews(before, next, reviewed.level)
         }
+    }
+
+    fun changeCalls(reviewed: OrganizationPanel, next: CallPolicy) {
+        val before = reviewed.calls ?: return
+        if (!before.allows(next)) return
+        save(reviewed, allowed = { it.level == reviewed.level && it.owner == reviewed.owner && it.calls == before },
+            applied = { it.calls == next }) { client.setCallPolicy(before, next) }
     }
 
     fun changeGifRating(reviewed: OrganizationPanel, value: GifRating) {

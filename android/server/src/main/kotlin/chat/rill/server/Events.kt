@@ -558,6 +558,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                     if (IdentityRule.entries.any { setting(it.property) != null }) changes.add(Change.IdentityRules)
                     if (setting("plan_type") != null || setting("workplace_users_group") != null || setting("enable_spectator_access") != null ||
                         OrganizationRule.entries.any { setting(it.field) != null }) changes.add(Change.OrganizationPermissions)
+                    if (setting("video_chat_provider") != null || setting("jitsi_server_url") != null) changes.add(Change.CallSettingsChanged)
                     (setting("video_chat_provider") as? JsonPrimitive)?.let { calls.provider = it.intOrNull }
                     setting("message_retention_days")?.let { days = (it as? JsonPrimitive)?.intOrNull ?: 0 }
                     if (setting("send_welcome_emails") != null || setting("welcome_message_custom_text") != null) changes.add(Change.Onboarding)

@@ -161,6 +161,7 @@ To let everyone reply to announcements, leave **Send messages** open and restric
 | Message rules | In **Organization settings → Editing, deletion and moves**, allow or disable editing, choose which history readers see, and set separate time limits for edits, deletions, topic moves and channel moves. |
 | Organization profile | Review and edit the public name and Markdown description. On Zulip 6.0 and later, choose the organization type used for onboarding. |
 | User identity | In **Organization settings → User identity**, restrict changes to names, email addresses and profile pictures. On Zulip 9.0 and later, require unique names for new accounts and name changes. |
+| Calls | On Zulip 8.0 and later, owners and administrators can choose a service in **Organization settings → Call provider**. Select **None** to hide **Add call link** or choose **Jitsi Meet** to use a custom HTTPS server. Review the change before saving. |
 | Organization | Set welcome messages, default subscriptions, retention, read receipt access and preferences for new members. Manage custom emoji, linkifiers, bots and webhooks. Search and filter member consent under **Organization settings → Export consent**. |
 | Personal preferences | Choose a home view, reading behavior, keyboard shortcuts for sending, clock, time zone and emoji style. Rill’s light or dark theme is independent of Zulip’s web and desktop theme. |
 
@@ -171,6 +172,8 @@ Turning off server draft synchronization deletes the account’s drafts on Zulip
 ![Organization profile, available organization types and review of a change from Business to Research](android/docs/organization-profile.png)
 
 ![User identity settings, review of the unique name requirement and the four restrictions enabled](android/docs/user-identity.png)
+
+![Available call providers, review of a custom Jitsi address and the composer’s call options](android/docs/call-provider.png)
 
 ![Private data export setting, consent review and the administrator’s searchable list](android/docs/consent.png)
 
@@ -253,7 +256,7 @@ The list shows who requested each export and whether it is ready, in progress, f
 | Language | Set the language of Zulip web, desktop, personal notifications and organization notices. | Translations of Rill’s own menus, which are in English. |
 | Permissions | Review and change organization and channel permissions. View the workplace billing group. | Change workplace billing membership. |
 | Organization defaults | Set preferences for new members. | Reset existing members’ settings to organization defaults. |
-| Integrations | Create call links and manage bots and webhooks. | Configure call providers and manage bot storage. |
+| Integrations | Choose a call provider, create call links and manage bots and webhooks. | Configure providers on older servers and manage bot storage. |
 
 ### What the offline copy includes
 

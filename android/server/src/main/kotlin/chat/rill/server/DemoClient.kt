@@ -20,7 +20,10 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     constructor(load: (String) -> String, now: () -> Long = { System.currentTimeMillis() / 1000 }) : this(load, now, DemoChannels(load))
     override val organization = "Northstar · Demo"
     override val webOrigin = "https://demo.example.org"
-    override suspend fun createCall(options: CallOptions, name: String, voice: Boolean) = jitsiLink(options, voice)
+    override suspend fun createCall(options: CallOptions, name: String, voice: Boolean): String {
+        if (options != callOptions()) throw ChatFailure(Problem.Forbidden)
+        return if (options.provider == CallProvider.BigBlueButton) "https://meet.example.org/join/demo-room" else jitsiLink(options, voice)
+    }
     override suspend fun messageConversation(id: Long) = history.singleOrNull { it.id == id }?.conversation
         ?: throw ChatFailure(Problem.Server)
     override var me = json.decodeFromString<User>(load("profile.json")).person()
@@ -101,7 +104,17 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
 
     override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers, language,
         code, joining = joinPolicy, signIn = signIn, externalProviders = providers, permissions = organizationRules, gifs = gifSettings,
-        previews = previews, messages = messageSettings, profile = organizationProfile, identity = identity)
+        previews = previews, messages = messageSettings, profile = organizationProfile, identity = identity, calls = callPolicy)
+    private fun callOptions() = when (callPolicy.provider) {
+        CallProvider.Jitsi -> CallOptions(CallProvider.Jitsi, voice = true, jitsi = callPolicy.jitsi)
+        CallProvider.BigBlueButton -> CallOptions(CallProvider.BigBlueButton, voice = true)
+        else -> null
+    }
+    override suspend fun setCallPolicy(before: CallPolicy, next: CallPolicy) {
+        if (!isAdmin() || before != callPolicy || !before.allows(next)) throw ChatFailure(Problem.Forbidden)
+        callPolicy = next
+        userUpdates.emit(setOf(Change.CallSettingsChanged, Change.Calls(callOptions())))
+    }
     override suspend fun setIdentityRule(rule: IdentityRule, enabled: Boolean, level: Int) {
         if (!isAdmin() || level != this.level || level < rule.level ||
             rule !in identity || identity[rule] == IdentityPolicy.ServerRequired) throw ChatFailure(Problem.Forbidden)
@@ -650,6 +663,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
     private val level = requireNotNull(settingsQueue.number("zulip_feature_level")).toInt()
     private var gifSettings = requireNotNull(json.parseToJsonElement(load("gif-queue.json")).jsonObject.gifPolicy(level))
+    private var callPolicy = requireNotNull(json.parseToJsonElement(load("call-policy.json")).jsonObject.callPolicy(level))
     private var organizationRules = requireNotNull(json.parseToJsonElement(load("organization-permissions.json")).jsonObject.organizationRules(level, 1))
     private fun grant(rule: OrganizationRule) = organizationRules.values.getValue(rule)
 
@@ -728,7 +742,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.AvatarSettings(5, restricted(IdentityRule.Picture)),
             accountPolicy(),
             Change.CanHideLinkPreviews,
-            Change.Calls(CallOptions(CallProvider.Jitsi, voice = true, jitsi = "https://meet.example.org")),
+            Change.Calls(callOptions()),
             Change.Preferences(preferences, NotificationOptions(initialSettings.sounds(), push = true, digest = true, cloud = true),
                 level, savedFeatures.noteLimit, savedFeatures.messageLimit, initialSettings.emojiChoices()),
             Change.Folders(folders(), FolderLimits(60, 1024, true)),
