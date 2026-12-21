@@ -440,7 +440,7 @@ Tap **Send** to see your message immediately in the conversation, **Recent** and
 
 Zulip can confirm delivery while older messages are still loading. That confirmation releases the next reply immediately. If history is temporarily unavailable or still behind, Rill keeps up to 50 confirmed previews in memory until history catches up. A live deletion, move or edit removes the superseded preview.
 
-New messages, reactions and read markers can arrive while a history page loads. Rill applies these updates in order and keeps them when the older page arrives. Searches and changes that need a fresh server result share a follow-up refresh for that page.
+New messages, reactions and read markers can arrive while a history page loads. Rill applies each batch in order, copying each affected message list once, and keeps the updates when the older page arrives. Small sets of read markers use message IDs to skip unrelated history. Searches and changes that need a fresh server result share a follow-up refresh for that page.
 
 A rejected or unconfirmed reply returns to the composer. If you’ve already started another reply, use **Review other drafts in this conversation** to recover the earlier one. Check the latest messages before retrying an uncertain send. Rill never retries a send automatically.
 

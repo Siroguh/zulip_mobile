@@ -48,32 +48,58 @@ private fun Conversation.parentFeed() = when (this) {
     is Conversation.Thread -> Feed.ChannelHistory(channel)
 }
 
-/** Server windows have unique, increasing IDs. Only copy a window when a row
- * actually changes. An HTTP confirmation and its queue echo often coincide. */
-internal fun List<Message>.withMetadata(update: MessageUpdate): List<Message> {
-    val id = when (update) {
-        is MessageUpdate.New -> return this
-        is MessageUpdate.React -> update.id
-        is MessageUpdate.Flags -> if (update.all) null else update.ids.singleOrNull()
+/** Private to one ordered batch. The previous window may still be on screen or
+ * in the Back stack. Copy its references once, on the first effective change. */
+private class MessageBatch(private val original: List<Message>) {
+    private var changed: ArrayList<Message>? = null
+    val rows: List<Message> get() = changed ?: original
+    private fun edit(inserting: Boolean = false): ArrayList<Message> {
+        changed?.let { return it }
+        val copy = if (inserting) ArrayList<Message>(original.size + 1).also { it.addAll(original) } else ArrayList(original)
+        changed = copy
+        return copy
     }
-    if (id != null) return replacing(id) { it.apply(update) }
-    return replacingEach { it.apply(update) }
+
+    fun arrive(row: Message) {
+        val before = rows
+        if (before.isEmpty() || row.id > before.last().id) edit(inserting = true).add(row)
+        else if (row.id > before.first().id) {
+            val index = before.binarySearchBy(row.id) { it.id }
+            if (index < 0) edit(inserting = true).add(-index - 1, row)
+        }
+    }
+
+    fun metadata(update: MessageUpdate) {
+        fun applyAt(index: Int) {
+            if (index < 0) return
+            val row = rows[index]
+            val next = row.apply(update)
+            if (next !== row) edit()[index] = next
+        }
+        when (update) {
+            is MessageUpdate.New -> Unit
+            is MessageUpdate.React -> applyAt(rows.binarySearchBy(update.id) { it.id })
+            is MessageUpdate.Flags -> {
+                // A few IDs (e.g. the visible unread rows) rarely warrant scanning paged history.
+                if (!update.all && (update.ids.size <= 1 || update.ids.size <= rows.size / 16)) {
+                    for (id in update.ids) applyAt(rows.binarySearchBy(id) { it.id })
+                } else for (index in rows.indices) applyAt(index)
+            }
+        }
+    }
 }
 
+internal fun List<Message>.withMetadata(update: MessageUpdate) = MessageBatch(this).apply { metadata(update) }.rows
+
 internal fun List<Message>.updated(feed: Feed, updates: List<MessageUpdate>, tail: Boolean): List<Message> {
-    var rows = this
+    if (updates.isEmpty()) return this
+    val batch = MessageBatch(this)
     for (update in updates) {
         if (update is MessageUpdate.New) {
-            val row = update.message
-            if (!tail || !feed.includes(row)) continue
-            if (rows.isEmpty() || row.id > rows.last().id) rows = rows + row
-            else if (row.id > rows.first().id) {
-                val index = rows.binarySearchBy(row.id) { it.id }
-                if (index < 0) rows = rows.toMutableList().also { it.add(-index - 1, row) }
-            }
-        } else rows = rows.withMetadata(update)
+            if (tail && feed.includes(update.message)) batch.arrive(update.message)
+        } else batch.metadata(update)
     }
-    return rows
+    return batch.rows
 }
 
 /** One store per account. Keep only the newest windows, never search highlights, drafts,
@@ -429,7 +455,15 @@ internal class WorkspaceCache {
         pagedVisit?.let { visit ->
             if (updates.any { it is MessageUpdate.New } || updatePaged?.invoke(visit) != true) pagedVisit = null
         }
-        var grew = false
+        if (pages.isEmpty()) return
+        if (updates.none { it is MessageUpdate.New }) {
+            pages.replaceAll { _, page ->
+                val rows = page.messages.updated(Feed.Recent, updates, tail = false)
+                if (rows === page.messages) page else page.copy(messages = rows)
+            }
+            return
+        }
+        val batches = mutableMapOf<String, MessageBatch>()
         for (update in updates) {
             if (update is MessageUpdate.New) {
                 val row = update.message
@@ -442,15 +476,22 @@ internal class WorkspaceCache {
                 }
                 for (id in targets) {
                     val page = pages[id] ?: continue
-                    val rows = page.messages.updated(Feed.Recent, listOf(update), true)
-                    if (rows === page.messages) continue
-                    grew = true
-                    pages[id] = if (rows.size <= windowLimit) page.copy(messages = rows)
-                        else Page(rows.takeLast(windowLimit), oldest = false)
+                    batches.getOrPut(id) { MessageBatch(page.messages) }.arrive(row)
                 }
-            } else pages.replaceAll { _, page ->
-                val rows = page.messages.withMetadata(update)
-                if (rows === page.messages) page else page.copy(messages = rows)
+            } else for ((id, page) in pages) {
+                batches.getOrPut(id) { MessageBatch(page.messages) }.metadata(update)
+            }
+        }
+        // Only publish windows that survived membership checks. Retain the newest
+        // rows once, after flags and reactions have reached the right arrivals.
+        var grew = false
+        pages.replaceAll { id, page ->
+            val rows = batches[id]?.rows ?: return@replaceAll page
+            if (rows.size > page.messages.size) grew = true
+            when {
+                rows === page.messages -> page
+                rows.size > windowLimit -> Page(rows.takeLast(windowLimit), oldest = false)
+                else -> page.copy(messages = rows)
             }
         }
         if (grew) trim()

@@ -1176,7 +1176,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             if (Change.Registered in changes || unreads != null || readFlags.isNotEmpty()) {
                 val counts = if (unreads != null) pending.confirmedReads.reconcile(unreads) else current.unreads.takeUnless { Change.Registered in changes }
-                val rows = readFlags.fold(current.messages) { rows, flag -> rows.withMetadata(flag) }
+                val rows = current.messages.updated(Feed.Recent, readFlags, tail = false)
                 current = current.copy(unreads = counts, messages = rows)
             }
             val stars = changes.filterIsInstance<Change.StarCount>().singleOrNull()

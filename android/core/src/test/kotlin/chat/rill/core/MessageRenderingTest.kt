@@ -143,6 +143,69 @@ class MessageRenderingTest {
         assertSame(pages[3101], changed[3101])
     }
 
+    @Test fun `sparse flag batches skip unrelated paged history and keep the original window`() {
+        var reads = 0
+        val window = object : AbstractList<Message>() {
+            override val size = 10_000
+            override fun get(index: Int): Message {
+                check(++reads <= 160)
+                return row.copy(id = index * 2L + 1)
+            }
+        }
+        val read = MessageUpdate.Flags(setOf(4, 250, 400, 9500, 19998), MessageUpdate.Flag.Read, true)
+        val echoed = read.copy(ids = setOf(1, 295, 997, 15999, 19999), enabled = false)
+        assertSame(window, window.updated(Feed.Recent, listOf(read, echoed), tail = true))
+    }
+
+    @Test fun `mixed batches preserve arrival order and isolate the original history from later changes`() {
+        val initial = listOf(row, row.copy(id = 12))
+        val other = row.copy(id = 14, conversation = chat.copy(topic = "Other"))
+        val reaction = Reaction(Emoji("wave"), 2)
+        val updates = listOf(MessageUpdate.Flags(setOf(10, 11), MessageUpdate.Flag.Read, true),
+            MessageUpdate.New(row.copy(id = 13)), MessageUpdate.New(row.copy(id = 11)), MessageUpdate.New(other),
+            MessageUpdate.New(row.copy(id = 9)), MessageUpdate.React(11, reaction, true),
+            MessageUpdate.New(row.copy(id = 11, unread = false)), MessageUpdate.Flags(setOf(10, 13), MessageUpdate.Flag.Starred, true))
+        val feed = Feed.Chat(chat)
+        val rows = initial.updated(feed, updates, tail = true)
+        assertEquals(listOf(10L, 11L, 12L, 13L), rows.map { it.id })
+        assertEquals(listOf(false, true, true, true), rows.map { it.unread })
+        assertEquals(listOf(true, false, false, true), rows.map { it.starred })
+        assertEquals(listOf(reaction), rows[1].reactions)
+        assertSame(initial.last(), rows[2])
+        assertEquals(listOf(rows.first(), rows[2]), initial.updated(feed, updates, tail = false))
+        assertEquals(rows + other, initial.updated(Feed.Recent, updates, tail = true))
+        assertTrue(initial.all { it.unread && !it.starred })
+    }
+
+    @Test fun `a burst of arrivals trims each cached feed independently and discards invalid Combined membership`() {
+        val cache = WorkspaceCache()
+        val sub = Subscription(chat.channel)
+        cache.invalidate(setOf(Change.Registered, Change.Subscriptions(listOf(sub))))
+        val state = Workspace(screen = Screen.Timeline(), subscriptions = mapOf(chat.channel.id to sub), mutesLoaded = true)
+        val page = Page(listOf(row), oldest = true, historyLimited = true)
+        val topic = Feed.Chat(chat)
+        val channel = Feed.ChannelHistory(chat.channel)
+        for (feed in listOf(Feed.Recent, topic, channel)) cache.rememberLatest(feed, page, cache.revision)
+        cache.rememberCombined(state, page, cache.revision)
+        val saved = cache.recent!!
+        val updates = buildList {
+            for (id in 11L..210L) {
+                add(MessageUpdate.New(row.copy(id = id)))
+                add(MessageUpdate.Flags(setOf(id), MessageUpdate.Flag.Read, true))
+            }
+            add(MessageUpdate.New(row.copy(id = 211, conversation = chat.copy(channel = Channel(12, "Missing")))))
+        }
+        cache.update(updates, state)
+        val exact = cache.latest(topic)!!
+        assertEquals(exact, cache.latest(channel))
+        assertFalse(exact.oldest || exact.historyLimited)
+        assertEquals((61L..210L).toList(), exact.messages.map { it.id })
+        assertTrue(exact.messages.none { it.unread })
+        assertEquals((62L..211L).toList(), cache.recent!!.messages.map { it.id })
+        assertNull(cache.combined(state, Landing.Newest))
+        assertEquals(page, saved)
+    }
+
     @Test fun `bulk updates and echoes reuse unchanged pages and respect the order of arrivals`() {
         val cache = WorkspaceCache().apply { clear(registered = true) }
         val rows = listOf(row, row.copy(id = 12))
