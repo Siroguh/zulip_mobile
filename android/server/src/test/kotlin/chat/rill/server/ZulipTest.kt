@@ -2457,7 +2457,7 @@ class ZulipTest {
             assertNull(load(queue.replace("realm_description", "other_field")))
             assertNull(load(queue.replace("\"Northstar\"", "false")))
             val current = requireNotNull(load(queue))
-            assertEquals(OrganizationProfile("Northstar", "Welcome to **Northstar**."), current)
+            assertEquals(OrganizationProfile("Northstar", "Welcome to **Northstar**.", OrganizationType.Business), current)
             suspend fun patch(next: OrganizationProfile, body: String) {
                 server.reply("""{"result":"success"}""")
                 client.setOrganizationProfile(current, next)
@@ -2468,11 +2468,42 @@ class ZulipTest {
             }
             patch(current.copy(name = "New team"), "name=New team")
             patch(current.copy(description = ""), "description=")
-            patch(OrganizationProfile("Team", "**Hello**\nA + B"), "name=Team&description=**Hello**\nA + B")
+            patch(current.copy(name = "Team", description = "**Hello**\nA + B"), "name=Team&description=**Hello**\nA + B")
+            patch(current.copy(type = OrganizationType.CommercialEducation), "org_type=35")
+            patch(current.copy(type = OrganizationType.Other, description = ""), "description=&org_type=1000")
             server.reply(queue); server.reply(fixture("organization-profile-events")); server.reply("{}")
             val events = withTimeout(5_000) { client.changes().take(2).toList().last() }
             assertTrue(Change.OrganizationProfileChanged in events)
         }
+    }
+
+    @Test fun `organization type requires a supported integer and refreshes the profile independently of its text`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val queue = fixture("organization-privacy-queue")
+            suspend fun load(data: String): OrganizationType? {
+                server.reply(data); server.reply("{}")
+                val profile = requireNotNull(client.organizationDefaults().profile)
+                assertEquals("POST", server.takeRequest().method)
+                assertEquals("DELETE", server.takeRequest().method)
+                return profile.type
+            }
+            fun withType(value: String) = queue.replace("\"realm_org_type\":10", "\"realm_org_type\":$value")
+            assertNull(load(queue.replace("525", "127")))
+            assertNull(load(queue.replace("realm_org_type", "unrelated")))
+            for (value in listOf("null", "true", "\"10\"", "101")) assertNull(load(withType(value)))
+            assertEquals(OrganizationType.Unspecified, load(withType("0").replace("525", "128")))
+            assertEquals(OrganizationType.NonprofitEducation, load(withType("30")))
+            assertEquals(OrganizationType.CommercialEducation, load(withType("35")))
+            server.reply(queue); server.reply(fixture("organization-type-events")); server.reply("{}")
+            val changes = withTimeout(5_000) { client.changes().take(2).toList().last() }
+            assertTrue(Change.OrganizationProfileChanged in changes)
+        }
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val before = requireNotNull(demo.organizationDefaults().profile)
+        val next = before.copy(type = OrganizationType.Research)
+        demo.setOrganizationProfile(before, next)
+        assertEquals(next, demo.organizationDefaults().profile)
     }
 
     @Test fun `message preview controls use supported settings only and coalesce live size and image changes`() = runBlocking {

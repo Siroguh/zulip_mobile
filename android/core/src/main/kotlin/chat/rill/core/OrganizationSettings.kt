@@ -164,7 +164,10 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
             canManageExports = admin, canViewJoining = admin && defaults.joining != null, canManageFields = admin,
             signIn = defaults.signIn.takeIf { admin }, canViewPermissions = admin && defaults.permissions != null,
             gifs = defaults.gifs.takeIf { admin && defaults.level >= 55 }, previews = defaults.previews.takeIf { admin },
-            messages = defaults.messages.takeIf { admin && defaults.level >= 162 }, profile = defaults.profile?.takeIf { admin && it.valid })
+            messages = defaults.messages.takeIf { admin && defaults.level >= 162 },
+            profile = defaults.profile?.takeIf { admin && it.valid }?.let {
+                if (defaults.level >= OrganizationType.LEVEL) it else it.copy(type = null)
+            })
     }
 
     private suspend fun refresh(before: OrganizationPanel, applied: ((OrganizationPanel) -> Boolean)? = null,
@@ -225,7 +228,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
 
     fun changeProfile(reviewed: OrganizationPanel, next: OrganizationProfile) {
         val before = reviewed.profile ?: return
-        if (!next.valid || next == before) return
+        if (!before.canChangeTo(next)) return
         save(reviewed, allowed = { it.level == reviewed.level && it.owner == reviewed.owner && it.profile == before },
             applied = { it.profile == next }) { client.setOrganizationProfile(before, next) }
     }

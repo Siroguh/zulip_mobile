@@ -8,7 +8,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
@@ -39,9 +42,10 @@ internal fun OrganizationProfileDialog(panel: OrganizationPanel, settings: Organ
             else -> close()
         }
     }
-    val canSave = ready && panel.problem == null && !conflict && draft != current && before == current && draft.valid
+    val canSave = ready && panel.problem == null && !conflict && before == current && current.canChangeTo(draft)
     val scroll = rememberScrollState()
     AlertDialog(onDismissRequest = ::back, containerColor = palette.surface,
+        modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
         title = { Text(stringResource(if (discard) R.string.org_profile_discard else R.string.org_profile), style = type.titleLarge) },
         text = { Column(Modifier.fillMaxWidth().verticalScroll(if (review || discard) rememberScrollState() else scroll),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -74,6 +78,9 @@ internal fun OrganizationProfileDialog(panel: OrganizationPanel, settings: Organ
                     Field(draft.description, { draft = draft.copy(description = it) }, stringResource(R.string.org_profile_markdown),
                         label = stringResource(R.string.channel_description), maxLines = 8, enabled = !panel.saving)
                     ProfileCount(draft.descriptionLength, OrganizationProfile.DESCRIPTION_LIMIT)
+                    draft.type?.let { value ->
+                        TypePicker(value, before.type, ready && !conflict) { draft = draft.copy(type = it) }
+                    }
                     if (draft.name.isBlank()) Text(stringResource(R.string.org_profile_required), color = palette.error)
                     if (conflict) TextButton({ before = current; draft = current }, enabled = ready) {
                         Text(stringResource(R.string.org_profile_reload))
@@ -98,6 +105,39 @@ internal fun OrganizationProfileDialog(panel: OrganizationPanel, settings: Organ
 }
 
 @Composable
+private fun TypePicker(value: OrganizationType, original: OrganizationType?, enabled: Boolean, choose: (OrganizationType) -> Unit) {
+    var menu by remember(enabled) { mutableStateOf(false) }
+    Box {
+        ActionButton(stringResource(R.string.org_type_label, stringResource(value.label)), enabled, secondary = true) { menu = true }
+        DropdownMenu(menu, { menu = false }, containerColor = palette.surface) {
+            for (option in OrganizationType.entries) {
+                if (option == OrganizationType.Unspecified && original != option) continue
+                DropdownMenuItem(text = { Text(stringResource(option.label)) }, onClick = { menu = false; choose(option) },
+                    modifier = Modifier.semantics { selected = option == value },
+                    leadingIcon = { RadioButton(selected = option == value, onClick = null) })
+            }
+        }
+    }
+    Text(stringResource(R.string.org_type_help), style = type.bodySmall, color = palette.onSurfaceVariant)
+}
+
+private val OrganizationType.label get() = when (this) {
+    OrganizationType.Unspecified -> R.string.org_type_unspecified
+    OrganizationType.Business -> R.string.org_type_business
+    OrganizationType.OpenSource -> R.string.org_type_open_source
+    OrganizationType.NonprofitEducation -> R.string.org_type_education_nonprofit
+    OrganizationType.CommercialEducation -> R.string.org_type_education_commercial
+    OrganizationType.Research -> R.string.org_type_research
+    OrganizationType.Event -> R.string.org_type_event
+    OrganizationType.Nonprofit -> R.string.org_type_nonprofit
+    OrganizationType.Government -> R.string.org_type_government
+    OrganizationType.PoliticalGroup -> R.string.org_type_political
+    OrganizationType.Community -> R.string.org_type_community
+    OrganizationType.Personal -> R.string.org_type_personal
+    OrganizationType.Other -> R.string.org_type_other
+}
+
+@Composable
 private fun ProfileCount(count: Int, limit: Int) {
     Text(stringResource(R.string.org_profile_length, count, limit), style = type.bodySmall,
         color = if (count > limit) palette.error else palette.onSurfaceVariant)
@@ -108,6 +148,7 @@ private fun ProfileText(value: OrganizationProfile, organization: String, render
     SelectionContainer {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(value.name, style = type.titleMedium)
+            if (!render) value.type?.let { Text(stringResource(R.string.org_type_label, stringResource(it.label)), style = type.bodyMedium) }
             if (value.description.isBlank()) Text(stringResource(R.string.org_profile_empty), style = type.bodyMedium)
             else if (render) CompositionLocalProvider(LocalEditPreview provides true) {
                 MessageText(remember(value.description) {

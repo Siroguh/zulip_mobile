@@ -103,7 +103,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun setOrganizationProfile(before: OrganizationProfile, next: OrganizationProfile) {
         if (currentRole() !in setOf(UserRole.Administrator, UserRole.Owner) || before != organizationProfile)
             throw ChatFailure(Problem.Forbidden)
-        if (!next.valid || next == before) throw ChatFailure(Problem.Rejected)
+        if (!before.canChangeTo(next)) throw ChatFailure(Problem.Rejected)
         organizationProfile = next
         userUpdates.emit(setOf(Change.OrganizationProfileChanged))
     }
@@ -656,7 +656,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private val organizationQueue = json.parseToJsonElement(load("organization-privacy-queue.json")).jsonObject
     private var previews = requireNotNull(organizationQueue.previewSettings(level))
     private var messageSettings = requireNotNull(organizationQueue.messageSettings(level))
-    private var organizationProfile = requireNotNull(organizationQueue.organizationProfile())
+    private var organizationProfile = requireNotNull(organizationQueue.organizationProfile(level))
     private fun previewChange() = Change.Previews(previews.images != false, previews.size ?: PreviewSize.Normal)
     private var signIn = requireNotNull(organizationQueue.signInMethods(level))
     private val providers = organizationQueue.externalProviders()

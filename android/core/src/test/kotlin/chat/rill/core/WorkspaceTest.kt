@@ -6698,6 +6698,44 @@ class WorkspaceTest {
         assertEquals(1, edits.size)
     }
 
+    @Test fun `organization type edits recheck the reviewed classification server level and administrator role`() = runTest {
+        var level = 128
+        var role = UserRole.Administrator
+        var profile = OrganizationProfile("Office", "About", OrganizationType.Business)
+        val edits = mutableListOf<OrganizationProfile>()
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = role
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false),
+                level = level, profile = profile)
+            override suspend fun setOrganizationProfile(before: OrganizationProfile, next: OrganizationProfile) {
+                assertEquals(profile, before)
+                edits += next
+                profile = next
+            }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        fun panel() = requireNotNull(settings.state.value)
+        settings.open(); advanceUntilIdle()
+        val next = profile.copy(type = OrganizationType.Research)
+        profile = profile.copy(type = OrganizationType.Community)
+        settings.changeProfile(panel(), next); advanceUntilIdle()
+        assertTrue(panel().changed)
+        assertEquals(profile, panel().profile)
+        assertTrue(edits.isEmpty())
+        settings.changeProfile(panel(), next); advanceUntilIdle()
+        assertEquals(next, panel().profile)
+        level = 127
+        settings.apply(setOf(Change.OrganizationProfileChanged)); advanceUntilIdle()
+        assertEquals(next.copy(type = null), panel().profile)
+        settings.changeProfile(panel(), next); advanceUntilIdle()
+        level = 128
+        settings.open(); advanceUntilIdle()
+        role = UserRole.Member
+        settings.changeProfile(panel(), next.copy(type = OrganizationType.Event)); advanceUntilIdle()
+        assertNull(panel().profile)
+        assertEquals(listOf(next), edits)
+    }
+
     @Test fun `message settings recheck role and deadlines before changing access and reconcile a dropped reply`() = runTest {
         var role = UserRole.Owner
         var rules = MessageSettings(true, HistoryAccess.All, MessageLimit.entries.associateWith { null })

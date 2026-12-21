@@ -1,6 +1,21 @@
 <resources>
     <string name="org_profile">Organization profile</string>
     <string name="org_profile_name">Organization name</string>
+    <string name="org_type_label">Organization type: %1$s</string>
+    <string name="org_type_help">Zulip uses this type to tailor onboarding and Welcome Bot messages for new members.</string>
+    <string name="org_type_unspecified">Unspecified</string>
+    <string name="org_type_business">Business</string>
+    <string name="org_type_open_source">Open-source project</string>
+    <string name="org_type_education_nonprofit">Education (non-profit)</string>
+    <string name="org_type_education_commercial">Education (for-profit)</string>
+    <string name="org_type_research">Research</string>
+    <string name="org_type_event">Event or conference</string>
+    <string name="org_type_nonprofit">Non-profit (registered)</string>
+    <string name="org_type_government">Government</string>
+    <string name="org_type_political">Political group</string>
+    <string name="org_type_community">Community</string>
+    <string name="org_type_personal">Personal</string>
+    <string name="org_type_other">Other</string>
     <string name="org_profile_required">Enter an organization name.</string>
     <string name="org_profile_markdown">Describe your organization using Markdown</string>
     <string name="org_profile_public">People can see this name and description before signing in. The name also appears in notifications.</string>
@@ -9,7 +24,7 @@
     <string name="org_profile_preview">Markdown preview on this phone</string>
     <string name="org_profile_empty">No description</string>
     <string name="org_profile_length">Characters: %1$d / %2$d</string>
-    <string name="org_profile_conflict">The profile changed while you were editing. Compare it with your text below. You can apply your edits to the latest profile and review them again.</string>
+    <string name="org_profile_conflict">The profile changed while you were editing. Compare it with your edits below. You can apply your edits to the latest profile and review them again.</string>
     <string name="org_profile_reload">Discard my edits and load current profile</string>
     <string name="org_profile_reapply">Keep my edits</string>
     <string name="org_profile_discard">Discard your profile edits?</string>

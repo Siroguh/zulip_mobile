@@ -150,13 +150,15 @@ To let everyone reply to announcements, leave **Send messages** open and restric
 | Channels | Browse, create, join, leave, archive and restore channels. Organize folders, pin or mute channels, choose colors and set notification overrides. |
 | Membership | Invite people, manage subscriptions and groups, change roles, and deactivate or reactivate users and bots. |
 | Message rules | In **Organization settings → Editing, deletion and moves**, allow or disable editing, choose which history readers see, and set separate time limits for edits, deletions, topic moves and channel moves. |
-| Organization profile | Review and edit the name and Markdown description shown on sign-in and registration pages. |
+| Organization profile | Review and edit the public name and Markdown description. On Zulip 6.0 and later, choose the organization type used for onboarding. |
 | Organization | Set welcome messages, default subscriptions, retention, read receipt access and preferences for new members. Manage custom emoji, linkifiers, bots and webhooks. Search and filter member consent under **Organization settings → Export consent**. |
 | Personal preferences | Choose a home view, reading behavior, keyboard shortcuts for sending, clock, time zone and emoji style. Rill’s light or dark theme is independent of Zulip’s web and desktop theme. |
 
 Turning off server draft synchronization deletes the account’s drafts on Zulip, including those saved on other devices. Local drafts and snippets remain available. Personal language preferences and the organization’s language for invitations and notices are separate.
 
 ![Server draft deletion confirmation, personal language selection and organization language settings](android/docs/settings.png)
+
+![Organization profile, available organization types and review of a change from Business to Research](android/docs/organization-profile.png)
 
 ![Private data export setting, consent review and the administrator’s searchable list](android/docs/consent.png)
 
