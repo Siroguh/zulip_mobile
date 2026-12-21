@@ -13,7 +13,7 @@ class AlertJob : JobService() {
         running = scope.launch {
             try {
                 val alerts = AndroidAlerts(applicationContext)
-                if (!alerts.allowed()) return@launch
+                if (!alerts.allowed() || alerts.paused()) return@launch
                 for (entry in AccountVault(applicationContext).load()) {
                     val slot = entry.slot ?: continue
                     try { alerts.perform(slot, AlertAction.Check) }

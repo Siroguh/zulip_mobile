@@ -40,6 +40,9 @@ data class Session(
 class SessionModel(application: Application) : AndroidViewModel(application) {
     private val vault = AccountVault(application)
     private val alerts = AndroidAlerts(application)
+    private val phonePause by lazy { alerts.pauseControl(viewModelScope, demo = false) }
+    private val demoPause by lazy { alerts.pauseControl(viewModelScope, demo = true) }
+    internal fun pause(demo: Boolean) = if (demo) demoPause else phonePause
     private val zulip = Zulip()
     private val mutable = MutableStateFlow(Session())
     val session = mutable.asStateFlow()

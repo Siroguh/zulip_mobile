@@ -36,7 +36,8 @@ private fun JsonObject.target(me: Long, muted: Set<Long>, personal: Set<Long>, c
 }
 
 /** Snapshot unread IDs first, then ask for just the newest candidates that are still unread and unmuted. */
-internal suspend fun Api.backgroundAlerts(me: Long, before: AlertCursor?, scope: AlertScope = AlertScope()): AlertCursor {
+internal suspend fun Api.backgroundAlerts(me: Long, before: AlertCursor?, scope: AlertScope = AlertScope(),
+                                          resumedAt: Long? = null): AlertCursor {
     val profile = get<User>("users/me")
     if (profile.id != me || !profile.active || profile.deleted) throw ChatFailure(Problem.Credentials)
     val types = """["message","update_message_flags","muted_users"]"""
@@ -93,6 +94,8 @@ internal suspend fun Api.backgroundAlerts(me: Long, before: AlertCursor?, scope:
         return response.array("messages").mapNotNull { item ->
             val row = item as? JsonObject ?: invalid()
             if (!remaining.remove(row["id"].positive())) invalid()
+            // Zulip timestamps are UTC seconds. Include the entire resume second in the pause.
+            if (resumedAt != null && row["timestamp"].positive() <= resumedAt) return@mapNotNull null
             row.target(me, muted, personal, activity)
         }
     }

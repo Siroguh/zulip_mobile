@@ -67,7 +67,7 @@
       "view-images-and-videos", "user-groups", "view-group-members", "create-user-groups", "deactivate-a-user-group",
       "manage-user-groups", "manage-user-group-membership", "combined-feed", "channel-feed", "left-sidebar",
       "channel-folders", "manage-channel-folders", "desktop-notifications", "email-notifications",
-      "mobile-notifications", "digest-emails", "hide-message-content-in-emails", "change-your-profile-picture",
+      "mobile-notifications", "do-not-disturb", "digest-emails", "hide-message-content-in-emails", "change-your-profile-picture",
       "linking-to-zulip", "image-video-and-website-previews", "start-a-call",
       "create-a-poll", "collaborative-to-do-lists", "custom-emoji", "change-your-timezone", "scroll-to-date", "configure-home-view",
       "configure-email-visibility", "change-your-email-address", "change-your-name", "change-your-password", "view-zulip-version",

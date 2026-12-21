@@ -273,6 +273,8 @@ Tap a sender’s name, use **View profile** in the message menu, or tap the pers
 
 **Account → Notifications** updates Zulip’s delivery rules for direct messages and mentions, followed topics and channels. Customize desktop sounds, unread badges, message previews, digest and login emails, and the interval for grouping email notifications (1 second to 7 days). **Automatic topic actions** controls when Zulip follows and unmutes topics, and whether resolution notices count as read. Mobile delivery settings apply to devices registered for push. Rill does not receive Android push notifications.
 
+**Account → Notifications → Do Not Disturb** pauses Rill’s background checks and test notifications across all accounts on this phone. It clears existing message alerts and keeps each account’s choices. Turn it off there or tap **Resume alerts** in **Alerts on this phone**. The first check after resuming skips messages sent through the second you resumed, using the phone’s clock. Email, other devices and Android’s system settings stay unchanged. The demo has its own switch.
+
 **Alerts on this phone** lets you enable background checks separately for each account on Zulip feature level 366 or later. Android schedules a network check about every 15 minutes and can delay it to save battery. **Check now** runs one immediately. The first check skips existing messages. Each later check looks at up to 100 new unread messages, checking DMs and personal mentions first. Muted conversations, muted senders, collapsed messages, your own messages and group DMs with a muted participant are skipped. Wildcard mentions alone do not trigger alerts.
 
 Two optional settings start off, including for accounts already using background checks:

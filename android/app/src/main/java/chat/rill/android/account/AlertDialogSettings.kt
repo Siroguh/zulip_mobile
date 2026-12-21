@@ -23,12 +23,16 @@ import chat.rill.android.ui.*
 import chat.rill.android.workspace.LocalClock
 import chat.rill.android.workspace.Option
 import chat.rill.core.*
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 
 @Composable
-internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, words: AlertWords, supported: Boolean, back: () -> Unit) {
+internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, words: AlertWords, supported: Boolean,
+                                 pause: AlertPause, demo: Boolean, back: () -> Unit) {
     val context = LocalContext.current
+    val mode by pause.state.collectAsStateWithLifecycle()
+    val actions = rememberCoroutineScope()
     val android = remember(context) { AndroidAlerts(context.applicationContext) }
     val state = alerts?.state?.collectAsStateWithLifecycle()?.value
     val checked = state?.checked
@@ -50,10 +54,11 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
     fun applyPermission() {
         allowed = android.allowed()
         denied = !allowed
-        if (!allowed) return
+        if (!allowed || !pause.state.value.canCheck) return
         if (sample) {
-            sent = runCatching { android.sample(scope.includesChannels) }.isSuccess
-            denied = !sent
+            actions.launch {
+                sent = runCatching { android.sample(scope.includesChannels, demo) }.getOrElse { denied = true; false }
+            }
         } else alerts?.run(if (checked == null || changing) AlertAction.Configure(scope) else AlertAction.Check)
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { applyPermission() }
@@ -70,6 +75,15 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
         title = { Text(stringResource(R.string.alert_settings), style = type.titleLarge) },
         text = { Column(Modifier.fillMaxWidth().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(account, style = type.titleSmall, color = palette.onSurface)
+            if (mode.paused == true) {
+                Text(stringResource(R.string.alert_paused), style = type.titleMedium)
+                Text(stringResource(if (demo) R.string.alert_pause_demo else R.string.alert_resume_hint), style = type.bodySmall)
+                ActionButton(stringResource(R.string.alert_resume), !mode.busy) { pause.set(false) }
+            }
+            mode.problem?.let {
+                ProblemText(it)
+                if (mode.paused == null) TextButton(pause::retry) { Text(stringResource(R.string.retry)) }
+            }
             if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (alerts == null) Text(stringResource(R.string.alert_demo))
             else {
@@ -97,12 +111,12 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
             }
             if (denied || !allowed && checked != null) Text(stringResource(R.string.alert_denied), color = palette.error)
             if (sent) Text(stringResource(R.string.alert_sent), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-            if (alerts != null && supported) ActionButton(stringResource(when {
+            if (mode.canCheck && alerts != null && supported) ActionButton(stringResource(when {
                 checked == null -> R.string.alert_enable
                 changing -> R.string.alert_update
                 else -> R.string.alert_now
             }), enabled) { request(false) }
-            ActionButton(stringResource(R.string.alert_sample_action), enabled, secondary = alerts != null) { request(true) }
+            if (mode.canCheck) ActionButton(stringResource(R.string.alert_sample_action), enabled, secondary = alerts != null) { request(true) }
             if (alerts != null && checked != null) ActionButton(stringResource(R.string.alert_disable), enabled, secondary = true) {
                 sent = false
                 alerts.run(AlertAction.Disable)

@@ -20,6 +20,35 @@ data class AlertScope(val channels: Boolean = false, val words: Boolean = false)
     val includesChannels get() = channels || words
 }
 
+data class PauseState(val paused: Boolean? = null, val busy: Boolean = false, val problem: Problem? = null) {
+    val canCheck get() = paused == false && !busy
+}
+
+/** One local switch for all organizations. Keep each account's subscription choices intact. */
+class AlertPause(private val scope: CoroutineScope, private val load: suspend () -> Boolean,
+                 private val save: suspend (Boolean) -> Unit) {
+    private val mutable = MutableStateFlow(PauseState())
+    val state = mutable.asStateFlow()
+
+    init { retry() }
+
+    fun retry() = update(null)
+    fun set(paused: Boolean) = update(paused)
+
+    private fun update(paused: Boolean?) {
+        val before = mutable.value
+        if (before.busy || paused != null && (before.paused == null || paused == before.paused)) return
+        mutable.value = PauseState(paused ?: before.paused, busy = true)
+        scope.launch {
+            mutable.value = try {
+                if (paused != null) save(paused)
+                PauseState(paused ?: load())
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { before.copy(problem = Problem.Storage) }
+        }
+    }
+}
+
 sealed interface AlertAction {
     data object Load : AlertAction
     data class Configure(val scope: AlertScope) : AlertAction

@@ -94,7 +94,7 @@ class MainActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
                     val store = session.workspace
                     if (store == null || session.adding) SignIn(session, model)
-                    else key(store) { WorkspaceView(store, session, { model.chooseAccounts(true) }, model::signOut, model::signInAgain) }
+                    else key(store) { WorkspaceView(store, session, model.pause(session.demo), { model.chooseAccounts(true) }, model::signOut, model::signInAgain) }
                     if (session.choosing) AccountPicker(session, model::switchAccount, model::removeOther, model::addAccount) {
                         model.chooseAccounts(false)
                     }

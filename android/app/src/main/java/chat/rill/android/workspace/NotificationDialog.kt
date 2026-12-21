@@ -55,12 +55,13 @@ internal enum class NotificationSection(val title: Int, val rows: Map<Preference
 @Composable
 internal fun NotificationDialog(state: PreferenceState, set: (Preference, Setting) -> Unit,
                                 subscriptions: Map<Long, Subscription>, edit: (Channel) -> Unit,
-                                devices: PushDevices, account: String, demo: Boolean, alerts: BackgroundAlerts?, words: AlertWords, close: () -> Unit) {
+                                devices: PushDevices, account: String, demo: Boolean, alerts: BackgroundAlerts?, words: AlertWords,
+                                pause: AlertPause, close: () -> Unit) {
     var section by remember { mutableStateOf<NotificationSection?>(null) }
     var customizing by remember { mutableStateOf(false) }
     var local by remember { mutableStateOf(false) }
     if (local) {
-        AlertDialogSettings(account, alerts, words, state.featureLevel >= 366) { local = false }
+        AlertDialogSettings(account, alerts, words, state.featureLevel >= 366, pause, demo) { local = false }
         return
     }
     val panel by devices.state.collectAsStateWithLifecycle()
@@ -87,6 +88,14 @@ internal fun NotificationDialog(state: PreferenceState, set: (Preference, Settin
             key(selected) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     if (selected == null) {
+                        val mode by pause.state.collectAsStateWithLifecycle()
+                        Option(mode.paused == true, R.string.do_not_disturb, mode.paused != null && !mode.busy, pause::set)
+                        Text(stringResource(if (demo) R.string.alert_pause_demo else R.string.alert_pause_hint),
+                            style = type.bodySmall, color = palette.onSurfaceVariant)
+                        mode.problem?.let {
+                            ProblemText(it)
+                            if (mode.paused == null) TextButton(pause::retry) { Text(stringResource(R.string.retry)) }
+                        }
                         NotificationRow(R.string.alert_settings, enabled) { local = true }
                         if (state.notifications == null) Text(stringResource(R.string.settings_unavailable))
                         else {

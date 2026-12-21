@@ -64,6 +64,37 @@ class BackgroundApiTest {
         }
     }
 
+    @Test fun `resume skips paused mentions DMs and word matches but keeps later messages in the first check`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = server.api()
+            val before = AlertCursor(110, AlertTarget(110, null))
+            val dmTime = 1767078780L
+            val wordTime = 1767078900L
+            for ((time, target) in listOf(dmTime to AlertTarget(113, null, channel = true), wordTime to null)) {
+                server.queue(fixture("background-words")); server.page(message(110), message(112)); server.page(message(113))
+                assertEquals(AlertCursor(113, target), api.backgroundAlerts(1, before, wordScope, time))
+            }
+            server.queue(); server.page(message(110), message(112))
+            assertEquals(AlertCursor(113, AlertTarget(112, setOf(1, 3))), api.backgroundAlerts(1, before, resumedAt = dmTime - 1))
+            server.queue(); server.page(message(110), message(112))
+            val resumed = api.backgroundAlerts(1, before, resumedAt = dmTime)
+            assertEquals(AlertCursor(113), resumed)
+            server.queue()
+            assertEquals(resumed, api.backgroundAlerts(1, resumed))
+        }
+    }
+
+    @Test fun `resume requires a numeric message timestamp before advancing`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = server.api()
+            server.queue(); server.page(message(112).replace("timestamp", "other"))
+            val failure = runCatching { api.backgroundAlerts(1, AlertCursor(109), resumedAt = 123) }.exceptionOrNull()
+            assertEquals(Problem.Server, (failure as ChatFailure).problem)
+        }
+    }
+
     @Test fun `muted users collapsed messages and wildcard mentions cannot trigger alerts`() = runBlocking {
         MockWebServer().use { server ->
             server.start()

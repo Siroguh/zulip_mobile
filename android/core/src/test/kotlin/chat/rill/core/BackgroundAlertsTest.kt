@@ -7,6 +7,45 @@ import org.junit.Test
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class BackgroundAlertsTest {
+    @Test fun `pausing updates immediately and restores the previous mode on a failed device write`() = runTest {
+        var stored = false
+        val writes = mutableListOf<Boolean>()
+        val pause = AlertPause(this, { stored }) {
+            writes += it
+            delay(10)
+            if (writes.size == 2) error("storage")
+            stored = it
+        }
+        assertFalse(pause.state.value.canCheck)
+        runCurrent()
+        assertTrue(pause.state.value.canCheck)
+        pause.set(true)
+        assertEquals(PauseState(true, busy = true), pause.state.value)
+        pause.set(false)
+        advanceUntilIdle()
+        assertTrue(stored)
+        pause.set(false)
+        assertFalse(pause.state.value.canCheck)
+        advanceUntilIdle()
+        assertEquals(PauseState(true, problem = Problem.Storage), pause.state.value)
+        pause.set(false)
+        advanceUntilIdle()
+        assertTrue(pause.state.value.canCheck)
+        assertEquals(listOf(true, false, false), writes)
+    }
+
+    @Test fun `unknown device mode blocks checks until a successful retry`() = runTest {
+        var available = false
+        val pause = AlertPause(this, { check(available); true }, { fail() })
+        advanceUntilIdle()
+        assertEquals(PauseState(problem = Problem.Storage), pause.state.value)
+        pause.set(false)
+        available = true
+        pause.retry()
+        advanceUntilIdle()
+        assertEquals(PauseState(true), pause.state.value)
+    }
+
     @Test fun `notification links keep the verified origin and direct message audience`() {
         val account = WorkspaceId("https://chat.example.org", 1)
         val link = ExternalConversation.alert(account, AlertTarget(34, setOf(1, 3)))

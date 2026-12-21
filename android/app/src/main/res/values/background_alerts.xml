@@ -1,5 +1,11 @@
 <resources>
     <string name="alert_settings">Alerts on this phone</string>
+    <string name="do_not_disturb">Do Not Disturb</string>
+    <string name="alert_pause_hint">Pause alerts for all Rill accounts on this phone and clear current notifications. Other devices and email are unaffected.</string>
+    <string name="alert_pause_demo">In the demo, this pauses only test notifications. Signed-in accounts are unaffected.</string>
+    <string name="alert_paused">Alerts paused on this phone</string>
+    <string name="alert_resume">Resume alerts</string>
+    <string name="alert_resume_hint">Resume all accounts with their previous settings. Messages received during the pause stay silent.</string>
     <string name="alert_channel">Message alerts</string>
     <string name="alert_activity">New channel message</string>
     <string name="alert_channel_sample">Test notification · New channel message</string>

@@ -191,6 +191,12 @@ Under **Account → Notifications**, check **Mobile push** in **Followed topics*
 
 ![Turning on word alerts, adding an alert phrase and checking the private Android test notification](android/docs/background-alerts.png)
 
+Turn on **Account → Notifications → Do Not Disturb** to clear current alerts and pause background checks for every Rill account on this phone. The pause survives restarts. Email, other devices and Android’s system settings stay unchanged.
+
+Tap **Alerts paused on this phone** in **Account** to return to the switch, or choose **Resume alerts** in **Alerts on this phone**. Rill keeps each account’s choices and skips messages sent during the pause, using the phone’s clock. In the demo, the switch only affects test notifications.
+
+![Do Not Disturb, the paused status in Account and the Resume alerts button in the demo](android/docs/do-not-disturb.png)
+
 ### Mobile devices
 
 Under **Account → Notifications → Mobile devices**, check which devices have active push registrations, when each last requested registration and how to resolve errors. This list requires an organization with push enabled and Zulip feature level 468 or later.
@@ -239,7 +245,7 @@ The list shows who requested each export and whether it is ready, in progress, f
 
 | Feature | Available | Missing |
 | --- | --- | --- |
-| Notifications | Live updates while Rill is open. Optional background checks for DMs, mentions, followed topics and channels on Zulip feature level 366 or later. | Real-time Android push delivery. |
+| Notifications | Live updates while Rill is open. Optional background checks for DMs, mentions, alert words, followed topics and channels on Zulip feature level 366 or later. Do Not Disturb across accounts on this phone. | Real-time Android push delivery. |
 | Offline messages | Search encrypted Recent messages, keep earlier text from selected topics and DMs across refreshes on Zulip 10+, and draft replies. | Saving attachments offline. |
 | LaTeX | Fractions, roots, scripts, limits, rectangular matrices, unnumbered aligned equations and double-struck symbols such as ℝ appear in messages and previews. Long equations wrap at operators or scroll sideways. | Unsupported layouts such as numbered equations show the original TeX. |
 | Search and links | Open conversation, message, built-in view and saved search links. | Some web filter combinations. Searches that follow a message after it moves cannot be shared as saved views. |

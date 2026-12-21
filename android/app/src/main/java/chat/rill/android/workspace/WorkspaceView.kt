@@ -40,7 +40,7 @@ internal val LocalSavedFeatures = compositionLocalOf { SavedFeatures(0) }
 internal val LocalWebsite = staticCompositionLocalOf<(String) -> Boolean> { error("No workspace") }
 
 @Composable
-fun WorkspaceView(store: WorkspaceStore, session: Session, switchAccount: () -> Unit, signOut: () -> Unit, signInAgain: () -> Unit) {
+fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, switchAccount: () -> Unit, signOut: () -> Unit, signInAgain: () -> Unit) {
     val state by store.state.collectAsStateWithLifecycle()
     val emoji by store.emoji.catalog.collectAsStateWithLifecycle()
     val preferences by store.preferences.state.collectAsStateWithLifecycle()
@@ -61,7 +61,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, switchAccount: () -> 
         LocalClock provides rememberClock(preferences),
         LocalThumbnails provides remember(store) { ThumbnailCache() },
         LocalProfiles provides store.profiles, LocalUserGroups provides store.groups, LocalConversationLinks provides store.links) {
-        WorkspaceContent(store, session, state, preferences, switchAccount, signOut, signInAgain)
+        WorkspaceContent(store, session, state, preferences, pause, switchAccount, signOut, signInAgain)
         BroadcastDialog(store.broadcasts)
         ConversationLinkDialog(store.links)
         val quotes by store.quotes.state.collectAsStateWithLifecycle()
@@ -74,7 +74,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, switchAccount: () -> 
 }
 
 @Composable
-private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Workspace, preferences: PreferenceState,
+private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Workspace, preferences: PreferenceState, pause: AlertPause,
                              switchAccount: () -> Unit, signOut: () -> Unit, signInAgain: () -> Unit) {
     val disconnected by store.disconnected.collectAsStateWithLifecycle()
     val dispatch = store::dispatch
@@ -439,7 +439,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     else if (invitations != null) InvitationsDialog(requireNotNull(invitations), store.invitations, client.me.id, state.mutedUsers, session.demo)
     else if (privacy) PrivacyDialog(store.typing, preferences, state.messageRules, "$name · ${client.organization}", store.preferences) { privacy = false }
     else if (notifications) NotificationDialog(preferences, store.preferences::set, state.subscriptions, store.channels::options,
-        store.pushDevices, "$name · ${client.organization}", session.demo, session.alerts, store.alerts) { notifications = false }
+        store.pushDevices, "$name · ${client.organization}", session.demo, session.alerts, store.alerts, pause) { notifications = false }
     else if (time) TimeSettings(preferences, store.preferences::set) { time = false }
     else if (appearance) AppearanceDialog(preferences, store.preferences::set, store.reading) { appearance = false }
     else if (language && preferences.language != null) LanguageDialog(requireNotNull(preferences.language),
@@ -479,6 +479,9 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         title = { Text(name, style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(client.organization)
+            if (pause.state.collectAsStateWithLifecycle().value.paused == true) {
+                TextButton({ notifications = true }) { Text(stringResource(R.string.alert_paused)) }
+            }
             if (!session.demo) session.accounts.firstOrNull()?.let { Text(it.email, style = type.bodySmall) }
             StatusText(availability.description(client.me), Modifier.padding(vertical = 6.dp))
             if (!session.demo) TextButton({ account = false; switchAccount() }, enabled = !session.busy) {
