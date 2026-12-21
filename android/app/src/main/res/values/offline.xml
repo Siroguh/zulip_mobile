@@ -29,8 +29,8 @@
     <string name="offline_next">Next matching message</string>
     <string name="offline_older">Save older messages</string>
     <plurals name="offline_older_explain">
-        <item quantity="one">Save up to %1$d more message from this conversation. Refreshing the copy removes earlier history.</item>
-        <item quantity="other">Save up to %1$d more messages from this conversation. Refreshing the copy removes earlier history.</item>
+        <item quantity="one">Save up to %1$d more message from this conversation.</item>
+        <item quantity="other">Save up to %1$d more messages from this conversation.</item>
     </plurals>
     <string name="offline_older_busy">Saving earlier messages…</string>
     <string name="offline_older_saved">Earlier messages saved: %1$d</string>
@@ -39,7 +39,10 @@
     <string name="offline_older_full">The copy has no room for more messages.</string>
     <string name="offline_older_more">Check earlier messages</string>
     <plurals name="offline_older_summary">
-        <item quantity="one">Includes %1$d earlier message. A fresh copy will replace it.</item>
-        <item quantity="other">Includes %1$d earlier messages. A fresh copy will replace them.</item>
+        <item quantity="one">Includes %1$d earlier message.</item>
+        <item quantity="other">Includes %1$d earlier messages.</item>
     </plurals>
+    <string name="offline_older_refresh">Refreshing keeps earlier messages that are still visible in the same conversations and fit in the copy.</string>
+    <string name="offline_older_replace">On this server, refreshing the copy removes earlier history.</string>
+    <string name="offline_older_failed">Recent was saved. Couldn’t check earlier messages. Tap Refresh copy to try again.</string>
 </resources>

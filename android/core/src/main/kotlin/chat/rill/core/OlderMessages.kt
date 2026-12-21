@@ -7,7 +7,21 @@ enum class OlderEnd { Oldest, Restricted, Full }
 
 data class OlderPage(val before: Long, val added: Int, val end: OlderEnd? = null)
 data class OlderState(val connected: Boolean = false, val boundary: OlderEnd? = null, val loading: String? = null,
-                      val pages: Map<String, OlderPage> = emptyMap(), val failure: Pair<String, Problem>? = null)
+                      val pages: Map<String, OlderPage> = emptyMap(), val failure: Pair<String, Problem>? = null,
+                      val refreshFailed: Boolean = false)
+
+/** Across a refresh retain only the selection. All text and destinations must come from the new response. */
+internal class EarlierSelection(copy: OfflineCopy) {
+    private val savedAt = copy.savedAt
+    private val keys = copy.rows.take(copy.olderCount).associate { it.id to it.key }
+
+    suspend fun refresh(client: ChatClient, before: Long, now: Long): List<Message> {
+        if (now < savedAt || now - savedAt >= OfflineCopy.lifetime) return emptyList()
+        val ids = keys.keys.filterTo(mutableSetOf()) { it in 1 until before }
+        if (ids.isEmpty()) return emptyList()
+        return client.messagesById(ids).filter { it.id in ids && keys[it.id] == it.conversation.key }.sortedBy { it.id }
+    }
+}
 
 /** Only explicit requests can extend a live copy. Cursors and read changes never go to disk. */
 internal class OlderMessages(private val client: ChatClient, private val scope: CoroutineScope, private val cache: WorkspaceCache?,
@@ -31,6 +45,10 @@ internal class OlderMessages(private val client: ChatClient, private val scope: 
 
     fun boundary(end: OlderEnd?) {
         mutable.value = mutable.value.copy(boundary = end)
+    }
+
+    fun refreshFailed() {
+        mutable.value = mutable.value.copy(refreshFailed = true)
     }
 
     fun retain(copy: OfflineCopy) {
@@ -60,9 +78,13 @@ internal class OlderMessages(private val client: ChatClient, private val scope: 
         val chat = copy.destinations[key] ?: return
         val state = mutable.value
         val page = state.pages[key]
-        val limit = OfflineCopy.olderLimit - copy.olderCount
-        if (!state.connected || state.boundary != null || state.loading != null || page?.end != null || limit <= 0 || !copy.available(now())) return
+        val remaining = OfflineCopy.olderLimit - copy.olderCount
+        if (!state.connected || state.boundary != null || state.loading != null || page?.end != null || remaining <= 0 || !copy.available(now())) return
         val anchor = page?.before ?: oldest
+        // After a refresh, a gap may have opened between Recent and the saved IDs.
+        // Read from the current boundary and count only previously unsaved rows.
+        val existing = copy.rows.take(copy.olderCount).filter { it.key == key && it.id < anchor }.mapTo(mutableSetOf()) { it.id }
+        val limit = remaining + existing.size
         val changes = mutableListOf<MessageUpdate.Flags>()
         reads = changes
         mutable.value = state.copy(loading = key, failure = null)
@@ -75,7 +97,7 @@ internal class OlderMessages(private val client: ChatClient, private val scope: 
                     rows.zipWithNext().any { (a, b) -> a.id >= b.id }) throw ChatFailure(Problem.Server)
                 var full = false
                 val earlier = withContext(Dispatchers.Default) {
-                    OfflineCopy.capture(rows, muted, label, copy.savedAt, joined, policies, onFull = { full = true })
+                    OfflineCopy.capture(rows.filterNot { it.id in existing }, muted, label, copy.savedAt, joined, policies, onFull = { full = true })
                 }
                 // Live arrivals can keep advancing Recent during the GET. Merge into the
                 // newest copy, replay intervening read flags and keep its capture time.
@@ -83,8 +105,8 @@ internal class OlderMessages(private val client: ChatClient, private val scope: 
                 val base = latest.copy ?: throw ChatFailure(Problem.Network)
                 if (latest.problem != null) throw ChatFailure(latest.problem)
                 if (!base.available(now()) || key !in base.destinations || !mutable.value.connected) throw ChatFailure(Problem.Network)
-                val existing = base.rows.take(base.olderCount).mapTo(mutableSetOf()) { it.id }
-                if (rows.any { it.id in existing }) throw ChatFailure(Problem.Server)
+                val savedIds = base.rows.take(base.olderCount).mapTo(mutableSetOf()) { it.id }
+                if (earlier.rows.any { it.id in savedIds }) throw ChatFailure(Problem.Server)
                 reads = null
                 val extended = base.extend(earlier.withReads(changes).rows, base.destinations)
                 val added = extended.olderCount - base.olderCount

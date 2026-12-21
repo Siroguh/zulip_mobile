@@ -114,6 +114,8 @@ internal fun retention(days: Int?): MessageRetention? = when {
 
 @Serializable internal data class Topics(val topics: List<Subject>)
 @Serializable internal data class Subject(val name: String, @SerialName("max_id") val maxId: Long)
+@Serializable internal data class SelectedMessages(val result: String, val messages: List<WireMessage>,
+    @SerialName("ignored_parameters_unsupported") val ignored: List<String> = emptyList())
 @Serializable internal data class Messages(
     val messages: List<WireMessage>,
     @SerialName("found_oldest") val oldest: Boolean,

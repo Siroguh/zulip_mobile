@@ -134,7 +134,8 @@ private fun List<Block>.visibleText(): String = joinToString("\n") { block ->
 }.trimEnd('\n')
 
 /** A null size disables storage. A size without a copy keeps the choice across invalidations. */
-class OfflineStorage(val size: OfflineSize?, val save: suspend (size: OfflineSize?, copy: OfflineCopy?) -> Unit)
+class OfflineStorage(val size: OfflineSize?, val restore: suspend () -> OfflineCopy? = { null },
+                     val save: suspend (size: OfflineSize?, copy: OfflineCopy?) -> Unit)
 data class OfflineState(val size: OfflineSize?, val copy: OfflineCopy? = null, val busy: Boolean = false, val problem: Problem? = null) {
     val enabled get() = size != null
 }
@@ -159,6 +160,9 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
     private var connected = false
     private val earlier = OlderMessages(client, scope, cache, state, now) { disconnect(denied = true) }
     val older = earlier.state
+    val keepsEarlier get() = client.supportsMessageIds
+    private var restore = storage?.takeIf { it.size != null }?.restore
+    private var selection: EarlierSelection? = null
 
     // Capture this receiver before starting a foreground request. An event that
     // invalidates its result will also replace the receiver.
@@ -168,7 +172,7 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
         connected = false
         earlier.disconnect()
         muted = null
-        if (denied) mutable.value.size?.let { replace(it, fetch = false) }
+        if (denied) mutable.value.size?.let { replace(it, fetch = false, forget = true) }
     }
 
     internal fun apply(changes: Set<Change>, workspace: Workspace) {
@@ -289,7 +293,7 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
     fun enable(size: OfflineSize = mutable.value.size ?: OfflineSize.Small) {
         replace(size, fetch = true, invalidate = size != mutable.value.size, explicit = true)
     }
-    fun remove() = replace(null, fetch = false)
+    fun remove() = replace(null, fetch = false, forget = true)
 
     fun saveOlder(copy: OfflineCopy, key: String) {
         val current = mutable.value
@@ -316,18 +320,33 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
         }
     }
 
-    private fun replace(size: OfflineSize?, fetch: Boolean, invalidate: Boolean = true, explicit: Boolean = false) {
+    private fun replace(size: OfflineSize?, fetch: Boolean, invalidate: Boolean = true, explicit: Boolean = false,
+                        forget: Boolean = false) {
         earlier.reset(connected)
         request?.cancel()
         queuedUpdates = null
         window = emptyList()
         val previous = mutable.value
+        if (forget || connected && !keepsEarlier) {
+            selection = null
+            restore = null
+        } else if (previous.copy != null && previous.copy.olderCount > 0) {
+            selection = EarlierSelection(previous.copy)
+        }
         val pending = CompletableDeferred<Page>()
         recent = pending.takeIf { fetch }
         mutable.value = OfflineState(size, previous.copy.takeUnless { invalidate }, busy = true)
         request = scope.launch {
             try {
-                if (invalidate || previous.copy == null) writes.withLock { storage?.save?.invoke(size, null) }
+                if (invalidate || previous.copy == null) writes.withLock {
+                    restore?.let { read ->
+                        val saved = read()
+                        ensureActive()
+                        selection = saved?.takeIf { it.olderCount > 0 }?.let(::EarlierSelection)
+                        restore = null
+                    }
+                    storage?.save?.invoke(size, null)
+                }
                 ensureActive()
                 if (!fetch || size == null) {
                     mutable.value = OfflineState(size)
@@ -381,12 +400,31 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
     private suspend fun save(page: Page, hidden: Set<Long>, joined: Map<Long, Subscription>, size: OfflineSize) {
         val label = emptyLabel
         val visibility = policies
-        val copy = withContext(Dispatchers.Default) { OfflineCopy.capture(page.messages, hidden, label, now(), joined, visibility, size) }
+        val ids = page.messages.takeLast(size.limit).map { it.id }
+        val atStart = page.oldest && page.messages.size <= size.limit
+        val selected = if (atStart || ids.isEmpty()) null else selection
+        val refreshed = try {
+            selected?.refresh(client, ids.first(), now()).orEmpty()
+        } catch (e: ChatFailure) {
+            currentCoroutineContext().ensureActive()
+            if (e.problem == Problem.Credentials || e.problem == Problem.Forbidden) throw e
+            earlier.refreshFailed()
+            emptyList()
+        }
+        currentCoroutineContext().ensureActive()
+        if (!connected) throw ChatFailure(Problem.Network)
+        val copy = withContext(Dispatchers.Default) {
+            val recent = OfflineCopy.capture(page.messages, hidden, label, now(), joined, visibility, size)
+            if (refreshed.isEmpty()) recent else {
+                val extra = OfflineCopy.capture(refreshed, hidden, label, recent.savedAt, joined, visibility)
+                recent.extend(extra.rows, extra.destinations)
+            }
+        }
         writes.withLock { storage?.save?.invoke(size, copy) }
         currentCoroutineContext().ensureActive()
-        window = page.messages.takeLast(size.limit).map { it.id }
-        if (page.oldest && page.messages.size <= size.limit)
-            earlier.boundary(if (page.historyLimited) OlderEnd.Restricted else OlderEnd.Oldest)
+        if (!older.value.refreshFailed) selection = null
+        window = ids
+        if (atStart) earlier.boundary(if (page.historyLimited) OlderEnd.Restricted else OlderEnd.Oldest)
         mutable.value = OfflineState(size, copy)
     }
 }

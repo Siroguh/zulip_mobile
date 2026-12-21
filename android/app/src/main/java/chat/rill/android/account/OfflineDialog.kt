@@ -39,6 +39,7 @@ import java.util.Date
 @Composable
 internal fun OfflineSettings(history: OfflineHistory, replies: OfflineReplies, account: String, demo: Boolean, close: () -> Unit) {
     val state by history.state.collectAsStateWithLifecycle()
+    val older by history.older.collectAsStateWithLifecycle()
     var size by remember(history, state.size) { mutableStateOf(state.size ?: OfflineSize.Small) }
     var reading by remember { mutableStateOf(false) }
     val copy = state.copy
@@ -58,7 +59,11 @@ internal fun OfflineSettings(history: OfflineHistory, replies: OfflineReplies, a
             state.problem?.let { ProblemText(it) }
             if (copy != null) {
                 Text(pluralStringResource(R.plurals.offline_count, copy.rows.size, copy.rows.size, savedTime(copy.savedAt)), style = type.bodySmall)
-                if (copy.olderCount > 0) Text(pluralStringResource(R.plurals.offline_older_summary, copy.olderCount, copy.olderCount), style = type.bodySmall)
+                if (copy.olderCount > 0) {
+                    Text(pluralStringResource(R.plurals.offline_older_summary, copy.olderCount, copy.olderCount), style = type.bodySmall)
+                    Text(stringResource(if (history.keepsEarlier) R.string.offline_older_refresh else R.string.offline_older_replace), style = type.bodySmall)
+                }
+                if (older.refreshFailed && !state.busy) Text(stringResource(R.string.offline_older_failed), style = type.bodySmall, color = palette.error)
                 ActionButton(stringResource(R.string.read_offline), copy.rows.isNotEmpty()) { reading = true }
             }
             val action = when (state.size) {
@@ -222,10 +227,12 @@ private fun OlderControls(history: OfflineHistory, copy: OfflineCopy, key: Strin
         } else {
             when {
                 error != null -> ProblemText(error)
-                saved > 0 && page?.added != 0 -> Text(stringResource(R.string.offline_older_saved, saved), style = type.bodySmall)
+                saved > 0 && (page?.added != 0 || end != null) -> Text(stringResource(R.string.offline_older_saved, saved), style = type.bodySmall)
                 end == null -> Text(if (page == null) pluralStringResource(R.plurals.offline_older_explain, remaining, remaining)
                     else stringResource(R.string.offline_older_none), style = type.bodySmall, color = palette.onSurfaceVariant)
             }
+            if (page == null && saved == 0 && end == null && !history.keepsEarlier)
+                Text(stringResource(R.string.offline_older_replace), style = type.bodySmall, color = palette.onSurfaceVariant)
             if (end != null) Text(stringResource(end), style = type.bodySmall, color = palette.onSurfaceVariant)
             else if (current.problem == null) TextButton({ requested = true; history.saveOlder(copy, key) },
                 Modifier.fillMaxWidth(), enabled = !current.busy && state.loading == null) {

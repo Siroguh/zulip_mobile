@@ -144,7 +144,7 @@ internal class AccountVault(private val context: Context) {
         val binding = "${slot.name}\n${entry.account.origin}\n${requireNotNull(entry.userId)}".toByteArray()
         val sizeKey = intPreferencesKey("recent-size:${entry.slot}")
         val saved = context.session.data.first()
-        OfflineStorage(offlineSize(saved[sizeKey]).takeIf { saved.contains(slot) }) { size, copy ->
+        OfflineStorage(offlineSize(saved[sizeKey]).takeIf { saved.contains(slot) }, restore = { cached(entry) }) { size, copy ->
             withContext(Dispatchers.IO) {
                 val value = if (copy == null) byteArrayOf() else {
                     val key = keyStore().getKey(ALIAS, null) as SecretKey

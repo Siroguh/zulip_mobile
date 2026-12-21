@@ -347,6 +347,22 @@ private class ZulipClient(
         return api.get<Messages>("messages", query).page(me, searching)
     }
 
+    override val supportsMessageIds get() = api.featureLevel >= 300
+
+    override suspend fun messagesById(ids: Set<Long>): List<Message> {
+        require(ids.size in 1..OfflineCopy.olderLimit && ids.all { it > 0 })
+        if (!supportsMessageIds) throw ChatFailure(Problem.Server)
+        val query = mutableMapOf("message_ids" to json.encodeToString(ids.sorted()), "apply_markdown" to "true")
+        if (api.featureLevel >= 334) query["allow_empty_topic_name"] = "true"
+        val result = api.get<SelectedMessages>("messages", query)
+        if (result.result != "success" || result.ignored.isNotEmpty() || result.messages.size > ids.size) throw ChatFailure(Problem.Server)
+        val remaining = ids.toMutableSet()
+        return result.messages.map { row ->
+            if (!remaining.remove(row.id)) throw ChatFailure(Problem.Server)
+            row.message(me)
+        }
+    }
+
     override val echoQueue get() = api.echoQueue.value
 
     override suspend fun send(to: Conversation, text: String, requestId: java.util.UUID) = send(to, text, SendAttempt(requestId, null))

@@ -896,6 +896,152 @@ class WorkspaceTest {
         assertNull(history.state.value.copy)
     }
 
+    @Test fun `refresh rechecks selected IDs once and keeps only current visible text in the original conversation`() = runTest {
+        val source = Client()
+        val row = Message(90, source.me, first, 99, "Earlier", true)
+        val selected = (90L..96L).map { row.copy(id = it) }
+        var calls = 0
+        val client = object : ChatClient by source {
+            override val supportsMessageIds = true
+            override suspend fun messagesById(ids: Set<Long>): List<Message> {
+                assertEquals((90L..95L).toSet(), ids)
+                calls++
+                return listOf(row.copy(id = 95, html = "Edited", unread = false), row.copy(id = 94, conversation = second),
+                    row.copy(id = 93, sender = Person(42, "Muted")), row.copy(id = 92, collapsed = true), row)
+            }
+        }
+        var stored: OfflineCopy? = null
+        var clock = 500L
+        val history = OfflineHistory(client, this, OfflineStorage(OfflineSize.Small) { _, copy -> stored = copy }) { clock }
+        val original = history.seedEarlier(source)
+        source.pageFor = { _, _ -> Page(selected, false) }
+        history.saveOlder(original, first.key)
+        history.older.first { it.loading == null }
+        assertEquals(7, stored!!.olderCount)
+        clock++
+        source.pageFor = { _, _ -> Page((96L..170L).map { row.copy(id = it, html = "Current", collapsed = it == 96L) }, false) }
+        history.enable()
+        val fresh = history.state.first { !it.busy }.copy!!
+        assertEquals(1, calls)
+        assertEquals(fresh, stored)
+        assertEquals(clock, fresh.savedAt)
+        assertEquals(2, fresh.olderCount)
+        assertEquals(listOf(90L, 95L) + (97L..170L), fresh.rows.map { it.id })
+        assertEquals("Edited", fresh.rows[1].text)
+        assertFalse(fresh.rows[1].unread)
+        source.pageFor = { _, position ->
+            assertEquals(Position.Before(96), position)
+            Page(listOf(row.copy(id = 89), row, row.copy(id = 95)), true)
+        }
+        history.saveOlder(fresh, first.key)
+        val page = history.older.first { it.loading == null }.pages.getValue(first.key)
+        assertEquals(1, page.added)
+        assertEquals(listOf(89L, 90L, 95L), stored!!.rows.take(stored!!.olderCount).map { it.id })
+        assertEquals("Edited", stored!!.rows[2].text)
+    }
+
+    @Test fun `restart uses only unexpired selection from storage and retries failed checks without exposing old text`() = runTest {
+        val source = Client()
+        val dm = Conversation.Direct.of(listOf(Person(9, "Pat")), source.me)
+        val old = Message(96, source.me, dm, 10, "Old text", false)
+        val disk = OfflineCopy.capture(listOf(old), emptySet(), null, 100, emptyMap(), emptyMap()).copy(olderCount = 1)
+        var reads = 0
+        var calls = 0
+        val client = object : ChatClient by source {
+            override val supportsMessageIds = true
+            override suspend fun messagesById(ids: Set<Long>): List<Message> {
+                assertEquals(setOf(96L), ids)
+                return when (++calls) {
+                    1 -> throw ChatFailure(Problem.Network)
+                    2 -> listOf(old.copy(html = "Revised"))
+                    else -> throw ChatFailure(Problem.Forbidden)
+                }
+            }
+        }
+        var saved: OfflineCopy? = null
+        val storage = OfflineStorage(OfflineSize.Small, restore = { reads++; disk }) { _, copy -> saved = copy }
+        val history = OfflineHistory(client, this, storage) { 200L }
+        history.mutesChanged(setOf(42))
+        val partial = history.seedEarlier(source)
+        assertTrue(history.older.value.refreshFailed)
+        assertEquals(0, partial.olderCount)
+        assertEquals(partial, saved)
+        assertTrue(OfflineSearch(partial).find("Old text", false).isEmpty())
+        history.disconnect()
+        val fresh = history.seedEarlier(source)
+        assertFalse(history.older.value.refreshFailed)
+        assertEquals("Revised", fresh.rows.first().text)
+        assertEquals(dm.key, fresh.destinations[dm.key]?.key)
+        assertEquals(1, fresh.olderCount)
+        assertEquals(1, reads)
+        history.apply(setOf(Change.History), Workspace())
+        assertNull(history.state.value.copy)
+        history.receiver()!!(Page((100L..174L).map { old.copy(id = it) }, false))
+        history.state.first { !it.busy }
+        assertNull(saved)
+        assertEquals(3, calls)
+        assertEquals(0, history.seedEarlier(source).olderCount)
+        val expired = OfflineHistory(client, this, storage) { 100L + OfflineCopy.lifetime }
+        assertEquals(0, expired.seedEarlier(source).olderCount)
+        assertEquals(3, calls)
+    }
+
+    @Test fun `older servers and complete Recent pages skip rechecking earlier IDs`() = runTest {
+        val source = Client()
+        val old = Message(99, source.me, first, 10, "Old text", true)
+        val disk = OfflineCopy.capture(listOf(old), emptySet(), null, 100, mapOf(channel.id to Subscription(channel)), emptyMap()).copy(olderCount = 1)
+        var supported = false
+        var reads = 0
+        val client = object : ChatClient by source {
+            override val supportsMessageIds get() = supported
+            override suspend fun messagesById(ids: Set<Long>): List<Message> = throw AssertionError("Unexpected lookup")
+        }
+        val storage = OfflineStorage(OfflineSize.Small, restore = { reads++; disk }) { _, _ -> }
+        val legacy = OfflineHistory(client, this, storage) { 200L }
+        assertEquals(0, legacy.seedEarlier(source).olderCount)
+        assertEquals(0, reads)
+        supported = true
+        val history = OfflineHistory(client, this, storage) { 200L }
+        history.apply(setOf(Change.Registered, Change.MutedUsers(emptySet())), Workspace())
+        history.receiver()!!(Page(listOf(old.copy(id = 120)), oldest = true, historyLimited = true))
+        assertEquals(0, history.state.first { !it.busy }.copy!!.olderCount)
+        assertEquals(OlderEnd.Restricted, history.older.value.boundary)
+        assertEquals(0, history.seedEarlier(source).olderCount)
+        assertEquals(1, reads)
+    }
+
+    @Test fun `a late revalidation cannot restore earlier history after removal or a revoked subscription`() = runTest {
+        val source = Client()
+        val old = Message(99, source.me, first, 10, "Old text", true)
+        val disk = OfflineCopy.capture(listOf(old), emptySet(), null, 100, mapOf(channel.id to Subscription(channel)), emptyMap()).copy(olderCount = 1)
+        for (remove in listOf(false, true)) {
+            val started = CompletableDeferred<Unit>()
+            val finish = CompletableDeferred<Unit>()
+            var stored: OfflineCopy? = null
+            val client = object : ChatClient by source {
+                override val supportsMessageIds = true
+                override suspend fun messagesById(ids: Set<Long>): List<Message> {
+                    started.complete(Unit)
+                    withContext(NonCancellable) { finish.await() }
+                    return listOf(old)
+                }
+            }
+            val history = OfflineHistory(client, this, OfflineStorage(OfflineSize.Small, restore = { disk }) { _, copy -> stored = copy }) { 200 }
+            val request = launch { history.seedEarlier(source) }
+            started.await()
+            request.cancelAndJoin()
+            if (remove) history.remove() else {
+                history.apply(setOf(Change.Subscriptions(emptyList())), Workspace())
+                history.receiver()!!(Page((100L..174L).map { old.copy(id = it) }, false))
+            }
+            finish.complete(Unit)
+            history.state.first { !it.busy }
+            advanceUntilIdle()
+            if (remove) assertNull(stored) else assertTrue(stored!!.rows.isEmpty())
+            assertEquals(stored, history.state.value.copy)
+        }
+    }
+
     @Test fun `first offline save reuses a live Recent window but manual refresh and invalidation fetch again`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

@@ -971,6 +971,9 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
 
     private fun Message.canMarkUnread() = (conversation as? Conversation.Thread)?.let { directory.subscribed(it.channel.id) } ?: true
 
+    override val supportsMessageIds = true
+    override suspend fun messagesById(ids: Set<Long>) = history.filter { it.id in ids }
+
     override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
         deliverDue()
         val phrase = (feed as? Feed.Results)?.query?.terms?.firstOrNull { it.operator == "search" }?.operand?.trim('"')

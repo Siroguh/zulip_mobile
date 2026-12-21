@@ -27,6 +27,41 @@ class ZulipTest {
         return client
     }
 
+    @Test fun `revalidating earlier messages requests exact IDs without range parameters or an anchor`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val ids = setOf(36L, 33L, 34L)
+            assertFalse(client.supportsMessageIds)
+            assertTrue(runCatching { client.messagesById(ids) }.exceptionOrNull() is ChatFailure)
+            assertEquals(1, server.requestCount)
+            for (level in listOf(300, 334)) {
+                server.reply(fixture("preferences-queue").replace("\"zulip_feature_level\":530", "\"zulip_feature_level\":$level"))
+                server.reply("{}")
+                client.changes().first()
+                repeat(2) { server.takeRequest() }
+                assertTrue(client.supportsMessageIds)
+                server.reply(fixture("messages-by-id"))
+                val rows = client.messagesById(ids)
+                val url = server.takeRequest().url
+                assertEquals("/api/v1/messages", url.encodedPath)
+                assertEquals(setOf("message_ids", "apply_markdown") + if (level >= 334) setOf("allow_empty_topic_name") else emptySet(), url.queryParameterNames)
+                assertEquals("[33,34,36]", url.queryParameter("message_ids"))
+                assertEquals("true", url.queryParameter("apply_markdown"))
+                assertEquals(listOf(33L, 36L), rows.map { it.id })
+                assertEquals("", (rows.first().conversation as Conversation.Thread).topic)
+                assertFalse(rows.first().unread)
+                assertEquals("dm:3", rows.last().conversation.key)
+            }
+            val body = fixture("messages-by-id")
+            for (invalid in listOf(body.replace("\"id\": 36", "\"id\": 33"), body.replace("\"id\": 36", "\"id\": 99"),
+                    """{"result":"success","messages":[],"ignored_parameters_unsupported":["message_ids"]}""")) {
+                server.reply(invalid)
+                assertTrue(runCatching { client.messagesById(ids) }.exceptionOrNull() is ChatFailure)
+                server.takeRequest()
+            }
+        }
+    }
+
     @Test fun `push device lookup is scoped and only the selected device gets an encrypted test`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

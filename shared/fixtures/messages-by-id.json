@@ -1,0 +1,7 @@
+{
+  "result": "success", "msg": "", "found_oldest": false, "found_newest": false,
+  "messages": [
+    {"id": 33, "type": "stream", "stream_id": 20, "display_recipient": "design", "subject": "", "sender_id": 2, "sender_full_name": "Maya Chen", "content": "<p>Updated sketch</p>", "timestamp": 1766999000, "flags": ["read"]},
+    {"id": 36, "type": "private", "display_recipient": [{"id": 1, "full_name": "Alex Miller"}, {"id": 3, "full_name": "Theo Costa"}], "subject": "", "sender_id": 3, "sender_full_name": "Theo Costa", "content": "<p>Check the prototype</p>", "timestamp": 1766999400, "flags": []}
+  ]
+}
