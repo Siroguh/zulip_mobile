@@ -56,22 +56,8 @@ internal fun List<Message>.withMetadata(update: MessageUpdate): List<Message> {
         is MessageUpdate.React -> update.id
         is MessageUpdate.Flags -> if (update.all) null else update.ids.singleOrNull()
     }
-    if (id != null) {
-        val index = binarySearchBy(id) { it.id }
-        if (index < 0) return this
-        val before = this[index]
-        val after = before.apply(update)
-        if (after === before) return this
-        return toMutableList().also { it[index] = after }
-    }
-    var changed: MutableList<Message>? = null
-    for ((index, before) in withIndex()) {
-        val after = before.apply(update)
-        if (after === before) continue
-        if (changed == null) changed = toMutableList()
-        changed[index] = after
-    }
-    return changed ?: this
+    if (id != null) return replacing(id) { it.apply(update) }
+    return replacingEach { it.apply(update) }
 }
 
 internal fun List<Message>.updated(feed: Feed, updates: List<MessageUpdate>, tail: Boolean): List<Message> {

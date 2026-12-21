@@ -19,7 +19,33 @@ internal class ContentChange(private val original: Message, private val html: St
     }
 
     fun apply(state: Workspace): Workspace {
-        val rows = state.messages.mapNotNull(::apply)
+        val rows = state.messages.replacing(id, ::apply)
+        if (rows === state.messages) return state
         return state.copy(messages = rows, more = state.more && rows.isNotEmpty(), newer = state.newer && rows.isNotEmpty())
     }
+}
+
+/** Authoritative history is ordered by message ID, including on the Back stack. */
+internal inline fun List<Message>.replacing(id: Long, transform: (Message) -> Message?): List<Message> {
+    val index = binarySearchBy(id) { it.id }
+    if (index < 0) return this
+    val original = this[index]
+    val replacement = transform(original)
+    if (replacement === original) return this
+    return toMutableList().also { if (replacement == null) it.removeAt(index) else it[index] = replacement }
+}
+
+/** Preserve the original window if none of the pending changes apply to it. */
+internal inline fun List<Message>.replacingEach(transform: (Message) -> Message?): List<Message> {
+    var changed: ArrayList<Message>? = null
+    for ((index, row) in withIndex()) {
+        val next = transform(row)
+        if (changed == null) {
+            if (next === row) continue
+            changed = ArrayList(size)
+            changed.addAll(subList(0, index))
+        }
+        if (next != null) changed.add(next)
+    }
+    return changed ?: this
 }

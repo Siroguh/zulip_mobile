@@ -12,6 +12,10 @@ internal class PendingChanges {
     private var unread: UnreadMark? = null
     private var earlierRead = false
     private var counters: CounterProjection? = null
+    // Keep only the current projection, never the draft or the rest of the workspace.
+    // An unread confirmation can be retired independently by the queue's unread index.
+    private class Projection(val source: List<Message>, val awaiting: Set<Long>, val rows: List<Message>)
+    private var projection: Projection? = null
     private class CounterProjection(val base: Change.Unreads, val read: Set<Long>, val range: Set<Long>, val add: UnreadMark?) {
         val result = base.adjust(when {
             range.isEmpty() -> read
@@ -34,6 +38,7 @@ internal class PendingChanges {
     var topic: ConfiguredTopic? = null
 
     fun start(message: Message, change: MessageChange, me: Long, updated: MessageWidget?, replacement: ContentChange?) {
+        projection = null
         fun flag(flag: MessageUpdate.Flag, enabled: Boolean) = MessageUpdate.Flags(setOf(message.id), flag, enabled)
         val update = when (change) {
             is MessageChange.Star -> flag(MessageUpdate.Flag.Starred, change.enabled)
@@ -53,12 +58,14 @@ internal class PendingChanges {
     }
 
     fun finish(id: Long): MessageUpdate? {
+        projection = null
         if (content?.id == id) content = null
         if (unread?.id == id) unread = null
         return mutations.remove(id)?.update
     }
 
     fun relocated(updates: List<LinkUpdate>) {
+        projection = null
         updates.forEach(confirmedReads::relocated)
         if (range.isNotEmpty()) for (update in updates) {
             if (update.deleted || update.channel != null || update.topic != null) excludeFromRange(update.ids)
@@ -75,15 +82,25 @@ internal class PendingChanges {
         val flags = updates?.filterIsInstance<MessageUpdate.Flags>()?.filter { it.flag == MessageUpdate.Flag.Starred }
         for ((id, item) in mutations) if (flags.isNullOrEmpty() || flags.any { it.all || id in it.ids }) item.stars = 0
     }
-    fun read(ids: List<Long>) { reads.addAll(ids) }
-    fun finishRead(ids: List<Long>): Set<Long> = ids.filterTo(mutableSetOf()) { reads.remove(it) }
-    fun readRange(selection: RangeReads) { range = selection.ids }
-    fun finishRange(): Set<Long> = range.also { range = mutableSetOf() }
+    fun read(ids: List<Long>) {
+        if (reads.addAll(ids)) projection = null
+    }
+    fun finishRead(ids: List<Long>): Set<Long> {
+        val removed = ids.filterTo(mutableSetOf()) { reads.remove(it) }
+        if (removed.isNotEmpty()) projection = null
+        return removed
+    }
+    fun readRange(selection: RangeReads) {
+        range = selection.ids
+        projection = null
+    }
+    fun finishRange(): Set<Long> = range.also { range = mutableSetOf(); projection = null }
     private fun excludeFromRange(ids: Collection<Long>) {
         if (range.isNotEmpty() && range.removeAll(ids.toSet())) counters = null
     }
 
     fun receive(updates: List<MessageUpdate>) {
+        if (updates.isNotEmpty()) projection = null
         for (event in updates) {
             if (event is MessageUpdate.Flags) {
                 if (event.flag == MessageUpdate.Flag.Read) {
@@ -112,23 +129,41 @@ internal class PendingChanges {
         }
     }
 
-    fun display(state: Workspace): Workspace {
-        val projected = content?.apply(state) ?: state
-        val base = topic?.let { projected.copy(topicSettings = projected.topicSettings.apply(listOf(it))) } ?: projected
-        val counts = counters(base.unreads)
-        if (reads.isEmpty() && range.isEmpty() && mutations.isEmpty() && confirmedReads.awaitingUnread.isEmpty()) return base
-        val rows = base.messages.map { original ->
+    private fun project(source: List<Message>): List<Message> {
+        val awaiting = confirmedReads.awaitingUnread
+        projection?.let { if (it.source === source && it.awaiting == awaiting) return it.rows }
+        fun change(message: Message): Message? {
+            val edit = content
+            val original = if (edit == null) message else edit.apply(message) ?: return null
             var row = when {
                 original.id in reads || original.id in range -> original.withMetadata(unread = false)
-                !original.unread && original.id in confirmedReads.awaitingUnread -> original.withMetadata(unread = true)
+                !original.unread && original.id in awaiting -> original.withMetadata(unread = true)
                 else -> original
             }
-            val item = mutations[row.id] ?: return@map row
+            val item = mutations[row.id] ?: return row
             item.update?.let { row = row.apply(it) }
             if (item.widget != null && row.widget == item.original) row = row.copy(widget = item.widget)
-            row
+            return row
         }
+        val single = if (reads.size + range.size + mutations.size + awaiting.size == 1) {
+            reads.firstOrNull() ?: range.firstOrNull() ?: mutations.keys.firstOrNull() ?: awaiting.first()
+        } else null
+        val rows = if (single != null) source.replacing(single, ::change) else source.replacingEach(::change)
+        projection = Projection(source, awaiting.toSet(), rows)
+        return rows
+    }
+
+    fun display(state: Workspace): Workspace {
+        val base = topic?.let { state.copy(topicSettings = state.topicSettings.apply(listOf(it))) } ?: state
+        val counts = counters(base.unreads)
+        if (reads.isEmpty() && range.isEmpty() && mutations.isEmpty() && confirmedReads.awaitingUnread.isEmpty()) {
+            projection = null
+            return base
+        }
+        val rows = project(base.messages)
         val stars = base.starCount?.let { (it + mutations.values.sumOf { item -> item.stars }).coerceAtLeast(0) }
-        return base.copy(messages = rows, unreads = counts, updating = mutations.keys.toSet(), starCount = stars, starring = starring)
+        val removedLast = rows.isEmpty() && base.messages.isNotEmpty()
+        return base.copy(messages = rows, more = base.more && !removedLast, newer = base.newer && !removedLast,
+            unreads = counts, updating = mutations.keys.toSet(), starCount = stars, starring = starring)
     }
 }

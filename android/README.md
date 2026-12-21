@@ -175,7 +175,7 @@ While Rill is open, the active account keeps recent conversations, channel feeds
 
 New messages, reactions and message flags update matching conversations as events arrive. A new channel message also updates the topic list, even while you’re reading another conversation. Topics use the spelling from the latest message. Search results, specific message links and first-unread jumps use the server to find the right position. Edits, deletions and incomplete events refresh the current window (up to 1,000 messages). Reload older pages to see earlier changes.
 
-Rill reuses the rendered message when you mark it read, star it, collapse it or react. Editing the message or hiding its link previews updates the rendering.
+Rill reuses the rendered message when you mark it read, star it, collapse it or react. Editing the message or hiding its link previews updates the rendering. While changes are being saved, typing in the composer reuses the displayed messages. New events, confirmations and failed requests update the affected rows independently.
 
 A banner appears if the connection drops. Rill clears the navigation cache and reconciles the open view on reconnect. Use **Refresh** for a fresh server response at any time. For reading without a connection, use **Account → Offline messages**.
 

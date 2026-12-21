@@ -79,6 +79,79 @@ class MessageRenderingTest {
         assertFalse(row.starred)
     }
 
+    @Test fun `a single pending action outside ten thousand rows skips their traversal even while typing`() {
+        val pages = List(10_000) { row.copy(id = it + 100L) }
+        var reads = 0
+        val window = object : AbstractList<Message>() {
+            override val size get() = pages.size
+            override fun get(index: Int): Message {
+                check(++reads <= 20)
+                return pages[index]
+            }
+        }
+        val pending = PendingChanges()
+        val state = Workspace(messages = window)
+        fun checkTyping() {
+            reads = 0
+            repeat(20) { assertSame(window, pending.display(state.copy(draft = "draft $it")).messages) }
+        }
+        pending.read(listOf(row.id))
+        checkTyping()
+        pending.finishRead(listOf(row.id))
+        pending.start(row, MessageChange.Delete, 1, null, ContentChange(row, null))
+        checkTyping()
+        reads = 0
+        assertSame(state, ContentChange(row, null).apply(state))
+        pending.finish(row.id)
+        pending.start(row, MessageChange.Star(true), 1, null, null)
+        checkTyping()
+    }
+
+    @Test fun `live flags and moved messages replace cached previews while other changes continue`() {
+        val pending = PendingChanges()
+        val other = row.copy(id = 12)
+        val third = row.copy(id = 14)
+        val state = Workspace(messages = listOf(row, other, third), starCount = 0)
+        pending.start(row, MessageChange.Star(true), 1, null, null)
+        pending.readRange(RangeReads(mutableSetOf(other.id, third.id)))
+        val preview = pending.display(state)
+        assertTrue(preview.messages.first().starred)
+        assertEquals(1, preview.starCount)
+        assertSame(preview.messages, pending.display(state.copy(draft = "typed")).messages)
+        pending.relocated(listOf(LinkUpdate(listOf(other.id), topic = "Elsewhere")))
+        val moved = pending.display(state)
+        assertSame(other, moved.messages[1])
+        assertFalse(moved.messages.last().unread)
+        pending.receive(listOf(MessageUpdate.Flags(setOf(row.id), MessageUpdate.Flag.Starred, false)))
+        val settled = pending.display(state)
+        assertSame(row, settled.messages.first())
+        assertEquals(0, settled.starCount)
+        assertFalse(settled.messages.last().unread)
+        pending.finishRange()
+        assertSame(state.messages, pending.display(state).messages)
+        pending.finish(row.id)
+        assertSame(state, pending.display(state))
+    }
+
+    @Test fun `unread reconciliation invalidates the displayed window independently of a pending deletion`() {
+        val pending = PendingChanges()
+        val other = row.copy(id = 12, unread = false)
+        val state = Workspace(messages = listOf(row, other), newer = true, more = true)
+        pending.start(row, MessageChange.Delete, 1, null, ContentChange(row, null))
+        assertSame(other, pending.display(state).messages.single())
+        val snapshot = pending.confirmedReads.confirm(Change.Unreads(emptyList()), setOf(other.id), UnreadMark(other))
+        val preview = pending.display(state)
+        assertTrue(preview.messages.single().unread)
+        assertTrue(preview.more && preview.newer)
+        pending.confirmedReads.reconcile(snapshot)
+        assertSame(other, pending.display(state).messages.single())
+        val last = pending.display(state.copy(messages = listOf(row)))
+        assertTrue(last.messages.isEmpty())
+        assertFalse(last.more || last.newer)
+        pending.finish(row.id)
+        assertSame(state, pending.display(state))
+    }
+
     @Test fun `typing during a pending read or edit keeps the rendered message until the content changes`() {
         val pending = PendingChanges()
         val state = Workspace(messages = listOf(row))
@@ -88,9 +161,10 @@ class MessageRenderingTest {
         assertSame(row.body, preview.body)
         val edit = ContentChange(row, "<p>Revised</p>")
         pending.start(row, MessageChange.Edit("Heading", "Revised"), row.sender.id, null, edit)
-        val edited = pending.display(state).messages.single().body
+        val rows = pending.display(state).messages
+        val edited = rows.single().body
         assertEquals("Revised", edited.preview)
-        repeat(10) { assertSame(edited, pending.display(state.copy(draft = "draft $it")).messages.single().body) }
+        repeat(10) { assertSame(rows, pending.display(state.copy(draft = "draft $it")).messages) }
         val live = row.copy(html = "<p>Another edit</p>")
         assertSame(live.body, pending.display(state.copy(messages = listOf(live))).messages.single().body)
         pending.finish(row.id)
