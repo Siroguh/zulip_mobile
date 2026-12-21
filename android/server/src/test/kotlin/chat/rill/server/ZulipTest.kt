@@ -28,6 +28,46 @@ class ZulipTest {
         return client
     }
 
+    @Test fun `topic summaries use exact narrows and render the returned HTML only after explicit requests`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val thread = Conversation.Thread(Channel(20, "design"), "Layout & café")
+            assertTrue(runCatching { client.summarize(thread) }.exceptionOrNull() is ChatFailure)
+            assertEquals(1, server.requestCount)
+            val registration = fixture("preferences-queue").replace("\"server_can_summarize_topics\":true,",
+                "\"server_can_summarize_topics\":true, \"realm_can_summarize_topics_group\":9,")
+            for (disabled in listOf(registration.replace("\"server_can_summarize_topics\":true", "\"server_can_summarize_topics\":false"),
+                registration.replace(":530", ":349"), registration.replace("\"realm_can_summarize_topics_group\":9", "\"realm_can_summarize_topics_group\":{}"))) {
+                server.reply(disabled); server.reply("{}")
+                assertNull(client.changes().first().filterIsInstance<Change.Topics>().singleOrNull()?.rules?.summarize)
+                repeat(2) { server.takeRequest() }
+            }
+            server.reply(registration); server.reply(fixture("topic-summary-events")); server.reply("{}")
+            val grants = withTimeout(5_000) { client.changes().take(2).toList() }.map { changes ->
+                changes.filterIsInstance<Change.Topics>().single().rules.summarize
+            }
+            assertEquals(listOf(GroupPermission(emptySet(), setOf(9)), GroupPermission(setOf(1), setOf(12))), grants)
+            repeat(3) { server.takeRequest() }
+            for (topic in listOf(thread.topic, "")) {
+                server.reply(fixture("topic-summary"))
+                val summary = client.summarize(thread.copy(topic = topic))
+                val request = server.takeRequest()
+                assertEquals("GET", request.method)
+                assertEquals("/api/v1/messages/summary", request.url.encodedPath)
+                assertEquals(setOf("narrow"), request.url.queryParameterNames)
+                assertEquals("""[{"operator":"channel","operand":"20"},{"operator":"topic","operand":"$topic"}]""", request.url.queryParameter("narrow"))
+                assertTrue(summary.previewRuns.any { it.bold && it.text == "Inbox layout" })
+                assertEquals(3, summary.blocks.count { it is Block.Item })
+            }
+            for (invalid in listOf("{}", """{"result":"success","summary":42}""", """{"result":"success","summary":"<p></p>"}""",
+                """{"result":"success","summary":"wrong scope","ignored_parameters_unsupported":["narrow"]}""")) {
+                server.reply(invalid)
+                assertTrue(runCatching { client.summarize(thread) }.exceptionOrNull() is ChatFailure)
+                server.takeRequest()
+            }
+        }
+    }
+
     @Test fun `revalidating earlier messages requests exact IDs without range parameters or an anchor`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

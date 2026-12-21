@@ -1358,6 +1358,14 @@
     <string name="future_time">Choose a time in the future.</string>
     <string name="failed_delivery">Delivery failed</string>
     <string name="topic_actions">Topic actions</string>
+    <string name="summarize_topic">Summarize topic</string>
+    <string name="topic_summary">Topic summary</string>
+    <string name="summary_review">Zulip may send messages from this topic to your organization’s AI provider. Generating a summary may use AI credits.</string>
+    <string name="summary_wait">Waiting for Zulip to summarize this topic…</string>
+    <string name="summary_accuracy">AI summaries can contain mistakes. Check the original messages before acting.</string>
+    <string name="summary_demo">Local example. No messages leave this device.</string>
+    <string name="summary_failed">Zulip couldn’t provide a summary. Check availability, permissions and your monthly AI limit.</string>
+    <string name="mark_topic_read">Mark topic as read</string>
     <string name="conversation_actions">Conversation actions</string>
     <string name="view_actions">View actions</string>
     <string name="views">Views</string>

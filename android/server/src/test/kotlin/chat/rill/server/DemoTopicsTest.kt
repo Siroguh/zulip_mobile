@@ -13,6 +13,14 @@ class DemoTopicsTest {
     private val reaction = MessageChange.React(Emoji("tada", "1f389"), true)
     private suspend fun settings() = demo.changes().first().filterIsInstance<Change.Visibility>().single().topics
 
+    @Test fun `demo summary uses a local example and respects the privacy switch`() = runBlocking {
+        val rules = demo.changes().first().filterIsInstance<Change.Topics>().single().rules
+        assertNotNull(rules.summarize)
+        assertTrue(demo.summarize(inbox).previewRuns.any { it.bold && it.text == "dark mode" })
+        demo.setPreference(Preference.HideAI, Setting.Toggle(true))
+        assertTrue(runCatching { demo.summarize(inbox) }.exceptionOrNull() is ChatFailure)
+    }
+
     @Test fun `a foreground demo send delivers its exact topic spelling and ID to the live list`() = runBlocking {
         val live = async(start = CoroutineStart.UNDISPATCHED) {
             demo.changes().first { Change.NewMessage in it }

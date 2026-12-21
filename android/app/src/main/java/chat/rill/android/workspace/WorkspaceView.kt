@@ -279,7 +279,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             if (screen is Screen.Thread && state.mutesLoaded) key(state.visit) { TopicUrlButton(state.messages.topicUrls(screen.chat)) }
             if (screen is Screen.Thread || screen is Screen.Topics || screen is Screen.Timeline || screen is Screen.Results ||
                 screen is Screen.Home && screen.tab != Tab.Channels) {
-                ConversationMenu(state, store.channels, store.views, views, preferences,
+                ConversationMenu(state, store.channels, store.views, views, preferences, store.summaries, session.demo, disconnected,
                     { store.preferences.set(Preference.HomeCount, Setting.Toggle(it)) }, inbox, store::topicAccess, dispatch, startTopic)
             }
             if ((screen is Screen.Topics || screen is Screen.Timeline) && startTopic != null) {

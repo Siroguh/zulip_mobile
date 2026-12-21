@@ -74,6 +74,7 @@ private class Registration(
     val subscriptions: List<Stream>? = null,
     @SerialName("user_settings") val settings: JsonObject? = null,
     @SerialName("server_can_summarize_topics") val canSummarize: Boolean = false,
+    @SerialName("realm_can_summarize_topics_group") val summarize: JsonElement? = null,
     @SerialName("realm_push_notifications_enabled") val push: Boolean = false,
     @SerialName("realm_digest_emails_enabled") val digest: Boolean = false,
     @SerialName("realm_message_content_allowed_in_email_notifications") val emailContent: Boolean = true,
@@ -333,7 +334,8 @@ private fun Registration.topicRules(): TopicRules {
         else -> topicPolicy == "allow_empty_topic"
     }
     return TopicRules(emptyTopic?.takeIf { level >= 334 && it.isNotBlank() }, empty,
-        topicLength?.takeIf { it > 0 } ?: 60, noTopicAlias = level >= 370)
+        topicLength?.takeIf { it > 0 } ?: 60, noTopicAlias = level >= 370,
+        summarize = if (level >= 350 && canSummarize) summarize.grant() else null)
 }
 
 private fun JsonObject.linkUpdates(): List<LinkUpdate> = when (string("type")) {
@@ -440,7 +442,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                     queue.deleteAny != null || queue.deleteOwn != null || messagePolicy.legacyOwn != null ||
                     messagePolicy.direct != null || messagePolicy.broadcast != null || messagePolicy.legacyBroadcast != null ||
                     messagePolicy.move != MovePolicy()) add(Change.MessageRules(messagePolicy))
-                if (queue.topicLength != null || queue.emptyTopic != null || queue.topicPolicy != null || queue.mandatory != null)
+                if (queue.topicLength != null || queue.emptyTopic != null || queue.topicPolicy != null || queue.mandatory != null || topicRules.summarize != null)
                     add(Change.Topics(topicRules))
                 creation?.let { add(Change.ChannelCreation(it)) }
                 retentionPolicy()?.let { add(Change.Retention(it)) }
@@ -593,6 +595,9 @@ internal fun Api.eventChanges(me: Person) = flow {
                         codeDefault = (value as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
                     }
                     setting("plan_type")?.let { plan = (it as? JsonPrimitive)?.intOrNull ?: 0 }
+                    if (queue.level >= 350 && queue.canSummarize) setting(OrganizationRule.Summarize.field)?.let {
+                        topicRules = topicRules.copy(summarize = it.grant())
+                    }
                     if (queue.level >= 392) {
                         (setting("topics_policy") as? JsonPrimitive)?.let {
                             topicRules = topicRules.copy(allowEmpty = it.content == "allow_empty_topic")

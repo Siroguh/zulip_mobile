@@ -72,6 +72,7 @@ data class TopicRules(
     val allowEmpty: Boolean? = null,
     val limit: Int = 60,
     val noTopicAlias: Boolean = false,
+    val summarize: GroupPermission? = null,
 ) {
     fun canonical(input: String): String {
         val name = input.trim()
@@ -116,6 +117,7 @@ data class Move(
 )
 
 interface TopicClient {
+    suspend fun summarize(thread: Conversation.Thread): MessageBody
     suspend fun visibility(thread: Conversation.Thread, value: TopicVisibility)
     suspend fun move(move: Move)
     suspend fun deleteTopic(thread: Conversation.Thread)

@@ -13,7 +13,6 @@
 - [ ] Translate Rill’s menus, dialogs and accessibility labels.
 - [ ] Add native passkey sign-in.
 - [ ] Support JWT authentication.
-- [ ] Show Zulip topic summaries when the server and permissions allow them.
 - [ ] Let administrators upload an organization icon and separate logos for light and dark themes.
 - [ ] Show organization usage statistics.
 - [ ] Let owners review and deactivate their organization.

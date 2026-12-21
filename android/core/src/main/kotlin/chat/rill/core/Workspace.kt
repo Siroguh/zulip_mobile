@@ -454,6 +454,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val defaults = DefaultChannels(client, scope)
     val invitations = Invitations(client, scope)
     val preferences: Preferences = Preferences(client, scope) { library.draftsDisabled() }
+    val summaries = TopicSummaries(client, cache) { current.summaryTarget(preferences.state.value) }
     val pushDevices = PushDevices(client, scope) { preferences.state.value.supportsDevices }
     val broadcasts = BroadcastChecks(client, scope) { current }
     val audience = ComposeAudience(client, scope, profiles.subscriptions) { current }

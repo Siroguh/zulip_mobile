@@ -1,8 +1,11 @@
 package chat.rill.server
 
 import chat.rill.core.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
+import java.util.concurrent.TimeUnit
 
 @Serializable private data class Deletion(val complete: Boolean)
 
@@ -16,6 +19,21 @@ internal fun moveDeadline(error: JsonObject): MoveDeadline? {
 }
 
 internal class TopicApi(private val api: Api) : TopicClient {
+    private val summaryHttp by lazy {
+        api.http.newBuilder().readTimeout(60, TimeUnit.SECONDS).callTimeout(65, TimeUnit.SECONDS).build()
+    }
+
+    override suspend fun summarize(thread: Conversation.Thread): MessageBody {
+        if (api.featureLevel < 350 || thread.channel.id <= 0) throw ChatFailure(Problem.Forbidden)
+        // The web client sends the channel ID as a string, even for an empty topic.
+        val narrow = buildJsonArray {
+            addJsonObject { put("operator", "channel"); put("operand", thread.channel.id.toString()) }
+            addJsonObject { put("operator", "topic"); put("operand", thread.topic) }
+        }
+        val response = api.get<JsonObject>("messages/summary", mapOf("narrow" to narrow.toString()), summaryHttp)
+        return withContext(Dispatchers.Default) { response.summaryBody() }
+    }
+
     override suspend fun visibility(thread: Conversation.Thread, value: TopicVisibility) {
         if (!value.supported(api.featureLevel) || thread.topic.isEmpty() && api.featureLevel < 334) throw ChatFailure(Problem.Forbidden)
         val code = when (value) {
@@ -56,4 +74,13 @@ internal class TopicApi(private val api: Api) : TopicClient {
             val result = api.form<Deletion>("POST", path, fields)
         } while (!result.complete)
     }
+}
+
+internal fun JsonObject.summaryBody(): MessageBody {
+    if (string("result") != "success" || "ignored_parameters_unsupported" in this && this["ignored_parameters_unsupported"] != JsonArray(emptyList()))
+        throw ChatFailure(Problem.Server)
+    val html = (this["summary"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw ChatFailure(Problem.Server)
+    if (html.isBlank() || html.length > 131_072) throw ChatFailure(Problem.Server)
+    return MessageBody(html, hidePreviews = true, hideImages = true).takeIf { it.preview.isNotBlank() }
+        ?: throw ChatFailure(Problem.Server)
 }

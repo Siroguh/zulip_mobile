@@ -343,6 +343,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var groups = json.decodeFromString<GroupList>(load("user-groups.json")).groups.map(GroupWire::group)
     private val botPolicy get() = BotPolicy(grant(OrganizationRule.Bots), grant(OrganizationRule.IncomingBots), domain = "demo.example.org")
     private val topicRules = TopicRules("general chat", allowEmpty = true, limit = 60, noTopicAlias = true)
+    private val sampleSummary by lazy { json.parseToJsonElement(load("topic-summary.json")).jsonObject.summaryBody() }
+    private fun topicPolicy() = Change.Topics(topicRules.copy(summarize = grant(OrganizationRule.Summarize)))
     private val demoKeys = mutableMapOf<Long, BotKey>()
     private val webhooks = mutableMapOf<Long, WebhookService>()
     private val integrations by lazy { json.parseToJsonElement(load("integration-queue.json")).jsonObject.integrations() }
@@ -742,6 +744,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
                 OrganizationRule.CreateGroups, OrganizationRule.ManageGroups, OrganizationRule.DeletePolicy -> add(groupSettings())
                 OrganizationRule.Bots, OrganizationRule.IncomingBots, OrganizationRule.AddSubscribers, OrganizationRule.DeleteAny -> add(userPolicy())
                 OrganizationRule.Emoji -> add(Change.EmojiPolicy(value))
+                OrganizationRule.Summarize -> add(topicPolicy())
                 else -> Unit
             }
             if (rule in setOf(OrganizationRule.MoveWithin, OrganizationRule.MoveAcross, OrganizationRule.Resolve,
@@ -807,7 +810,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.EmojiPolicy(grant(OrganizationRule.Emoji)),
             userPolicy(),
             messageRules(),
-            Change.Topics(topicRules),
+            topicPolicy(),
             Change.Retention(retention),
             channelCreation(),
             Change.AvatarSettings(5, restricted(IdentityRule.Picture)),
@@ -931,6 +934,16 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
 
     private var topicSettings = TopicSettings()
+    override suspend fun summarize(thread: Conversation.Thread): MessageBody {
+        if (preferences[Preference.HideAI] != Setting.Toggle(false) ||
+            !GroupDirectory(groups.associateBy { it.id }, emptyList()).allows(grant(OrganizationRule.Summarize), me.id))
+            throw ChatFailure(Problem.Forbidden)
+        val messages = history.filter { it.conversation.key == thread.key }
+        if (messages.isEmpty()) throw ChatFailure(Problem.Server)
+        if (thread.channel.id == 20L && thread.topic == "Inbox layout") return sampleSummary
+        val participants = messages.distinctBy { it.sender.id }.size
+        return MessageBody("<p><strong>Demo activity</strong></p><ul><li>Messages: ${messages.size}</li><li>Participants: $participants</li></ul>")
+    }
     private val policies get() = topicSettings.policies
     override suspend fun visibility(thread: Conversation.Thread, value: TopicVisibility) {
         val changes = listOf(thread.setting(value, now()))

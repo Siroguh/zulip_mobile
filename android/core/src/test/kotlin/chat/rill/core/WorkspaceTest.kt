@@ -14,6 +14,75 @@ class WorkspaceTest {
     private val first = Conversation.Thread(channel, "Inbox")
     private val second = Conversation.Thread(channel, "Typography")
 
+    @Test fun `summary eligibility needs an existing channel topic and visible AI settings`() {
+        val source = Client()
+        val settings = PreferenceState(mapOf(Preference.HideAI to Setting.Toggle(false)), featureLevel = 350)
+        val rules = TopicRules(summarize = GroupPermission(setOf(1), emptySet()))
+        val row = Message(10, source.me, first, 10, "<p>Text</p>", true)
+        val workspace = Workspace(screen = Screen.Thread(first), messages = listOf(row), topicRules = rules)
+        val target = workspace.summaryTarget(settings)!!
+        assertTrue(workspace.hasUnread(target))
+        assertNull(workspace.summaryTarget(settings.copy(featureLevel = 349)))
+        assertNull(workspace.summaryTarget(settings.copy(values = emptyMap())))
+        assertNull(workspace.summaryTarget(settings.copy(values = mapOf(Preference.HideAI to Setting.Toggle(true)))))
+        assertNull(workspace.summaryTarget(settings.copy(saving = Preference.HideAI)))
+        assertNull(workspace.copy(topicRules = TopicRules()).summaryTarget(settings))
+        assertNull(workspace.copy(screen = Screen.Home(Tab.Recent)).summaryTarget(settings))
+        assertNull(workspace.copy(screen = Screen.Thread(second)).summaryTarget(settings))
+        assertNull(workspace.copy(messages = listOf(row.copy(id = -1))).summaryTarget(settings))
+        val empty = first.copy(topic = "")
+        assertEquals(empty, workspace.copy(screen = Screen.Thread(empty), messages = listOf(row.copy(conversation = empty)))
+            .summaryTarget(settings)?.thread)
+    }
+
+    @Test fun `summaries recheck recursive grants and discard stale replies without changing messages or drafts`() = runTest {
+        val source = Client()
+        source.pageFor = { _, _ -> Page(listOf(Message(10, source.me, first, 1, "<p>Text</p>", false)), true) }
+        val grant = GroupPermission(emptySet(), setOf(11))
+        val team = UserGroup(11, "Team", "", emptySet(), setOf(12))
+        val subgroup = UserGroup(12, "Editors", "", setOf(1), emptySet())
+        source.groups = listOf(team, subgroup)
+        val calls = mutableListOf<Conversation.Thread>()
+        var membershipReads = 0
+        val client = object : ChatClient by source {
+            override suspend fun permissionGroups(): List<UserGroup> { membershipReads++; return source.groups }
+            override suspend fun summarize(thread: Conversation.Thread): MessageBody {
+                calls += thread
+                delay(50)
+                return MessageBody("<p>Summary</p>")
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val live = store.startRefreshing()
+        runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Preferences(mapOf(Preference.HideAI to Setting.Toggle(false)), featureLevel = 530),
+            Change.Subscriptions(listOf(Subscription(channel))), Change.Topics(TopicRules(summarize = grant))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first))
+        advanceUntilIdle()
+        store.dispatch(Action.Edit("Keep this draft"))
+        val before = store.state.value
+        val target = before.summaryTarget(store.preferences.state.value)!!
+        repeat(10) { assertTrue(store.summaries.available(target)) }
+        assertEquals(1, membershipReads)
+        assertTrue(calls.isEmpty())
+        source.groups = listOf(team, subgroup.copy(inactive = true))
+        assertEquals(Problem.Forbidden, (runCatching { store.summaries.generate(target) }.exceptionOrNull() as ChatFailure).problem)
+        assertEquals(2, membershipReads)
+        assertFalse(store.summaries.available(target))
+        assertTrue(calls.isEmpty())
+        source.groups = listOf(team, subgroup)
+        assertEquals("Summary", store.summaries.generate(target).preview)
+        assertEquals(before, store.state.value)
+        val delayed = async { runCatching { store.summaries.generate(target) } }
+        runCurrent()
+        source.updates.emit(setOf(Change.Topics(TopicRules())))
+        assertEquals(Problem.Forbidden, (delayed.await().exceptionOrNull() as ChatFailure).problem)
+        assertFalse(store.summaries.available(target))
+        assertEquals(listOf(first, first), calls)
+        live.cancel()
+    }
+
     @Test fun `writing survives restart and insertion checks destination visit and latest unsent text`() = runTest {
         val client = Client()
         val connection = WriterConnection("https://writer.example.org", "test")
@@ -262,6 +331,7 @@ class WorkspaceTest {
         override suspend fun unschedule(kind: ScheduleKind, id: Long) = Unit
         override suspend fun move(move: Move) = Unit
         override suspend fun visibility(thread: Conversation.Thread, value: TopicVisibility) = Unit
+        override suspend fun summarize(thread: Conversation.Thread): MessageBody = error("Unexpected summary request")
         override suspend fun deleteTopic(thread: Conversation.Thread) = Unit
         override suspend fun source(id: Long) = "original"
         override suspend fun revisions(id: Long) = emptyList<Revision>()

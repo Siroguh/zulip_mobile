@@ -1,0 +1,7 @@
+{
+  "result": "success", "msg": "",
+  "events": [
+    {"id": 1, "type": "realm", "op": "update", "property": "can_summarize_topics_group", "value": 11},
+    {"id": 2, "type": "realm", "op": "update_dict", "data": {"can_summarize_topics_group": {"direct_members": [1], "direct_subgroups": [12]}}}
+  ]
+}

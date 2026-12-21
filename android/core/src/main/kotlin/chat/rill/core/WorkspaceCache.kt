@@ -119,6 +119,8 @@ internal class WorkspaceCache {
     val directory = ActivePeople { connected }
     var users: UserIndex? = null
     var groups: GroupDirectory? = null
+    // Permission-only registration may omit people and inactive groups. Never use it for the group browser.
+    var membership: GroupDirectory? = null
     var directoryVersion = 0L
         private set
 
@@ -127,6 +129,7 @@ internal class WorkspaceCache {
         directory.clear()
         users = null
         groups = null
+        membership = null
     }
     // Only complete server reads belong here. Never retain an editor, selection,
     // confirmation, or a partial list assembled after a single write.

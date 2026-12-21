@@ -44,7 +44,8 @@ internal fun TopicIssue.label(rules: TopicRules) = when (this) {
 
 @Composable
 internal fun ConversationMenu(state: Workspace, channels: Channels, views: NavigationViews, viewState: ViewState,
-                              preferences: PreferenceState, setHomeCount: (Boolean) -> Unit, inbox: Inbox?,
+                              preferences: PreferenceState, summaries: TopicSummaries, demo: Boolean, disconnected: Boolean,
+                              setHomeCount: (Boolean) -> Unit, inbox: Inbox?,
                               check: suspend (TopicDeletion) -> MoveAccess?, dispatch: (Action) -> Unit, startTopic: (() -> Unit)?) {
     val screen = state.screen
     val featureLevel = preferences.featureLevel
@@ -55,6 +56,8 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
     var deleting by remember(screen, review) { mutableStateOf(false) }
     var jumping by remember(screen) { mutableStateOf(false) }
     var printing by remember(state.visit) { mutableStateOf(false) }
+    val target = if (disconnected) null else state.summaryTarget(preferences)
+    var summary by remember(target) { mutableStateOf(false) }
     var read by remember(state.visit, featureLevel) { mutableStateOf<Boolean?>(null) }
     val topicReads = state.topicReads(featureLevel)
     var reviewTopics by remember(state.visit, topicReads) { mutableStateOf<TopicRead?>(null) }
@@ -121,6 +124,9 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
             val channel = (screen as? Screen.Topics)?.channel ?: thread?.channel
             if (thread != null && startTopic != null) DropdownMenuItem(text = { Text(stringResource(R.string.new_topic)) },
                 onClick = { menu = false; startTopic() })
+            if (menu && target != null) key(target) {
+                SummaryMenuItem(summaries, target) { menu = false; summary = true }
+            }
             if (channel != null) DropdownMenuItem(text = { Text(stringResource(R.string.channel_feed)) },
                 onClick = { menu = false; dispatch(Action.OpenFeed(channel)) })
             (thread?.channel ?: (screen as? Screen.Timeline)?.channel)?.let { source ->
@@ -192,6 +198,10 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
     }
     if (jumping) JumpDialog(screen !is Screen.Results, featureLevel >= 445, { jumping = false }, dispatch)
     if (printing) PrintDialog(state) { printing = false }
+    if (summary && target != null) key(target) {
+        TopicSummaryDialog(summaries, target, demo, available && state.hasUnread(target),
+            markRead = { summary = false; read = true }, close = { summary = false })
+    }
     reviewTopics?.let { scope ->
         AlertDialog(onDismissRequest = { reviewTopics = null }, containerColor = palette.surface,
             title = { Text(stringResource(scope.label), style = type.titleLarge) },
