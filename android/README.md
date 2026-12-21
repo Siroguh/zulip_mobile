@@ -458,7 +458,9 @@ Owners and administrators can open **Account → Organization settings → Messa
 
 On Zulip 12.0 (feature level 469) or newer, set the organization’s thumbnail height to **100%**, **150%** or **200%**. The conversation updates without reloading the images. Rill fits thumbnails within the available width. This doesn’t change the original file, gallery zoom or autoplay preference.
 
-Where the organization enables moderation requests (Zulip 11.0 feature level 382 or newer), choose **Report message** from a message’s menu. Review the selected message, choose a reason and add up to 1,000 characters of context. **Other** requires a description. Moderators receive the selected message and report; reporting grants no additional access to the conversation. The demo simulates submission locally.
+Owners and administrators can open **Account → Organization settings → Moderation requests** on Zulip 10.0 (feature level 331) and later. Choose an active private channel or **Off**, review the destination and tap **Save**. Use **Filter channels** to find a channel by name. Check its subscribers first: everyone with access to reports can see the reporter, the reported message and the explanation. Rill never subscribes you to the channel. Existing reports stay where they were sent.
+
+Where the organization enables moderation requests (Zulip 11.0 feature level 382 or newer), choose **Report message** from a message’s menu. Review the selected message, choose a reason and add up to 1,000 characters of context. **Other** requires a description. Reporting grants no additional access to the conversation. The demo simulates submission locally.
 
 Open the three-dot menu beside a message to star it, mark it unread, quote it into the current draft, inspect its Markdown, check available read receipts or see its edit history. Marking a message unread exits the transcript to preserve the unread flag. Use Add reaction for quick emoji or enter an emoji name. Tap an existing reaction to add or remove your vote.
 

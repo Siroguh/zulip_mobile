@@ -53,6 +53,10 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
     }
     val policy = panel.policy
     val ready = !panel.saving && !panel.loading
+    if (panel.moderation?.channels != null) {
+        ModerationDialog(panel, settings, organization)
+        return
+    }
     var signIn by remember(panel.signIn != null) { mutableStateOf(false) }
     if (signIn && panel.signIn != null) {
         SignInMethodsDialog(panel, settings, organization) { signIn = false }
@@ -148,6 +152,9 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
             }
             if (panel.messages != null) {
                 ActionButton(stringResource(R.string.message_rules_title), ready, secondary = true) { messages = true }
+            }
+            if (panel.moderation != null) {
+                ActionButton(stringResource(R.string.moderation_requests), ready, secondary = true, onClick = settings::openModeration)
             }
             if (panel.canViewJoining) {
                 ActionButton(stringResource(R.string.joining_title), ready, secondary = true, onClick = settings::openJoining)

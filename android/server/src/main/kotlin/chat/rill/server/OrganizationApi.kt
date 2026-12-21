@@ -59,7 +59,8 @@ internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
             signIn = data.signInMethods(level), externalProviders = data.externalProviders(),
             permissions = data.organizationRules(level, integer("realm_plan_type")), gifs = data.gifPolicy(level),
             previews = data.previewSettings(level), messages = data.messageSettings(level), profile = data.organizationProfile(level),
-            identity = data.identityRules(level), calls = data.callPolicy(level), defaultAvatar = data.defaultAvatar(level))
+            identity = data.identityRules(level), calls = data.callPolicy(level), defaultAvatar = data.defaultAvatar(level),
+            moderation = data.moderation(level))
     } finally {
         releaseQueue(queue)
     }
@@ -68,6 +69,16 @@ internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
 internal val DefaultAvatar.code get() = when (this) {
     DefaultAvatar.Jdenticon -> "J"
     DefaultAvatar.Gravatar -> "G"
+}
+
+internal fun JsonObject.moderation(level: Int): Moderation? {
+    if (level < Moderation.LEVEL) return null
+    val id = (this["realm_moderation_request_channel_id"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull ?: return null
+    return when {
+        id == -1L -> Moderation(null)
+        id > 0 -> Moderation(id)
+        else -> null
+    }
 }
 
 internal fun JsonObject.defaultAvatar(level: Int) = if (level < DefaultAvatar.LEVEL) null else

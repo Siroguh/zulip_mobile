@@ -253,6 +253,16 @@ private class ZulipClient(
     override suspend fun setOrganizationRetention(value: MessageRetention) = api.setOrganizationRetention(value)
     override suspend fun setOrganizationLanguage(value: Setting.Language) = api.setOrganizationLanguage(value)
     override suspend fun setCallPolicy(before: CallPolicy, next: CallPolicy) = api.updateOrganization(before.fields(next))
+    override suspend fun moderationChannels(level: Int): List<Channel> {
+        require(level >= Moderation.LEVEL)
+        val all = if (level >= 356) "include_all" else "include_all_active"
+        return api.get<Streams>("streams", mapOf(all to "true", "exclude_archived" to "true")).streams
+            .filter { it.private && !it.webPublic && !it.archived }.map(Stream::channel)
+    }
+    override suspend fun setModerationChannel(channel: Channel?, level: Int) {
+        require(level >= Moderation.LEVEL && (channel == null || channel.private && channel.id > 0))
+        api.updateOrganization(mapOf("moderation_request_channel_id" to (channel?.id ?: -1L).toString()))
+    }
     override suspend fun setGifRating(policy: GifPolicy, rating: GifRating, level: Int) {
         require(level >= 55 && rating != policy.current)
         api.updateOrganization(mapOf(gifField(level) to policy.ids.getValue(rating).toString()))

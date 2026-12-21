@@ -105,7 +105,17 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers, language,
         code, joining = joinPolicy, signIn = signIn, externalProviders = providers, permissions = organizationRules, gifs = gifSettings,
         previews = previews, messages = messageSettings, profile = organizationProfile, identity = identity, calls = callPolicy,
-        defaultAvatar = defaultAvatar)
+        defaultAvatar = defaultAvatar, moderation = moderation)
+    override suspend fun moderationChannels(level: Int): List<Channel> {
+        if (!isAdmin() || level != this.level || moderation == null) throw ChatFailure(Problem.Forbidden)
+        return directory.moderationChannels()
+    }
+    override suspend fun setModerationChannel(channel: Channel?, level: Int) {
+        val available = moderationChannels(level)
+        if (channel != null && channel !in available) throw ChatFailure(Problem.Forbidden)
+        moderation = Moderation(channel?.id)
+        userUpdates.emit(setOf(reporting()))
+    }
     override suspend fun setDefaultAvatar(value: DefaultAvatar, level: Int) {
         if (!isAdmin() || level != this.level || defaultAvatar == null) throw ChatFailure(Problem.Forbidden)
         defaultAvatar = value
@@ -641,8 +651,9 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         return alerts
     }
     private val reasons = json.decodeFromString<DemoModeration>(load("report-queue.json")).types.associate { it.key to it.name }
+    private fun reporting() = Change.Moderation(if (moderation?.channelId == null) emptyMap() else reasons)
     override suspend fun report(id: Long, reason: String, description: String) {
-        if (history.none { it.id == id } || reason !in reasons || reason == "other" && description.isBlank())
+        if (history.none { it.id == id } || reason !in reporting().types || reason == "other" && description.isBlank())
             throw ChatFailure(Problem.Server)
     }
     override suspend fun muteUser(id: Long, mute: Boolean) {
@@ -706,6 +717,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var organizationProfile = requireNotNull(organizationQueue.organizationProfile(level))
     private var identity = organizationQueue.identityRules(level)
     private var defaultAvatar = organizationQueue.defaultAvatar(level)
+    private var moderation = organizationQueue.moderation(level)
     private fun previewChange() = Change.Previews(previews.images != false, previews.size ?: PreviewSize.Normal)
     private var signIn = requireNotNull(organizationQueue.signInMethods(level))
     private val providers = organizationQueue.externalProviders()
@@ -733,7 +745,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
 
     override fun changes() = flow {
         emit(setOf<Change>(Change.Registered, Change.Alerts(alerts), Change.MutedUsers(mutedUsers.toSet()), Change.PrivacySettings(privacy, TypingTiming(supportsEdits = true)),
-            Change.Subscriptions(subscriptions()), Change.Visibility(topicSettings.entries.values.toList()), Change.Statuses(statuses), Change.Moderation(reasons),
+            Change.Subscriptions(subscriptions()), Change.Visibility(topicSettings.entries.values.toList()), Change.Statuses(statuses), reporting(),
             Change.Views(views()), history.unreads(), Change.StarCount(history.count { it.starred }),
             Change.Reminders(outbox.values.mapNotNull(Delivery::reminderMark).associateBy(ReminderMark::id)),
             Change.Linkifiers(rules),
@@ -898,7 +910,17 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         else if (next != current) visibility(chat, next)
     }
 
+    override suspend fun archive(id: Long, archived: Boolean) {
+        directory.archive(id, archived)
+        if (archived && moderation?.channelId == id) {
+            moderation = Moderation(null)
+            userUpdates.emit(setOf(reporting()))
+        }
+    }
+
     override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) {
+        if (original.channel.id == moderation?.channelId && (!updated.channel.private || updated.webPublic))
+            throw ChatFailure(Problem.Forbidden)
         if (updated.topics == TopicPolicy.GeneralOnly && topics(original.channel).any { it.name.isNotEmpty() })
             throw ChatFailure(Problem.Forbidden)
         directory.editChannel(original, updated)

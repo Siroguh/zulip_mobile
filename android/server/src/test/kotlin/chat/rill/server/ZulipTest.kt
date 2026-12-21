@@ -3598,6 +3598,92 @@ class ZulipTest {
         }
     }
 
+    @Test fun `moderation distinguishes unsupported settings from disabled reporting and writes one channel ID`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val queue = fixture("organization-privacy-queue")
+            suspend fun load(snapshot: String): Moderation? {
+                server.reply(snapshot); server.reply("{}")
+                val value = client.organizationDefaults().moderation
+                assertEquals("POST", server.takeRequest().method)
+                assertEquals("DELETE", server.takeRequest().method)
+                return value
+            }
+            val field = "realm_moderation_request_channel_id"
+            assertNull(load(queue.replace("525", "330")))
+            assertNull(load(queue.replace(field, "other")))
+            for (invalid in listOf("0", "-2", "\"85\"", "true", "null", "{}"))
+                assertNull(load(queue.replace("\"$field\":85", "\"$field\":$invalid")))
+            assertEquals(Moderation(85L), load(queue.replace("525", "331")))
+            assertEquals(Moderation(null), load(queue.replace("\"$field\":85", "\"$field\":-1")))
+            val team = Channel(85, "moderators", true)
+            assertTrue(runCatching { client.setModerationChannel(team.copy(private = false), 331) }.exceptionOrNull() is IllegalArgumentException)
+            assertTrue(runCatching { client.setModerationChannel(null, 330) }.exceptionOrNull() is IllegalArgumentException)
+            for (next in listOf(team, null)) {
+                server.reply("""{"result":"success"}""")
+                client.setModerationChannel(next, 331)
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method)
+                assertEquals("/api/v1/realm", request.url.encodedPath)
+                assertEquals("moderation_request_channel_id=${next?.id ?: -1}", request.body!!.utf8())
+            }
+        }
+    }
+
+    @Test fun `moderation requests all accessible channel metadata and excludes archived and public destinations`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val channels = fixture("moderation-channels").replace("\"streams\":[", """"streams":[
+                {"stream_id":10,"name":"open","invite_only":false},
+                {"stream_id":11,"name":"web","invite_only":true,"is_web_public":true},
+                {"stream_id":12,"name":"old","invite_only":true,"is_archived":true},""")
+            for ((level, field) in mapOf(355 to "include_all_active", 356 to "include_all")) {
+                server.reply(channels)
+                assertEquals(listOf(Channel(85, "moderators", true)), client.moderationChannels(level))
+                val request = server.takeRequest()
+                assertEquals("GET", request.method)
+                assertEquals("/api/v1/streams", request.url.encodedPath)
+                assertEquals(setOf(field, "exclude_archived"), request.url.queryParameterNames)
+                assertEquals("true", request.url.queryParameter(field))
+                assertEquals("true", request.url.queryParameter("exclude_archived"))
+            }
+        }
+    }
+
+    @Test fun `demo moderation routes reports without joining private channels and stops on disable or archive`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val initial = demo.organizationDefaults()
+        val joined = demo.channels()
+        suspend fun reports() = demo.changes().first().filterIsInstance<Change.Moderation>().single().types
+        val options = demo.moderationChannels(initial.level)
+        val team = options.single { it.id == initial.moderation!!.channelId }
+        assertFalse(team in joined)
+        assertTrue("spam" in reports())
+        demo.setModerationChannel(null, initial.level)
+        assertTrue(reports().isEmpty())
+        assertTrue(runCatching { demo.report(111, "spam", "") }.exceptionOrNull() is ChatFailure)
+        val other = options.single { it.id != team.id }
+        demo.setModerationChannel(other, initial.level)
+        demo.report(111, "spam", "")
+        assertEquals(joined, demo.channels())
+        assertEquals(initial.copy(moderation = Moderation(other.id)), demo.organizationDefaults())
+        demo.archive(other.id, true)
+        assertTrue(reports().isEmpty())
+        assertTrue(runCatching { demo.setModerationChannel(other, initial.level) }.exceptionOrNull() is ChatFailure)
+    }
+
+    @Test fun `a live channel selection restores reporting after a disabled registration`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("report-queue").replace("\"realm_moderation_request_channel_id\":99", "\"realm_moderation_request_channel_id\":-1"))
+            server.reply(fixture("moderation-enabled"))
+            server.reply("""{"result":"success"}""")
+            val batches = withTimeout(5_000) { client.changes().take(2).toList() }
+            assertTrue(Change.Moderation(emptyMap()) in batches.first())
+            assertEquals("Spam", batches.last().filterIsInstance<Change.Moderation>().single().types["spam"])
+        }
+    }
+
     @Test fun `reporting tracks the moderation channel and sends the selected reason and optional context`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

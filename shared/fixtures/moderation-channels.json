@@ -1,0 +1,6 @@
+{
+  "result":"success", "msg":"",
+  "streams":[
+    {"stream_id":85,"name":"moderators","invite_only":true,"is_web_public":false,"is_archived":false}
+  ]
+}

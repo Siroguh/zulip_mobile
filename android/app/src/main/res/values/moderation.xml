@@ -1,0 +1,10 @@
+<resources>
+    <string name="moderation_requests">Moderation requests</string>
+    <string name="moderation_current">Current: %1$s</string>
+    <string name="moderation_unavailable">Unavailable channel (ID %1$d)</string>
+    <string name="moderation_scope">Choose a private channel for message reports. Everyone in that channel can read the reports. Check its membership before saving.</string>
+    <string name="moderation_empty">Create a private channel for moderators to receive reports.</string>
+    <string name="moderation_review">Future reports will go to #%1$s. Everyone in that channel can see the reported content, who reported it and their explanation.</string>
+    <string name="moderation_disable_review">People in this organization will lose the Report message action.</string>
+    <string name="moderation_history">Existing reports stay in their original channel. This change leaves channel membership unchanged.</string>
+</resources>

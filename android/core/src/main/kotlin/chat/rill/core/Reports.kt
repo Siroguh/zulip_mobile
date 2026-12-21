@@ -3,6 +3,16 @@ package chat.rill.core
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
+/** A missing setting is unsupported. A null destination disables reports. Only
+ * load private channel metadata while an administrator is choosing a destination. */
+data class Moderation(val channelId: Long?, val channels: List<Channel>? = null) {
+    companion object { const val LEVEL = 331 }
+
+    val current get() = channels?.singleOrNull { it.id == channelId }
+    internal fun accepts(next: Channel?) = channels != null && next?.id != channelId &&
+        (next == null || next.private && next.id > 0 && channels.singleOrNull { it.id == next.id } == next)
+}
+
 data class MessageReport(
     val message: Message,
     val reason: String = "",

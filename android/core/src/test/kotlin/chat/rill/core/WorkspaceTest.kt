@@ -169,6 +169,8 @@ class WorkspaceTest {
         override suspend fun setOrganizationProfile(before: OrganizationProfile, next: OrganizationProfile) = error("Unexpected profile change")
         override suspend fun setIdentityRule(rule: IdentityRule, enabled: Boolean, level: Int) = error("Unexpected identity change")
         override suspend fun setDefaultAvatar(value: DefaultAvatar, level: Int) = error("Unexpected default avatar change")
+        override suspend fun moderationChannels(level: Int) = error("Unexpected moderation directory lookup")
+        override suspend fun setModerationChannel(channel: Channel?, level: Int) = error("Unexpected moderation destination change")
         override suspend fun setSignInMethods(enabled: Map<String, Boolean>) = error("Unexpected sign-in change")
         override suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission) = error("Unexpected permission change")
         override suspend fun customFields(): List<CustomField> = error("Unexpected profile field request")
@@ -6782,6 +6784,105 @@ class WorkspaceTest {
         settings.changeProfile(panel(), proposed); advanceUntilIdle()
         assertNull(panel().profile)
         assertEquals(1, edits.size)
+    }
+
+    @Test fun `moderation loads private destinations only on demand and rechecks the reviewed policy and role`() = runTest {
+        var role = UserRole.Moderator
+        var serverLevel = 331
+        var policy = Moderation(85L)
+        val team = Channel(85, "Team", true)
+        val other = Channel(40, "alerts", true)
+        var available = listOf(team, other)
+        var reads = 0
+        val writes = mutableListOf<Channel?>()
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = role
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false),
+                level = serverLevel, moderation = policy)
+            override suspend fun moderationChannels(level: Int): List<Channel> {
+                reads++
+                return available
+            }
+            override suspend fun setModerationChannel(channel: Channel?, level: Int) {
+                assertEquals(serverLevel, level)
+                writes += channel
+                policy = Moderation(channel?.id)
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        fun panel() = requireNotNull(settings.state.value)
+        settings.open(); advanceUntilIdle()
+        assertNull(panel().moderation)
+        role = UserRole.Administrator
+        serverLevel = 330
+        settings.open(); advanceUntilIdle()
+        assertNull(panel().moderation)
+        serverLevel = 331
+        settings.open(); advanceUntilIdle()
+        assertEquals(policy, panel().moderation)
+        settings.changeModeration(panel(), null)
+        assertEquals(0, reads)
+        settings.openModeration(); advanceUntilIdle()
+        val original = panel()
+        assertEquals(listOf(other, team), original.moderation?.channels)
+        assertEquals(team, original.moderation?.current)
+        assertFalse(original.changed)
+        for (invalid in listOf(team, other.copy(private = false), other.copy(name = "Unknown"), team.copy(id = 100))) {
+            settings.changeModeration(original, invalid)
+            assertFalse(panel().saving)
+        }
+        available = listOf(team)
+        settings.changeModeration(original, other); advanceUntilIdle()
+        assertTrue(panel().changed)
+        settings.changeModeration(original, null)
+        assertFalse(panel().saving)
+        policy = Moderation(40L)
+        settings.changeModeration(panel(), null); advanceUntilIdle()
+        assertNull(panel().moderation?.current)
+        assertEquals(40L, panel().moderation?.channelId)
+        role = UserRole.Owner
+        settings.changeModeration(panel(), null); advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        settings.changeModeration(panel(), null); advanceUntilIdle()
+        assertNull(panel().failed)
+        assertNull(panel().moderation!!.channelId)
+        settings.changeModeration(panel(), team); advanceUntilIdle()
+        assertEquals(team, panel().moderation?.current)
+        role = UserRole.Member
+        settings.changeModeration(panel(), null); advanceUntilIdle()
+        assertNull(panel().moderation)
+        assertEquals(listOf(null, team), writes)
+    }
+
+    @Test fun `moderation invalidates stale reviews when channels change during lookup and forgets the list on Back`() = runTest {
+        val team = Channel(85, "Review", true)
+        val first = CompletableDeferred<List<Channel>>()
+        var reads = 0
+        var policy = Moderation(null)
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = UserRole.Owner
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false),
+                level = 525, moderation = policy)
+            override suspend fun moderationChannels(level: Int) = if (++reads == 1) first.await() else listOf(team)
+        }
+        val settings = OrganizationSettings(client, this) {}
+        fun panel() = requireNotNull(settings.state.value)
+        settings.open(); advanceUntilIdle()
+        settings.openModeration(); runCurrent()
+        settings.apply(setOf(Change.Channels))
+        first.complete(listOf(team.copy(name = "Before"))); advanceUntilIdle()
+        val original = panel()
+        assertEquals(listOf(team), original.moderation?.channels)
+        policy = Moderation(85)
+        settings.apply(setOf(Change.Moderation(mapOf("spam" to "Spam")))); advanceUntilIdle()
+        assertEquals(team, panel().moderation?.current)
+        settings.changeModeration(original, team)
+        assertFalse(panel().saving)
+        settings.closeModeration()
+        assertEquals(policy, panel().moderation)
+        settings.apply(setOf(Change.Channels)); advanceUntilIdle()
+        assertEquals(3, reads)
     }
 
     @Test fun `default pictures require a current review and administrator access and reconcile without retrying`() = runTest {

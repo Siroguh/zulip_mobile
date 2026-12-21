@@ -6,7 +6,8 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
     private val people = json.decodeFromString<Members>(load("members.json")).members.filter { it.active && !it.bot }.map(User::person)
     private var me = json.decodeFromString<User>(load("profile.json")).person()
     private val joined = json.decodeFromString<Subscriptions>(load("subscriptions.json")).subscriptions
-    private val streams = joined + json.decodeFromString<Streams>(load("streams.json")).streams
+    private val streams = joined + json.decodeFromString<Streams>(load("streams.json")).streams +
+        json.decodeFromString<Streams>(load("moderation-channels.json")).streams
     private val everyone = GroupPermission(emptySet(), setOf(9L))
     private val nobody = GroupPermission(emptySet(), setOf(8L))
     private fun ChannelInfo.defaults() = ChannelRule.entries.fold(this) { info, rule ->
@@ -28,6 +29,7 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
         val initial = when (id) {
             40L -> people.filter { it.id in setOf(1L, 2L, 3L) }
             60L -> people.filterNot { it.id == 2L || it.id == 6L }
+            85L -> people.filter { it.id == 2L }
             else -> people
         }
         if (joined.any { it.id == id }) initial.toMutableSet() else (initial - me).toMutableSet()
@@ -77,6 +79,7 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
         preferences[original.channel.id] = options
     }
     override suspend fun discover() = catalog.values.filter { it.channel.id !in archived && (!it.channel.private || me in members.getValue(it.channel.id)) }
+    fun moderationChannels() = catalog.values.filter { it.channel.private && !it.webPublic && it.channel.id !in archived }.map { it.channel }
     override suspend fun defaultChannels() = discover().filterNot { it.channel.private }.map {
         DefaultChannel(it.channel, it.webPublic, it.channel.id in defaults)
     }
