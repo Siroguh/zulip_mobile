@@ -13,6 +13,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 Requires Android 13 (API 33) or newer.
 
+Gradle caches the task configuration in `android/.gradle/` between builds. Run `scripts/check.sh` twice with the same options to check for `Configuration cache entry reused`. Use `scripts/check.sh --no-configuration-cache` to diagnose a configuration problem.
+
 ### Android releases
 
 Open [Tags](https://tangled.org/example.tngl.sh/zulip-mobile/tags) while signed in to Tangled. Select a version and download `Rill-<version>.apk` and its `.sha256` file. In the download directory, run `sha256sum --check Rill-<version>.apk.sha256` with the downloaded filename. Android accepts an in-place update only if the signing certificate matches the installed app.
