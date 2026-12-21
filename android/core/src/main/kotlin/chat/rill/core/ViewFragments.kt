@@ -48,14 +48,15 @@ internal fun String.unescape(dotEscapes: Boolean = true): String? {
 private fun String.isId() = (toLongOrNull() ?: 0) > 0 && all { it in '0'..'9' }
 private val personOperators = setOf("sender", "mentions", "dm-including", "dm")
 private fun String.peopleOperand(operator: String) = this == "me" || isId() ||
-    (operator == "dm" && split(',').all { it.isId() })
+    ((operator == "dm" || operator == "dm-including") && split(',').all { it.isId() })
 
 fun Search.viewFragment(channels: List<Channel>, sharingAs: Long? = null): String? {
-    if (anchored || terms.isEmpty()) return null
+    if (anchored && sharingAs == null || fragmentTerms.isEmpty()) return null
     val parts = mutableListOf("narrow")
-    // Keep a shared search distinct from a topic permalink ending in /with/{id}.
-    // The server can then evaluate the remaining filters even after the anchor disappears.
-    val ordered = if (sharingAs != null && followsMessage) terms.sortedBy { it.operator != "with" } else terms
+    // Keep shared searches distinct from conversation permalinks ending in /with/{id} or /near/{id}.
+    val ordered = if (sharingAs != null && (followsMessage || anchored)) fragmentTerms.sortedBy {
+        it.operator != "with" && it.operator != "near" && it.operator != "date"
+    } else fragmentTerms
     for (term in ordered) {
         val value = term.operand
         val operand = when (term.operator) {
@@ -70,6 +71,10 @@ fun Search.viewFragment(channels: List<Channel>, sharingAs: Long? = null): Strin
                     ids.add(sharingAs)
                     ids.joinToString(",") + if (ids.size >= 3) "-group" else "-dm"
                 }
+            }
+            "dm-including" -> {
+                if (!value.peopleOperand(term.operator)) return null
+                if (',' in value) "$value-group" else value
             }
             in personOperators -> value.takeIf { it.peopleOperand(term.operator) } ?: return null
             else -> value.hashComponent()
@@ -98,7 +103,10 @@ internal fun fragmentSearch(fragment: String): Search? {
         if (operand.isEmpty() && operator != "topic") return null
         terms += Term(operator, operand, negated)
     }
-    val text = terms.joinToString(" ") { term ->
+    // The web client can put keywords before other filters. Native search gathers
+    // them at the end; compare the complete input there, including position terms.
+    val ordered = if (terms.dropLast(1).any { it.operator == "search" }) terms.sortedBy { it.operator == "search" } else terms
+    val text = ordered.joinToString(" ") { term ->
         val value = term.operand
         if (term.operator == "search") value else {
             val operand = when {
@@ -109,5 +117,5 @@ internal fun fragmentSearch(fragment: String): Search? {
             (if (term.negated) "-" else "") + term.operator + ":" + operand
         }
     }
-    return Search(text).takeIf { it.terms == terms && it.issue(Int.MAX_VALUE) == null }
+    return Search(text).takeIf { it.fragmentTerms == ordered && it.issue(Int.MAX_VALUE) == null }
 }

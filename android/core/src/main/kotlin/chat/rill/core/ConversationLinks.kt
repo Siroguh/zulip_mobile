@@ -122,7 +122,7 @@ fun workspaceLink(href: String, origin: String): ConversationLink? {
             listOf(emptyList(), listOf("dm"), listOf("channel", "topic"))) return null
     }
     val direct = query.terms.filter { it.operator == "dm" }
-    if (direct.size > 1 || direct.isNotEmpty() && query.terms.size == 1) return null
+    if (direct.size > 1 || direct.isNotEmpty() && query.fragmentTerms.size == 1) return null
     val participants = direct.singleOrNull()?.let { term ->
         val ids = term.operand.split(',').map { it.positiveId() ?: return null }
         ids.toSet().takeIf { it.size == ids.size } ?: return null

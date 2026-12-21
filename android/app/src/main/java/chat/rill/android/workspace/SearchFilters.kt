@@ -77,7 +77,7 @@ internal fun SearchFilters(level: Int, scoped: Boolean, insert: (String) -> Unit
                 option("channel:", R.string.search_channel, "design")
                 option("topic:", R.string.search_topic, "\"Inbox layout\"")
                 option("dm:", R.string.direct_messages, "42,57")
-                if (level >= 177) option("dm-including:", R.string.search_including, "42")
+                if (level >= 177) option("dm-including:", R.string.search_including, "42,57")
             }
         }
     }

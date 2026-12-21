@@ -5064,6 +5064,36 @@ class ZulipTest {
         }
     }
 
+    @Test fun `web DM inclusion lists become one term per person for searches and flag updates`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val view = demo.views().single { it.name == "Lunch group" }
+        val feed = Feed.Results(view.query!!)
+        val expected = """[{"operator":"dm-including","operand":4},{"operator":"dm-including","operand":5},{"operator":"sender","operand":4,"negated":true}]"""
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.registerLevel(client, 530)
+            server.reply(fixture("messages"))
+            client.messages(feed)
+            assertEquals(expected, server.takeRequest().url.queryParameter("narrow"))
+            server.reply("""{"last_processed_id":113,"found_newest":true}""")
+            client.markRange(feed, true, null)
+            assertTrue("narrow=$expected&" in java.net.URLDecoder.decode(server.takeRequest().body!!.utf8(), "UTF-8"))
+            val query = ExternalConversation.parse("https://demo.example.org/#${view.fragment}/near/105")!!.search!!
+            server.reply(fixture("messages"))
+            client.messages(Feed.Results(query), query.initialPosition()!!)
+            val request = server.takeRequest().url
+            assertEquals("105", request.queryParameter("anchor"))
+            assertEquals(expected, request.queryParameter("narrow"))
+        }
+        assertEquals(listOf(105L), demo.messages(feed).messages.map { it.id })
+        assertTrue(demo.messages(Feed.Results(Search("dm-including:3,4"))).messages.isEmpty())
+        assertEquals(listOf(112L), demo.messages(Feed.Results(Search("is:dm -dm-including:4,5"))).messages.map { it.id })
+        val group = Conversation.Direct.of(listOf(Person(3, "Theo"), Person(4, "Sam"), Person(5, "Nora")), demo.me)
+        val extra = demo.send(group, "Lunch")
+        assertEquals(listOf(105L, extra), demo.messages(feed).messages.map { it.id })
+        assertEquals(listOf(105L), demo.messages(Feed.Results(Search("dm:4,5"))).messages.map { it.id })
+    }
+
     @Test fun `people narrows use numeric identities and demo distinguishes DM audiences and direct mentions`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

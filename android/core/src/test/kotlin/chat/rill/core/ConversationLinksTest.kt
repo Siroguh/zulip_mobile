@@ -64,10 +64,35 @@ class ConversationLinksTest {
         assertNull(parse(hash))
         assertEquals(Search("channel:42 is:unread"), ExternalConversation.parse("$origin/#narrow/channel/42/is/unread")!!.search)
         assertNull(workspaceLink("https://another.organization/$hash", origin))
-        for (route in listOf("channel/42/topic/x/near/7/is/unread", "channel/42/with/7/is/unread", "dm/1,1-dm/search/x",
+        for (route in listOf("channel/42/topic/x/near/7/date/2026-12-01", "channel/42/with/7/is/unread", "dm/1,1-dm/search/x",
             "is/unread/unknown/7", "search/is.3Astarred", "search/.FF", "search/foo.0Abar", "channel/42/has")) {
             assertNull(route, ExternalConversation.parse("$origin/#narrow/$route"))
         }
+    }
+
+    @Test fun `web searches retain grouped participants, keywords and a single starting point`() {
+        fun parse(hash: String) = ExternalConversation.parse("$origin/#narrow/$hash")
+        val web = parse("search/hello/dm-including/1,2-group/-sender/2/date/2026-03-08")!!
+        val query = web.search!!
+        assertEquals(Search("dm-including:1,2 -sender:2 date:2026-03-08 hello"), query)
+        assertTrue(web.matches(WorkspaceId(origin, 3))) // inclusive filter, not an exact DM
+        assertEquals(SearchIssue.UnsupportedDate, query.issue(444))
+        assertNull(query.issue(445))
+        assertFalse(query.canMarkRange)
+        assertNull(query.viewFragment(emptyList()))
+        assertEquals("narrow/date/2026-03-08/dm-including/1,2-group/-sender/2/search/hello", query.viewFragment(emptyList(), me.id))
+        val saved = NavigationView("narrow/dm-including/1,2-group/-sender/2", true)
+        assertTrue(saved.available(177))
+        assertFalse(saved.available(176))
+        assertEquals(saved.fragment, saved.query!!.viewFragment(emptyList()))
+        val positioned = parse("channel/42/topic/x/near/7/is/unread")!!.search!!
+        assertEquals(Position.Around(7), positioned.initialPosition())
+        assertEquals(Search("channel:42 topic:x is:unread").terms, positioned.terms)
+        assertTrue(parse("channel/42/topic/x/near/7")!!.target is ConversationLink.Anchored)
+        assertFalse(parse("near/7/dm/1,2-dm")!!.matches(WorkspaceId(origin, 3)))
+        for (invalid in listOf("near/0", "near/2/near/3", "-date/2026-01-01", "date/2025-02-29", "search/near.3A4/is/unread",
+            "dm-including/1,2,2-group", "dm-including/1,,2", "dm-including/1,0-group", "mentions/1,2", "sender/1,2"))
+            assertNull(invalid, parse(invalid))
     }
 
     @Test fun `dynamic shared searches require an unambiguous fallback or no fallback`() {

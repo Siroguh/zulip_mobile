@@ -79,7 +79,9 @@ data class Search(val text: String, val scope: Conversation? = null) {
     val followsMessage = input.any { it.operator == "with" }
     // The target may have moved between showing the results and submitting a bulk update.
     val canMarkRange get() = !anchored && !followsMessage
-    val terms = buildList {
+    // Keep grouped people in the web fragment. Zulip expects a separate dm-including
+    // term per participant on the wire, for both search and bulk flag changes.
+    internal val fragmentTerms = buildList {
         when (scope) {
             is Conversation.Thread -> {
                 add(Term("channel", scope.channel.id.toString()))
@@ -88,7 +90,14 @@ data class Search(val text: String, val scope: Conversation? = null) {
             is Conversation.Direct -> add(Term("dm", scope.people.joinToString(",") { it.id.toString() }))
             null -> Unit
         }
-        input.filterNotTo(this) { it.operator in positions }
+        addAll(input)
+    }
+    val terms = if (!anchored && fragmentTerms.none { it.operator == "dm-including" && ',' in it.operand }) fragmentTerms else buildList {
+        for (term in fragmentTerms) when (term.operator) {
+            in positions -> Unit
+            "dm-including" -> term.operand.split(',').forEach { add(term.copy(operand = it)) }
+            else -> add(term)
+        }
     }
 
     fun issue(level: Int): SearchIssue? = when {
@@ -120,7 +129,8 @@ data class Search(val text: String, val scope: Conversation? = null) {
 
     private fun String.validId() = (toLongOrNull() ?: 0) > 0 && all { it in '0'..'9' }
     private fun Term.validPeople(): Boolean {
-        val values = if (operator == "dm") operand.split(',') else listOf(operand)
+        val values = if (operator == "dm" || operator == "dm-including") operand.split(',') else listOf(operand)
+        if (operator == "dm-including" && values.size > 1 && values.distinct().size != values.size) return false
         return values.all { it == "me" || it.validId() } || values.all { '@' in it }
     }
     private fun String.date() = if (length == 10) runCatching { LocalDate.parse(this) }.getOrNull()?.takeIf { it.year > 0 } else null

@@ -10524,7 +10524,7 @@ class WorkspaceTest {
             assertEquals(Problem.Forbidden, store.links.state.value?.problem)
             assertEquals(Screen.Thread(first), store.state.value.screen)
         }
-        assertNull(store.links.searchLink(Search("near:12 foo")))
+        assertEquals("${client.webOrigin}/#narrow/near/12/search/foo", store.links.searchLink(Search("near:12 foo"))!!.url())
         assertNull(store.links.searchLink(Search("sender:alex@example.org")))
         assertNull(store.links.searchLink(Search("is:unread with:12")))
         val url = store.links.searchLink(Search("is:unread hello", first))!!.url()
@@ -15888,6 +15888,29 @@ class WorkspaceTest {
         assertNull(completion("https://example.org/topic:plan"))
         assertNull(completion("sender:2 keyword"))
         assertNull(completion("channel:unknown topic:"))
+    }
+
+    @Test fun `inclusive DM suggestions edit one participant and preserve other filters and negation`() {
+        val data = SearchData(SearchSource.People, listOf(Person(1, "Me"), Person(2, "Sam"), Person(3, "Lee"), Person(4, "Robin")))
+        val state = Workspace(mutesLoaded = true, mutedUsers = setOf(3L))
+        val start = "-dm-including:Sa is:unread"
+        val selection = Selection(start, start.indexOf(' '))
+        assertNull(selection.searchCompletion(emptyList(), 176))
+        val first = selection.searchCompletion(emptyList(), 177)!!
+        val more = first.choose(first.options(state, data, "", 1).single(), another = true)
+        assertEquals("-dm-including:2, is:unread", more.text)
+        assertEquals(SearchIssue.ChoosePerson, Search(more.text).issue(177))
+        val next = more.searchCompletion(emptyList(), 177)!!
+        val robin = next.options(state, data, "", 1).single()
+        assertEquals(4L, robin.id)
+        val query = Search(next.choose(robin).text)
+        assertEquals("-dm-including:2,4 is:unread", query.text)
+        assertEquals(Search("-dm-including:2 -dm-including:4 is:unread").terms, query.terms)
+        assertEquals(SearchIssue.UnsupportedFilter, query.issue(176))
+        assertNull(query.issue(177))
+        assertEquals(SearchIssue.MixedDestinations, Search("dm-including:2,4 channel:10").issue(530))
+        assertEquals(SearchIssue.ChoosePerson, Search("dm-including:2,2").issue(530))
+        assertEquals(SearchIssue.ChoosePerson, Search("sender:2,4").issue(530))
     }
 
     @Test fun `search people use exact IDs and group DMs exclude muted and already selected people`() {

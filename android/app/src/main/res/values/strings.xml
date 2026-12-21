@@ -725,7 +725,7 @@
     <string name="search_date">Around a date</string>
     <string name="search_sender">From a sender</string>
     <string name="search_mentions">Mentioning a person</string>
-    <string name="search_including">DMs including a person</string>
+    <string name="search_including">DMs including these people</string>
     <string name="search_add_next">Add %1$s and choose another person</string>
     <string name="no_suggestions">No matching suggestions</string>
     <string name="search_no_mentions">This server does not support searching for mentions of a specific person.</string>

@@ -84,7 +84,7 @@ fun Selection.searchCompletion(channels: List<Channel>, level: Int): SearchCompl
     val operator = prefix.removePrefix("-").searchOperator()
     val from = match.range.first + prefix.length + 1
     if (start < from) return null
-    val direct = operator == "dm"
+    val direct = operator == "dm" || operator == "dm-including"
     if (match != current && (operator !in setOf("sender", "mentions", "dm-including", "dm") ||
             match.value.substringAfterLast(':').substringAfterLast(',').let { it == "me" || it.toLongOrNull() != null || '@' in it })) return null
     val source = when (operator) {
