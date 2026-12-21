@@ -2590,6 +2590,108 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `a complete channel feed opens unseen topics and lookup with pre-subscription messages and no history requests`() = runTest {
+        val client = Client()
+        val row = Message(10, Person(2, "Sam"), first, 101, "Latest", true)
+        val prior = row.copy(id = 3, conversation = first.copy(topic = "INBOX"), unread = false)
+        val other = row.copy(id = 5, conversation = second)
+        val calls = mutableListOf<Pair<Feed, Position>>()
+        client.pageFor = { feed, position ->
+            calls += feed to position
+            when (feed) {
+                Feed.Recent -> Page(listOf(other, row), true)
+                Feed.ChannelHistory(channel) -> Page(listOf(prior, other, row), true, historyLimited = true)
+                Feed.Chat(first) -> Page(listOf(prior, row), true)
+                else -> error("unexpected feed")
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(client.subscriptions()), Change.MutedUsers(emptySet())))
+        advanceUntilIdle(); calls.clear()
+        store.dispatch(Action.OpenFeed(channel)); advanceUntilIdle()
+        assertEquals(listOf(Feed.ChannelHistory(channel) to Position.Latest), calls)
+        calls.clear()
+        store.dispatch(Action.Open(first, row.id))
+        assertEquals(Screen.Thread(first, row.id), store.state.value.screen)
+        assertEquals(listOf(prior, row), store.state.value.messages)
+        assertFalse(store.state.value.loading || store.state.value.more)
+        assertTrue(store.state.value.historyLimited)
+        store.dispatch(Action.Edit("draft"))
+        store.dispatch(Action.Back)
+        assertEquals(row.id, store.state.value.feedAnchor)
+        store.dispatch(Action.Open(second))
+        assertFalse(store.state.value.loading)
+        assertEquals(listOf(other), store.state.value.messages)
+        store.lookup.open(); store.lookup.read(row)
+        val lookup = requireNotNull(store.lookup.state.value)
+        assertEquals(listOf(prior, row), lookup.messages)
+        assertTrue(lookup.limited && !lookup.loading)
+        store.lookup.close()
+        val arrival = row.copy(id = 11)
+        client.updates.emit(setOf(Change.NewMessage, Change.MessageUpdates(listOf(MessageUpdate.New(arrival),
+            MessageUpdate.Flags(setOf(10), MessageUpdate.Flag.Starred, true)))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        assertEquals(listOf(prior, row.copy(starred = true), arrival), store.state.value.messages)
+        assertEquals("draft", store.state.value.draft)
+        assertTrue(calls.isEmpty())
+        store.dispatch(Action.Refresh); advanceUntilIdle()
+        assertEquals(listOf(Feed.Chat(first) to Position.Latest), calls)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `channel reuse respects partial history exact anchors and the selected topic boundary`() {
+        val cache = WorkspaceCache()
+        val subscriptions = listOf(Subscription(channel))
+        cache.invalidate(setOf(Change.Registered, Change.Subscriptions(subscriptions)))
+        val state = Workspace(screen = Screen.Thread(first), subscriptions = subscriptions.associateBy { it.channel.id }, mutesLoaded = true)
+        val rows = List(75) { Message(10L + it, Person(2, "Sam"), first, 101, "old", false) }
+        val unrelated = rows.first().copy(id = 1, conversation = second)
+        val feed = Feed.ChannelHistory(channel)
+        cache.rememberLatest(feed, Page(listOf(unrelated) + rows.drop(1), false), cache.revision)
+        assertNull(cache.restore(state, Landing.Newest))
+        cache.rememberLatest(feed, Page(listOf(unrelated) + rows, false), cache.revision)
+        val page = requireNotNull(cache.restore(state, Landing.Newest))
+        assertTrue(page.more); assertEquals(rows, page.messages)
+        assertNull(cache.restore(state.copy(messages = listOf(rows.first().copy(id = 2))), Landing.Newest))
+        assertNull(cache.restore(state.copy(screen = Screen.Thread(first, firstUnread = true)), Landing.Newest))
+        assertNull(cache.restore(state.copy(screen = Screen.Thread(first, 70)), Landing.Newest))
+        assertNull(cache.around(rows[36], state))
+        val hit = rows[37].copy(match = SearchMatch("<b>old</b>", null))
+        assertEquals(rows, cache.around(hit, state)?.messages)
+        assertNull(cache.around(hit.copy(html = "different"), state))
+        assertNull(cache.context(hit)); assertNull(cache.before(first, 80, 10))
+        assertNull(cache.latest(Feed.Chat(first)))
+    }
+
+    @Test fun `stale channel membership topic aliases moves and conflicting snapshots require server history`() {
+        val cache = WorkspaceCache()
+        val subscriptions = listOf(Subscription(channel))
+        cache.invalidate(setOf(Change.Registered, Change.Subscriptions(subscriptions)))
+        val state = Workspace(screen = Screen.Thread(first), subscriptions = subscriptions.associateBy { it.channel.id }, mutesLoaded = true)
+        val row = Message(10, Person(2, "Sam"), first, 101, "latest", false)
+        val feed = Feed.ChannelHistory(channel)
+        fun restore(value: Workspace = state) = cache.restore(value, Landing.Newest)
+        cache.rememberLatest(feed, Page(listOf(row), true), cache.revision)
+        assertNotNull(restore())
+        assertNull(restore(state.copy(subscriptions = emptyMap())))
+        assertNull(restore(state.copy(mutesLoaded = false)))
+        assertNull(restore(state.copy(topicRules = TopicRules(emptyLabel = first.topic))))
+        assertNull(restore(state.copy(screen = Screen.Thread(second))))
+        val move = TopicMove(first.key, channel.id, second.topic, 10, MoveRange.EntireTopic)
+        assertNull(restore(state.copy(topicMoves = mapOf(first.key to move))))
+        for (conflict in listOf(row.copy(id = 11), row.copy(html = "edited"), row.copy(collapsed = true))) {
+            cache.rememberLatest(Feed.Recent, Page(listOf(conflict), true), cache.revision)
+            assertNull(restore())
+        }
+        cache.rememberLatest(Feed.Recent, Page(listOf(row), true), cache.revision)
+        assertNotNull(restore())
+        cache.remember(state.copy(screen = Screen.Topics(channel), topics = listOf(Topic("INBOX", 11))), cache.revision)
+        assertNull(restore())
+        cache.invalidate(setOf(Change.Disconnected)); assertNull(restore())
+    }
+
     @Test fun `Direct and existing DM windows reuse complete Recent including live updates and composer lookup`() = runTest {
         val client = Client()
         val sam = Person(2, "Sam")

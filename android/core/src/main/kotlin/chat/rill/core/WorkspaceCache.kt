@@ -118,11 +118,12 @@ internal class WorkspaceCache {
     val recent: Page? get() = latest(Feed.Recent)
     fun latest(feed: Feed): Page? = if (connected && feed !is Feed.Results) pages[key(feed)] else null
 
-    /** Only for opening the latest window. Public channel history can include rows
-     * from before joining. Direct messages always belong to the user's own history. */
-    fun forDisplay(feed: Feed, previous: List<Message> = emptyList()): Page? {
+    /** Only for opening the latest window. Direct messages always belong to the user's own history. */
+    fun forDisplay(feed: Feed, state: Workspace, previous: List<Message> = emptyList()): Page? {
         // A capped latest page may have shed the rows the reader scrolled to.
         latest(feed)?.let { return it.takeIf { page -> page.covers(previous) } }
+        val thread = (feed as? Feed.Chat)?.conversation as? Conversation.Thread
+        if (thread != null) return channelTopic(thread, state)?.takeIf { it.covers(previous) }
         if (feed != Feed.Directs && (feed !is Feed.Chat || feed.conversation !is Conversation.Direct)) return null
         val direct = if (feed is Feed.Chat) latest(Feed.Directs) else null
         val source = direct ?: recent ?: return null
@@ -134,6 +135,30 @@ internal class WorkspaceCache {
             val known = recent?.messages?.lastOrNull(feed::includes)
             if (known != null && page.messages.none { it.id == known.id }) return null
         }
+        return page
+    }
+
+    /** A channel narrow sees the same shared history as channel + topic, including
+     * messages from before joining. Recent alone can never establish that history. */
+    private fun channelTopic(thread: Conversation.Thread, state: Workspace): Page? {
+        val channel = thread.channel
+        if (!channels || !state.mutesLoaded || thread.key in state.topicMoves ||
+            state.subscriptions[channel.id]?.channel != channel || state.topicRules.canonical(thread.topic) != thread.topic) return null
+        val source = latest(Feed.ChannelHistory(channel)) ?: return null
+        val rows = source.messages.filter { row ->
+            val chat = row.conversation as? Conversation.Thread ?: return null
+            if (chat.channel.id != channel.id || chat.channel.name != channel.name || row.match != null) return null
+            chat.key == thread.key
+        }
+        val page = source.copy(messages = rows)
+        if (rows.isEmpty() || !page.fullWindow()) return null
+        // A newer Recent or topic list may have arrived while the feed GET was in flight.
+        val start = if (source.oldest) 0L else source.messages.first().id
+        for (known in recent?.messages.orEmpty()) {
+            if (known.id < start || known.conversation.key != thread.key) continue
+            if (rows.messageById(known.id) != known) return null
+        }
+        if (topics[channel]?.any { it.lastMessageId > rows.last().id && it.name.equals(thread.topic, ignoreCase = true) } == true) return null
         return page
     }
 
@@ -236,18 +261,21 @@ internal class WorkspaceCache {
     fun around(selected: Message, state: Workspace): Page? {
         if (!state.mutesLoaded || selected.sender.id in state.mutedUsers || selected.conversation.mutedDirect(state.mutedUsers) ||
             selected.conversation.key in state.topicMoves) return null
-        return context(selected, before = historyPageSize / 2)
+        val page = latest(Feed.Chat(selected.conversation))
+            ?: channelTopic(selected.conversation as? Conversation.Thread ?: return null, state) ?: return null
+        return page.contextFor(selected, historyPageSize / 2)
     }
 
     /** Only an exact conversation establishes continuity. Compare original HTML
      * and keep any search highlights confined to the results list. */
-    fun context(selected: Message, before: Int = 0): Page? {
+    fun context(selected: Message): Page? = latest(Feed.Chat(selected.conversation))?.contextFor(selected, 0)
+
+    private fun Page.contextFor(selected: Message, before: Int): Page? {
         if (selected.collapsed || selected.id <= 0) return null
-        val page = latest(Feed.Chat(selected.conversation)) ?: return null
-        val index = page.messages.binarySearchBy(selected.id) { it.id }
-        if (index < 0 || !page.oldest && index < before) return null
-        val row = page.messages[index]
-        return page.takeIf { !row.collapsed && row.conversation.key == selected.conversation.key && row.match == null &&
+        val index = messages.binarySearchBy(selected.id) { it.id }
+        if (index < 0 || !oldest && index < before) return null
+        val row = messages[index]
+        return takeIf { !row.collapsed && row.conversation.key == selected.conversation.key && row.match == null &&
             row.sender == selected.sender && row.html == selected.html && row.widget == selected.widget &&
             row.previewsHidden == selected.previewsHidden && row.action == selected.action }
     }
@@ -375,7 +403,7 @@ internal class WorkspaceCache {
                     pagedVisit = state.visit
                     return state.copy(loading = false, problem = null)
                 }
-                val page = forDisplay(feed, state.messages) ?: return null
+                val page = forDisplay(feed, state, state.messages) ?: return null
                 state.copy(messages = page.messages, more = !page.oldest, historyLimited = page.historyLimited, newer = false,
                     verifiedEmptyDirect = screen is Screen.Thread && screen.chat is Conversation.Direct && page.provesEmpty())
             }

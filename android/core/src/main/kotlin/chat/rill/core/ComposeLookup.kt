@@ -86,7 +86,7 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
     private fun browse(feed: Feed, hit: Message? = null) {
         val cached = when {
             !caughtUp(feed) -> null
-            hit == null -> cache.forDisplay(feed)
+            hit == null -> cache.forDisplay(feed, workspace())
             else -> cache.around(hit, workspace())
         }
         val position = hit?.let { Position.Around(it.id) } ?: Position.Latest

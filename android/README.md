@@ -171,7 +171,9 @@ If Zulip truncates its unread snapshot, Inbox warns that counts may be incomplet
 
 While Rill is open, the active account keeps recent conversations, channel feeds, topic lists and the people directory in memory. Back and repeated visits can reuse those rows immediately.
 
-**Direct** can open from **Recent**, and an existing DM can open from either list, including in **Look up messages**. When opening at the newest message, Rill skips the history request if it has a full page for that exact set of participants or the beginning of available history. A shorter preview appears while Zulip fills the page. Rill checks empty conversations with Zulip before treating them as new. Channel feeds and topics still request their own history because they may include messages from before you joined.
+**Direct** can open from **Recent**, and an existing DM can open from either list, including in **Look up messages**. When opening at the newest message, Rill skips the history request if it has a full page for that exact set of participants or the beginning of available history. A shorter preview appears while Zulip fills the page. Rill checks empty conversations with Zulip before treating them as new.
+
+**Channel feed** can include messages from before you joined. After loading it, you can open a topic immediately if the feed contains its latest 75 messages or reaches the start of available history. This also works in **Look up messages**. If only **Recent** is available, Rill shows a preview and requests the topic’s history from Zulip.
 
 Tap a heading in search results, a channel feed or the Combined feed to open the message in context. Rill can show it immediately when the same topic or DM is up to date and includes the matching message and enough earlier replies. Otherwise Rill requests history around that message. Search highlights stay in the results list. Searches, specific message links and first-unread jumps still use the server to find the right position.
 
