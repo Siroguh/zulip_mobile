@@ -47,7 +47,8 @@ data class OrganizationDefaults(val retention: RetentionPolicy, val welcome: Wel
                                 val code: CodeSettings? = null, val fullContentAccess: Boolean = false, val joining: JoinPolicy? = null,
                                 val signIn: SignInMethods? = null, val externalProviders: Map<String, ExternalProvider> = emptyMap(),
                                 val permissions: OrganizationRules? = null, val gifs: GifPolicy? = null,
-                                val previews: PreviewSettings? = null, val messages: MessageSettings? = null)
+                                val previews: PreviewSettings? = null, val messages: MessageSettings? = null,
+                                val profile: OrganizationProfile? = null)
 
 data class OrganizationPanel(
     val policy: RetentionPolicy? = null, val owner: Boolean = false, val loading: Boolean = false,
@@ -60,6 +61,7 @@ data class OrganizationPanel(
     val gifs: GifPolicy? = null,
     val previews: PreviewSettings? = null,
     val messages: MessageSettings? = null,
+    val profile: OrganizationProfile? = null,
     val canReviewExports: Boolean = false,
     val canManageExports: Boolean = false,
     val canViewJoining: Boolean = false,
@@ -133,6 +135,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         permissions.apply(changes)
         if (Change.Registered !in changes && Change.AccountChanged !in changes && Change.Onboarding !in changes &&
             Change.UserDefaults !in changes && Change.SignInMethods !in changes && Change.GifSettings !in changes &&
+            Change.OrganizationProfileChanged !in changes &&
             changes.none { it is Change.Retention || it is Change.MessageRules || it is Change.Playgrounds || it is Change.Previews }) return
         if (onboarding.state.value != null) {
             onboarding.refresh()
@@ -161,7 +164,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
             canManageExports = admin, canViewJoining = admin && defaults.joining != null, canManageFields = admin,
             signIn = defaults.signIn.takeIf { admin }, canViewPermissions = admin && defaults.permissions != null,
             gifs = defaults.gifs.takeIf { admin && defaults.level >= 55 }, previews = defaults.previews.takeIf { admin },
-            messages = defaults.messages.takeIf { admin && defaults.level >= 162 })
+            messages = defaults.messages.takeIf { admin && defaults.level >= 162 }, profile = defaults.profile?.takeIf { admin && it.valid })
     }
 
     private suspend fun refresh(before: OrganizationPanel, applied: ((OrganizationPanel) -> Boolean)? = null,
@@ -173,13 +176,17 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
                 val changed = before.policy != null && (before.policy != latest.policy || before.owner != latest.owner ||
                     before.privacy != latest.privacy || before.newUsers != latest.newUsers || before.language != latest.language ||
                     before.code != latest.code || before.signIn != latest.signIn || before.gifs != latest.gifs ||
-                    before.previews != latest.previews || before.messages != latest.messages)
+                    before.previews != latest.previews || before.messages != latest.messages || before.profile != latest.profile)
                 val confirmed = applied?.invoke(latest) == true
                 // A realm event echoing the write may arrive after reconciliation.
                 val saved = if (applied == null) before.signInSaved && !changed else savingSignIn && confirmed
                 latest.copy(revision = ++revision, changed = changed && !confirmed, signInSaved = saved,
                     failed = if (applied == null || confirmed || changed) null else failure ?: Problem.Server)
-            } catch (e: ChatFailure) { OrganizationPanel(problem = e.problem) }
+            } catch (e: ChatFailure) {
+                // Keep the public profile editor open during transient failures. A retry must
+                // reload the profile and permissions before the next review.
+                OrganizationPanel(problem = e.problem, profile = before.profile.takeIf { e.problem == Problem.Network })
+            }
             currentCoroutineContext().ensureActive()
             if (!stale) {
                 if (!result.canReviewExports) consents.close()
@@ -214,6 +221,13 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
             applied = { it.signIn?.providers?.mapValues { row -> row.value.enabled } == next }, savingSignIn = true) {
             client.setSignInMethods(next)
         }
+    }
+
+    fun changeProfile(reviewed: OrganizationPanel, next: OrganizationProfile) {
+        val before = reviewed.profile ?: return
+        if (!next.valid || next == before) return
+        save(reviewed, allowed = { it.level == reviewed.level && it.owner == reviewed.owner && it.profile == before },
+            applied = { it.profile == next }) { client.setOrganizationProfile(before, next) }
     }
 
     fun changeMessageSetting(reviewed: OrganizationPanel, change: MessageSetting) {

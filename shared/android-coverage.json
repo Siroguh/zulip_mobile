@@ -58,7 +58,7 @@
       "view-channel-information", "view-channel-subscribers", "manage-user-channel-subscriptions", "channel-notifications", "change-the-color-of-a-channel", "mute-a-channel", "pin-a-channel",
       "channel-permissions", "channel-posting-policy", "configure-who-can-administer-a-channel", "configure-who-can-invite-to-channels",
       "configure-who-can-subscribe", "configure-who-can-start-new-topics", "configure-who-can-unsubscribe-others",
-      "archive-a-channel", "change-the-channel-description", "pin-information", "change-the-privacy-of-a-channel", "general-chat-channels", "customize-organization-settings",
+      "archive-a-channel", "change-the-channel-description", "pin-information", "change-the-privacy-of-a-channel", "general-chat-channels", "customize-organization-settings", "create-your-organization-profile",
       "message-a-channel-by-email", "rename-a-channel", "require-topics", "typing-notifications", "status-and-availability",
       "user-cards", "user-list", "view-someones-profile", "edit-your-profile", "custom-profile-fields", "mute-a-user", "dm-mention-alert-notifications",
       "format-a-quote", "format-your-message-using-markdown", "latex",

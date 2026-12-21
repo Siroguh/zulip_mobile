@@ -151,6 +151,8 @@ Choose a time limit, enter a positive whole number of seconds, minutes, hours or
 
 ## Profiles
 
+Owners and administrators can change the name and Markdown description shown before sign-in under **Account → Organization settings → Organization profile**. Review the current and proposed text and the local Markdown preview before saving. To remove the description, clear the field. If someone updates the profile while you edit, **Keep my edits** preserves their changes to untouched fields and lets you review the result. Renaming the organization leaves its server address and account identity unchanged.
+
 **Account → Organization settings → Custom profile fields** lets owners and administrators add, edit, reorder and delete fields. Choose a type when adding a field; it can’t be changed later. For built-in external accounts, Zulip supplies the name and help text. For a custom account, leave the profile URL blank or include `%(username)s` once.
 
 Depending on the server and field type, you can require a value, restrict who can edit it, include it in profile summaries or use it for matching people in suggestions. At most two fields can appear in summaries. Changing a dropdown label or moving it preserves existing selections. Removing an option clears members’ selections of that option. Deleting a field removes its values from everyone’s profile. Review the affected field or the full new order before saving.

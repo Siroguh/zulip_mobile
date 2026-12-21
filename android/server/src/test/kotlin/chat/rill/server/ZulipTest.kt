@@ -2408,6 +2408,38 @@ class ZulipTest {
         assertEquals("<p>#123</p>", demo.render("#123"))
     }
 
+    @Test fun `organization profile preserves exact Markdown, clears descriptions and updates only changed fields`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val queue = fixture("organization-privacy-queue")
+            suspend fun load(snapshot: String): OrganizationProfile? {
+                server.reply(snapshot); server.reply("{}")
+                val value = client.organizationDefaults().profile
+                assertEquals("POST", server.takeRequest().method)
+                assertEquals("DELETE", server.takeRequest().method)
+                return value
+            }
+            assertNull(load(queue.replace("realm_description", "other_field")))
+            assertNull(load(queue.replace("\"Northstar\"", "false")))
+            val current = requireNotNull(load(queue))
+            assertEquals(OrganizationProfile("Northstar", "Welcome to **Northstar**."), current)
+            suspend fun patch(next: OrganizationProfile, body: String) {
+                server.reply("""{"result":"success"}""")
+                client.setOrganizationProfile(current, next)
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method)
+                assertEquals("/api/v1/realm", request.url.encodedPath)
+                assertEquals(body, java.net.URLDecoder.decode(request.body!!.utf8(), "UTF-8"))
+            }
+            patch(current.copy(name = "New team"), "name=New team")
+            patch(current.copy(description = ""), "description=")
+            patch(OrganizationProfile("Team", "**Hello**\nA + B"), "name=Team&description=**Hello**\nA + B")
+            server.reply(queue); server.reply(fixture("organization-profile-events")); server.reply("{}")
+            val events = withTimeout(5_000) { client.changes().take(2).toList().last() }
+            assertTrue(Change.OrganizationProfileChanged in events)
+        }
+    }
+
     @Test fun `message preview controls use supported settings only and coalesce live size and image changes`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

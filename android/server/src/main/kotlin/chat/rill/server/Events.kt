@@ -552,6 +552,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                         else -> null
                     }
                     messagePolicy = messagePolicy.updated(::setting)
+                    if (setting("name") != null || setting("description") != null) changes.add(Change.OrganizationProfileChanged)
                     if (setting("plan_type") != null || setting("workplace_users_group") != null || setting("enable_spectator_access") != null ||
                         OrganizationRule.entries.any { setting(it.field) != null }) changes.add(Change.OrganizationPermissions)
                     (setting("video_chat_provider") as? JsonPrimitive)?.let { calls.provider = it.intOrNull }

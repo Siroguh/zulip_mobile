@@ -58,7 +58,7 @@ internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
             fullContentAccess = level >= 438 && data["realm_owner_full_content_access"] == JsonPrimitive(true), joining = data.joinPolicy(),
             signIn = data.signInMethods(level), externalProviders = data.externalProviders(),
             permissions = data.organizationRules(level, integer("realm_plan_type")), gifs = data.gifPolicy(level),
-            previews = data.previewSettings(level), messages = data.messageSettings(level))
+            previews = data.previewSettings(level), messages = data.messageSettings(level), profile = data.organizationProfile())
     } finally {
         releaseQueue(queue)
     }

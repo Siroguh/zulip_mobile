@@ -117,6 +117,7 @@ sealed interface Change {
     data object Joining : Change
     data object SignInMethods : Change
     data object OrganizationPermissions : Change
+    data object OrganizationProfileChanged : Change
     data object ProfileFields : Change
     data object PushDevices : Change
     data class Linkifiers(val items: List<Linkifier>) : Change
@@ -197,6 +198,7 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun setGifRating(policy: GifPolicy, rating: GifRating, level: Int)
     suspend fun setPreviews(before: PreviewSettings, next: PreviewSettings, level: Int)
     suspend fun setMessageSetting(before: MessageSettings, change: MessageSetting, level: Int)
+    suspend fun setOrganizationProfile(before: OrganizationProfile, next: OrganizationProfile)
     suspend fun setSignInMethods(enabled: Map<String, Boolean>)
     suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission)
     suspend fun customFields(): List<CustomField>

@@ -62,6 +62,11 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
         CodeSettingsDialog(panel, settings, organization) { code = false }
         return
     }
+    var profile by remember(panel.profile != null) { mutableStateOf(false) }
+    if (profile && panel.profile != null) {
+        OrganizationProfileDialog(panel, settings, organization) { profile = false }
+        return
+    }
     var messages by remember(panel.messages != null) { mutableStateOf(false) }
     if (messages && panel.messages != null) {
         MessageSettingsDialog(panel, settings, organization) { messages = false }
@@ -110,6 +115,9 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
                 TextButton(settings::open) { Text(stringResource(R.string.retry)) }
             }
             if (panel.changed) Text(stringResource(R.string.organization_changed), color = palette.error)
+            if (panel.profile != null) {
+                ActionButton(stringResource(R.string.org_profile), ready && panel.problem == null, secondary = true) { profile = true }
+            }
             if (policy != null) {
                 RetentionRow(policy.organization, policy, panel.canChangeRetention, ready) { editing = true }
                 Text(stringResource(R.string.organization_retention_scope), style = type.bodySmall)

@@ -99,7 +99,14 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
 
     override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers, language,
         code, joining = joinPolicy, signIn = signIn, externalProviders = providers, permissions = organizationRules, gifs = gifSettings,
-        previews = previews, messages = messageSettings)
+        previews = previews, messages = messageSettings, profile = organizationProfile)
+    override suspend fun setOrganizationProfile(before: OrganizationProfile, next: OrganizationProfile) {
+        if (currentRole() !in setOf(UserRole.Administrator, UserRole.Owner) || before != organizationProfile)
+            throw ChatFailure(Problem.Forbidden)
+        if (!next.valid || next == before) throw ChatFailure(Problem.Rejected)
+        organizationProfile = next
+        userUpdates.emit(setOf(Change.OrganizationProfileChanged))
+    }
     override suspend fun setMessageSetting(before: MessageSettings, change: MessageSetting, level: Int) {
         if (currentRole() !in setOf(UserRole.Administrator, UserRole.Owner) || before != messageSettings || level != this.level)
             throw ChatFailure(Problem.Forbidden)
@@ -649,6 +656,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private val organizationQueue = json.parseToJsonElement(load("organization-privacy-queue.json")).jsonObject
     private var previews = requireNotNull(organizationQueue.previewSettings(level))
     private var messageSettings = requireNotNull(organizationQueue.messageSettings(level))
+    private var organizationProfile = requireNotNull(organizationQueue.organizationProfile())
     private fun previewChange() = Change.Previews(previews.images != false, previews.size ?: PreviewSize.Normal)
     private var signIn = requireNotNull(organizationQueue.signInMethods(level))
     private val providers = organizationQueue.externalProviders()

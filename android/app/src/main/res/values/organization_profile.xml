@@ -1,0 +1,16 @@
+<resources>
+    <string name="org_profile">Organization profile</string>
+    <string name="org_profile_name">Organization name</string>
+    <string name="org_profile_required">Enter an organization name.</string>
+    <string name="org_profile_markdown">Describe your organization using Markdown</string>
+    <string name="org_profile_public">People can see this name and description before signing in. The name also appears in notifications.</string>
+    <string name="org_profile_current">Current profile</string>
+    <string name="org_profile_proposed">Proposed profile</string>
+    <string name="org_profile_preview">Markdown preview on this phone</string>
+    <string name="org_profile_empty">No description</string>
+    <string name="org_profile_length">Characters: %1$d / %2$d</string>
+    <string name="org_profile_conflict">The profile changed while you were editing. Compare it with your text below. You can apply your edits to the latest profile and review them again.</string>
+    <string name="org_profile_reload">Discard my edits and load current profile</string>
+    <string name="org_profile_reapply">Keep my edits</string>
+    <string name="org_profile_discard">Discard your profile edits?</string>
+</resources>

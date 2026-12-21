@@ -165,6 +165,7 @@ class WorkspaceTest {
         override suspend fun setGifRating(policy: GifPolicy, rating: GifRating, level: Int) = error("Unexpected GIF rating change")
         override suspend fun setPreviews(before: PreviewSettings, next: PreviewSettings, level: Int) = error("Unexpected preview policy change")
         override suspend fun setMessageSetting(before: MessageSettings, change: MessageSetting, level: Int) = error("Unexpected message policy change")
+        override suspend fun setOrganizationProfile(before: OrganizationProfile, next: OrganizationProfile) = error("Unexpected profile change")
         override suspend fun setSignInMethods(enabled: Map<String, Boolean>) = error("Unexpected sign-in change")
         override suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission) = error("Unexpected permission change")
         override suspend fun customFields(): List<CustomField> = error("Unexpected profile field request")
@@ -5058,6 +5059,53 @@ class WorkspaceTest {
         assertTrue(preferences.accepts(Preference.Language, spanish.value))
         assertFalse(preferences.accepts(Preference.Language, Setting.Language("not-a-language")))
         assertNull(preferences.newUserSettings().language)
+    }
+
+    @Test fun `profile review expires on public text changes and reconciles a lost reply without overwriting another admin`() = runTest {
+        var role = UserRole.Administrator
+        var profile = OrganizationProfile("Office", "Old description")
+        var offline = false
+        val edits = mutableListOf<OrganizationProfile>()
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = role
+            override suspend fun organizationDefaults(): OrganizationDefaults {
+                if (offline) throw ChatFailure(Problem.Network)
+                return OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false), level = 525, profile = profile)
+            }
+            override suspend fun setOrganizationProfile(before: OrganizationProfile, next: OrganizationProfile) {
+                assertEquals(profile, before)
+                edits += next
+                profile = next
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        fun panel() = requireNotNull(settings.state.value)
+        settings.open(); advanceUntilIdle()
+        val first = panel()
+        val proposed = profile.copy(description = "")
+        profile = profile.copy(name = "Renamed")
+        settings.changeProfile(first, proposed); advanceUntilIdle()
+        assertTrue(panel().changed)
+        assertTrue(edits.isEmpty())
+        val stale = panel()
+        offline = true
+        settings.apply(setOf(Change.OrganizationProfileChanged)); advanceUntilIdle()
+        assertEquals(Problem.Network, panel().problem)
+        assertEquals(profile, panel().profile)
+        settings.changeProfile(panel(), proposed); advanceUntilIdle()
+        assertTrue(edits.isEmpty())
+        offline = false
+        settings.open(); advanceUntilIdle()
+        settings.changeProfile(stale, proposed); advanceUntilIdle()
+        val merged = profile.applyEdits(requireNotNull(first.profile), proposed)
+        settings.changeProfile(panel(), merged); advanceUntilIdle()
+        assertEquals(listOf(OrganizationProfile("Renamed", "")), edits)
+        assertNull(panel().failed)
+        role = UserRole.Member
+        settings.changeProfile(panel(), proposed); advanceUntilIdle()
+        assertNull(panel().profile)
+        assertEquals(1, edits.size)
     }
 
     @Test fun `message settings recheck role and deadlines before changing access and reconcile a dropped reply`() = runTest {
