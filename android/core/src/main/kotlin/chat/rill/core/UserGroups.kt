@@ -128,7 +128,10 @@ data class GroupState(
 
 /** Load the directory only for an open group browser or a mention lookup. */
 class UserGroups internal constructor(private val client: ChatClient, private val scope: CoroutineScope,
-                                      private val cache: WorkspaceCache = WorkspaceCache()) {
+                                      private val cache: WorkspaceCache = WorkspaceCache(),
+                                      private val muted: () -> Set<Long> = { emptySet() }) {
+    val subscribers = MemberPicker(client, scope, muted)
+    private val imported = mutableMapOf<Long, MemberSource>()
     private val mutable = MutableStateFlow(GroupState())
     val state = mutable.asStateFlow()
     private var current by mutable::value
@@ -159,6 +162,7 @@ class UserGroups internal constructor(private val client: ChatClient, private va
     }
 
     internal fun disconnect() {
+        subscribers.close()
         suggestions = null
         if (current.path == null && current.profile == null && (current.directory != null || current.loading)) {
             request?.cancel()
@@ -225,9 +229,29 @@ class UserGroups internal constructor(private val client: ChatClient, private va
         current = current.copy(edit = GroupEdit(action, group, next))
     }
 
+    private fun canImport() = !current.saving && current.edit?.action in listOf(GroupAction.Create, GroupAction.Members) &&
+        current.canChangeMember(true, client.me.id)
+
+    fun browseSubscribers() {
+        val edit = current.edit ?: return
+        if (!canImport()) return
+        val people = current.directory?.people ?: return
+        subscribers.open(people.filterNot { it.id in edit.input.members || it.id in edit.original?.members.orEmpty() })
+    }
+
+    fun includeSubscribers(panel: MemberPickerState, ids: Set<Long>) {
+        val edit = current.edit ?: return
+        val source = panel.source ?: return
+        if (!canImport() || subscribers.selected(panel, ids) == null) return
+        subscribers.close()
+        for (id in ids) imported[id] = source
+        update(edit.input.copy(members = edit.input.members + ids))
+    }
+
     fun update(input: UserGroup) {
         val edit = current.edit ?: return
-        if (current.saving || input.id != edit.input.id) return
+        if (current.saving || subscribers.state.value != null || input.id != edit.input.id) return
+        imported.keys.retainAll(input.members)
         current = current.copy(edit = edit.copy(input = input), problem = null)
     }
 
@@ -264,16 +288,21 @@ class UserGroups internal constructor(private val client: ChatClient, private va
     fun save() {
         val edit = current.edit ?: return
         val directory = current.directory ?: return
-        if (current.saving || !current.valid(edit)) return
+        if (current.saving || subscribers.state.value != null || !current.valid(edit)) return
         val input = edit.input
         cache.groups = null
         suggestions = null
         current = current.copy(saving = true, problem = null)
         request = scope.launch {
             try {
-                checkDirectory { fresh -> fresh.valid(edit) && edit.sameChoices(directory, requireNotNull(fresh.directory)) }
+                for ((source, ids) in imported.keys.groupBy(imported::getValue)) {
+                    if (!client.sourceIds(source).containsAll(ids)) throw ChatFailure(Problem.DirectoryChanged)
+                }
+                checkDirectory { fresh -> fresh.valid(edit) && edit.sameChoices(directory, requireNotNull(fresh.directory)) &&
+                    imported.keys.none { it in muted() } }
                 val id = client.saveGroup(edit.copy(input = input.copy(name = edit.name)))
                 ensureActive()
+                imported.clear()
                 current = current.copy(edit = null, saving = false, path = if (edit.original == null) listOf(id) else current.path)
                 load()
             } catch (e: Exception) {
@@ -303,7 +332,9 @@ class UserGroups internal constructor(private val client: ChatClient, private va
     fun back() {
         val path = current.path ?: return
         if (current.saving) return
+        if (subscribers.state.value != null) return subscribers.back()
         if (current.edit != null) {
+            imported.clear()
             current = current.copy(edit = null, problem = null)
             if (stale) load()
             return
@@ -312,12 +343,15 @@ class UserGroups internal constructor(private val client: ChatClient, private va
     }
 
     fun close() {
+        subscribers.close()
+        imported.clear()
         request?.cancel()
         stale = false
         current = GroupState(settings = current.settings)
     }
 
     fun invalidate() {
+        subscribers.close()
         cache.groups = null
         suggestions = null
         if (current.path != null || current.directory != null || current.loading || current.profile != null || current.problem != null) load()

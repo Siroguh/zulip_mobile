@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
@@ -55,6 +56,12 @@ internal fun GroupEditor(groups: UserGroups, state: GroupState, edit: GroupEdit,
     var permissions by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf("") }
     val list = rememberLazyListState()
+    val picker by groups.subscribers.state.collectAsStateWithLifecycle()
+    picker?.let {
+        MemberPickerDialog(groups.subscribers, it, R.string.from_channel, stringResource(R.string.copy_to_group),
+            R.string.use_selection, groups::includeSubscribers)
+        return
+    }
     if (permissions && rules.isNotEmpty()) {
         GroupPermissionsDialog(input, directory, rules, me, groups::update) { permissions = false }
         return
@@ -91,6 +98,7 @@ internal fun GroupEditor(groups: UserGroups, state: GroupState, edit: GroupEdit,
                         Text(stringResource(R.string.member_counts, input.members.size, input.subgroups.size),
                             Modifier.padding(vertical = 8.dp), style = type.titleSmall)
                         Text(stringResource(R.string.direct_members_note), style = type.bodySmall, color = palette.onSurfaceVariant)
+                        if (add) TextButton(groups::browseSubscribers) { Text(stringResource(R.string.from_channel)) }
                         Field(filter, { filter = it }, stringResource(R.string.filter_members), Modifier.padding(top = 10.dp), icon = R.drawable.ms_search) {
                             if (filter.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { filter = "" }
                         }

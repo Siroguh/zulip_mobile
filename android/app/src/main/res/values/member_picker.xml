@@ -1,0 +1,11 @@
+<resources>
+    <string name="from_channel">Add from channel</string>
+    <string name="copy_to_group">Choose subscribers to add as direct members. The group won’t follow future channel changes. Review your edits before saving.</string>
+    <string name="member_selection">Selected: %1$d</string>
+    <string name="choose_all_members">Select all</string>
+    <string name="clear_members">Clear all</string>
+    <string name="choose_matching_members">Select matches</string>
+    <string name="clear_matching_members">Clear matches</string>
+    <string name="no_new_members">No new people available to add.</string>
+    <string name="use_selection">Use selection</string>
+</resources>

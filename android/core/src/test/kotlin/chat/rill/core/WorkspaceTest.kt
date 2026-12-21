@@ -2237,6 +2237,79 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `channel selections stage exact direct members and recheck source and muted users before saving`() = runTest {
+        val source = Client()
+        val team = UserGroup(11, "Team", "", setOf(1), setOf(12))
+        val child = UserGroup(12, "Leads", "", setOf(2), emptySet())
+        source.groups = listOf(team, child)
+        val sam = Person(2, "Sam")
+        source.directory = listOf(source.me, sam, Person(3, "Sam"), Person(4, "Hidden"), Person(5, "Other"))
+        var ids = setOf(1L, 2L, 3L, 4L, 9L)
+        var hidden = setOf(4L)
+        var info = ChannelInfo(channel)
+        var reads = 0
+        val client = object : ChatClient by source {
+            override suspend fun channelInfo(id: Long) = info
+            override suspend fun subscriberIds(id: Long) = ids.also { reads++ }
+        }
+        val groups = UserGroups(client, this, muted = { hidden })
+        groups.configure(Change.GroupSettings(null, GroupPermission(setOf(1), emptySet())))
+        groups.open(11); advanceUntilIdle(); groups.begin(GroupAction.Members)
+        groups.update(team.copy(members = team.members + 5L))
+        fun picker() = requireNotNull(groups.subscribers.state.value)
+        fun edited() = requireNotNull(groups.state.value.edit).input
+        groups.browseSubscribers(); advanceUntilIdle()
+        val row = picker().sources.first()
+        assertEquals(0, reads)
+        groups.subscribers.choose(row); advanceUntilIdle()
+        val before = picker()
+        assertEquals(listOf(2L, 3L), before.matching("sam").map { it.id })
+        assertEquals(listOf(sam), before.matching(" #2 "))
+        groups.includeSubscribers(before, setOf(4)); assertSame(before, picker())
+        groups.back(); groups.subscribers.choose(row); advanceUntilIdle()
+        groups.includeSubscribers(before, setOf(3)); assertEquals(setOf(1L, 5L), edited().members)
+        groups.includeSubscribers(picker(), setOf(2, 3)); assertNull(groups.subscribers.state.value)
+        assertEquals(setOf(1L, 2L, 3L, 5L), edited().members); assertEquals(0, source.groupWrites)
+        ids = ids - 2L
+        groups.save(); advanceUntilIdle(); assertEquals(Problem.DirectoryChanged, groups.state.value.problem)
+        groups.update(edited().copy(members = edited().members - 2L))
+        hidden = hidden + 3L
+        groups.save(); advanceUntilIdle(); assertEquals(0, source.groupWrites)
+        hidden = emptySet()
+        info = ChannelInfo(channel.copy(private = true))
+        groups.save(); advanceUntilIdle(); assertEquals(0, source.groupWrites)
+        info = ChannelInfo(channel); ids = ids + 2L
+        groups.save(); groups.save(); advanceUntilIdle()
+        assertEquals(1, source.groupWrites)
+        assertEquals(team.copy(members = setOf(1, 3, 5)), groups.state.value.selected)
+    }
+
+    @Test fun `a new group can cancel channel lookups and never reuses a previous selection`() = runTest {
+        val source = Client()
+        source.directory = listOf(source.me)
+        var fail = true
+        val client = object : ChatClient by source {
+            override suspend fun subscriberIds(id: Long): Set<Long> {
+                delay(500)
+                if (fail) throw ChatFailure(Problem.Forbidden)
+                return setOf(1)
+            }
+        }
+        val groups = UserGroups(client, this)
+        groups.configure(Change.GroupSettings(GroupPermission(setOf(1), emptySet()), null))
+        groups.open(); advanceUntilIdle(); groups.begin(GroupAction.Create)
+        fun picker() = requireNotNull(groups.subscribers.state.value)
+        groups.browseSubscribers(); advanceUntilIdle()
+        groups.subscribers.choose(picker().sources.first()); runCurrent()
+        groups.back(); advanceUntilIdle(); assertNull(picker().source)
+        groups.subscribers.choose(picker().sources.first()); advanceUntilIdle()
+        assertEquals(Problem.Forbidden, picker().problem); assertTrue(picker().people.isEmpty())
+        fail = false; groups.subscribers.reload(); advanceUntilIdle(); groups.includeSubscribers(picker(), setOf(1))
+        assertEquals(setOf(1L), groups.state.value.edit?.input?.members)
+        groups.back(); groups.begin(GroupAction.Create)
+        assertTrue(groups.state.value.edit!!.input.members.isEmpty()); assertEquals(0, source.groupWrites)
+    }
+
     @Test fun `cached group edits check active permission paths and the people actually selected before writing`() = runTest {
         val source = Client()
         val sam = Person(2, "Sam")
