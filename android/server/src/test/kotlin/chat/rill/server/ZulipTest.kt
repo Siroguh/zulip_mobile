@@ -5387,6 +5387,13 @@ class ZulipTest {
                 assertEquals(if (position is Position.Date) "date" else "first_unread", url.queryParameter("anchor"))
                 assertEquals(if (position is Position.Date) "2025-12-30T05:11:40Z" else null, url.queryParameter("anchor_date"))
             }
+            server.reply(fixture("message-anchor"))
+            assertEquals(111L, client.messages(feed, Position.FirstUnread, 3).anchor)
+            val check = server.takeRequest().url
+            assertEquals("first_unread", check.queryParameter("anchor"))
+            assertEquals("1", check.queryParameter("num_before"))
+            assertEquals("1", check.queryParameter("num_after"))
+            assertEquals("true", check.queryParameter("include_anchor"))
         }
     }
 

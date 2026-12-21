@@ -106,8 +106,8 @@ internal fun List<Message>.updated(feed: Feed, updates: List<MessageUpdate>, tai
 
 internal fun Set<Change>.affectDestinations() = affectDirectory() || any { it is Change.TopicMoves || it is Change.MutedUsers }
 
-/** One store per account. Keep only the newest windows, never search highlights, local drafts,
- * anchored navigation, credentials or authorization decisions. Valid for one live queue. */
+/** One store per account. Keep latest windows and verified first-unread previews, never
+ * search highlights, local drafts, credentials or authorization decisions. Valid for one live queue. */
 internal class WorkspaceCache {
     private val pages = LinkedHashMap<String, Page>(16, .75f, true)
     private val prefetched = mutableSetOf<String>()
@@ -373,6 +373,8 @@ internal class WorkspaceCache {
         pages.remove(key(Feed.Recent))
         pages.remove(chat.key)
         prefetched.remove(chat.key)
+        pages.remove(unreadKey(chat))
+        prefetched.remove(unreadKey(chat))
         if (chat is Conversation.Thread) {
             pages.remove(key(Feed.ChannelHistory(chat.channel)))
             topics.keys.removeAll { it.id == chat.channel.id }
@@ -491,6 +493,42 @@ internal class WorkspaceCache {
         rememberPage(chat.key, page, speculative = true)
     }
 
+    // An unread window may end well before the latest message. Give it its own
+    // key within the same speculative budget, never a place in latest().
+    private fun unreadKey(chat: Conversation) = "unread:${chat.key}"
+
+    fun unreadAnchor(chat: Conversation, state: Workspace): Long? {
+        if (!indexedUnreads || !state.mutesLoaded || chat.key in state.topicMoves || chat.mutedDirect(state.mutedUsers) ||
+            chat.visibility(state.policies, state.subscriptions) == TopicVisibility.Muted) return null
+        if (chat is Conversation.Thread && state.subscriptions[chat.channel.id]?.channel != chat.channel) return null
+        return state.unreads?.takeUnless { it.incomplete }?.byConversation?.get(chat.key)?.first?.takeIf { it > 0 }
+    }
+
+    fun unreadPreview(chat: Conversation, state: Workspace): Page? {
+        val first = unreadAnchor(chat, state) ?: return null
+        val page = pages[unreadKey(chat)] ?: return null
+        return page.takeIf { it.anchor == first && it.messages.firstOrNull { row -> row.unread }?.id == first }
+    }
+
+    fun rememberUnread(chat: Conversation, page: Page, state: Workspace, started: Long) {
+        val first = unreadAnchor(chat, state) ?: return
+        if (revision != started || page.anchor != first || page.messages.size > windowLimit ||
+            page.messages.firstOrNull { it.unread }?.id != first || page.messages.any { it.conversation.key != chat.key }) return
+        val id = unreadKey(chat)
+        prefetched.add(id)
+        pages[id] = page
+        trim()
+    }
+
+    /** A complete live window can supply the context, but only Zulip can choose the anchor. */
+    fun unreadContext(feed: Feed.Chat, state: Workspace): Page? {
+        val first = unreadAnchor(feed.conversation, state) ?: return null
+        val page = forDisplay(feed, state) ?: return null
+        val index = page.messages.indexOfFirst { it.unread }
+        if (index < 0 || page.messages[index].id != first || !page.oldest && index < historyPageSize / 2) return null
+        return page.copy(anchor = first)
+    }
+
     val roomForPreview get() = prefetched.isNotEmpty() || pages.size < maxWindows &&
         pages.values.sumOf { it.messages.size } <= maxRows - historyPageSize
 
@@ -579,6 +617,8 @@ internal class WorkspaceCache {
                 val row = update.message
                 val chat = row.conversation
                 val targets = mutableListOf(key(Feed.Recent), key(chat.parentFeed()), chat.key)
+                val unread = unreadKey(chat)
+                if (pages[unread]?.newest == true) targets.add(unread)
                 if (pages.containsKey(combinedKey)) when (state?.inHome(row)) {
                     true -> targets.add(combinedKey)
                     false -> Unit

@@ -171,23 +171,28 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
         }
         started = true
     }
-    if ((recent || direct || channel != null) && !state.loading && !searching && state.problem == null) {
+    if ((recent || direct || channel != null || inInbox) && !state.loading && !searching && state.problem == null) {
         val lifecycle = LocalLifecycleOwner.current.lifecycle
-        LaunchedEffect(lifecycle, list, rows, topics, channel, state.newer) {
+        val unread = remember(entries) { entries.associateBy { it.chat.key } }
+        LaunchedEffect(lifecycle, list, rows, topics, channel, state.newer, unread, state.visit) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 snapshotFlow {
                     val items = list.layoutInfo.visibleItemsInfo
-                    if (items.isEmpty()) null else items.first().index..items.last().index
-                }.collectLatest { range ->
+                    // Folding or filtering Inbox can replace every row at the same indices.
+                    if (inInbox) items.map { it.key } else if (items.isEmpty()) null else items.first().index..items.last().index
+                }.collectLatest { viewport ->
                     // Skip rows passing through during a fling. Resolve destinations
                     // only after the visible range settles, never on every frame.
-                    if (range == null) return@collectLatest
+                    if (viewport == null) return@collectLatest
                     delay(220)
                     val items = list.layoutInfo.visibleItemsInfo
                     val ordered = if (list.lastScrolledForward) items.asReversed() else items
                     val chats = ordered.mapNotNull { item ->
                         val index = item.index - if (state.newer) 1 else 0
-                        if (channel != null) {
+                        if (inInbox) {
+                            val row = unread[item.key as? String ?: return@mapNotNull null] ?: return@mapNotNull null
+                            row.chat to row.last
+                        } else if (channel != null) {
                             val topic = topics.getOrNull(index)?.topic?.takeIf { it.lastMessageId == item.key } ?: return@mapNotNull null
                             Conversation.Thread(channel, topic.name) to topic.lastMessageId
                         } else {

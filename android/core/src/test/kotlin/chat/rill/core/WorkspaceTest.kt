@@ -3255,6 +3255,113 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `Inbox prepares visible unread windows once and a tap shares the active request without marking read`() = runTest {
+        val client = Client()
+        val dm = Conversation.Direct.of(listOf(Person(8, "Theo")), client.me)
+        val topic = Message(10, client.me, first, 101, "Older", true)
+        val direct = topic.copy(id = 12, conversation = dm)
+        val requests = mutableListOf<String>()
+        client.pageFor = { feed, position ->
+            if (feed is Feed.Chat) {
+                assertEquals(Position.FirstUnread, position)
+                requests += feed.conversation.key
+                delay(500)
+                if (feed.conversation.key == first.key) Page(listOf(topic.copy(id = 9, unread = false), topic), false, false, 10)
+                else Page(listOf(direct), true, anchor = 12)
+            } else Page(listOf(topic, direct), true)
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        val index = Change.Unreads(listOf(UnreadRow(first, 10, 10, 1, 0), UnreadRow(dm, 12, 12, 1, 0)))
+        client.updates.emit(setOf(Change.Registered, index, Change.Subscriptions(client.subscriptions())))
+        advanceUntilIdle()
+        store.openView(NavigationView("inbox", true)); advanceUntilIdle()
+        val visit = store.state.value.visit
+        repeat(10) { store.prefetch(visit, listOf(first to 10L, second to 11L)) }
+        assertEquals(listOf(first.key), requests)
+        assertFalse(store.state.value.loading)
+        assertEquals(2, store.state.value.inbox(client.me)?.total)
+        store.dispatch(Action.OpenUnread(first.key))
+        assertFalse(store.state.value.loading)
+        assertTrue(store.state.value.more); assertTrue(store.state.value.newer)
+        assertEquals(10L, store.state.value.feedAnchor)
+        store.dispatch(Action.Back); advanceUntilIdle()
+        launch { store.prefetch(store.state.value.visit, listOf(dm to 12L)) }; runCurrent()
+        store.dispatch(Action.OpenUnread(dm.key)); store.dispatch(Action.Edit("Keep this")); runCurrent()
+        val star = MessageUpdate.Flags(setOf(12L), MessageUpdate.Flag.Starred, true)
+        client.updates.emit(setOf(Change.History, Change.MessageUpdates(listOf(star))))
+        advanceUntilIdle()
+        assertEquals(listOf(first.key, dm.key), requests)
+        assertTrue(store.state.value.messages.single().starred)
+        assertEquals(12L, store.state.value.feedAnchor)
+        assertEquals("Keep this", store.state.value.draft)
+        assertTrue(client.read.isEmpty())
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `a changed unread boundary during Inbox prefetch requires a fresh anchor even when tapped`() = runTest {
+        val client = Client()
+        val one = Message(10, client.me, first, 101, "First", true)
+        val two = one.copy(id = 11)
+        var requests = 0
+        client.pageFor = { feed, position ->
+            if (feed !is Feed.Chat) Page(listOf(one, two), true)
+            else {
+                assertEquals(Position.FirstUnread, position)
+                if (++requests == 1) { delay(500); Page(listOf(one, two), true, anchor = 10) }
+                else Page(listOf(one.copy(unread = false), two), true, anchor = 11)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        val index = Change.Unreads(listOf(UnreadRevision(listOf(10L, 11L)).row(first)))
+        client.updates.emit(setOf(Change.Registered, index, Change.Subscriptions(client.subscriptions())))
+        advanceUntilIdle()
+        store.openView(NavigationView("inbox", true)); advanceUntilIdle()
+        launch { store.prefetch(store.state.value.visit, listOf(first to 11L)) }; runCurrent()
+        store.dispatch(Action.OpenUnread(first.key)); runCurrent()
+        val read = MessageUpdate.Flags(setOf(10L), MessageUpdate.Flag.Read, true)
+        client.updates.emit(setOf(Change.History, Change.MessageUpdates(listOf(read)), Change.Unreads(listOf(UnreadRow(first, 11, 11, 1, 0)))))
+        advanceUntilIdle()
+        assertEquals(2, requests)
+        assertEquals(11L, store.state.value.feedAnchor)
+        assertFalse(store.state.value.messages.first().unread)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `first unread checks three rows before reusing a downloaded conversation and rejects a different server anchor`() = runTest {
+        val client = Client()
+        val rows = (1L..75L).map { Message(it, client.me, first, it, "sample", it >= 50) }
+        val limits = mutableListOf<Int>()
+        var anchor = 50L
+        val api = object : ChatClient by client {
+            override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
+                if (position == Position.Latest) return Page(rows, true)
+                assertEquals(Position.FirstUnread, position)
+                limits += limit
+                val changed = if (anchor == 50L) rows else rows.map { it.copy(unread = it.id >= anchor) }
+                if (limit == 3) return Page(changed.filter { it.id in anchor - 1..anchor + 1 }, false, false, anchor)
+                return Page(changed, true, anchor = anchor)
+            }
+        }
+        val store = WorkspaceStore(api, this)
+        val sync = store.startRefreshing(); runCurrent()
+        val index = Change.Unreads(listOf(UnreadRevision((50L..75L).toList()).row(first)))
+        client.updates.emit(setOf(Change.Registered, index, Change.Subscriptions(client.subscriptions())))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        store.dispatch(Action.FirstUnread); advanceUntilIdle()
+        assertEquals(listOf(3), limits)
+        assertEquals(50L, store.state.value.feedAnchor)
+        assertEquals(rows, store.state.value.messages)
+        anchor = 53L
+        store.dispatch(Action.FirstUnread); advanceUntilIdle()
+        assertEquals(listOf(3, 3, 75), limits)
+        assertEquals(53L, store.state.value.feedAnchor)
+        assertEquals(53L, store.state.value.messages.first { it.unread }.id)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `scroll prefetch ignores stale visits mutes failures and disconnected requests`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

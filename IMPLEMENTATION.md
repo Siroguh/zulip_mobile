@@ -2,8 +2,8 @@
 
 ## High priority
 
-- [ ] Load missing conversations as they scroll into view in Inbox.
-- [ ] Reuse downloaded history around the first unread message after checking its position with Zulip.
+- [x] Load missing conversations as they scroll into view in Inbox.
+- [x] Reuse downloaded history around the first unread message after checking its position with Zulip.
 - [ ] Refresh changed search results without downloading the entire visible page again.
 - [-] Apply edits, deletions and moves to loaded conversations without reloading history or losing the reading position.
 - [ ] Restore the last feed or search with its filters and scroll position after restarting Rill.

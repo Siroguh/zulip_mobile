@@ -127,7 +127,7 @@ When moving a draft, forwarding messages or sharing into Rill, select a channel 
 
 If the organization restricts direct messages, the composer explains whether you can reply or need someone else to start the conversation. From Zulip feature level 270, at least one participant, including you, must be allowed to authorize the conversation. Starting one requires a separate permission. Earlier messages with a different set of people don’t count. Messages to yourself or only to bots are exempt. A permission change keeps your draft and also affects scheduling, uploads, calls and forwarding. If history is incomplete, use **Retry** to check again.
 
-While connected, pause on a list in **Recent**, **Direct** or a channel’s topics. When conversations open at the newest message, Rill prepares up to eight visible chats in memory, one at a time. It skips muted chats and windows already available. This never marks messages read. Opening a chat can use a request already underway. First-unread positions and search anchors are checked separately.
+While connected, pause on a list in **Recent**, **Direct**, **Inbox** or a channel’s topics. Rill prepares up to eight visible chats in memory, one at a time. It skips muted chats and windows already available. This never marks messages read. Opening a chat can use a request already underway.
 
 Scroll near either end of a conversation, feed, results or message lookup to load the next page. In a conversation, pulling down continues earlier history until you reach its beginning. Pull down at the top to refresh lists, including Inbox, channels, people, groups, uploads, drafts, snippets, scheduled messages, reminders and alert words. **Refresh** and the page buttons are also available without gestures.
 
@@ -173,7 +173,9 @@ Use **Topic actions → Unstar all in this topic** or **Views → Starred → Vi
 
 **Inbox** lists unread conversations, even those outside the latest page of previews. **Standard view** hides muted topics. **All topics** includes them without changing account counts. **Followed topics** narrows channel conversations to topics you follow. DMs remain visible in all three views.
 
-When Recent already contains every unread message in the current Inbox view, Rill checks the IDs and conversations against the live unread list and shows the messages directly. If coverage is incomplete, Rill asks Zulip for the unread page. **Refresh**, **Search all messages** and opening a conversation at its first unread still request messages from Zulip.
+When Recent already contains every unread message in the current Inbox view, Rill checks the IDs and conversations against the live unread list and shows the messages directly. If coverage is incomplete, Rill asks Zulip for the unread page. **Refresh** and **Search all messages** always request messages from Zulip.
+
+With a complete live unread list, Rill prepares visible Inbox conversations around the first unread message, even when newer messages are several pages away. The same applies in other lists when you choose to open at the first unread message. If the history is already available, Rill asks Zulip for just the first unread message and its immediate neighbors to verify the position. A changed position, incomplete context or interrupted connection requires a fresh page.
 
 Filter by channel and topic words or DM participants in any order. For example, `layout des` finds **Inbox layout** in **#design**. Each keystroke filters the existing list on the device, keeping the channel and topic order. Tap a channel heading to collapse its topics. A keyword temporarily expands matching sections. Back from a conversation restores your filters and collapsed sections. Clear filters and choose **View actions → Expand all channels and folders** to restore bulk read actions.
 
