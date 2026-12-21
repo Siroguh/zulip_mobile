@@ -101,6 +101,34 @@ internal class WorkspaceCache {
         return matches.takeIf { it.size == expected }
     }
 
+    /** Zulip's in:home excludes channel and topic mutes. Keep muted DMs in the raw
+     * page for pagination, just as on REST; transcriptMessages hides them locally. */
+    private fun homePage(state: Workspace, landing: Landing?): Page? {
+        val screen = state.screen
+        if (screen !is Screen.Timeline || screen.channel != null || !channels || !state.mutesLoaded ||
+            state.newer || state.jump != 0L || state.feedAnchor != null || landing?.position(screen) != Position.Latest) return null
+        val page = recent ?: return null
+        // Preserve pages fetched before Recent's lower bound, and any newer server
+        // results. Both windows are ordered, so no additional ID index is needed.
+        if (state.messages.size > page.messages.size) return null
+        var covered = 0
+        val rows = page.messages.filter { message ->
+            if (state.messages.getOrNull(covered)?.id == message.id) covered++
+            val chat = message.conversation
+            // Message payloads carry the channel ID and name; privacy is on the subscription.
+            if (chat is Conversation.Thread && state.subscriptions[chat.channel.id]?.channel?.name != chat.channel.name) return null
+            chat.visibility(state.policies, state.subscriptions) != TopicVisibility.Muted
+        }
+        return if (covered == state.messages.size) page.copy(messages = rows) else null
+    }
+
+    fun combined(state: Workspace, landing: Landing?): Workspace? {
+        val page = homePage(state, landing) ?: return null
+        if (!page.oldest && page.messages.size < historyPageSize) return null
+        return state.copy(messages = page.messages, more = !page.oldest, historyLimited = page.historyLimited,
+            loading = false, problem = null)
+    }
+
     /** A locally selected hit may use an exact, up-to-date chat page. Parent feeds
      * don't establish continuity, even if they happen to contain the same ID. */
     fun context(selected: Message): Page? {
@@ -189,7 +217,8 @@ internal class WorkspaceCache {
                 if (landing != Landing.Newest || screen.target != null || screen.firstUnread) return emptyList()
             }
             is Screen.Timeline -> {
-                if (screen.channel == null || landing?.position(screen) != Position.Latest) return emptyList()
+                if (screen.channel == null) return homePage(state, landing)?.messages.orEmpty()
+                if (landing?.position(screen) != Position.Latest) return emptyList()
             }
             is Screen.Home -> {
                 if (screen.tab != Tab.Direct) return emptyList()
@@ -211,6 +240,7 @@ internal class WorkspaceCache {
 
     fun restore(state: Workspace, landing: Landing?): Workspace? {
         if (!connected) return null
+        if (state.screen is Screen.Timeline && state.screen.channel == null) return combined(state, landing)
         val screen = state.screen
         val restored = when (screen) {
             Screen.Directory -> {

@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.*
 enum class Tab { Recent, Channels, Direct }
 
 private val allUnread = Feed.Results(Search("is:unread"))
+private val combinedFeed = Feed.Results(Search("in:home"))
+internal const val historyPageSize = 75
 
 sealed interface Screen {
     data class Home(val tab: Tab) : Screen
@@ -84,7 +86,7 @@ data class Workspace(
             Tab.Channels -> null
         }
         is Screen.Thread -> Feed.Chat(screen.chat)
-        is Screen.Timeline -> screen.channel?.let(Feed::ChannelHistory) ?: Feed.Results(Search("in:home"))
+        is Screen.Timeline -> screen.channel?.let(Feed::ChannelHistory) ?: combinedFeed
         is Screen.Results -> if (screen.inbox && inboxFilter.topics == RecentTopics.All) allUnread else Feed.Results(screen.query)
         else -> null
     }
@@ -982,7 +984,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             // behind the current page without suspending the event queue itself.
             val page = request?.takeIf { it.isActive }
             if (page == null) {
-                if (!restoreInbox()) load(silent = true, reconcile = reconcile)
+                val combined = cache.combined(current, reading.state.value.options?.landing)
+                if (combined != null) current = combined
+                else if (!restoreInbox()) load(silent = true, reconcile = reconcile)
                 return
             }
             if (waitingFor === page && deferredRefresh?.isActive == true) {
@@ -1336,7 +1340,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                             current.newer -> Position.Around(current.messages[current.messages.size / 2].id)
                             else -> Position.Latest
                         }
-                        val limit = if (reconcile || position is Position.Around) current.messages.size.coerceIn(75, 999) else 75
+                        val limit = if (reconcile || position is Position.Around) current.messages.size.coerceIn(historyPageSize, 999) else historyPageSize
                         val receive = if (feed == Feed.Recent && position == Position.Latest) offlineHistory.receiver() else null
                         val receipts = outbox.snapshot(feed)
                         val snapshot = links.topics.load { client.messages(feed, position, limit) }

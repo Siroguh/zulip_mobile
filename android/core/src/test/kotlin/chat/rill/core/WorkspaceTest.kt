@@ -2581,6 +2581,149 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `Combined feed reuses live Recent through arrivals reads mute changes and Back while explicit in home searches fetch`() = runTest {
+        val client = Client()
+        val dm = Conversation.Direct.of(listOf(Person(8, "Theo")), client.me)
+        val one = Message(10, client.me, first, 101, "Latest", true)
+        val two = one.copy(id = 11, conversation = second)
+        val direct = one.copy(id = 12, conversation = dm)
+        val calls = mutableListOf<Feed>()
+        client.pageFor = { feed, position ->
+            calls += feed
+            assertEquals(Position.Latest, position)
+            Page(listOf(one, two, direct), true)
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        val sub = Subscription(channel, ChannelOptions(muted = true))
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(sub)),
+            Change.Visibility(listOf(first.setting(TopicVisibility.Followed)))))
+        advanceUntilIdle()
+        calls.clear()
+        fun ids() = store.state.value.transcriptMessages().map { it.id }
+        store.openView(NavigationView("feed", true))
+        assertEquals(listOf(10L, 12L), ids())
+        assertFalse(store.state.value.loading)
+        assertFalse(store.state.value.more)
+        val arrival = one.copy(id = 13)
+        client.updates.emit(setOf(Change.NewMessage, Change.MessageUpdates(listOf(MessageUpdate.New(arrival),
+            MessageUpdate.Flags(setOf(10), MessageUpdate.Flag.Read, true)))))
+        advanceUntilIdle()
+        assertEquals(listOf(10L, 12L, 13L), ids())
+        assertFalse(store.state.value.messages.first().unread)
+        client.updates.emit(setOf(Change.Visibility(listOf(first.setting(TopicVisibility.Muted), second.setting(TopicVisibility.Unmuted)))))
+        advanceUntilIdle()
+        assertEquals(listOf(11L, 12L), ids())
+        store.dispatch(Action.Back)
+        store.openView(NavigationView("feed", true))
+        advanceUntilIdle()
+        assertEquals(listOf(11L, 12L), ids())
+        assertTrue(calls.isEmpty())
+        store.dispatch(Action.Find("in:home"))
+        advanceUntilIdle()
+        assertEquals(listOf(Feed.Results(Search("in:home"))), calls)
+        store.dispatch(Action.Back)
+        assertEquals(listOf(11L, 12L), ids())
+        store.dispatch(Action.Refresh)
+        advanceUntilIdle()
+        assertEquals(2, calls.size)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `Combined feed previews partial Recent and keeps older server rows across Back`() = runTest {
+        val client = Client()
+        val one = Message(10, client.me, first, 101, "Latest", false)
+        val muted = one.copy(id = 11, conversation = second)
+        val earlier = one.copy(id = 4)
+        val calls = mutableListOf<Feed>()
+        client.pageFor = { feed, _ ->
+            calls += feed
+            delay(100)
+            if (feed == Feed.Recent) Page(listOf(one, muted), false) else Page(listOf(earlier, one), true)
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(client.subscriptions()),
+            Change.Visibility(listOf(second.setting(TopicVisibility.Muted)))))
+        advanceUntilIdle()
+        calls.clear()
+        store.openView(NavigationView("feed", true))
+        assertEquals(listOf(one), store.state.value.messages)
+        assertTrue(store.state.value.loading)
+        advanceUntilIdle()
+        assertEquals(listOf(earlier, one), store.state.value.messages)
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        store.dispatch(Action.Back)
+        assertEquals(listOf(earlier, one), store.state.value.messages)
+        advanceUntilIdle()
+        assertEquals(listOf(Feed.Results(Search("in:home")), Feed.Chat(first), Feed.Results(Search("in:home"))), calls)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `Combined feed needs a full unmuted page or known beginning and preserves navigation and access boundaries`() {
+        val cache = WorkspaceCache()
+        val sub = Subscription(channel)
+        cache.invalidate(setOf(Change.Registered, Change.Subscriptions(listOf(sub))))
+        val firstRow = Message(10, Person(1, "Theo"), first, 101, "Latest", false)
+        val full = List(75) { firstRow.copy(id = 10L + it) }
+        val state = Workspace(screen = Screen.Timeline(), subscriptions = mapOf(channel.id to sub), mutesLoaded = true,
+            topicSettings = TopicSettings().apply(listOf(second.setting(TopicVisibility.Muted))))
+        fun restore(value: Workspace = state) = cache.restore(value, Landing.Conversations)
+        cache.rememberLatest(Feed.Recent, Page(full.dropLast(1) + firstRow.copy(id = 84, conversation = second), false), cache.revision)
+        assertNull(restore())
+        cache.rememberLatest(Feed.Recent, Page(full, false), cache.revision)
+        assertTrue(restore()!!.more)
+        assertSame(full.first(), restore()!!.messages.first())
+        assertNotNull(restore(state.copy(subscriptions = mapOf(channel.id to Subscription(channel.copy(private = true))))))
+        assertNull(restore(state.copy(subscriptions = mapOf(channel.id to Subscription(channel.copy(name = "renamed"))))))
+        assertNull(restore(state.copy(messages = listOf(firstRow.copy(id = 9)) + full)))
+        assertNull(restore(state.copy(messages = listOf(firstRow.copy(id = 95)))))
+        assertNull(restore(state.copy(messages = listOf(firstRow.copy(id = 9), full.last()))))
+        cache.rememberLatest(Feed.Recent, Page(listOf(firstRow), true, historyLimited = true), cache.revision)
+        assertTrue(restore()!!.historyLimited)
+        assertFalse(restore()!!.more)
+        for (invalid in listOf(state.copy(mutesLoaded = false), state.copy(subscriptions = emptyMap()), state.copy(jump = 1),
+            state.copy(newer = true), state.copy(feedAnchor = 10), state.copy(screen = Screen.Results(Search("in:home"))))) {
+            assertNull(restore(invalid))
+            assertTrue(cache.preview(invalid, Landing.Newest).isEmpty())
+        }
+        assertNull(cache.restore(state, Landing.Unread))
+        assertTrue(cache.preview(state, Landing.Unread).isEmpty())
+        cache.invalidate(setOf(Change.Disconnected))
+        assertNull(restore())
+        assertTrue(cache.preview(state, Landing.Newest).isEmpty())
+    }
+
+    @Test fun `Combined feed paginates from the first reused message and retains muted DM anchors outside the visible transcript`() = runTest {
+        val client = Client()
+        val hidden = Person(8, "Theo")
+        val dm = Conversation.Direct.of(listOf(hidden), client.me)
+        val row = Message(10, client.me, first, 101, "Latest", false)
+        val recent = listOf(row.copy(conversation = dm)) + List(74) { row.copy(id = it + 11L) }
+        val older = row.copy(id = 9)
+        val calls = mutableListOf<Position>()
+        client.pageFor = { feed, position ->
+            if (feed == Feed.Recent) Page(recent, false) else {
+                assertEquals(Feed.Results(Search("in:home")), feed)
+                calls += position
+                Page(listOf(older), true, newest = false)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(client.subscriptions()), Change.MutedUsers(setOf(hidden.id))))
+        advanceUntilIdle()
+        store.openView(NavigationView("feed", true))
+        assertTrue(store.state.value.more)
+        assertEquals(11L, store.state.value.transcriptMessages().first().id)
+        store.dispatch(Action.Older)
+        advanceUntilIdle()
+        assertEquals(listOf(Position.Before(10)), calls)
+        assertFalse(store.state.value.more)
+        assertEquals(listOf(older) + recent.drop(1), store.state.value.transcriptMessages())
+        sync.cancelAndJoin()
+    }
+
     @Test fun `feed previews respect anchors unread landing and queue invalidation`() {
         val cache = WorkspaceCache()
         cache.clear(registered = true)
