@@ -7,12 +7,12 @@
 - [ ] Refresh changed search results without downloading the entire visible page again.
 - [-] Apply edits, deletions and moves to loaded conversations without reloading history or losing the reading position.
 - [ ] Restore the last feed or search with its filters and scroll position after restarting Rill.
-- [ ] List every existing direct conversation on first open, including older group conversations.
-- [ ] Open a chronological feed of all direct messages at the first unread message.
+- [ ] Find older DMs and group conversations without loading pages of recent messages first.
+- [ ] Read direct messages across all conversations in chronological order from the first unread message.
 - [-] Find channels, topics and direct conversations in a single search beyond recently loaded messages.
-- [ ] Show recent participants in each Recent conversation, newest sender first.
-- [ ] Keep the current channel, topic or DM recipients visible while scrolling through a feed.
-- [ ] Separate days and mark the first unread message when opening a conversation.
+- [ ] See who recently participated in a conversation before opening it.
+- [ ] Keep the conversation identifiable while scrolling through messages from different topics and DMs.
+- [ ] Show where each day starts and where unread messages begin in a conversation.
 - [-] Show sender avatars and status emoji in conversations, feeds and search results.
 - [ ] Sync composer drafts automatically when enabled and preserve conflicting local edits.
 - [ ] Warn before merging messages into an existing topic during a move or rename.
@@ -62,7 +62,7 @@
 - [x] Search messages by text, channel, topic, sender, DM recipients, date, content and flags.
 - [x] Open shared message, conversation, search and saved view links with the correct account.
 - [x] Preview formatted messages and edits before sending.
-- [x] Upload files and photos from the camera, gallery, document picker, clipboard or drag and drop.
+- [x] Attach photos, videos and files from the camera, gallery, device storage or clipboard.
 - [x] Share text, links and files into a reviewed draft in the chosen account and conversation.
 - [x] Edit or delete messages within the organization’s permissions and time limits.
 - [x] Rename, resolve, reopen and delete topics where permitted.
@@ -71,19 +71,16 @@
 
 ## Medium priority
 
-- [ ] Show recent participants, channel subscribers and other people in a searchable conversation directory.
-- [ ] Prioritize people with unread DMs and show which recent participants are unsubscribed.
+- [ ] Find people in the current conversation and see which participants are subscribed to the channel.
 - [ ] Suggest existing group conversations when choosing DM recipients or searching by participant.
-- [ ] Select a user group directly in the new DM recipient picker and review the expanded recipients.
-- [ ] Hide inactive channels according to the account preference and reveal them per folder or through search.
-- [ ] Sort folders containing only inactive or muted channels below active folders.
-- [ ] Filter channel discovery by folder and sort by weekly traffic or subscriber count.
-- [ ] Pick a channel color from swatches or a color picker alongside hexadecimal input.
+- [ ] Address a new DM to a user group and review the recipients before sending.
+- [ ] Hide inactive channels and find them again by folder or search.
+- [ ] Discover channels by folder, activity or number of subscribers.
+- [ ] Choose a channel color visually without entering a color code.
 - [ ] Copy subscribers from a channel or user group while creating a channel.
 - [ ] Select several subscribers for removal and review who will lose access.
 - [-] Configure the channel email sender, sender details, footers, quoted replies and HTML conversion.
-- [ ] Suggest search operators while typing and show matching dates for date filters.
-- [ ] Edit or remove individual search filters without rewriting the query.
+- [ ] Choose a date and combine or remove search filters without typing search syntax.
 - [ ] Copy and share a link to a user’s profile.
 - [ ] Open links, external accounts and referenced people from custom profile fields.
 - [ ] Show user IDs, imported account status, bot type and bot owner on profiles.
@@ -91,26 +88,21 @@
 - [ ] Open user management directly from a profile with the appropriate permissions.
 - [ ] Offer preset statuses with matching emoji.
 - [ ] Suggest updating the profile time zone when it differs from the device and suggestions are enabled.
-- [ ] Suggest /me, /poll and /todo commands while typing.
-- [ ] Open the global time picker when typing `<time`.
 - [ ] Convert pasted spreadsheet cells into a Markdown table.
 - [ ] Preserve left, center and right column alignment in rendered tables, offline copies and printouts.
 - [ ] Rank frequently used emoji by the current account’s reactions.
 - [ ] Add or remove multiple reactions without closing the emoji picker.
-- [ ] Show a thumbnail strip and jump directly to an image or video in the media viewer.
+- [ ] Find and open an image or video in a conversation without paging through each attachment.
 - [ ] Preview linked images and video thumbnails through the organization’s media proxy.
-- [ ] Offer suggested delivery times for messages and reminders.
+- [ ] Schedule messages and reminders for common times such as tomorrow morning in one tap.
 - [ ] Undo scheduling from the confirmation and restore the message to the composer.
 - [ ] Change the channel, topic or DM recipients of a scheduled message without cancelling it.
 - [ ] Use the full formatting and attachment tools when editing scheduled messages and server drafts.
 - [ ] Change the destination of a server draft without creating a second copy.
 - [ ] Select and delete multiple server drafts without disabling draft synchronization.
 - [ ] Open personal settings, organization settings, invitations and help from Zulip links.
-- [ ] Preview notification sounds before saving a preference.
-- [ ] Choose Android notification sounds separately for each signed-in account.
-- [ ] Show the active Do Not Disturb setting in the account switcher.
+- [ ] Preview and choose a notification sound for each account on this phone.
 - [ ] Adjust message text size and line spacing in Rill.
-- [ ] Choose a compact or avatar-based people list in Rill.
 - [ ] Browse web-public channels and topics as a spectator before signing in.
 - [ ] Show the organization icon and description beside its name before sign-in.
 - [ ] Export a personal zuliprc file after verifying the account holder’s identity.
@@ -122,13 +114,11 @@
 - [ ] Open plan management, upgrades and sponsorship requests for authorized accounts.
 - [ ] Show the expiry date of a Zulip Cloud demo organization and offer conversion to a permanent organization.
 - [ ] Show the installed Rill version and release notes alongside the Zulip server version.
-- [ ] Provide searchable in-app references for message formatting and search operators.
 - [x] Translate Rill’s menus, dialogs and accessibility labels into Spanish.
 - [x] Support JWT authentication.
 - [x] Guide new users through finding channels, reading Inbox, starting DMs and setting up a profile.
-- [x] Choose the app theme and language independently of Zulip web and desktop preferences.
-- [x] Configure web and desktop appearance separately from this device’s theme and image playback.
-- [x] Choose the language of Zulip web, desktop, automated messages and notification emails.
+- [x] Choose Rill’s theme, language and automatic image playback on this device.
+- [x] Choose the language of automated messages and notification emails.
 - [x] Configure the home view, channel opening behavior, topic order and unread badges.
 - [x] Browse, pin, mute and color channels and configure notification overrides.
 - [x] Follow, mute or unmute topics and manage those choices across joined channels.
@@ -140,7 +130,7 @@
 - [x] Search within a conversation and open matching messages in context.
 - [x] Start a search with the current channel or feed selected.
 - [x] Refresh open searches when messages change.
-- [x] Support more combinations of web search filters.
+- [x] Exclude search matches and find group DMs containing specific people.
 - [x] Share saved views that follow moved messages.
 - [x] Star messages individually and remove stars by topic or across the organization.
 - [x] Collapse messages, hide link previews and reveal muted messages individually.
@@ -160,7 +150,8 @@
 - [x] Render formatted messages in feeds, search, drafts, snippets, offline history and message reviews.
 - [x] Update link previews as website details arrive while composing.
 - [x] Highlight code, copy its source and open supported languages in organization playgrounds.
-- [x] Create polls and task lists, add choices or tasks, vote, view voters and update completion.
+- [x] Write action messages, create polls and start shared task lists from the composer.
+- [x] Add poll choices, vote, view voters and add or complete shared tasks.
 - [x] Browse images and videos, zoom and pan images, play audio and save or share original files.
 - [x] Search for GIFs and control playback of animated images.
 - [x] Review multiple attachments, resume chunked uploads and convert long pasted text into a file.
@@ -170,7 +161,7 @@
 - [x] Set a status and control presence, typing indicators, read receipts and email visibility.
 - [x] Change the account name, email, password, time zone and clock format.
 - [x] View and replace a personal API key or deactivate the current account.
-- [x] Configure desktop, mobile and email notifications for DMs, mentions, channels and followed topics.
+- [x] Configure mobile and email notifications for DMs, mentions, channels and followed topics.
 - [x] Manage alert words, automatic topic following, unmuting and resolution notices.
 - [x] Pause and resume alerts for all accounts on the phone.
 - [x] List mobile push registrations and request a test notification for a selected device.
@@ -211,24 +202,13 @@
 
 ## Lower priority
 
-- [ ] Navigate backward and forward through viewing history with Alt and the arrow keys.
-- [ ] Filter conversations and people with Q and W and cycle channel views with Shift+A and Shift+D.
-- [ ] Toggle previews with Alt+P and reopen the last editable message with the left arrow.
-- [ ] Use keyboard shortcuts to browse, create, join and leave channels in channel settings.
-- [ ] Edit scheduled messages and delete scheduled messages or reminders with the keyboard.
-- [ ] Navigate and zoom gallery items with a hardware keyboard.
-- [ ] Open account and help menus from the keyboard and print the shortcut reference.
-- [ ] Open message actions with a mouse right-click when enabled.
-- [ ] Let users choose the message column width and people list position on large screens.
-- [ ] Show conversations alongside the active chat on wide Android screens.
 - [ ] Navigate between conversation headings, dates and unread messages with TalkBack.
-- [ ] Sort bots by owner, type, role or email.
-- [ ] Sort invitations by recipient, inviter, creation date or expiration.
-- [ ] Find custom emoji by creator and sort by creator or name.
+- [ ] Find bots by owner, type or role.
+- [ ] Find invitations that are about to expire.
+- [ ] Find custom emoji by creator.
 - [ ] Open Zulip support, integration documentation and feedback options from Help.
 - [ ] Create channels on older servers that support creation through subscriptions.
-- [x] Navigate conversations, messages and local drafts with a hardware keyboard.
-- [x] Configure send keys, emoji appearance, emoticon conversion and reaction names.
+- [x] Choose emoji appearance, emoticon conversion and whether reactions show names.
 - [x] Open external links in a browser or an in-app browser tab.
 - [x] Share rendered equations, diagrams, tables, polls and task lists and copy their source where available.
 - [x] Export complete message tables as CSV.
