@@ -1416,12 +1416,15 @@ class ZulipTest {
             assertEquals("service_payload_url=\"https://example.org/new\"&service_interface=2", edit(change))
             server.reply("""{"queue_id":"events","last_event_id":-1,"zulip_feature_level":524}""")
             server.reply(fixture("webhook-events"))
+            server.reply(fixture("bot-ownership-events"))
             server.reply(success)
-            val batches = withTimeout(5_000) { client.changes().take(2).toList() }
+            val batches = withTimeout(5_000) { client.changes().take(3).toList() }
             assertTrue("realm_bot%22" in server.takeRequest().body!!.utf8())
             server.takeRequest()
             server.takeRequest()
-            assertEquals(setOf(Change.BotService(10)), batches.last())
+            server.takeRequest()
+            assertEquals(setOf(Change.BotService(10)), batches[1])
+            assertEquals(setOf(Change.People), batches.last())
             assertEquals("service_payload_url=\"https://example.org/new\"", edit(change))
             assertEquals("service_interface=1", edit(BotEdit.Webhook(service.config, service.config.copy(format = WebhookFormat.Zulip))))
         }

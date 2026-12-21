@@ -517,6 +517,10 @@ internal fun Api.eventChanges(me: Person) = flow {
                 }
                 for (event in batch) if (event.string("type") == "realm_bot") {
                     val bot = event["bot"] as? JsonObject ?: continue
+                    // The previous owner can lose management access via a bot-only
+                    // delete. Rotation also invalidates a key already on screen.
+                    if (event.string("op") != "update" || bot.keys.any { it != "user_id" && it != "services" })
+                        changes.add(Change.People)
                     if ("services" in bot) bot.number("user_id")?.let { changes.add(Change.BotService(it)) }
                 }
                 val people = batch.mapNotNull { event ->
