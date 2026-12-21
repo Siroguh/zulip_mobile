@@ -3256,6 +3256,18 @@ class ZulipTest {
         }
     }
 
+    @Test fun `only an explicit empty subject can add a general chat topic from an event`() {
+        val source = fixture("message-updates")
+        fun incoming(data: String): MessageUpdate.New? {
+            val events = json.decodeFromString<Map<String, List<kotlinx.serialization.json.JsonObject>>>(data).getValue("events")
+            return events.messageUpdates(Person(1, "Alex"))?.items?.first() as? MessageUpdate.New
+        }
+        assertNull(incoming(source.replace("\"subject\"", "\"missing\"")))
+        assertNull(incoming(source.replace("\"stream_id\":20", "\"stream_id\":0")))
+        val general = requireNotNull(incoming(source.replace("Inbox layout", "")))
+        assertEquals(Conversation.Thread(Channel(20, "design"), ""), general.message.conversation)
+    }
+
     @Test fun `an edit in the delivery batch requires reloading but still confirms the local send`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

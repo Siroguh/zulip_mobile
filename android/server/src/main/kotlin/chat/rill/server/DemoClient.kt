@@ -15,7 +15,7 @@ import java.io.OutputStream
 /** A fresh, memory-only workspace each time the demo is opened. */
 class DemoClient private constructor(load: (String) -> String, private val now: () -> Long, private val directory: DemoChannels,
                                      private val library: DemoLibrary = DemoLibrary()) :
-    ChatClient, LibraryClient by library, ChannelClient by directory, ViewClient by DemoViews(load), FolderClient by directory {
+    ChatClient, EchoClient, LibraryClient by library, ChannelClient by directory, ViewClient by DemoViews(load), FolderClient by directory {
     constructor(load: (String) -> String, now: () -> Long = { System.currentTimeMillis() / 1000 }) : this(load, now, DemoChannels(load))
     override val organization = "Northstar · Demo"
     override val webOrigin = "https://demo.example.org"
@@ -1063,7 +1063,11 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
 
     override suspend fun send(to: Conversation, text: String, requestId: java.util.UUID) = deliver(to, text, unread = false)
 
-    private suspend fun deliver(to: Conversation, text: String, unread: Boolean): Long {
+    override val echoQueue get() = if (userUpdates.subscriptionCount.value > 0) "demo" else null
+    override suspend fun send(to: Conversation, text: String, attempt: SendAttempt) =
+        deliver(to, text, unread = false, echo = attempt.id.toString().takeIf { attempt.queue != null && attempt.queue == echoQueue })
+
+    private suspend fun deliver(to: Conversation, text: String, unread: Boolean, echo: String? = null): Long {
         if (text.messageLength() !in 1..savedFeatures.messageLimit) throw ChatFailure(Problem.Rejected)
         checkPost(to)
         val id = nextId++
@@ -1072,6 +1076,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         history = history + message
         versions[id] = mutableListOf(Revision(me.id, message.timestamp, message.topic, text))
         participate(message, sent = true)
+        if (echo != null) userUpdates.emit(setOf(Change.NewMessage, Change.MessageUpdates(listOf(MessageUpdate.New(message, echo)))))
         return id
     }
 

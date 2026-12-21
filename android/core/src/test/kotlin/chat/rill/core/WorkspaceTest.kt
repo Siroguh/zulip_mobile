@@ -1769,6 +1769,66 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `live topic additions respect the cache budget and cannot revive an invalidated list`() {
+        val cache = WorkspaceCache()
+        cache.clear(registered = true)
+        val started = cache.revision
+        val page = Workspace(Screen.Topics(channel), topics = (10000L downTo 1).map { Topic("Topic $it", it) })
+        cache.remember(page, started)
+        val newer = TopicActivity().apply { record("TOPIC 1", 10001) }
+        assertEquals(Topic("TOPIC 1", 10001), cache.updateTopics(mapOf(channel.id to newer), channel)?.first())
+        val extra = TopicActivity().apply { record("New", 10002) }
+        assertNull(cache.updateTopics(mapOf(channel.id to extra), channel))
+        assertNull(cache.restore(page, Landing.Newest))
+        cache.invalidate(setOf(Change.History))
+        cache.remember(page, started)
+        assertNull(cache.restore(page, Landing.Newest))
+    }
+
+    @Test fun `topics follow live messages through slow loading, Back and replays without another fetch`() = runTest {
+        val base = Client()
+        var calls = 0
+        val client = object : ChatClient by base {
+            override suspend fun topics(channel: Channel): List<Topic> {
+                calls++
+                val rows = base.topics(channel)
+                delay(500)
+                return rows
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.Subscriptions(base.subscriptions())))
+        advanceUntilIdle()
+        base.channelTopics = listOf(Topic("Other", 9), Topic("Inbox", 2))
+        store.dispatch(Action.OpenChannel(channel)); runCurrent()
+        fun incoming(id: Long, name: String, target: Channel = channel) = MessageUpdate.New(
+            Message(id, base.me, Conversation.Thread(target, name), 100, "Hello", true))
+        suspend fun deliver(vararg rows: MessageUpdate) {
+            base.updates.emit(setOf(Change.NewMessage, Change.MessageUpdates(rows.toList())))
+            runCurrent()
+        }
+        deliver(incoming(8, "INBOX"), incoming(10, ""), incoming(12, "foreign", Channel(44, "elsewhere")))
+        deliver(incoming(5, "inbox"))
+        advanceUntilIdle()
+        assertEquals(listOf(Topic("", 10), Topic("Other", 9), Topic("INBOX", 8)), store.state.value.topics)
+        assertEquals(1, calls)
+        deliver(incoming(15, "Typography"), incoming(14, "typography"), incoming(8, "Inbox"))
+        assertEquals(Topic("Typography", 15), store.state.value.topics.first())
+        store.dispatch(Action.Open(second)); advanceUntilIdle()
+        deliver(incoming(16, "Inbox"), incoming(15, "Typography"))
+        store.dispatch(Action.Back)
+        assertFalse(store.state.value.loading)
+        assertEquals(listOf(Topic("Inbox", 16), Topic("Typography", 15), Topic("", 10), Topic("Other", 9)), store.state.value.topics)
+        advanceUntilIdle()
+        assertEquals(1, calls)
+        base.channelTopics = listOf(Topic("Moved", 16))
+        base.updates.emit(setOf(Change.History)); advanceUntilIdle()
+        assertEquals(base.channelTopics, store.state.value.topics)
+        assertEquals(2, calls)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `directory topics and subscriptions reuse registered data and respect invalidations`() = runTest {
         val base = Client()
         var users = 0
@@ -10528,6 +10588,30 @@ class WorkspaceTest {
         }
     }
 
+    @Test fun `arrivals during device restore survive a lagging first page and reopen`() = runTest {
+        val source = Client()
+        val reading = DeviceReading(this, object : ReadPolicyStorage {
+            override suspend fun load(): ReadingOptions { delay(1000); return ReadingOptions() }
+            override suspend fun save(options: ReadingOptions) = Unit
+        })
+        val store = WorkspaceStore(source, this, reading)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(source.subscriptions())))
+        runCurrent()
+        store.dispatch(Action.Open(first)); runCurrent()
+        val sent = Message(4, source.me, first, 101, "New", true)
+        source.updates.emit(setOf(Change.NewMessage, Change.MessageUpdates(listOf(MessageUpdate.New(sent)))))
+        runCurrent()
+        assertNull(reading.state.value.options)
+        assertEquals(sent, store.state.value.messages.last())
+        advanceUntilIdle()
+        val calls = source.fetches
+        store.dispatch(Action.Select(Tab.Channels)); store.dispatch(Action.Open(first)); advanceUntilIdle()
+        assertEquals(listOf(2L, 3L, 4L), store.state.value.messages.map { it.id })
+        assertEquals(calls, source.fetches)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `ordered live messages and flags survive an older page and mixed batches share one follow up`() = runTest {
         val source = Client()
         val store = WorkspaceStore(source, this)
@@ -10551,6 +10635,11 @@ class WorkspaceTest {
         assertFalse(visible.last().unread)
         assertTrue(visible.last().starred)
         advanceUntilIdle()
+        assertEquals(visible, store.state.value.messages)
+        assertEquals(1, fetches)
+        // Even a busy queue should leave the reconciled page ready for the next visit.
+        store.dispatch(Action.Select(Tab.Channels)); advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
         assertEquals(visible, store.state.value.messages)
         assertEquals(1, fetches)
         store.dispatch(Action.Refresh); runCurrent()

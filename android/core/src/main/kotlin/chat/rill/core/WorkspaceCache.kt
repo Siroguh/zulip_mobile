@@ -60,6 +60,7 @@ internal class WorkspaceCache {
         private set
     private val connected get() = queue != null
     private var channels = false
+    // Increment only when a pending page cannot be reconciled by replaying its updates.
     var revision = 0L
         private set
 
@@ -142,7 +143,7 @@ internal class WorkspaceCache {
             Screen.Directory -> people = state.people
             is Screen.Topics -> {
                 topics[screen.channel] = state.topics
-                while (topics.size > 12 || topics.values.sumOf { it.size } > 10000) topics.remove(topics.keys.first())
+                trimTopics()
             }
             Screen.Home(Tab.Channels) -> channels = true
             else -> {
@@ -162,17 +163,24 @@ internal class WorkspaceCache {
             pages.values.sumOf { page -> page.messages.sumOf { it.html.length.toLong() } } > 2_000_000L) pages.remove(pages.keys.first())
     }
 
+    private fun trimTopics() {
+        while (topics.size > 12 || topics.values.sumOf { it.size } > 10000) topics.remove(topics.keys.first())
+    }
+
+    fun updateTopics(activity: Map<Long, TopicActivity>, visible: Channel?): List<Topic>? {
+        if (topics.isEmpty() || activity.isEmpty()) return null
+        topics.replaceAll { channel, rows -> activity[channel.id]?.merge(rows) ?: rows }
+        trimTopics()
+        return visible?.takeIf { it.id in activity }?.let(topics::get)
+    }
+
     fun update(updates: List<MessageUpdate>) {
         if (!connected) return
-        revision++
         for (update in updates) {
             if (update is MessageUpdate.New) {
                 val row = update.message
                 val chat = row.conversation
-                val other = if (chat is Conversation.Thread) {
-                    topics.keys.removeAll { it.id == chat.channel.id }
-                    Feed.ChannelHistory(chat.channel)
-                } else Feed.Directs
+                val other = if (chat is Conversation.Thread) Feed.ChannelHistory(chat.channel) else Feed.Directs
                 for (id in listOf(key(Feed.Recent), key(other), chat.key)) {
                     val page = pages[id] ?: continue
                     val rows = page.messages.updated(Feed.Recent, listOf(update), true)

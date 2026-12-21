@@ -20,7 +20,10 @@ internal fun List<JsonObject>.messageUpdates(me: Person): Change.MessageUpdates?
 
 private fun JsonObject.update(me: Person): MessageUpdate? {
     if (string("type") == "message") {
-        val wire = json.decodeFromJsonElement<WireMessage>(this["message"] ?: return null)
+        val data = this["message"] as? JsonObject ?: return null
+        val wire = json.decodeFromJsonElement<WireMessage>(data)
+        // A missing subject is not proof that this is a general chat message.
+        if (wire.type == "stream" && ((data["subject"] as? JsonPrimitive)?.isString != true || (wire.streamId ?: 0) <= 0)) return null
         if (wire.contentType != "text/html" || wire.id <= 0 || wire.senderId <= 0) return null
         val flags = json.decodeFromJsonElement<List<String>>(this["flags"] ?: return null)
         return MessageUpdate.New(wire.copy(flags = flags).message(me), string("local_message_id").takeIf { wire.senderId == me.id })

@@ -262,6 +262,19 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
     }
     private var pageChanges: PageChanges? = null
+    private var topicChanges: TopicActivity? = null
+
+    private fun receiveTopics(arrivals: List<MessageUpdate.New>) {
+        val visible = (current.screen as? Screen.Topics)?.channel
+        val activity = mutableMapOf<Long, TopicActivity>()
+        for ((message) in arrivals) {
+            val chat = message.conversation as? Conversation.Thread ?: continue
+            activity.getOrPut(chat.channel.id) { TopicActivity() }.record(chat.topic, message.id)
+            if (chat.channel.id == visible?.id) topicChanges?.record(chat.topic, message.id)
+        }
+        val cached = cache.updateTopics(activity, visible)
+        if (visible != null) activity[visible.id]?.let { current = current.copy(topics = cached ?: it.merge(current.topics)) }
+    }
 
     private fun confirm(update: MessageUpdate, stars: Int? = current.starCount, unread: UnreadMark? = null) {
         pageChanges?.updates?.add(update)
@@ -1091,6 +1104,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 pageChanges?.updates?.addAll(updates)
                 pending.receive(updates.filterNot { it is MessageUpdate.Flags && it.flag == MessageUpdate.Flag.Read })
                 cache.update(updates)
+                if (arrivals.isNotEmpty()) receiveTopics(arrivals)
                 if (!current.newer && current.problem == null) outbox.rendered(arrivals)
                 if (incremental) {
                     current = current.copy(messages = current.messages.updated(requireNotNull(feed), updates, !current.newer))
@@ -1118,9 +1132,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             val changed = !incremental && (Change.History in changes || Change.NewMessage in changes) || visibilityChanged || topicUrlsChanged ||
                 (current.screen as? Screen.Results)?.inbox == true && (Change.People in changes || unreads != null)
             val relevant = when (current.screen) {
-                is Screen.Topics -> Change.Channels in changes || if (updates == null) changed else updates.any {
-                    it is MessageUpdate.New && (it.message.conversation as? Conversation.Thread)?.channel?.id == current.screen.channelContext?.id
-                }
+                is Screen.Topics -> Change.Channels in changes || (updates == null || current.problem != null) && changed
                 Screen.Directory -> Change.People in changes
                 else -> if (current.feed == null) Change.Channels in changes else changed || Change.Channels in changes
             }
@@ -1139,6 +1151,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     private fun show(next: Workspace) {
         request?.cancel()
+        pageChanges = null
+        topicChanges = null
         awaitingHome = false
         emptyThreadWindow = false
         broadcasts.close()
@@ -1226,6 +1240,12 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val screen = current.screen
         val feed = current.feed
         val target = (screen as? Screen.Thread)?.target
+        // The first visit can suspend on device preferences before issuing the GET.
+        // Start recording now so even a lagging response includes those arrivals.
+        val writes = feed?.let { PageChanges() }
+        val activity = if (screen is Screen.Topics) TopicActivity() else null
+        pageChanges = writes
+        topicChanges = activity
         current = current.copy(loading = !silent, problem = current.problem?.takeIf { silent &&
             (it == Problem.Unsubscribed || it == Problem.TopicDeletion || it == Problem.Unstar || current.inspection?.detail == Detail.Edit) })
         request = scope.launch {
@@ -1246,14 +1266,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                         val limit = if (reconcile || position is Position.Around) current.messages.size.coerceIn(75, 999) else 75
                         val receive = if (feed == Feed.Recent && position == Position.Latest) offlineHistory.receiver() else null
                         val receipts = outbox.snapshot(feed)
-                        val writes = PageChanges()
-                        pageChanges = writes
-                        val snapshot = try {
-                            links.topics.load { client.messages(feed, position, limit) }
-                        } finally {
-                            if (pageChanges === writes) pageChanges = null
-                        }
-                        val page = writes.apply(snapshot, feed, position)
+                        val snapshot = links.topics.load { client.messages(feed, position, limit) }
+                        val page = requireNotNull(writes).apply(snapshot, feed, position)
                         if (position == Position.Latest && page.newest) outbox.reconcile(receipts, page)
                         receive?.invoke(page)
                         val jump = searchPosition != null || position is Position.Date || position == Position.FirstUnread ||
@@ -1275,7 +1289,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     screen is Screen.Topics -> {
                         val topics = client.topics(screen.channel)
                         ensureActive()
-                        current = current.copy(topics = topics)
+                        current = current.copy(topics = requireNotNull(activity).merge(topics))
                     }
                     screen == Screen.Directory -> {
                         val people = client.people().sortedBy { it.name.lowercase() }
@@ -1311,6 +1325,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (e is ChatFailure && (e.problem == Problem.Credentials || feed == Feed.Recent && e.problem == Problem.Forbidden))
                     offlineHistory.disconnect(denied = true)
                 current = current.copy(loading = false, problem = problem)
+            } finally {
+                if (pageChanges === writes) pageChanges = null
+                if (topicChanges === activity) topicChanges = null
             }
         }
     }

@@ -13,6 +13,22 @@ class DemoTopicsTest {
     private val reaction = MessageChange.React(Emoji("tada", "1f389"), true)
     private suspend fun settings() = demo.changes().first().filterIsInstance<Change.Visibility>().single().topics
 
+    @Test fun `a foreground demo send delivers its exact topic spelling and ID to the live list`() = runBlocking {
+        val live = async(start = CoroutineStart.UNDISPATCHED) {
+            demo.changes().first { Change.NewMessage in it }
+        }
+        val target = inbox.copy(topic = "Inbox LAYOUT")
+        val attempt = SendAttempt(java.util.UUID.randomUUID(), target.topic, queue = requireNotNull(demo.echoQueue))
+        val id = demo.send(target, "Latest", attempt)
+        val updates = withTimeout(2000) { live.await() }.filterIsInstance<Change.MessageUpdates>().single()
+        val arrival = updates.items.single() as MessageUpdate.New
+        assertEquals(attempt.id.toString(), arrival.localId)
+        assertEquals(target, arrival.message.conversation)
+        assertEquals(id, arrival.message.id)
+        assertEquals(Topic(target.topic, id), demo.topics(inbox.channel).first())
+        assertNull(demo.echoQueue)
+    }
+
     @Test fun `starting a topic requires no prior history or explicit setting and takes priority over unmuting`() = runBlocking {
         val design = demo.subscriptions().single { it.channel == inbox.channel }
         demo.updateOptions(design, design.options.copy(muted = true))
