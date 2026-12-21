@@ -10,19 +10,9 @@ data class InboxFilter(
     val filtered get() = topics != RecentTopics.Standard || query.isNotBlank()
     val folded get() = foldedChannels.isNotEmpty() || foldedFolders.isNotEmpty()
     val canMarkAll get() = !filtered && !folded
-    private val words = query.trim().split(Regex("\\s+")).filter(String::isNotEmpty)
+    private val words = query.suggestionWords().filter(String::isNotEmpty)
 
-    fun matches(chat: Conversation, visibility: TopicVisibility, muted: Set<Long>, empty: String): Boolean {
-        val label = when (chat) {
-            is Conversation.Direct -> chat.people.filterNot { it.id in muted }.joinToString(" ") { it.name }.ifEmpty { return false }
-            is Conversation.Thread -> {
-                if (topics == RecentTopics.Standard && visibility == TopicVisibility.Muted ||
-                    topics == RecentTopics.Followed && visibility != TopicVisibility.Followed) return false
-                "#${chat.channel.name} ${chat.topic.ifEmpty { empty }}"
-            }
-        }
-        return words.all { label.contains(it, ignoreCase = true) }
-    }
+    internal fun matches(label: String) = words.all { label.contains(it, ignoreCase = true) }
 }
 
 /** Without a registration index keep paging the REST narrow. These are page counts, never account totals. */
@@ -39,14 +29,48 @@ data class InboxSections(val direct: List<UnreadRow>, val channels: List<InboxCh
     val empty get() = direct.isEmpty() && channels.isEmpty()
 }
 
-fun Workspace.inboxSections(rows: List<UnreadRow>, preferences: PreferenceState, empty: String): InboxSections {
-    val visible = rows.filter { inboxFilter.matches(it.chat, it.chat.visibility(policies, subscriptions), mutedUsers, empty) }
-    val grouped = visible.groupBy { (it.chat as? Conversation.Thread)?.channel?.id }
-    val sections = channels.mapNotNull { channel ->
-        val topics = grouped[channel.id] ?: return@mapNotNull null
-        val resolvedLast = topicOrder(channel, preferences) == Setting.TopicOrder.ResolvedLast
-        InboxChannel(channel, topics.sortedWith(compareBy<UnreadRow> { it.chat.visibility(policies, subscriptions) == TopicVisibility.Muted }
-            .thenBy { resolvedLast && (it.chat as Conversation.Thread).resolved }.thenByDescending { it.last }))
+/** Index a single unread snapshot. Typing only tests labels and visibility, and folding
+ * a heading never changes the matching rows or their order. */
+class InboxSummaries(state: Workspace, rows: List<UnreadRow>, preferences: PreferenceState, empty: String,
+                     channels: List<Channel> = state.channels) {
+    private class Entry(val row: UnreadRow, val label: String, val visibility: TopicVisibility = TopicVisibility.Default)
+    private class Group(val channel: Channel, val topics: List<Entry>)
+    private val direct: List<Entry>
+    private val groups: List<Group>
+
+    init {
+        val people = mutableListOf<Entry>()
+        val grouped = mutableMapOf<Long, MutableList<Entry>>()
+        for (row in rows) when (val chat = row.chat) {
+            is Conversation.Direct -> {
+                val label = chat.people.filterNot { it.id in state.mutedUsers }.joinToString(" ") { it.name }
+                if (label.isNotEmpty()) people.add(Entry(row, label))
+            }
+            is Conversation.Thread -> {
+                val label = "#${chat.channel.name} ${chat.topic.ifEmpty { empty }}"
+                grouped.getOrPut(chat.channel.id) { mutableListOf() }
+                    .add(Entry(row, label, chat.visibility(state.policies, state.subscriptions)))
+            }
+        }
+        people.sortByDescending { it.row.last }
+        direct = people
+        groups = channels.mapNotNull { channel ->
+            val topics = grouped[channel.id] ?: return@mapNotNull null
+            val resolvedLast = state.topicOrder(channel, preferences) == Setting.TopicOrder.ResolvedLast
+            topics.sortWith(compareBy<Entry> { it.visibility == TopicVisibility.Muted }
+                .thenBy { resolvedLast && (it.row.chat as Conversation.Thread).resolved }.thenByDescending { it.row.last })
+            Group(channel, topics)
+        }
     }
-    return InboxSections(grouped[null].orEmpty().sortedByDescending { it.last }, sections)
+
+    fun sections(filter: InboxFilter): InboxSections {
+        val messages = direct.mapNotNull { if (filter.matches(it.label)) it.row else null }
+        val sections = groups.mapNotNull { group ->
+            val topics = group.topics.mapNotNull { entry ->
+                if (filter.topics.includes(entry.visibility) && filter.matches(entry.label)) entry.row else null
+            }
+            if (topics.isEmpty()) null else InboxChannel(group.channel, topics)
+        }
+        return InboxSections(messages, sections)
+    }
 }

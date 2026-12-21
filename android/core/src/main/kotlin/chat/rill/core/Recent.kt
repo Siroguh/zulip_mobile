@@ -2,7 +2,15 @@ package chat.rill.core
 
 import kotlinx.coroutines.*
 
-enum class RecentTopics { Standard, All, Followed }
+enum class RecentTopics {
+    Standard, All, Followed;
+
+    internal fun includes(visibility: TopicVisibility) = when (this) {
+        Standard -> visibility != TopicVisibility.Muted
+        Followed -> visibility == TopicVisibility.Followed
+        All -> true
+    }
+}
 
 /** An explicit null folder ID selects uncategorized channels. Any folder selection excludes DMs. */
 data class RecentFolder(val id: Long?)
@@ -98,11 +106,7 @@ class ConversationSummaries(state: Workspace, me: Long, emptyTopic: String, dire
         if (filter.folder != null && filter.folder != folder || filter.unread && !row.unread ||
             filter.participated && !participated) return false
         if (row.latest.conversation is Conversation.Direct) return filter.includeDirect
-        return when (filter.topics) {
-            RecentTopics.Standard -> row.visibility != TopicVisibility.Muted
-            RecentTopics.Followed -> row.visibility == TopicVisibility.Followed
-            RecentTopics.All -> true
-        }
+        return filter.topics.includes(row.visibility)
     }
 
     private fun Entry.named(filter: RecentFilter, keyword: String): Boolean {

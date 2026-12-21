@@ -126,12 +126,21 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
         } else LaunchedEffect(request) { unread = null }
     }
     val filter = state.inboxFilter
-    val entries = remember(inInbox, inbox, filter.topics, visible, state.mutedUsers) {
-        val source = if (inInbox && filter.topics == RecentTopics.All) state.inbox(me, includeMutedTopics = true) else inbox
-        if (!inInbox) emptyList() else source?.rows ?: state.inboxPage()
+    val includeMuted = filter.topics == RecentTopics.All
+    val entries = remember(inInbox, inbox, includeMuted, if (inbox == null) visible else null, state.mutedUsers) {
+        when {
+            !inInbox -> emptyList()
+            inbox == null -> state.inboxPage()
+            includeMuted -> state.inbox(me, includeMutedTopics = true)?.rows.orEmpty()
+            else -> inbox.rows
+        }
     }
-    val sections = remember(entries, filter, emptyTopic, state.subscriptions, state.policies, state.mutedUsers, preferences.topicOrder) {
-        if (entries.isEmpty()) InboxSections(emptyList(), emptyList()) else state.inboxSections(entries, preferences, emptyTopic)
+    val inboxChannels = remember(inInbox, state.subscriptions) { if (inInbox) state.channels else emptyList() }
+    val unreadSummaries = remember(entries, emptyTopic, state.subscriptions, state.policies, state.mutedUsers, preferences.topicOrder) {
+        if (entries.isEmpty()) null else InboxSummaries(state, entries, preferences, emptyTopic, inboxChannels)
+    }
+    val sections = remember(unreadSummaries, filter.topics, filter.query) {
+        unreadSummaries?.sections(filter) ?: InboxSections(emptyList(), emptyList())
     }
     val previews = remember(visible, inInbox) { if (inInbox) visible.associateBy { it.id } else emptyMap() }
     if (channel != null) LaunchedEffect(state.topicFilter, order) { list.scrollToItem(0) }

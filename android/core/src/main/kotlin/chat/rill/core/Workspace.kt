@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.*
 
 enum class Tab { Recent, Channels, Direct }
 
+private val allUnread = Feed.Results(Search("is:unread"))
+
 sealed interface Screen {
     data class Home(val tab: Tab) : Screen
     data class Topics(val channel: Channel) : Screen
@@ -83,7 +85,7 @@ data class Workspace(
         }
         is Screen.Thread -> Feed.Chat(screen.chat)
         is Screen.Timeline -> screen.channel?.let(Feed::ChannelHistory) ?: Feed.Results(Search("in:home"))
-        is Screen.Results -> Feed.Results(if (screen.inbox && inboxFilter.topics == RecentTopics.All) Search("is:unread") else screen.query)
+        is Screen.Results -> if (screen.inbox && inboxFilter.topics == RecentTopics.All) allUnread else Feed.Results(screen.query)
         else -> null
     }
 

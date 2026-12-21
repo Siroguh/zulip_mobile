@@ -4934,8 +4934,8 @@ class WorkspaceTest {
                 done.setting(TopicVisibility.Followed))), subscriptions = mapOf(10L to Subscription(channel, ChannelOptions(muted = true,
                 topicOrder = Setting.TopicOrder.ResolvedLast)), 20L to Subscription(support)))
         val preferences = PreferenceState(mapOf(Preference.TopicOrder to Setting.TopicOrder.Recent), featureLevel = 525)
-        fun filtered(topics: RecentTopics = RecentTopics.Standard, query: String = "") = state.copy(inboxFilter = InboxFilter(topics, query))
-            .inboxSections(state.inbox(me, true)!!.rows, preferences, "general chat")
+        val summaries = InboxSummaries(state, state.inbox(me, true)!!.rows, preferences, "general chat")
+        fun filtered(topics: RecentTopics = RecentTopics.Standard, query: String = "") = summaries.sections(InboxFilter(topics, query))
         assertEquals(5, state.inbox(me)!!.total)
         assertEquals(listOf(support, channel), filtered().channels.map { it.channel })
         assertEquals(listOf(second, first, done), filtered().channels.last().topics.map { it.chat })
@@ -4945,6 +4945,51 @@ class WorkspaceTest {
         assertEquals(empty, filtered(query = "chat #Supp").channels.single().topics.single().chat)
         assertEquals(ordinary, filtered(RecentTopics.All, "NOTES des").channels.single().topics.single().chat)
         assertTrue(filtered(query = "Notes").empty)
+    }
+
+    @Test fun `typing and folding in a large Inbox never revisit the source rows or channel order`() {
+        val pinned = Channel(20, "support")
+        val state = Workspace(subscriptions = mapOf(channel.id to Subscription(channel),
+            pinned.id to Subscription(pinned, ChannelOptions(pinned = true))))
+        val original = List(10_000) { index ->
+            val chat = Conversation.Thread(if (index % 2 == 0) pinned else channel, "Item $index")
+            UnreadRow(chat, index + 1L, index + 1L, 1, 0)
+        }
+        var reads = 0
+        fun <T> counted(list: List<T>) = object : AbstractList<T>() {
+            override val size = list.size
+            override fun get(index: Int) = list[index].also { reads++ }
+        }
+        val index = InboxSummaries(state, counted(original), PreferenceState(), "", counted(state.channels))
+        val filter = InboxFilter(query = "item 99", foldedChannels = setOf(pinned.id))
+        val sections = index.sections(filter)
+        assertEquals(listOf(pinned, channel), sections.channels.map { it.channel })
+        assertSame(original[9998], sections.channels.first().topics.first())
+        assertSame(original.last(), sections.channels.last().topics.first())
+        assertEquals(sections, index.sections(filter.copy(foldedChannels = emptySet())))
+        assertSame(original.last(), index.sections(filter.copy(query = "9999   #DES")).channels.single().topics.single())
+        assertTrue(index.sections(filter.copy(topics = RecentTopics.Followed)).empty)
+        assertTrue(index.sections(filter.copy(query = "missing")).empty)
+        assertEquals(10_002, reads)
+    }
+
+    @Test fun `rebuilding Inbox after a mute or a read drops obsolete participant labels and unread revisions`() {
+        val me = Client().me
+        val group = Conversation.Direct.of(listOf(Person(8, "Sam"), Person(9, "Alba")), me)
+        val original = UnreadRevision(listOf(8L, 9L)).row(group)
+        val topic = UnreadRevision(listOf(5L)).row(first)
+        val state = Workspace(unreads = Change.Unreads(listOf(original, topic)), subscriptions = mapOf(channel.id to Subscription(channel)))
+        fun index(state: Workspace) = InboxSummaries(state, state.inbox(me, true)!!.rows, PreferenceState(), "")
+        val before = index(state)
+        assertSame(original.revision, before.sections(InboxFilter(query = "Sam")).direct.single().revision)
+        assertEquals(topic, before.sections(InboxFilter()).channels.single().topics.single())
+        val remaining = UnreadRevision(listOf(9L)).row(group)
+        val after = index(state.copy(unreads = Change.Unreads(listOf(remaining, topic)), mutedUsers = setOf(8),
+            topicSettings = TopicSettings().apply(listOf(first.setting(TopicVisibility.Muted)))))
+        assertTrue(after.sections(InboxFilter(query = "Sam")).empty)
+        assertSame(remaining.revision, after.sections(InboxFilter(query = "Alba")).direct.single().revision)
+        assertTrue(after.sections(InboxFilter()).channels.isEmpty())
+        assertEquals(topic, after.sections(InboxFilter(RecentTopics.All)).channels.single().topics.single())
     }
 
     @Test fun `inbox filters are local and muted hits open at their first indexed message without broadening bulk reads`() = runTest {
