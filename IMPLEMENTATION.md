@@ -147,7 +147,9 @@ Rill shows one alert per account for the latest new unread DM or @mention by def
 
 The alert hides names and message text. Tap it to open the message with automatic reading paused. **Show test notification** checks Android’s notification settings without contacting Zulip.
 
-![Background checks, a private Android notification and the unread direct message it opens](android/docs/background-alerts.png)
+Under **Account → Notifications**, check **Mobile push** in **Followed topics** and **Channel notifications**. Use **Customize by channel** for individual channels. You can follow a topic in a muted channel.
+
+![Channel alerts in the demo, mobile notifications for followed topics and a private Android test notification](android/docs/background-alerts.png)
 
 ### Mobile devices
 
