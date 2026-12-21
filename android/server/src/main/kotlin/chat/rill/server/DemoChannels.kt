@@ -2,8 +2,8 @@ package chat.rill.server
 
 import chat.rill.core.*
 
-internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderClient {
-    private val people = json.decodeFromString<Members>(load("members.json")).members.filter { it.active && !it.bot }.map(User::person)
+internal class DemoChannels(load: (String) -> String, private val accounts: Map<Long, User>) : ChannelClient, FolderClient {
+    private val people = accounts.values.filter { it.active && !it.bot }.map(User::person)
     private var me = json.decodeFromString<User>(load("profile.json")).person()
     private val joined = json.decodeFromString<Subscriptions>(load("subscriptions.json")).subscriptions
     private val streams = joined + json.decodeFromString<Streams>(load("streams.json")).streams +
@@ -120,6 +120,14 @@ internal class DemoChannels(load: (String) -> String) : ChannelClient, FolderCli
         return info.copy(subscriberCount = members.getValue(id).size, isDefault = id in defaults)
     }
     override suspend fun subscribers(id: Long) = members.getValue(id).toList()
+
+    override suspend fun subscribeMany(channel: Channel, ids: Set<Long>, notify: Boolean?): Boolean? {
+        val selected = ids.mapNotNull { accounts[it]?.takeIf(User::active)?.person() }
+        if (channelInfo(channel.id).channel != channel || !subscribed(channel.id) || ids.isEmpty() || me.id in ids || selected.size != ids.size)
+            throw ChatFailure(Problem.Forbidden)
+        members.getValue(channel.id).addAll(selected)
+        return if (notify == true) false else null
+    }
 
     override suspend fun subscribe(channel: Channel, join: Boolean, user: Person?, notify: Boolean?) {
         val group = members.getValue(channel.id)

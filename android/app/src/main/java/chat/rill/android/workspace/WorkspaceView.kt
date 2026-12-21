@@ -425,7 +425,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
             } else Browser(state, client.me, availability, if (screen is Screen.Results) "" else filter?.text.orEmpty().trim(), dispatch,
                 folders, preferences, inbox, counters, store.folders::open, store.defaults::open, store::rememberBrowserPosition,
-                rowFocus?.modifier ?: Modifier, refresh, store::prefetch)
+                rowFocus?.modifier ?: Modifier, refresh, store::prefetch) { store.channels.details(it, it.id in state.subscriptions) }
         }
     }
     composing?.let { channel ->

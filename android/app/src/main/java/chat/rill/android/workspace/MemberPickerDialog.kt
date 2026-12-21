@@ -15,7 +15,7 @@ import chat.rill.core.*
 
 @Composable
 internal fun MemberPickerDialog(picker: MemberPicker, panel: MemberPickerState, title: Int, note: String,
-                                action: Int, accept: (MemberPickerState, Set<Long>) -> Unit) {
+                                action: Int, accept: (MemberPickerState, Set<Long>) -> Unit, reviewing: Boolean = false) {
     val source = panel.source
     val muted = LocalMutedUsers.current
     var filter by remember(picker) { mutableStateOf("") }
@@ -23,6 +23,7 @@ internal fun MemberPickerDialog(picker: MemberPicker, panel: MemberPickerState, 
     var query by remember(source) { mutableStateOf("") }
     val list = remember(source, query.trim()) { LazyListState() }
     var selected by remember(panel, muted) { mutableStateOf(emptySet<Long>()) }
+    if (reviewing) return
     val people = remember(panel, query.trim(), muted) { panel.matching(query).filterNot { it.id in muted } }
     val rows = remember(panel.sources, filter.trim()) { panel.sources.filter { it.name.contains(filter.trim(), true) } }
     AlertDialog(onDismissRequest = picker::back, containerColor = palette.surface,
@@ -34,7 +35,7 @@ internal fun MemberPickerDialog(picker: MemberPicker, panel: MemberPickerState, 
                 ProblemText(requireNotNull(panel.problem))
                 TextButton(picker::reload) { Text(stringResource(R.string.retry)) }
             } else if (source == null) {
-                Field(filter, { filter = it }, stringResource(R.string.filter_channels), icon = R.drawable.ms_search) {
+                Field(filter, { filter = it }, stringResource(if (panel.groups) R.string.filter_groups else R.string.filter_channels), icon = R.drawable.ms_search) {
                     if (filter.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { filter = "" }
                 }
                 RefreshList(Modifier.fillMaxWidth(), sources, false, picker::reload) {
@@ -42,6 +43,7 @@ internal fun MemberPickerDialog(picker: MemberPicker, panel: MemberPickerState, 
                     items(rows) { row ->
                         val detail = when (row) {
                             is MemberSource.Subscribers -> if (row.channel.private) stringResource(R.string.private_channel) else ""
+                            is MemberSource.Group -> ""
                         }
                         GroupRow(row.name, detail) { picker.choose(row) }
                     }

@@ -28,7 +28,7 @@ import kotlinx.coroutines.flow.collectLatest
 internal fun Browser(state: Workspace, me: Person, availability: AvailabilityState, query: String, dispatch: (Action) -> Unit,
                      folders: FolderState, preferences: PreferenceState, inbox: Inbox?, counters: Map<Long, ChannelCounter>,
                      openFolders: () -> Unit, openDefaults: () -> Unit, savePosition: (Long, BrowserPosition?) -> Unit, modifier: Modifier,
-                     refresh: () -> Unit, prefetch: suspend (Long, List<Pair<Conversation, Long>>) -> Unit) {
+                     refresh: () -> Unit, prefetch: suspend (Long, List<Pair<Conversation, Long>>) -> Unit, channelInfo: (Channel) -> Unit) {
     val emptyTopic = LocalEmptyTopic.current
     val recent = state.screen == Screen.Home(Tab.Recent)
     val inInbox = (state.screen as? Screen.Results)?.inbox == true
@@ -284,7 +284,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                             dot = counter?.dot == true, mark = mark?.takeIf { counter != null }?.let { read ->
                                 { read(Feed.ChannelHistory(channel)) }
                             }, trailing = { menu, show ->
-                                ChannelRowMenu(channel, dispatch, menu, show) { close -> RangeChoice(Feed.ChannelHistory(channel), close) }
+                                ChannelRowMenu(channel, dispatch, menu, show, channelInfo) { close -> RangeChoice(Feed.ChannelHistory(channel), close) }
                             }) { dispatch(Action.SelectChannel(channel)) }
                     }
                 }
@@ -384,7 +384,7 @@ private fun SimpleRow(icon: Int, title: String, policy: TopicVisibility? = null,
 
 @Composable
 private fun ChannelRowMenu(channel: Channel, dispatch: (Action) -> Unit, menu: Boolean, show: (Boolean) -> Unit,
-                           range: @Composable (close: () -> Unit) -> Unit) {
+                           channelInfo: (Channel) -> Unit, range: @Composable (close: () -> Unit) -> Unit) {
     Box {
         Tool(R.drawable.ms_more_vert, stringResource(R.string.channel_actions, channel.name)) { show(true) }
         DropdownMenu(menu, { show(false) }, containerColor = palette.surface) {
@@ -392,6 +392,7 @@ private fun ChannelRowMenu(channel: Channel, dispatch: (Action) -> Unit, menu: B
                 onClick = { show(false); dispatch(Action.OpenChannel(channel)) })
             DropdownMenuItem(text = { Text(stringResource(R.string.channel_feed)) },
                 onClick = { show(false); dispatch(Action.OpenFeed(channel)) })
+            DropdownMenuItem(text = { Text(stringResource(R.string.channel_info)) }, onClick = { show(false); channelInfo(channel) })
             CopyLinkItem(Screen.Topics(channel), null) { show(false) }
             if (menu) range { show(false) }
         }

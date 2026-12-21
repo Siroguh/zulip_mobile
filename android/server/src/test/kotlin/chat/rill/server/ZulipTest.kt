@@ -2460,6 +2460,7 @@ class ZulipTest {
             server.reply("""{"result":"success"}""")
             val policies = withTimeout(5_000) { client.changes().take(2).toList() }.map { it.filterIsInstance<Change.UserPolicy>().single() }
             assertEquals(GroupPermission(emptySet(), setOf(12L)), policies.first().addSubscribers)
+            assertEquals(25, policies.first().subscriptionMessageLimit)
             assertEquals(GroupPermission(setOf(2L), setOf(11L)), policies.last().addSubscribers)
             repeat(3) { server.takeRequest() }
             server.reply(fixture("user-channels"))
@@ -2497,6 +2498,45 @@ class ZulipTest {
                     java.net.URLDecoder.decode(request.body!!.utf8(), "UTF-8"))
             }
         }
+    }
+
+    @Test fun `bulk subscriptions send one exact set of principals and honor both notification limit names`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val channel = Channel(70, "research")
+            val registration = fixture("profile-channels-queue")
+            for (level in listOf(396, 397, 514, 515)) {
+                val data = registration.replace("515", level.toString())
+                server.reply(if (level >= 515) data else data.replace("max_bulk_subscription", "max_bulk_new_subscription"))
+                server.reply("{}")
+                val policy = client.changes().first().filterIsInstance<Change.UserPolicy>().single()
+                repeat(2) { server.takeRequest() }
+                assertEquals(if (level < 397) null else 25, policy.subscriptionMessageLimit)
+                if (level < 397) assertTrue(runCatching { client.subscribeMany(channel, setOf(2, 6), true) }.exceptionOrNull() is ChatFailure)
+                val notify = (level != 515).takeIf { level >= 397 }
+                server.reply(if (notify == true) fixture("bulk-subscriptions") else """{"result":"success"}""")
+                assertEquals(notify?.takeIf { it }, client.subscribeMany(channel, setOf(6, 2), notify))
+                val request = server.takeRequest()
+                assertEquals("POST", request.method); assertEquals("/api/v1/users/me/subscriptions", request.url.encodedPath)
+                val tail = notify?.let { "&send_new_subscription_messages=$it" }.orEmpty()
+                assertEquals("""subscriptions=[{"name":"research"}]&principals=[2,6]$tail""", java.net.URLDecoder.decode(request.body!!.utf8(), "UTF-8"))
+            }
+            val before = server.requestCount
+            for (ids in listOf(emptySet(), setOf(1L, 3L), setOf(-1L))) {
+                assertTrue(runCatching { client.subscribeMany(channel, ids, false) }.exceptionOrNull() is IllegalArgumentException)
+            }
+            assertEquals(before, server.requestCount)
+        }
+    }
+
+    @Test fun `bulk subscriptions in the demo validate the whole set before adding people or bots`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val channel = demo.channelInfo(40).channel
+        val before = demo.subscriberIds(channel.id)
+        assertTrue(runCatching { demo.subscribeMany(channel, setOf(6, 99), true) }.exceptionOrNull() is ChatFailure)
+        assertEquals(before, demo.subscriberIds(channel.id))
+        assertEquals(false, demo.subscribeMany(channel, setOf(6, 7), true))
+        assertEquals(before + setOf(6L, 7L), demo.subscriberIds(channel.id))
     }
 
     @Test fun `channel membership validates the name and distinguishes self from other subscribers`() = runBlocking {

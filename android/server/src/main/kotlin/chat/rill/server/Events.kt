@@ -157,6 +157,8 @@ private class Registration(
     @SerialName("realm_allow_edit_history") val legacyHistory: Boolean? = null,
     @SerialName("realm_enable_read_receipts") val receipts: Boolean? = null,
     @SerialName("realm_can_add_subscribers_group") val addSubscribers: JsonElement? = null,
+    @SerialName("max_bulk_subscription_messages") val subscriptionLimit: Int? = null,
+    @SerialName("max_bulk_new_subscription_messages") val legacySubscriptionLimit: Int? = null,
     @SerialName("realm_can_create_bots_group") val createBots: JsonElement? = null,
     @SerialName("realm_can_create_write_only_bots_group") val createIncoming: JsonElement? = null,
     @SerialName("realm_bot_creation_policy") val botCreation: Int? = null,
@@ -423,7 +425,11 @@ internal fun Api.eventChanges(me: Person) = flow {
                     queue.channelName, queue.channelDescription, queue.announcementChannel.destinationId()?.takeIf { it > 0 }) else null
             var userPolicy = Change.UserPolicy(queue.level, queue.deleteAny?.permission(),
                 BotPolicy(queue.createBots?.permission(), queue.createIncoming?.permission(), queue.botCreation.takeIf { queue.level < 344 }, queue.botDomain),
-                queue.addSubscribers?.permission())
+                queue.addSubscribers?.permission(), when {
+                    queue.level >= 515 -> queue.subscriptionLimit
+                    queue.level >= 397 -> queue.legacySubscriptionLimit
+                    else -> null
+                }?.takeIf { it >= 0 })
             var notifications = NotificationOptions(queue.settings?.sounds().orEmpty(), queue.push, queue.digest, queue.plan in 2..4, queue.emailContent)
             var avatar = queue.avatarLimit?.let { Change.AvatarSettings(it, queue.avatarRestricted || queue.avatarsLocked) }
             var account = AccountRules(if (queue.namesLocked) true else queue.nameRestricted, queue.emailRestricted,

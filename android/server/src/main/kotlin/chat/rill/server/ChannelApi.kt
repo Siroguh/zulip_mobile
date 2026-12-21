@@ -146,16 +146,27 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
         require(notify == null || user != null && user.id != me.id)
         // Zulip's name-based subscribe endpoint creates missing channels. Check for a stale selection first.
         if (channelInfo(channel.id).channel != channel) throw ChatFailure(Problem.Server)
+        changeSubscribers(channel, join, listOfNotNull(user?.id), notify)
+    }
+
+    override suspend fun subscribeMany(channel: Channel, ids: Set<Long>, notify: Boolean?): Boolean? {
+        require(ids.isNotEmpty() && me.id !in ids && ids.all { it > 0 })
+        if (api.featureLevel < 9 || notify != null && api.featureLevel < 397) throw ChatFailure(Problem.Forbidden)
+        return changeSubscribers(channel, true, ids.sorted(), notify)
+    }
+
+    private suspend fun changeSubscribers(channel: Channel, join: Boolean, ids: List<Long>, notify: Boolean?): Boolean? {
         val fields = buildMap {
             val names = if (join) json.encodeToString(listOf(mapOf("name" to channel.name)))
                 else json.encodeToString(listOf(channel.name))
             put("subscriptions", names)
-            if (user != null) put("principals", json.encodeToString(listOf(user.id)))
+            if (ids.isNotEmpty()) put("principals", json.encodeToString(ids))
             if (notify != null) put(if (join) "send_new_subscription_messages" else "send_messages_to_removed_subscribers", notify.toString())
         }
         val response = api.form<JsonObject>(if (join) "POST" else "DELETE", "users/me/subscriptions", fields)
         if (response.string("result") != "success" || !response["ignored_parameters_unsupported"]?.jsonArray.isNullOrEmpty())
             throw ChatFailure(Problem.Server)
+        return (response["new_subscription_messages_sent"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
     }
 
     override suspend fun createChannel(input: NewChannel): Channel {

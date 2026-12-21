@@ -102,6 +102,19 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
     val searches = if (panel is ChannelPanel.Members) remember(panel.details.info.channel.id) {
         SubscriberSearch() to SubscriberSearch()
     } else null
+    if (panel is ChannelPanel.Members && panel.adding) {
+        val picker by channels.picker.state.collectAsStateWithLifecycle()
+        picker?.let {
+            MemberPickerDialog(channels.picker, it, if (it.groups) R.string.from_group else R.string.from_channel,
+                stringResource(if (it.groups) R.string.subscribe_group_note else R.string.subscribe_channel_note, panel.details.info.channel.name),
+                R.string.review_changes, channels::reviewSubscribers, reviewing = panel.review != null)
+        }
+        panel.review?.let {
+            BatchReview(panel.details.info, it, enabled, channels)
+            return
+        }
+        if (picker != null) return
+    }
     if (person != null && panel is ChannelPanel.Members) {
         SubscriberReview(person, panel.details.info, panel.adding, panel.canNotify, enabled, { selected = null }) { notify ->
             selected = null
@@ -225,11 +238,20 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
                     val search = requireNotNull(searches).let { if (panel.adding) it.second else it.first }
                     val query = search.query
                     Text("#${panel.details.info.channel.name}", style = type.titleSmall)
+                    panel.receipt?.let { receipt ->
+                        Text(if (!receipt.verified) stringResource(R.string.batch_unverified) else
+                            stringResource(R.string.batch_confirmed, receipt.confirmed.size, receipt.requested), style = type.bodyMedium)
+                        receipt.notified?.let { sent -> Text(stringResource(if (sent) R.string.batch_notified else R.string.batch_silent), style = type.bodySmall) }
+                    }
+                    if (panel.adding && panel.details.canAdd && panel.people.isNotEmpty()) FlowRow {
+                        TextButton({ channels.browseMembers(false) }, enabled = enabled) { Text(stringResource(R.string.from_channel)) }
+                        TextButton({ channels.browseMembers(true) }, enabled = enabled) { Text(stringResource(R.string.from_group)) }
+                    }
                     Field(query, search::search, stringResource(R.string.find_user), icon = R.drawable.ms_search) {
                         if (query.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { search.search("") }
                     }
                     val results = remember(panel.people, query.trim()) { panel.matching(query) }
-                    if (enabled && results.isEmpty()) Text(stringResource(R.string.no_matches))
+                    if (enabled && results.isEmpty() && panel.receipt == null) Text(stringResource(R.string.no_matches))
                     LazyColumn(Modifier.heightIn(max = 380.dp), state = search.list) {
                         items(results, key = { it.id }) { user ->
                             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -275,6 +297,45 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
                 else -> R.string.close
             }))
         } })
+}
+
+@Composable
+private fun BatchReview(info: ChannelInfo, batch: SubscriberBatch, enabled: Boolean, channels: Channels) {
+    var notify by remember(batch) { mutableStateOf(!batch.overLimit) }
+    val muted = LocalMutedUsers.current
+    val valid = batch.people.none { it.person.id in muted }
+    AlertDialog(onDismissRequest = channels::back, containerColor = palette.surface,
+        title = { Text(stringResource(R.string.add_subscribers), style = type.titleLarge) },
+        text = { Column(Modifier.fillMaxWidth()) {
+            if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (!valid) ProblemText(Problem.DirectoryChanged)
+            else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item {
+                    Text("#${info.channel.name}", style = type.titleMedium)
+                    Text(stringResource(R.string.batch_source, batch.people.size, batch.source.name))
+                }
+                item {
+                    Text(stringResource(when {
+                        info.channel.private -> R.string.private_channel
+                        info.webPublic -> R.string.web_public_channel
+                        else -> R.string.public_channel
+                    }), style = type.titleSmall)
+                    Text(stringResource(if (info.sharedHistory) R.string.shared_history else R.string.no_history), style = type.bodySmall)
+                }
+                item {
+                    when {
+                        batch.automatic -> Text(stringResource(R.string.automatic_subscriber_notification), style = type.bodySmall)
+                        batch.overLimit -> Text(stringResource(R.string.batch_limit, requireNotNull(batch.limit)), style = type.bodySmall)
+                        else -> Option(notify, R.string.notify_subscriber, enabled) { notify = it }
+                    }
+                }
+                items(batch.people, key = { it.person.id }) { Text(subscriberLabel(it), style = type.bodyMedium) }
+            }
+        } }, confirmButton = {
+            TextButton({ channels.subscribe(batch, notify.takeUnless { batch.automatic }) }, enabled = enabled && valid) {
+                Text(stringResource(R.string.batch_subscribe, batch.people.size))
+            }
+        }, dismissButton = { TextButton(channels::back, enabled = enabled) { Text(stringResource(R.string.back)) } })
 }
 
 @Composable

@@ -20,7 +20,6 @@
 
 **Partially implemented**
 
-- [ ] Subscribe people to a channel in bulk from another channel or a group.
 - [ ] Support more combinations of web search filters.
 - [ ] Share saved views that follow moved messages.
 - [ ] Update link previews as website details arrive while composing.

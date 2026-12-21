@@ -303,6 +303,7 @@ class WorkspaceTest {
         override suspend fun setDefaultChannel(id: Long, selected: Boolean) = Unit
         override suspend fun subscribers(id: Long) = listOf(me)
         override suspend fun subscribe(channel: Channel, join: Boolean, user: Person?, notify: Boolean?) = Unit
+        override suspend fun subscribeMany(channel: Channel, ids: Set<Long>, notify: Boolean?): Boolean? = error("Unexpected bulk subscription")
         override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) = Unit
         override suspend fun channelEmail(id: Long) = "demo@example.org"
         override suspend fun archivedChannels() = emptyList<ChannelInfo>()
@@ -7488,6 +7489,110 @@ class WorkspaceTest {
         assertEquals(Screen.Topics(Channel(30, "Operations", true)), store.state.value.screen)
         store.dispatch(Action.Back)
         assertEquals(Screen.Home(Tab.Channels), store.state.value.screen)
+    }
+
+    @Test fun `bulk subscriptions review active recursive group members once and reconcile a lost response`() = runTest {
+        val source = Client()
+        source.directory = (1L..8L).map { Person(it, "User $it") }
+        val team = UserGroup(11, "Team", "", setOf(1, 2, 4), setOf(12, 13))
+        val nested = UserGroup(12, "Child", "", setOf(2, 3, 5, 6, 9), emptySet())
+        val old = UserGroup(13, "Old", "", setOf(7), emptySet(), inactive = true)
+        val admins = UserGroup(14, "Admins", "", setOf(1), emptySet(), system = true)
+        source.groups = listOf(team, nested, old, admins)
+        val writes = mutableListOf<Pair<Set<Long>, Boolean?>>()
+        var members = setOf(1L, 4L)
+        var reads = 0
+        val client = object : ChatClient by source {
+            override suspend fun groups() = source.groups.also { reads++ }
+            override suspend fun subscriberIds(id: Long) = members
+            override suspend fun subscribeMany(channel: Channel, ids: Set<Long>, notify: Boolean?): Boolean? {
+                writes += ids to notify
+                members += ids
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.MutedUsers(setOf(5)),
+            Change.UserPolicy(530, addSubscribers = GroupPermission(emptySet(), setOf(14)), subscriptionMessageLimit = 2)))
+        advanceUntilIdle()
+        val channels = store.channels
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Members
+        fun picker() = requireNotNull(channels.picker.state.value)
+        channels.details(channel, true); advanceUntilIdle(); channels.members(true); advanceUntilIdle()
+        assertTrue(panel().details.canAdd)
+        channels.browseMembers(true); advanceUntilIdle()
+        assertEquals(listOf("Child", "Team"), picker().sources.map { it.name })
+        val count = reads
+        channels.picker.choose(picker().sources.last()); advanceUntilIdle()
+        assertEquals(listOf(2L, 3L, 6L), picker().people.map { it.id }); assertEquals(count, reads)
+        channels.reviewSubscribers(picker(), setOf(2, 7)); assertNull(panel().review)
+        channels.reviewSubscribers(picker(), setOf(2, 3, 6)); val first = requireNotNull(panel().review)
+        assertTrue(first.overLimit); channels.subscribe(first, true); assertTrue(writes.isEmpty())
+        channels.back(); assertNull(panel().review); assertEquals(3, picker().people.size)
+        channels.reviewSubscribers(picker(), setOf(2, 3)); val next = requireNotNull(panel().review)
+        channels.subscribe(first, false); assertFalse(channels.state.value!!.busy)
+        channels.subscribe(next, true); channels.subscribe(next, true); advanceUntilIdle()
+        assertEquals(listOf(setOf(2L, 3L) to true), writes); assertEquals(count + 1, reads)
+        assertEquals(SubscriberReceipt(2, setOf(2, 3), true, null), panel().receipt)
+        assertEquals(listOf(6L, 7L, 8L), panel().people.map { it.id }); assertNull(channels.picker.state.value)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `bulk subscriptions reject changes to the channel source recipients audience and actor`() = runTest {
+        val base = Client()
+        base.admin = true
+        val origin = Channel(20, "research")
+        val target = channel.copy(private = true)
+        val sam = Person(2, "Sam")
+        val maya = Person(3, "Maya")
+        base.directory = listOf(base.me, sam, maya)
+        var shared = false
+        var subscribed = setOf(1L)
+        var source = setOf(1L, 2L, 3L)
+        var writes = 0
+        var failRead = false
+        val client = object : ChatClient by base {
+            override suspend fun channelInfo(id: Long) = if (id == origin.id) ChannelInfo(origin) else ChannelInfo(target, sharedHistory = shared)
+            override suspend fun subscriberIds(id: Long): Set<Long> {
+                if (id == origin.id) return source
+                if (failRead && writes == 2) throw ChatFailure(Problem.Network)
+                return subscribed
+            }
+            override suspend fun subscribeMany(channel: Channel, ids: Set<Long>, notify: Boolean?): Boolean {
+                assertEquals(target, channel); assertEquals(false, notify)
+                writes++; subscribed += 2L
+                return false
+            }
+        }
+        val channels = WorkspaceStore(client, this).channels
+        channels.apply(setOf(Change.UserPolicy(515)))
+        channels.details(target, true); advanceUntilIdle(); channels.members(true); advanceUntilIdle()
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Members
+        fun picker() = requireNotNull(channels.picker.state.value)
+        fun review(): SubscriberBatch {
+            channels.browseMembers(false); advanceUntilIdle()
+            assertEquals(listOf(MemberSource.Subscribers(origin)), picker().sources)
+            channels.picker.choose(picker().sources.single()); advanceUntilIdle()
+            channels.reviewSubscribers(picker(), picker().people.mapTo(mutableSetOf()) { it.id })
+            return requireNotNull(panel().review)
+        }
+        val stale = review(); channels.apply(setOf(Change.People)); channels.subscribe(stale, false); advanceUntilIdle()
+        assertNull(panel().review)
+        fun reject(change: () -> Unit) {
+            val batch = review(); change(); channels.subscribe(batch, false); advanceUntilIdle()
+            assertNull(panel().review); assertNotNull(channels.state.value!!.problem); assertEquals(0, writes)
+        }
+        reject { shared = true }; shared = false
+        reject { base.admin = false }; base.admin = true
+        reject { subscribed = setOf(1, 3) }; subscribed = setOf(1)
+        reject { source = setOf(1, 2) }; source = setOf(1, 2, 3)
+        reject { base.directory = listOf(base.me, sam, maya.copy(name = "New")) }; base.directory = listOf(base.me, sam, maya)
+        channels.subscribe(review(), false); advanceUntilIdle()
+        assertEquals(SubscriberReceipt(2, setOf(2L), true, false), panel().receipt); assertEquals(listOf(maya), panel().people)
+        failRead = true
+        channels.subscribe(review(), false); advanceUntilIdle()
+        assertEquals(SubscriberReceipt(1, emptySet(), false, false), panel().receipt); assertEquals(2, writes)
     }
 
     @Test fun `adding subscribers reads membership ids and one directory with fresh exclusions on each visit`() = runTest {

@@ -21,8 +21,8 @@ data class InitialSubscribers(val includeMe: Boolean = true, val others: List<Ch
 
 private val subscriberOrder = compareBy<ChannelSubscriber, String>(String.CASE_INSENSITIVE_ORDER) { it.person.name }.thenBy { it.person.id }
 
-internal suspend fun ChatClient.channelCandidates(): Map<Long, ChannelSubscriber> {
-    val rows = organizationUsers()
+internal suspend fun ChatClient.channelCandidates(ids: Set<Long>? = null): Map<Long, ChannelSubscriber> {
+    val rows = if (ids != null && ids.size <= 100) organizationUsersById(ids) else organizationUsers()
     val self = me.id
     fun build() = rows.asSequence()
         .filter { it.person.id != self && it.active && !it.deleted && !it.system && !it.imported && it.role != UserRole.Unknown }

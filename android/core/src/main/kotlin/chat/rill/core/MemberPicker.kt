@@ -9,18 +9,35 @@ sealed interface MemberSource {
     data class Subscribers(val channel: Channel) : MemberSource {
         override val name get() = "#${channel.name}"
     }
+    data class Group(val id: Long, override val name: String) : MemberSource
 }
 
-internal suspend fun ChatClient.sourceIds(source: MemberSource): Set<Long> = when (source) {
+internal suspend fun ChatClient.sourceIds(source: MemberSource, directory: GroupDirectory? = null): Set<Long> = when (source) {
     is MemberSource.Subscribers -> {
         val channel = source.channel
         if (channelInfo(channel.id).channel != channel) throw ChatFailure(Problem.DirectoryChanged)
         subscriberIds(channel.id)
     }
+    is MemberSource.Group -> {
+        val data = directory ?: GroupDirectory(groups().associateBy { it.id }, emptyList())
+        val group = data.groups[source.id]
+        if (group == null || group.system || group.inactive || group.name != source.name) throw ChatFailure(Problem.DirectoryChanged)
+        val pending = ArrayDeque(listOf(group.id))
+        val visited = mutableSetOf<Long>()
+        buildSet {
+            while (pending.isNotEmpty()) {
+                val id = pending.removeFirst()
+                if (!visited.add(id)) continue
+                val child = data.groups[id]?.takeUnless { it.inactive } ?: continue
+                addAll(child.members)
+                pending.addAll(child.subgroups)
+            }
+        }
+    }
 }
 
 data class MemberPickerState(
-    val sources: List<MemberSource> = emptyList(), val source: MemberSource? = null,
+    val sources: List<MemberSource> = emptyList(), val source: MemberSource? = null, val groups: Boolean = false,
     val people: List<Person> = emptyList(), val loading: Boolean = false, val problem: Problem? = null,
 ) {
     fun matching(query: String): List<Person> {
@@ -37,11 +54,14 @@ class MemberPicker internal constructor(private val client: ChatClient, private 
     val state = mutable.asStateFlow()
     private var request: Job? = null
     private var candidates = emptyList<Person>()
+    private var exclude: Long? = null
+    private var directory: GroupDirectory? = null
 
-    internal fun open(people: List<Person>) {
+    internal fun open(people: List<Person>, groups: Boolean = false, exclude: Long? = null) {
         if (mutable.value != null) return
+        this.exclude = exclude
         candidates = people
-        load(MemberPickerState())
+        load(MemberPickerState(groups = groups))
     }
 
     fun choose(source: MemberSource) {
@@ -61,11 +81,17 @@ class MemberPicker internal constructor(private val client: ChatClient, private 
         request = scope.launch {
             val result = try {
                 val source = panel.source
-                if (source == null) {
-                    val channels = client.discover().map { MemberSource.Subscribers(it.channel) }
+                if (source == null && panel.groups) {
+                    val rows = client.groups()
+                    ensureActive()
+                    val data = GroupDirectory(rows.associateBy { it.id }, emptyList())
+                    directory = data
+                    panel.copy(sources = data.browser.matching(false, "").map { MemberSource.Group(it.id, it.name) })
+                } else if (source == null) {
+                    val channels = client.discover().filterNot { it.channel.id == exclude }.map { MemberSource.Subscribers(it.channel) }
                     panel.copy(sources = channels.sortedBy { it.name.lowercase() })
                 } else {
-                    val ids = client.sourceIds(source)
+                    val ids = client.sourceIds(source, directory)
                     val hidden = muted()
                     val rows = candidates
                     fun eligible() = rows.filter { it.id in ids && it.id !in hidden }
@@ -86,12 +112,13 @@ class MemberPicker internal constructor(private val client: ChatClient, private 
     fun back() {
         val panel = mutable.value ?: return
         request?.cancel()
-        if (panel.source == null) close() else mutable.value = MemberPickerState(panel.sources)
+        if (panel.source == null) close() else mutable.value = MemberPickerState(panel.sources, groups = panel.groups)
     }
 
     internal fun close() {
         request?.cancel()
         mutable.value = null
+        directory = null
         candidates = emptyList()
     }
 }

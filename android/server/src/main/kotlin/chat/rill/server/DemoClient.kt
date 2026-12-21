@@ -14,10 +14,12 @@ import java.io.OutputStream
 import java.text.Normalizer
 
 /** A fresh, memory-only workspace each time the demo is opened. */
-class DemoClient private constructor(load: (String) -> String, private val now: () -> Long, private val directory: DemoChannels,
+class DemoClient private constructor(load: (String) -> String, private val now: () -> Long, private val accounts: MutableMap<Long, User>,
+                                     private val directory: DemoChannels = DemoChannels(load, accounts),
                                      private val library: DemoLibrary = DemoLibrary()) :
     ChatClient, EchoClient, LibraryClient by library, ChannelClient by directory, ViewClient by DemoViews(load), FolderClient by directory {
-    constructor(load: (String) -> String, now: () -> Long = { System.currentTimeMillis() / 1000 }) : this(load, now, DemoChannels(load))
+    constructor(load: (String) -> String, now: () -> Long = { System.currentTimeMillis() / 1000 }) :
+        this(load, now, json.decodeFromString<Members>(load("members.json")).members.associateBy(User::id).toMutableMap())
     override val organization = "Northstar · Demo"
     override val webOrigin = "https://demo.example.org"
     override suspend fun createCall(options: CallOptions, name: String, voice: Boolean): String {
@@ -28,7 +30,6 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         ?: throw ChatFailure(Problem.Server)
     override var me = json.decodeFromString<User>(load("profile.json")).person()
         private set
-    private val accounts = json.decodeFromString<Members>(load("members.json")).members.associateBy(User::id).toMutableMap()
     private val addresses = accounts.mapValues { "${it.value.name.substringBefore(' ').lowercase()}@example.org" }
     private val userUpdates = MutableSharedFlow<Set<Change>>(extraBufferCapacity = 32)
     private val deletedPictures = mutableSetOf<Long>()
@@ -768,7 +769,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         announcementChannel = notices?.destinations?.get(Announcement.Channels)))
     private fun groupSettings() = Change.GroupSettings(grant(OrganizationRule.CreateGroups), grant(OrganizationRule.ManageGroups),
         groupRules, permissionSettings.channelRules(), grant(OrganizationRule.DeletePolicy))
-    private fun userPolicy() = Change.UserPolicy(level, grant(OrganizationRule.DeleteAny), botPolicy, grant(OrganizationRule.AddSubscribers))
+    private fun userPolicy() = Change.UserPolicy(level, grant(OrganizationRule.DeleteAny), botPolicy, grant(OrganizationRule.AddSubscribers), 2)
     private val organizationQueue = json.parseToJsonElement(load("organization-privacy-queue.json")).jsonObject
     private var previews = requireNotNull(organizationQueue.previewSettings(level))
     private var messageSettings = requireNotNull(organizationQueue.messageSettings(level))

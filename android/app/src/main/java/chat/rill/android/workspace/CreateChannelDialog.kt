@@ -163,7 +163,7 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
 }
 
 @Composable
-private fun subscriberLabel(user: ChannelSubscriber): String {
+internal fun subscriberLabel(user: ChannelSubscriber): String {
     val identity = stringResource(R.string.user_identity, user.person.name, user.person.id)
     return user.role.label?.let { "$identity · ${stringResource(it)}" } ?: identity
 }
