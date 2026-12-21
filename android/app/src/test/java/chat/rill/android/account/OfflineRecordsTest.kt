@@ -33,6 +33,26 @@ class OfflineRecordsTest {
         assertThrows(IllegalArgumentException::class.java) { OfflineRecords.decode(bad, OfflineSize.Small, offline) }
     }
 
+    @Test fun `restore bounded earlier context separately from Recent and accept existing version two copies`() {
+        val rows = (1L..150L).map { OfflineRow(it, group.key, "Friends", "Pat", it, "Sample", true) }
+        val copy = OfflineCopy(10, rows, mapOf(group.key to group), olderCount = 75)
+        fun roundTrip(value: OfflineCopy) = OfflineRecords.decode(OfflineRecords.encode(value), OfflineSize.Small, offline)
+        val restored = roundTrip(copy)
+        assertEquals(75, restored.olderCount)
+        assertEquals(rows, restored.rows)
+        assertEquals(group.people, (restored.destinations[group.key] as Conversation.Direct).people)
+        for (invalid in listOf(copy.copy(olderCount = 76), copy.copy(olderCount = 74),
+            copy.copy(rows = rows.take(1)), copy.copy(rows = rows.reversed()))) {
+            assertThrows(IllegalArgumentException::class.java) { roundTrip(invalid) }
+        }
+        val data = org.json.JSONArray(String(OfflineRecords.encode(copy.copy(rows = rows.take(75), olderCount = 0))))
+        data.put(0, 2)
+        data.remove(4)
+        val legacy = OfflineRecords.decode(data.toString().toByteArray(), OfflineSize.Small, offline)
+        assertEquals(rows.take(75), legacy.rows)
+        assertEquals(0, legacy.olderCount)
+    }
+
     @Test fun `offline draft identity survives alongside delivery recovery and self messages`() {
         val active = LocalDraft(topic, "Active", SendAttempt(UUID.randomUUID(), topic.topic, uncertain = true))
         val reply = LocalDraft(topic, "  Later\n", parked = UUID.randomUUID(), offline = true)

@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -42,7 +43,7 @@ internal fun OfflineSettings(history: OfflineHistory, replies: OfflineReplies, a
     var reading by remember { mutableStateOf(false) }
     val copy = state.copy
     if (reading && copy != null) {
-        OfflineDialog(copy, replies, account) { reading = false }
+        OfflineDialog(copy, replies, account, history) { reading = false }
         return
     }
     AlertDialog(onDismissRequest = close, containerColor = palette.surface,
@@ -56,7 +57,8 @@ internal fun OfflineSettings(history: OfflineHistory, replies: OfflineReplies, a
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.problem?.let { ProblemText(it) }
             if (copy != null) {
-                Text(stringResource(R.string.offline_count, copy.rows.size, savedTime(copy.savedAt)), style = type.bodySmall)
+                Text(pluralStringResource(R.plurals.offline_count, copy.rows.size, copy.rows.size, savedTime(copy.savedAt)), style = type.bodySmall)
+                if (copy.olderCount > 0) Text(pluralStringResource(R.plurals.offline_older_summary, copy.olderCount, copy.olderCount), style = type.bodySmall)
                 ActionButton(stringResource(R.string.read_offline), copy.rows.isNotEmpty()) { reading = true }
             }
             val action = when (state.size) {
@@ -74,7 +76,7 @@ internal fun OfflineSettings(history: OfflineHistory, replies: OfflineReplies, a
 private fun savedTime(seconds: Long) = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(seconds * 1000))
 
 @Composable
-internal fun OfflineDialog(copy: OfflineCopy, replies: OfflineReplies?, account: String, close: () -> Unit) {
+internal fun OfflineDialog(copy: OfflineCopy, replies: OfflineReplies?, account: String, history: OfflineHistory? = null, close: () -> Unit) {
     var selected by remember { mutableStateOf<String?>(null) }
     var editing by remember(selected) { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -133,15 +135,20 @@ internal fun OfflineDialog(copy: OfflineCopy, replies: OfflineReplies?, account:
                             }
                         }
                     }
-                } else key(selected, thread) {
+                } else key(selected) {
                     val key = thread.latest.key
                     val canReply = replies != null && key in copy.destinations
                     val text = if (canReply) {
                         val reply = remember(replies, key) { requireNotNull(replies).text(key) }
                         reply.collectAsStateWithLifecycle("").value
                     } else ""
-                    var position by remember { mutableIntStateOf(thread.matches.lastIndex) }
+                    var match by remember { mutableLongStateOf(thread.latest.id) }
+                    val position = thread.matches.indexOfFirst { thread.messages[it].id == match }.takeIf { it >= 0 } ?: thread.matches.lastIndex
                     val index = thread.matches[position]
+                    fun step(delta: Int) {
+                        val next = (position + delta + thread.matches.size) % thread.matches.size
+                        match = thread.messages[thread.matches[next]].id
+                    }
                     val messages = rememberLazyListState(index)
                     if (editing && canReply && replies != null) {
                         OfflineEditor(text, replies, onEdit = { replies.edit(copy, key, it) }, done = ::back)
@@ -152,15 +159,12 @@ internal fun OfflineDialog(copy: OfflineCopy, replies: OfflineReplies?, account:
                                 Text(stringResource(R.string.offline_match, position + 1, thread.matches.size),
                                     Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = type.labelLarge)
                                 if (thread.matches.size > 1) {
-                                    Tool(R.drawable.ms_arrow_upward, stringResource(R.string.offline_previous)) {
-                                        position = if (position == 0) thread.matches.lastIndex else position - 1
-                                    }
-                                    Tool(R.drawable.ms_arrow_downward, stringResource(R.string.offline_next)) {
-                                        position = (position + 1) % thread.matches.size
-                                    }
+                                    Tool(R.drawable.ms_arrow_upward, stringResource(R.string.offline_previous)) { step(-1) }
+                                    Tool(R.drawable.ms_arrow_downward, stringResource(R.string.offline_next)) { step(1) }
                                 }
                             }
                         }
+                        if (history != null && key in copy.destinations) OlderControls(history, copy, key, messages, filtered)
                         LazyColumn(Modifier.weight(1f), state = messages) {
                             itemsIndexed(thread.messages, key = { _, row -> row.id }) { item, row ->
                                 HorizontalDivider(color = palette.outlineVariant)
@@ -184,6 +188,52 @@ internal fun OfflineDialog(copy: OfflineCopy, replies: OfflineReplies?, account:
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OlderControls(history: OfflineHistory, copy: OfflineCopy, key: String, list: LazyListState, filtered: Boolean) {
+    val state by history.older.collectAsStateWithLifecycle()
+    val current by history.state.collectAsStateWithLifecycle()
+    if (!state.connected || state.boundary == OlderEnd.Oldest) return
+    val page = state.pages[key]
+    val error = state.failure?.takeIf { it.first == key }?.second ?: current.problem
+    val remaining = OfflineCopy.olderLimit - copy.olderCount
+    val saved = remember(copy, key) { copy.rows.take(copy.olderCount).count { it.key == key } }
+    var requested by remember { mutableStateOf(false) }
+    LaunchedEffect(page, error, state.loading) {
+        if (state.loading == key) return@LaunchedEffect
+        if (requested && !filtered && page != null && page.added > 0 && error == null) list.scrollToItem(0)
+        requested = false
+    }
+    val end = when {
+        remaining == 0 || page?.end == OlderEnd.Full -> R.string.offline_older_full
+        state.boundary == OlderEnd.Restricted || page?.end == OlderEnd.Restricted -> R.string.history_limited
+        page?.end == OlderEnd.Oldest -> R.string.offline_older_done
+        else -> null
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+        .semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (state.loading == key) {
+            Text(stringResource(R.string.offline_older_busy), style = type.bodySmall)
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        } else {
+            when {
+                error != null -> ProblemText(error)
+                saved > 0 && page?.added != 0 -> Text(stringResource(R.string.offline_older_saved, saved), style = type.bodySmall)
+                end == null -> Text(if (page == null) pluralStringResource(R.plurals.offline_older_explain, remaining, remaining)
+                    else stringResource(R.string.offline_older_none), style = type.bodySmall, color = palette.onSurfaceVariant)
+            }
+            if (end != null) Text(stringResource(end), style = type.bodySmall, color = palette.onSurfaceVariant)
+            else if (current.problem == null) TextButton({ requested = true; history.saveOlder(copy, key) },
+                Modifier.fillMaxWidth(), enabled = !current.busy && state.loading == null) {
+                Text(stringResource(when {
+                    error != null -> R.string.retry
+                    page?.added == 0 -> R.string.offline_older_more
+                    else -> R.string.offline_older
+                }))
             }
         }
     }

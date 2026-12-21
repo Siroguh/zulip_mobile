@@ -12,25 +12,48 @@ data class OfflineRow(val id: Long, val key: String, val title: String, val send
 enum class OfflineSize(val limit: Int) { Small(75), Medium(250), Large(500) }
 
 data class OfflineCopy(val savedAt: Long, val rows: List<OfflineRow>,
-                       val destinations: Map<String, Conversation> = emptyMap()) {
+                       val destinations: Map<String, Conversation> = emptyMap(), val olderCount: Int = 0) {
     fun available(now: Long) = now >= savedAt && now - savedAt < lifetime
+
+    // Earlier messages precede the entire raw Recent window, including hidden rows.
+    // Never evict a recent message or renew its expiry to make room for more context.
+    internal fun extend(earlier: List<OfflineRow>, chats: Map<String, Conversation>): OfflineCopy {
+        if (earlier.isEmpty()) return this
+        var space = budget - rows.sumOf { it.cost() } - destinations.values.sumOf { it.cost() }
+        val targets = destinations.toMutableMap()
+        val added = earlier.asReversed().take(olderLimit - olderCount).takeWhile { row ->
+            val chat = chats.getValue(row.key)
+            space -= row.cost() + if (row.key in targets) 0 else chat.cost()
+            if (space >= 0) targets.putIfAbsent(row.key, chat)
+            space >= 0
+        }
+        if (added.isEmpty()) return this
+        return copy(rows = (added + rows.take(olderCount)).sortedBy { it.id } + rows.drop(olderCount),
+            destinations = targets, olderCount = olderCount + added.size)
+    }
 
     companion object {
         const val lifetime = 86_400L
+        const val olderLimit = 75
+        private const val budget = 128 * 1024
+        private fun OfflineRow.cost() = text.length + title.length + key.length + sender.length
+        private fun Conversation.cost() = when (this) {
+            is Conversation.Thread -> channel.name.length + topic.length
+            is Conversation.Direct -> people.sumOf { it.name.length }
+        }
         internal fun capture(messages: List<Message>, muted: Set<Long>, emptyTopic: String?, now: Long,
                              subscriptions: Map<Long, Subscription>, policies: Map<String, TopicVisibility>,
                              size: OfflineSize = OfflineSize.Small, previous: OfflineCopy? = null,
-                             oldest: Long = 0): OfflineCopy {
-            var remaining = 128 * 1024
+                             oldest: Long = 0, onFull: () -> Unit = {}): OfflineCopy {
+            var remaining = budget
             val destinations = mutableMapOf<String, Conversation>()
             val rows = buildList<OfflineRow> {
                 fun keep(row: OfflineRow, chat: Conversation): Boolean {
-                    val metadata = if (row.key in destinations) 0 else when (chat) {
-                        is Conversation.Thread -> chat.channel.name.length + chat.topic.length
-                        is Conversation.Direct -> chat.people.sumOf { it.name.length }
+                    remaining -= row.cost() + if (row.key in destinations) 0 else chat.cost()
+                    if (remaining < 0) {
+                        onFull()
+                        return false
                     }
-                    remaining -= row.text.length + row.title.length + row.key.length + row.sender.length + metadata
-                    if (remaining < 0) return false
                     destinations.putIfAbsent(row.key, chat)
                     add(row)
                     return true
@@ -50,16 +73,18 @@ data class OfflineCopy(val savedAt: Long, val rows: List<OfflineRow>,
                     val row = OfflineRow(message.id, chat.key, title, message.sender.name, message.timestamp, text, message.unread)
                     if (!keep(row, chat)) return@buildList
                 }
-                if (previous != null) for (row in previous.rows.asReversed()) {
+                if (previous != null) for (row in previous.rows.drop(previous.olderCount).asReversed()) {
                     if (row.id < oldest || !keep(row, previous.destinations.getValue(row.key))) break
                 }
             }
-            return OfflineCopy(now, rows.reversed(), destinations)
+            val recent = OfflineCopy(now, rows.reversed(), destinations)
+            return if (previous == null || previous.olderCount == 0) recent
+                else recent.extend(previous.rows.take(previous.olderCount), previous.destinations)
         }
     }
 }
 
-private fun OfflineCopy.withReads(reads: List<MessageUpdate.Flags>): OfflineCopy {
+internal fun OfflineCopy.withReads(reads: List<MessageUpdate.Flags>): OfflineCopy {
     if (reads.isEmpty()) return this
     val changed = rows.map { row ->
         val flag = reads.lastOrNull { it.all || row.id in it.ids } ?: return@map row
@@ -132,6 +157,8 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
     private var policies = emptyMap<String, TopicVisibility>()
     private var emptyLabel: String? = null
     private var connected = false
+    private val earlier = OlderMessages(client, scope, cache, state, now) { disconnect(denied = true) }
+    val older = earlier.state
 
     // Capture this receiver before starting a foreground request. An event that
     // invalidates its result will also replace the receiver.
@@ -139,12 +166,13 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
 
     internal fun disconnect(denied: Boolean = false) {
         connected = false
+        earlier.disconnect()
         muted = null
         if (denied) mutable.value.size?.let { replace(it, fetch = false) }
     }
 
     internal fun apply(changes: Set<Change>, workspace: Workspace) {
-        if (Change.Disconnected in changes) {
+        if (Change.Disconnected in changes || Change.AccessDenied in changes) {
             disconnect(Change.AccessDenied in changes)
             return
         }
@@ -194,6 +222,7 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
     }
 
     private fun update(updates: List<MessageUpdate>) {
+        earlier.receive(updates)
         val state = mutable.value
         val size = state.size ?: return
         val copy = state.copy
@@ -233,10 +262,12 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
                         replace(size, fetch = true, invalidate = false)
                         return@launch
                     }
+                    if (ids.firstOrNull() != result.first.firstOrNull()) earlier.boundary(null)
                     window = result.first
                     updated = result.second
                 }
                 queuedUpdates = null
+                if (arrivals) earlier.retain(updated)
                 mutable.value = OfflineState(size, updated, busy = true)
                 if (state.busy || updated != copy) writes.withLock { storage?.save?.invoke(size, updated) }
                 ensureActive()
@@ -263,7 +294,33 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
     }
     fun remove() = replace(null, fetch = false)
 
+    fun saveOlder(copy: OfflineCopy, key: String) {
+        val current = mutable.value
+        val size = current.size ?: return
+        if (!connected || current.copy !== copy || current.busy || current.problem != null) return
+        earlier.fetch(copy, key, window.firstOrNull() ?: return, muted ?: return, subscriptions ?: return,
+            policies, emptyLabel) { extended ->
+            // Serialize only the local write. A refresh or removal cancels this job and
+            // clears the queue; changes received while writing are applied afterwards.
+            val queue = mutableListOf<MessageUpdate>()
+            queuedUpdates = queue
+            mutable.value = mutable.value.copy(busy = true)
+            try {
+                writes.withLock { storage?.save?.invoke(size, extended) }
+                currentCoroutineContext().ensureActive()
+                mutable.value = OfflineState(size, extended)
+            } finally {
+                if (queuedUpdates === queue) {
+                    queuedUpdates = null
+                    mutable.value = mutable.value.copy(busy = false)
+                    if (queue.isNotEmpty()) update(queue)
+                }
+            }
+        }
+    }
+
     private fun replace(size: OfflineSize?, fetch: Boolean, invalidate: Boolean = true) {
+        earlier.reset(connected)
         request?.cancel()
         queuedUpdates = null
         window = emptyList()
@@ -324,6 +381,8 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
         writes.withLock { storage?.save?.invoke(size, copy) }
         currentCoroutineContext().ensureActive()
         window = page.messages.takeLast(size.limit).map { it.id }
+        if (page.oldest && page.messages.size <= size.limit)
+            earlier.boundary(if (page.historyLimited) OlderEnd.Restricted else OlderEnd.Oldest)
         mutable.value = OfflineState(size, copy)
     }
 }

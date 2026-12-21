@@ -200,7 +200,7 @@ The list shows who requested each export and whether it is ready, in progress, f
 | Feature | Available | Missing |
 | --- | --- | --- |
 | Notifications | Live updates while Rill is open. Optional background checks for DMs, mentions, followed topics and channels on Zulip feature level 366 or later. | Real-time Android push delivery. |
-| Offline messages | Search an encrypted copy of Recent for each account and draft replies to saved topics and DMs. | Older history and offline attachments. |
+| Offline messages | Search encrypted Recent messages, save earlier text from selected topics and DMs, and draft replies. | Keeping earlier history across refreshes and saving attachments offline. |
 | LaTeX | Fractions, roots, scripts, limits and double-struck symbols such as ℝ appear in messages and previews. Long equations wrap at operators or scroll sideways. | More complex layouts such as matrices show the original TeX instead. |
 | Search and links | Open conversation, message, built-in view and saved search links. | Some web filter combinations. Searches that follow a message after it moves cannot be shared as saved views. |
 | Sign-in | Browser sign-in through providers offered by the organization. | Native passkey sign-in. |
@@ -216,6 +216,10 @@ In **Account → Offline messages**, choose up to 75, 250 or 500 recent messages
 The copy contains text and stays readable for 24 hours. Long messages can reduce the number saved. Private channels and DMs can be included. Muted conversations, muted authors, collapsed messages, spoiler contents and media are excluded.
 
 In **Read offline**, search by sender, conversation or text. Select **Unread when saved** to see messages marked unread in the copy. While connected, Rill adds new messages and updates read status from live events without downloading the whole list again. Open a result and use the arrows to move between matches while keeping the surrounding messages visible. Reading the copy does not change read status.
+
+While connected, open a saved topic or DM and tap **Save older messages** if earlier history is available. You can add up to 75 messages across conversations. Recent messages take priority when space runs low. Adding history keeps the original expiry time. A fresh copy, including one made on reconnect, replaces the earlier history.
+
+![Saving earlier messages in Inbox layout, reading the three additions and finding an unread match](android/docs/offline-older.png)
 
 Choose **Write a reply** in a saved conversation. Rill keeps one separate draft per conversation as you type. You can reopen it with **Edit reply draft**. When connected, go to **Account → Local drafts**, open the reply, check the destination and tap **Send**. Rill never sends it automatically.
 

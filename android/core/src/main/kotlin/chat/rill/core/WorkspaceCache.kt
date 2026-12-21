@@ -69,6 +69,16 @@ internal class WorkspaceCache {
         private set
     private val connected get() = queue != null
     val recent: Page? get() = if (connected) pages[key(Feed.Recent)] else null
+
+    /** Only an exact conversation window can satisfy a previous-page request. */
+    fun before(chat: Conversation, anchor: Long, limit: Int): Page? {
+        if (!connected) return null
+        val page = pages[chat.key] ?: return null
+        val earlier = page.messages.takeWhile { it.id < anchor }
+        if (earlier.size < limit && !page.oldest) return null
+        val oldest = page.oldest && earlier.size <= limit
+        return Page(earlier.takeLast(limit), oldest, newest = false, historyLimited = oldest && page.historyLimited)
+    }
     private var channels = false
     private var unreadSnapshot = false
     val indexedUnreads get() = channels && unreadSnapshot

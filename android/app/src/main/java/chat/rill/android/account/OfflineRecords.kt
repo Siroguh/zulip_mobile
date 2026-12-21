@@ -14,15 +14,16 @@ internal object OfflineRecords {
             .put(row.timestamp).put(row.text).put(row.unread))
         val destinations = JSONArray()
         for (chat in copy.destinations.values) destinations.put(DraftRecords.destination(chat))
-        return JSONArray().put(2).put(copy.savedAt).put(rows).put(destinations).toString().toByteArray()
+        return JSONArray().put(3).put(copy.savedAt).put(rows).put(destinations).put(copy.olderCount).toString().toByteArray()
     }
 
     fun decode(bytes: ByteArray, size: OfflineSize, me: Person): OfflineCopy {
         val data = JSONArray(String(bytes, Charsets.UTF_8))
         val version = data.getInt(0)
-        require(version in 1..2)
+        require(version in 1..3)
         val rows = data.getJSONArray(2)
-        require(rows.length() <= size.limit)
+        val older = if (version == 3) data.getInt(4) else 0
+        require(older in 0..OfflineCopy.olderLimit && rows.length() - older in 0..size.limit)
         val messages = List(rows.length()) { index ->
             val row = rows.getJSONArray(index)
             OfflineRow(row.getLong(0), row.getString(1), row.getString(2), row.getString(3), row.getLong(4),
@@ -33,6 +34,7 @@ internal object OfflineRecords {
         val chats = data.getJSONArray(3)
         val destinations = List(chats.length()) { DraftRecords.destination(chats.getJSONObject(it), me) }.associateBy { it.key }
         require(destinations.size == chats.length() && destinations.keys == messages.map { it.key }.toSet())
-        return OfflineCopy(data.getLong(1), messages, destinations)
+        require(messages.zipWithNext().all { (a, b) -> a.id < b.id })
+        return OfflineCopy(data.getLong(1), messages, destinations, older)
     }
 }

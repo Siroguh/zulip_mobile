@@ -677,6 +677,225 @@ class WorkspaceTest {
         assertTrue(history.state.first { !it.busy }.copy!!.rows.single().unread)
     }
 
+    private suspend fun OfflineHistory.seedEarlier(client: Client, chat: Conversation = first): OfflineCopy {
+        val joined = Subscription(channel)
+        val state = Workspace(mutesLoaded = true, mutedUsers = setOf(42), subscriptions = mapOf(channel.id to joined))
+        apply(setOf(Change.Registered, Change.MutedUsers(state.mutedUsers), Change.Subscriptions(listOf(joined))), state)
+        receiver()!!(Page((100L..174L).map { id -> Message(id, client.me, if (id == 174L) chat else second,
+            id, "Recent", false, collapsed = id == 100L) }, false))
+        return this.state.first { !it.busy }.copy!!
+    }
+
+    @Test fun `known oldest and complete cached conversations avoid earlier requests but partial windows still fetch`() = runTest {
+        val client = Client()
+        val cache = WorkspaceCache()
+        cache.clear(registered = true)
+        val history = OfflineHistory(client, this, OfflineStorage(OfflineSize.Small) { _, _ -> }, cache)
+        val row = Message(174, client.me, first, 10, "Latest", false)
+        var saved = history.seedEarlier(client)
+        val exact = Workspace(screen = Screen.Thread(first), messages = listOf(row.copy(id = 5), row.copy(id = 10), row))
+        cache.remember(exact, cache.revision)
+        history.saveOlder(saved, first.key)
+        history.older.first { it.loading == null }
+        assertEquals(listOf(5L, 10L), history.state.value.copy!!.rows.take(2).map { it.id })
+        assertEquals(0, client.fetches)
+        assertEquals(listOf(10L), cache.before(first, 174, 1)!!.messages.map { it.id })
+        assertFalse(cache.before(first, 174, 1)!!.oldest)
+        cache.remember(exact.copy(more = true), cache.revision)
+        assertNull(cache.before(first, 174, 3))
+        history.apply(setOf(Change.History), Workspace())
+        history.receiver()!!(Page(listOf(row), true))
+        saved = history.state.first { !it.busy }.copy!!
+        assertEquals(OlderEnd.Oldest, history.older.value.boundary)
+        history.saveOlder(saved, first.key)
+        assertNull(history.older.value.loading)
+        assertEquals(0, client.fetches)
+        saved = history.seedEarlier(client)
+        client.pageFor = { _, _ -> client.fetches++; Page(listOf(row.copy(id = 8)), true) }
+        history.saveOlder(saved, first.key)
+        history.older.first { it.loading == null }
+        assertEquals(1, client.fetches)
+        assertEquals(8L, history.state.value.copy!!.rows.first().id)
+        cache.clear()
+        assertNull(cache.before(first, 174, 1))
+    }
+
+    @Test fun `live changes during an earlier write are applied after storage and invalidation wins over a late write`() = runTest {
+        val client = Client()
+        var stored: OfflineCopy? = null
+        var started = CompletableDeferred<Unit>()
+        var finish = CompletableDeferred<Unit>()
+        val history = OfflineHistory(client, this, OfflineStorage(OfflineSize.Small) { _, copy ->
+            if (copy?.olderCount == 1) {
+                started.complete(Unit)
+                withContext(NonCancellable) { finish.await() }
+            }
+            stored = copy
+        })
+        val row = Message(98, client.me, first, 10, "Earlier", false)
+        client.pageFor = { _, _ -> Page(listOf(row), true) }
+        history.saveOlder(history.seedEarlier(client), first.key)
+        started.await()
+        history.confirmed(MessageUpdate.Flags(setOf(98L), MessageUpdate.Flag.Read, false))
+        history.apply(setOf(Change.NewMessage, Change.MessageUpdates(listOf(MessageUpdate.New(row.copy(id = 175))))), Workspace())
+        finish.complete(Unit)
+        history.older.first { it.loading == null }
+        val updated = history.state.first { !it.busy }.copy!!
+        assertEquals(updated, stored)
+        assertTrue(updated.rows.first().unread)
+        assertEquals(175L, updated.rows.last().id)
+        started = CompletableDeferred()
+        finish = CompletableDeferred()
+        history.saveOlder(history.seedEarlier(client), first.key)
+        started.await()
+        history.mutesChanged(setOf(client.me.id))
+        assertNull(history.state.value.copy)
+        finish.complete(Unit)
+        history.receiver()!!(Page(listOf(row), true))
+        history.state.first { !it.busy }
+        assertTrue(stored!!.rows.isEmpty())
+        assertTrue(history.older.value.pages.isEmpty())
+    }
+
+    @Test fun `earlier text for one topic uses the raw window boundary and survives reads and live arrivals`() = runTest {
+        val client = Client()
+        val writes = mutableListOf<OfflineCopy?>()
+        val history = OfflineHistory(client, this, OfflineStorage(OfflineSize.Small) { _, copy -> writes.add(copy) }) { 500L }
+        val original = history.seedEarlier(client)
+        val reply = Message(96, client.me, first, 99, "Earlier note", true)
+        val wait = CompletableDeferred<Unit>()
+        var calls = 0
+        client.pageFor = { feed, position ->
+            assertEquals(Feed.Chat(first), feed)
+            assertEquals(Position.Before(100L), position)
+            calls++
+            wait.await()
+            Page(listOf(reply, reply.copy(id = 97, sender = Person(42, "Muted")), reply.copy(id = 98, collapsed = true),
+                reply.copy(id = 99, html = "<div class=\"spoiler-block\"><div class=\"spoiler-header\">Hint</div><div class=\"spoiler-content\">Hidden</div></div>"),
+                reply.copy(id = 100)), true, newest = false)
+        }
+        history.saveOlder(original, first.key)
+        history.saveOlder(original, first.key)
+        runCurrent()
+        assertEquals(first.key, history.older.value.loading)
+        val read = MessageUpdate.Flags(setOf(96), MessageUpdate.Flag.Read, true)
+        history.confirmed(read)
+        fun arrival(id: Long) = history.apply(setOf(Change.NewMessage,
+            Change.MessageUpdates(listOf(MessageUpdate.New(reply.copy(id = id, html = "New"))))), Workspace())
+        arrival(175L)
+        assertEquals(175L, history.state.first { !it.busy }.copy!!.rows.last().id)
+        wait.complete(Unit)
+        assertEquals(OlderEnd.Oldest, history.older.first { it.loading == null }.pages[first.key]?.end)
+        val saved = history.state.value.copy!!
+        assertEquals(2, saved.olderCount)
+        assertEquals(listOf(96L, 99L) + (101L..175L), saved.rows.map { it.id })
+        assertEquals("Hint", saved.rows[1].text)
+        assertFalse(saved.rows.first().unread)
+        assertTrue(OfflineSearch(saved).find("Earlier note", true).isEmpty())
+        history.saveOlder(saved, first.key)
+        history.confirmed(read.copy(enabled = false))
+        arrival(176L)
+        val updated = history.state.first { !it.busy }.copy!!
+        assertEquals(updated, writes.last())
+        assertEquals(saved.savedAt, updated.savedAt)
+        assertEquals(96L, OfflineSearch(updated).find("Earlier note", true).single().latest.id)
+        assertEquals(listOf(96L, 99L) + (102L..176L), updated.rows.map { it.id })
+        assertEquals(1, calls)
+        history.apply(setOf(Change.History), Workspace())
+        assertNull(history.state.value.copy)
+        assertTrue(history.older.value.pages.isEmpty())
+        history.remove()
+    }
+
+    @Test fun `older group DM pages skip hidden text reject another audience and retry without replacing Recent`() = runTest {
+        val client = Client()
+        val dm = Conversation.Direct.of(listOf(Person(9, "Pat"), Person(4, "Pat")), client.me)
+        val row = Message(99, client.me, dm, 1, "Earlier", false)
+        val history = OfflineHistory(client, this, null)
+        history.enable()
+        val original = history.seedEarlier(client, dm)
+        var calls = 0
+        client.pageFor = { feed, position ->
+            assertSame(dm, (feed as Feed.Chat).conversation)
+            assertEquals(Position.Before(if (calls == 0) 100 else 99), position)
+            when (++calls) {
+                1 -> Page(listOf(row.copy(collapsed = true)), false, newest = false)
+                2 -> Page(listOf(row.copy(id = 98, conversation = Conversation.Direct.of(dm.people.take(1), client.me))), true)
+                3 -> throw ChatFailure(Problem.Network)
+                else -> Page(listOf(row.copy(id = 98)), true, historyLimited = true)
+            }
+        }
+        suspend fun fetch(): OlderState {
+            history.saveOlder(original, dm.key)
+            return history.older.first { it.loading == null }
+        }
+        assertEquals(OlderPage(99, 0), fetch().pages[dm.key])
+        assertEquals(Problem.Server, fetch().failure?.second)
+        assertEquals(Problem.Network, fetch().failure?.second)
+        assertSame(original, history.state.value.copy)
+        assertEquals(OlderEnd.Restricted, fetch().pages[dm.key]?.end)
+        val saved = history.state.value.copy!!
+        assertSame(dm, saved.destinations[dm.key])
+        assertEquals(98L, saved.rows.first().id)
+    }
+
+    @Test fun `earlier messages share one limit and never displace Recent or renew expired copies`() = runTest {
+        val client = Client()
+        var clock = 500L
+        val history = OfflineHistory(client, this, OfflineStorage(OfflineSize.Small) { _, _ -> }) { clock }
+        val original = history.seedEarlier(client)
+        val row = Message(99, client.me, first, 10, "Older", false)
+        client.pageFor = { _, _ -> Page(listOf(row.copy(html = "x".repeat(130_000))), false) }
+        history.saveOlder(original, first.key)
+        assertEquals(OlderEnd.Full, history.older.first { it.loading == null }.pages[first.key]?.end)
+        assertSame(original, history.state.value.copy)
+        client.pageFor = { _, _ -> Page((25L..99L).map { row.copy(id = it, conversation = second) }, false) }
+        history.saveOlder(original, second.key)
+        history.older.first { it.loading == null }
+        val saved = history.state.value.copy!!
+        assertEquals(75, saved.olderCount)
+        assertEquals(original.rows, saved.rows.drop(75))
+        history.saveOlder(saved, second.key)
+        assertNull(history.older.value.loading)
+        val next = history.seedEarlier(client)
+        clock += OfflineCopy.lifetime
+        history.saveOlder(next, first.key)
+        assertNull(history.older.value.loading)
+    }
+
+    @Test fun `older saves retry a failed write and discard responses after disconnect removal or denial`() = runTest {
+        val client = Client()
+        var stored: OfflineCopy? = null
+        var fail = true
+        val history = OfflineHistory(client, this, OfflineStorage(OfflineSize.Small) { _, copy ->
+            if (fail && copy?.olderCount == 1) throw ChatFailure(Problem.Storage)
+            stored = copy
+        })
+        val original = history.seedEarlier(client)
+        val row = Message(99, client.me, first, 10, "Older", false)
+        client.pageFor = { _, _ -> withContext(NonCancellable) { delay(100) }; Page(listOf(row), false) }
+        history.saveOlder(original, first.key)
+        assertEquals(Problem.Storage, history.older.first { it.loading == null }.failure?.second)
+        assertSame(original, stored)
+        fail = false
+        history.saveOlder(original, first.key)
+        history.older.first { it.loading == null }
+        assertEquals(1, stored!!.olderCount)
+        val saved = history.seedEarlier(client)
+        history.saveOlder(saved, first.key); runCurrent()
+        history.disconnect(); advanceUntilIdle()
+        assertSame(saved, stored)
+        assertFalse(history.older.value.connected)
+        history.saveOlder(history.seedEarlier(client), first.key); runCurrent()
+        history.remove(); advanceUntilIdle()
+        assertNull(stored)
+        history.enable()
+        client.pageFor = { _, _ -> throw ChatFailure(Problem.Forbidden) }
+        history.saveOlder(history.seedEarlier(client), first.key); advanceUntilIdle()
+        assertNull(stored)
+        assertNull(history.state.value.copy)
+    }
+
     @Test fun `first offline save reuses a live Recent window but manual refresh and invalidation fetch again`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)
