@@ -390,6 +390,8 @@ In **Channel folders**, toggle grouping separately for the Channels tab (feature
 
 From a channel’s topic list, choose **View actions → Channel information** to see its description, history policy and subscribers, or to leave. Search subscribers to remove a person or choose **Add subscribers** to invite someone from the organization. Review access to private history and choose whether Notification Bot should send a direct message when adding (feature level 397+) or removing (515+) someone. Earlier servers notify only on addition. Membership changes are subject to server permissions. The demo keeps changes in memory and sends no notifications.
 
+Search by name or account ID in either subscriber list. Each list keeps its own search and scroll position when you switch lists or return from a review. Check the ID beside the name before confirming, especially when two people share a name.
+
 In **View actions → Channel preferences**, pin or mute a channel, set a personal color and override desktop, sound, push, email or wildcard notifications. **Default** uses your account setting. Pinned channels come first. Muted channels are hidden from Recent except for followed or explicitly unmuted topics.
 
 **Channel information → Edit channel** changes the name, description, visibility, private history and topic policy. Expanding access to history requires confirmation. Channel information also offers the channel email address and archiving. **Channels → + → Archived channels** lets you unarchive (Zulip 11.0 feature level 388). Archived history stays readable. The demo retains failed scheduled messages for rescheduling after unarchiving.

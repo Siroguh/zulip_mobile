@@ -6585,6 +6585,39 @@ class WorkspaceTest {
         assertEquals(Screen.Home(Tab.Channels), store.state.value.screen)
     }
 
+    @Test fun `adding subscribers reads membership ids and one directory with fresh exclusions on each visit`() = runTest {
+        val source = Client()
+        val alex = Person(30, "Alex")
+        val sam = Person(3, "Sam")
+        val other = Person(4, "SAM")
+        var members = setOf(alex.id)
+        var ids = 0
+        var users = 0
+        val client = object : ChatClient by source {
+            override suspend fun subscribers(id: Long): List<Person> = error("resolved members before fetching the same users again")
+            override suspend fun subscriberIds(id: Long) = members.also { ids++ }
+            override suspend fun people() = listOf(other, alex, source.me, sam).also { users++ }
+        }
+        val channels = WorkspaceStore(client, this).channels
+        channels.details(channel, joined = true); advanceUntilIdle()
+        fun open(): ChannelPanel.Members {
+            channels.members(adding = true); advanceUntilIdle()
+            return channels.state.value!!.panel as ChannelPanel.Members
+        }
+        val panel = open()
+        assertEquals(1, ids); assertEquals(1, users)
+        assertSame(panel.people, panel.matching("  "))
+        assertEquals(listOf(sam, other), panel.matching(" saM "))
+        assertEquals(sam, panel.matching(" #3 ").single())
+        assertEquals(other, panel.matching("4").single())
+        assertTrue(panel.matching("#03").isEmpty()); assertTrue(panel.matching("#30").isEmpty())
+        members = setOf(sam.id, source.me.id)
+        val refreshed = open()
+        assertEquals(listOf(alex, other), refreshed.people)
+        assertTrue(refreshed.matching("#3").isEmpty())
+        assertEquals(2, ids); assertEquals(2, users)
+    }
+
     @Test fun `subscriber notifications use separate add and removal capabilities and never affect self subscriptions`() = runTest {
         val base = Client()
         val maya = Person(2, "Maya")

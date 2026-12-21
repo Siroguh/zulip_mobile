@@ -87,7 +87,15 @@ sealed interface ChannelPanel {
     class Permissions(val access: ChannelPermissions, val changed: Boolean = false,
                            val saved: ChannelRule? = null) : ChannelPanel
     data class Archived(val items: List<ChannelInfo> = emptyList()) : ChannelPanel
-    data class Members(val details: Details, val people: List<Person>, val adding: Boolean, val canNotify: Boolean) : ChannelPanel
+    data class Members(val details: Details, val people: List<Person>, val adding: Boolean, val canNotify: Boolean) : ChannelPanel {
+        fun matching(query: String): List<Person> {
+            val term = query.trim()
+            if (term.isEmpty()) return people
+            val digits = term.removePrefix("#")
+            val id = digits.toLongOrNull()?.takeIf { it.toString() == digits }
+            return people.filter { it.id == id || it.name.contains(term, true) }
+        }
+    }
     data class Options(val original: Subscription, val input: ChannelOptions = original.options,
                        val reset: Map<ChannelAlert, Boolean>? = null, val changed: Boolean = false) : ChannelPanel {
         val valid get() = input != original.options && (input.color == original.options.color || input.validColor)
@@ -626,12 +634,13 @@ class Channels(
             else -> return
         }
         run {
-            val members = client.subscribers(details.info.channel.id)
-            val people = if (!adding) members else {
-                val ids = members.mapTo(mutableSetOf()) { it.id }
-                client.people().filterNot { it.id in ids || it.id == client.me.id }
+            val id = details.info.channel.id
+            val people = if (!adding) client.subscribers(id).orderedPeople() else {
+                // Resolving existing subscribers to names would fetch the user directory twice.
+                val subscribed = client.subscriberIds(id)
+                client.people().orderedPeople(subscribed, client.me.id)
             }
-            ChannelPanel.Members(details, people.sortedBy { it.name.lowercase() }, adding, canNotifySubscriber(featureLevel, adding))
+            ChannelPanel.Members(details, people, adding, canNotifySubscriber(featureLevel, adding))
         }
     }
 

@@ -281,9 +281,7 @@ class UserGroups(private val client: ChatClient, private val scope: CoroutineSco
         request = scope.launch {
             try {
                 val candidates = if (mentions) client.mentionPeople() else null
-                val rows = candidates?.people ?: client.people()
-                fun ordered() = rows.sortedWith(compareBy<Person, String>(String.CASE_INSENSITIVE_ORDER) { it.name }.thenBy { it.id })
-                val people = if (rows.size < 512) ordered() else withContext(Dispatchers.Default) { ordered() }
+                val people = (candidates?.people ?: client.people()).orderedPeople()
                 val groups = try { client.groups() } catch (e: ChatFailure) {
                     // Guests can still mention people even when they cannot list groups.
                     ensureActive()

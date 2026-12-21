@@ -20,6 +20,16 @@ import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
 
+private class SubscriberSearch {
+    val list = LazyListState()
+    var query by mutableStateOf("")
+        private set
+    fun search(value: String) {
+        if (value.trim() != query.trim()) list.requestScrollToItem(0)
+        query = value
+    }
+}
+
 @Composable
 internal fun ChannelDialog(channels: Channels, me: Person, organization: String, folders: List<ChannelFolder>, preferences: PreferenceState, alertsOnly: Boolean,
                            openFeed: (Channel) -> Unit) {
@@ -88,6 +98,10 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
         is ChannelPanel.Members -> stringResource(if (panel.adding) R.string.add_subscribers else R.string.subscribers)
         is ChannelPanel.Permissions -> stringResource(R.string.channel_permissions)
     }
+    // Both lists keep their position while the other list or a review is open.
+    val searches = if (panel is ChannelPanel.Members) remember(panel.details.info.channel.id) {
+        SubscriberSearch() to SubscriberSearch()
+    } else null
     if (person != null && panel is ChannelPanel.Members) {
         SubscriberReview(person, panel.details.info, panel.adding, panel.canNotify, enabled, { selected = null }) { notify ->
             selected = null
@@ -208,18 +222,23 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
                     }
                 }
                 is ChannelPanel.Members -> {
-                    var query by remember(panel.adding) { mutableStateOf("") }
+                    val search = requireNotNull(searches).let { if (panel.adding) it.second else it.first }
+                    val query = search.query
                     Text("#${panel.details.info.channel.name}", style = type.titleSmall)
-                    Field(query, { query = it }, stringResource(R.string.filter_people), icon = R.drawable.ms_search)
-                    val results = panel.people.filter { it.name.contains(query.trim(), true) }
+                    Field(query, search::search, stringResource(R.string.find_user), icon = R.drawable.ms_search) {
+                        if (query.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { search.search("") }
+                    }
+                    val results = remember(panel.people, query.trim()) { panel.matching(query) }
                     if (enabled && results.isEmpty()) Text(stringResource(R.string.no_matches))
-                    LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                    LazyColumn(Modifier.heightIn(max = 380.dp), state = search.list) {
                         items(results, key = { it.id }) { user ->
                             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(user.name, Modifier.weight(1f), style = type.bodyLarge)
+                                Text("#${user.id}", style = type.bodySmall, color = palette.onSurfaceVariant)
                                 if (panel.details.joined && user.id != me.id) Tool(
                                     if (panel.adding) R.drawable.ms_add else R.drawable.ms_close,
-                                    stringResource(if (panel.adding) R.string.add_person else R.string.remove_person, user.name)
+                                    stringResource(if (panel.adding) R.string.add_person else R.string.remove_person,
+                                        stringResource(R.string.user_identity, user.name, user.id))
                                 ) { if (enabled) selected = user }
                             }
                             HorizontalDivider(color = palette.outlineVariant)
@@ -267,7 +286,8 @@ internal fun SubscriberReview(person: Person, info: ChannelInfo, adding: Boolean
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
             failure?.let { ProblemText(it) }
-            Text(stringResource(if (adding) R.string.add_to_channel else R.string.remove_from_channel, person.name, info.channel.name))
+            Text(stringResource(if (adding) R.string.add_to_channel else R.string.remove_from_channel,
+                stringResource(R.string.user_identity, person.name, person.id), info.channel.name))
             if (info.channel.private) Text(stringResource(when {
                 !adding -> R.string.loses_private_access
                 info.sharedHistory -> R.string.shared_history
