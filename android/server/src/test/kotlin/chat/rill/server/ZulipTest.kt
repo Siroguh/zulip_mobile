@@ -2640,7 +2640,7 @@ class ZulipTest {
             assertNull(load(queue.replace("realm_description", "other_field")))
             assertNull(load(queue.replace("\"Northstar\"", "false")))
             val current = requireNotNull(load(queue))
-            assertEquals(OrganizationProfile("Northstar", "Welcome to **Northstar**.", OrganizationType.Business), current)
+            assertEquals(OrganizationProfile("Northstar", "Welcome to **Northstar**.", OrganizationType.Business, false), current)
             suspend fun patch(next: OrganizationProfile, body: String) {
                 server.reply("""{"result":"success"}""")
                 client.setOrganizationProfile(current, next)
@@ -2654,10 +2654,48 @@ class ZulipTest {
             patch(current.copy(name = "Team", description = "**Hello**\nA + B"), "name=Team&description=**Hello**\nA + B")
             patch(current.copy(type = OrganizationType.CommercialEducation), "org_type=35")
             patch(current.copy(type = OrganizationType.Other, description = ""), "description=&org_type=1000")
+            patch(current.copy(directoryConsent = true), "want_advertise_in_communities_directory=true")
+            patch(current.copy(directoryConsent = true, type = OrganizationType.Community), "org_type=90&want_advertise_in_communities_directory=true")
             server.reply(queue); server.reply(fixture("organization-profile-events")); server.reply("{}")
             val events = withTimeout(5_000) { client.changes().take(2).toList().last() }
             assertTrue(Change.OrganizationProfileChanged in events)
         }
+    }
+
+    @Test fun `communities directory requires explicit consent metadata and refreshes independently of profile text`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val queue = fixture("organization-privacy-queue")
+            suspend fun load(snapshot: String): OrganizationProfile {
+                server.reply(snapshot); server.reply("{}")
+                val value = requireNotNull(client.organizationDefaults().profile)
+                repeat(2) { server.takeRequest() }
+                return value
+            }
+            assertNull(load(queue.replace("525", "128")).directoryConsent)
+            assertNull(load(queue.replace("realm_want_advertise", "ignored")).directoryConsent)
+            for (bad in listOf("null", "0", "\"true\"", "{}"))
+                assertNull(load(queue.replace("directory\":false", "directory\":$bad")).directoryConsent)
+            val allowed = load(queue.replace("525", "129").replace("directory\":false", "directory\":true"))
+            assertEquals(true, allowed.directoryConsent)
+            server.reply("""{"result":"success"}""")
+            client.setOrganizationProfile(allowed, allowed.copy(directoryConsent = false))
+            assertEquals("want_advertise_in_communities_directory=false", server.takeRequest().body!!.utf8())
+            server.reply(queue); server.reply(fixture("community-directory-events")); server.reply("{}")
+            val update = withTimeout(5_000) { client.changes().take(2).toList().last() }
+            assertTrue(Change.OrganizationProfileChanged in update)
+            assertFalse(Change.Joining in update || Change.OrganizationPermissions in update)
+        }
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val original = demo.organizationDefaults()
+        val before = requireNotNull(original.profile)
+        val consent = before.copy(directoryConsent = true)
+        demo.setOrganizationProfile(before, consent)
+        val changed = demo.organizationDefaults()
+        assertEquals(consent, changed.profile)
+        assertEquals(original.permissions, changed.permissions); assertEquals(original.joining, changed.joining)
+        demo.setOrganizationProfile(consent, before)
+        assertEquals(before, demo.organizationDefaults().profile)
     }
 
     @Test fun `default avatar sources accept only supported codes and change one organization field`() = runBlocking {

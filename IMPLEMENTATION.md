@@ -164,7 +164,7 @@ To let everyone reply to announcements, leave **Send messages** open and restric
 | Message rules | In **Organization settings → Editing, deletion and moves**, allow or disable editing, choose which history readers see, and set separate time limits for edits, deletions, topic moves and channel moves. |
 | Moderation requests | Owners and administrators can choose a private channel for new reports or turn reporting off. Check the channel’s membership before saving. Existing reports stay in their original channel. |
 | Automated notices | Choose where to announce new channels, new members and Zulip updates. Review who can read each announcement or turn it off. On Zulip 12.0 and later, choose whether to post settings changes in the affected channel. |
-| Organization profile | Review and edit the public name and Markdown description. On Zulip 6.0 and later, choose the organization type used for onboarding. |
+| Organization profile | Review and edit the public name and Markdown description. On Zulip 6.0 and later, choose the organization type used for onboarding and allow or withdraw permission to appear in the Zulip communities directory. |
 | User identity | In **Organization settings → User identity**, restrict changes to names, email addresses and profile pictures. On Zulip 9.0 and later, require unique names for new accounts and name changes. |
 | Profile pictures | On Zulip 12.0 and later, owners and administrators can open **Organization settings → New user defaults → Default profile pictures** and choose Jdenticon or Gravatar for future members. Existing pictures stay the same. |
 | Calls | On Zulip 8.0 and later, owners and administrators can choose a service in **Organization settings → Call provider**. Select **None** to hide **Add call link** or choose **Jitsi Meet** to use a custom HTTPS server. Review the change before saving. |
@@ -176,6 +176,10 @@ Turning off server draft synchronization deletes the account’s drafts on Zulip
 ![Server draft deletion confirmation, personal language selection and organization language settings](android/docs/settings.png)
 
 ![Organization profile, available organization types and review of a change from Business to Research](android/docs/organization-profile.png)
+
+Directory consent leaves registration and web access unchanged. Zulip chooses which eligible communities to list. Self-hosted communities must contact Zulip support separately.
+
+![Communities directory consent, review before granting permission and review before withdrawal](android/docs/community-directory.png)
 
 ![User identity settings, review of the unique name requirement and the four restrictions enabled](android/docs/user-identity.png)
 

@@ -20,6 +20,18 @@ class OrganizationProfileTest {
         assertNull(before.applyEdits(initial, chosen).type)
     }
 
+    @Test fun `directory consent survives unrelated profile edits and cannot be introduced without server support`() {
+        val original = before.copy(directoryConsent = false)
+        val grant = before.copy(directoryConsent = true)
+        assertFalse(before.canChangeTo(grant)); assertFalse(grant.canChangeTo(before))
+        assertTrue(original.canChangeTo(grant)); assertTrue(grant.canChangeTo(original))
+        val renamed = original.copy(name = "Second")
+        assertEquals(grant.copy(name = "Second"), grant.applyEdits(original, renamed))
+        assertEquals(grant.copy(name = "Second"), renamed.applyEdits(original, grant))
+        assertEquals(before, before.applyEdits(original, grant))
+        assertEquals(original, original.applyEdits(before, grant))
+    }
+
     @Test fun `preserve other people's edits to untouched fields when reviewing conflicts`() {
         val mine = before.copy(description = "")
         val theirs = before.copy(name = "Second")

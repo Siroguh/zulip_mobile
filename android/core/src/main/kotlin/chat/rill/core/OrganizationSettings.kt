@@ -206,8 +206,9 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
             moderation = moderation, notices = notices,
             messages = defaults.messages.takeIf { admin && defaults.level >= 162 },
             identity = defaults.identity.filterKeys { admin && defaults.level >= it.level },
-            profile = defaults.profile?.takeIf { admin && it.valid }?.let {
-                if (defaults.level >= OrganizationType.LEVEL) it else it.copy(type = null)
+            profile = defaults.profile?.takeIf { admin && it.valid }?.let { profile ->
+                profile.copy(type = profile.type.takeIf { defaults.level >= OrganizationType.LEVEL },
+                    directoryConsent = profile.directoryConsent.takeIf { defaults.level >= OrganizationProfile.DIRECTORY_LEVEL })
             })
     }
 

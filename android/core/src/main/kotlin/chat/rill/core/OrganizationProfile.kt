@@ -8,23 +8,28 @@ enum class OrganizationType(val code: Int) {
 }
 
 /** A missing or unfamiliar type leaves the public text independently editable. */
-data class OrganizationProfile(val name: String, val description: String, val type: OrganizationType? = null) {
+data class OrganizationProfile(val name: String, val description: String, val type: OrganizationType? = null,
+                               val directoryConsent: Boolean? = null) {
     val nameLength get() = name.codePointCount(0, name.length)
     val descriptionLength get() = description.codePointCount(0, description.length)
     val valid get() = name.isNotBlank() && name.none { it.isISOControl() } && nameLength <= NAME_LIMIT &&
         descriptionLength <= DESCRIPTION_LIMIT && '\u0000' !in description
 
-    fun canChangeTo(next: OrganizationProfile) = next.valid && next != this && (type == next.type ||
-        type != null && next.type != null && next.type != OrganizationType.Unspecified)
+    fun canChangeTo(next: OrganizationProfile) = next.valid && next != this &&
+        (directoryConsent == null) == (next.directoryConsent == null) &&
+        (type == next.type || type != null && next.type != null && next.type != OrganizationType.Unspecified)
 
     fun applyEdits(original: OrganizationProfile, edited: OrganizationProfile) = OrganizationProfile(
         if (edited.name == original.name) name else edited.name,
         if (edited.description == original.description) description else edited.description,
         if (type == null || edited.type == original.type) type else edited.type,
+        if (directoryConsent == null || original.directoryConsent == null || edited.directoryConsent == original.directoryConsent)
+            directoryConsent else edited.directoryConsent ?: directoryConsent,
     )
 
     companion object {
         const val NAME_LIMIT = 40
         const val DESCRIPTION_LIMIT = 1000
+        const val DIRECTORY_LEVEL = 129
     }
 }

@@ -1,0 +1,3 @@
+{"events":[
+  {"id":4,"type":"realm","op":"update_dict","data":{"want_advertise_in_communities_directory":true}}
+]}

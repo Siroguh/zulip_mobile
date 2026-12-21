@@ -1,6 +1,11 @@
 <resources>
     <string name="org_profile">Organization profile</string>
     <string name="org_profile_name">Organization name</string>
+    <string name="org_directory_consent">Allow listing in the Zulip communities directory</string>
+    <string name="org_directory_allowed">Directory listing: Allowed</string>
+    <string name="org_directory_denied">Directory listing: Not allowed</string>
+    <string name="org_directory_scope">Zulip may publish the organization’s name, logo, link, profile details and size. Listing is not guaranteed. Zulip Cloud lists communities with open registration or public web access. Self-hosted communities must contact Zulip support separately. This setting does not change access.</string>
+    <string name="org_directory_revoke">Withdraw permission for Zulip to list this organization. Registration and public web access stay the same.</string>
     <string name="org_type_label">Organization type: %1$s</string>
     <string name="org_type_help">Zulip uses this type to tailor onboarding and Welcome Bot messages for new members.</string>
     <string name="org_type_unspecified">Unspecified</string>

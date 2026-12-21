@@ -207,6 +207,8 @@ Owners and administrators can change the name and Markdown description shown bef
 
 On Zulip 6.0 (feature level 128) and later, **Organization type** lets you choose the category Zulip uses for onboarding and Welcome Bot messages. Review both the current and proposed type before saving. Once a type has been saved, you can choose another category but cannot return to **Unspecified**. If the server omits the type or reports a newer category Rill does not recognize, you can still edit the name and description.
 
+At feature level 129 or later, **Allow listing in the Zulip communities directory** lets you grant or withdraw permission for Zulip to publish the organization’s name, logo, link, profile details and size. Review the current and proposed permission before saving. This leaves registration and anonymous access unchanged. [Zulip chooses which communities to list](https://zulip.com/help/communities-directory). Zulip Cloud currently requires open registration or public web access. Self-hosted administrators must contact Zulip support separately.
+
 Under **Account → Organization settings → User identity**, owners and administrators can prevent people from changing their names, email addresses or profile pictures. Owners and administrators retain access to their own details. Restrictions enforced by the server appear as checked, disabled options. Choose an option to review the change, then **Save** or **Cancel**. Each save changes only that rule.
 
 On Zulip 9.0 (feature level 246) and later, **Require unique names** applies to new accounts and name changes. Zulip checks capitalization and equivalent Unicode spellings. Enabling this rule leaves existing duplicate names in place.

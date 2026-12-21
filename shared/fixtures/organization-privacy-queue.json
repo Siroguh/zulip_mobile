@@ -2,6 +2,7 @@
   "queue_id":"organization-privacy", "last_event_id":3, "zulip_feature_level":525,
   "realm_plan_type":3, "realm_message_retention_days":-1,
   "realm_name":"Northstar", "realm_description":"Welcome to **Northstar**.", "realm_org_type":10,
+  "realm_want_advertise_in_communities_directory":false,
   "server_name_changes_disabled":false, "realm_name_changes_disabled":false,
   "server_avatar_changes_disabled":false, "realm_avatar_changes_disabled":false,
   "realm_default_avatar_source":"J",

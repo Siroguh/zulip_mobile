@@ -7303,6 +7303,42 @@ class WorkspaceTest {
         assertEquals(listOf(IdentityRule.UniqueNames to true), writes)
     }
 
+    @Test fun `listing consent requires a current administrator review and reconciles a lost response`() = runTest {
+        var level = 128
+        var role = UserRole.Owner
+        var profile = OrganizationProfile("Office", "About", OrganizationType.Business, directoryConsent = false)
+        val writes = mutableListOf<Boolean?>()
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = role
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false),
+                level = level, profile = profile)
+            override suspend fun setOrganizationProfile(before: OrganizationProfile, next: OrganizationProfile) {
+                assertEquals(profile, before)
+                writes += next.directoryConsent
+                profile = next
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        fun panel() = requireNotNull(settings.state.value)
+        fun change(allowed: Boolean) {
+            settings.changeProfile(panel(), requireNotNull(panel().profile).copy(directoryConsent = allowed))
+            advanceUntilIdle()
+        }
+        settings.open(); advanceUntilIdle(); assertNull(panel().profile?.directoryConsent); change(true)
+        level = 129; settings.open(); advanceUntilIdle()
+        val old = panel()
+        profile = profile.copy(name = "Second")
+        change(true); assertTrue(panel().changed)
+        settings.changeProfile(old, requireNotNull(old.profile).copy(directoryConsent = true)); advanceUntilIdle()
+        role = UserRole.Administrator; change(true); assertTrue(panel().changed); assertTrue(writes.isEmpty())
+        change(true); assertNull(panel().failed); assertEquals(true, panel().profile?.directoryConsent)
+        assertEquals("Second", panel().profile?.name)
+        change(false); assertNull(panel().failed); assertEquals(false, panel().profile?.directoryConsent)
+        role = UserRole.Member; change(true); assertNull(panel().profile)
+        assertEquals(listOf(true, false), writes)
+    }
+
     @Test fun `organization type edits recheck the reviewed classification server level and administrator role`() = runTest {
         var level = 128
         var role = UserRole.Administrator

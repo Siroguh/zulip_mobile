@@ -67,6 +67,10 @@ internal fun OrganizationProfileDialog(panel: OrganizationPanel, settings: Organ
                 if (review) {
                     Text(stringResource(R.string.org_profile_proposed), style = type.titleSmall)
                     ProfileText(draft, organization, render = false)
+                    if (draft.directoryConsent != current.directoryConsent) {
+                        Text(stringResource(if (draft.directoryConsent == true) R.string.org_directory_scope else R.string.org_directory_revoke),
+                            style = type.bodyMedium)
+                    }
                     if (draft.description.isNotBlank()) {
                         Text(stringResource(R.string.org_profile_preview), style = type.titleSmall)
                         ProfileText(draft, organization, render = true)
@@ -80,6 +84,13 @@ internal fun OrganizationProfileDialog(panel: OrganizationPanel, settings: Organ
                     ProfileCount(draft.descriptionLength, OrganizationProfile.DESCRIPTION_LIMIT)
                     draft.type?.let { value ->
                         TypePicker(value, before.type, ready && !conflict) { draft = draft.copy(type = it) }
+                    }
+                    draft.directoryConsent?.let { consent ->
+                        HorizontalDivider(color = palette.outlineVariant)
+                        Option(consent, R.string.org_directory_consent, ready && !conflict && panel.problem == null) {
+                            draft = draft.copy(directoryConsent = it)
+                        }
+                        Text(stringResource(R.string.org_directory_scope), style = type.bodySmall, color = palette.onSurfaceVariant)
                     }
                     if (draft.name.isBlank()) Text(stringResource(R.string.org_profile_required), color = palette.error)
                     if (conflict) TextButton({ before = current; draft = current }, enabled = ready) {
@@ -149,6 +160,9 @@ private fun ProfileText(value: OrganizationProfile, organization: String, render
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(value.name, style = type.titleMedium)
             if (!render) value.type?.let { Text(stringResource(R.string.org_type_label, stringResource(it.label)), style = type.bodyMedium) }
+            if (!render) value.directoryConsent?.let {
+                Text(stringResource(if (it) R.string.org_directory_allowed else R.string.org_directory_denied), style = type.bodyMedium)
+            }
             if (value.description.isBlank()) Text(stringResource(R.string.org_profile_empty), style = type.bodyMedium)
             else if (render) CompositionLocalProvider(LocalEditPreview provides true) {
                 MessageText(remember(value.description) {

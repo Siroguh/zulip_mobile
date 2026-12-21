@@ -556,7 +556,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                         else -> null
                     }
                     messagePolicy = messagePolicy.updated(::setting)
-                    if (setting("name") != null || setting("description") != null || setting("org_type") != null)
+                    if (setting("name") != null || setting("description") != null || setting("org_type") != null || setting(DIRECTORY_CONSENT) != null)
                         changes.add(Change.OrganizationProfileChanged)
                     if (IdentityRule.entries.any { setting(it.property) != null }) changes.add(Change.IdentityRules)
                     if (setting(CHANNEL_EVENTS) != null || Announcement.entries.any { setting(it.property) != null })

@@ -44,7 +44,8 @@
       "replying-to-messages", "share-and-upload-files", "emoji-and-emoticons", "animated-gifs",
       "link-to-a-message-or-conversation", "configure-how-links-open", "mention-a-user-or-group", "marking-messages-as-read",
       "dark-theme", "line-spacing", "enable-full-width-display", "configure-organization-language", "configure-default-profile-pictures", "code-blocks", "restrict-direct-messages",
-      "enable-moderation-requests", "configure-automated-notices", "restrict-permissions-of-new-members", "public-access-option"],
+      "enable-moderation-requests", "configure-automated-notices", "restrict-permissions-of-new-members", "public-access-option",
+      "communities-directory"],
     "partial": [
       "change-your-language", "font-size", "manage-inactive-channels", "direct-messages", "emoji-reactions", "finding-a-conversation-to-read", "list-of-topics",
       "logging-in", "logging-out", "join-a-zulip-organization", "create-an-organization", "protect-your-account", "switching-between-organizations", "reading-conversations", "recent-conversations",
