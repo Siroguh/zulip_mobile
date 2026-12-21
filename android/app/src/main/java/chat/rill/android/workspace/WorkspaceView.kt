@@ -303,7 +303,8 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                     dispatch(Action.Find(query, scope))
                 }
             }
-            Field(input, ::updateFilter, stringResource(hint),
+            // Losing focus can emit a final selection change after a link closed Search.
+            Field(input, { if (filter != null) updateFilter(it) }, stringResource(hint),
                 Modifier.padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(searchFocus), icon = R.drawable.ms_search, maxLines = 1,
                 keyboard = KeyboardOptions(imeAction = if (state.feed != null) ImeAction.Search else ImeAction.Done),
                 actions = KeyboardActions(onSearch = { submit(value) })) {
@@ -320,7 +321,11 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (recent) filters()
                     if (link != null) AssistChip(onClick = { updateFilter(null); store.links.open(link) },
-                        label = { Text(stringResource(if (link is ConversationLink.Results) R.string.open_search_link else R.string.open_link), style = type.labelMedium) })
+                        label = { Text(stringResource(when (link) {
+                            is ConversationLink.Results -> R.string.open_search_link
+                            is ConversationLink.View -> R.string.open_view_link
+                            else -> R.string.open_link
+                        }), style = type.labelMedium) })
                     if (value.isNotBlank() && searchScope != null) AssistChip(onClick = { submit(value) },
                         label = { Text(stringResource(R.string.search_here), style = type.labelMedium) })
                     if (value.isNotBlank()) AssistChip(onClick = { submit(value, null) },

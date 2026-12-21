@@ -361,14 +361,34 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private suspend fun registeredWorkspace(): Workspace = withTimeoutOrNull(15_000) { state.first { it.mutesLoaded } }
         ?: throw ChatFailure(Problem.Network)
 
-    val links = ConversationLinks(client, scope, cache, { state.value }, { preferences.state.value.featureLevel }, ::registeredWorkspace, verifyExternal = { screen ->
+    private fun checkLinkEditors() {
+        val delivery = schedule.state.value
+        val saved = library.state.value
+        if (current.inspection?.detail == Detail.Edit || views.state.value.editor != null ||
+            delivery?.editing != null || delivery?.confirmed != null || delivery?.busy == true ||
+            saved?.editing != null || saved?.busy == true) throw ChatFailure(Problem.Forbidden)
+    }
+
+    private fun openLinkedView(destination: BuiltInView) {
+        checkLinkEditors()
+        val view = NavigationView(destination.fragment, pinned = false)
+        if (!view.available(preferences.state.value.featureLevel) || current.inspection != null || current.moving != null)
+            throw ChatFailure(Problem.Forbidden)
+        schedule.close()
+        library.close()
+        browseDrafts(false)
+        openView(view)
+    }
+
+    val links = ConversationLinks(client, scope, cache, { state.value }, { preferences.state.value.featureLevel }, ::registeredWorkspace,
+        ::openLinkedView, verifyExternal = { screen ->
         val chat = (screen as? Screen.Thread)?.chat
         if (chat is Conversation.Direct) {
             // Account activation can finish before the first registration snapshot.
             val ready = registeredWorkspace()
             if (chat.mutedDirect(ready.mutedUsers)) throw ChatFailure(Problem.Forbidden)
         }
-        if (current.inspection?.detail == Detail.Edit) throw ChatFailure(Problem.Forbidden)
+        checkLinkEditors()
     }) { screen, messageLink, returnAnchor ->
         if (folders.state.value.open) folders.back()
         composer.close()
@@ -623,7 +643,6 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     fun openView(view: NavigationView) {
         if (!view.available(preferences.state.value.featureLevel) || views.state.value.editor != null) return
-        if (view.builtIn == BuiltInView.Reminders && !savedFeatures().available(ScheduleKind.Reminders)) return
         views.back()
         when (view.builtIn) {
             BuiltInView.Recent -> dispatch(Action.Select(Tab.Recent))

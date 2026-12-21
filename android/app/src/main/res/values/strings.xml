@@ -1220,6 +1220,9 @@
     <string name="copy_channel_link">Copy link to channel</string>
     <string name="copy_search_link">Copy link to search</string>
     <string name="open_search_link">Open search</string>
+    <string name="open_view_link">Open view</string>
+    <string name="copy_view_link">Copy link to %1$s</string>
+    <string name="view_choose_account">Choose an account to see its own version of this view.</string>
     <string name="search_choose_account">Choose an account to run this search. Personal filters use that account’s settings and messages.</string>
     <string name="copy_topic_link">Copy link to topic</string>
     <string name="topic_name_links">Links in topic name</string>
@@ -1232,10 +1235,10 @@
     <string name="copy_dm_link">Copy link to conversation</string>
     <string name="opening_link">Opening link…</string>
     <string name="open_link">Open conversation</string>
-    <string name="invalid_conversation_link">Use a complete HTTPS link to a Zulip channel, topic, direct conversation, message or supported search.</string>
+    <string name="invalid_conversation_link">Use a complete HTTPS link to a Zulip channel, topic, direct conversation, message, view or supported search.</string>
     <string name="link_choose_account">Choose an account to open this conversation.</string>
     <string name="link_no_account">None of your signed-in accounts match this organization and link.</string>
-    <string name="link_sign_in">Sign in to %1$s to open the conversation.</string>
+    <string name="link_sign_in">Sign in to %1$s to open the link.</string>
     <string name="link_cancel">Cancel opening link</string>
     <string name="share_link_instead">Share link as text instead</string>
     <string name="link_failed">Couldn’t open this link</string>

@@ -109,6 +109,8 @@ Search shows full messages newest first, with matching words highlighted in topi
 
 **Recent → Views** lists pinned and additional destinations. Combined feed lists individual unmuted messages. On Zulip 11.0 feature level 390 or newer, choose **View actions → Save as view** from a search, give it a name and optionally pin it. Use IDs for people and IDs or subscribed names for channels. Edit a view in the list to rename, unpin, remove it or restore a built-in default. Changes sync with Zulip. Unsupported web filters are labeled rather than opened as broader searches.
 
+Tap the link icon beside a view to copy its URL. Personal links open the recipient’s own Recent, Inbox, Combined feed, Local drafts, Scheduled messages or Reminders. Saved search links include the search text and filters, including DM participant IDs, and omit your private view name. Check the URL before sharing. Unsupported searches and searches that follow moved messages (`with:`) have no copy action. Open a link from a message, paste it into Search or use **Share → Rill** and choose the matching account.
+
 **Account → Navigation → Show counts for starred messages** syncs with Zulip. **Views → Starred** and its pinned shortcut show the account-wide total when enabled. The count follows live changes, including stars outside the loaded message history. Zero and unavailable counts are hidden.
 
 Use **Topic actions → Unstar all in this topic** or **Views → Starred → View actions → Unstar all messages** (feature level 155+). Review the scope before confirming: the change includes older messages and, for the full account only, DMs. More specific searches never offer an account-wide removal. If a batch fails, review the refreshed results before starting another removal.

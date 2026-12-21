@@ -1,5 +1,6 @@
 package chat.rill.android.workspace
 
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -9,6 +10,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -16,31 +19,31 @@ import androidx.compose.ui.window.DialogProperties
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
+import kotlinx.coroutines.launch
+
+internal val BuiltInView.label get() = when (this) {
+    BuiltInView.Inbox -> R.string.inbox
+    BuiltInView.Recent -> R.string.recent
+    BuiltInView.Feed -> R.string.combined_feed
+    BuiltInView.Mentions -> R.string.mentions
+    BuiltInView.Reactions -> R.string.received_reactions
+    BuiltInView.Starred -> R.string.starred
+    BuiltInView.Drafts -> R.string.local_drafts
+    BuiltInView.Scheduled -> R.string.scheduled_messages
+    BuiltInView.Reminders -> R.string.reminders
+}
 
 @Composable
 private fun NavigationView.title(stars: Int? = null): String {
     if (builtIn == BuiltInView.Starred && stars != null) return stringResource(R.string.starred_total, stars)
-    val label = when (builtIn) {
-        BuiltInView.Inbox -> R.string.inbox
-        BuiltInView.Recent -> R.string.recent
-        BuiltInView.Feed -> R.string.combined_feed
-        BuiltInView.Mentions -> R.string.mentions
-        BuiltInView.Reactions -> R.string.received_reactions
-        BuiltInView.Starred -> R.string.starred
-        BuiltInView.Drafts -> R.string.local_drafts
-        BuiltInView.Scheduled -> R.string.scheduled_messages
-        BuiltInView.Reminders -> R.string.reminders
-        null -> return name ?: fragment
-    }
-    return stringResource(label)
+    val destination = builtIn ?: return name ?: fragment
+    return stringResource(destination.label)
 }
 
 @Composable
 internal fun ViewShortcuts(state: ViewState, store: WorkspaceStore, counts: ViewCounters, stars: Int?, filter: @Composable () -> Unit) {
-    val reminders = LocalSavedFeatures.current.available(ScheduleKind.Reminders)
     val level = LocalSavedFeatures.current.level
-    val pinned = remember(state.configured, reminders, level) { state.items.filter { it.pinned && it.available(level) && it.builtIn != BuiltInView.Recent &&
-        (reminders || it.builtIn != BuiltInView.Reminders) }
+    val pinned = remember(state.configured, level) { state.items.filter { it.pinned && it.available(level) && it.builtIn != BuiltInView.Recent }
         .sortedBy { it.builtIn != null } }
     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         item { AssistChip(onClick = store.views::open, label = { Text(stringResource(R.string.views), style = type.labelMedium) },
@@ -66,6 +69,10 @@ internal fun ViewsDialog(state: ViewState, store: WorkspaceStore, counts: ViewCo
         return
     }
     var filter by remember { mutableStateOf("") }
+    val clipboard = LocalClipboard.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val level = LocalSavedFeatures.current.level
     val reminders = LocalSavedFeatures.current.available(ScheduleKind.Reminders)
     val matches = state.items.filter { (reminders || it.builtIn != BuiltInView.Reminders) &&
         (it.title().contains(filter.trim(), true) || it.query?.text?.contains(filter.trim(), true) == true) }
@@ -88,7 +95,7 @@ internal fun ViewsDialog(state: ViewState, store: WorkspaceStore, counts: ViewCo
                         style = type.labelMedium, color = palette.onSurfaceVariant) }
                     items(section, key = { it.fragment }) { view ->
                         val title = view.title(stars)
-                        val available = view.available(LocalSavedFeatures.current.level)
+                        val available = remember(view, level) { view.available(level) }
                         HorizontalDivider(color = palette.outlineVariant)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f).heightIn(min = 48.dp).clickable(enabled = available) { store.openView(view) }
@@ -101,6 +108,13 @@ internal fun ViewsDialog(state: ViewState, store: WorkspaceStore, counts: ViewCo
                                     color = palette.onSurfaceVariant, style = type.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 if (!available && view.supported) Text(stringResource(R.string.search_unsupported_filter),
                                     color = palette.onSurfaceVariant, style = type.bodySmall)
+                            }
+                            val url = remember(store, view, level) { store.links.viewUrl(view) }
+                            if (url != null) Tool(R.drawable.ms_link, stringResource(R.string.copy_view_link, title)) {
+                                scope.launch {
+                                    try { clipboard.copySensitive(url) }
+                                    catch (_: RuntimeException) { Toast.makeText(context, R.string.copy_error, Toast.LENGTH_SHORT).show() }
+                                }
                             }
                             if (state.configured != null && !state.loading) Tool(R.drawable.ms_edit_square,
                                 stringResource(R.string.edit_named_view, title)) { views.edit(view.fragment) }

@@ -14,7 +14,8 @@ data class NavigationView(val fragment: String, val pinned: Boolean, val name: S
         else -> fragmentSearch(fragment)
     }
     val supported get() = builtIn != null || query != null
-    fun available(level: Int) = supported && query?.issue(level) == null
+    fun available(level: Int) = supported && query?.issue(level) == null &&
+        (builtIn != BuiltInView.Reminders || SavedFeatures(level).available(ScheduleKind.Reminders))
 }
 
 // Zulip hashes use a dot in place of each percent escape, including for literal dots.
@@ -60,8 +61,11 @@ fun Search.viewFragment(channels: List<Channel>, sharingAs: Long? = null): Strin
                 if (!value.peopleOperand("dm")) return null
                 if (sharingAs == null) value else {
                     // A shared DM filter must include the author as well as the other participants.
-                    val ids = value.split(',').map { if (it == "me") sharingAs else it.toLong() } + sharingAs
-                    ids.toSortedSet().joinToString(",") + if (ids.distinct().size >= 3) "-group" else "-dm"
+                    val people = value.split(',').map { if (it == "me") sharingAs else it.toLong() }
+                    val ids = people.toSortedSet()
+                    if (ids.size != people.size) return null
+                    ids.add(sharingAs)
+                    ids.joinToString(",") + if (ids.size >= 3) "-group" else "-dm"
                 }
             }
             in personOperators -> value.takeIf { it.peopleOperand(term.operator) } ?: return null

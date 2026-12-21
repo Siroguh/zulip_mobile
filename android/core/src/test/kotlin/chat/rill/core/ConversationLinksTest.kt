@@ -36,6 +36,26 @@ class ConversationLinksTest {
         assertNull(ExternalConversation.parse("$origin/#narrow/channel/42/topic/" + "a".repeat(8192)))
     }
 
+    @Test fun `personal view links require exact names and an unambiguous organization`() {
+        val views = mapOf("recent" to BuiltInView.Recent, "recent_topics" to BuiltInView.Recent,
+            "inbox" to BuiltInView.Inbox, "feed" to BuiltInView.Feed, "all_messages" to BuiltInView.Feed,
+            "drafts" to BuiltInView.Drafts, "scheduled" to BuiltInView.Scheduled, "reminders" to BuiltInView.Reminders)
+        for ((hash, destination) in views) {
+            val link = ExternalConversation.parse("$origin/app/#$hash")!!
+            assertEquals(destination, link.view)
+            assertNull(link.search)
+            assertTrue(link.matches(WorkspaceId(origin, 15)))
+            assertFalse(link.matches(WorkspaceId("https://chat.example.org", 15)))
+            assertEquals(ConversationLink.View(destination), workspaceLink("#$hash", origin))
+            assertNull(parse("#$hash"))
+        }
+        for (hash in listOf("", "inbox/", "drafts/5", "Inbox", "scheduled?x", "feed/channel/1", "recent.20", "views/1"))
+            assertNull(hash, ExternalConversation.parse("$origin/#$hash"))
+        assertNull(workspaceLink("https://elsewhere.example.org/#drafts", origin))
+        assertNull(ExternalConversation.parse("$origin/?next=x#drafts"))
+        assertNull(ExternalConversation.parse("https://me@chat.example.org:8443/#inbox"))
+    }
+
     @Test fun `search links preserve every term without becoming conversation or message links`() {
         val hash = "#narrow/channel/42-design/topic/R.C3.A9v.2E.201.2F2/-has/image/search/caf.C3.A9.21"
         val query = Search("channel:42 topic:\"Rév. 1/2\" -has:image café!")

@@ -18,6 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.android.workspace.document
+import chat.rill.android.workspace.label
 import chat.rill.android.workspace.requireFileGrants
 import chat.rill.core.ExternalConversation
 import chat.rill.core.MAX_UPLOAD_FILES
@@ -81,7 +82,12 @@ internal fun ShareAccount(session: Session, model: SessionModel) {
     val text = share.text
     val link = share.conversation
     val search = link?.search
-    val openLabel = if (search == null) R.string.open_link else R.string.open_search_link
+    val view = link?.view
+    val openLabel = when {
+        view != null -> R.string.open_view_link
+        search != null -> R.string.open_search_link
+        else -> R.string.open_link
+    }
     if ((text != null || link != null) && (session.workspace == null || session.adding || session.choosing)) return
     var opening by remember(share) { mutableStateOf(share.viewing && link != null) }
     val accounts = if (session.demo) listOf(null) else session.accounts
@@ -102,9 +108,11 @@ internal fun ShareAccount(session: Session, model: SessionModel) {
             })) else {
                 if (opening && link != null) {
                     Text(link.origin, style = type.titleSmall)
+                    if (view != null) Text(stringResource(view.label), style = type.bodyMedium)
                     if (search != null) Text(search.text, style = type.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
                     Text(stringResource(when {
                         choices.isEmpty() -> R.string.link_no_account
+                        view != null -> R.string.view_choose_account
                         search != null -> R.string.search_choose_account
                         else -> R.string.link_choose_account
                     }), style = type.bodyMedium)

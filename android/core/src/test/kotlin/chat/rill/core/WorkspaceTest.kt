@@ -6799,6 +6799,87 @@ class WorkspaceTest {
         assertEquals("${links.origin}/#narrow/dm/1,2-dm", links.url(Screen.Thread(dm), 42))
     }
 
+    @Test fun `view links use native screens and panels and preserve the original draft`() = runTest {
+        val store = WorkspaceStore(Client(), this)
+        store.mutes.apply(emptySet())
+        store.preferences.apply(Change.Preferences(emptyMap(), featureLevel = 530), true)
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("not shared"))
+        fun open(hash: String) {
+            store.links.open(ExternalConversation.parse("https://demo/#$hash")!!)
+            advanceUntilIdle()
+            assertNull(store.links.state.value)
+        }
+        open("drafts")
+        assertTrue(store.state.value.browsingDrafts)
+        open("scheduled")
+        assertFalse(store.state.value.browsingDrafts)
+        assertEquals(ScheduleKind.Messages, store.schedule.state.value?.kind)
+        open("reminders")
+        assertEquals(ScheduleKind.Reminders, store.schedule.state.value?.kind)
+        open("inbox")
+        assertNull(store.schedule.state.value)
+        assertEquals(BuiltInView.Inbox, store.state.value.screen.navigationView)
+        store.dispatch(Action.Back)
+        assertEquals("not shared", store.state.value.draft)
+        open("all_messages")
+        assertEquals(Screen.Timeline(), store.state.value.screen)
+        open("recent_topics")
+        assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+        store.dispatch(Action.Open(first))
+        assertEquals("not shared", store.state.value.draft)
+    }
+
+    @Test fun `view links wait for registration and protect pending editors and account boundaries`() = runTest {
+        val store = WorkspaceStore(Client(), this)
+        val link = ExternalConversation.parse("https://demo/#reminders")!!
+        store.links.open(link); runCurrent()
+        assertSame(link, store.links.state.value?.link)
+        store.preferences.apply(Change.Preferences(emptyMap(), featureLevel = 398), true)
+        store.mutes.apply(emptySet()); advanceUntilIdle()
+        assertEquals(Problem.Forbidden, store.links.state.value?.problem)
+        assertNull(store.schedule.state.value)
+        assertNull(store.links.viewUrl(NavigationView("reminders", false)))
+        store.preferences.apply(Change.Preferences(emptyMap(), featureLevel = 399), true)
+        store.links.open(ExternalConversation.parse("https://elsewhere/#drafts")!!); advanceUntilIdle()
+        assertFalse(store.state.value.browsingDrafts)
+        assertEquals(Problem.Forbidden, store.links.state.value?.problem)
+        store.schedule.create(DeliveryTarget.Message(first), "work in progress")
+        store.links.open(link); advanceUntilIdle()
+        assertEquals(Problem.Forbidden, store.links.state.value?.problem)
+        assertEquals("work in progress", store.schedule.state.value?.editing?.content)
+        store.schedule.close()
+        store.views.apply(Change.Views(emptyList()))
+        store.views.edit("narrow/is/alerted")
+        store.links.open(workspaceLink("#feed", store.links.origin)!!); advanceUntilIdle()
+        assertEquals(Problem.Forbidden, store.links.state.value?.problem)
+        assertNotNull(store.views.state.value.editor)
+        assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+    }
+
+    @Test fun `copying a view keeps the complete filter and binds DMs without exposing saved names`() = runTest {
+        val store = WorkspaceStore(Client(), this)
+        val origin = store.links.origin
+        store.preferences.apply(Change.Preferences(emptyMap(), featureLevel = 530), true)
+        fun copy(hash: String) = store.links.viewUrl(NavigationView(hash, false, "Private name"))
+        for (view in BuiltInView.entries) {
+            val url = copy(view.fragment)
+            assertEquals("$origin/#${view.fragment}", url)
+            assertNotNull(ExternalConversation.parse(url!!))
+        }
+        assertEquals("$origin/#narrow/channel/20/topic/Inbox.20layout", copy("narrow/channel/20-design/topic/Inbox.20layout"))
+        val dm = ExternalConversation.parse(copy("narrow/dm/2,3/-has/link/search/caf.C3.A9")!!)!!
+        assertEquals(Search("dm:1,2,3 -has:link café"), dm.search)
+        assertTrue(dm.matches(WorkspaceId("https://demo", 1)))
+        assertFalse(dm.matches(WorkspaceId("https://demo", 4)))
+        store.links.open(workspaceLink("#narrow/dm/2,3-dm", origin)!!)
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, store.links.state.value?.problem)
+        assertEquals("$origin/#narrow/dm/1-dm", copy("narrow/dm/me"))
+        for (hash in listOf("narrow/dm/2,2", "narrow/with/12", "narrow/channel/20/topic/x/with/12", "narrow/is/unknown",
+            "narrow/dm/2/dm/3", "narrow/search/is.3Astarred", "drafts/1")) assertNull(hash, copy(hash))
+    }
+
     @Test fun `shared searches preserve scopes and drafts and reject stale levels or different DM accounts`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

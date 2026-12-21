@@ -30,6 +30,7 @@ Tap **Getting started with Rill** to browse channels, find topics, catch up in I
 | Review private data exports | **Account → Privacy → Let administrators export my private data**. Review the account and scope before granting consent. Turn it off there to withdraw consent. |
 | Catch up | **Recent**, **Inbox** or **Combined feed**. Filter by unread, followed or participated conversations, collapse sections in Inbox or jump to the next unread conversation. |
 | Find a message | Filter by channel, topic, participant, sender, text or message flags. Save a search, share a link or open a result in its original conversation. |
+| Share a view | In **Recent → Views**, tap the link icon beside a view. Recipients see their own Inbox, drafts and other personal views. Saved search links include the filters and search text. |
 | Keep your place | Jump to a date or the beginning or end of a conversation. Open a message in context without marking replies as read. Choose **Resume** to restore automatic reading. |
 | Manage unread messages | Mark a message and the replies after it as unread, or mark a topic, channel or larger selection as read. Review the scope before applying a bulk change. |
 
@@ -197,10 +198,10 @@ The list shows who requested each export and whether it is ready, in progress, f
 | Notifications | Live updates while Rill is open. Optional background checks for DMs and mentions on Zulip feature level 366 or later. | Real-time Android push delivery and background alerts for followed topics and channel subscriptions. |
 | Offline reading | Search and read an encrypted, read-only copy of Recent for each account. | Older history, offline attachments and writing replies from a saved conversation. |
 | LaTeX | Fractions, roots, scripts, limits and double-struck symbols such as ℝ appear in messages and previews. Long equations wrap at operators or scroll sideways. | More complex layouts such as matrices show the original TeX instead. |
-| Search and links | Open conversation, message and supported search links. Save and reuse filters. | Some web filter combinations and direct links to saved views. |
+| Search and links | Open conversation, message, built-in view and saved search links. | Some web filter combinations. Searches that follow a message after it moves cannot be shared as saved views. |
 | Sign-in | Browser sign-in through providers offered by the organization. | Native passkey sign-in. |
 | Language | Set the language of Zulip web, desktop, personal notifications and organization notices. | Translations of Rill’s own menus, which are in English. |
-| Permissions | Review and change organization and channel permissions. View the workplace billing group. | Change workplace billing membership and organization time limits for editing, deleting and moving messages. |
+| Permissions | Review and change organization and channel permissions. View the workplace billing group. | Change workplace billing membership. |
 | Organization defaults | Set preferences for new members. | Reset existing members’ settings to organization defaults. |
 | Integrations | Create call links and manage bots and webhooks. | Configure call providers and manage bot storage. |
 
