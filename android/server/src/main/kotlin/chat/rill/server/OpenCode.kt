@@ -1,6 +1,7 @@
 package chat.rill.server
 
 import chat.rill.core.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.*
 import okhttp3.*
@@ -22,6 +23,21 @@ class OpenCode internal constructor(builder: OkHttpClient.Builder) : WritingServ
     }
 
     companion object {
+        const val WRITING_DIRECTORY = "/home/writer/zulip-opencode"
+
+        // V2 checks internal edits relative to the location and external edits by canonical
+        // absolute path. A parent traversal can still be inside a larger project worktree.
+        // Shell, browser and external tools require a server-side filesystem sandbox.
+        private val writingPermissions = buildJsonArray {
+            fun rule(action: String, resource: String, effect: String) = addJsonObject {
+                put("action", action); put("resource", resource); put("effect", effect)
+            }
+            rule("*", "*", "allow")
+            rule("edit", "/*", "deny")
+            rule("edit", "$WRITING_DIRECTORY/*", "allow")
+            for (path in listOf("..", "../*", "*/..", "*/../*")) rule("edit", path, "deny")
+        }
+
         private val codePattern = Regex("[A-Za-z0-9_-]+")
 
         private fun HttpUrl.trustedFormat() = isHttps && username.isEmpty() && password.isEmpty() &&
@@ -76,18 +92,32 @@ class OpenCode internal constructor(builder: OkHttpClient.Builder) : WritingServ
     override suspend fun submit(connection: WriterConnection, request: WritingRequest) {
         val session = "ses_${request.id}"
         val prompt = "msg_${request.id}"
-        val created = connection.api("session", buildJsonObject {
-            put("id", session)
-            put("title", "Rill")
-            putJsonArray("permissions") {
-                addJsonObject { put("action", "*"); put("resource", "*"); put("effect", "deny") }
+        // Session creation can echo a nonexistent directory, or return an existing session
+        // unchanged on retry. Resolve the location and verify the actual session every time.
+        try {
+            val location = connection.api("location") {
+                addQueryParameter("location[directory]", WRITING_DIRECTORY)
             }
-        })
-        check(created.getValue("data").jsonObject.string("id") == session)
+            if (location.string("directory") != WRITING_DIRECTORY) throw WritingSessionFailure()
+            val created = connection.api("session", buildJsonObject {
+                put("id", session)
+                put("title", "Rill")
+                putJsonObject("location") { put("directory", WRITING_DIRECTORY) }
+                put("permissions", writingPermissions)
+            })["data"] as? JsonObject
+            if (created?.string("id") != session ||
+                (created["location"] as? JsonObject)?.string("directory") != WRITING_DIRECTORY ||
+                created["permissions"] != writingPermissions) throw WritingSessionFailure()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: IllegalStateException) {
+            throw WritingSessionFailure()
+        } catch (_: IllegalArgumentException) {
+            throw WritingSessionFailure()
+        }
         val queued = connection.api("session/$session/prompt", buildJsonObject {
             put("id", prompt)
-            put("text", "Write a Zulip message for me in the language of my instruction unless specified. " +
-                "Return only the message body in Zulip Markdown. Do not use tools or send anything.\n\n${request.instruction}")
+            put("text", "Write a Zulip message for me in the language of my instruction unless specified.\n\n${request.instruction}")
         }).getValue("data").jsonObject
         check(queued.string("sessionID") == session && queued.string("id") == prompt && queued.string("type") == "user")
     }

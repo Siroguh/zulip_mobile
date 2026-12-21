@@ -14,7 +14,7 @@
     <string name="writer_disconnect">Disconnect</string>
     <string name="writer_demo">Demo · Fixed sample reply. Nothing leaves this device.</string>
     <string name="writer_sample">Preparing the sample reply…</string>
-    <string name="writer_privacy">OpenCode receives your instruction and keeps it in a new session. Your chat and draft stay private.</string>
+    <string name="writer_privacy">Rill sends your instruction without your chat or draft. OpenCode can read files and run tools without asking. Use a server that restricts all writes to %1$s.</string>
     <string name="writer_prompt">What should the message say?</string>
     <string name="writer_generate">Generate</string>
     <string name="writer_starting">Connecting to OpenCode…</string>
@@ -32,6 +32,7 @@
     <string name="writer_pair_network">Can’t reach the server. Check your phone’s network or VPN and try again.</string>
     <string name="writer_pair_tls">Couldn’t verify the secure connection. Check the server address and HTTPS certificate.</string>
     <string name="writer_connection_error">Couldn’t reach OpenCode. Retry to check the same request.</string>
+    <string name="writer_session_error">Couldn’t verify the OpenCode session. Check that %1$s exists on the server and that it supports session permissions. Retry, or discard this request to start a new session.</string>
     <string name="writer_generation_error">No complete reply. Retry to start a new session.</string>
     <string name="writer_storage_error">Couldn’t save changes on this device.</string>
 </resources>

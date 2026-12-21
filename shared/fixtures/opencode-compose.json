@@ -2,10 +2,37 @@
   "qr": {"code":"Test-0123456789_ABCDEF","urls":["https://writer.example.org:8443"]},
   "pair": {"token":"synthetic-only"},
   "info": {"version":"2.6.6","pid":100,"urls":[],"paths":{"tmp":"/example"}},
-  "created": {"data":{"id":"ses_11111111-2222-4333-8444-555555555555"}},
-  "queued": {"data":{"id":"msg_11111111-2222-4333-8444-555555555555","sessionID":"ses_11111111-2222-4333-8444-555555555555","type":"user","time":{"created":1},"payload":{"text":"Confirm receipt"},"delivery":"steer"}},
+  "location": {"directory":"/home/writer/zulip-opencode","project":{"id":"global","directory":"/","canonical":"/"}},
+  "create": {
+    "id":"ses_11111111-2222-4333-8444-555555555555","title":"Rill",
+    "location":{"directory":"/home/writer/zulip-opencode"},
+    "permissions":[
+      {"action":"*","resource":"*","effect":"allow"},
+      {"action":"edit","resource":"/*","effect":"deny"},
+      {"action":"edit","resource":"/home/writer/zulip-opencode/*","effect":"allow"},
+      {"action":"edit","resource":"..","effect":"deny"},
+      {"action":"edit","resource":"../*","effect":"deny"},
+      {"action":"edit","resource":"*/..","effect":"deny"},
+      {"action":"edit","resource":"*/../*","effect":"deny"}
+    ]
+  },
+  "created": {"data":{
+    "id":"ses_11111111-2222-4333-8444-555555555555","title":"Rill",
+    "location":{"directory":"/home/writer/zulip-opencode"},
+    "permissions":[
+      {"action":"*","resource":"*","effect":"allow"},
+      {"action":"edit","resource":"/*","effect":"deny"},
+      {"action":"edit","resource":"/home/writer/zulip-opencode/*","effect":"allow"},
+      {"action":"edit","resource":"..","effect":"deny"},
+      {"action":"edit","resource":"../*","effect":"deny"},
+      {"action":"edit","resource":"*/..","effect":"deny"},
+      {"action":"edit","resource":"*/../*","effect":"deny"}
+    ]
+  }},
+  "prompt": {"id":"msg_11111111-2222-4333-8444-555555555555","text":"Write a Zulip message for me in the language of my instruction unless specified.\n\nConfirm receipt"},
+  "queued": {"data":{"id":"msg_11111111-2222-4333-8444-555555555555","sessionID":"ses_11111111-2222-4333-8444-555555555555","type":"user","time":{"created":1},"payload":{"text":"Write a Zulip message for me in the language of my instruction unless specified.\n\nConfirm receipt"},"delivery":"steer"}},
   "running": {"data":[
-    {"id":"msg_11111111-2222-4333-8444-555555555555","type":"user","text":"Confirm receipt","time":{"created":1}},
+    {"id":"msg_11111111-2222-4333-8444-555555555555","type":"user","text":"Write a Zulip message for me in the language of my instruction unless specified.\n\nConfirm receipt","time":{"created":1}},
     {"id":"msg_early","type":"assistant","time":{"created":2},"agent":"build","model":{"providerID":"sample","id":"demo"},"content":[{"type":"text","text":"Partial"}]}
   ],"cursor":{}},
   "completed": {"data":[

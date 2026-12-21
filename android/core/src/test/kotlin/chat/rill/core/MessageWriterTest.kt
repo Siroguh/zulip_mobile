@@ -53,6 +53,30 @@ class MessageWriterTest {
         assertNull(paired)
     }
 
+    @Test fun `unverified session keeps the instruction for explicit retry with the same identity`() = runTest {
+        val unavailable = object : WritingService by service {
+            override suspend fun submit(connection: WriterConnection, request: WritingRequest) {
+                submissions += request
+                if (submissions.size == 1) throw WritingSessionFailure()
+            }
+        }
+        val writer = MessageWriter(this, WriterStorage(unavailable, connection) { _, _ -> })
+        writer.visible(true)
+        writer.compose(chat, "  First\nSecond  ")
+        runCurrent()
+        assertEquals(WritingIssue.Session, writer.state.value.issue)
+        assertFalse(writer.state.value.request!!.queued)
+        writer.visible(false); writer.visible(true); runCurrent()
+        assertEquals(1, submissions.size)
+        writer.retry(); runCurrent()
+        assertSame(submissions.first(), submissions.last())
+        assertEquals("  First\nSecond  ", submissions.last().instruction)
+        assertTrue(writer.state.value.request!!.queued)
+        answer.complete("Reply")
+        advanceUntilIdle()
+        assertEquals("Reply", writer.state.value.request!!.result)
+    }
+
     @Test fun `storage failure before handoff sends nothing`() = runTest {
         val writer = MessageWriter(this, WriterStorage(service, connection) { _, _ -> error("Storage") })
         writer.compose(chat, "Private instruction")

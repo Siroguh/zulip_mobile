@@ -68,7 +68,7 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
                     Text(if (writer.demo) stringResource(R.string.writer_demo) else writing.origin.orEmpty(),
                         style = type.bodySmall, color = palette.onSurfaceVariant)
                     if (request == null) {
-                        if (!writer.demo) Text(stringResource(R.string.writer_privacy))
+                        if (!writer.demo) Text(stringResource(R.string.writer_privacy, OpenCode.WRITING_DIRECTORY))
                         Field(instruction, { instruction = it }, stringResource(R.string.writer_prompt), maxLines = 6, enabled = !busy)
                         if (!writer.demo) {
                             TextButton(writer::testConnection, enabled = !busy) { Text(stringResource(R.string.writer_test)) }
@@ -109,16 +109,19 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
                         else -> true
                     }
                 }?.let { issue ->
-                    Text(stringResource(when (issue) {
+                    val message = when (issue) {
                         WritingIssue.Pair -> R.string.writer_pair_error
                         WritingIssue.PairRejected -> R.string.writer_pair_rejected
                         WritingIssue.PairNetwork -> R.string.writer_pair_network
                         WritingIssue.PairTls -> R.string.writer_pair_tls
                         WritingIssue.Connection -> R.string.writer_connection_error
+                        WritingIssue.Session -> R.string.writer_session_error
                         WritingIssue.Generation -> R.string.writer_generation_error
                         WritingIssue.Storage -> R.string.writer_storage_error
                         WritingIssue.Test -> R.string.writer_test_error
-                    }), color = palette.error)
+                    }
+                    Text(if (issue == WritingIssue.Session) stringResource(message, OpenCode.WRITING_DIRECTORY)
+                        else stringResource(message), color = palette.error)
                 }
             }
         }, confirmButton = {

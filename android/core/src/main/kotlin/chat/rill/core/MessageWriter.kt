@@ -21,11 +21,12 @@ interface WritingService {
 }
 
 class GenerationFailed : Exception()
+class WritingSessionFailure : Exception()
 class WriterStorage(val service: WritingService, val connection: WriterConnection? = null,
                     val request: WritingRequest? = null, val demo: Boolean = false,
                     val save: suspend (WriterConnection?, WritingRequest?) -> Unit)
 
-enum class WritingIssue { Pair, PairRejected, PairNetwork, PairTls, Connection, Generation, Storage, Test }
+enum class WritingIssue { Pair, PairRejected, PairNetwork, PairTls, Connection, Session, Generation, Storage, Test }
 class PairingFailure(val issue: WritingIssue) : Exception()
 data class WritingState(val origin: String?, val request: WritingRequest?, val saving: Boolean = false,
                         val issue: WritingIssue? = null, val version: String? = null)
@@ -138,7 +139,12 @@ class MessageWriter internal constructor(private val scope: CoroutineScope, stor
                 throw e
             } catch (e: Exception) {
                 ensureActive()
-                mutable.update { it.copy(issue = if (e is GenerationFailed) WritingIssue.Generation else WritingIssue.Connection) }
+                val issue = when (e) {
+                    is GenerationFailed -> WritingIssue.Generation
+                    is WritingSessionFailure -> WritingIssue.Session
+                    else -> WritingIssue.Connection
+                }
+                mutable.update { it.copy(issue = issue) }
             }
         }
     }
