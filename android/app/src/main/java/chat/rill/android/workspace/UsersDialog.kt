@@ -85,7 +85,7 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, dispatch: (Action) 
         else key(editor.target, editor.action) { UserEditor(panel, editor, me, users) }
         return
     }
-    val results = remember(panel.users, muted, search, inactive, filter) { panel.matching(filter, inactive, search, me, muted) }
+    val results = remember(panel.users, muted, search.trim(), inactive, filter, me) { panel.matching(filter, inactive, search, me, muted) }
     AlertDialog(onDismissRequest = users::close, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
         title = { Text(stringResource(R.string.organization_users), style = type.titleLarge) },

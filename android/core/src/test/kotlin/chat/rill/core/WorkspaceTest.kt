@@ -6622,6 +6622,40 @@ class WorkspaceTest {
         assertEquals(listOf(false, true), writes)
     }
 
+    @Test fun `reopening initial subscribers reuses live rows until the directory changes and checks again before creation`() = runTest {
+        val source = Client()
+        val maya = OrganizationUser(Person(2, "Maya"), UserRole.Member, true)
+        var users = listOf(maya.copy(person = Person(3, "maya")), maya, maya.copy(person = source.me),
+            maya.copy(person = Person(4, "Disabled"), active = false), maya.copy(person = Person(5, "Deleted"), deleted = true))
+        var reads = 0
+        val client = object : ChatClient by source {
+            override suspend fun organizationUsers(): List<OrganizationUser> { reads++; return users }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        val own = GroupPermission(setOf(1L), emptySet())
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel))),
+            Change.ChannelCreation(ChannelCreationPolicy(own, own, null, null, false, false, 60, 1024))))
+        advanceUntilIdle()
+        val channels = store.channels
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Create
+        channels.browse(); advanceUntilIdle(); channels.startCreation(); advanceUntilIdle()
+        channels.edit(NewChannel("Plans")); channels.pickSubscribers(); advanceUntilIdle()
+        val directory = panel().directory
+        assertEquals(listOf(2L, 3L), directory.keys.toList())
+        channels.back(); channels.pickSubscribers()
+        assertTrue(panel().picking); assertFalse(channels.state.value!!.busy); assertSame(directory, panel().directory)
+        val choice = InitialSubscribers(others = listOf(directory.getValue(2)))
+        channels.selectSubscribers(choice); channels.pickSubscribers(); advanceUntilIdle()
+        assertEquals(1, reads); assertEquals(choice, panel().input.subscribers)
+        users = listOf(maya)
+        source.updates.emit(setOf(Change.People)); advanceUntilIdle()
+        assertEquals(2, reads); assertEquals(setOf(2L), panel().directory.keys)
+        channels.selectSubscribers(choice); users = emptyList(); channels.create(); advanceUntilIdle()
+        assertEquals(3, reads); assertEquals(0, source.creations); assertEquals("Plans", panel().input.name)
+        sync.cancel(); runCurrent()
+    }
+
     @Test fun `channel creation checks subscribers again and never opens a channel created for others`() = runTest {
         val client = Client()
         val maya = Person(2, "Maya")

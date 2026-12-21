@@ -176,10 +176,9 @@ private fun InitialSubscribersDialog(panel: ChannelPanel.Create, state: ChannelS
     val selected = remember(selection) { selection.others.associateBy { it.person.id } }
     val ready = !state.busy && state.problem == null && panel.choices != null
     val valid = selection.valid(panel.directory, muted)
-    val rows = remember(panel.directory, selected, muted, selectedOnly, query) {
-        val filter = query.trim().removePrefix("#")
-        panel.directory.values.filter { (user, _) -> user.id !in muted && (!selectedOnly || user.id in selected) &&
-            (user.name.contains(filter, true) || user.id.toString() == filter) }
+    val subset = selected.keys.takeIf { selectedOnly }
+    val rows = remember(panel.directory, subset, muted, query) {
+        panel.directory.matchingSubscribers(query, muted, subset)
     }
     val list = rememberLazyListState()
     LaunchedEffect(query, selectedOnly) { list.scrollToItem(0) }

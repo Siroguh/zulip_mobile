@@ -34,9 +34,54 @@ data class UserEdit(val target: OrganizationUser, val action: UserAction, val sa
                     val profile: ProfileEditor? = null, val conflict: Boolean = false, val status: ManagedStatus? = null,
                     val keyPanel: BotKeyPanel? = null, val webhook: WebhookEditor? = null)
 
+/** Preserve directory order in each role, including the combined administrator list. */
+private class UserRows {
+    private val people = mutableListOf<OrganizationUser>()
+    private val administrators = mutableListOf<OrganizationUser>()
+    private val roles = mutableMapOf<UserRole, MutableList<OrganizationUser>>()
+
+    fun add(user: OrganizationUser) {
+        if (user.role != UserRole.Bot) people.add(user)
+        if (user.role == UserRole.Owner || user.role == UserRole.Administrator) administrators.add(user)
+        roles.getOrPut(user.role) { mutableListOf() }.add(user)
+    }
+
+    fun rows(filter: UserFilter): List<OrganizationUser> = when (filter) {
+        UserFilter.People -> people
+        UserFilter.Administrators -> administrators
+        UserFilter.Owners -> roles[UserRole.Owner].orEmpty()
+        UserFilter.Moderators -> roles[UserRole.Moderator].orEmpty()
+        UserFilter.Members -> roles[UserRole.Member].orEmpty()
+        UserFilter.Guests -> roles[UserRole.Guest].orEmpty()
+        UserFilter.Bots, UserFilter.MyBots -> roles[UserRole.Bot].orEmpty()
+    }
+}
+
 class UserIndex(val rows: List<OrganizationUser>) {
-    val byId = rows.associateBy { it.person.id }
-    val ownerCount = rows.count { it.active && it.role == UserRole.Owner }
+    private val active = UserRows()
+    private val deactivated = UserRows()
+    val byId = rows.associateBy {
+        (if (it.active) active else deactivated).add(it)
+        it.person.id
+    }
+    val ownerCount get() = active.rows(UserFilter.Owners).size
+
+    fun matching(filter: UserFilter, inactive: Boolean, search: String, me: Long, muted: Set<Long>): List<OrganizationUser> {
+        val source = (if (inactive) deactivated else active).rows(filter)
+        val query = search.trim()
+        if (query.isEmpty() && muted.isEmpty() && filter != UserFilter.MyBots) return source
+        val digits = query.removePrefix("#")
+        val id = digits.toLongOrNull()?.takeIf { it.toString() == digits }
+        return source.filter { user ->
+            (filter != UserFilter.MyBots || user.botOwner == me) && user.person.id !in muted &&
+                (query.isEmpty() || user.person.id == id || user.person.name.contains(query, true) || user.botEmail?.contains(query, true) == true)
+        }
+    }
+}
+
+internal suspend fun List<OrganizationUser>.orderedIndex(): UserIndex {
+    fun build() = UserIndex(sortedWith(compareBy<OrganizationUser, String>(String.CASE_INSENSITIVE_ORDER) { it.person.name }.thenBy { it.person.id }))
+    return if (size < 512) build() else withContext(Dispatchers.Default) { build() }
 }
 
 data class UsersPanel(
@@ -117,24 +162,8 @@ data class UsersPanel(
         }
     }
 
-    fun matching(filter: UserFilter, inactive: Boolean, search: String, me: Long, muted: Set<Long>): List<OrganizationUser> {
-        val query = search.trim()
-        return users.filter { user ->
-            user.active != inactive && user.person.id !in muted &&
-                (user.person.name.contains(query, ignoreCase = true) || user.person.id.toString() == query.removePrefix("#") ||
-                    user.botEmail?.contains(query, ignoreCase = true) == true) &&
-                when (filter) {
-                    UserFilter.People -> user.role != UserRole.Bot
-                    UserFilter.Owners -> user.role == UserRole.Owner
-                    UserFilter.Administrators -> user.role == UserRole.Administrator || user.role == UserRole.Owner
-                    UserFilter.Moderators -> user.role == UserRole.Moderator
-                    UserFilter.Members -> user.role == UserRole.Member
-                    UserFilter.Guests -> user.role == UserRole.Guest
-                    UserFilter.Bots -> user.role == UserRole.Bot
-                    UserFilter.MyBots -> user.role == UserRole.Bot && user.botOwner == me
-                }
-        }
-    }
+    fun matching(filter: UserFilter, inactive: Boolean, search: String, me: Long, muted: Set<Long>) =
+        index.matching(filter, inactive, search, me, muted)
 }
 
 /** Load the larger organization directory only while it is open. */
@@ -204,10 +233,10 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
             do {
                 stale = false
                 val panel = try {
-                    val rows = client.organizationUsers().sortedWith(compareBy({ it.person.name.lowercase() }, { it.person.id }))
+                    val index = client.organizationUsers().orderedIndex()
                     val deleting = mutable.value?.edit?.action == UserAction.Deactivate && policy.level >= 459
-                    val fresh = UsersPanel(rows, level = policy.level, deleteMessages = deleting && canDeleteMessages())
-                        .copy(botDomain = policy.bots.domain, avatarMiB = avatarMiB)
+                    val fresh = UsersPanel(index, level = policy.level, deleteMessages = deleting && canDeleteMessages(),
+                        botDomain = policy.bots.domain, avatarMiB = avatarMiB)
                     val edit = mutable.value?.edit
                     when {
                         edit?.action == UserAction.Webhook -> {
@@ -218,7 +247,7 @@ class OrganizationUsers(private val client: ChatClient, private val scope: Corou
                             fresh.copy(edit = edit.copy(webhook = webhook))
                         }
                         edit?.action == UserAction.ReactivateBot && UserAction.ReactivateBot in fresh.actions(client.me.id, edit.target) -> {
-                            val actor = rows.first { it.person.id == client.me.id }
+                            val actor = index.byId.getValue(client.me.id)
                             fresh.copy(canRestoreBot = policy.bots.permits(actor, requireNotNull(edit.target.botKind), client::groups))
                         }
                         edit?.action == UserAction.Profile -> fresh.copy(edit = loadProfile(fresh, edit))

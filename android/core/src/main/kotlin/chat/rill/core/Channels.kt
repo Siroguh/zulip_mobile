@@ -425,7 +425,12 @@ class Channels(
 
     fun pickSubscribers() {
         val panel = mutable.value?.takeUnless { it.busy }?.panel as? ChannelPanel.Create ?: return
+        val reuse = mutable.value?.problem == null && panel.directory.isNotEmpty() &&
+            discovery?.subscriptions?.let { it === liveSubscriptions() } == true
         mutable.value = ChannelState(panel.copy(picking = true))
+        // The parent browser is invalidated on membership and directory changes.
+        // Creation always rechecks selected subscribers with a separate request.
+        if (reuse) return
         run { panel.copy(picking = true, directory = client.channelCandidates()) }
     }
 

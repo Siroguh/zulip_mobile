@@ -1,5 +1,8 @@
 package chat.rill.core
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
 data class ChannelSubscriber(val person: Person, val role: UserRole)
 
 data class InitialSubscribers(val includeMe: Boolean = true, val others: List<ChannelSubscriber> = emptyList()) {
@@ -16,9 +19,23 @@ data class InitialSubscribers(val includeMe: Boolean = true, val others: List<Ch
     }
 }
 
-internal suspend fun ChatClient.channelCandidates() = organizationUsers().asSequence()
-    .filter { it.person.id != me.id && it.active && !it.deleted && !it.system && !it.imported && it.role != UserRole.Unknown }
-    .map { ChannelSubscriber(it.person, it.role) }.sortedBy { it.person.name.lowercase() }.associateBy { it.person.id }
+private val subscriberOrder = compareBy<ChannelSubscriber, String>(String.CASE_INSENSITIVE_ORDER) { it.person.name }.thenBy { it.person.id }
+
+internal suspend fun ChatClient.channelCandidates(): Map<Long, ChannelSubscriber> {
+    val rows = organizationUsers()
+    val self = me.id
+    fun build() = rows.asSequence()
+        .filter { it.person.id != self && it.active && !it.deleted && !it.system && !it.imported && it.role != UserRole.Unknown }
+        .map { ChannelSubscriber(it.person, it.role) }.sortedWith(subscriberOrder).associateBy { it.person.id }
+    return if (rows.size < 512) build() else withContext(Dispatchers.Default) { build() }
+}
+
+fun Map<Long, ChannelSubscriber>.matchingSubscribers(query: String, muted: Set<Long>, selectedOnly: Set<Long>?): List<ChannelSubscriber> {
+    val filter = query.trim().removePrefix("#")
+    val id = filter.toLongOrNull()?.takeIf { it.toString() == filter }
+    val source = selectedOnly?.mapNotNull(::get)?.sortedWith(subscriberOrder) ?: values
+    return source.filter { (user, _) -> user.id !in muted && (filter.isEmpty() || user.id == id || user.name.contains(filter, true)) }
+}
 
 data class NewChannel(
     val name: String = "",
