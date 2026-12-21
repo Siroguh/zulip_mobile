@@ -109,6 +109,64 @@ class LoginTest {
         }
     }
 
+    @Test fun `JWT login uses only the discovered origin and returns a profile ID for verification`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val zulip = server.client()
+            val token = "example.payload.synthetic-sig_1"
+            assertFalse(LoginServer.manual("team.example.org").jwtEndpoint)
+            for (level in listOf(159, 160)) {
+                server.reply(fixture("server-settings").replace("440", level.toString()))
+                val org = zulip.discover("team.example.org")
+                server.takeRequest()
+                assertEquals(level >= 160, org.jwtEndpoint)
+                val invalid = listOf("", "invalid", "a.b.", "a.b.c.d", "a.b. c", "a.b.c\n", "a.b.c?", "a..b")
+                for (value in if (level < 160) invalid + token else invalid) {
+                    assertEquals(Problem.Credentials, (runCatching { zulip.jwt(org, value) }.exceptionOrNull() as ChatFailure).problem)
+                }
+                if (level < 160) continue
+                server.reply(fixture("jwt-login")); server.reply(fixture("profile"))
+                val result = zulip.jwt(org, token)
+                val exchange = server.takeRequest()
+                assertEquals("POST", exchange.method)
+                assertEquals("/api/v1/jwt/fetch_api_key", exchange.url.encodedPath)
+                assertNull(exchange.headers["Authorization"])
+                assertNull(exchange.url.query)
+                assertEquals("token=$token&include_profile=true", exchange.body!!.utf8())
+                assertEquals("https://team.example.org", result.account.origin)
+                assertEquals(1L, result.userId)
+                assertEquals(result.userId, zulip.connect(result.account).me.id)
+                assertEquals(Credentials.basic("alex@example.org", "test-key"), server.takeRequest().headers["Authorization"])
+            }
+            assertEquals(4, server.requestCount)
+        }
+    }
+
+    @Test fun `JWT rejection, redirects, malformed identities and transient errors never replay a token`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            server.reply(fixture("server-settings"))
+            val zulip = server.client()
+            val org = zulip.discover("team.example.org")
+            suspend fun denied(problem: Problem) {
+                val error = runCatching { zulip.jwt(org, "example.payload.synthetic") }.exceptionOrNull() as ChatFailure
+                assertEquals(problem, error.problem)
+            }
+            for (status in listOf(400, 401, 403, 307, 503)) {
+                server.enqueue(MockResponse.Builder().code(status).addHeader("Location", "https://team.example.org/other")
+                    .addHeader("Retry-After", "0").build())
+                denied(if (status in 400..403) Problem.Credentials else Problem.Server)
+            }
+            val valid = fixture("jwt-login")
+            for (invalid in listOf(fixture("login"), valid.replace("user_id\":1", "user_id\":0"),
+                valid.replace("success", "error"), valid.replace("test-key", ""), valid.replace("test-key", "test key"))) {
+                server.reply(invalid)
+                denied(Problem.Server)
+            }
+            assertEquals(11, server.requestCount)
+        }
+    }
+
     @Test fun `LDAP exchanges a password once and verifies the returned account on the entered origin`() = runBlocking {
         MockWebServer().use { server ->
             server.start()

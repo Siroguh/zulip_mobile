@@ -10,8 +10,6 @@ import okhttp3.HttpUrl
 class LoginProvider internal constructor(val name: String, val label: String, internal val url: HttpUrl,
                                          val signup: AccountPage? = null)
 
-class BrowserAccount internal constructor(val account: Account, val userId: Long)
-
 /** One browser round trip. Only the initiating process holds the one-time pad. */
 class BrowserLogin(private val server: LoginServer, val provider: LoginProvider, private val started: Long) : AutoCloseable {
     init { require(provider in server.providers) }
@@ -27,7 +25,7 @@ class BrowserLogin(private val server: LoginServer, val provider: LoginProvider,
 
     /** Consume even a malformed callback. The realm and identity are assertions, not a
      * destination or proof of login. The caller must verify userId with users/me. */
-    fun consume(callback: String, now: Long): BrowserAccount = try {
+    fun consume(callback: String, now: Long): LoginAccount = try {
         val secret = requireNotNull(pad)
         require(now >= started && now - started < lifetimeMillis && callback.length <= 8192)
         val uri = URI(callback)
@@ -50,7 +48,7 @@ class BrowserLogin(private val server: LoginServer, val provider: LoginProvider,
         for (i in bytes.indices) bytes[i] = (bytes[i].toInt() xor secret[i].toInt()).toByte()
         try {
             require(bytes.all { it.toInt() in 33..126 })
-            BrowserAccount(Account.create(server.origin, email, bytes.toString(Charsets.US_ASCII)), id)
+            LoginAccount(Account.create(server.origin, email, bytes.toString(Charsets.US_ASCII)), id)
         } finally { bytes.fill(0) }
     } catch (_: Exception) {
         throw ChatFailure(Problem.BrowserLogin)

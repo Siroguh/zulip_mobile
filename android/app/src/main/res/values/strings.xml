@@ -20,6 +20,12 @@
     <string name="no_browser">Couldn’t open a browser. Install or enable a web browser and try again.</string>
     <string name="cancel_browser">Cancel browser sign-in</string>
     <string name="use_sso">Use single sign-on</string>
+    <string name="use_jwt">Use a sign-in token (JWT)</string>
+    <string name="jwt_label">JSON Web Token</string>
+    <string name="jwt_hint">Paste your sign-in token</string>
+    <string name="jwt_note">Use this only if your organization provides JWT sign-in. Check the address above before sending your token. Rill exchanges it for an API key and does not save the token.</string>
+    <string name="jwt_invalid">Paste the complete token, with three parts separated by dots.</string>
+    <string name="jwt_rejected">Sign-in failed. Check that this organization accepts JWTs and request a fresh token for your account.</string>
     <string name="signing_in">Connecting…</string>
     <string name="sign_out">Sign Out</string>
     <string name="switch_account">Switch account</string>

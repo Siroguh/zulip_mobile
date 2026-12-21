@@ -51,6 +51,11 @@ class Zulip(http: OkHttpClient = OkHttpClient()) {
         return Api(transport, origin, null).fetchKey(origin, username.trim(), password)
     }
 
+    suspend fun jwt(server: LoginServer, token: String): LoginAccount {
+        if (!server.acceptsJwt(token)) throw ChatFailure(Problem.Credentials)
+        return Api(transport, Account.origin(server.origin), null).exchangeJwt(token)
+    }
+
     suspend fun connect(account: Account): ChatClient {
         val safe = Account.create(account.origin, account.email, account.key)
         return connect(safe, safe.origin)
@@ -186,7 +191,7 @@ private suspend fun Call.awaitReply(): ApiResponse = suspendCancellableCoroutine
                     val problem = when (it.code) {
                         400 -> when (call.request().url.encodedPath) {
                             "/api/v1/server_settings" -> Problem.Address
-                            "/api/v1/fetch_api_key" -> Problem.Credentials
+                            "/api/v1/fetch_api_key", "/api/v1/jwt/fetch_api_key" -> Problem.Credentials
                             "/api/v1/users" -> if (call.request().method == "POST") Problem.Rejected else Problem.Server
                             "/api/v1/mobile_push/e2ee/test_notification" -> runCatching {
                                 val code = json.parseToJsonElement(it.body.string()).jsonObject.string("code")
@@ -204,7 +209,10 @@ private suspend fun Call.awaitReply(): ApiResponse = suspendCancellableCoroutine
                             else -> Problem.Server
                         }
                         401 -> Problem.Credentials
-                        403 -> if (call.request().url.encodedPath == "/api/v1/fetch_api_key") Problem.Credentials else Problem.Forbidden
+                        403 -> when (call.request().url.encodedPath) {
+                            "/api/v1/fetch_api_key", "/api/v1/jwt/fetch_api_key" -> Problem.Credentials
+                            else -> Problem.Forbidden
+                        }
                         404, 410 -> if (call.request().method != "POST" && call.request().url.encodedPath.startsWith("/api/v1/tus/"))
                             Problem.UploadLost else Problem.Server
                         413 -> if (call.request().url.encodedPath == "/api/v1/user_uploads" ||

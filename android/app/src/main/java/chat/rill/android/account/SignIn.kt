@@ -18,6 +18,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -26,6 +28,7 @@ import chat.rill.android.openBrowser
 import chat.rill.android.ui.*
 import chat.rill.core.Problem
 import chat.rill.server.AccountPage
+import chat.rill.server.LoginServer
 
 @Composable
 fun SignIn(session: Session, model: SessionModel) {
@@ -42,8 +45,8 @@ fun SignIn(session: Session, model: SessionModel) {
     val emailOnly = !password || server.requiresEmail
     var username by remember(server) { mutableStateOf("") }
     // Drop secrets on method and organization changes. Keep them out of saved instance state.
-    var secret by remember(server, password, browser) { mutableStateOf("") }
-    var reveal by remember(server, password, browser) { mutableStateOf(false) }
+    var secret by remember(server, password, browser, session.jwtDialog) { mutableStateOf("") }
+    var reveal by remember(server, password, browser, session.jwtDialog) { mutableStateOf(false) }
     var help by remember { mutableStateOf(false) }
     var leaving by remember(session.savedOrigin) { mutableStateOf(false) }
     var reading by remember(session.offline) { mutableStateOf(false) }
@@ -144,6 +147,11 @@ fun SignIn(session: Session, model: SessionModel) {
                     Column {
                         server.name?.let { Text(it, style = type.titleMedium, maxLines = 2) }
                         Text(server.origin, color = palette.onSurfaceVariant, style = type.bodyMedium)
+                        if (server.jwtEndpoint && browser == null) {
+                            TextButton({ focus.clearFocus(); model.showJwt(true) }, enabled = !session.busy, contentPadding = PaddingValues(0.dp)) {
+                                Text(stringResource(R.string.use_jwt))
+                            }
+                        }
                         if (!session.recovering && browser == null && server.registration != null) {
                             TextButton({ beginSetup(Setup.Register) }, enabled = !session.busy, contentPadding = PaddingValues(0.dp)) {
                                 Text(stringResource(R.string.setup_signup))
@@ -192,7 +200,7 @@ fun SignIn(session: Session, model: SessionModel) {
             }
             Column(Modifier.padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) actions@{
-                session.problem?.let {
+                session.problem?.takeUnless { session.jwtDialog }?.let {
                     if (password && it == Problem.Credentials) Text(stringResource(R.string.password_error),
                         style = type.bodyMedium, color = palette.error)
                     else ProblemText(it)
@@ -230,6 +238,9 @@ fun SignIn(session: Session, model: SessionModel) {
             }
         }
     }
+    if (server != null && session.jwtDialog) JwtDialog(server, session.busy, session.problem, { model.showJwt(false) }) {
+        model.signInJwt(server, it)
+    }
     setup?.let { request ->
         AccountSetup(server, address, request, close = { setup = null }) { page, joining ->
             context.openBrowser(page.launchUrl())
@@ -245,4 +256,37 @@ fun SignIn(session: Session, model: SessionModel) {
         title = { Text(stringResource(R.string.find_key), style = type.titleLarge) },
         text = { Text(stringResource(R.string.key_help), style = type.bodyLarge) },
         confirmButton = { TextButton({ help = false }) { Text(stringResource(R.string.close)) } })
+}
+
+@Composable
+private fun JwtDialog(server: LoginServer, busy: Boolean, problem: Problem?, close: () -> Unit, submit: (String) -> Unit) {
+    var token by remember(server) { mutableStateOf("") }
+    // A quick app switch can resume without ever reaching ON_STOP.
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { token = "" }
+    val valid = server.acceptsJwt(token)
+    val focus = LocalFocusManager.current
+    fun confirm() {
+        if (busy || !valid) return
+        focus.clearFocus()
+        submit(token)
+        token = ""
+    }
+    AlertDialog(onDismissRequest = close, containerColor = palette.surface, modifier = Modifier.safeDrawingPadding(),
+        properties = DialogProperties(decorFitsSystemWindows = false, securePolicy = SecureFlagPolicy.SecureOn),
+        title = { Text(stringResource(R.string.use_jwt), style = type.titleLarge) },
+        text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(server.origin, style = type.titleMedium)
+            Text(stringResource(R.string.jwt_note), style = type.bodyMedium)
+            Field(token, { token = it.trim() }, stringResource(R.string.jwt_hint), label = stringResource(R.string.jwt_label),
+                transformation = PasswordVisualTransformation(), enabled = !busy,
+                keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                actions = KeyboardActions(onDone = { confirm() }))
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else if (token.isNotEmpty() && !valid) Text(stringResource(R.string.jwt_invalid), color = palette.error)
+            else if (problem != null && token.isEmpty()) {
+                if (problem == Problem.Credentials) Text(stringResource(R.string.jwt_rejected), color = palette.error)
+                else ProblemText(problem)
+            }
+        } }, confirmButton = { TextButton(::confirm, enabled = !busy && valid) { Text(stringResource(R.string.sign_in)) } },
+        dismissButton = { TextButton(close, enabled = !busy) { Text(stringResource(R.string.cancel)) } })
 }

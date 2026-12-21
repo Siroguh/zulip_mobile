@@ -22,6 +22,7 @@ data class Session(
     val offlineReplies: OfflineReplies? = null,
     val server: LoginServer? = null,
     val useKey: Boolean = false,
+    val jwtDialog: Boolean = false,
     val browserProvider: String? = null,
     val workspace: WorkspaceStore? = null,
     val alerts: BackgroundAlerts? = null,
@@ -297,6 +298,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
         val state = mutable.value
         if (state.busy) return
         if (browser != null) return cancelBrowser()
+        if (state.jwtDialog) return showJwt(false)
         if (state.recovering) {
             mutable.value = state.copy(adding = false, server = null, useKey = false, problem = null,
                 savedOrigin = state.savedOrigin.takeIf { state.workspace == null })
@@ -309,7 +311,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
     fun switchMethod() {
         val current = mutable.value
         val server = current.server ?: return
-        if (!current.busy && browser == null && (server.password || server.providers.isNotEmpty())) {
+        if (!current.busy && !current.jwtDialog && browser == null && (server.password || server.providers.isNotEmpty())) {
             mutable.value = current.copy(useKey = !current.useKey, problem = null)
         }
     }
@@ -317,7 +319,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
     internal fun beginBrowser(provider: LoginProvider, open: (String) -> Unit) {
         val current = mutable.value
         val server = current.server ?: return
-        if (current.busy || current.useKey || browser != null || provider !in server.providers) return
+        if (current.busy || current.useKey || current.jwtDialog || browser != null || provider !in server.providers) return
         val login = BrowserLogin(server, provider, SystemClock.elapsedRealtime())
         browser = login
         mutable.value = current.copy(browserProvider = provider.label, problem = null)
@@ -357,8 +359,24 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
         super.onCleared()
     }
 
+    internal fun showJwt(show: Boolean) {
+        val state = mutable.value
+        if (state.busy || browser != null || state.server?.jwtEndpoint != true) return
+        mutable.value = state.copy(jwtDialog = show, problem = null)
+    }
+
+    internal fun signInJwt(server: LoginServer, token: String) {
+        val current = mutable.value
+        if (!current.jwtDialog || current.server !== server || !server.acceptsJwt(token)) return
+        attempt {
+            val result = zulip.jwt(server, token)
+            activate(StoredAccount(result.account, null), expectedId = result.userId)
+        }
+    }
+
     fun signIn(username: String, secret: String) = attempt {
         val current = mutable.value
+        if (current.jwtDialog) return@attempt current.copy(busy = false)
         val server = current.server ?: return@attempt Session()
         val account = if (!current.useKey) zulip.password(server, username, secret)
             else Account.create(server.origin, username, secret)
