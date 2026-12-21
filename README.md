@@ -1,1 +1,1 @@
-Rill is a native Zulip client for Android 13 and later.
+Rill is a native mobile client for Zulip that aims to support every feature of the Zulip server and web app.
