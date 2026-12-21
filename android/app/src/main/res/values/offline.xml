@@ -15,4 +15,8 @@
     <string name="refresh_copy">Refresh copy</string>
     <string name="remove_copy">Turn off and delete copy</string>
     <string name="search_copy">Search offline messages</string>
+    <string name="offline_unread_filter">Unread when saved</string>
+    <string name="offline_match">Match %1$d of %2$d</string>
+    <string name="offline_previous">Previous matching message</string>
+    <string name="offline_next">Next matching message</string>
 </resources>

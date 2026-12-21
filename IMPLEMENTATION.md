@@ -211,7 +211,9 @@ In **Account → Offline messages**, choose up to 75, 250 or 500 recent messages
 
 The copy contains text and stays readable for 24 hours. Long messages can reduce the number saved. Private channels and DMs can be included. Muted conversations, muted authors, collapsed messages, spoiler contents and media are excluded.
 
-**Read offline** lets you search by sender, conversation or text. Reading the copy does not change read status. **Unread when saved** reflects the time of the copy. Edits, deletions and access changes made elsewhere may be missing until you reconnect. **Turn off and delete copy** removes the saved messages for that account.
+In **Read offline**, search by sender, conversation or text. Select **Unread when saved** to find messages that were unread when you saved the copy. Open a result and use the arrows to move between matches while keeping the surrounding messages visible. Reading the copy does not change read status.
+
+Edits, deletions and access changes made elsewhere may be missing until you reconnect. **Turn off and delete copy** removes the saved messages for that account.
 
 ![Offline settings, a local search and a saved conversation with unread labels](android/docs/offline.png)
 
