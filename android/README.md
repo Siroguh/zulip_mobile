@@ -13,6 +13,14 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 Requires Android 13 (API 33) or newer.
 
+### Android releases
+
+Open [Tags](https://tangled.org/example.tngl.sh/zulip-mobile/tags) while signed in to Tangled. Select a version and download `Rill-<version>.apk` and its `.sha256` file. In the download directory, run `sha256sum --check Rill-<version>.apk.sha256` with the downloaded filename. Android accepts an in-place update only if the signing certificate matches the installed app.
+
+For each release, increase `versionCode` and set `versionName` in `app/build.gradle.kts`. Run `scripts/release.sh v0.1.1` with the matching version, JDK 17, the SDK and `jq`. This runs the tests and checks the version and size of the unsigned APK in `app/build/outputs/apk/release/`. Pushing the matching `v` tag runs the same build on Tangled. Signing and publication are separate so CI never needs the signing key.
+
+Sign the unsigned APK with Build Tools `apksigner sign` using the existing local keystore. Verify the signed package with `apksigner verify --print-certs`, check the certificate against the previous APK and test the update on a device. Generate the checksum from the signed file with `sha256sum Rill-0.1.1.apk > Rill-0.1.1.apk.sha256`. Attach both files under **Tags → version → Artifacts**. Each file must fit within 50 MiB.
+
 ## First run
 
 Choose **Try Demo Workspace** for a local session using [the shared fixtures](../shared/README.md). For a real account, enter the HTTPS address of your organization and tap **Continue**. Choose one of the sign-in methods offered by your organization. Password sign-in accepts an email address, or a username with LDAP. **Use an API key** accepts your account email and personal API key. Use Back to change the address. Rill uses the `channel` send type introduced in Zulip 9.0.

@@ -1,0 +1,26 @@
+when:
+  - event: push
+    tag: "v*"
+
+engine: microvm
+image: nixos-large
+dependencies:
+  - jdk17
+  - jq
+
+steps:
+  - name: Build and verify the tagged Android APK
+    command: |
+      set -euo pipefail
+      sdk=$(nix build --no-link --print-out-paths --impure --expr '
+        let pkgs = import (builtins.getFlake "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575") {
+          config.allowUnfree = true;
+          config.android_sdk.accept_license = true;
+        }; in (pkgs.androidenv.composeAndroidPackages {
+          platformVersions = [ "37.1" ];
+          buildToolsVersions = [ "36.0.0" ];
+          includeCmake = false;
+        }).androidsdk')
+      export ANDROID_HOME="$sdk/libexec/android-sdk"
+      android/scripts/release.sh "$TANGLED_REF_NAME" --no-daemon --max-workers=2 \
+        "-Pandroid.aapt2FromMavenOverride=$ANDROID_HOME/build-tools/36.0.0/aapt2"
