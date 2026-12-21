@@ -32,9 +32,6 @@
 - [ ] Update link previews as website details arrive while composing.
 - [ ] Add guest indicators and warnings before messaging guests.
 - [ ] Reset existing users’ preferences to organization defaults, with an option to preserve personal choices.
-- [ ] Set the day for weekly organization digests.
-- [ ] Let administrators hide message content in notification emails.
-- [ ] Let organizations require encrypted push notifications.
 
 ## Lower priority
 

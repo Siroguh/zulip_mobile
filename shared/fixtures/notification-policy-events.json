@@ -1,0 +1,4 @@
+{"result":"success","msg":"","events":[
+  {"id":1,"type":"realm","op":"update","property":"message_content_allowed_in_email_notifications","value":false},
+  {"id":2,"type":"realm","op":"update_dict","property":"default","data":{"digest_emails_enabled":false,"digest_weekday":6,"require_e2ee_push_notifications":true}}
+]}

@@ -31,6 +31,8 @@
   "realm_invite_required":true, "realm_emails_restricted_to_domains":false, "realm_disallow_disposable_email_addresses":true,
   "realm_default_language":"pt-pt",
   "realm_push_notifications_enabled":true, "realm_digest_emails_enabled":false,
+  "realm_digest_weekday":1, "realm_message_content_allowed_in_email_notifications":true,
+  "realm_require_e2ee_push_notifications":false,
   "realm_user_settings_defaults":{
     "send_read_receipts":false, "send_private_typing_notifications":true,
     "send_stream_typing_notifications":false, "receives_typing_notifications":true,
@@ -39,7 +41,7 @@
     "enable_drafts_synchronization":false,
     "web_home_view":"all_messages", "web_channel_default_view":3, "web_left_sidebar_topics_order":2,
     "emojiset":"twitter", "emojiset_choices":[{"key":"twitter","text":"Twitter"},{"key":"text","text":"Plain text"}],
-    "enable_digest_emails":false, "enable_offline_push_notifications":true,
+    "enable_digest_emails":false, "enable_offline_push_notifications":true, "message_content_in_email_notifications":true,
     "resolved_topic_notice_auto_read_policy":"except_followed", "email_notifications_batching_period_seconds":120,
     "notification_sound":"ding", "available_notification_sounds":["ding","zulip"]
   }

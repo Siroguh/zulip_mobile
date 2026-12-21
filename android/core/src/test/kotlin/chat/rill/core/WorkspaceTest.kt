@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.*
 import org.junit.Assert.*
 import org.junit.Test
+import java.time.DayOfWeek
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class WorkspaceTest {
@@ -174,6 +175,7 @@ class WorkspaceTest {
         override suspend fun noticeChannels(level: Int) = error("Unexpected notice directory lookup")
         override suspend fun setAnnouncement(kind: Announcement, next: NoticeChannel?, level: Int) = error("Unexpected announcement")
         override suspend fun setChannelEvents(enabled: Boolean, level: Int) = error("Unexpected channel event change")
+        override suspend fun setNotificationPolicy(before: NotificationPolicy, next: NotificationPolicy, level: Int) = error("Unexpected notification policy change")
         override suspend fun setSignInMethods(enabled: Map<String, Boolean>) = error("Unexpected sign-in change")
         override suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission) = error("Unexpected permission change")
         override suspend fun setWaitingPeriod(days: Int) = error("Unexpected change to the waiting period")
@@ -7773,6 +7775,85 @@ class WorkspaceTest {
         assertEquals(policy, panel().moderation)
         settings.apply(setOf(Change.Channels)); advanceUntilIdle()
         assertEquals(3, reads)
+    }
+
+    @Test fun `notification reviews cover one advertised field and distinguish legacy redaction from mandatory encryption`() {
+        val before = NotificationPolicy(false, DayOfWeek.TUESDAY, true, false)
+        assertNull(before.change(before))
+        assertNull(before.change(before.copy(day = DayOfWeek.FRIDAY)))
+        assertNull(before.change(before.copy(digests = true, day = DayOfWeek.FRIDAY)))
+        assertNull(before.change(before.copy(emailContent = false, encryptedPush = true)))
+        assertNull(before.copy(emailContent = null).change(before))
+        assertNull(before.copy(digests = null).supported(530)?.day)
+        assertNull(NotificationPolicy(null, DayOfWeek.SUNDAY, null, false).supported(408))
+        assertNull(before.supported(408)?.encryptedPush)
+        for (level in listOf(409, 499, 500, 501, 502, 503, 504, 530)) {
+            assertEquals(before, before.supported(level))
+            assertEquals(level in setOf(500, 501, 504, 530), NotificationPolicy.blocksLegacyPush(level))
+        }
+    }
+
+    @Test fun `notification policy checks the reviewed role version and snapshot then confirms a lost response once`() = runTest {
+        var role = UserRole.Administrator
+        var serverLevel = 503
+        var policy = NotificationPolicy(true, DayOfWeek.TUESDAY, true, false)
+        val writes = mutableListOf<NotificationPolicy.Field>()
+        val client = object : ChatClient by Client() {
+            override suspend fun currentRole() = role
+            override suspend fun organizationDefaults() = OrganizationDefaults(RetentionPolicy(MessageRetention.Forever, false),
+                level = serverLevel, notifications = policy)
+            override suspend fun setNotificationPolicy(before: NotificationPolicy, next: NotificationPolicy, level: Int) {
+                assertEquals(policy, before)
+                assertEquals(serverLevel, level)
+                writes += requireNotNull(before.change(next))
+                policy = next
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val settings = OrganizationSettings(client, this) {}
+        fun panel() = requireNotNull(settings.state.value)
+        settings.open(); advanceUntilIdle()
+        val original = panel()
+        serverLevel = 504
+        settings.changeNotifications(original, policy.copy(encryptedPush = true)); advanceUntilIdle()
+        assertEquals(504, panel().level)
+        settings.changeNotifications(original, policy.copy(digests = false)); advanceUntilIdle()
+        val next = policy.copy(emailContent = false)
+        policy = policy.copy(day = DayOfWeek.FRIDAY)
+        settings.changeNotifications(panel(), next); advanceUntilIdle()
+        assertTrue(panel().changed)
+        role = UserRole.Owner
+        settings.changeNotifications(panel(), policy.copy(digests = false)); advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        val reviewed = panel()
+        settings.changeNotifications(reviewed, policy.copy(day = DayOfWeek.SUNDAY))
+        settings.changeNotifications(reviewed, policy.copy(encryptedPush = true)); advanceUntilIdle()
+        assertEquals(DayOfWeek.SUNDAY, panel().notifications?.day)
+        assertNull(panel().failed)
+        policy = policy.copy(digests = false)
+        settings.apply(setOf(Change.UserDefaults)); advanceUntilIdle()
+        assertEquals(policy, panel().notifications)
+        settings.changeNotifications(panel(), policy.copy(day = DayOfWeek.MONDAY)); assertFalse(panel().saving)
+        role = UserRole.Member
+        settings.changeNotifications(panel(), policy.copy(encryptedPush = true)); advanceUntilIdle()
+        assertNull(panel().notifications)
+        assertEquals(listOf(NotificationPolicy.Field.Day), writes)
+    }
+
+    @Test fun `personal email choices survive live organization restrictions and cannot be changed while restricted`() = runTest {
+        val preferences = Preferences(Client(), this)
+        val options = NotificationOptions(emptyList(), push = true, digest = true, cloud = false)
+        val choices = mapOf(Preference.EmailPreview to Setting.Toggle(true), Preference.Digest to Setting.Toggle(false))
+        preferences.apply(Change.Preferences(choices, options, 530), replace = true)
+        preferences.apply(Change.Preferences(emptyMap(), options.copy(emailContent = false, digest = false)), replace = false)
+        for ((key, value) in choices) {
+            assertFalse(preferences.state.value.available(key))
+            preferences.set(key, Setting.Toggle(!value.enabled))
+        }
+        assertNull(preferences.state.value.saving)
+        preferences.apply(Change.Preferences(emptyMap(), options), replace = false)
+        assertEquals(choices, preferences.state.value.values)
+        assertTrue(choices.keys.all(preferences.state.value::available))
     }
 
     @Test fun `default pictures require a current review and administrator access and reconcile without retrying`() = runTest {

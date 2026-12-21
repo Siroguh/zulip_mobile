@@ -86,6 +86,11 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
         MessageSettingsDialog(panel, settings, organization) { messages = false }
         return
     }
+    var notifications by remember(panel.notifications != null) { mutableStateOf(false) }
+    if (notifications && panel.notifications != null) {
+        NotificationPolicyDialog(panel, settings, organization) { notifications = false }
+        return
+    }
     var previews by remember(panel.previews != null) { mutableStateOf(false) }
     if (previews && panel.previews != null) {
         PreviewSettingsDialog(panel, settings, organization) { previews = false }
@@ -162,6 +167,9 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
             }
             if (panel.notices != null) {
                 ActionButton(stringResource(R.string.automated_notices), ready, secondary = true, onClick = settings::openNotices)
+            }
+            if (panel.notifications != null) {
+                ActionButton(stringResource(R.string.notification_policy), ready, secondary = true) { notifications = true }
             }
             if (panel.canViewJoining) {
                 ActionButton(stringResource(R.string.joining_title), ready, secondary = true, onClick = settings::openJoining)

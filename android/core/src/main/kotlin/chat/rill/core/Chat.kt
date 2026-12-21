@@ -227,6 +227,7 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun noticeChannels(level: Int): List<NoticeChannel>
     suspend fun setAnnouncement(kind: Announcement, next: NoticeChannel?, level: Int)
     suspend fun setChannelEvents(enabled: Boolean, level: Int)
+    suspend fun setNotificationPolicy(before: NotificationPolicy, next: NotificationPolicy, level: Int)
     suspend fun setSignInMethods(enabled: Map<String, Boolean>)
     suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission)
     suspend fun setWaitingPeriod(days: Int)

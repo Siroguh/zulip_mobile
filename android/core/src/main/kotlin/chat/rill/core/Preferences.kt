@@ -67,10 +67,12 @@ val Preference.policies: List<Setting.Policy> get() = when (this) {
     else -> emptyList()
 }
 
-data class NotificationOptions(val sounds: List<String>, val push: Boolean, val digest: Boolean, val cloud: Boolean) {
+data class NotificationOptions(val sounds: List<String>, val push: Boolean, val digest: Boolean, val cloud: Boolean,
+                               val emailContent: Boolean = true) {
     fun supports(key: Preference) = when (key) {
         Preference.DirectPush, Preference.PushWhileOnline, Preference.ChannelPush, Preference.FollowedPush -> push
         Preference.Digest -> digest
+        Preference.EmailPreview -> emailContent
         Preference.Marketing -> cloud
         Preference.DesktopSound -> sounds.isNotEmpty()
         else -> true

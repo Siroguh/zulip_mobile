@@ -102,10 +102,16 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         userUpdates.emit(setOf(Change.SignInMethods, accountPolicy()))
     }
 
-    override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers, language,
+    override suspend fun organizationDefaults() = OrganizationDefaults(retention, welcome, level, organizationPrivacy, newUsers.newUserSettings(), language,
         code, joining = joinPolicy, signIn = signIn, externalProviders = providers, permissions = organizationRules, gifs = gifSettings,
         previews = previews, messages = messageSettings, profile = organizationProfile, identity = identity, calls = callPolicy,
-        defaultAvatar = defaultAvatar, moderation = moderation, notices = notices)
+        defaultAvatar = defaultAvatar, moderation = moderation, notices = notices, notifications = notifications)
+    override suspend fun setNotificationPolicy(before: NotificationPolicy, next: NotificationPolicy, level: Int) {
+        if (!isAdmin() || level != this.level || notifications != before || before.change(next) == null) throw ChatFailure(Problem.Forbidden)
+        notifications = next
+        newUsers = newUsers.copy(notifications = notificationOptions(cloud = false))
+        userUpdates.emit(setOf(Change.UserDefaults, Change.Preferences(emptyMap(), notificationOptions())))
+    }
     override suspend fun noticeChannels(level: Int): List<NoticeChannel> {
         if (!isAdmin() || level != this.level || notices == null) throw ChatFailure(Problem.Forbidden)
         return directory.noticeChannels()
@@ -761,6 +767,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private var defaultAvatar = organizationQueue.defaultAvatar(level)
     private var moderation = organizationQueue.moderation(level)
     private var notices = organizationQueue.notices(level)
+    private var notifications = organizationQueue.notificationPolicy(level)?.copy(digests = true)
     private fun previewChange() = Change.Previews(previews.images != false, previews.size ?: PreviewSize.Normal)
     private var signIn = requireNotNull(organizationQueue.signInMethods(level))
     private val providers = organizationQueue.externalProviders()
@@ -768,7 +775,9 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private val savedFeatures = SavedFeatures(level, settingsQueue.number("max_reminder_note_length")?.toInt(),
         settingsQueue.number("max_message_length")?.toInt() ?: LEGACY_MESSAGE_LIMIT)
     private var preferences = initialSettings.preferences(canSummarize = true)
-    private var newUsers = PreferenceState(preferences, NotificationOptions(initialSettings.sounds(), push = true, digest = true, cloud = false),
+    private fun notificationOptions(cloud: Boolean = true) = NotificationOptions(initialSettings.sounds(), push = true,
+        digest = notifications?.digests == true, cloud = cloud, emailContent = notifications?.emailContent != false)
+    private var newUsers = PreferenceState(preferences, notificationOptions(cloud = false),
         level, initialSettings.emojiChoices()).newUserSettings()
     override suspend fun setPreference(key: Preference, value: Setting) {
         if (key == Preference.DraftSync && value is Setting.Toggle) library.sync(value.enabled)
@@ -805,7 +814,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             accountPolicy(),
             Change.CanHideLinkPreviews,
             Change.Calls(callOptions()),
-            Change.Preferences(preferences, NotificationOptions(initialSettings.sounds(), push = true, digest = true, cloud = true),
+            Change.Preferences(preferences, notificationOptions(),
                 level, savedFeatures.noteLimit, savedFeatures.messageLimit, initialSettings.emojiChoices()),
             Change.Folders(folders(), FolderLimits(60, 1024, true)),
             groupSettings(),

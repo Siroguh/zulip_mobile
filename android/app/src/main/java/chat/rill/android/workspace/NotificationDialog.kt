@@ -115,6 +115,9 @@ internal fun NotificationDialog(state: PreferenceState, set: (Preference, Settin
                         }
                     } else {
                         selected.hint?.let { Text(stringResource(it), style = type.bodySmall, modifier = Modifier.padding(bottom = 10.dp)) }
+                        if (selected == NotificationSection.Email && state.notifications?.emailContent == false) {
+                            Text(stringResource(R.string.email_content_restricted), style = type.bodyMedium, color = palette.onSurfaceVariant)
+                        }
                         if (selected == NotificationSection.Channels) {
                             TextButton({ customizing = true }, enabled = enabled) { Text(stringResource(R.string.customize_channels)) }
                             HorizontalDivider(color = palette.outlineVariant)

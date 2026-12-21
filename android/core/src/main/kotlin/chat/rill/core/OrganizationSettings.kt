@@ -59,7 +59,8 @@ data class OrganizationDefaults(val retention: RetentionPolicy, val welcome: Wel
                                 val previews: PreviewSettings? = null, val messages: MessageSettings? = null,
                                 val profile: OrganizationProfile? = null, val identity: Map<IdentityRule, IdentityPolicy> = emptyMap(),
                                 val calls: CallPolicy? = null, val defaultAvatar: DefaultAvatar? = null,
-                                val moderation: Moderation? = null, val notices: AutomatedNotices? = null)
+                                val moderation: Moderation? = null, val notices: AutomatedNotices? = null,
+                                val notifications: NotificationPolicy? = null)
 
 data class OrganizationPanel(
     val policy: RetentionPolicy? = null, val owner: Boolean = false, val loading: Boolean = false,
@@ -74,6 +75,7 @@ data class OrganizationPanel(
     val defaultAvatar: DefaultAvatar? = null,
     val moderation: Moderation? = null,
     val notices: AutomatedNotices? = null,
+    val notifications: NotificationPolicy? = null,
     val previews: PreviewSettings? = null,
     val messages: MessageSettings? = null,
     val profile: OrganizationProfile? = null,
@@ -204,6 +206,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
             calls = defaults.calls.takeIf { admin && defaults.level >= CallPolicy.LEVEL },
             defaultAvatar = defaults.defaultAvatar.takeIf { admin && defaults.level >= DefaultAvatar.LEVEL },
             moderation = moderation, notices = notices,
+            notifications = defaults.notifications?.takeIf { admin }?.supported(defaults.level),
             messages = defaults.messages.takeIf { admin && defaults.level >= 162 },
             identity = defaults.identity.filterKeys { admin && defaults.level >= it.level },
             profile = defaults.profile?.takeIf { admin && it.valid }?.let { profile ->
@@ -223,7 +226,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
                     before.code != latest.code || before.signIn != latest.signIn || before.gifs != latest.gifs ||
                     before.previews != latest.previews || before.messages != latest.messages || before.profile != latest.profile ||
                     before.identity != latest.identity || before.calls != latest.calls || before.defaultAvatar != latest.defaultAvatar ||
-                    before.moderation?.channelId != latest.moderation?.channelId ||
+                    before.notifications != latest.notifications || before.moderation?.channelId != latest.moderation?.channelId ||
                     before.notices?.destinations != latest.notices?.destinations || before.notices?.events != latest.notices?.events ||
                     !before.notices?.channels.isNullOrEmpty() && before.notices != latest.notices ||
                     !before.moderation?.channels.isNullOrEmpty() && before.moderation != latest.moderation)
@@ -393,6 +396,15 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         var created: Long? = null
         save(reviewed, allowed = { it.code == previous }, applied = { it.code?.applied(change, previous, created) == true }) {
             created = client.changeCodeSettings(change)
+        }
+    }
+
+    fun changeNotifications(reviewed: OrganizationPanel, next: NotificationPolicy) {
+        val before = reviewed.notifications ?: return
+        if (before.change(next) == null) return
+        save(reviewed, allowed = { it.level == reviewed.level && it.owner == reviewed.owner && it.notifications == before },
+            applied = { it.notifications == next }) {
+            client.setNotificationPolicy(before, next, reviewed.level)
         }
     }
 

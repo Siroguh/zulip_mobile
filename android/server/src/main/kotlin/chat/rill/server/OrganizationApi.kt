@@ -1,6 +1,7 @@
 package chat.rill.server
 
 import chat.rill.core.*
+import java.time.DayOfWeek
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
@@ -49,7 +50,8 @@ internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
         val newUsers = fields?.let {
             fun enabled(name: String) = (data[name] as? JsonPrimitive)?.booleanOrNull == true
             PreferenceState(it.preferences(enabled("server_can_summarize_topics")), NotificationOptions(it.sounds(), enabled("realm_push_notifications_enabled"),
-                enabled("realm_digest_emails_enabled"), cloud = false), level, it.emojiChoices()).newUserSettings()
+                enabled("realm_digest_emails_enabled"), cloud = false, emailContent = data["realm_$EMAIL_CONTENT"] != JsonPrimitive(false)),
+                level, it.emojiChoices()).newUserSettings()
         } ?: PreferenceState()
         val tag = (data["realm_default_code_block_language"] as? JsonPrimitive)?.takeIf { it.isString }?.content
         val code = if (level >= 196 && tag != null) data["realm_playgrounds"].playgroundList()?.let { CodeSettings(tag, it) } else null
@@ -60,10 +62,22 @@ internal suspend fun Api.organizationDefaults(): OrganizationDefaults {
             permissions = data.organizationRules(level, integer("realm_plan_type")), gifs = data.gifPolicy(level),
             previews = data.previewSettings(level), messages = data.messageSettings(level), profile = data.organizationProfile(level),
             identity = data.identityRules(level), calls = data.callPolicy(level), defaultAvatar = data.defaultAvatar(level),
-            moderation = data.moderation(level), notices = data.notices(level))
+            moderation = data.moderation(level), notices = data.notices(level), notifications = data.notificationPolicy(level))
     } finally {
         releaseQueue(queue)
     }
+}
+
+internal const val EMAIL_CONTENT = "message_content_allowed_in_email_notifications"
+internal const val ENCRYPTED_PUSH = "require_e2ee_push_notifications"
+internal const val DIGESTS = "digest_emails_enabled"
+internal const val DIGEST_DAY = "digest_weekday"
+
+internal fun JsonObject.notificationPolicy(level: Int): NotificationPolicy? {
+    fun flag(name: String) = (get("realm_$name") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
+    val day = (get("realm_$DIGEST_DAY") as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+        ?.takeIf { it in 0..6 }?.let { DayOfWeek.of(it + 1) }
+    return NotificationPolicy(flag(DIGESTS), day, flag(EMAIL_CONTENT), flag(ENCRYPTED_PUSH)).supported(level)
 }
 
 internal val DefaultAvatar.code get() = when (this) {

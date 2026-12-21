@@ -279,6 +279,16 @@ private class ZulipClient(
         require(level >= AutomatedNotices.EVENTS_LEVEL)
         api.updateOrganization(mapOf(CHANNEL_EVENTS to enabled.toString()))
     }
+    override suspend fun setNotificationPolicy(before: NotificationPolicy, next: NotificationPolicy, level: Int) {
+        require(before == before.supported(level))
+        val field = when (requireNotNull(before.change(next))) {
+            NotificationPolicy.Field.Digests -> DIGESTS to next.digests.toString()
+            NotificationPolicy.Field.Day -> DIGEST_DAY to (requireNotNull(next.day).value - 1).toString()
+            NotificationPolicy.Field.EmailContent -> EMAIL_CONTENT to next.emailContent.toString()
+            NotificationPolicy.Field.EncryptedPush -> ENCRYPTED_PUSH to next.encryptedPush.toString()
+        }
+        api.updateOrganization(mapOf(field))
+    }
     override suspend fun setGifRating(policy: GifPolicy, rating: GifRating, level: Int) {
         require(level >= 55 && rating != policy.current)
         api.updateOrganization(mapOf(gifField(level) to policy.ids.getValue(rating).toString()))

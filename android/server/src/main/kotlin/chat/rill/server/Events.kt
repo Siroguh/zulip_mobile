@@ -76,6 +76,7 @@ private class Registration(
     @SerialName("server_can_summarize_topics") val canSummarize: Boolean = false,
     @SerialName("realm_push_notifications_enabled") val push: Boolean = false,
     @SerialName("realm_digest_emails_enabled") val digest: Boolean = false,
+    @SerialName("realm_message_content_allowed_in_email_notifications") val emailContent: Boolean = true,
     @SerialName("realm_plan_type") val plan: Int = 0,
     @SerialName("realm_message_retention_days") val retentionDays: Int? = 0,
     @SerialName("max_avatar_file_size_mib") val avatarLimit: Int? = null,
@@ -410,7 +411,7 @@ internal fun Api.eventChanges(me: Person) = flow {
             var userPolicy = Change.UserPolicy(queue.level, queue.deleteAny?.permission(),
                 BotPolicy(queue.createBots?.permission(), queue.createIncoming?.permission(), queue.botCreation.takeIf { queue.level < 344 }, queue.botDomain),
                 queue.addSubscribers?.permission())
-            var notifications = NotificationOptions(queue.settings?.sounds().orEmpty(), queue.push, queue.digest, queue.plan in 2..4)
+            var notifications = NotificationOptions(queue.settings?.sounds().orEmpty(), queue.push, queue.digest, queue.plan in 2..4, queue.emailContent)
             var avatar = queue.avatarLimit?.let { Change.AvatarSettings(it, queue.avatarRestricted || queue.avatarsLocked) }
             var account = AccountRules(if (queue.namesLocked) true else queue.nameRestricted, queue.emailRestricted,
                 queue.emailAuth, queue.minimum, queue.maximum, queue.version, queue.level, queue.passwordLogin)
@@ -577,7 +578,8 @@ internal fun Api.eventChanges(me: Person) = flow {
                     setting("message_retention_days")?.let { days = (it as? JsonPrimitive)?.intOrNull ?: 0 }
                     if (setting("send_welcome_emails") != null || setting("welcome_message_custom_text") != null) changes.add(Change.Onboarding)
                     if (setting("default_language") != null || setting("default_code_block_language") != null ||
-                        setting("default_avatar_source") != null) changes.add(Change.UserDefaults)
+                        setting("default_avatar_source") != null || setting(DIGESTS) != null || setting(DIGEST_DAY) != null ||
+                        setting(EMAIL_CONTENT) != null || setting(ENCRYPTED_PUSH) != null) changes.add(Change.UserDefaults)
                     setting(gifField(queue.level))?.let { gifRating = it }
                     setting("inline_image_preview")?.let { images = it; previewsChanged = true }
                     if (setting("inline_url_embed_preview") != null) previewsChanged = true
@@ -641,7 +643,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                         password = if (methods == null) account.password else enabled("Email"),
                         passwordLogin = if (methods == null) account.passwordLogin else enabled("Email") || enabled("LDAP"))
                     notifications = notifications.copy(push = flag("push_notifications_enabled") ?: notifications.push,
-                        digest = flag("digest_emails_enabled") ?: notifications.digest)
+                        digest = flag(DIGESTS) ?: notifications.digest, emailContent = flag(EMAIL_CONTENT) ?: notifications.emailContent)
                 }
                 if (groupSettings != before) changes.add(groupSettings)
                 codeDefault?.let { changes.add(Change.CodeDefault(it)) }

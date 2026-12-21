@@ -11,6 +11,7 @@ import mockwebserver3.MockWebServer
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.*
 import org.junit.Test
+import java.time.DayOfWeek
 
 class ZulipTest {
     private val account = Account.create("office.example.org/", "alex@example.org", "test-key")
@@ -2699,6 +2700,85 @@ class ZulipTest {
         assertEquals(original.permissions, changed.permissions); assertEquals(original.joining, changed.joining)
         demo.setOrganizationProfile(consent, before)
         assertEquals(before, demo.organizationDefaults().profile)
+    }
+
+    @Test fun `notification settings parse strict flags weekday and version and patch exactly one field`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val queue = fixture("organization-privacy-queue")
+            suspend fun load(snapshot: String): OrganizationDefaults {
+                server.reply(snapshot); server.reply("{}")
+                val value = client.organizationDefaults()
+                assertEquals("POST", server.takeRequest().method)
+                assertEquals("DELETE", server.takeRequest().method)
+                return value
+            }
+            val before = NotificationPolicy(false, DayOfWeek.TUESDAY, true, false)
+            assertEquals(before, load(queue).notifications)
+            assertEquals(before.copy(encryptedPush = null), load(queue.replace("525", "408")).notifications)
+            assertEquals(before, load(queue.replace("525", "409")).notifications)
+            assertNull(load(queue.replace("realm_digest_emails_enabled", "absent")
+                .replace("email_notifications\":true", "email_notifications\":1")
+                .replace("push_notifications\":false", "push_notifications\":\"false\"")).notifications)
+            for (day in listOf("-1", "7", "null", "\"0\"", "true")) {
+                assertNull(load(queue.replace("digest_weekday\":1", "digest_weekday\":$day")).notifications?.day)
+            }
+            val restricted = load(queue.replace("email_notifications\":true", "email_notifications\":false"))
+            assertFalse(restricted.newUsers.available(Preference.EmailPreview))
+            assertFalse(restricted.newUsers.available(Preference.Digest))
+            val enabled = load(queue.replace("digest_emails_enabled\":false", "digest_emails_enabled\":true"))
+            assertTrue(enabled.newUsers.available(Preference.EmailPreview))
+            assertTrue(enabled.newUsers.available(Preference.Digest))
+            suspend fun write(from: NotificationPolicy, to: NotificationPolicy, expected: String) {
+                server.reply("""{"result":"success"}""")
+                client.setNotificationPolicy(from, to, 525)
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method)
+                assertEquals("/api/v1/realm", request.url.encodedPath)
+                assertEquals(expected, request.body!!.utf8())
+            }
+            val active = requireNotNull(enabled.notifications)
+            write(before, active, "digest_emails_enabled=true")
+            write(active, active.copy(day = DayOfWeek.MONDAY), "digest_weekday=0")
+            write(active, active.copy(day = DayOfWeek.SUNDAY), "digest_weekday=6")
+            write(before, before.copy(emailContent = false), "message_content_allowed_in_email_notifications=false")
+            write(before, before.copy(encryptedPush = true), "require_e2ee_push_notifications=true")
+            val requests = server.requestCount
+            assertTrue(runCatching { client.setNotificationPolicy(before, before.copy(encryptedPush = true), 408) }.exceptionOrNull() is IllegalArgumentException)
+            assertTrue(runCatching { client.setNotificationPolicy(before, active.copy(emailContent = false), 525) }.exceptionOrNull() is IllegalArgumentException)
+            assertEquals(requests, server.requestCount)
+            server.reply("""{"result":"success","ignored_parameters_unsupported":["digest_weekday"]}""")
+            assertTrue(runCatching { client.setNotificationPolicy(active, active.copy(day = DayOfWeek.FRIDAY), 525) }.exceptionOrNull() is ChatFailure)
+        }
+    }
+
+    @Test fun `realm policy updates refresh administration and restrict personal email options without resetting preferences`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue")); server.reply(fixture("notification-policy-events")); server.reply("{}")
+            val (initial, updates) = withTimeout(5_000) { client.changes().take(2).toList() }
+            val options = requireNotNull(initial.filterIsInstance<Change.Preferences>().single().notifications)
+            assertTrue(options.digest && options.emailContent)
+            val delta = updates.filterIsInstance<Change.Preferences>().single()
+            assertTrue(Change.UserDefaults in updates)
+            assertEquals(options.copy(digest = false, emailContent = false), delta.notifications)
+            assertTrue(delta.values.isEmpty())
+        }
+    }
+
+    @Test fun `demo policy restores the existing defaults after restrictions are lifted`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val defaults = demo.organizationDefaults()
+        val start = requireNotNull(defaults.notifications)
+        val hidden = start.copy(emailContent = false)
+        val off = hidden.copy(digests = false)
+        demo.setNotificationPolicy(start, hidden, defaults.level)
+        demo.setNotificationPolicy(hidden, off, defaults.level)
+        val restricted = demo.organizationDefaults().newUsers
+        assertFalse(restricted.available(Preference.Digest) || restricted.available(Preference.EmailPreview))
+        demo.setNotificationPolicy(off, hidden, defaults.level)
+        demo.setNotificationPolicy(hidden, start, defaults.level)
+        assertEquals(defaults.newUsers, demo.organizationDefaults().newUsers)
     }
 
     @Test fun `default avatar sources accept only supported codes and change one organization field`() = runBlocking {
