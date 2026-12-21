@@ -147,7 +147,7 @@ To let everyone reply to announcements, leave **Send messages** open and restric
 | Area | What you can do |
 | --- | --- |
 | People | Browse the directory, view profiles and group memberships, edit profile details, change your picture, set a status or mute someone. |
-| Channels | Browse, create, join, leave, archive and restore channels. Organize folders, pin or mute channels, choose colors and set notification overrides. |
+| Channels | Browse, create, join, leave, archive and restore channels. Filter by channel or folder name and return to the same results with Back. Organize folders, pin or mute channels, choose colors and set notification overrides. |
 | Membership | Invite people, manage subscriptions and groups, change roles, and deactivate or reactivate users and bots. |
 | Message rules | In **Organization settings → Editing, deletion and moves**, allow or disable editing, choose which history readers see, and set separate time limits for edits, deletions, topic moves and channel moves. |
 | Organization profile | Review and edit the public name and Markdown description. On Zulip 6.0 and later, choose the organization type used for onboarding. |

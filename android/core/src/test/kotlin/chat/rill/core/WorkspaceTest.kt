@@ -8755,6 +8755,25 @@ class WorkspaceTest {
         assertEquals(RecentFilter(), WorkspaceStore(client, this).state.value.recentFilter)
     }
 
+    @Test fun `channel search and folded folders survive navigation but stay local to the current Channels visit`() = runTest {
+        val store = WorkspaceStore(Client(), this)
+        val filter = ChannelFilter("Design", setOf(1L, 3L))
+        store.dispatch(Action.Select(Tab.Channels)); advanceUntilIdle()
+        store.dispatch(Action.FilterChannels(filter))
+        for (action in listOf(Action.SelectChannel(channel), Action.OpenFeed(channel))) {
+            store.dispatch(action); advanceUntilIdle()
+            store.dispatch(Action.FilterChannels(filter.copy(query = "late")))
+            assertEquals(ChannelFilter(), store.state.value.channelFilter)
+            store.dispatch(Action.Back); advanceUntilIdle()
+            assertEquals(filter, store.state.value.channelFilter)
+        }
+        store.dispatch(Action.Refresh); advanceUntilIdle()
+        assertEquals(filter, store.state.value.channelFilter)
+        store.dispatch(Action.Select(Tab.Recent))
+        store.dispatch(Action.Select(Tab.Channels)); advanceUntilIdle()
+        assertEquals(ChannelFilter(), store.state.value.channelFilter)
+    }
+
     @Test fun `topic filters retain the local selection across Back and distinguish explicit mutes from channel defaults`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

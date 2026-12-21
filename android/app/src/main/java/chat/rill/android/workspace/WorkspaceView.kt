@@ -130,6 +130,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     var searchIssue by remember(screen, state.visit) { mutableStateOf<SearchIssue?>(null) }
     val recent = screen == Screen.Home(Tab.Recent)
     val direct = screen == Screen.Home(Tab.Direct)
+    val channels = screen == Screen.Home(Tab.Channels)
     @Composable fun filters() = RecentFilters(state.recentFilter, folders.active) { dispatch(Action.FilterRecent(it)) }
     var composing by remember(state.visit) { mutableStateOf<Channel?>(null) }
     val replyFocus = remember(state.visit) { FocusRequester() }
@@ -139,6 +140,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         screen is Screen.Topics && state.topicFilter.query.isNotEmpty() -> state.topicFilter.query.let { TextFieldValue(it, TextRange(it.length)) }
         recent && state.recentFilter.query.isNotEmpty() -> state.recentFilter.query.let { TextFieldValue(it, TextRange(it.length)) }
         direct && state.directFilter.isNotEmpty() -> TextFieldValue(state.directFilter, TextRange(state.directFilter.length))
+        channels && state.channelFilter.query.isNotEmpty() -> state.channelFilter.query.let { TextFieldValue(it, TextRange(it.length)) }
         else -> null
     }) }
     fun updateFilter(value: TextFieldValue?) {
@@ -147,6 +149,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         if (screen is Screen.Topics) dispatch(Action.FilterTopics(state.topicFilter.copy(query = value?.text.orEmpty())))
         if (recent) dispatch(Action.FilterRecent(state.recentFilter.copy(query = value?.text.orEmpty())))
         if (direct) dispatch(Action.FilterDirect(value?.text.orEmpty()))
+        if (channels) dispatch(Action.FilterChannels(state.channelFilter.copy(query = value?.text.orEmpty())))
     }
     val filtering = filter != null && screen != Screen.Directory
     val canReply = screen is Screen.Thread && !filtering && state.mutesLoaded && !screen.chat.mutedDirect(state.mutedUsers)
@@ -289,7 +292,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         if (recent && !filtering) ViewShortcuts(views, store, counts, stars) { filters() }
         filter?.let { input ->
             val value = input.text
-            LaunchedEffect(searchFocus) { if (!recent && !direct && screen !is Screen.Topics || value.isEmpty()) searchFocus.requestFocus() }
+            LaunchedEffect(searchFocus) { if (screen !is Screen.Home && screen !is Screen.Topics || value.isEmpty()) searchFocus.requestFocus() }
             val hint = when {
                 searchScope != null -> R.string.search_conversation
                 screen is Screen.Results || screen is Screen.Timeline -> R.string.search_messages

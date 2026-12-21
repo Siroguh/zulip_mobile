@@ -49,17 +49,13 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
         if (!list.canScrollBackward && !list.isScrollInProgress) list.requestScrollToItem(0)
     }
     val rows = completed ?: matches?.rows.orEmpty()
-    val available = remember(state.subscriptions, state.screen) {
-        if (state.screen == Screen.Home(Tab.Channels)) state.channels else emptyList()
-    }
-    val channels = remember(available, state.subscriptions, query, folders.items) {
-        if (available.isEmpty() || query.isEmpty()) return@remember available
-        val matching = folders.active.filter { it.name.contains(query, true) }.map { it.id }.toSet()
-        available.filter {
-            it.name.contains(query, true) || state.subscriptions[it.id]?.folder in matching
-        }
-    }
-    var collapsed by remember { mutableStateOf(emptySet<Long>()) }
+    val inChannels = state.screen == Screen.Home(Tab.Channels)
+    val active = remember(folders.items, inChannels, inInbox) { if (inChannels || inInbox) folders.active else emptyList() }
+    val ordered = remember(inChannels, state.subscriptions) { if (inChannels) state.orderedSubscriptions else emptyList() }
+    val grouped = preferences.enabled(Preference.ChannelFolders) != false
+    val channelList = remember(ordered, active, grouped) { if (inChannels) ChannelList(ordered, active, grouped) else null }
+    val channels = remember(channelList, query) { channelList?.matching(query) }
+    if (inChannels) LaunchedEffect(query) { list.scrollToItem(0) }
     val channel = (state.screen as? Screen.Topics)?.channel
     val order = channel?.let { state.topicOrder(it, preferences) }
     val ranked = remember(state.topics, order) { order?.let { state.topics.orderedBy(it) } }
@@ -139,6 +135,10 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
     val sections = remember(unreadSummaries, filter.topics, filter.query) {
         unreadSummaries?.sections(filter) ?: InboxSections(emptyList(), emptyList())
     }
+    val groupInbox = preferences.enabled(Preference.InboxFolders) == true && active.isNotEmpty()
+    val inboxFolders = remember(sections, active, state.subscriptions, groupInbox) {
+        if (inInbox && groupInbox) sections.channels.inFolders(active) { state.subscriptions[it.channel.id]?.folder } else null
+    }
     val previews = remember(visible, inInbox) { if (inInbox) visible.associateBy { it.id } else emptyMap() }
     if (channel != null) LaunchedEffect(state.topicFilter, order) { list.scrollToItem(0) }
     if (inInbox) LaunchedEffect(filter.topics, filter.query) { list.scrollToItem(0) }
@@ -182,10 +182,9 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                         if (!folded) rows(threads, grouped = true)
                     }
                 }
-                if (preferences.enabled(Preference.InboxFolders) == true && folders.active.isNotEmpty()) {
-                    folderSections(sections.channels, folders.active, filter.foldedFolders, foldable,
-                        { dispatch(Action.FilterInbox(filter.copy(foldedFolders = it))) },
-                        { state.subscriptions[it.channel.id]?.folder }, ::channels)
+                if (inboxFolders != null) {
+                    folderSections(inboxFolders, filter.foldedFolders, foldable,
+                        { dispatch(Action.FilterInbox(filter.copy(foldedFolders = it))) }, ::channels)
                 } else channels(sections.channels)
             }
             is Screen.Topics -> items(topics, key = { it.topic.lastMessageId }) { row ->
@@ -208,18 +207,19 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                     dispatch(Action.Open(Conversation.Direct.of(listOf(person), me)))
                 }
             }
-            else -> if (state.feed == null) {
+            else -> if (channels != null) {
                 item {
                     FlowRow(Modifier.padding(horizontal = 8.dp)) {
                         if (folders.limits != null) TextButton(openFolders) { Text(stringResource(R.string.channel_folders)) }
                         TextButton(openDefaults) { Text(stringResource(R.string.default_channels)) }
                     }
                 }
-                fun rows(entries: List<Channel>) {
-                    items(entries, key = { it.id }) { channel ->
+                fun rows(entries: List<Subscription>) {
+                    items(entries, key = { it.channel.id }) { subscription ->
+                        val channel = subscription.channel
                         val counter = counters[channel.id]
                         SimpleRow(if (channel.private) R.drawable.ms_lock_fill else R.drawable.ms_tag, channel.name,
-                            options = state.subscriptions[channel.id]?.options, count = counter?.count,
+                            options = subscription.options, count = counter?.count,
                             dot = counter?.dot == true, mark = mark?.takeIf { counter != null }?.let { read ->
                                 { read(Feed.ChannelHistory(channel)) }
                             }, trailing = { menu, show ->
@@ -227,11 +227,9 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                             }) { dispatch(Action.SelectChannel(channel)) }
                     }
                 }
-                val (pins, rest) = channels.partition { state.subscriptions[it.id]?.options?.pinned == true }
-                rows(pins)
-                if (preferences.enabled(Preference.ChannelFolders) == false) rows(rest)
-                else folderSections(rest, folders.active, collapsed, query.isEmpty(), { collapsed = it },
-                    { state.subscriptions[it.id]?.folder }, ::rows)
+                rows(channels.pinned)
+                folderSections(channels.sections, state.channelFilter.foldedFolders, query.isEmpty(),
+                    { dispatch(Action.FilterChannels(state.channelFilter.copy(foldedFolders = it))) }, ::rows)
             } else {
                 items(rows, key = { it.latest.conversation.key }) { row ->
                     val match = row.match?.takeIf { it.message.id > 0 && !it.message.collapsed && it.message.conversation.key !in state.topicMoves }
@@ -247,7 +245,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
         val lookingUpEmail = state.screen == Screen.Directory && state.recipients == null && '@' in query
         val noMessages = if (inInbox) sections.empty && inbox?.incomplete != true else rows.isEmpty()
         if (searching) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        else if (!lookingUpEmail && noMessages && channels.isEmpty() && topics.isEmpty() && people.isEmpty() && !state.loading && state.problem == null) {
+        else if (!lookingUpEmail && noMessages && channels?.empty != false && topics.isEmpty() && people.isEmpty() && !state.loading && state.problem == null) {
             item { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
                 val filtered = query.isNotBlank() || channel != null && state.topicFilter != TopicFilter() || recent && state.recentFilter.active ||
                     inInbox && filter.filtered
@@ -259,12 +257,16 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
     }
 }
 
-private fun <T> LazyListScope.folderSections(entries: List<T>, folders: List<ChannelFolder>, collapsed: Set<Long>,
-    collapsible: Boolean, update: (Set<Long>) -> Unit, folderOf: (T) -> Long?, rows: (List<T>) -> Unit) {
-    val ids = folders.mapTo(mutableSetOf()) { it.id }
-    val sections = entries.groupBy { folderOf(it)?.takeIf(ids::contains) }
-    for (folder in folders) {
-        val section = sections[folder.id] ?: continue
+private fun <T> LazyListScope.folderSections(sections: List<FolderSection<T>>, collapsed: Set<Long>,
+    collapsible: Boolean, update: (Set<Long>) -> Unit, rows: (List<T>) -> Unit) {
+    for (group in sections) {
+        val section = group.rows
+        val folder = group.folder
+        if (folder == null) {
+            if (sections.size > 1) item { FolderHeading(stringResource(R.string.no_folder), section.size, false, false) {} }
+            rows(section)
+            continue
+        }
         val folded = collapsible && folder.id in collapsed
         item(key = "folder:${folder.id}") {
             FolderHeading(folder.name, section.size, folded, collapsible) {
@@ -273,9 +275,6 @@ private fun <T> LazyListScope.folderSections(entries: List<T>, folders: List<Cha
         }
         if (!folded) rows(section)
     }
-    val other = sections[null] ?: return
-    if (sections.size > 1) item { FolderHeading(stringResource(R.string.no_folder), other.size, false, false) {} }
-    rows(other)
 }
 
 @Composable

@@ -25,6 +25,7 @@ data class Workspace(
     val starCount: Int? = null,
     val inboxPeople: Map<Long, Person> = emptyMap(),
     val inboxFilter: InboxFilter = InboxFilter(),
+    val channelFilter: ChannelFilter = ChannelFilter(),
     val subscriptions: Map<Long, Subscription> = emptyMap(),
     val topics: List<Topic> = emptyList(),
     val topicFilter: TopicFilter = TopicFilter(),
@@ -75,8 +76,9 @@ data class Workspace(
     val problem: Problem? = null,
 ) {
     val policies get() = topicSettings.policies
-    val channels get() = subscriptions.values.sortedWith(compareByDescending<Subscription> { it.options.pinned }
-        .thenBy { it.options.muted }.thenBy { it.channel.name.lowercase() }).map { it.channel }
+    val orderedSubscriptions get() = subscriptions.values.sortedWith(compareByDescending<Subscription> { it.options.pinned }
+        .thenBy { it.options.muted }.thenBy { it.channel.name.lowercase() })
+    val channels get() = orderedSubscriptions.map { it.channel }
     val groupReady get() = !loading && recipients != null && recipients.size >= 2 && recipients.all { it in people && it.id !in mutedUsers }
 
     val feed: Feed? get() = when (screen) {
@@ -112,6 +114,7 @@ sealed interface Action {
     data class FilterTopics(val filter: TopicFilter) : Action
     data class FilterRecent(val filter: RecentFilter) : Action
     data class FilterDirect(val query: String) : Action
+    data class FilterChannels(val filter: ChannelFilter) : Action
     data class OpenMatch(val visit: Long, val match: LocalMatch) : Action
     data class FilterInbox(val filter: InboxFilter) : Action
     data class OpenFeed(val channel: Channel) : Action
@@ -698,6 +701,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             is Action.FilterTopics -> if (current.screen is Screen.Topics) current = current.copy(topicFilter = action.filter)
             is Action.FilterRecent -> if (current.screen == Screen.Home(Tab.Recent)) current = current.copy(recentFilter = action.filter)
             is Action.FilterDirect -> if (current.screen == Screen.Home(Tab.Direct)) current = current.copy(directFilter = action.query)
+            is Action.FilterChannels -> if (current.screen == Screen.Home(Tab.Channels)) current = current.copy(channelFilter = action.filter)
             is Action.OpenMatch -> {
                 val visible = state.value
                 val message = action.match.message
