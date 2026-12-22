@@ -1,0 +1,9 @@
+<resources>
+    <string name="discovery_filters">Ordenar y filtrar</string>
+    <string name="discovery_order">Ordenar por</string>
+    <string name="discovery_activity">Más mensajes por semana</string>
+    <string name="discovery_subscribers">Más suscriptores</string>
+    <string name="discovery_weekly">Mensajes estimados por semana: %1$d</string>
+    <string name="discovery_unknown_activity">Actividad semanal no disponible</string>
+    <string name="discovery_unknown_subscribers">Número de suscriptores no disponible</string>
+</resources>

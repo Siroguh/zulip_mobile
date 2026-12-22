@@ -1,0 +1,9 @@
+<resources>
+    <string name="discovery_filters">Sort and filter</string>
+    <string name="discovery_order">Sort by</string>
+    <string name="discovery_activity">Most messages per week</string>
+    <string name="discovery_subscribers">Most subscribers</string>
+    <string name="discovery_weekly">Estimated messages per week: %1$d</string>
+    <string name="discovery_unknown_activity">Weekly activity unavailable</string>
+    <string name="discovery_unknown_subscribers">Subscriber count unavailable</string>
+</resources>

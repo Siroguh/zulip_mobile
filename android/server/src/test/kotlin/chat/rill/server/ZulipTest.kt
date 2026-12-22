@@ -2963,6 +2963,30 @@ class ZulipTest {
         assertEquals(before + setOf(6L, 7L), demo.subscriberIds(channel.id))
     }
 
+    @Test fun `discovery reads optional metrics from the ordinary visible channel list`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("streams"))
+            val rows = client.discover()
+            val request = server.takeRequest()
+            assertEquals("/api/v1/streams", request.url.encodedPath)
+            assertEquals("include_web_public=true", request.url.encodedQuery)
+            assertEquals(listOf(70L, 80L), rows.map { it.channel.id })
+            assertEquals(listOf(1L, null), rows.map { it.folder })
+            assertEquals(listOf(24, null), rows.map { it.weeklyTraffic })
+            assertEquals(listOf(5, null), rows.map { it.subscriberCount })
+
+            server.reply("""{"result":"success","streams":[
+                {"stream_id":1,"name":"zero","stream_weekly_traffic":0,"subscriber_count":0},
+                {"stream_id":2,"name":"missing"},
+                {"stream_id":3,"name":"invalid","stream_weekly_traffic":-1,"subscriber_count":-1}
+            ]}""")
+            val sparse = client.discover()
+            assertEquals(listOf(0, null, null), sparse.map { it.weeklyTraffic })
+            assertEquals(listOf(0, null, null), sparse.map { it.subscriberCount })
+        }
+    }
+
     @Test fun `channel membership validates the name and distinguishes self from other subscribers`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

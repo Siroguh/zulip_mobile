@@ -95,6 +95,7 @@ internal fun retention(days: Int?): MessageRetention? = when {
     @SerialName("stream_post_policy") val legacyPost: Int? = null,
     @SerialName("rendered_description") val renderedDescription: String = "",
     @SerialName("subscriber_count") val subscriberCount: Int? = null,
+    @SerialName("stream_weekly_traffic") val weeklyTraffic: Int? = null,
 ) {
     fun channel() = Channel(id, name, private)
     private val topics get() = when (policy) {
@@ -107,7 +108,8 @@ internal fun retention(days: Int?): MessageRetention? = when {
         SubscriberPermissions(add?.permission(), remove?.permission(), administer?.permission(), subscribe?.permission()), retention(retentionDays),
         DeleteGroups(deleteAny?.permission(), deleteOwn?.permission()),
         MoveGroups(moveWithin?.permission(), moveAcross?.permission(), resolve?.permission()), post?.permission(), createTopic?.permission(),
-        legacyPost.takeIf { post == null }, codeTag, renderedDescription, subscriberCount?.takeIf { it >= 0 }, isDefault)
+        legacyPost.takeIf { post == null }, codeTag, renderedDescription, subscriberCount?.takeIf { it >= 0 }, isDefault,
+        weeklyTraffic?.takeIf { it >= 0 })
     fun subscription() = Subscription(channel(), ChannelOptions(pinned, muted, color, buildMap {
         desktop?.let { put(ChannelAlert.Desktop, it) }
         sound?.let { put(ChannelAlert.Sound, it) }

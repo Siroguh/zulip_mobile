@@ -8665,7 +8665,10 @@ class WorkspaceTest {
         var details = 0
         val client = object : ChatClient by source {
             override suspend fun channels(): List<Channel> { memberships++; return listOf(channel) }
-            override suspend fun discover(): List<ChannelInfo> { directories++; return source.discover() }
+            override suspend fun discover(): List<ChannelInfo> {
+                directories++
+                return source.discover().map { it.copy(folder = 1, weeklyTraffic = 24, subscriberCount = 5) }
+            }
             override suspend fun channelInfo(id: Long): ChannelInfo { details++; return ChannelInfo(other) }
         }
         val store = WorkspaceStore(client, this)
@@ -8677,11 +8680,15 @@ class WorkspaceTest {
         channels.browse(); advanceUntilIdle()
         val original = browse()
         assertEquals(other, original.available.single().channel)
+        val filter = DiscoveryFilter(RecentFolder(1), DiscoveryOrder.Activity)
+        fun matches() = ChannelSearch(browse().rows(filter), "search").rows
+        assertEquals(original.available, matches())
         repeat(2) {
             channels.details(other, joined = false); advanceUntilIdle()
             assertTrue(channels.state.value!!.panel is ChannelPanel.Details)
             channels.back()
             assertSame(original, browse())
+            assertEquals(original.available, matches())
             assertFalse(channels.state.value!!.busy)
         }
         channels.archived(); advanceUntilIdle(); channels.back()
@@ -11618,13 +11625,14 @@ class WorkspaceTest {
         assertTrue(details().changed)
         assertEquals("Mine", details().unsavedDescription)
         channels.editChannel(target.copy(description = "Reviewed"))
-        target = target.copy(subscriberCount = 42)
+        target = target.copy(subscriberCount = 42, weeklyTraffic = 16)
         channels.saveChannel()
         channels.saveChannel()
         advanceUntilIdle()
         assertEquals(1, writes)
         assertEquals("Reviewed", target.description)
         assertEquals(42, target.subscriberCount)
+        assertEquals(16, target.weeklyTraffic)
         assertEquals(Screen.Thread(first), store.state.value.screen)
         assertEquals("Keep this reply", store.state.value.draft)
         channels.details(channel, true)

@@ -440,9 +440,13 @@ A lock identifies private channels in Recent, Inbox, feeds, search results and c
 
 Tap the header of a topic, channel feed or topic list to open **Channel information**. Read the full description, open a linked conversation or see the subscriber count when the server provides it. **Browse channels** searches the visible description, including link labels. Spoiler contents stay out of previews and search.
 
-In **Browse channels**, Back from channel information, **Archived channels** or **Create channel** restores your filter and place in the list. While connected, Rill reuses the list when membership and channel details are still current. **Refresh** fetches the directory again and keeps the filter. Close and reopen the browser to start a new search.
+In **Browse channels**, choose **Sort and filter** to select a folder, including **No folder**, and order by **Channel name**, **Most messages per week** or **Most subscribers**. You can also search by folder name. The list includes public and web-public channels available to you that you haven’t joined. In the demo, try **Product** and search for `interviews` to find **#research**.
 
-Matching names and available previews appear first. Rill searches the remaining formatted descriptions in the background and inserts matches in alphabetical order. Changing the filter cancels the previous search. This also applies to archived channels.
+Zulip estimates weekly activity from recent weeks (feature level 199+), supplies folders from level 389 and counts active subscribers, including bots, from level 394. Rill offers each numeric order when at least one channel has that value. Unknown values come after zero, and ties use channel name. Filtering and sorting use the current directory without fetching message history or subscriber lists.
+
+Back from channel information, **Archived channels** or **Create channel** restores your search, folder, order and place in the list. While connected, Rill reuses the list when membership and channel details are still current. **Refresh** fetches the directory again and keeps the filters. Close and reopen the browser to start a new search.
+
+Matching names and available previews appear first. Rill searches the remaining formatted descriptions in the background and inserts matches in the selected order. Changing the filter cancels the previous search. Archived channels have a separate alphabetical search.
 
 Channel administrators can use **Edit channel** to pin references in the description. Use `#**design**`, `#**design>Inbox layout**`, `#**design>Inbox layout@109**` or `[label](URL)`. The editor keeps the Markdown source. Images appear as links. Saving from a topic keeps the topic and reply open. From feature level 349, administrators can also edit the name, description and folder of a channel they can browse without joining it.
 

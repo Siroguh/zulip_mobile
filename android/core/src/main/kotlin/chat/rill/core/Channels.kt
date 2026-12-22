@@ -22,6 +22,7 @@ data class ChannelInfo(
     val renderedDescription: String = "",
     val subscriberCount: Int? = null,
     val isDefault: Boolean? = null,
+    val weeklyTraffic: Int? = null,
 ) {
     val posting get() = PostingRules(post, createTopic, legacyPost)
     fun descriptionBody() = renderedDescription.takeIf { it.isNotBlank() }?.let {
@@ -58,7 +59,30 @@ interface ChannelClient {
 
 sealed interface ChannelPanel {
     data class Loading(val channel: Channel, val joined: Boolean, val options: Boolean = false) : ChannelPanel
-    data class Browse(val available: List<ChannelInfo> = emptyList()) : ChannelPanel
+    data class Browse(val available: List<ChannelInfo> = emptyList()) : ChannelPanel {
+        // Stable sorts keep alphabetical ties and put unknown values after known zeroes.
+        // Build once per directory, before any keyword or folder filtering.
+        private val activity = available.takeIf { rows -> rows.any { it.weeklyTraffic != null } }
+            ?.sortedByDescending { it.weeklyTraffic }
+        private val subscribers = available.takeIf { rows -> rows.any { it.subscriberCount != null } }
+            ?.sortedByDescending { it.subscriberCount }
+
+        fun supports(order: DiscoveryOrder) = when (order) {
+            DiscoveryOrder.Name -> true
+            DiscoveryOrder.Activity -> activity != null
+            DiscoveryOrder.Subscribers -> subscribers != null
+        }
+
+        fun rows(filter: DiscoveryFilter): List<ChannelInfo> {
+            val ordered = when (filter.order) {
+                DiscoveryOrder.Name -> available
+                DiscoveryOrder.Activity -> activity ?: available
+                DiscoveryOrder.Subscribers -> subscribers ?: available
+            }
+            val folder = filter.folder ?: return ordered
+            return ordered.filter { it.folder == folder.id }
+        }
+    }
     data class Create(val input: NewChannel = NewChannel(), val choices: ChannelChoices? = null,
                       val directory: Map<Long, ChannelSubscriber> = emptyMap(), val picking: Boolean = false,
                       val grants: ChannelPermissionChoices? = null, val editingRules: Boolean = false,
@@ -281,9 +305,8 @@ class Channels(
         run {
             val subscriptions = liveSubscriptions()
             val joined = subscriptions?.keys ?: client.channels().mapTo(mutableSetOf()) { it.id }
-            val available = client.discover().orderedChannels(joined)
+            val panel = client.discover().forDiscovery(joined)
             currentCoroutineContext().ensureActive()
-            val panel = ChannelPanel.Browse(available)
             if (subscriptions != null && subscriptions === liveSubscriptions()) discovery = Discovery(subscriptions, panel)
             panel
         }
@@ -556,13 +579,13 @@ class Channels(
             if (panel.input.topics == TopicPolicy.GeneralOnly && panel.original.topics != panel.input.topics && joined &&
                 client.topics(panel.original.channel).any { it.name.isNotEmpty() }) return@run panel.copy(namedTopics = true)
             val fresh = loadDetails(id, joined)
-            // Membership changes and re-rendered Markdown do not change the settings being edited.
-            fun ChannelInfo.comparable() = copy(subscriberCount = null, renderedDescription = "")
+            // Directory metrics and re-rendered Markdown do not change the settings being edited.
+            fun ChannelInfo.comparable() = copy(subscriberCount = null, weeklyTraffic = null, renderedDescription = "")
             if (!fresh.administer || joined != panel.joined || !joined && featureLevel < 349 ||
                 fresh.info.comparable() != panel.original.comparable() ||
                 !panel.copy(nameLimit = policy?.nameLimit, descriptionLimit = policy?.descriptionLimit, editing = fresh.editing).valid)
                 return@run fresh.copy(changed = true, unsavedDescription = panel.input.description.takeIf { it != panel.original.description })
-            val updated = panel.trimmed.copy(subscriberCount = fresh.info.subscriberCount,
+            val updated = panel.trimmed.copy(subscriberCount = fresh.info.subscriberCount, weeklyTraffic = fresh.info.weeklyTraffic,
                 renderedDescription = if (panel.input.description == fresh.info.description) fresh.info.renderedDescription else "")
             try {
                 client.editChannel(fresh.info, updated)

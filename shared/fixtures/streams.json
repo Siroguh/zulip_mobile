@@ -1,8 +1,8 @@
 {
   "result":"success","msg":"",
   "streams":[
-    {"stream_id":70,"name":"research","invite_only":false,"description":"Discuss **interviews** and field notes with #**design**.","rendered_description":"<p>Discuss <strong>interviews</strong> and field notes with <a class=\"stream\" href=\"/#narrow/channel/20-design\">#design</a>.</p>","subscriber_count":5,"history_public_to_subscribers":true},
-    {"stream_id":80,"name":"changelog","invite_only":false,"description":"Release announcements.","is_web_public":true,"history_public_to_subscribers":true},
+    {"stream_id":70,"name":"research","invite_only":false,"description":"Discuss **interviews** and field notes with #**design**.","rendered_description":"<p>Discuss <strong>interviews</strong> and field notes with <a class=\"stream\" href=\"/#narrow/channel/20-design\">#design</a>.</p>","folder_id":1,"stream_weekly_traffic":24,"subscriber_count":5,"history_public_to_subscribers":true},
+    {"stream_id":80,"name":"changelog","invite_only":false,"description":"Release announcements.","folder_id":null,"stream_weekly_traffic":null,"is_web_public":true,"history_public_to_subscribers":true},
     {"stream_id":90,"name":"archive","is_archived":true}
   ]
 }

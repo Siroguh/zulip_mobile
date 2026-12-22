@@ -38,8 +38,9 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
     val panel = state.panel
     val enabled = !state.busy
     // Keep discovery in place behind details, creation and the archived list.
-    val browseQuery = remember { mutableStateOf("") }
-    val browseList = remember(browseQuery.value) { LazyListState() }
+    val browseQuery = remember(channels) { mutableStateOf("") }
+    var filters by remember(channels) { mutableStateOf(DiscoveryFilter()) }
+    val browseList = remember(channels, browseQuery.value.trim(), filters) { LazyListState() }
     if (panel is ChannelPanel.Permissions) {
         ChannelPermissionsDialog(panel, state, channels)
         return
@@ -200,15 +201,16 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
                 is ChannelPanel.Browse, is ChannelPanel.Archived -> {
                     var query by if (panel is ChannelPanel.Browse) browseQuery else remember { mutableStateOf("") }
                     val list = if (panel is ChannelPanel.Browse) browseList else remember(query) { LazyListState() }
-                    val available = if (panel is ChannelPanel.Browse) panel.available else (panel as ChannelPanel.Archived).items
-                    if (panel is ChannelPanel.Browse) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(channels::archived, Modifier.weight(1f), enabled = enabled) { Text(stringResource(R.string.archived_channels)) }
-                        if (enabled) Tool(R.drawable.ms_refresh, stringResource(R.string.refresh), channels::browse)
-                    }
+                    val available = if (panel is ChannelPanel.Browse) {
+                        DiscoveryControls(panel, folders, filters, enabled, channels::archived, channels::browse) { filters = it }
+                        remember(panel, filters) { panel.rows(filters) }
+                    } else (panel as ChannelPanel.Archived).items
                     Field(query, { query = it }, stringResource(R.string.filter_channels), icon = R.drawable.ms_search) {
                         if (query.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { query = "" }
                     }
-                    val search = remember(available, query) { ChannelSearch(available, query) }
+                    val searchableFolders = if (panel is ChannelPanel.Browse) folders else emptyList()
+                    val folderNames = remember(searchableFolders) { searchableFolders.associate { it.id to it.name } }
+                    val search = remember(available, query.trim(), searchableFolders) { ChannelSearch(available, query, searchableFolders) }
                     var completed by remember(search) { mutableStateOf<List<ChannelInfo>?>(null) }
                     val results = completed ?: search.rows
                     if (search.searching && completed == null) {
@@ -228,6 +230,7 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
                             }
                                 .heightIn(min = 48.dp).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("#${info.channel.name}", style = type.titleSmall, color = palette.onSurface)
+                                if (panel is ChannelPanel.Browse) DiscoveryMetadata(info, folderNames, filters.order)
                                 MarkdownReview(info.description, info.renderedDescription, lines = 2, widgets = false)
                             }
                             HorizontalDivider(color = palette.outlineVariant)
