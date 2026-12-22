@@ -221,7 +221,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         }
         val initial = when (screen) {
             is Screen.Results -> if (screen.inbox) (state.feed as Feed.Results).query.text else screen.query.text
-            is Screen.Timeline -> screen.channel?.let { "channel:${it.id} " } ?: "in:home "
+            is Screen.Timeline -> if (screen.direct) "is:dm " else screen.channel?.let { "channel:${it.id} " } ?: "in:home "
             else -> ""
         }
         updateFilter(TextFieldValue(initial, TextRange(initial.length)))
@@ -314,6 +314,9 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             GuidePrompt(::openGuide, dismissGuide)
         }
         if (recent && !filtering) ViewShortcuts(views, store, counts, stars) { filters() }
+        if (direct && !filtering) TextButton({ dispatch(Action.DirectFeed) }, Modifier.padding(horizontal = 8.dp)) {
+            Text(stringResource(R.string.direct_feed))
+        }
         filter?.let { input ->
             val value = input.text
             LaunchedEffect(searchFocus) { if (screen !is Screen.Home && screen !is Screen.Topics || value.isEmpty()) searchFocus.requestFocus() }
@@ -563,7 +566,11 @@ private fun Header(state: Workspace, organization: String, availability: Availab
         is Screen.Home -> organization
         is Screen.Results -> if (screen.inbox) stringResource(R.string.inbox) else screen.query.text
         is Screen.Topics -> screen.channel.name
-        is Screen.Timeline -> if (screen.channel == null) stringResource(R.string.combined_feed) else stringResource(R.string.channel_feed)
+        is Screen.Timeline -> stringResource(when {
+            screen.direct -> R.string.direct_feed
+            screen.combined -> R.string.combined_feed
+            else -> R.string.channel_feed
+        })
         is Screen.Thread -> screen.chat.displayTitle()
         Screen.Directory -> stringResource(if (state.recipients == null) R.string.directory else R.string.new_group)
     }

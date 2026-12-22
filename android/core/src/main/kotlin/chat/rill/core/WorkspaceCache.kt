@@ -246,7 +246,7 @@ internal class WorkspaceCache {
 
     private fun homePage(state: Workspace, landing: Landing?): Page? {
         val screen = state.screen
-        if (screen !is Screen.Timeline || screen.channel != null || !channels || !state.mutesLoaded ||
+        if (screen !is Screen.Timeline || !screen.combined || !channels || !state.mutesLoaded ||
             state.newer || state.jump != 0L || landing?.position(screen) != Position.Latest) return null
         val exact = pages[combinedKey]
         // Back from a conversation targets a row in the previous timeline. Require
@@ -411,7 +411,8 @@ internal class WorkspaceCache {
                 if (landing != Landing.Newest || screen.target != null || screen.firstUnread) return emptyList()
             }
             is Screen.Timeline -> {
-                if (screen.channel == null) return homePage(state, landing)?.messages.orEmpty()
+                if (screen.direct) return emptyList()
+                if (screen.combined) return homePage(state, landing)?.messages.orEmpty()
                 if (landing?.position(screen) != Position.Latest) return emptyList()
             }
             is Screen.Home -> {
@@ -434,8 +435,9 @@ internal class WorkspaceCache {
 
     fun restore(state: Workspace, landing: Landing?, previousVisit: Long? = null): Workspace? {
         if (!connected) return null
-        if (state.screen is Screen.Timeline && state.screen.channel == null) return combined(state, landing)
         val screen = state.screen
+        if (screen is Screen.Timeline && screen.direct) return null
+        if (screen is Screen.Timeline && screen.combined) return combined(state, landing)
         val restored = when (screen) {
             Screen.Directory -> {
                 val list = directory.cached ?: return null

@@ -20,7 +20,7 @@ fun Workspace.channelCounters(inbox: Inbox?, policy: Setting.ChannelCounts?): Ma
 val Screen.navigationView get() = when (this) {
     is Screen.Home -> BuiltInView.Recent.takeIf { tab == Tab.Recent }
     is Screen.Results -> BuiltInView.Inbox.takeIf { inbox }
-    is Screen.Timeline -> BuiltInView.Feed.takeIf { channel == null }
+    is Screen.Timeline -> BuiltInView.Feed.takeIf { combined }
     else -> null
 }
 

@@ -8,7 +8,7 @@
 - [-] Apply edits, deletions and moves to loaded conversations without reloading history or losing the reading position.
 - [ ] Restore the last feed or search with its filters and scroll position after restarting Rill.
 - [ ] Find older DMs and group conversations without loading pages of recent messages first.
-- [ ] Read direct messages across all conversations in chronological order from the first unread message.
+- [x] Read direct messages across all conversations in chronological order from the first unread message.
 - [-] Find channels, topics and direct conversations in a single search beyond recently loaded messages.
 - [x] See who recently participated in a conversation before opening it.
 - [x] Keep the conversation identifiable while scrolling through messages from different topics and DMs.

@@ -273,6 +273,7 @@
     <string name="remove_person">Cancelar la suscripción de %1$s</string>
     <string name="direct">Directos</string>
     <string name="direct_messages">Mensajes directos</string>
+    <string name="direct_feed">Vista de mensajes directos</string>
     <string name="no_topic">(sin tema)</string>
     <string name="open_empty_topic">Abrir %1$s</string>
     <string name="channel_requires_topic">Este canal requiere un nombre de tema.</string>

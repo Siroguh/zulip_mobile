@@ -47,7 +47,8 @@ fun Workspace.endRead(level: Int): CounterRead? {
         }
         is Screen.Timeline -> {
             val channel = screen.channel
-            if (channel != null) {
+            if (screen.direct) snapshot.rows.filter { it.chat is Conversation.Direct }
+            else if (channel != null) {
                 if (subscriptions[channel.id]?.channel != channel) return null
                 snapshot.rows.filter { (it.chat as? Conversation.Thread)?.channel?.id == channel.id }
             } else snapshot.rows.filter { it.chat.visibility(policies, subscriptions) != TopicVisibility.Muted }

@@ -24,7 +24,10 @@ internal const val historyPageSize = 75
 sealed interface Screen {
     data class Home(val tab: Tab) : Screen
     data class Topics(val channel: Channel) : Screen
-    data class Timeline(val channel: Channel? = null) : Screen
+    data class Timeline(val channel: Channel? = null, val direct: Boolean = false) : Screen {
+        init { require(channel == null || !direct) }
+        val combined get() = channel == null && !direct
+    }
     data object Directory : Screen
     data class Thread(val chat: Conversation, val target: Long? = null, val firstUnread: Boolean = false) : Screen
     data class Results(val query: Search, val inbox: Boolean = false, val sharedAudience: Set<Long>? = null) : Screen
@@ -113,27 +116,29 @@ data class Workspace(
             Tab.Channels -> null
         }
         is Screen.Thread -> Feed.Chat(screen.chat)
-        is Screen.Timeline -> screen.channel?.let(Feed::ChannelHistory) ?: combinedFeed
+        is Screen.Timeline -> if (screen.direct) Feed.Directs else screen.channel?.let(Feed::ChannelHistory) ?: combinedFeed
         is Screen.Results -> if (screen.inbox && inboxFilter.topics == RecentTopics.All) allUnread else Feed.Results(screen.query)
         else -> null
     }
 
     /** A deliberately opened channel shows even a muted channel, but skips its muted topics.
      * Keep the unfiltered page for pagination and for live visibility changes. */
-    private fun inTimeline(chat: Conversation, channel: Channel?): Boolean =
-        if (channel != null) chat is Conversation.Thread && chat.channel.id == channel.id && policies[chat.key] != TopicVisibility.Muted
-        else !chat.mutedDirect(mutedUsers) && chat.visibility(policies, subscriptions) != TopicVisibility.Muted
+    private fun inTimeline(chat: Conversation, timeline: Screen.Timeline): Boolean = when {
+        timeline.direct -> chat is Conversation.Direct && !chat.mutedDirect(mutedUsers)
+        timeline.channel != null -> chat is Conversation.Thread && chat.channel.id == timeline.channel.id && policies[chat.key] != TopicVisibility.Muted
+        else -> !chat.mutedDirect(mutedUsers) && chat.visibility(policies, subscriptions) != TopicVisibility.Muted
+    }
 
     fun transcriptMessages(): List<Message> = when (screen) {
         is Screen.Results -> browsableMessages()
-        is Screen.Timeline -> messages.filter { inTimeline(it.conversation, screen.channel) }
+        is Screen.Timeline -> messages.filter { inTimeline(it.conversation, screen) }
         else -> messages
     }
 
     internal fun transcriptMessage(id: Long): Message? = messages.messageById(id)?.takeIf {
         when (screen) {
             is Screen.Results -> !hideMutedDirects() || !it.conversation.mutedDirect(mutedUsers)
-            is Screen.Timeline -> inTimeline(it.conversation, screen.channel)
+            is Screen.Timeline -> inTimeline(it.conversation, screen)
             else -> true
         }
     }
@@ -150,6 +155,7 @@ sealed interface Action {
     data class OpenMatch(val visit: Long, val match: LocalMatch) : Action
     data class FilterInbox(val filter: InboxFilter) : Action
     data class OpenFeed(val channel: Channel) : Action
+    data object DirectFeed : Action
     data class ToggleChannelFeed(val channel: Channel) : Action
     data class Open(val chat: Conversation, val target: Long? = null) : Action
     data class OpenUnread(val key: String) : Action
@@ -927,6 +933,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 }
             }
             is Action.OpenFeed -> push(Screen.Timeline(action.channel))
+            Action.DirectFeed -> if (current.screen == Screen.Home(Tab.Direct)) push(Screen.Timeline(direct = true))
             is Action.ToggleChannelFeed -> {
                 val channel = action.channel
                 val screen = current.screen
@@ -1456,7 +1463,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         show(Workspace(screen = screen, pausedForLink = pausedForLink), matchPage)
     }
 
-    private val Workspace.isCombined get() = screen is Screen.Timeline && screen.channel == null
+    private val Workspace.isCombined get() = screen is Screen.Timeline && screen.combined
 
     // A filtered timeline cannot settle a send. Until the echo, require a fresh
     // page here too, without using it to acknowledge an absent message.
@@ -1623,7 +1630,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                         val position = pagePosition ?: when {
                             searchPosition != null -> searchPosition
                             current.messages.isEmpty() && target != null && current.jump == 0L -> Position.Around(target)
-                            current.messages.isEmpty() && current.jump == 0L && screen is Screen.Thread && screen.firstUnread -> Position.FirstUnread
+                            current.messages.isEmpty() && current.jump == 0L && (screen is Screen.Thread && screen.firstUnread ||
+                                screen is Screen.Timeline && screen.direct) -> Position.FirstUnread
                             current.messages.isEmpty() && current.jump == 0L && (screen is Screen.Thread || screen is Screen.Timeline) ->
                                 reading.initialPosition(screen)
                             visible != null -> Position.Around(visible.id)

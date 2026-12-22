@@ -193,6 +193,8 @@ With a complete unread index and an uninterrupted connection, **Mark all as read
 
 **Direct → View actions → Mark all as read** includes one-to-one and group conversations, older messages and messages from muted users. Channel messages keep their read status. To mark just one conversation, tap its unread count instead.
 
+**Direct → Direct message feed** shows individual and group DMs in chronological order, opening at the first unread message even when other feeds open at the newest. Tap a conversation heading to reply there. Search starts with `is:dm`. One-to-one DMs with muted users stay hidden; the bulk read confirmation includes them.
+
 In **Inbox**, the same action covers all direct messages and unmuted topics, including older history. Clear filters and expand folded sections to make it available. Use **Recent → View actions → Mark all as read** to include muted topics too.
 
 Tap an unread count in **Inbox**, **Recent** or **Direct** to review marking that conversation as read without opening it (feature level 155+). Tapping the count beside a channel heading in Inbox covers the entire channel, including muted topics and those hidden by filters. Check the destination before confirming. A changed unread snapshot for the target closes the review. The change includes older messages outside the loaded page.

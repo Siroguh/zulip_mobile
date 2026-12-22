@@ -21,7 +21,8 @@ internal val LocalEmptyTopic = compositionLocalOf { "" }
 @Composable
 internal fun Screen.rangeLabel() = when (this) {
     is Screen.Topics -> "#${channel.name}"
-    is Screen.Timeline -> channel?.let { stringResource(R.string.whole_channel, it.name) } ?: stringResource(R.string.combined_feed)
+    is Screen.Timeline -> channel?.let { stringResource(R.string.whole_channel, it.name) }
+        ?: stringResource(if (direct) R.string.direct_messages else R.string.combined_feed)
     is Screen.Results -> query.scope?.let { "${destinationLabel(it)} · ${query.text}" } ?: query.text
     is Screen.Thread -> destinationLabel(chat)
     else -> stringResource(R.string.whole_organization)
@@ -225,7 +226,7 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
         AlertDialog(onDismissRequest = { read = null }, containerColor = palette.surface,
             title = { Text(stringResource(if (value) R.string.mark_all_read else R.string.mark_all_unread), style = type.titleLarge) },
             text = { Text(when {
-                screen == Screen.Home(Tab.Direct) -> stringResource(R.string.mark_direct_review)
+                value && state.feed == Feed.Directs -> stringResource(R.string.mark_direct_review)
                 screen is Screen.Results && screen.inbox -> stringResource(R.string.mark_inbox_review)
                 value && screen is Screen.Timeline && screen.channel == null -> stringResource(R.string.mark_combined_review)
                 value && (screen is Screen.Topics || screen is Screen.Timeline) -> stringResource(R.string.mark_channel_review, requireNotNull(screen.channelContext).name)

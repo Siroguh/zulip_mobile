@@ -3800,6 +3800,54 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `Direct feed requests first unread independently of the cached list and stays scoped to DMs`() = runTest {
+        val client = Client()
+        val maya = Person(2, "Maya")
+        val theo = Person(3, "Theo")
+        val hidden = Person(4, "Hidden")
+        val dm = Conversation.Direct.of(listOf(maya), client.me)
+        val group = Conversation.Direct.of(listOf(maya, theo), client.me)
+        val muted = Conversation.Direct.of(listOf(hidden), client.me)
+        val message = Message(10, maya, dm, 101, "Latest", true)
+        val ignored = message.copy(id = 9, sender = hidden, conversation = muted)
+        val reply = message.copy(id = 11, sender = theo, conversation = group)
+        val channelPost = message.copy(id = 12, conversation = first)
+        val calls = mutableListOf<Position>()
+        client.pageFor = { feed, position ->
+            if (feed == Feed.Directs) {
+                calls += position
+                Page(listOf(ignored, message, reply), true, anchor = 9)
+            } else Page(listOf(ignored, message, reply, channelPost), true)
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(client.subscriptions()), Change.MutedUsers(setOf(hidden.id)),
+            Change.Unreads(listOf(ignored, message, reply, channelPost).map { UnreadRow(it.conversation, it.id, it.id, 1, 0) })))
+        advanceUntilIdle()
+        store.dispatch(Action.Select(Tab.Direct)); advanceUntilIdle()
+        calls.clear()
+        store.dispatch(Action.DirectFeed); advanceUntilIdle()
+        val feed = store.state.value
+        assertEquals(listOf(Position.FirstUnread), calls)
+        assertEquals(Feed.Directs, feed.feed)
+        assertNull(feed.screen.navigationView)
+        assertEquals(10L, feed.feedAnchor)
+        assertEquals(10L, feed.unreadStart())
+        assertEquals(listOf(message, reply), feed.transcriptMessages())
+        val review = requireNotNull(feed.endRead(155))
+        assertEquals(Feed.Directs, review.target)
+        assertEquals(listOf(9L, 10L, 11L), review.rows.map { it.first })
+        client.updates.emit(setOf(Change.NewMessage, Change.MessageUpdates(listOf(MessageUpdate.New(channelPost),
+            MessageUpdate.New(reply.copy(id = 13))))))
+        advanceUntilIdle()
+        assertEquals(listOf(10L, 11L, 13L), store.state.value.transcriptMessages().map { it.id })
+        store.dispatch(Action.Seen(listOf(9, 10, 12))); advanceUntilIdle()
+        assertEquals(listOf(10L), client.read)
+        store.dispatch(Action.Back); advanceUntilIdle()
+        assertEquals(Screen.Home(Tab.Direct), store.state.value.screen)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `Combined feed reuses live Recent through arrivals reads mute changes and Back while explicit in home searches fetch`() = runTest {
         val client = Client()
         val dm = Conversation.Direct.of(listOf(Person(8, "Theo")), client.me)

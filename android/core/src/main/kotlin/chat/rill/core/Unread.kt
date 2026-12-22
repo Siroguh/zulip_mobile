@@ -42,6 +42,9 @@ enum class UnreadKind { Any, Topic, Followed, Direct }
 
 /** Preserve an earlier boundary even when only the latest page is visible on entry. */
 fun Workspace.unreadStart(): Long? {
+    if (screen is Screen.Timeline && screen.direct) return transcriptMessages().firstOrNull {
+        it.unread && it.sender.id !in mutedUsers
+    }?.id
     val chat = (screen as? Screen.Thread)?.chat ?: return null
     if (chat.mutedDirect(mutedUsers)) return null
     val first = unreads?.takeUnless { it.incomplete }?.byConversation?.get(chat.key)?.first

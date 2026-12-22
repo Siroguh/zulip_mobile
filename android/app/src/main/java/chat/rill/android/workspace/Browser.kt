@@ -537,6 +537,7 @@ internal fun ReadCounterDialog(review: CounterRead, cancel: () -> Unit, confirm:
         is Feed.Chat -> stringResource(R.string.range_scope, destinationLabel(target.conversation))
         is Feed.ChannelHistory -> stringResource(R.string.mark_channel_review, target.channel.name)
         is Feed.Results -> stringResource(R.string.mark_combined_review)
+        Feed.Directs -> stringResource(R.string.mark_direct_review)
         else -> return
     }
     AlertDialog(onDismissRequest = cancel, containerColor = palette.surface,
