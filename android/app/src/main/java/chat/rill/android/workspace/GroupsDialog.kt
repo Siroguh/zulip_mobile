@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -16,6 +17,24 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 internal val LocalUserGroups = staticCompositionLocalOf<UserGroups> { error("No workspace") }
+
+private val GroupFilter.label get() = when (this) {
+    GroupFilter.Active -> R.string.active_groups
+    GroupFilter.Joined -> R.string.joined_groups
+    GroupFilter.Joinable -> R.string.joinable_groups
+    GroupFilter.Roles -> R.string.group_roles
+    GroupFilter.Deactivated -> R.string.inactive_groups
+}
+
+@Composable
+private fun roleLabels() = mapOf(
+    GroupRole.Owners to stringResource(R.string.owners),
+    GroupRole.Administrators to stringResource(R.string.audience_admins),
+    GroupRole.Moderators to stringResource(R.string.audience_moderators),
+    GroupRole.FullMembers to stringResource(R.string.full_members),
+    GroupRole.Members to stringResource(R.string.audience_members),
+    GroupRole.Everyone to stringResource(R.string.audience_everyone),
+)
 
 private class GroupPage {
     val list = LazyListState()
@@ -34,10 +53,13 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
     val path = state.path ?: return
     val selected = state.selected
     val directory = state.directory
+    var filter by remember { mutableStateOf(GroupFilter.Active) }
+    val browser = directory?.browser
+    val listing = remember(browser, me.id, state.settings) { browser?.Listing(me.id, state.settings) }
+    val roles = roleLabels()
     // Keep a page for each ancestor, and drop descendants as soon as Back pops them.
     var page = remember { GroupPage() }
     for (id in path) page = remember(id) { GroupPage() }
-    var inactive by remember { mutableStateOf(false) }
     val query = page.filter.trim()
     val hidden = LocalMutedUsers.current
     val edit = state.edit
@@ -45,8 +67,8 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
         GroupEditor(groups, state, edit, directory, me.id)
         return
     }
-    val results = remember(directory, path, inactive, query) {
-        if (path.isEmpty()) directory?.browser?.matching(inactive, query).orEmpty() else emptyList()
+    val results = remember(listing, path, filter, query, roles) {
+        if (path.isEmpty()) listing?.matching(filter, query, roles).orEmpty() else emptyList()
     }
     val roster = remember(directory, selected, hidden, me) {
         if (directory == null || selected == null) null else GroupRoster(directory, selected, me.id, hidden)
@@ -56,21 +78,29 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
     AlertDialog(onDismissRequest = groups::back, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
         title = { Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(selected?.displayName ?: stringResource(R.string.user_groups), Modifier.weight(1f), style = type.titleLarge)
+            Text(selected?.directoryRole?.let(roles::get) ?: selected?.displayName ?: stringResource(R.string.user_groups),
+                Modifier.weight(1f), style = type.titleLarge)
             if (!state.loading) Tool(R.drawable.ms_refresh, stringResource(R.string.refresh), groups::load)
             if (!state.loading && state.problem == null) GroupMenu(state, me.id, groups::begin)
         } },
         text = { key(path) { Column(Modifier.fillMaxWidth()) {
             if (directory != null && state.problem == null && (path.isEmpty() || selected != null)) {
-                Field(page.filter, page::search, stringResource(if (path.isEmpty()) R.string.filter_groups else R.string.filter_members),
-                    icon = R.drawable.ms_search) {
+                val hint = when {
+                    path.isNotEmpty() -> R.string.filter_members
+                    filter == GroupFilter.Roles -> R.string.filter_group_roles
+                    else -> R.string.filter_groups
+                }
+                Field(page.filter, page::search, stringResource(hint), icon = R.drawable.ms_search) {
                     if (page.filter.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { page.search("") }
                 }
-                if (path.isEmpty()) FilterChip(inactive, {
-                    inactive = !inactive
-                    page.list.requestScrollToItem(0)
-                }, label = { Text(stringResource(R.string.inactive_groups)) })
-                else if (matching != null && selected != null) Row(verticalAlignment = Alignment.CenterVertically,
+                if (path.isEmpty()) {
+                    val focus = LocalFocusManager.current
+                    SelectSetting(R.string.group_filter, filter, GroupFilter.entries, true, { stringResource(it.label) }) {
+                        focus.clearFocus()
+                        if (filter != it) page.list.requestScrollToItem(0)
+                        filter = it
+                    }
+                } else if (matching != null && selected != null) Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (selected.subgroups.isNotEmpty()) FilterChip(directOnly, {
                         page.directOnly = !directOnly
@@ -92,7 +122,8 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
                 if (path.isEmpty()) {
                     if (results.isEmpty()) item { Text(stringResource(R.string.empty)) }
                     items(results, key = { it.id }) { group ->
-                        GroupRow(group.name, group.description) { groups.select(group.id) }
+                        val title = group.directoryRole?.let(roles::get) ?: group.name
+                        GroupRow(title, group.description.takeUnless { it == title }.orEmpty()) { groups.select(group.id) }
                     }
                 } else if (selected == null || roster == null || matching == null) {
                     if (!state.loading) item { Text(stringResource(R.string.group_missing)) }

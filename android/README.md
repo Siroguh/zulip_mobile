@@ -377,13 +377,17 @@ Choose **Keep current zone**, go Back from the review or dismiss the banner with
 
 Open **Profile picture** on a profile to load its picture. **Account → My profile → Profile picture** lets you choose an image, adjust the square crop, preview it and save, or reset to the organization default. Rill uploads just the cropped PNG, scaled down to fit the server limit. Organizations can reserve changes for owners and administrators. The demo keeps the picture in memory until you leave.
 
-Open **Account → User groups** or tap a group mention. Search active or deactivated groups, follow subgroups and open members’ profiles. **Direct only** shows the people and subgroups added directly. Turn it off to see nested subgroups and inherited members. Counts reflect the visible matches. Zulip restricts the group directory for guests.
+Open **Account → User groups**. Under **Show**, switch from **Active groups** to **Joined groups**, **Available to join**, **Roles** or **Deactivated groups**. Joined groups include membership through subgroups. Available to join shows groups you don’t belong to where you can join, add members or manage the group. In the demo, look for Mobile under Joined groups and Design team under Available to join. Membership and permission changes update the results while connected.
+
+**Roles** lists the organization’s built-in roles. **Full members** is hidden when the waiting period is zero. Search by role label, group name or description. Back from a group restores the filter, search and scroll position. Zulip restricts the directory for guests.
+
+Open a group from the list or tap a group mention to follow subgroups and open members’ profiles. **Direct only** shows the people and subgroups added directly. Turn it off to see nested subgroups and inherited members. Counts reflect the visible matches.
 
 Before saving user or group changes, Rill checks the selected accounts, group membership and permissions again. If the details changed, go back and review the current list. An unsaved group edit stays visible until you leave the editor.
 
 **Message all members** opens a DM or preselects the recipients for review. It includes everyone in the group regardless of your search or **Direct only** filter, excludes yourself, counts each member once, and is unavailable if membership is incomplete or includes muted users.
 
-Search groups by name or description. In a group or **Manage members**, search for a person by name or `#` followed by their user ID. **Clear search** keeps your member selections. Back restores the search and scroll position at each level, including nested groups. Closing the browser clears those searches.
+In a group or **Manage members**, search for a person by name or `#` followed by their user ID. **Clear search** keeps your member selections. Back restores the search and scroll position at each level, including nested groups. Closing the browser clears those searches.
 
 Open **User groups** on an active profile to search current memberships and groups you can add the person to. Each row distinguishes direct membership from membership via subgroups. Confirm one change at a time; removing a direct member preserves access through any subgroups. On your own profile these controls respect the group’s join and leave permissions.
 

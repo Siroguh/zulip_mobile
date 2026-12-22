@@ -65,15 +65,76 @@ class GroupIndexTest {
         val same = team.copy(id = 12, name = "DESIGN", description = "")
         val mobile = team.copy(id = 13, name = "Mobile", description = "Android")
         val directory = GroupDirectory(listOf(mobile, same, former, role, team).associateBy { it.id }, emptyList())
-        val browser = directory.browser
-        val active = browser.matching(false, "")
+        val browser = directory.browser.Listing(1, null)
+        val active = browser.matching(GroupFilter.Active, "")
         assertEquals(listOf(team, same, mobile), active)
-        assertSame(active, directory.browser.matching(false, "  "))
-        assertEquals(listOf(team), browser.matching(false, " TYPO "))
-        assertEquals(listOf(former), browser.matching(true, "Des"))
-        assertTrue(browser.matching(false, "members").isEmpty())
+        assertSame(active, directory.browser.activeGroups())
+        assertSame(active, browser.matching(GroupFilter.Active, "  "))
+        assertEquals(listOf(team), browser.matching(GroupFilter.Active, " TYPO "))
+        assertEquals(listOf(former), browser.matching(GroupFilter.Deactivated, "Des"))
+        assertTrue(browser.matching(GroupFilter.Active, "members").isEmpty())
         val next = directory.copy(groups = directory.groups - team.id)
-        assertEquals(listOf(same), next.browser.matching(false, "design"))
+        assertEquals(listOf(same), next.browser.Listing(1, null).matching(GroupFilter.Active, "design"))
+    }
+
+    @Test fun `joined includes inherited members and joinable follows the join action only for nonmembers`() {
+        val inherited = team.copy(id = 12, name = "Mobile", members = emptySet(), subgroups = setOf(role.id, team.id))
+        val former = inherited.copy(id = 13, inactive = true)
+        val grant = GroupPermission(emptySet(), setOf(inherited.id))
+        val direct = GroupPermission(setOf(2), emptySet())
+        val blocked = GroupPermission(emptySet(), setOf(former.id, 99))
+        fun candidate(id: Long, permissions: GroupPermissions) = team.copy(id = id, name = "Team $id", members = emptySet(),
+            subgroups = setOf(former.id), permissions = permissions)
+        val join = candidate(20, GroupPermissions(join = grant))
+        val add = candidate(21, GroupPermissions(add = direct))
+        val manage = candidate(22, GroupPermissions(manage = grant))
+        val denied = candidate(23, GroupPermissions(join = blocked, remove = direct, leave = direct))
+        val groups = listOf(denied, inherited, former, role, team, manage, add, join)
+        val data = GroupDirectory(groups.associateBy { it.id }, people)
+        val viewer = data.browser.Listing(2, null)
+        assertEquals(listOf(team, inherited), viewer.matching(GroupFilter.Joined, ""))
+        assertEquals(listOf(inherited), viewer.matching(GroupFilter.Joined, " MOB "))
+        assertEquals(listOf(join, add, manage), viewer.matching(GroupFilter.Joinable, "typography"))
+        assertTrue(data.browser.Listing(1, null).matching(GroupFilter.Joinable, "").isEmpty())
+        val settings = Change.GroupSettings(null, grant)
+        for (rules in listOf(null, settings)) {
+            val rows = data.browser.Listing(2, rules).matching(GroupFilter.Joinable, "")
+            for (group in groups) {
+                val state = GroupState(data, listOf(group.id), settings = rules)
+                assertEquals(group != inherited && state.can(GroupAction.Join, 2), group in rows)
+            }
+        }
+        val changed = data.copy(groups = data.groups + (join.id to join.copy(members = setOf(2))))
+        val refreshed = changed.browser.Listing(2, settings)
+        assertEquals(listOf(join.id), refreshed.matching(GroupFilter.Joined, "20").map { it.id })
+        assertEquals(listOf(add, manage, denied), refreshed.matching(GroupFilter.Joinable, ""))
+    }
+
+    @Test fun `roles search local labels and hide permission placeholders and redundant full members`() {
+        val full = role.copy(id = 6, name = "role:fullmembers")
+        val owners = role.copy(id = 7, name = "role:owners", description = "Organization owners")
+        val index = GroupIndex(listOf(role, full, owners, role.copy(id = 8, name = "role:nobody"),
+            role.copy(id = 9, name = "role:internet"), team.copy(name = "role:moderators"),
+            role.copy(id = 12, name = "role:everyone", inactive = true)))
+        val noWait = Change.GroupSettings(null, null, waitingDays = 0)
+        val listing = index.Listing(2, noWait)
+        assertEquals(listOf(owners, role), listing.matching(GroupFilter.Roles, ""))
+        assertEquals(listOf(owners), listing.matching(GroupFilter.Roles, " PROPIE ", mapOf(GroupRole.Owners to "Propietarios")))
+        assertEquals(listOf(owners), listing.matching(GroupFilter.Roles, "organization"))
+        assertEquals(listOf(owners, full, role), index.Listing(2, noWait.copy(waitingDays = 3)).matching(GroupFilter.Roles, ""))
+    }
+
+    @Test fun `deep cyclic membership and shared join grants reuse one reverse traversal across searches`() {
+        val grant = GroupPermission(emptySet(), setOf(1))
+        val chain = (1L..10_000L).map { id -> team.copy(id = id, members = if (id == 10_000L) setOf(1) else emptySet(),
+            subgroups = setOf(if (id == 10_000L) 1L else id + 1)) }
+        val others = (10_001L..11_000L).map { team.copy(id = it, permissions = GroupPermissions(join = grant)) }
+        val listing = GroupIndex(chain + others).Listing(1, null)
+        assertEquals(chain, listing.matching(GroupFilter.Joined, ""))
+        val rows = listing.matching(GroupFilter.Joinable, "")
+        assertEquals(others, rows)
+        assertTrue(listing.matching(GroupFilter.Joinable, "absent").isEmpty())
+        assertSame(rows, listing.matching(GroupFilter.Joinable, "  "))
     }
 
     @Test fun `reverse traversal rejects the same ancestors as per candidate closure including inactive paths and cycles`() {

@@ -109,7 +109,7 @@
 - [x] Show the organization icon and description beside its name before sign-in.
 - [x] Export a personal zuliprc file after verifying the account holder’s identity.
 - [ ] Review and remove organization, channel and group permissions assigned to a role or user group.
-- [ ] Filter the group directory by joined groups, roles and groups available to join.
+- [x] Filter the group directory by joined groups, roles and groups available to join.
 - [ ] Filter imported accounts separately and sort people by role, visible email, user ID or last activity.
 - [ ] Search channel subscribers and initial invitees by visible email address.
 - [ ] Manage embedded bots and their service settings on servers that offer them.

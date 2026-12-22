@@ -13,13 +13,7 @@ fun GroupState.memberships(me: Long): List<Membership> {
     if (person !in data.people) return emptyList()
     val user = person.id
     val active = data.groups.filterValues { !it.inactive }
-    val parents = mutableMapOf<Long, MutableList<Long>>()
-    for (group in active.values) for (child in group.subgroups) parents.getOrPut(child) { mutableListOf() }.add(group.id)
-    val reachable = active.values.filter { user in it.members }.mapTo(mutableSetOf()) { it.id }
-    val queue = ArrayDeque(reachable)
-    while (queue.isNotEmpty()) for (parent in parents[queue.removeFirst()].orEmpty()) {
-        if (reachable.add(parent)) queue.add(parent)
-    }
+    val reachable = data.browser.memberships(user)
     return active.values.filterNot { it.system }.mapNotNull { group ->
         val direct = user in group.members
         val inherited = group.subgroups.filter { it in reachable }.mapNotNull(active::get)

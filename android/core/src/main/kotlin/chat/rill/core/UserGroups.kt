@@ -18,6 +18,10 @@ data class GroupPermissions(val manage: GroupPermission? = null, val add: GroupP
 
 enum class GroupAction { Create, Edit, Members, Join, Leave, Deactivate, Reactivate }
 
+/** Use the same grants for discovery and the Join action. Inherited members can still join directly. */
+internal inline fun UserGroup.canJoin(me: Long, manage: Boolean, allowed: (GroupPermission?) -> Boolean) =
+    !system && !inactive && me !in members && (manage || allowed(permissions.add) || allowed(permissions.join))
+
 data class GroupEdit(val action: GroupAction, val original: UserGroup?, val input: UserGroup) {
     val name get() = input.name.trim()
     val changed get() = when (action) {
@@ -115,7 +119,7 @@ data class GroupState(
             GroupAction.Deactivate -> manage && !group.inactive
             GroupAction.Reactivate -> manage && group.inactive
             GroupAction.Members -> !group.inactive && (manage || allowed(group.permissions.add) || allowed(group.permissions.remove))
-            GroupAction.Join -> !group.inactive && me !in group.members && (manage || allowed(group.permissions.add) || allowed(group.permissions.join))
+            GroupAction.Join -> group.canJoin(me, manage, ::allowed)
             GroupAction.Leave -> !group.inactive && me in group.members && (manage || allowed(group.permissions.remove) || allowed(group.permissions.leave))
         }
     }

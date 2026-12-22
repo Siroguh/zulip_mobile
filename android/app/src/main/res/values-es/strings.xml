@@ -972,11 +972,17 @@
     <string name="member_counts">Personas: %1$d · Subgrupos: %2$d</string>
     <string name="direct_members_note">Selecciona miembros directos. Cada subgrupo incluye a todos sus miembros. Los cambios pueden afectar al acceso y enviar notificaciones.</string>
     <string name="filter_groups">Buscar grupo</string>
+    <string name="filter_group_roles">Buscar rol</string>
     <string name="filter_members">Buscar miembro o subgrupo</string>
     <string name="message_group">Enviar mensaje a todos los miembros</string>
     <string name="group_direct_only">Solo directos</string>
     <string name="nested_subgroup">Subgrupo anidado</string>
     <string name="group_incomplete">Algunos miembros o subgrupos no están disponibles. No puedes enviar un mensaje a todo el grupo.</string>
+    <string name="group_filter">Mostrar</string>
+    <string name="active_groups">Grupos activos</string>
+    <string name="joined_groups">Mis grupos</string>
+    <string name="joinable_groups">Grupos a los que puedo unirme</string>
+    <string name="group_roles">Roles</string>
     <string name="inactive_groups">Grupos desactivados</string>
     <string name="inactive_group">Desactivado</string>
     <string name="group_missing">Este grupo ya no está disponible.</string>

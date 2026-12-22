@@ -86,7 +86,7 @@ class MemberPicker internal constructor(private val client: ChatClient, private 
                     ensureActive()
                     val data = GroupDirectory(rows.associateBy { it.id }, emptyList())
                     directory = data
-                    panel.copy(sources = data.browser.matching(false, "").map { MemberSource.Group(it.id, it.name) })
+                    panel.copy(sources = data.browser.activeGroups().map { MemberSource.Group(it.id, it.name) })
                 } else if (source == null) {
                     val channels = client.discover().filterNot { it.channel.id == exclude }.map { MemberSource.Subscribers(it.channel) }
                     panel.copy(sources = channels.sortedBy { it.name.lowercase() })

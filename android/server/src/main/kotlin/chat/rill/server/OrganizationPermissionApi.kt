@@ -43,6 +43,7 @@ internal fun JsonElement?.grant(): GroupPermission? {
 }
 
 internal const val WAITING_PERIOD = "waiting_period_threshold"
+internal fun JsonElement?.waitingDays() = (this as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it >= 0 }
 internal const val SPECTATOR_ACCESS = "enable_spectator_access"
 internal val webPublicPlans = setOf(1, 3, 4, 10)
 
@@ -74,7 +75,7 @@ internal fun JsonObject.organizationRules(level: Int, plan: Int): OrganizationRu
         if (plan !in setOf(1, 10)) add(OrganizationRule.Directory)
         if (plan !in setOf(1, 3, 4, 10)) add(OrganizationRule.CreateGroups)
     }
-    val waiting = (this["realm_$WAITING_PERIOD"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it >= 0 }
+    val waiting = this["realm_$WAITING_PERIOD"].waitingDays()
     return OrganizationRules(values, options.filterKeys { it in values }, locked,
         if (level >= 477) this["realm_workplace_users_group"].grant() else null, waiting,
         web?.takeIf { OrganizationRule.WebChannel in values }?.let { WebAccess(it, plan) },

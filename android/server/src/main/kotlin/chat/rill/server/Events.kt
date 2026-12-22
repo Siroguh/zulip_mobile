@@ -190,6 +190,7 @@ private class Registration(
     @SerialName("max_channel_folder_description_length") val folderDescription: Int = 1024,
     @SerialName("realm_can_create_groups") val create: JsonElement? = null,
     @SerialName("realm_can_manage_all_groups") val manage: JsonElement? = null,
+    @SerialName("realm_$WAITING_PERIOD") val waitingPeriod: JsonElement? = null,
     @SerialName("server_supported_permission_settings") val options: JsonElement? = null,
     @SerialName("realm_moderation_request_channel_id") val moderation: Long? = null,
     @SerialName("server_report_message_types") val reportTypes: List<ReportType>? = null,
@@ -450,7 +451,7 @@ internal fun Api.eventChanges(me: Person) = flow {
             val rules = options?.groupRules().orEmpty()
             val channelRules = options?.channelRules().orEmpty().filterKeys { queue.level >= it.level }
             var groupSettings = Change.GroupSettings(queue.create?.permission(), queue.manage?.permission(), rules,
-                channelRules, queue.setDeletePolicy?.permission())
+                channelRules, queue.setDeletePolicy?.permission(), queue.waitingPeriod.waitingDays())
             var topicRules = queue.topicRules()
             val guestSettings = mutableMapOf<GuestSetting, Boolean>()
             fun guestSetting(setting: GuestSetting, value: JsonElement?) {
@@ -517,7 +518,8 @@ internal fun Api.eventChanges(me: Person) = flow {
                 calls.options()?.let { add(Change.Calls(it)) }
                 if (queue.level >= 510) add(Change.CanHideLinkPreviews)
                 avatar?.let { add(it) }
-                if (queue.create != null || queue.manage != null || rules.isNotEmpty() || channelRules.isNotEmpty()) add(groupSettings)
+                if (queue.create != null || queue.manage != null || rules.isNotEmpty() || channelRules.isNotEmpty() ||
+                    groupSettings.waitingDays != null) add(groupSettings)
                 queue.moderation?.let { add(queue.reporting(it)) }
                 queue.alerts?.let { add(Change.Alerts(it)) }
                 if (queue.emoji != null) add(Change.EmojiList(emoji))
@@ -640,7 +642,8 @@ internal fun Api.eventChanges(me: Person) = flow {
                     if (IdentityRule.entries.any { setting(it.property) != null }) changes.add(Change.IdentityRules)
                     if (setting(CHANNEL_EVENTS) != null || Announcement.entries.any { setting(it.property) != null })
                         changes.add(Change.AutomatedNoticesChanged)
-                    if (setting(WAITING_PERIOD) != null) {
+                    setting(WAITING_PERIOD)?.let {
+                        groupSettings = groupSettings.copy(waitingDays = it.waitingDays())
                         changes.add(Change.OrganizationPermissions)
                         changes.add(Change.Groups)
                     }

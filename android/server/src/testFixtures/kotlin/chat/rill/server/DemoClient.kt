@@ -804,7 +804,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         organizationRules = organizationRules.copy(waitingDays = days)
         val members = groups.single { it.system && it.name == "role:members" }.members
         groups = groups.map { if (it.system && it.name == "role:fullmembers") it.copy(members = fullMembers(members)) else it }
-        userUpdates.emit(setOf(Change.OrganizationPermissions, Change.Groups))
+        userUpdates.emit(setOf(Change.OrganizationPermissions, Change.Groups, groupSettings()))
     }
 
     override suspend fun setOrganizationPermission(rule: OrganizationRule, old: GroupPermission, value: GroupPermission) {
@@ -834,7 +834,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         webEnabled = true, spectators = organizationRules.webAccess?.enabled == true, nameLimit = 60, descriptionLimit = 1024,
         announcementChannel = notices?.destinations?.get(Announcement.Channels)))
     private fun groupSettings() = Change.GroupSettings(grant(OrganizationRule.CreateGroups), grant(OrganizationRule.ManageGroups),
-        groupRules, permissionSettings.channelRules(), grant(OrganizationRule.DeletePolicy))
+        groupRules, permissionSettings.channelRules(), grant(OrganizationRule.DeletePolicy), organizationRules.waitingDays)
     private fun userPolicy() = Change.UserPolicy(level, grant(OrganizationRule.DeleteAny), botPolicy, grant(OrganizationRule.AddSubscribers), 2)
     private val organizationQueue = json.parseToJsonElement(load("organization-privacy-queue.json")).jsonObject
     private var images = organizationQueue.organizationImages(level)

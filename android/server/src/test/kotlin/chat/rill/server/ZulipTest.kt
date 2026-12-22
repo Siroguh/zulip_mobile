@@ -747,8 +747,9 @@ class ZulipTest {
             server.reply(queue); server.reply(fixture("waiting-period-events"))
             server.reply("""{"events":[{"id":2,"type":"realm","op":"update_dict","data":{"waiting_period_threshold":0}}]}""")
             server.reply("{}")
-            val updates = withTimeout(5_000) { client.changes().take(3).toList().drop(1) }
-            assertTrue(updates.all { Change.OrganizationPermissions in it && Change.Groups in it })
+            val updates = withTimeout(5_000) { client.changes().take(3).toList() }
+            assertEquals(listOf(0, 3, 0), updates.map { it.filterIsInstance<Change.GroupSettings>().single().waitingDays })
+            assertTrue(updates.drop(1).all { Change.OrganizationPermissions in it && Change.Groups in it })
         }
     }
 
