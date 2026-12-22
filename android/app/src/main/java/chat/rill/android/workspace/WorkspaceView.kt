@@ -490,7 +490,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     if (folders.open) FolderDialog(store.folders, folders, client.organization, state.subscriptions.values, store.preferences)
     DefaultChannelsDialog(store.defaults)
     GroupsDialog(store.groups, client.me, dispatch)
-    UsersDialog(store.users, client.me.id, session.demo, dispatch)
+    UsersDialog(store, client.me.id, session.demo, dispatch)
     val mutePanel by store.mutes.panel.collectAsStateWithLifecycle()
     mutePanel?.let { MuteDialog(it, state.mutedUsers, store.mutes) } ?: ProfileDialog(store, state, availability)
     state.moving?.let { MoveDialog(it, state, store::moveOptions, dispatch) }

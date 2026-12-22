@@ -480,6 +480,13 @@
     <string name="guest_upgrade_note">This gives the guest access to public channels and their history. Your organization may be billed for another seat.</string>
     <string name="role_note">The user’s permissions will change as soon as you save.</string>
     <string name="filter_role">Role</string>
+    <string name="directory_list">Show</string>
+    <string name="directory_search">Name, email or user ID</string>
+    <string name="all_roles">All roles</string>
+    <string name="visible_email">Visible email address</string>
+    <string name="user_last_active">Last active: %1$s</string>
+    <string name="directory_no_activity">No activity times are available for these users.</string>
+    <string name="directory_no_email">No email addresses are visible for these users.</string>
     <string name="all_people">All people</string>
     <string name="owners">Owners</string>
     <string name="moderators">Moderators</string>

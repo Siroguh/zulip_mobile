@@ -3187,6 +3187,48 @@ class WorkspaceTest {
         assertNull(time(human))
     }
 
+    @Test fun `directory activity uses live reported times only for visible people and clears on disconnect`() = runTest {
+        val client = Client()
+        val availability = Availability(client, this) { currentTime / 1000 }
+        val page = PresencePage((1L..9L).associateWith { when (it) {
+            2L, 3L -> LastSeen(980)
+            4L -> LastSeen(idle = 1000)
+            else -> LastSeen(999)
+        } }, 1000, 7)
+        availability.apply(setOf(Change.Registered, Change.PresenceStart(PresenceConfig(page, 60, 30))))
+        val users = listOf(OrganizationUser(client.me, UserRole.Owner, true),
+            OrganizationUser(Person(2, "Zoe"), UserRole.Member, true),
+            OrganizationUser(Person(3, "Maya"), UserRole.Member, true),
+            OrganizationUser(Person(4, "Bob"), UserRole.Member, true),
+            OrganizationUser(Person(5, "Bot"), UserRole.Bot, true, botRole = UserRole.Member),
+            OrganizationUser(Person(6, "Stub"), UserRole.Member, true, imported = true),
+            OrganizationUser(Person(7, "Former"), UserRole.Member, false),
+            OrganizationUser(Person(8, "Muted"), UserRole.Member, true),
+            OrganizationUser(Person(9, "Missing flag"), UserRole.Member, true, botIdentityKnown = false))
+        val panel = UsersPanel(users.orderedIndex())
+        val listing = UserListing(order = UserOrder.LastActive)
+        fun results(privacy: PrivacyState, tab: DirectoryLink = DirectoryLink.Active) =
+            panel.results(listing.copy(directory = tab), 1, setOf(8L), availability, privacy)
+        val visible = PrivacyState(mapOf(Privacy.Presence to true))
+        assertEquals(999L, results(visible).first().activity[1L])
+        assertTrue(results(PrivacyState()).first().activity[1L] == null)
+        for (tab in DirectoryLink.entries - DirectoryLink.Active) assertTrue(results(visible, tab).first().activity.isEmpty())
+        val changes = mutableListOf<UserResults>()
+        val watch = launch { results(PrivacyState(mapOf(Privacy.Presence to false))).collect { changes.add(it) } }
+        fun ids() = changes.last().rows.map { it.person.id }
+        runCurrent()
+        assertEquals(mapOf(2L to 980L, 3L to 980L), changes.single().activity)
+        assertEquals(listOf(3L, 2L, 1L, 4L), ids())
+        availability.apply(setOf(Change.Online(mapOf(2L to LastSeen(995), 4L to LastSeen(idle = 1000)))))
+        runCurrent()
+        assertEquals(listOf(2L, 3L, 1L, 4L), ids())
+        availability.apply(setOf(Change.Disconnected))
+        runCurrent()
+        assertTrue(changes.last().activity.isEmpty())
+        assertEquals(listOf(1L, 4L, 3L, 2L), ids())
+        watch.cancelAndJoin()
+    }
+
     @Test fun `presence ages using server time even during failed polls and stops on pause`() = runTest {
         val client = Client()
         val availability = Availability(client, this) { currentTime / 1000 }
@@ -13410,6 +13452,31 @@ class WorkspaceTest {
             assertNull(panel.edit)
             store.users.close()
         }
+    }
+
+    @Test fun `imported directory keeps the link while a visibility change supersedes a pending refresh`() = runTest {
+        var person = OrganizationUser(Person(2, "Maya"), UserRole.Member, true, imported = true, deliveryEmail = "shown@example.org")
+        val client = object : ChatClient by Client() {
+            override suspend fun organizationUsers() = listOf(person).also { delay(10) }
+        }
+        val users = OrganizationUsers(client, this)
+        fun panel() = requireNotNull(users.state.value)
+        fun matches(query: String) = panel().matching(UserFilter.Imported, false, query, 1, emptySet())
+        users.openLinked(DirectoryLink.Imported)
+        advanceUntilIdle()
+        assertEquals(person, matches("SHOWN@").single())
+        users.open(); runCurrent()
+        person = person.copy(deliveryEmail = null)
+        users.apply(setOf(Change.DeliveryEmails(mapOf(2L to null))))
+        assertTrue(matches("shown@").isEmpty())
+        advanceUntilIdle()
+        assertEquals(DirectoryLink.Imported, panel().initialDirectory)
+        assertEquals(person, matches("Maya").single())
+        assertTrue(matches("shown@").isEmpty())
+        person = person.copy(imported = false)
+        users.apply(setOf(Change.People)); advanceUntilIdle()
+        assertTrue(matches("").isEmpty())
+        assertEquals(person, panel().matching(UserFilter.Active, false, "", 1, emptySet()).single())
     }
 
     @Test fun `invite links respect roles and grants and never send or overwrite a pending form`() = runTest {

@@ -1,14 +1,15 @@
 {
   "result":"success","msg":"",
   "members":[
-    {"user_id":1,"full_name":"Alex Miller","is_active":true,"role":100,"is_bot":false},
-    {"user_id":2,"full_name":"Maya Chen","is_active":true,"role":300,"is_bot":false},
-    {"user_id":3,"full_name":"Theo Costa","is_active":true,"role":400,"is_bot":false},
-    {"user_id":4,"full_name":"Sam Rivera","is_active":true,"role":400,"is_bot":false},
-    {"user_id":5,"full_name":"Nora Park","is_active":true,"role":200,"is_bot":false},
-    {"user_id":6,"full_name":"Lee Patel","is_active":true,"role":600,"is_bot":false},
+    {"user_id":1,"full_name":"Alex Miller","is_active":true,"role":100,"is_bot":false,"delivery_email":"alex@example.org"},
+    {"user_id":2,"full_name":"Maya Chen","is_active":true,"role":300,"is_bot":false,"delivery_email":"maya@example.org","email":"user2@demo.example.org"},
+    {"user_id":3,"full_name":"Theo Costa","is_active":true,"role":400,"is_bot":false,"delivery_email":"theo@example.org"},
+    {"user_id":4,"full_name":"Sam Rivera","is_active":true,"role":400,"is_bot":false,"delivery_email":"sam@example.org"},
+    {"user_id":5,"full_name":"Nora Park","is_active":true,"role":200,"is_bot":false,"delivery_email":"nora@example.org"},
+    {"user_id":6,"full_name":"Lee Patel","is_active":true,"role":600,"is_bot":false,"delivery_email":null,"email":"user6@demo.example.org"},
     {"user_id":7,"full_name":"Build reports","is_active":true,"role":400,"is_bot":true,"bot_owner_id":1,"bot_type":2,"email":"build-bot@demo.example.org"},
-    {"user_id":8,"full_name":"Robin Fox","is_active":false,"role":400,"is_bot":false,"is_imported_stub":false},
-    {"user_id":9,"full_name":"Release notes","is_active":false,"role":400,"is_bot":true,"bot_owner_id":8,"bot_type":1,"email":"release-bot@demo.example.org"}
+    {"user_id":8,"full_name":"Robin Fox","is_active":false,"role":400,"is_bot":false,"is_imported_stub":false,"delivery_email":"robin@example.org"},
+    {"user_id":9,"full_name":"Release notes","is_active":false,"role":400,"is_bot":true,"bot_owner_id":8,"bot_type":1,"email":"release-bot@demo.example.org"},
+    {"user_id":10,"full_name":"Dani Silva","is_active":true,"role":400,"is_bot":false,"is_imported_stub":true,"delivery_email":"dani@example.org"}
   ]
 }

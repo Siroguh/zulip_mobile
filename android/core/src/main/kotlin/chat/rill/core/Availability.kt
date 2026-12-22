@@ -66,13 +66,28 @@ class Availability(private val client: ChatClient, private val scope: CoroutineS
     private val activeTimes = mutableMapOf<Long, Long>()
     private val activityRevision = MutableStateFlow(0L)
 
+    private fun visibleActivity(id: Long, privacy: PrivacyState) = id > 0 && (id != client.me.id ||
+        client.myKind != AccountKind.Bot && privacy.settings[Privacy.Presence] == true)
+
     fun lastActive(profile: Profile, kind: AccountKind?, privacy: PrivacyState): Flow<Long?>? {
         val id = profile.person.id
-        if (id <= 0 || !profile.active || profile.imported || profile.role == UserRole.Bot || profile.bot != null ||
+        if (!visibleActivity(id, privacy) || !profile.active || profile.imported || profile.role == UserRole.Bot || profile.bot != null ||
             profile.accountKind == AccountKind.Bot || kind != AccountKind.Human) return null
-        if (id == client.me.id && (client.myKind == AccountKind.Bot || privacy.settings[Privacy.Presence] != true)) return null
         return activityRevision.map { activeTimes[id] }.distinctUntilChanged()
     }
+
+    /** One subscription for the visible matches. Snapshot on the UI dispatcher before sorting off-thread. */
+    internal fun directoryActivity(matches: List<OrganizationUser>, privacy: PrivacyState): Flow<Map<Long, Long>> =
+        activityRevision.map {
+            buildMap {
+                for (user in matches) {
+                    val id = user.person.id
+                    val time = activeTimes[id] ?: continue
+                    if (user.accountKind == AccountKind.Human && user.active && !user.imported && !user.deleted &&
+                        !user.system && visibleActivity(id, privacy)) put(id, time)
+                }
+            }
+        }.distinctUntilChanged()
 
     fun interaction() { input = true }
 

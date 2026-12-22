@@ -481,6 +481,13 @@
     <string name="guest_upgrade_note">El invitado tendrá acceso a los canales públicos y a su historial. Es posible que se cobre otra licencia a tu organización.</string>
     <string name="role_note">Los permisos del usuario cambiarán en cuanto guardes.</string>
     <string name="filter_role">Rol</string>
+    <string name="directory_list">Mostrar</string>
+    <string name="directory_search">Nombre, correo o ID de usuario</string>
+    <string name="all_roles">Todos los roles</string>
+    <string name="visible_email">Correo electrónico visible</string>
+    <string name="user_last_active">Última actividad: %1$s</string>
+    <string name="directory_no_activity">No hay datos de actividad disponibles para estos usuarios.</string>
+    <string name="directory_no_email">No hay direcciones de correo visibles para estos usuarios.</string>
     <string name="all_people">Todas las personas</string>
     <string name="owners">Propietarios</string>
     <string name="moderators">Moderadores</string>

@@ -17,6 +17,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
+import java.time.Instant
+import java.time.ZoneId
 
 internal val UserRole.label get() = when (this) {
     UserRole.Owner -> R.string.role_owner
@@ -36,17 +38,21 @@ internal val BotKind.typeLabel get() = when (this) {
     BotKind.Unknown -> null
 }
 
-private val UserFilter.label get() = when (this) {
-    UserFilter.People -> R.string.all_people
-    UserFilter.Active -> R.string.active_users_link
-    UserFilter.Imported -> R.string.imported_users_link
-    UserFilter.Owners -> R.string.owners
-    UserFilter.Administrators -> R.string.audience_admins
-    UserFilter.Moderators -> R.string.moderators
-    UserFilter.Members -> R.string.members_only
-    UserFilter.Guests -> R.string.guests
-    UserFilter.Bots -> R.string.all_bots
-    UserFilter.MyBots -> R.string.my_bots
+private val directoryRoles = mapOf(
+    UserFilter.People to R.string.all_roles,
+    UserFilter.Owners to R.string.owners,
+    UserFilter.Administrators to R.string.audience_admins,
+    UserFilter.Moderators to R.string.moderators,
+    UserFilter.Members to R.string.members_only,
+    UserFilter.Guests to R.string.guests,
+)
+
+private val UserOrder.label get() = when (this) {
+    UserOrder.Name -> R.string.full_name
+    UserOrder.Role -> R.string.filter_role
+    UserOrder.Email -> R.string.visible_email
+    UserOrder.Id -> R.string.profile_user_id
+    UserOrder.LastActive -> R.string.profile_last_active
 }
 
 @Composable
@@ -61,21 +67,18 @@ internal fun botOwnerLabel(panel: UsersPanel, bot: OrganizationUser): String {
 }
 
 @Composable
-internal fun UsersDialog(users: OrganizationUsers, me: Long, demo: Boolean, dispatch: (Action) -> Unit) {
+internal fun UsersDialog(store: WorkspaceStore, me: Long, demo: Boolean, dispatch: (Action) -> Unit) {
+    val users = store.users
     val state by users.state.collectAsStateWithLifecycle()
     val panel = state ?: return
     val muted = LocalMutedUsers.current
-    var search by remember { mutableStateOf("") }
-    var inactive by remember { mutableStateOf(panel.initialDirectory?.inactive == true) }
-    var filter by remember { mutableStateOf(panel.initialDirectory?.filter ?: UserFilter.People) }
+    var listing by remember(users, panel.initialDirectory) { mutableStateOf(UserListing(panel.initialDirectory ?: DirectoryLink.Active)) }
     val list = rememberLazyListState()
-    LaunchedEffect(filter, inactive, search) { list.scrollToItem(0) }
+    LaunchedEffect(listing) { list.scrollToItem(0) }
     val member by users.creation.state.collectAsStateWithLifecycle()
     member?.let { state ->
         CreateUserDialog(users.creation, state, panel, demo) { id ->
-            search = "#$id"
-            inactive = false
-            filter = UserFilter.People
+            listing = UserListing(search = "#$id")
             users.creation.back()
         }
         return
@@ -95,9 +98,7 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, demo: Boolean, disp
     }
     setup?.let { current ->
         CreateBotDialog(current, panel, users) { id ->
-            search = "#$id"
-            inactive = false
-            filter = UserFilter.MyBots
+            listing = UserListing(DirectoryLink.MyBots, search = "#$id")
             users.bots.close()
         }
         return
@@ -125,7 +126,13 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, demo: Boolean, disp
             } }, confirmButton = { TextButton(users::backFromProfile) { Text(stringResource(R.string.back)) } })
         return
     }
-    val results = remember(panel.users, muted, search.trim(), inactive, filter, me) { panel.matching(filter, inactive, search, me, muted) }
+    val privacy = if (listing.effectiveOrder == UserOrder.LastActive) store.typing.privacy.collectAsStateWithLifecycle().value else PrivacyState()
+    val matches = remember(store, panel.users, muted, listing, me, privacy) {
+        panel.results(listing, me, muted, store.availability, privacy)
+    }
+    // Changing the directory, mutes or privacy must drop the previous flow's rows immediately.
+    val results = key(matches) { matches.collectAsStateWithLifecycle(initialValue = null).value }
+    val rows = results?.rows.orEmpty()
     AlertDialog(onDismissRequest = users::close, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
         title = { Row(verticalAlignment = Alignment.CenterVertically) {
@@ -136,32 +143,46 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, demo: Boolean, disp
             val focus = LocalFocusManager.current
             RefreshList(Modifier.fillMaxWidth(), list, panel.loading, users::open) {
                 item {
-                    val botList = filter == UserFilter.Bots || filter == UserFilter.MyBots
-                    Field(search, { search = it }, stringResource(if (botList) R.string.find_bot else R.string.find_user), icon = R.drawable.ms_search) {
-                        if (search.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { search = "" }
+                    Field(listing.search, { listing = listing.copy(search = it) },
+                        stringResource(if (listing.bots) R.string.find_bot else R.string.directory_search), icon = R.drawable.ms_search) {
+                        if (listing.search.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { listing = listing.copy(search = "") }
                     }
-                    SelectSetting(R.string.filter_role, filter, UserFilter.entries, true, { stringResource(it.label) }) {
+                    SelectSetting(R.string.directory_list, listing.directory, DirectoryLink.entries, true, { stringResource(it.openLabel) }) {
                         focus.clearFocus()
-                        filter = it
-                        if (it == UserFilter.Active || it == UserFilter.Imported) inactive = false
+                        listing = listing.copy(directory = it)
                     }
-                    if (filter != UserFilter.Active && filter != UserFilter.Imported)
-                        Option(inactive, R.string.inactive_users, true) { focus.clearFocus(); inactive = it }
-                    if (!inactive && (filter == UserFilter.People || filter == UserFilter.Active || filter == UserFilter.Members) && users.creation.available(panel)) {
+                    if (listing.bots) {
+                        Option(listing.inactive, R.string.inactive_users, true) { focus.clearFocus(); listing = listing.copy(inactiveBots = it) }
+                    } else {
+                        SelectSetting(R.string.filter_role, listing.role, directoryRoles.keys.toList(), true, { stringResource(directoryRoles.getValue(it)) }) {
+                            focus.clearFocus()
+                            listing = listing.copy(role = it)
+                        }
+                        val orders = UserOrder.entries.filter { it != UserOrder.LastActive || listing.directory == DirectoryLink.Active }
+                        SelectSetting(R.string.discovery_order, listing.effectiveOrder, orders, true, { stringResource(it.label) }) {
+                            focus.clearFocus()
+                            listing = listing.copy(order = it)
+                        }
+                        if (rows.isNotEmpty() && listing.effectiveOrder == UserOrder.LastActive && results?.activity.isNullOrEmpty())
+                            Text(stringResource(R.string.directory_no_activity), style = type.bodySmall)
+                        if (rows.isNotEmpty() && listing.effectiveOrder == UserOrder.Email && rows.first().visibleEmail == null)
+                            Text(stringResource(R.string.directory_no_email), style = type.bodySmall)
+                    }
+                    if (listing.directory == DirectoryLink.Active && (listing.role == UserFilter.People || listing.role == UserFilter.Members) && users.creation.available(panel)) {
                         TextButton({ focus.clearFocus(); users.creation.open() }) { Text(stringResource(R.string.create_user)) }
                     }
-                    if (botList && !inactive && panel.canAddBot(me)) TextButton({
+                    if (listing.bots && !listing.inactive && panel.canAddBot(me)) TextButton({
                         focus.clearFocus()
                         users.bots.open()
                     }, enabled = !panel.loading) { Text(stringResource(R.string.add_bot)) }
-                    if (filter == UserFilter.MyBots && !inactive) {
+                    if (listing.directory == DirectoryLink.MyBots && !listing.inactive) {
                         val outgoing = remember(panel, me) { panel.outgoingBots(me) }
                         if (outgoing.isNotEmpty() && outgoing.none { it.person.id in muted }) TextButton({
                             focus.clearFocus()
                             users.exports.open()
                         }, enabled = !panel.loading) { Text(stringResource(R.string.export_botserverrc)) }
                     }
-                    if (panel.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (panel.loading || results == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                     if (muted.isNotEmpty()) Text(stringResource(R.string.hidden_members), style = type.bodySmall)
                 }
                 panel.problem?.let { error -> item {
@@ -170,8 +191,8 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, demo: Boolean, disp
                         TextButton(users::open) { Text(stringResource(R.string.retry)) }
                     }
                 } }
-                if (!panel.loading && panel.problem == null && results.isEmpty()) item { Text(stringResource(R.string.empty)) }
-                items(results, key = { it.person.id }) { user ->
+                if (!panel.loading && panel.problem == null && results != null && rows.isEmpty()) item { Text(stringResource(R.string.empty)) }
+                items(rows, key = { it.person.id }) { user ->
                     val role = (user.botKind?.typeLabel ?: user.role.label)?.let { stringResource(it) }
                     val detail = listOfNotNull(role, if (user.imported) stringResource(R.string.imported_user) else null,
                         user.botRole?.label?.let { stringResource(it) },
@@ -185,7 +206,11 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, demo: Boolean, disp
                         }.heightIn(min = 48.dp).padding(vertical = 10.dp)) {
                             Text(user.person.name, style = type.titleSmall, color = palette.onSurface)
                             Text(detail, style = type.bodySmall, color = palette.onSurfaceVariant)
-                            user.botEmail?.let { Text(it, style = type.bodySmall, color = palette.onSurfaceVariant) }
+                            user.visibleEmail?.let { Text(it, style = type.bodySmall, color = palette.onSurfaceVariant) }
+                            results?.activity?.get(user.person.id)?.let { seconds ->
+                                val time = LocalClock.current.global(Instant.ofEpochSecond(seconds).atZone(ZoneId.systemDefault()))
+                                Text(stringResource(R.string.user_last_active, time), style = type.bodySmall, color = palette.onSurfaceVariant)
+                            }
                             if (user.role == UserRole.Bot) Text(botOwnerLabel(panel, user), style = type.bodySmall, color = palette.onSurfaceVariant)
                         }
                         val actions = panel.actions(me, user)

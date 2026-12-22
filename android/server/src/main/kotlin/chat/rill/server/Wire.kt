@@ -23,13 +23,15 @@ internal data class User(
     val email: String? = null,
     @SerialName("avatar_url") val avatar: String? = null,
     @SerialName("date_joined") val joined: String = "",
+    @SerialName("delivery_email") val deliveryEmail: String? = null,
 ) {
     val bot get() = botFlag == true
     val accountKind get() = botFlag.accountKind()
     fun person() = Person(id, name)
     fun entry() = OrganizationUser(person(), userRole(role, bot), active, owner, imported, if (bot) botType.botKind() else null,
         system || crossRealm, deleted, if (bot) userRole(role, false) else null, email.takeIf { bot }, avatar.takeIf { bot },
-        botIdentityKnown = botFlag != null && !joined.isPlaceholderDate())
+        botIdentityKnown = botFlag != null && !joined.isPlaceholderDate(),
+        deliveryEmail = deliveryEmail.takeIf { botFlag == false })
 }
 
 // Older Zulip servers return synthetic guest-inaccessible users with the Unix epoch as date_joined.

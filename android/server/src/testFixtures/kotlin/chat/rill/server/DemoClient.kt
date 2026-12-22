@@ -396,7 +396,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             throw ChatFailure(Problem.Rejected)
         checkUniqueName(input.name)
         val id = accounts.keys.max() + 1
-        accounts[id] = User(id, input.name, role = UserRole.Member.code, botFlag = false)
+        accounts[id] = User(id, input.name, role = UserRole.Member.code, botFlag = false, deliveryEmail = input.email)
         addresses[id] = input.email
         userUpdates.emit(setOf(Change.People))
         return id
@@ -662,7 +662,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
     override suspend fun profile(id: Long): Profile {
         val account = accounts[id] ?: throw ChatFailure(Problem.Server)
-        val user = if (id == maya.id) maya else ProfileUser(id, account.name, email = if (account.bot) account.email else addresses[id],
+        val user = if (id == maya.id) maya else ProfileUser(id, account.name, email = if (account.bot) account.email else account.deliveryEmail,
             timezone = "Europe/London", joined = "2025-01-19T13:00:00+00:00")
         val profile = user.copy(name = account.name, role = account.role, active = account.active, bot = account.bot, values = null,
             imported = account.imported, botType = account.botType, owner = account.owner, system = account.system || account.crossRealm,

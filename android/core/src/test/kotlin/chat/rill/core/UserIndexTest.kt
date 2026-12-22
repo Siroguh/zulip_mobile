@@ -43,6 +43,48 @@ class UserIndexTest {
         val ordered = rows.orderedIndex()
         assertEquals(rows.reversed(), ordered.rows)
         assertEquals(ordered.rows, ordered.matching(UserFilter.Members, false, "saM", 1, emptySet()))
+        assertEquals(ordered.rows, rows.orderedUsers(UserOrder.Email).rows)
+    }
+
+    @Test fun `directory sections partition humans before applying roles search and mutes`() = runBlocking {
+        val index = listOf(
+            OrganizationUser(Person(1, "Zed"), UserRole.Owner, true),
+            OrganizationUser(Person(2, "Dia"), UserRole.Member, true, imported = true, deliveryEmail = "import@example.org"),
+            OrganizationUser(Person(3, "Cam"), UserRole.Administrator, true, imported = true),
+            OrganizationUser(Person(4, "Ash"), UserRole.Member, false, imported = true),
+            OrganizationUser(Person(5, "Bot"), UserRole.Bot, true, botOwner = 1, imported = true, botRole = UserRole.Member),
+            OrganizationUser(Person(6, "Unknown"), UserRole.Member, true, botIdentityKnown = false),
+            OrganizationUser(Person(7, "Bea"), UserRole.Member, true),
+        ).orderedIndex()
+        fun ids(tab: DirectoryLink, role: UserFilter = UserFilter.People, search: String = "", muted: Set<Long> = emptySet()) =
+            index.matching(tab.filter, tab.inactive, search, 1, muted, role).map { it.person.id }
+        assertEquals(listOf(7L, 1L), ids(DirectoryLink.Active))
+        assertEquals(listOf(7L), ids(DirectoryLink.Active, UserFilter.Members))
+        assertEquals(listOf(3L, 2L), ids(DirectoryLink.Imported))
+        assertEquals(listOf(2L), ids(DirectoryLink.Imported, UserFilter.Members, " IMPORT@ "))
+        assertTrue(ids(DirectoryLink.Imported, UserFilter.Administrators, muted = setOf(3)).isEmpty())
+        assertEquals(listOf(4L), ids(DirectoryLink.Deactivated, UserFilter.Members, "#4"))
+        assertEquals(listOf(5L), ids(DirectoryLink.MyBots, UserFilter.Guests))
+        assertEquals(listOf(5L), ids(DirectoryLink.Bots))
+    }
+
+    @Test fun `people sort by authority numeric id or visible address with stable name and id ties`() = runBlocking {
+        val rows = listOf(
+            OrganizationUser(Person(20, "Sam"), UserRole.Member, true, deliveryEmail = "a@example.org"),
+            OrganizationUser(Person(3, "SAM"), UserRole.Member, true, deliveryEmail = "A@example.org"),
+            OrganizationUser(Person(12, "Zoë"), UserRole.Owner, true, deliveryEmail = "B@example.org"),
+            OrganizationUser(Person(6, "Mia"), UserRole.Guest, true, deliveryEmail = " "),
+            OrganizationUser(Person(9, "Ada"), UserRole.Moderator, true),
+            OrganizationUser(Person(4, "Ben"), UserRole.Administrator, true, deliveryEmail = "a@example.org"),
+        )
+        for (input in listOf(rows, rows.reversed())) {
+            val ordered = input.orderedIndex().rows
+            suspend fun ids(order: UserOrder) = ordered.orderedUsers(order).rows.map { it.person.id }
+            assertEquals(listOf(9L, 4L, 6L, 3L, 20L, 12L), ids(UserOrder.Name))
+            assertEquals(listOf(12L, 4L, 9L, 3L, 20L, 6L), ids(UserOrder.Role))
+            assertEquals(listOf(4L, 3L, 20L, 12L, 9L, 6L), ids(UserOrder.Email))
+            assertEquals(listOf(3L, 4L, 6L, 9L, 12L, 20L), ids(UserOrder.Id))
+        }
     }
 
     @Test fun `selected subscriber searches look up only selected ids and preserve directory order`() {

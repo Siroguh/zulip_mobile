@@ -9,15 +9,55 @@ data class OrganizationUser(
     val botKind: BotKind? = null, val system: Boolean = false, val deleted: Boolean = false,
     val botRole: UserRole? = null, val botEmail: String? = null, val botAvatar: String? = null,
     val botIdentityKnown: Boolean = role != UserRole.Unknown,
+    private val deliveryEmail: String? = null,
 ) {
     val accountKind get() = when {
         role == UserRole.Bot -> AccountKind.Bot
         botIdentityKnown -> AccountKind.Human
         else -> null
     }
+    val visibleEmail = when (accountKind) {
+        AccountKind.Human -> deliveryEmail?.takeIf { !deleted && !system && it.isNotBlank() }
+        AccountKind.Bot -> botEmail
+        null -> null
+    }
 }
 
 enum class UserFilter { People, Active, Imported, Owners, Administrators, Moderators, Members, Guests, Bots, MyBots }
+
+enum class UserOrder { Name, Role, Email, Id, LastActive }
+
+data class UserListing(
+    val directory: DirectoryLink = DirectoryLink.Active,
+    val role: UserFilter = UserFilter.People,
+    val order: UserOrder = UserOrder.Name,
+    val search: String = "",
+    val inactiveBots: Boolean = false,
+) {
+    val bots get() = directory == DirectoryLink.Bots || directory == DirectoryLink.MyBots
+    val inactive get() = directory.inactive || bots && inactiveBots
+    val effectiveOrder get() = when {
+        bots || order == UserOrder.LastActive && directory != DirectoryLink.Active -> UserOrder.Name
+        else -> order
+    }
+}
+
+private val byUserName = compareBy<OrganizationUser, String>(String.CASE_INSENSITIVE_ORDER) { it.person.name }.thenBy { it.person.id }
+
+data class UserResults(val rows: List<OrganizationUser>, val activity: Map<Long, Long> = emptyMap())
+
+internal suspend fun List<OrganizationUser>.orderedUsers(order: UserOrder, activity: Map<Long, Long> = emptyMap()): UserResults {
+    // The index and all its role lists are already in name order.
+    val comparator = when (order) {
+        UserOrder.Name -> return UserResults(this)
+        UserOrder.Role -> compareBy<OrganizationUser> { it.role }
+        UserOrder.Email -> compareBy<OrganizationUser, String?>(nullsLast(String.CASE_INSENSITIVE_ORDER)) { it.visibleEmail }
+        UserOrder.Id -> compareBy<OrganizationUser> { it.person.id }
+        UserOrder.LastActive -> compareByDescending<OrganizationUser> { activity[it.person.id] }
+    }.then(byUserName)
+    val rows = if (size < 512) sortedWith(comparator) else withContext(Dispatchers.Default) { sortedWith(comparator) }
+    return UserResults(rows, activity)
+}
 
 enum class UserAction { Rename, ChangeRole, Profile, Status, Deactivate, Reactivate, BotKey, BotAddress, BotOwner, BotPicture, Webhook, DeactivateBot, ReactivateBot }
 
@@ -44,8 +84,6 @@ data class UserEdit(val target: OrganizationUser, val action: UserAction, val sa
 /** Preserve directory order in each role, including the combined administrator list. */
 private class UserRows {
     private val people = mutableListOf<OrganizationUser>()
-    private val active by lazy { people.filter { it.active && !it.imported } }
-    private val imported by lazy { people.filter { it.active && it.imported } }
     private val administrators = mutableListOf<OrganizationUser>()
     private val roles = mutableMapOf<UserRole, MutableList<OrganizationUser>>()
 
@@ -56,9 +94,7 @@ private class UserRows {
     }
 
     fun rows(filter: UserFilter): List<OrganizationUser> = when (filter) {
-        UserFilter.People -> people
-        UserFilter.Active -> active
-        UserFilter.Imported -> imported
+        UserFilter.People, UserFilter.Active, UserFilter.Imported -> people
         UserFilter.Administrators -> administrators
         UserFilter.Owners -> roles[UserRole.Owner].orEmpty()
         UserFilter.Moderators -> roles[UserRole.Moderator].orEmpty()
@@ -70,28 +106,51 @@ private class UserRows {
 
 class UserIndex(val rows: List<OrganizationUser>) {
     private val active = UserRows()
+    private val imported = UserRows()
     private val deactivated = UserRows()
+    var ownerCount = 0
+        private set
     val byId = rows.associateBy {
-        (if (it.active) active else deactivated).add(it)
+        // The last-owner check is independent of the visible directory sections.
+        if (it.active && it.role == UserRole.Owner) ownerCount++
+        when {
+            it.accountKind == null -> Unit // Missing is_bot or an inaccessible placeholder.
+            !it.active -> deactivated.add(it)
+            it.imported && it.accountKind == AccountKind.Human -> imported.add(it)
+            else -> active.add(it)
+        }
         it.person.id
     }
-    val ownerCount get() = active.rows(UserFilter.Owners).size
 
-    fun matching(filter: UserFilter, inactive: Boolean, search: String, me: Long, muted: Set<Long>): List<OrganizationUser> {
-        val source = (if (inactive) deactivated else active).rows(filter)
+    fun matching(filter: UserFilter, inactive: Boolean, search: String, me: Long, muted: Set<Long>,
+                 role: UserFilter = UserFilter.People): List<OrganizationUser> {
+        if (inactive && (filter == UserFilter.Active || filter == UserFilter.Imported)) return emptyList()
+        val group = when {
+            inactive -> deactivated
+            filter == UserFilter.Imported -> imported
+            else -> active
+        }
+        val source = when (filter) {
+            UserFilter.Active, UserFilter.Imported, UserFilter.People -> {
+                if (role == UserFilter.Bots || role == UserFilter.MyBots) return emptyList()
+                group.rows(role)
+            }
+            else -> group.rows(filter)
+        }
         val query = search.trim()
         if (query.isEmpty() && muted.isEmpty() && filter != UserFilter.MyBots) return source
         val digits = query.removePrefix("#")
         val id = digits.toLongOrNull()?.takeIf { it.toString() == digits }
         return source.filter { user ->
             (filter != UserFilter.MyBots || user.botOwner == me) && user.person.id !in muted &&
-                (query.isEmpty() || user.person.id == id || user.person.name.contains(query, true) || user.botEmail?.contains(query, true) == true)
+                (query.isEmpty() || user.person.id == id || user.person.name.contains(query, true) ||
+                    user.visibleEmail?.contains(query, true) == true)
         }
     }
 }
 
 internal suspend fun List<OrganizationUser>.orderedIndex(): UserIndex {
-    fun build() = UserIndex(sortedWith(compareBy<OrganizationUser, String>(String.CASE_INSENSITIVE_ORDER) { it.person.name }.thenBy { it.person.id }))
+    fun build() = UserIndex(sortedWith(byUserName))
     return if (size < 512) build() else withContext(Dispatchers.Default) { build() }
 }
 
@@ -185,8 +244,18 @@ data class UsersPanel(
         }
     }
 
-    fun matching(filter: UserFilter, inactive: Boolean, search: String, me: Long, muted: Set<Long>) =
-        index.matching(filter, inactive, search, me, muted)
+    fun matching(filter: UserFilter, inactive: Boolean, search: String, me: Long, muted: Set<Long>,
+                 role: UserFilter = UserFilter.People) = index.matching(filter, inactive, search, me, muted, role)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun results(listing: UserListing, me: Long, muted: Set<Long>, availability: Availability, privacy: PrivacyState): Flow<UserResults> = flow {
+        fun select() = matching(listing.directory.filter, listing.inactive, listing.search, me, muted, listing.role)
+        val matches = if (users.size < 512) select() else withContext(Dispatchers.Default) { select() }
+        val order = listing.effectiveOrder
+        if (order == UserOrder.LastActive) {
+            emitAll(availability.directoryActivity(matches, privacy).mapLatest { times -> matches.orderedUsers(order, times) })
+        } else emit(matches.orderedUsers(order))
+    }
 }
 
 /** Load the larger organization directory only while it is open. */
@@ -225,6 +294,11 @@ class OrganizationUsers internal constructor(private val client: ChatClient, pri
         }
         val updated = changes.filterIsInstance<Change.UserPolicy>().singleOrNull()
         val avatar = changes.filterIsInstance<Change.AvatarSettings>().singleOrNull()
+        // A directory refresh can outlive a visibility change. Retire the old addresses and
+        // their search/sort results immediately, including while an older read is in flight.
+        if (Change.Registered in changes || Change.People in changes || Change.AccountChanged in changes || changes.any { it is Change.DeliveryEmails }) {
+            mutable.value = mutable.value?.copy(index = UserIndex(emptyList()))
+        }
         if (avatar != null || Change.Registered in changes) avatarMiB = avatar?.maxMiB ?: 0
         if (updated != null || Change.Registered in changes) policy = updated ?: Change.UserPolicy(0)
         if (updated != null || avatar != null || changes.affectDirectory() || changes.any { it is Change.DeliveryEmails } ||

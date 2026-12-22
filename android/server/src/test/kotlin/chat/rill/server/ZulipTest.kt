@@ -161,6 +161,7 @@ class ZulipTest {
         val id = client.createUser(input, "Demo-only 123")
         val created = client.organizationUsers().single { it.person.id == id }
         assertEquals(UserRole.Member, created.role)
+        assertEquals(input.email, created.visibleEmail)
         assertTrue(created.active)
         assertEquals(input.name, client.people().single { it.id == id }.name)
         assertEquals(Problem.Rejected, (runCatching { client.createUser(input.copy(email = input.email.uppercase()), "Demo-only 123") }
@@ -2042,6 +2043,13 @@ class ZulipTest {
             server.reply(fixture("members"))
             val users = client.organizationUsers()
             assertEquals("/api/v1/users", server.takeRequest().url.encodedPath)
+            val panel = UsersPanel(users)
+            fun find(filter: UserFilter, text: String) = panel.matching(filter, false, text, client.me.id, emptySet())
+            assertEquals("maya@example.org", find(UserFilter.Active, "MAYA@").single().visibleEmail)
+            assertNull(find(UserFilter.Active, "#6").single().visibleEmail)
+            assertTrue(find(UserFilter.Active, "@demo.example.org").isEmpty())
+            assertEquals(10L, find(UserFilter.Imported, "dani@").single().person.id)
+            assertTrue(find(UserFilter.Members, "#10").isEmpty())
             assertEquals(UserRole.Administrator, users.single { it.person.id == 5L }.role)
             val incoming = users.single { it.role == UserRole.Bot && it.active }
             assertEquals(1L, incoming.botOwner)
@@ -2054,6 +2062,8 @@ class ZulipTest {
                 val card = demo.profile(row.person.id)
                 assertEquals(row.role, card.role)
                 assertEquals(row.active, card.active)
+                assertEquals(row.imported, card.imported)
+                if (row.accountKind == AccountKind.Human) assertEquals(row.visibleEmail, card.email)
             }
         }
     }
