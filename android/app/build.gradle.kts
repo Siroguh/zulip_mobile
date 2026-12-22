@@ -35,8 +35,8 @@ android {
         applicationId = "chat.rill.android"
         minSdk = 33
         targetSdk = 37
-        versionCode = 4
-        versionName = "0.1.3"
+        versionCode = 5
+        versionName = "0.1.4"
     }
 
     // Keep the universal APK under Tangled's 50 MiB artifact limit.
