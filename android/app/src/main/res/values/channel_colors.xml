@@ -1,0 +1,17 @@
+<resources>
+    <string name="channel_color_custom">Custom</string>
+    <string name="channel_color_hex">Hex code</string>
+    <string name="channel_color_restore">Restore original channel color</string>
+    <string name="swatch_red">Red</string>
+    <string name="swatch_orange">Orange</string>
+    <string name="swatch_amber">Amber</string>
+    <string name="swatch_yellow">Yellow</string>
+    <string name="swatch_lime">Lime green</string>
+    <string name="swatch_green">Green</string>
+    <string name="swatch_mint">Mint green</string>
+    <string name="swatch_sky">Sky blue</string>
+    <string name="swatch_blue">Blue</string>
+    <string name="swatch_violet">Violet</string>
+    <string name="swatch_purple">Purple</string>
+    <string name="swatch_pink">Pink</string>
+</resources>

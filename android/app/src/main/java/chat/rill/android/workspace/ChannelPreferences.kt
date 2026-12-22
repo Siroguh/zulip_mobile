@@ -57,11 +57,7 @@ internal fun ChannelPreferences(panel: ChannelPanel.Options, preferences: Prefer
                     else stringResource(order.label)
                 }) { change(input.copy(topicOrder = it)) }
             }
-            Field(input.color, { change(input.copy(color = it.trim())) }, "#3a5bf6", label = stringResource(R.string.channel_color),
-                enabled = enabled) { Box(Modifier.padding(end = 16.dp)) { ChannelColor(input) } }
-            if (input.color != original.color && !input.validColor) {
-                Text(stringResource(R.string.invalid_color), color = palette.error, style = type.bodySmall)
-            }
+            ChannelColorPicker(panel, enabled, change)
             HorizontalDivider(Modifier.padding(vertical = 14.dp), color = palette.outlineVariant)
             Text(stringResource(R.string.channel_alerts), style = type.titleSmall)
         }

@@ -508,6 +508,8 @@ Search by name or account ID in either subscriber list. Each list keeps its own 
 
 In **View actions → Channel preferences**, pin or mute a channel, set a personal color and override desktop, sound, push, email or wildcard notifications. **Default** uses your account setting. Pinned channels come first. Muted channels are hidden from Recent except for followed or explicitly unmuted topics.
 
+Under **Channel color**, tap a swatch to preview the dot shown in Channels. A check mark and color name identify your choice. You can also enter a custom `#RRGGBB` value. The undo arrow restores just the original color. **Save** applies your preferences; **Cancel** or Back discards unsaved changes. Try **#design** in the demo to start with a custom color.
+
 **Channel information → Edit channel** changes the name, description, visibility, private history and topic policy. Expanding access to history requires confirmation. Channel information also offers the channel email address and archiving. **Channels → + → Archived channels** lets you unarchive (Zulip 11.0 feature level 388). Archived history stays readable. The demo retains failed scheduled messages for rescheduling after unarchiving.
 
 **Topics → New topic** opens general chat when the topic name is blank and the channel permits it. The organization supplies the display name, the default rule and the topic length limit. A channel can override that rule or allow only general chat. Existing history and unsent text stay available when a rule changes. Sending, scheduling and moving messages respect the updated destination rules. Filter topics or Recent by the displayed name, or use `topic:""` in a server search.

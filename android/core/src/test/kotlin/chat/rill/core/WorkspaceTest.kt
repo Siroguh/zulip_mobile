@@ -12914,6 +12914,49 @@ class WorkspaceTest {
         job.cancel()
     }
 
+    @Test fun `channel color previews cancel locally and survive a failed save until explicit retry`() = runTest {
+        val custom = ChannelOptions(color = "#6996Cf", pinned = true)
+        var saved = Subscription(channel, custom)
+        val writes = mutableListOf<ChannelOptions>()
+        val client = object : ChatClient by Client() {
+            override suspend fun subscriptions() = listOf(saved)
+            override suspend fun updateOptions(original: Subscription, options: ChannelOptions) {
+                writes += options
+                if (writes.size == 1) throw ChatFailure(Problem.Server)
+                saved = original.copy(options = options)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val channels = store.channels
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Options
+        val picked = custom.copy(color = "#4f8de4")
+        channels.options(channel)
+        advanceUntilIdle()
+        channels.editOptions(picked)
+        channels.back()
+        assertNull(channels.state.value)
+        channels.options(channel)
+        advanceUntilIdle()
+        assertEquals(custom, panel().input)
+        assertTrue(writes.isEmpty())
+        channels.editOptions(picked)
+        channels.saveOptions()
+        channels.editOptions(custom)
+        channels.saveOptions()
+        channels.back()
+        assertTrue(channels.state.value!!.busy)
+        advanceUntilIdle()
+        assertEquals(listOf(picked), writes)
+        assertEquals(Problem.Server, channels.state.value!!.problem)
+        assertEquals(picked, panel().input)
+        assertEquals(custom, saved.options)
+        channels.saveOptions()
+        advanceUntilIdle()
+        assertNull(channels.state.value)
+        assertEquals(listOf(picked, picked), writes)
+        assertEquals(picked, store.state.value.subscriptions[channel.id]?.options)
+    }
+
     @Test fun `channel notification reset is staged, preserves inheritance and rechecks defaults before saving`() = runTest {
         val original = ChannelOptions(pinned = true, muted = true, color = "#998877", topicOrder = Setting.TopicOrder.ResolvedLast,
             alerts = mapOf(ChannelAlert.Email to true, ChannelAlert.Push to true))

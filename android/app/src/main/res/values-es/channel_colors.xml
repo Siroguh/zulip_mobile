@@ -1,0 +1,17 @@
+<resources>
+    <string name="channel_color_custom">Personalizado</string>
+    <string name="channel_color_hex">Código hexadecimal</string>
+    <string name="channel_color_restore">Restaurar el color original del canal</string>
+    <string name="swatch_red">Rojo</string>
+    <string name="swatch_orange">Naranja</string>
+    <string name="swatch_amber">Ámbar</string>
+    <string name="swatch_yellow">Amarillo</string>
+    <string name="swatch_lime">Verde lima</string>
+    <string name="swatch_green">Verde</string>
+    <string name="swatch_mint">Verde menta</string>
+    <string name="swatch_sky">Azul cielo</string>
+    <string name="swatch_blue">Azul</string>
+    <string name="swatch_violet">Violeta</string>
+    <string name="swatch_purple">Morado</string>
+    <string name="swatch_pink">Rosa</string>
+</resources>
