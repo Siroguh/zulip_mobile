@@ -730,6 +730,14 @@
     <string name="waiting_for_settings">Couldn’t load your muted users. Use Refresh to reconnect and show messages.</string>
     <string name="search">Filter</string>
     <string name="search_messages">Search messages</string>
+    <string name="find_conversations">Find conversations</string>
+    <string name="find_conversations_hint">Channel, topic or DM participants</string>
+    <string name="find_conversations_help">Search your joined channels, their topics and older direct messages. Try a channel and topic together, or several participant names or IDs.</string>
+    <string name="find_conversations_loading">Looking for conversations…</string>
+    <string name="find_conversations_waiting">Waiting for a connection and your account settings…</string>
+    <string name="find_conversations_count">Matches so far: %1$d</string>
+    <string name="find_conversations_limit">Showing up to 50 matches per section. Type more to narrow the results.</string>
+    <string name="find_conversations_more">Search more channels for topics (%1$d left)</string>
     <string name="search_all">Search all messages</string>
     <string name="search_here">Search here</string>
     <string name="search_conversation">Search this conversation</string>

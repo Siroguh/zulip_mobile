@@ -4139,6 +4139,176 @@ class WorkspaceTest {
         browser.apply(setOf(Change.Disconnected)); assertFalse(browser.index.value.available)
     }
 
+    @Test fun `conversation search combines joined channels older topics and exact DMs without paging messages`() = runTest {
+        val source = Client()
+        val history = mutableListOf<Feed>()
+        source.pageFor = { feed, _ -> history += feed; Page(emptyList(), true) }
+        val studio = Channel(12, "studio", private = true)
+        val maya = Person(4, "Maya Design")
+        val theo = Person(5, "Theo")
+        val topicReads = mutableListOf<Channel>()
+        var names = 0
+        val client = object : ChatClient by source {
+            override suspend fun topics(channel: Channel): List<Topic> {
+                topicReads += channel
+                return if (channel == studio) listOf(Topic("Design brief", 9), Topic("", 8)) else emptyList()
+            }
+            override suspend fun peopleById(ids: Set<Long>): List<Person> {
+                names++
+                return listOf(maya, theo).filter { it.id in ids }
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val live = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel), Subscription(studio))),
+            Change.DirectHistory(listOf(DirectEntry(10, setOf(5, 4)), DirectEntry(9, setOf(4)), DirectEntry(8, setOf(4, 6)),
+                DirectEntry(7, emptySet()))), Change.Topics(TopicRules(emptyLabel = "General chat"))))
+        advanceUntilIdle()
+        history.clear()
+        store.dispatch(Action.FilterRecent(RecentFilter(query = "original")))
+        val search = store.conversationSearch
+        search.search("des", "")
+        advanceTimeBy(150)
+        search.search("design", "")
+        assertEquals(listOf(channel), search.state.value!!.channels)
+        advanceTimeBy(150)
+        assertTrue(topicReads.isEmpty()); assertEquals(0, names)
+        advanceUntilIdle()
+        val results = search.state.value!!
+        assertEquals(listOf(Conversation.Thread(studio, "Design brief")), results.topics)
+        assertEquals(listOf("dm:4,5", "dm:4"), results.directs.map { it.key })
+        val renamed = Conversation.Thread(studio, "Design Brief")
+        val arrival = MessageUpdate.New(Message(20, client.me, renamed, 100, "Hello", false))
+        source.updates.emit(setOf(Change.NewMessage, Change.MessageUpdates(listOf(arrival))))
+        advanceUntilIdle()
+        assertEquals(listOf(renamed), search.state.value!!.topics)
+        search.search("#studio general", ""); advanceUntilIdle()
+        assertEquals(Conversation.Thread(studio, ""), search.state.value!!.topics.single())
+        search.search("Alex", ""); advanceUntilIdle()
+        assertEquals("dm:1", search.state.value!!.directs.single().key)
+        search.search("theo, #4", ""); advanceUntilIdle()
+        assertEquals(1, names); assertEquals(2, topicReads.size); assertTrue(history.isEmpty())
+        val group = search.state.value!!.directs.single()
+        search.choose(group); advanceUntilIdle()
+        assertEquals(listOf(maya, theo), ((store.state.value.screen as Screen.Thread).chat as Conversation.Direct).people)
+        assertNull(search.state.value)
+        store.dispatch(Action.Back); advanceUntilIdle()
+        assertEquals("original", store.state.value.recentFilter.query)
+        search.search("studio", ""); advanceUntilIdle()
+        search.choose(search.state.value!!.channels.single())
+        assertEquals(Screen.Topics(studio), store.state.value.screen)
+        assertEquals(2, topicReads.size)
+        live.cancelAndJoin()
+    }
+
+    @Test fun `conversation search rechecks subscriptions topic overrides and every DM participant on live changes`() = runTest {
+        val source = Client()
+        source.directory = listOf(Person(4, "Sam"), Person(5, "Maya"))
+        val privateChannel = Channel(13, "Sam team", private = true)
+        val quiet = Channel(14, "Sam quiet")
+        val hidden = Channel(15, "Sam hidden", private = true)
+        val follows = Conversation.Thread(quiet, "Sam updates")
+        val secret = Conversation.Thread(privateChannel, "Sam notes")
+        val requests = mutableSetOf<Channel>()
+        val client = object : ChatClient by source {
+            override suspend fun topics(channel: Channel): List<Topic> {
+                requests += channel
+                return listOf(Topic("Sam notes", 7), Topic("Sam updates", 6))
+            }
+        }
+        val muted = ChannelOptions(muted = true)
+        val joined = listOf(Subscription(privateChannel), Subscription(quiet, muted), Subscription(hidden, muted))
+        val store = WorkspaceStore(client, this)
+        val live = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(joined), Change.DirectHistory(listOf(DirectEntry(5, setOf(4, 5)))),
+            Change.Visibility(listOf(follows.setting(TopicVisibility.Followed),
+                Conversation.Thread(privateChannel, follows.topic).setting(TopicVisibility.Muted)))))
+        advanceUntilIdle()
+        val search = store.conversationSearch
+        search.search("sam", ""); advanceUntilIdle()
+        val before = search.state.value!!
+        assertEquals(setOf(privateChannel, quiet), requests)
+        assertEquals(listOf(privateChannel), before.channels)
+        assertEquals(listOf(secret, follows), before.topics)
+        source.updates.emit(setOf(Change.Subscriptions(joined.drop(1)), Change.MutedUsers(setOf(5L))))
+        advanceUntilIdle()
+        val after = search.state.value!!
+        assertTrue(after.channels.isEmpty()); assertTrue(after.directs.isEmpty()); assertEquals(listOf(follows), after.topics)
+        search.choose(before.directs.single()); search.choose(secret); search.choose(privateChannel)
+        assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+        search.choose(follows)
+        assertEquals(Screen.Thread(follows), store.state.value.screen)
+        live.cancelAndJoin()
+    }
+
+    @Test fun `conversation search prioritizes explicit channel names and closing cancels pending matches`() = runTest {
+        val source = Client()
+        val studio = Channel(20, "studio")
+        val joined = (1L..9L).map { Subscription(Channel(it, "archive-$it")) } + Subscription(studio)
+        val calls = mutableListOf<Channel>()
+        val client = object : ChatClient by source {
+            override suspend fun topics(channel: Channel): List<Topic> {
+                calls += channel
+                withContext(NonCancellable) { delay(100) }
+                return listOf(Topic("Archive", 25))
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val live = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(joined)))
+        advanceUntilIdle()
+        val search = store.conversationSearch
+        search.search("archive #studio", ""); advanceTimeBy(260)
+        assertEquals(studio, calls.first())
+        search.close(); advanceUntilIdle()
+        assertNull(search.state.value); assertEquals(2, calls.size)
+        search.search("archive #studio", ""); advanceUntilIdle()
+        assertEquals(listOf(Conversation.Thread(studio, "Archive")), search.state.value!!.topics)
+        assertEquals(2, calls.count { it == studio })
+        live.cancelAndJoin()
+    }
+
+    @Test fun `conversation search limits topic requests retries failures and cancels late results on disconnect`() = runTest {
+        val source = Client()
+        val channels = (1L..10L).map { Channel(it, "team-$it") }
+        val calls = mutableListOf<Long>()
+        var busy = 0
+        var peak = 0
+        var fail = true
+        val client = object : ChatClient by source {
+            override suspend fun topics(channel: Channel): List<Topic> {
+                calls += channel.id
+                peak = maxOf(peak, ++busy)
+                withContext(NonCancellable) { delay(100) }
+                busy--
+                if (fail && channel.id == 1L) throw ChatFailure(Problem.Forbidden)
+                return listOf(Topic("Archive", channel.id))
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val live = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(channels.map { Subscription(it) })))
+        advanceUntilIdle()
+        val search = store.conversationSearch
+        search.search("archive", ""); advanceUntilIdle()
+        assertEquals(2, peak); assertEquals(8, calls.size)
+        assertEquals(7, search.state.value!!.topics.size); assertEquals(2, search.state.value!!.remaining)
+        assertEquals(Problem.Forbidden, search.state.value!!.problem)
+        fail = false
+        search.retry(); advanceUntilIdle()
+        assertEquals(9, calls.size); assertNull(search.state.value!!.problem)
+        search.more(); advanceUntilIdle()
+        assertEquals(10, search.state.value!!.topics.size); assertEquals(0, search.state.value!!.remaining)
+        source.updates.emit(setOf(Change.History)); advanceTimeBy(260)
+        search.search("unrelated", ""); advanceTimeBy(150)
+        assertTrue(search.state.value!!.topics.isEmpty())
+        advanceTimeBy(120)
+        source.updates.emit(setOf(Change.Disconnected)); advanceUntilIdle()
+        assertTrue(search.state.value!!.waiting); assertTrue(search.state.value!!.topics.isEmpty())
+        search.close(); assertNull(search.state.value)
+        live.cancelAndJoin()
+    }
+
     @Test fun `Direct feed requests first unread independently of the cached list and stays scoped to DMs`() = runTest {
         val client = Client()
         val maya = Person(2, "Maya")

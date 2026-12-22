@@ -91,6 +91,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, un
         LocalThumbnails provides remember(store) { ThumbnailCache() },
         LocalProfiles provides store.profiles, LocalUserGroups provides store.groups, LocalConversationLinks provides store.links) {
         WorkspaceContent(store, session, state, preferences, pause, unreadElsewhere, switchAccount, signOut, signInAgain) { reconnect++ }
+        ConversationSearchDialog(store.conversationSearch)
         BroadcastDialog(store.broadcasts)
         ConversationLinkDialog(store.links)
         val quotes by store.quotes.state.collectAsStateWithLifecycle()
@@ -352,6 +353,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 if (screen != Screen.Directory) Tool(R.drawable.ms_close, stringResource(R.string.close)) { back() }
                 else if (value.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { filter = TextFieldValue() }
             }
+            if (channels || screen is Screen.Topics) Row(Modifier.padding(horizontal = 16.dp)) { FindConversations(store) { value } }
             if (state.feed != null) {
                 searchIssue?.let { Text(stringResource(it.label), Modifier.padding(horizontal = 16.dp),
                     style = type.bodySmall, color = palette.error) }
@@ -371,6 +373,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                         label = { Text(stringResource(R.string.search_here), style = type.labelMedium) })
                     if (value.isNotBlank()) AssistChip(onClick = { submit(value, null) },
                         label = { Text(stringResource(R.string.search_all), style = type.labelMedium) })
+                    FindConversations(store) { Search(value).terms.firstOrNull { it.operator == "search" }?.operand.orEmpty() }
                     SearchFilters(preferences.featureLevel, searchScope != null) { prefix ->
                         val text = if (value.isBlank()) prefix else "${value.trimEnd()} $prefix"
                         updateFilter(TextFieldValue(text, TextRange(text.length)))

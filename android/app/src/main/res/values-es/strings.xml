@@ -731,6 +731,14 @@
     <string name="waiting_for_settings">No se pudieron cargar los usuarios silenciados. Pulsa Actualizar para volver a conectar y mostrar los mensajes.</string>
     <string name="search">Filtrar</string>
     <string name="search_messages">Buscar mensajes</string>
+    <string name="find_conversations">Buscar conversaciones</string>
+    <string name="find_conversations_hint">Canal, tema o participantes</string>
+    <string name="find_conversations_help">Busca en tus canales, sus temas y los mensajes directos anteriores. Prueba con un canal y un tema juntos o con varios nombres o ID de participantes.</string>
+    <string name="find_conversations_loading">Buscando conversaciones…</string>
+    <string name="find_conversations_waiting">Esperando la conexión y los ajustes de tu cuenta…</string>
+    <string name="find_conversations_count">Resultados hasta ahora: %1$d</string>
+    <string name="find_conversations_limit">Se muestran hasta 50 resultados por sección. Escribe más para acotar la búsqueda.</string>
+    <string name="find_conversations_more">Buscar temas en más canales (quedan %1$d)</string>
     <string name="search_all">Buscar en todos los mensajes</string>
     <string name="search_here">Buscar aquí</string>
     <string name="search_conversation">Buscar en esta conversación</string>

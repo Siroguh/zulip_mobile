@@ -263,7 +263,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             field = if (value.subscriptions !== field.subscriptions || value.visit != field.visit) value.withChannelPrivacy() else value
             publish()
         }
-    private fun publish() { mutable.value = outbox.display(pending.display(current)) }
+    private fun publish() {
+        mutable.value = outbox.display(pending.display(current))
+        conversationSearch.sync()
+    }
     private val history = ArrayDeque<Workspace>()
 
     // Not UI state: scrolling must not recompose the workspace. A null anchor
@@ -491,6 +494,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
         val cached = cache.updateTopics(activity, visible)
         searchSuggestions.receiveTopics(activity)
+        conversationSearch.receiveTopics(activity)
         quotes.receiveTopics(activity)
         if (visible != null) activity[visible.id]?.let { current = current.copy(topics = cached ?: it.merge(current.topics)) }
     }
@@ -611,6 +615,17 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val guests = GuestDirectory(client, scope, cache)
     val searchSuggestions = SearchSuggestions(client, scope, cache)
     val directs = DirectConversations(client, scope, cache, { current }) { dispatch(Action.Open(it)) }
+    val conversationSearch = ConversationSearch(client, scope, cache, directs, { state.value }, { !subscriptionsStale }, {
+        // Most queue changes already refresh subscriptions. A restricted DM can have a
+        // separate posting check, so a missing snapshot may still need a directory read.
+        if (current.screen == Screen.Home(Tab.Channels)) request?.join() else postingRequest?.join()
+        if (subscriptionsStale) {
+            val rows = client.subscriptions().associateBy { it.channel.id }
+            currentCoroutineContext().ensureActive()
+            subscriptionsStale = false
+            current = current.copy(subscriptions = rows)
+        }
+    }, { dispatch(Action.SelectChannel(it)) }, { push(Screen.Thread(it)) })
     val quotes = MessageQuotes(client, scope, { current }, drafts, cache, { push(Screen.Thread(it)) }, ::canAppendQuote, ::postingIssue, ::appendQuote)
     fun share(text: String, files: List<Upload> = emptyList()) {
         interaction()
@@ -1464,6 +1479,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 editTools.forgetPreview()
                 searchSuggestions.apply(setOf(Change.Disconnected))
                 directs.apply(setOf(Change.Disconnected))
+                conversationSearch.sync()
                 groups.disconnect()
                 playgrounds.apply(setOf(Change.Disconnected))
                 gifs.apply(setOf(Change.Disconnected))
@@ -1628,6 +1644,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             if (offline.value) {
                 deferredRefresh?.cancel()
+                conversationSearch.sync()
                 searchSuggestions.apply(changes)
                 offlineHistory.apply(changes, current)
                 return@collect
@@ -1680,6 +1697,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 }
             }
             searchSuggestions.apply(changes)
+            conversationSearch.sync()
             val thread = current.screen as? Screen.Thread
             if (thread != null && current.newer && confirmed.any { it.message.conversation.key == thread.chat.key }) dispatch(Action.Latest)
             // Only the first registration can choose the initial view. A delayed response must
@@ -1772,6 +1790,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         names?.cancel()
         transcriptPeople.show(emptySet())
         searchSuggestions.show(null)
+        conversationSearch.close()
         directs.close()
         lookup.close()
         quotes.close()

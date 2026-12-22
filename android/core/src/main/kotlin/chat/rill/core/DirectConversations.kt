@@ -76,26 +76,38 @@ class DirectConversations internal constructor(private val client: ChatClient, p
         if (refresh || mutable.value !== before) state.value?.let { browse(it.initial) }
     }
 
+    internal fun names(source: DirectIndex): Map<Long, Person> {
+        val names = known.toMutableMap()
+        cache.directory.cached?.forEach { if (it.id in source.ids) names[it.id] = it }
+        for (row in workspace().messages) (row.conversation as? Conversation.Direct)?.people?.forEach {
+            if (it.id in source.ids) names.putIfAbsent(it.id, it)
+        }
+        return names
+    }
+
+    internal suspend fun complete(source: DirectIndex, names: Map<Long, Person>): Map<Long, Person> {
+        val missing = source.ids - names.keys - unavailable
+        if (missing.isEmpty()) return names
+        val resolved = client.peopleById(missing)
+        currentCoroutineContext().ensureActive()
+        if (index.value !== source) throw ChatFailure(Problem.DirectoryChanged)
+        known = names + resolved.filter { it.id in missing }.associateBy { it.id }
+        unavailable = (unavailable + missing - known.keys).intersect(source.ids)
+        return known
+    }
+
     fun browse(text: String = "") {
         val current = workspace()
         if (current.screen != Screen.Home(Tab.Direct) || !current.mutesLoaded || !index.value.available) return close()
         request?.cancel()
         val source = index.value
-        val names = known.toMutableMap()
-        cache.directory.cached?.forEach { if (it.id in source.ids) names[it.id] = it }
-        for (row in current.messages) (row.conversation as? Conversation.Direct)?.people?.forEach {
-            if (it.id in source.ids) names.putIfAbsent(it.id, it)
-        }
-        val missing = source.ids - names.keys - unavailable
-        panel.value = DirectBrowser(text, names, loading = missing.isNotEmpty())
-        if (missing.isEmpty()) return
+        val names = names(source)
+        val loading = source.ids.any { it !in names && it !in unavailable }
+        panel.value = DirectBrowser(text, names, loading = loading)
+        if (!loading) return
         request = scope.launch {
             try {
-                val resolved = client.peopleById(missing)
-                ensureActive()
-                known = names + resolved.filter { it.id in missing }.associateBy { it.id }
-                unavailable = (unavailable + missing - known.keys).intersect(source.ids)
-                panel.value = DirectBrowser(text, known, loading = false)
+                panel.value = DirectBrowser(text, complete(source, names), loading = false)
             } catch (e: ChatFailure) {
                 ensureActive()
                 panel.value = DirectBrowser(text, names, loading = false, problem = e.problem)

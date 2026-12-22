@@ -45,6 +45,7 @@ internal fun ViewShortcuts(state: ViewState, store: WorkspaceStore, counts: View
         item { AssistChip(onClick = store.views::open, label = { Text(stringResource(R.string.views), style = type.labelMedium) },
             leadingIcon = { Symbol(R.drawable.ms_more_vert, Modifier.size(16.dp)) }) }
         item { filter() }
+        item { FindConversations(store) }
         items(pinned, key = { it.fragment }) { view ->
             val count = counts.count(view.builtIn)
             AssistChip(onClick = { store.openView(view) }, trailingIcon = if (count != null) {
