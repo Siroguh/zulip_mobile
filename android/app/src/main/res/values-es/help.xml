@@ -1,0 +1,12 @@
+<resources>
+    <string name="help">Ayuda</string>
+    <string name="help_browser_hint">Estas páginas se abren en zulip.com en el navegador. Las opciones de asistencia dependen del alojamiento y del plan.</string>
+    <string name="help_center">Centro de ayuda de Zulip</string>
+    <string name="help_support">Contactar con el equipo de soporte de Zulip</string>
+    <string name="help_integrations">Documentación de integraciones</string>
+    <string name="help_request_integration">Solicitar una integración</string>
+    <string name="help_feedback">Informar de un error o sugerir una función</string>
+    <string name="help_email_hint">Para enviar comentarios en privado, abre un borrador en blanco en tu aplicación de correo. Tú decides qué incluir y cuándo enviarlo.</string>
+    <string name="help_email">Escribir a Zulip por correo</string>
+    <string name="help_no_email">No se pudo abrir la aplicación de correo. Puedes escribir a Zulip a la siguiente dirección.</string>
+</resources>

@@ -208,7 +208,7 @@
 - [x] Find bots by owner, type or role.
 - [x] Find invitations that are about to expire.
 - [ ] Find custom emoji by creator.
-- [ ] Open Zulip support, integration documentation and feedback options from Help.
+- [x] Open Zulip support, integration documentation and feedback options from Help.
 - [ ] Create channels on older servers that support creation through subscriptions.
 - [x] Choose emoji appearance, emoticon conversion and whether reactions show names.
 - [x] Open external links in a browser or an in-app browser tab.

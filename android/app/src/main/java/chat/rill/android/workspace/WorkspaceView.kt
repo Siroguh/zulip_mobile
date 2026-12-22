@@ -149,6 +149,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         else -> null
     }
     var account by remember(screen) { mutableStateOf(screen is Screen.Home && state.topicBrowser != null) }
+    var help by remember(screen, state.linkedDialog) { mutableStateOf(false) }
     var about by remember(screen, state.linkedDialog) { mutableStateOf(false) }
     val dismissGuide = rememberGuidePrompt(session.demo)
     var guide by remember(screen) { mutableStateOf(false) }
@@ -565,6 +566,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             GuideAction.Alerts -> notifications = true
         }
     }
+    else if (help) HelpDialog { help = false }
     else if (linked != null || about) LinkedSettingsDialog(linked ?: LinkedDialog.About, store, preferences, "$name · ${client.organization}",
         session.demo, close = { if (linked != null) store.dismissLinkedDialog() else about = false },
         privacy = { privacy = true }, preferencesMenu = { preferenceButtons() })
@@ -583,6 +585,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             }
             TextButton({ account = false; store.profiles.open(client.me.id) }) { Text(stringResource(R.string.my_profile)) }
             TextButton(::openGuide) { Text(stringResource(R.string.getting_started)) }
+            TextButton({ help = true }) { Text(stringResource(R.string.help)) }
             TextButton({ about = true }) { Text(stringResource(R.string.about_zulip)) }
             TextButton({ account = false; store.browseDrafts(true) }, enabled = state.mutesLoaded) { Text(stringResource(R.string.local_drafts)) }
             TextButton({ offlineSettings = true }) { Text(stringResource(R.string.offline_messages)) }

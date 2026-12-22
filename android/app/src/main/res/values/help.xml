@@ -1,0 +1,12 @@
+<resources>
+    <string name="help">Help</string>
+    <string name="help_browser_hint">These pages open on zulip.com in your browser. Support options depend on your hosting and plan.</string>
+    <string name="help_center">Zulip help center</string>
+    <string name="help_support">Contact Zulip support</string>
+    <string name="help_integrations">Integration documentation</string>
+    <string name="help_request_integration">Request an integration</string>
+    <string name="help_feedback">Report a bug or suggest a feature</string>
+    <string name="help_email_hint">For private feedback, open a blank draft in your email app. You decide what to include and when to send it.</string>
+    <string name="help_email">Email feedback to Zulip</string>
+    <string name="help_no_email">Couldn’t open an email app. Use the address below to write to Zulip.</string>
+</resources>
