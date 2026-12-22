@@ -2,6 +2,8 @@
 
 ## High priority
 
+- [x] Keep OpenClaw replies to group direct messages in the original Zulip conversation with all participants.
+- [x] In group direct messages with an explicit bot mention, allow only the mentioned bots to respond.
 - [x] Preview and play uploaded images in drafts, templates, snippets, scheduled messages, edits, message reviews and OpenCode instructions and replies.
 - [x] Play saved GIF, WebP and SVG files offline and resolve images in saved Markdown from the same account’s encrypted files.
 - [x] Show formatted content and provide access to full messages with playable uploads from compact summaries and lists.
