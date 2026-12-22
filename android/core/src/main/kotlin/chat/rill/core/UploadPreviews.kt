@@ -6,14 +6,11 @@ val ChatClient.uploadHost get() = webOrigin.removePrefix("https://")
 /** Use only the original link for file identity. An img src can name a spinner, a proxy,
  * or an unrelated file. It can supply a thumbnail only after Thumbnail.from checks it. */
 fun previewUpload(href: String, organization: String): Attachment? {
-    if (href.length > 4096 || "/user_uploads/" !in href || href.startsWith("//")) return null
+    if (href.length > 4096) return null
     val file = uploadLink(href, organization) ?: return null
-    val realm = file.url.removePrefix("/user_uploads/").substringBefore('/')
-    if (!realm.all { it in '0'..'9' } || nestedEscape.containsMatchIn(file.url)) return null
+    if (file.url.length > 4096) return null
     return file.takeIf { it.isImage || it.name.endsWith(".svg", ignoreCase = true) }
 }
-
-private val nestedEscape = Regex("%25(?:[0-9a-fA-F]|%[0-9a-fA-F]{2}){2}")
 
 /** A presentation copy for live rows only. Keep the server's text, gallery, print and
  * offline representations independent of automatic original-image loading. */

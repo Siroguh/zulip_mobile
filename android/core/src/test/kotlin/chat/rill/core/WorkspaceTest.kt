@@ -15532,7 +15532,7 @@ class WorkspaceTest {
     @Test fun `conversation gallery pages past documents and retains the selected upload through arrivals`() = runTest {
         val client = Client()
         fun row(id: Long, name: String) = Message(id, Person(2, "Sam"), first, id,
-            """<p><a href="/user_uploads/1/a/$name">attachment</a></p>""", true)
+            """<p><a href="user_uploads/1/a/$name">attachment</a></p>""", true)
         val positions = mutableListOf<Position>()
         var fail = true
         client.pageFor = { feed, position ->

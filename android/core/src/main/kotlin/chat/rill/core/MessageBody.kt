@@ -51,7 +51,7 @@ private fun Element.image(original: String): InlineImage {
 class MessageBody(html: String, hidePreviews: Boolean = false, actionAuthor: Person? = null, hideImages: Boolean = false) {
     // Search highlights can split a plain upload path across several text nodes.
     internal val allowUploadPreviews = !hideImages && !hidePreviews &&
-        ("/user_uploads/" in html || "highlight" in html || '&' in html)
+        (html.mayContainUpload() || "highlight" in html || '&' in html)
     val blocks: List<Block>
     val action: Boolean
     val hasLinkPreviews: Boolean
@@ -60,7 +60,7 @@ class MessageBody(html: String, hidePreviews: Boolean = false, actionAuthor: Per
         // Give legacy upload images the same visibility rules and limit as modern inline images.
         if (allowUploadPreviews) for (image in root.select("img:not(.emoji):not(.inline-image)")) {
             val link = image.closest("a[href]")?.attr("href") ?: image.attr("src")
-            if ("/user_uploads/" in link) image.addClass("inline-image")
+            if (link.mayContainUpload()) image.addClass("inline-image")
         }
         // Channel descriptions keep links to files, but don't display inline image previews.
         if (hideImages) {
@@ -198,7 +198,7 @@ private fun blocks(parent: Element, depth: Int): List<Block> = buildList {
     val namedLinks by lazy {
         parent.select("a[href]").filter { anchor ->
             anchor.text().isNotBlank() && anchor.visibleIn(parent)
-        }.mapTo(mutableSetOf()) { it.attr("href") }
+        }.mapTo(mutableSetOf()) { it.attr("href").rootedUploadPath() }
     }
     fun flush() {
         if (pending.any { it.text.isNotBlank() }) add(Block.Paragraph(pending.toList()))
@@ -263,7 +263,7 @@ private fun blocks(parent: Element, depth: Int): List<Block> = buildList {
                     anchor.children().singleOrNull { it.normalName() == "video" && !it.hidden() }?.attr("src")
                         ?.takeIf { "/external_content/" in it }?.let { InlineImage(href, it, null, videoFrame = true) }
                 } else anchor.children().singleOrNull { it.normalName() == "img" && !it.hidden() }?.image(href)
-                if (href !in namedLinks) {
+                if (href.rootedUploadPath() !in namedLinks) {
                     val label = node.selectFirst("img[alt]")?.attr("alt").orEmpty().ifBlank { href.substringAfterLast('/').ifBlank { href } }
                     add(Block.Paragraph(listOf(Run(label, href = href, image = image))))
                 } else if (image != null) add(Block.ImagePreview(image))

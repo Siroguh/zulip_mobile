@@ -5,7 +5,7 @@ import java.time.OffsetDateTime
 // Used only for immediate local display and the demo. Zulip's HTML replaces this on delivery.
 internal fun String.escaped() = replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 // Match code, links, mentions and math as units so their contents cannot close an outer style.
-private val token = Regex("""`([^`]+)`|<time:([^>]+)>|\[([^\]]*)]\(((?:https?://|/user_uploads/|/?#narrow/)[^\s)]+)\)|\\([\\`*~])|(\*+)|(~{2,})|(?<![^\s'"({\[<])@(_?)(?:\*\*([^*|]+)(?:\|(\d+))?\*\*|\*([^*]+)\*)|(?<![^\s'"({/<])#\*\*([^*>]+)(?:>([^*]*?)(?:@([0-9]+))?)?\*\*|\$\$(.+?)\$\$""")
+private val token = Regex("""`([^`]+)`|<time:([^>]+)>|\[([^\]]*)]\(((?:https?://|/?user_uploads/|/?#narrow/)[^\s)]+)\)|\\([\\`*~])|(\*+)|(~{2,})|(?<![^\s'"({\[<])@(_?)(?:\*\*([^*|]+)(?:\|(\d+))?\*\*|\*([^*]+)\*)|(?<![^\s'"({/<])#\*\*([^*>]+)(?:>([^*]*?)(?:@([0-9]+))?)?\*\*|\$\$(.+?)\$\$""")
 
 private data class EmphasisOpening(val offset: Int, val marker: Char, var width: Int)
 
@@ -84,7 +84,7 @@ private fun inlineMarkdown(line: String, directory: Collection<UserGroup>, custo
                 val provider = gifProvider(groups[4])
                 val label = groups[3].ifBlank { file?.name ?: provider?.let { "${it.label} GIF" } ?: groups[4] }.escaped()
                 if (imagePreviews && file?.isImage == true) {
-                    val thumbnail = "/user_uploads/thumbnail/${url.removePrefix("/user_uploads/")}/840x560.webp"
+                    val thumbnail = "/user_uploads/thumbnail/${file.url.removePrefix("/user_uploads/").escaped()}/840x560.webp"
                     append("<img class=\"inline-image\" alt=\"$label\" data-original-src=\"$url\" src=\"$thumbnail\">")
                 } else if (imagePreviews && provider != null) {
                     append("<img class=\"inline-image\" alt=\"$label\" data-original-src=\"$url\" src=\"$url\">")

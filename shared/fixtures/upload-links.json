@@ -5,13 +5,13 @@
       "id": 99, "type": "stream", "stream_id": 20, "display_recipient": "design", "subject": "Motion",
       "timestamp": 1766999700, "sender_id": 4, "sender_full_name": "Sam Rivera", "flags": ["read"],
       "content_type": "text/html",
-      "content": "<p><strong>Welcome screen</strong><br>First, check the <a href=\"/user_uploads/1/demo/design/mono.png\">type sample</a>.<br>Then try the <a href=\"/user_uploads/1/demo/gifs/hello.gif\">greeting</a>.<br>Which timing feels better?</p><div class=\"message_inline_image\"><a href=\"/user_uploads/1/demo/gifs/hello.gif\"><img src=\"/user_uploads/1/demo/gifs/hello.gif\"></a></div>"
+      "content": "<p><strong>Welcome screen</strong><br>First, check the <a href=\"user_uploads/1/demo/design/mono.png\">type sample</a>.<br>Then try the <a href=\"user_uploads/1/demo/gifs/hello.gif\">greeting</a>.<br>Which timing feels better?</p><div class=\"message_inline_image\"><a href=\"user_uploads/1/demo/gifs/hello.gif\"><img src=\"user_uploads/1/demo/gifs/hello.gif\"></a></div>"
     },
     {
       "id": 100, "type": "stream", "stream_id": 20, "display_recipient": "design", "subject": "Motion",
       "timestamp": 1766999800, "sender_id": 10, "sender_full_name": "GIF helper", "flags": ["read"],
       "content_type": "text/html",
-      "content": "<p><strong>Launch animation</strong> is ready for review.</p><p><a href=\"https://demo.example.org/user_uploads/1/demo/gifs/rocket.gif\">https://demo.example.org/user_uploads/1/demo/gifs/rocket.gif</a></p>"
+      "content": "<p><strong>Launch animation</strong> is ready for review.<br>\n<a href=\"user_uploads/1/demo/gifs/rocket.gif\">https://demo.example.org/user_uploads/1/demo/gifs/rocket.gif</a></p>"
     }
   ]
 }

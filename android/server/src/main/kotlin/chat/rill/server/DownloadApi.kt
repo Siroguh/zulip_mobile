@@ -108,8 +108,8 @@ internal class DownloadApi(private val api: Api) : DownloadClient {
     }
 
     override suspend fun download(path: String, output: OutputStream, progress: (Long, Long?) -> Unit) {
-        if (!path.startsWith("/user_uploads/") || uploadLink(path, "")?.url != path) throw ChatFailure(Problem.Server)
-        val access = api.get<FileAccess>(path.drop(1))
+        val file = uploadPath(path) ?: throw ChatFailure(Problem.Server)
+        val access = api.get<FileAccess>(file.url.drop(1))
         val base = api.base.toHttpUrl()
         val url = base.resolve(access.url) ?: throw ChatFailure(Problem.Server)
         if (url.username.isNotEmpty() || url.password.isNotEmpty() || url.scheme != base.scheme) throw ChatFailure(Problem.Server)

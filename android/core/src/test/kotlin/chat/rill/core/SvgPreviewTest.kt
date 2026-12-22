@@ -103,8 +103,8 @@ class SvgPreviewTest {
         first.cancelAndJoin()
         assertSame(requireNotNull(second.await()), cache.image(path))
         assertEquals(listOf(path), paths)
-        assertNotNull(Downloads(source, this).svgPreviews.image(path))
-        assertEquals(2, paths.size)
+        assertNotNull(Downloads(source, this).svgPreviews.image(path.drop(1)))
+        assertEquals(listOf(path, path), paths)
         val last = launch { cache.image(dir + "cancel.svg") }
         delay(1)
         last.cancelAndJoin()

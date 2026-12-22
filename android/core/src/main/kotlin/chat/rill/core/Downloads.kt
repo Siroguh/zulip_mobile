@@ -8,9 +8,18 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
+// Cheap HTML prefilter only. Always validate the actual target with uploadLink.
+fun String.mayContainUpload() = "user_uploads/" in this
+
+// Zulip can omit the initial slash in rendered links. Never resolve arbitrary relative paths.
+internal fun String.rootedUploadPath() = if (startsWith("user_uploads/")) "/$this" else this
+
+private val nestedEscape = Regex("%[0-9a-fA-F]{2}")
+
 /** A canonical upload path can be exchanged for short-lived access on this account only. */
 fun uploadLink(href: String, organization: String): Attachment? {
-    val link = runCatching { URI(href.replace(" ", "%20")) }.getOrNull() ?: return null
+    if (!href.mayContainUpload() || href.startsWith("//")) return null
+    val link = runCatching { URI(href.rootedUploadPath().replace(" ", "%20")) }.getOrNull() ?: return null
     if (link.isOpaque || link.userInfo != null) return null
     if (link.isAbsolute || link.rawAuthority != null) {
         if (!link.scheme.equals("https", true) || link.host == null ||
@@ -18,12 +27,18 @@ fun uploadLink(href: String, organization: String): Attachment? {
     }
     val path = link.rawPath ?: return null
     if (!path.startsWith("/user_uploads/") || path.contains("%2f", true)) return null
+    val realm = path.removePrefix("/user_uploads/").substringBefore('/')
+    if (realm.toLongOrNull() == null || !realm.all { it in '0'..'9' }) return null
     val parts = link.path.removePrefix("/user_uploads/").split('/')
-    if (parts.size < 2 || parts.first().toLongOrNull() == null || parts.any { part ->
-            part.isBlank() || part == "." || part == ".." || part.any { it.isISOControl() || it == '\\' }
+    if (parts.size < 2 || parts.any { part ->
+            part.isBlank() || part == "." || part == ".." || nestedEscape.containsMatchIn(part) ||
+                part.any { it.isISOControl() || it == '\\' }
         }) return null
     return Attachment(parts.last(), path)
 }
+
+/** Transfer inputs must be exact encoded paths, without an origin, query or fragment. */
+fun uploadPath(path: String) = uploadLink(path, "")?.takeIf { it.url == path.rootedUploadPath() }
 
 private val noThumbnailFormat = MutableStateFlow<String?>(null).asStateFlow()
 
@@ -89,7 +104,8 @@ class Thumbnail private constructor(val file: Attachment, val path: String, val 
             val name = if (image.pending) pendingFormat ?: return null else image.src.substringAfterLast('/')
             if (!format.matches(name)) return null
             val path = "/user_uploads/thumbnail/${file.url.removePrefix("/user_uploads/")}/$name"
-            if (!image.pending && image.src != path && image.src != "https://$organization$path") return null
+            if (!image.pending && image.src.rootedUploadPath() != path &&
+                (organization.isBlank() || image.src != "https://$organization$path")) return null
             return Thumbnail(file, path, image.pending)
         }
     }
@@ -99,7 +115,7 @@ class Thumbnail private constructor(val file: Attachment, val path: String, val 
 data class GalleryItem(val file: Attachment, val sender: Person, val timestamp: Long, val image: InlineImage?)
 
 internal fun Message.galleryFiles(organization: String): List<GalleryItem> {
-    if (collapsed || widget != null || !html.contains("/user_uploads/")) return emptyList()
+    if (collapsed || widget != null || !html.mayContainUpload()) return emptyList()
     val images = mutableMapOf<String, InlineImage>()
     val files = body.media(organization) { image ->
         if (image.src.isNotBlank()) uploadLink(image.original, organization)?.let { images[it.url] = image }
@@ -110,13 +126,16 @@ internal fun Message.galleryFiles(organization: String): List<GalleryItem> {
 /** Do not include an unrevealed spoiler, collapsed message or muted sender in gallery navigation. */
 fun Workspace.gallery(organization: String, lookup: LookupPage? = null): List<Attachment> =
     (lookup?.visible(this) ?: transcriptMessages()).asSequence()
-        .filter { !it.collapsed && it.widget == null && it.sender.id !in mutedUsers && it.html.contains("/user_uploads/") }
+        .filter { !it.collapsed && it.widget == null && it.sender.id !in mutedUsers && it.html.mayContainUpload() }
         .flatMap { it.body.media(organization) }.distinctBy { it.url }.toList()
 
 fun MessageBody.images(organization: String) = media(organization).filter(Attachment::isImage)
 
+fun MessageBody.uploads(organization: String, image: (InlineImage) -> Unit = {}) =
+    visibleLinks(image).asSequence().mapNotNull { uploadLink(it, organization) }.distinctBy { it.url }
+
 private fun MessageBody.media(organization: String, image: (InlineImage) -> Unit = {}): List<Attachment> =
-    visibleLinks(image).mapNotNull { uploadLink(it, organization) }.filter { it.isImage || it.isVideo }
+    uploads(organization, image).filter { it.isImage || it.isVideo }.toList()
 
 private const val previewLimit = 8 * 1024 * 1024
 private const val inlineOriginalLimit = 4 * 1024 * 1024
@@ -151,13 +170,13 @@ class Downloads(private val client: DownloadClient, private val scope: Coroutine
 
     // Share transfers only within this workspace, with the same concurrency budget as thumbnails.
     val svgPreviews = SmallImages(scope, capacity = 6) { path ->
-        require(path.length <= 4096 && path.startsWith("/user_uploads/"))
-        val upload = requireNotNull(uploadLink(path, ""))
-        require(upload.url == path && upload.name.endsWith(".svg", ignoreCase = true))
+        require(path.length <= 4096)
+        val upload = requireNotNull(uploadPath(path))
+        require(upload.url.length <= 4096 && upload.name.endsWith(".svg", ignoreCase = true))
         thumbnails.withPermit {
             val output = PreviewBuffer(svgByteLimit)
             withTimeout(15_000) {
-                client.download(path, output) { _, total ->
+                client.download(upload.url, output) { _, total ->
                     ensureActive()
                     if (total != null && total > svgByteLimit) throw PreviewLimitExceeded()
                 }

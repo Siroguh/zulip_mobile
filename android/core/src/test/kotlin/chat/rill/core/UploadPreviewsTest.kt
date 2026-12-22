@@ -12,6 +12,67 @@ class UploadPreviewsTest {
     private val thumb = "/user_uploads/thumbnail/7/da/sample/Welcome%20loop.GIF/840x560.webp"
     private fun images(html: String) = MessageBody(html).liveBlocks(host).filterIsInstance<Block.ImagePreview>().map { it.image }
 
+    @Test fun `slashless targets use the same file for preview opening gallery and offline selection`() {
+        val href = path.drop(1)
+        val file = Attachment("Welcome loop.GIF", path)
+        val chat = Conversation.Thread(Channel(20, "design"), "Motion")
+        val row = Message(10, Person(2, "Sam"), chat, 1, """<p><a href="$href">Loop</a></p>""", false)
+        assertEquals(file, uploadLink(row.body.visibleLinks().single(), host))
+        assertEquals(file, uploadPath(href))
+        assertEquals(path, images(row.html).single().original)
+        assertEquals(file, row.galleryFiles(host).single().file)
+        assertEquals(file, Workspace(messages = listOf(row)).gallery(host).single())
+        assertEquals(path, row.offlineAttachments(host).single().path)
+        assertEquals(row.copy(html = row.html.replace(href, path)).offlineAttachments(host), row.offlineAttachments(host))
+
+        val standalone = MessageBody("<p>$href</p>").liveBlocks(host)
+        val run = (standalone.first() as Block.Paragraph).spans.single()
+        assertEquals(file, uploadLink(requireNotNull(run.href), host))
+        assertEquals(path, (standalone.last() as Block.ImagePreview).image.original)
+        assertEquals(path, images("""<p><a href="$href">https://$host/user_uploads/7/a/other.png</a></p>""").single().original)
+        assertEquals(path, previewUpload(images("""<img src="$href">""").single().original, host)?.url)
+        val svg = "user_uploads/7/da/art.svg"
+        assertEquals("/$svg", images("""<p><a href="$svg">Drawing</a></p>""").single().original)
+        for (body in listOf(MessageBody(row.html, hideImages = true), MessageBody(row.html, hidePreviews = true)))
+            assertSame(body.blocks, body.liveBlocks(host))
+        val spoiler = row.copy(html = """<div class="spoiler-block"><div class="spoiler-content">${row.html}</div></div>""")
+        assertTrue(images(spoiler.html).isEmpty())
+        assertTrue(spoiler.galleryFiles(host).isEmpty())
+        assertTrue(spoiler.offlineAttachments(host).isEmpty())
+    }
+
+    @Test fun `relative thumbnail sources must match the exact upload and pair across slash variants`() {
+        val href = path.drop(1)
+        val src = thumb.drop(1)
+        val link = """<p><a href="$href">Loop</a></p>"""
+        val wrapper = """<div class="message_inline_image"><a href="$path"><img src="$src" data-animated="true"></a></div>"""
+        val body = MessageBody(link + wrapper)
+        assertEquals("Loop", body.preview)
+        assertEquals(path, body.images(host).single().url)
+        val image = body.liveBlocks(host).filterIsInstance<Block.ImagePreview>().single().image
+        assertEquals(thumb, Thumbnail.from(image, host)?.path)
+        assertEquals(path, Thumbnail.animation(image, host, "840x560-anim.webp")?.file?.url)
+        assertEquals(thumb, Thumbnail.from(images(localMarkdown("[Loop]($href)")).single(), host)?.path)
+        for (bad in listOf("./$src", "other/$src", "https://outside.example/$src", src.replace("/7/", "/8/")))
+            assertNull(Thumbnail.from(image.copy(src = bad), host))
+    }
+
+    @Test fun `relative lookalikes and encoded paths never inherit access from an upload label`() {
+        val href = path.drop(1)
+        for (bad in listOf("./$href", "../$href", "nested/$href", "/nested/$href", "//$path", "//$host$path",
+                "https://outside.example/$href", "https://$host/nested/$href", "https://$host@$host/$href",
+                "%75ser_uploads/7/a.gif", "user_uploads%2f7/a.gif", "user_uploads/%37/a.gif", "user_uploads/7//a.gif",
+                "user_uploads/7/../a.gif", "user_uploads/7/%2e%2e/a.gif", "user_uploads/7/%252e%252e/a.gif",
+                "user_uploads/7/a%2fb.gif", "user_uploads/7/%25%32%66/a.gif", "user_uploads/7/a%5cb.gif")) {
+            assertNull(bad, uploadLink(bad, host))
+            assertNull(bad, uploadPath(bad))
+            val html = """<p><a href="$bad">https://$host$path</a></p>"""
+            assertTrue(bad, images(html).isEmpty())
+            assertTrue(bad, MessageBody(html).images(host).isEmpty())
+        }
+        for (bad in listOf("$href?query", "$href#fragment", "https://$host$path")) assertNull(bad, uploadPath(bad))
+    }
+
     @Test fun `standalone and named upload links stay by their own lines and retain highlight and styling`() {
         val still = "/user_uploads/7/a/still.png"
         val html = """<p><b>Before</b><br>https://$host/user_uploads/7/da/sample/<span class="highlight">Welcome</span>%20loop.GIF<br>

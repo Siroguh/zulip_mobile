@@ -121,8 +121,11 @@ class RichSenderParityTest {
         assertEquals(listOf(TableAlignment.Right), table.alignments)
         assertEquals("v$revision", table.rows.last().single().spans.single().text)
         val gif = "/user_uploads/7/ab/sketch.gif"
-        assertEquals(listOf("/user_uploads/7/ab/v$revision.svg", gif),
+        val wave = "/user_uploads/7/ab/wave.gif"
+        assertEquals(listOf("/user_uploads/7/ab/v$revision.svg", gif, wave),
             blocks.filterIsInstance<Block.ImagePreview>().map { it.image.original })
+        val target = spans.single { it.text == "https://$host$wave" }.href
+        assertEquals(wave, uploadLink(requireNotNull(target), host)?.url)
         val link = spans.filter { it.href == "https://$host$gif" }
         assertEquals("https://$host$gif", link.joinToString("") { it.text })
         assertEquals(if (search) listOf("sketch") else emptyList<String>(), link.filter { it.highlight }.map { it.text })

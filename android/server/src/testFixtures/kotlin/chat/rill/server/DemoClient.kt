@@ -661,7 +661,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         imageData[url]?.let { output.write(it); return }
         botPictures[url]?.let { output.write(it); return }
         if (custom.values.any { it.image == url }) {
-            if (documents.containsKey(url)) return download(url, output) { _, _ -> }
+            documents[url]?.let { return copyDocument(it, output) { _, _ -> } }
             val name = url.substringAfterLast('/')
             withContext(Dispatchers.IO) { requireNotNull(javaClass.getResourceAsStream("/demo/$name")).use { it.copyTo(output) } }
             return
@@ -1047,7 +1047,9 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         return attachment
     }
     override suspend fun files() = UploadSnapshot(uploads.map { file ->
-        file.copy(uses = history.filter { it.html.contains("href=\"${file.attachment.url}\"") }.map { it.id }.sortedDescending())
+        file.copy(uses = history.filter { row ->
+            row.html.mayContainUpload() && row.body.uploads(uploadHost).any { it.url == file.attachment.url }
+        }.map { it.id }.sortedDescending())
     }, uploads.sumOf { it.size })
     override suspend fun removeFile(id: Long) {
         uploads.find { it.id == id }?.let { documents.remove(it.attachment.url) }
@@ -1068,7 +1070,12 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     }
 
     override suspend fun download(path: String, output: OutputStream, progress: (Long, Long?) -> Unit) {
-        val file = documents[path] ?: throw ChatFailure(Problem.Server)
+        val upload = uploadPath(path) ?: throw ChatFailure(Problem.Server)
+        val file = documents[upload.url] ?: throw ChatFailure(Problem.Server)
+        copyDocument(file, output, progress)
+    }
+
+    private suspend fun copyDocument(file: Upload, output: OutputStream, progress: (Long, Long?) -> Unit) {
         withContext(Dispatchers.IO) {
             file.open().use { input ->
                 val buffer = ByteArray(64 * 1024)
@@ -1225,7 +1232,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
 
     override suspend fun deleteTopic(thread: Conversation.Thread) {
         directory.checkActive(thread.channel.id)
-        val linked = history.any { it.conversation.key == thread.key && "/user_uploads/" in it.html }
+        val linked = history.any { it.conversation.key == thread.key && it.html.mayContainUpload() }
         val deleted = mutableSetOf<Long>()
         history = history.filterNot {
             val match = it.conversation.key == thread.key
@@ -1390,9 +1397,9 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             }
             "has" -> when (value) {
                 "reaction" -> message.reactions.isNotEmpty()
-                "attachment" -> message.html.contains("/user_uploads/")
+                "attachment" -> message.html.mayContainUpload() && message.body.uploads(uploadHost).any()
                 "image" -> message.body.images(uploadHost).isNotEmpty()
-                "link" -> message.html.contains("https://") || message.html.contains("/user_uploads/")
+                "link" -> message.html.contains("https://") || message.html.mayContainUpload()
                 else -> false
             }
             else -> false
@@ -1414,7 +1421,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         history = history + message
         if (to is Conversation.Thread) directory.posted(to.channel)
         versions[id] = mutableListOf(Revision(me.id, message.timestamp, message.topic, text))
-        if ("/user_uploads/" in message.html) userUpdates.tryEmit(setOf(Change.Uploads))
+        if (message.html.mayContainUpload()) userUpdates.tryEmit(setOf(Change.Uploads))
         participate(message, sent = true)
         if (echo != null) userUpdates.emit(setOf(Change.NewMessage, Change.MessageUpdates(listOf(MessageUpdate.New(message, echo)))))
         return id
@@ -1484,7 +1491,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             val link = LinkUpdate(listOf(id), edited = id, deleted = updated == null)
             userUpdates.emit(setOf(Change.History, Change.MessageUpdates(listOf(event)), Change.MessageLinks(listOf(link))))
         }
-        if (message.html != updated?.html && ("/user_uploads/" in message.html || "/user_uploads/" in updated?.html.orEmpty()))
+        if (message.html != updated?.html && (message.html.mayContainUpload() || updated?.html.orEmpty().mayContainUpload()))
             userUpdates.tryEmit(setOf(Change.Uploads))
         if (change is MessageChange.Interact || change is MessageChange.React && change.add &&
             message.reactions.none { it.userId == me.id && it.emoji.key == change.emoji.key }) {

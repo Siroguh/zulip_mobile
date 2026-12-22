@@ -19,9 +19,9 @@ data class OfflineAttachment(val name: String, val fingerprint: String, val save
                              internal val path: String? = null)
 
 internal fun Message.offlineAttachments(organization: String): List<OfflineAttachment> {
-    if (widget != null || match != null || !html.contains("/user_uploads/")) return emptyList()
-    return body.visibleLinks().asSequence().mapNotNull { uploadLink(it, organization) }
-        .filter { it.url.length <= 2048 && it.name.length <= 255 }.distinctBy { it.url }.take(16).map { file ->
+    if (widget != null || match != null || !html.mayContainUpload()) return emptyList()
+    return body.uploads(organization)
+        .filter { it.url.length <= 2048 && it.name.length <= 255 }.take(16).map { file ->
             val digest = MessageDigest.getInstance("SHA-256").digest(file.url.toByteArray()).toHexString()
             OfflineAttachment(file.name, digest, path = file.url)
         }.toList()

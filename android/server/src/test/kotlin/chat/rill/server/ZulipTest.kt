@@ -6289,9 +6289,13 @@ class ZulipTest {
         val (sam, helper) = demo.messages(Feed.Chat(motion)).messages
         assertEquals(AccountKind.Human, members.getValue(sam.sender.id).entry().accountKind)
         assertEquals(AccountKind.Bot, members.getValue(helper.sender.id).entry().accountKind)
+        assertFalse("/user_uploads/" in sam.html)
+        assertTrue("<br>\n<a href=\"user_uploads/" in helper.html)
         assertEquals(listOf("mono.png", "hello.gif"), files(sam).map { it.name })
         val rocket = files(helper).single()
-        assertEquals("rocket.gif", rocket.name)
+        assertEquals(Attachment("rocket.gif", "/user_uploads/1/demo/gifs/rocket.gif"), rocket)
+        assertEquals(files(sam) + rocket, state.copy(messages = listOf(sam, helper)).gallery(demo.uploadHost))
+        assertTrue(sam.id in demo.files().files.single { it.attachment.name == "mono.png" }.uses)
         for (feed in listOf(Feed.Recent, Feed.ChannelHistory(design), Feed.Results(Search("rocket")))) {
             val row = demo.messages(feed).messages.single { it.id == helper.id }
             if (feed is Feed.Results) assertTrue(row.body.previewRuns.any { it.highlight })
@@ -6316,7 +6320,7 @@ class ZulipTest {
             val client = server.login()
             val file = "/user_uploads/1/demo/gifs/rocket.gif"
             val path = "/user_uploads/thumbnail/1/demo/gifs/rocket.gif/840x560.webp"
-            val thumbnail = requireNotNull(Thumbnail.from(InlineImage(file, path, null), client.uploadHost))
+            val thumbnail = requireNotNull(Thumbnail.from(InlineImage(file.drop(1), path.drop(1), null), client.uploadHost))
             val bytes = requireNotNull(javaClass.getResourceAsStream("/demo/rocket.gif")).use { it.readBytes() }
             server.enqueue(MockResponse.Builder().code(404).build())
             server.reply(fixture("file-access"))
@@ -6343,7 +6347,7 @@ class ZulipTest {
             server.reply("hello")
             val progress = mutableListOf<Pair<Long, Long?>>()
             val bytes = java.io.ByteArrayOutputStream()
-            client.download("/user_uploads/1/ab/cd/type%20scale.txt", bytes) { done, total -> progress.add(done to total) }
+            client.download("user_uploads/1/ab/cd/type%20scale.txt", bytes) { done, total -> progress.add(done to total) }
             assertEquals("hello", bytes.toString("UTF-8"))
             assertEquals(5L to 5L, progress.last())
             val access = server.takeRequest()

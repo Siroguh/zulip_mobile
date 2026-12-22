@@ -268,14 +268,14 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
             // New rows and moves carry their destination. Apply them immediately, including
             // to in-flight pages, without checking unrelated traffic against a search.
             val relevant = updates.filter { update -> when (update) {
-                is MessageUpdate.New -> update.message.conversation.key == media.key && "/user_uploads/" in update.message.html
+                is MessageUpdate.New -> update.message.conversation.key == media.key && update.message.html.mayContainUpload()
                 is MessageUpdate.React -> false
                 is MessageUpdate.Flags -> update.flag == MessageUpdate.Flag.Collapsed || update.flag == MessageUpdate.Flag.HidePreviews
                 else -> true
             } }
             if (relevant.isEmpty()) return
             // An edit can add an upload to a message outside the attachment results.
-            if (relevant.none { it is MessageUpdate.Edit && it.move == null && it.html?.contains("/user_uploads/") == true &&
+            if (relevant.none { it is MessageUpdate.Edit && it.move == null && it.html?.mayContainUpload() == true &&
                     page.messages.messageById(it.id) == null }) return receive(page, relevant)
         }
         if (!invalidate && updates == null && !visibility && Change.History !in changes && Change.NewMessage !in changes) return
