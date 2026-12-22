@@ -47,18 +47,31 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
     var completed by remember(matches) { mutableStateOf<List<RecentRow>?>(null) }
     val rows = completed ?: matches?.rows.orEmpty()
     val position = state.browserPosition
+    // A cold list has no Back-stack rows. Wait for its first page before resolving
+    // the saved key; an empty LazyColumn would otherwise consume the initial offset.
+    if (position != null && state.loading && state.messages.isEmpty() && state.topics.isEmpty() &&
+        (!inInbox || inbox == null) && state.screen != Screen.Home(Tab.Channels)) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        return
+    }
     val start = remember { position?.indexIn(rows) ?: 0 }
     val list = rememberLazyListState(start, position?.offset ?: 0)
-    if (state.screen != Screen.Directory) DisposableEffect(list) {
-        val visit = state.visit
-        onDispose {
-            val index = list.firstVisibleItemIndex
-            val offset = list.firstVisibleItemScrollOffset
-            val key = if (recent || direct) list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.key as? String else null
-            savePosition(visit, if (index == 0 && offset == 0) null else BrowserPosition(index, offset, key))
-        }
+    fun location(scrolling: Boolean = false): BrowserPosition? {
+        val index = list.firstVisibleItemIndex
+        val offset = if (scrolling) 0 else list.firstVisibleItemScrollOffset
+        val key = if (recent || direct) list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.key as? String else null
+        return if (index == 0 && offset == 0) null else BrowserPosition(index, offset, key)
     }
     val searching = matches?.searching == true && completed == null
+    if (state.screen != Screen.Directory) {
+        val visit = state.visit
+        DisposableEffect(list) { onDispose { savePosition(visit, location()) } }
+        if (!searching && !state.loading) LaunchedEffect(list, visit, state.inboxFilter, state.channelFilter) {
+            snapshotFlow { list.layoutInfo.totalItemsCount to location(list.isScrollInProgress) }.collect { (size, at) ->
+                if (size > 0) savePosition(visit, at)
+            }
+        }
+    }
     // On Back the saved result may be absent until its text preview is ready.
     var pendingPosition by remember { mutableStateOf(position.takeIf { searching }) }
     if (matches != null && searching) LaunchedEffect(matches) {

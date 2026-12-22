@@ -33,7 +33,8 @@ class LaunchPreview(val copy: OfflineCopy) {
         .distinctBy { it.id }.sortedBy { it.name.lowercase() }
     private val current = MutableStateFlow(copy.place.takeIf { it.validIn(copy) } ?: ReadingPlace())
     val place = current.asStateFlow()
-    private var navigated = false
+    internal var navigated = false
+        private set
 
     fun show(next: ReadingPlace) {
         if (next.validIn(copy)) {

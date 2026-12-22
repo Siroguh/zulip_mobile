@@ -214,7 +214,7 @@
     <string name="channel_topics">Temas</string>
     <string name="navigation_settings">Navegación</string>
     <string name="home_view">Vista inicial</string>
-    <string name="home_view_hint">Se abre al iniciar Rill o Zulip en la web. Pulsa Ctrl + [ en el teclado para volver aquí.</string>
+    <string name="home_view_hint">Se abre en Zulip en la web y cuando Rill no puede recuperar la última vista. Pulsa Ctrl + [ en el teclado para volver aquí.</string>
     <string name="escape_home">Esc vuelve a la vista inicial</string>
     <string name="go_home">Ir a la vista inicial</string>
     <string name="go_to_sent">Ir a la conversación después de enviar</string>
@@ -866,7 +866,7 @@
     <string name="open_feeds">Abrir las listas de mensajes en</string>
     <string name="in_app_browser">Abrir enlaces en la aplicación</string>
     <string name="in_app_browser_hint">Usar una pestaña del navegador predeterminado si está disponible. Si no, los sitios se abrirán en el navegador. Se aplica a todas las cuentas de este dispositivo.</string>
-    <string name="open_feeds_hint">Se aplica a todas las cuentas de este dispositivo. Los enlaces y resultados de búsqueda se abren en el mensaje seleccionado.</string>
+    <string name="open_feeds_hint">Se aplica a todas las cuentas de este dispositivo. Los enlaces y resultados de búsqueda se abren en el mensaje seleccionado. Al reiniciarse, Rill recupera la última vista, los filtros y la posición de esta cuenta y deja en pausa el marcado automático como leído.</string>
     <string name="first_unread">Primer mensaje sin leer</string>
     <string name="first_unread_conversations">Primero sin leer en conversaciones, último en otras listas</string>
     <string name="newest_message">Mensaje más reciente</string>

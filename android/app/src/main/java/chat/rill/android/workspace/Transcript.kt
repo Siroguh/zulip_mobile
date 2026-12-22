@@ -183,9 +183,14 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sta
     LaunchedEffect(list, state.visit, state.newer, positioned, hidden) {
         if (!positioned || hidden) return@LaunchedEffect
         snapshotFlow {
-            if (!state.newer && !list.canScrollBackward) null
-            else list.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull { it.key as? Long }
-        }.collect { store.rememberReadingMessage(state.visit, it) }
+            val first = list.firstVisibleItemIndex
+            val row = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index >= first && it.key is Long }
+            // Keep tracking the row during a fling, and capture the exact offset at rest.
+            val offset = if (row?.index == first && !list.isScrollInProgress) list.firstVisibleItemScrollOffset else 0
+            Triple(row?.key as? Long, offset, !state.newer && !list.canScrollBackward)
+        }.collect { (id, offset, following) ->
+            if (id != null) store.rememberReadingMessage(state.visit, id, offset, following)
+        }
     }
     // The IME can pan the underlying list while a widget dialog is open. Keep the
     // card at its original offset, even if another message arrived during editing.
@@ -226,7 +231,10 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sta
         if (hidden) return@LaunchedEffect
         if (!positioned && state.messages.isNotEmpty()) {
             val index = ids.displayIndex(target)
-            if (index < 0) list.scrollToItem(0) else list.showAnchor(index + leading, target, !results)
+            val offset = state.feedOffset?.takeIf { state.jump == 0L }
+            if (index < 0) list.scrollToItem(0)
+            else if (offset != null) list.scrollToItem(index + leading, offset)
+            else list.showAnchor(index + leading, target, !results)
             positioned = true
         }
         if (automatic) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {

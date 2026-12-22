@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.*
 
 enum class Tab { Recent, Channels, Direct }
 
-/** Local to one entry on the Back stack. No messages or UI objects are retained here. */
+/** A scroll position without messages or UI objects. */
 data class BrowserPosition(val index: Int, val offset: Int, val conversation: String? = null) {
     fun indexIn(rows: List<RecentRow>): Int {
         return indexIn(rows) { it.latest.conversation.key }
@@ -70,6 +70,7 @@ data class Workspace(
     val sendProblem: Problem? = null,
     val sentId: Long? = null,
     val feedAnchor: Long? = null,
+    val feedOffset: Int? = null,
     val pausedForLink: Boolean = false,
     val returnReminder: Long? = null,
     val returnUploads: UploadView? = null,
@@ -222,7 +223,8 @@ sealed interface Action {
 /** Serialized on the UI dispatcher. Each workspace owns its requests and unsent drafts. */
 class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, val reading: DeviceReading = DeviceReading(scope),
                      storage: DraftStorage? = null, offlineStorage: OfflineStorage? = null, keyStorage: KeyStorage? = null,
-                     writerStorage: WriterStorage? = null, private val clearAlerts: (AlertRemoval) -> Unit = {}) {
+                     writerStorage: WriterStorage? = null, feedStorage: FeedStorage? = null,
+                     private val clearAlerts: (AlertRemoval) -> Unit = {}) {
     val writer = writerStorage?.let { MessageWriter(scope, it) }
     private var inserting: WritingRequest? = null
 
@@ -267,14 +269,31 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     // Not UI state: scrolling must not recompose the workspace. A null anchor
     // means the reader is following the live end of the conversation.
     private var readingMessage: Long? = null
-    fun rememberReadingMessage(visit: Long, id: Long?) {
+    private var visibleMessage: Long? = null
+    private var visibleOffset = 0
+    private var listPosition: BrowserPosition? = null
+    private val bookmarks = feedStorage?.let { FeedBookmarks(it, scope) }
+    private var pendingPlace = feedStorage?.initial
+    private var restartingFeed: Job? = null
+    private var restartChanges: PageChanges? = null
+    private var canBookmark = false
+    fun rememberReadingMessage(visit: Long, id: Long?, offset: Int = 0, following: Boolean = false) {
         if (visit != current.visit) return
-        readingMessage = id
+        readingMessage = id.takeUnless { following }
+        visibleMessage = id
+        visibleOffset = offset
         rememberPlace()
     }
 
     fun rememberPlace(immediate: Boolean = false) {
-        if (!offlineHistory.state.value.enabled || launching.value != null) return
+        if (launching.value != null || pendingPlace != null) return
+        if (bookmarks != null && canBookmark && current.screen != Screen.Directory && current.problem == null && !awaitingHome) {
+            val id = visibleMessage ?: current.feedAnchor ?: (current.screen as? Screen.Thread)?.target ?: current.messages.lastOrNull()?.id
+            if (!current.loading || current.messages.isNotEmpty()) {
+                bookmarks.remember(current.feedPlace(id, visibleOffset, listPosition), immediate)
+            }
+        }
+        if (!offlineHistory.state.value.enabled) return
         val place = when (val screen = current.screen) {
             is Screen.Home -> ReadingPlace(screen.tab)
             is Screen.Topics -> ReadingPlace(Tab.Channels, screen.channel.id)
@@ -289,8 +308,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         offlineHistory.remember(place, immediate)
     }
 
-    /** The outgoing list is disposed after push. Record its position once, off the scrolling path. */
+    /** A live list updates the bookmark without publishing screen state. On disposal
+     * after push the same callback updates only the old Back entry. */
     fun rememberBrowserPosition(visit: Long, position: BrowserPosition?) {
+        if (current.visit == visit) {
+            listPosition = position
+            rememberPlace()
+            return
+        }
         val index = history.indexOfLast { it.visit == visit }
         if (index < 0) return
         val previous = history[index]
@@ -471,6 +496,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
 
     private fun updateCache(updates: List<MessageUpdate>) {
+        restartChanges?.receive(updates)
         previewRequest?.changes?.receive(updates)
         val revised = updates.hasRevisions()
         if (revised) for (index in history.indices) {
@@ -708,7 +734,68 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
     }
 
-    fun dismissPreview() { launching.value = null }
+    private fun cancelResume() {
+        restartingFeed?.cancel()
+        restartingFeed = null
+        restartChanges = null
+    }
+
+    fun dismissPreview() {
+        cancelResume()
+        pendingPlace = null
+        launching.value = null
+    }
+
+    private suspend fun resumeFeed(place: FeedPlace, preview: LaunchPreview?) {
+        val queue = cache.queue ?: return
+        fun active() = awaitingHome && pendingPlace === place && cache.queue === queue
+        if (subscriptionsStale) postingRequest?.join()
+        if (!active()) return
+        val live = current
+        val revision = cache.revision
+        val level = preferences.state.value.featureLevel
+        val changes = PageChanges()
+        restartChanges = changes
+        val result = try {
+            if (subscriptionsStale || !canBookmark) null else place.resolve(client, live, level)
+        } catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
+            null
+        }
+        currentCoroutineContext().ensureActive()
+        if (!active()) return
+        restartingFeed = null
+        restartChanges = null
+        if (preview?.navigated == true) {
+            awaitingHome = false
+            pendingPlace = null
+            resumeReading(preview)
+            return
+        }
+        val page = result?.page?.let { snapshot ->
+            val anchor = place.at.message?.let { Position.Around(it) } ?: Position.Latest
+            changes.apply(snapshot, requireNotNull(result.state.feed), anchor, live.takeIf { result.state.isCombined })
+        }
+        val target = place.at.message
+        val restored = target?.let { page?.messages?.messageById(it) }
+        if (result == null || changes.incomplete || target != null &&
+            (restored == null || restored.collapsed || restored.conversation.key != place.position?.conversation) ||
+            cache.revision != revision || subscriptionsStale || current.subscriptions !== live.subscriptions ||
+            current.topicSettings !== live.topicSettings || current.mutedUsers != live.mutedUsers ||
+            current.topicMoves != live.topicMoves || preferences.state.value.featureLevel != level) {
+            bookmarks?.remember(null, immediate = true)
+            openHome(paused = true)
+            return
+        }
+        history.clear()
+        if (result.state.screen !is Screen.Home) history.addLast(Workspace())
+        show(result.state, page, restarting = true)
+        if (page != null) {
+            if ((current.screen as? Screen.Results)?.inbox == true) resolveInboxNames()
+            if (current.feed is Feed.Results && changes.updates.isNotEmpty()) load(silent = true, reconcile = true)
+            links.topics.load { page }
+        }
+    }
 
     private suspend fun resumeReading(value: LaunchPreview) {
         // The offline refresh has already checked subscription, mute, retention
@@ -919,9 +1006,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     init { load() }
 
-    fun interaction() {
+    /** A pending external intent takes priority even before the user accepts it. */
+    fun skipStartup() {
         dismissPreview()
         awaitingHome = false
+    }
+
+    fun interaction() {
+        skipStartup()
         availability.interaction()
     }
 
@@ -943,7 +1035,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         return true
     }
 
-    fun goHome() {
+    fun goHome() = openHome(paused = false)
+
+    private fun openHome(paused: Boolean) {
         awaitingHome = false
         val destination = when (preferences.state.value.home) {
             Setting.Home.Inbox -> Screen.Results(Search("is:unread in:home"), inbox = true)
@@ -952,7 +1046,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
         history.clear()
         if (destination !is Screen.Home) history.addLast(Workspace())
-        show(Workspace(screen = destination))
+        show(Workspace(screen = destination, pausedForLink = paused && destination is Screen.Timeline))
     }
 
     fun openView(view: NavigationView) {
@@ -978,6 +1072,12 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
 
     fun dispatch(action: Action) {
+        val filter = action is Action.FilterRecent || action is Action.FilterDirect || action is Action.FilterChannels ||
+            action is Action.FilterTopics || action is Action.FilterInbox
+        if (filter) {
+            skipStartup()
+            listPosition = null
+        }
         when (action) {
             is Action.Select -> {
                 history.clear()
@@ -1296,6 +1396,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             Action.DismissError -> current = current.copy(problem = null)
         }
+        if (filter) rememberPlace()
     }
 
     val playgrounds = Playgrounds()
@@ -1343,6 +1444,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         client.changes().onCompletion {
             deferredRefresh?.cancel()
             if (refreshGeneration == generation) {
+                cancelResume()
                 previewRequest?.job?.cancel()
                 cache.clear()
                 guests.apply(setOf(Change.Disconnected))
@@ -1367,8 +1469,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             directs.apply(changes)
             guests.apply(changes)
             previewRequest?.takeIf { it.revision != cache.revision }?.job?.cancel()
-            if (Change.Disconnected in changes || Change.AccessDenied in changes) dismissPreview()
+            if (Change.Disconnected in changes) {
+                cancelResume()
+                launching.value = null
+            }
             if (Change.AccessDenied in changes) {
+                dismissPreview()
+                canBookmark = false
+                bookmarks?.remember(null, immediate = true)
                 users.close()
                 groups.close()
             }
@@ -1469,6 +1577,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 subscriptions != null || settings != null || changes.any { it is Change.DeliveryEmails }) groups.invalidate()
             if (moderation != null || Change.Registered in changes) reports.configure(moderation?.types.orEmpty())
             val muted = changes.filterIsInstance<Change.MutedUsers>().singleOrNull()
+            if (Change.Registered in changes) canBookmark = muted != null && cache.queue != null
             val unreads = changes.filterIsInstance<Change.Unreads>().singleOrNull()
             // Settle read actions before a late HTTP success can overwrite a newer event.
             val readFlags = updates?.filterIsInstance<MessageUpdate.Flags>()?.filter { it.flag == MessageUpdate.Flag.Read }
@@ -1564,8 +1673,15 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             // Only the first registration can choose the initial view. A delayed response must
             // never replace navigation or a search the user has already started.
             val preview = launching.value
-            if (preview != null && Change.Registered in changes) {
+            val saved = pendingPlace
+            if (saved != null && awaitingHome && preview?.navigated != true && Change.Registered in changes) {
+                cancelResume()
+                restartingFeed = launch(start = CoroutineStart.LAZY) { resumeFeed(saved, preview) }
+                restartingFeed?.start()
+                return@collect
+            } else if (preview != null && Change.Registered in changes) {
                 awaitingHome = false
+                pendingPlace = null
                 launch { resumeReading(preview) }
             } else if (awaitingHome && Change.Registered in changes) {
                 awaitingHome = false
@@ -1624,13 +1740,16 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     // page here too, without using it to acknowledge an absent message.
     private fun awaitingCombinedDelivery() = outbox.snapshot(Feed.Recent).isNotEmpty()
 
-    private fun show(next: Workspace, matchPage: Page? = null) {
+    private fun show(next: Workspace, matchPage: Page? = null, restarting: Boolean = false) {
         dismissPreview()
         val thread = next.screen as? Screen.Thread
         if (thread == null || thread.target != null || thread.chat.key != previewRequest?.chat?.key)
             previewRequest?.job?.cancel()
         request?.cancel()
-        readingMessage = null
+        readingMessage = next.feedAnchor.takeIf { restarting }
+        visibleMessage = readingMessage
+        visibleOffset = if (restarting) next.feedOffset ?: 0 else 0
+        listPosition = next.browserPosition
         pageChanges = null
         topicChanges = null
         awaitingHome = false
@@ -1667,20 +1786,21 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val key = (next.screen as? Screen.Thread)?.chat?.key
         val draft = drafts[key]?.takeUnless { it.sending }
         current = next.copy(draft = draft?.text.orEmpty(), sending = drafts.sending(key), sendProblem = draft?.problem, sentId = null, problem = null,
+            feedOffset = next.feedOffset.takeIf { restarting },
             returnReminder = null, returnUploads = null, visit = current.visit + 1, browsingDrafts = false,
             inspection = null, moving = null, moveReview = null, topicMoves = current.topicMoves, changing = current.changing, topicSettings = current.topicSettings,
             deletingTopic = current.deletingTopic,
             markingRange = current.markingRange, subscriptions = current.subscriptions, topicRules = current.topicRules,
             canHideLinkPreviews = current.canHideLinkPreviews, previews = current.previews, uploadLimitMiB = current.uploadLimitMiB,
             messageRules = current.messageRules, permissionVersion = current.permissionVersion,
-            recentFilter = current.recentFilter,
+            recentFilter = if (restarting) next.recentFilter else current.recentFilter,
             unreads = current.unreads, starCount = current.starCount, inboxPeople = current.inboxPeople,
             mutedUsers = current.mutedUsers, mutesLoaded = current.mutesLoaded, verifiedEmptyDirect = false)
         val landing = reading.state.value.options?.landing
         val unread = if (thread != null && thread.target == null && current.messages.isEmpty() && current.jump == 0L &&
             (thread.firstUnread || landing?.position(thread) == Position.FirstUnread)) cache.unreadPreview(thread.chat, current) else null
         val restored = when {
-            matchPage != null -> current.copy(messages = matchPage.messages, more = !matchPage.oldest,
+            matchPage != null -> current.copy(messages = matchPage.messages, more = !matchPage.oldest, newer = restarting && !matchPage.newest,
                 historyLimited = matchPage.historyLimited, loading = false)
             current.isCombined && awaitingCombinedDelivery() -> null
             current.feed?.let { outbox.snapshot(it).isNotEmpty() } == true -> null
@@ -1872,6 +1992,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 // Reopen a lagging window against the server until it has caught up
                 // with our sends, even if another view receives the final row first.
                 if (feed == null || outbox.snapshot(feed).isEmpty()) cache.remember(current, started)
+                if (bookmarks != null && pagePosition == null && !silent) rememberPlace()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1885,6 +2006,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 }
                 if (e is ChatFailure && (e.problem == Problem.Credentials || feed == Feed.Recent && e.problem == Problem.Forbidden)) {
                     dismissPreview()
+                    canBookmark = false
+                    bookmarks?.remember(null, immediate = true)
                     offlineHistory.disconnect(denied = true)
                 }
                 current = current.copy(loading = false, problem = problem)

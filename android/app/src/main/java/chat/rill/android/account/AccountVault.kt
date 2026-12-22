@@ -65,6 +65,7 @@ internal class AccountVault(private val context: Context) {
         val alerts = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("alerts:$it") }
         val push = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("push:$it") }
         val writers = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("writer:$it") }
+        val places = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("place:$it") }
         context.session.edit { data ->
             data[encrypted] = sealed
             // Removing an account and its local drafts is one transaction. Each new login
@@ -75,6 +76,7 @@ internal class AccountVault(private val context: Context) {
             data.asMap().keys.filter { it.name.startsWith("alerts:") && it !in alerts }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("push:") && it !in push }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("writer:") && it !in writers }.forEach { data.remove(it) }
+            data.asMap().keys.filter { it.name.startsWith("place:") && it !in places }.forEach { data.remove(it) }
             active.forEach { if (!data.contains(it)) data[it] = byteArrayOf() }
         }
         val retained = accounts.mapNotNull { it.slot?.toString() }.toSet()
@@ -135,6 +137,30 @@ internal class AccountVault(private val context: Context) {
                 context.session.edit {
                     check(it.contains(active))
                     if (value == null) it.remove(slot) else it[slot] = value
+                }
+                Unit
+            }
+        }
+    }
+
+    suspend fun forgetFeed(entry: StoredAccount) {
+        context.session.edit { it.remove(byteArrayPreferencesKey("place:${requireNotNull(entry.slot)}")) }
+    }
+
+    suspend fun feed(entry: StoredAccount): FeedStorage = withContext(Dispatchers.IO) {
+        val slot = byteArrayPreferencesKey("place:${requireNotNull(entry.slot)}")
+        val active = byteArrayPreferencesKey("drafts:${entry.slot}")
+        val binding = "${slot.name}\n${entry.account.origin}\n${requireNotNull(entry.userId)}".toByteArray()
+        val initial = context.session.data.first()[slot]?.let {
+            try { FeedRecord.decode(unseal(it, binding)) } catch (_: Exception) { null }
+        }
+        FeedStorage(initial) { place ->
+            withContext(Dispatchers.IO) {
+                val value = place?.let(FeedRecord::encode)?.let { seal(keyStore().getKey(ALIAS, null) as SecretKey, it, binding) }
+                context.session.edit {
+                    if (it.contains(active)) {
+                        if (value == null) it.remove(slot) else it[slot] = value
+                    }
                 }
                 Unit
             }

@@ -6,7 +6,7 @@
 - [x] Reuse downloaded history around the first unread message after checking its position with Zulip.
 - [x] Refresh changed search results without downloading the entire visible page again.
 - [x] Apply edits, deletions and moves to loaded conversations without reloading history or losing the reading position.
-- [ ] Restore the last feed or search with its filters and scroll position after restarting Rill.
+- [x] Restore the last feed or search with its filters and scroll position after restarting Rill.
 - [x] Find older DMs and group conversations without loading pages of recent messages first.
 - [x] Read direct messages across all conversations in chronological order from the first unread message.
 - [-] Find channels, topics and direct conversations in a single search beyond recently loaded messages.

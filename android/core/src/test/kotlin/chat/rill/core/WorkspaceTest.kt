@@ -1060,6 +1060,169 @@ class WorkspaceTest {
         history.remove()
     }
 
+    @Test fun `restart restores the live list filter and offset without an offline copy and only once`() = runTest {
+        val client = Client()
+        val registration = setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel))),
+            Change.MutedUsers(emptySet()), Change.Preferences(emptyMap(), featureLevel = 510))
+        var saved: FeedPlace? = null
+        val store = WorkspaceStore(client, this, feedStorage = FeedStorage(null) { saved = it })
+        val firstQueue = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(registration)
+        advanceUntilIdle()
+        val filter = RecentFilter(RecentTopics.All, RecentFolder(null), includeDirect = false, unread = true, query = "Inbox")
+        store.dispatch(Action.FilterRecent(filter))
+        val position = BrowserPosition(0, 27, first.key)
+        store.rememberBrowserPosition(store.state.value.visit, position)
+        store.rememberPlace(immediate = true)
+        runCurrent()
+        assertEquals(FeedPlace(ReadingPlace(), FeedView.Recent(filter), position), saved)
+        firstQueue.cancelAndJoin()
+
+        val next = WorkspaceStore(client, this, feedStorage = FeedStorage(saved) { saved = it })
+        val queue = next.startRefreshing()
+        advanceUntilIdle()
+        next.rememberPlace(immediate = true)
+        assertEquals(RecentFilter(), next.state.value.recentFilter)
+        client.updates.emit(registration)
+        advanceUntilIdle()
+        assertEquals(filter, next.state.value.recentFilter)
+        assertEquals(position, next.state.value.browserPosition)
+        assertFalse(next.offlineHistory.state.value.enabled)
+        next.dispatch(Action.Select(Tab.Direct))
+        client.updates.emit(registration)
+        advanceUntilIdle()
+        assertEquals(Screen.Home(Tab.Direct), next.state.value.screen)
+        assertEquals(FeedView.Direct(""), saved?.view)
+        queue.cancelAndJoin()
+    }
+
+    @Test fun `restart keeps structural scope and uses the scrolled search result instead of near`() = runTest {
+        val client = Client().apply { linked = first }
+        val search = Search("near:2 is:starred \"two words\"", first)
+        val row = Message(77, client.me, first, 1, "sample", true, starred = true)
+        val joined = listOf(Subscription(channel))
+        val original = Workspace(Screen.Results(search), listOf(row), subscriptions = joined.associateBy { it.channel.id })
+        val place = requireNotNull(original.feedPlace(row.id, 43, null))
+        val requests = mutableListOf<Pair<Feed, Position>>()
+        client.pageFor = { feed, position ->
+            if (feed is Feed.Results) requests.add(feed to position)
+            Page(listOf(row), oldest = false, newest = false)
+        }
+        val store = WorkspaceStore(client, this, feedStorage = FeedStorage(place) {})
+        val queue = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(joined), Change.MutedUsers(emptySet()),
+            Change.Preferences(mapOf(Preference.HomeView to Setting.Home.Inbox), featureLevel = 510)))
+        advanceUntilIdle()
+        val restored = store.state.value
+        assertEquals(listOf(Feed.Results(search) to Position.Around(77)), requests)
+        assertEquals(original.screen, restored.screen)
+        assertEquals(77L, restored.feedAnchor)
+        assertEquals(43, restored.feedOffset)
+        assertTrue(restored.more && restored.newer)
+        store.dispatch(Action.Back)
+        assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+        queue.cancelAndJoin()
+    }
+
+    @Test fun `resume pauses automatic reads on feeds until this visit is explicitly resumed`() = runTest {
+        val client = Client()
+        val place = FeedPlace(ReadingPlace(Tab.Channels, channel.id, 3), FeedView.Timeline, BrowserPosition(0, 9, first.key))
+        val store = WorkspaceStore(client, this, feedStorage = FeedStorage(place) {})
+        val queue = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel))), Change.MutedUsers(emptySet())))
+        advanceUntilIdle()
+        val live = store.state.value
+        assertEquals(Screen.Timeline(channel), live.screen)
+        assertTrue(live.pausedForLink)
+        store.dispatch(Action.ResumeReading(live.visit - 1))
+        store.dispatch(Action.Seen(listOf(3L)))
+        advanceUntilIdle()
+        assertTrue(client.read.isEmpty())
+        store.dispatch(Action.ResumeReading(live.visit))
+        store.dispatch(Action.Seen(listOf(3L)))
+        advanceUntilIdle()
+        assertEquals(listOf(3L), client.read)
+        queue.cancelAndJoin()
+    }
+
+    @Test fun `missing moved muted inaccessible and incompatible positions cannot reopen a search`() = runTest {
+        val client = Client()
+        val live = Workspace(subscriptions = mapOf(channel.id to Subscription(channel)), mutesLoaded = true)
+        val place = FeedPlace(ReadingPlace(message = 3), FeedView.Results("with:3", false, emptySet()),
+            BrowserPosition(0, 12, first.key))
+        assertNull(place.resolve(client, live, 270))
+        assertEquals(0, client.fetches)
+        assertNotNull(place.resolve(client, live, 510))
+        assertNull(place.resolve(client, live.copy(subscriptions = emptyMap()), 510))
+        assertNull(place.resolve(client, live.copy(mutedUsers = setOf(client.me.id)), 510))
+        assertNull(place.copy(at = ReadingPlace(message = 9)).resolve(client, live, 510))
+        assertNull(place.copy(position = BrowserPosition(0, 12, second.key)).resolve(client, live, 510))
+        val shared = place.copy(view = FeedView.Results("with:3", false, setOf(client.me.id, 4L)))
+        val failure = runCatching { shared.resolve(client, live, 510) }.exceptionOrNull()
+        assertEquals(Problem.Forbidden, (failure as? ChatFailure)?.problem)
+    }
+
+    @Test fun `a missing anchor falls back to the configured home without automatic reads`() = runTest {
+        val client = Client()
+        val saved = FeedPlace(ReadingPlace(message = 99), FeedView.Results("sample", false, null), BrowserPosition(0, 5, first.key))
+        val store = WorkspaceStore(client, this, feedStorage = FeedStorage(saved) {})
+        val queue = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel))), Change.MutedUsers(emptySet()),
+            Change.Preferences(mapOf(Preference.HomeView to Setting.Home.Combined), featureLevel = 510)))
+        advanceUntilIdle()
+        assertEquals(Screen.Timeline(), store.state.value.screen)
+        assertTrue(store.state.value.pausedForLink)
+        assertNull(store.state.value.feedAnchor)
+        queue.cancelAndJoin()
+    }
+
+    @Test fun `navigation or revoked access beats a late restart lookup`() = runTest {
+        for (denied in listOf(false, true)) {
+            val client = Client().apply { linked = first }
+            var saved: FeedPlace? = FeedPlace(ReadingPlace(Tab.Channels, channel.id, 3), FeedView.Thread,
+                BrowserPosition(0, 26, first.key))
+            val store = WorkspaceStore(client, this, feedStorage = FeedStorage(saved) { saved = it })
+            val queue = store.startRefreshing()
+            runCurrent()
+            client.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel))), Change.MutedUsers(emptySet())))
+            runCurrent()
+            if (denied) client.updates.emit(setOf(Change.Disconnected, Change.AccessDenied))
+            else store.dispatch(Action.Select(Tab.Channels))
+            advanceUntilIdle()
+            if (denied) {
+                assertNull(saved)
+                assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+            } else assertEquals(Screen.Home(Tab.Channels), store.state.value.screen)
+            queue.cancelAndJoin()
+        }
+    }
+
+    @Test fun `an explicit offline selection wins over the previous online feed`() = runTest {
+        val client = Client()
+        val joined = listOf(Subscription(channel))
+        val copy = OfflineCopy.capture(listOf(Message(3, client.me, first, 1, "Saved", true)), emptySet(), null,
+            System.currentTimeMillis() / 1000, joined.associateBy { it.channel.id }, emptyMap())
+        val saved = FeedPlace(ReadingPlace(Tab.Direct), FeedView.Direct("Pat"))
+        val store = WorkspaceStore(client, this, offlineStorage = OfflineStorage(OfflineSize.Small) { _, _ -> },
+            feedStorage = FeedStorage(saved) {})
+        val preview = LaunchPreview(copy)
+        store.restorePreview(preview)
+        preview.show(ReadingPlace(message = 3))
+        val queue = store.startRefreshing()
+        runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(joined), Change.MutedUsers(emptySet())))
+        runCurrent()
+        store.offlineHistory.state.first { !it.busy }
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(first, 3), store.state.value.screen)
+        assertTrue(store.state.value.pausedForLink)
+        queue.cancelAndJoin()
+    }
+
     @Test fun `launch shows a saved thread then resumes only its verified message without marking it read`() = runTest {
         val client = Client()
         val joined = listOf(Subscription(channel))

@@ -212,7 +212,7 @@
     <string name="channel_topics">Topics</string>
     <string name="navigation_settings">Navigation</string>
     <string name="home_view">Home view</string>
-    <string name="home_view_hint">Opens when you start Rill or Zulip on the web. Press Ctrl + [ on a keyboard to return here.</string>
+    <string name="home_view_hint">Opens on Zulip web and when Rill can’t reopen your last view. Press Ctrl + [ on a keyboard to return here.</string>
     <string name="escape_home">Esc goes to the home view</string>
     <string name="go_home">Go to home view</string>
     <string name="go_to_sent">Automatically go to the conversation after sending</string>
@@ -865,7 +865,7 @@
     <string name="open_feeds">Open message feeds at</string>
     <string name="in_app_browser">Open links in the app</string>
     <string name="in_app_browser_hint">Use a tab from your default browser when supported. Otherwise, websites open in the browser. Applies to all accounts on this device.</string>
-    <string name="open_feeds_hint">Applies to all accounts on this device. Links and search results open at the selected message.</string>
+    <string name="open_feeds_hint">Applies to all accounts on this device. Links and search results open at the selected message. On restart, Rill restores your last view, filters and position for this account with automatic reading paused.</string>
     <string name="first_unread">First unread message</string>
     <string name="first_unread_conversations">First unread in conversations, newest in other feeds</string>
     <string name="newest_message">Newest message</string>

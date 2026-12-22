@@ -69,6 +69,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
 
     internal fun openAlert(identifier: String?) {
         val token = runCatching { java.util.UUID.fromString(identifier ?: return) }.getOrNull() ?: return
+        mutable.value.workspace?.skipStartup()
         openingAlert?.cancel()
         openingAlert = viewModelScope.launch {
             // Keep the tap pending while restoring an account or reviewing an incoming share.
@@ -92,6 +93,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
     }
 
     internal fun receive(intent: Intent) {
+        mutable.value.workspace?.skipStartup()
         openingAlert?.cancel()
         readingShare?.cancel()
         val links = mutable.value.workspace?.links
@@ -161,8 +163,9 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
             if (show) mutable.value = mutable.value.copy(preview = initial, offlineFiles = vault.offlineFiles(first),
                 accounts = listOf(AccountLabel(first.id, first.account.email)))
             val next = connecting.await()
-            if (initial != null && (!show || mutable.value.preview === initial) &&
-                pending.value == null && openingAlert?.isActive != true) next.workspace?.restorePreview(initial)
+            if (pending.value != null || openingAlert?.isActive == true) next.workspace?.skipStartup()
+            else if (show && mutable.value.preview !== initial) next.workspace?.dismissPreview()
+            else if (initial != null) next.workspace?.restorePreview(initial)
             next
         }
     }
@@ -236,6 +239,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
                 val storage = vault.offline(entry)
                 storage.size?.let { storage.save(it, null) }
                 storage.files.retain(emptySet())
+                vault.forgetFeed(entry)
             }
             throw e
         }
@@ -255,7 +259,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
         }
         val slot = requireNotNull(saved.first().slot)
         val store = workspaces[id] ?: workspaces.open(id.origin, client, vault.drafts(saved.first(), client.me),
-            vault.offline(saved.first()), vault.writer(saved.first())) { removal ->
+            vault.offline(saved.first()), vault.writer(saved.first()), vault.feed(saved.first())) { removal ->
             // A read can finish after switching accounts. Bind it to the original login.
             viewModelScope.launch {
                 try { alerts.clear(slot, removal) } catch (_: Exception) { ensureActive() }
