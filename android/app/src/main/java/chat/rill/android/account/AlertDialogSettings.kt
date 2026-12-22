@@ -1,6 +1,7 @@
 package chat.rill.android.account
 
 import android.Manifest
+import android.app.NotificationChannel
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -23,17 +24,20 @@ import chat.rill.android.ui.*
 import chat.rill.android.workspace.LocalClock
 import chat.rill.android.workspace.Option
 import chat.rill.core.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
+import java.util.UUID
 
 @Composable
 internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, words: AlertWords, supported: Boolean, pushSupported: Boolean,
-                                 pause: AlertPause, demo: Boolean, back: () -> Unit) {
+                                 pause: AlertPause, slot: UUID, demo: Boolean, back: () -> Unit) {
     val context = LocalContext.current
     val mode by pause.state.collectAsStateWithLifecycle()
     val actions = rememberCoroutineScope()
     val android = remember(context) { AndroidAlerts(context.applicationContext) }
+    val channel = remember(slot, demo) { AlertChannel(slot, demo) }
     val state = alerts?.state?.collectAsStateWithLifecycle()?.value
     val details = state?.details ?: AlertDetails()
     val delivery = alerts.takeUnless { demo }
@@ -45,41 +49,65 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
     var scope by remember(alerts, savedScope, checked != null) { mutableStateOf(savedScope) }
     val changing = checked != null && scope != savedScope
     val enabled = state?.busy != true
-    var allowed by remember { mutableStateOf(false) }
+    var route by remember(channel) { mutableStateOf<AlertRoute?>(null) }
+    val allowed = route?.allowed == true
+    var settingsFailed by remember(channel) { mutableStateOf(false) }
+    var choosingSound by remember(channel) { mutableStateOf(false) }
     var denied by remember { mutableStateOf(false) }
     var sample by remember(alerts) { mutableStateOf(false) }
     var requested by remember(alerts) { mutableStateOf<AlertAction?>(null) }
     var sent by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(alerts) { alerts?.run(AlertAction.Load) }
-    LifecycleResumeEffect(alerts) {
-        android.channel()
-        allowed = android.allowed()
-        if (allowed) denied = false
+    fun refresh(): AlertRoute? {
+        val current = runCatching { android.channels.prepare(channel) }.getOrNull()
+        route = current
+        settingsFailed = current == null
+        if (current?.allowed == true) denied = false
+        return current
+    }
+    LifecycleResumeEffect(channel) {
+        refresh()
         onPauseOrDispose { }
     }
-    fun applyPermission() {
-        allowed = android.allowed()
-        denied = !allowed
-        if (!allowed || !pause.state.value.canCheck) return
-        if (sample) {
+    fun openSettings(current: AlertRoute?, sound: Boolean) {
+        val id = current?.id?.takeUnless { demo && it == AlertChannel.SHARED }
+        if (sound && id != channel.id) return
+        val intent = if (id == null) Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            else Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_CHANNEL_ID, id)
+        // Let Android's own picker audition and persist tones on this same channel. A standalone
+        // ringtone picker cannot apply its result to a channel that already exists.
+        if (sound) intent.putStringArrayListExtra(Settings.EXTRA_CHANNEL_FILTER_LIST,
+            arrayListOf(NotificationChannel.EDIT_IMPORTANCE, NotificationChannel.EDIT_SOUND))
+        settingsFailed = runCatching { context.startActivity(intent.putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }.isFailure
+    }
+    fun applyPermission(current: AlertRoute?) {
+        val choose = choosingSound
+        choosingSound = false
+        denied = current?.allowed != true
+        if (denied || !pause.state.value.canCheck) return
+        if (choose) openSettings(current, sound = true)
+        else if (sample) {
             actions.launch {
-                sent = runCatching { android.sample(scope.includesChannels, demo, details) }.getOrElse {
-                    denied = !android.allowed()
+                sent = runCatching { android.sample(channel, scope.includesChannels, details) }.getOrElse {
+                    if (it is CancellationException) throw it
+                    denied = refresh()?.allowed != true
                     failed = !denied
                     false
                 }
             }
         } else requested?.let { delivery?.run(it) }
     }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { applyPermission() }
-    fun request(action: AlertAction? = null) {
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { applyPermission(refresh()) }
+    fun request(action: AlertAction? = null, sound: Boolean = false) {
         // A permission result after recreation must never opt into a different alert mode.
-        sample = action == null
+        choosingSound = sound
+        sample = !sound && action == null
         requested = action
         sent = false
         failed = false
-        if (android.allowed()) applyPermission() else permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        val current = refresh() ?: return
+        if (current.id != null) applyPermission(current) else permission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
     val scroll = rememberScrollState()
     val showDenied = denied || !allowed && (checked != null || receiving)
@@ -104,6 +132,26 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
                 if (mode.paused == null) TextButton(pause::retry) { Text(stringResource(R.string.retry)) }
             }
             if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(stringResource(R.string.notification_sound), Modifier.semantics { heading() }, style = type.titleMedium)
+            route?.let { current ->
+                Text(stringResource(when (current.sound) {
+                    AlertSound.Default -> R.string.alert_sound_default
+                    AlertSound.Custom -> R.string.alert_sound_custom
+                    AlertSound.Silent -> R.string.alert_sound_silent
+                    AlertSound.Blocked -> if (current.id == AlertChannel.SHARED) R.string.alert_sound_shared_blocked else R.string.alert_denied
+                }), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
+            if (allowed) Text(stringResource(R.string.alert_sound_hint, stringResource(R.string.alert_account_channel, channel.code)),
+                style = type.bodySmall)
+            if (mode.canCheck && route != null && (allowed || route?.id == null)) {
+                ActionButton(stringResource(if (allowed) R.string.alert_sound_choose else R.string.alert_sound_allow), enabled, secondary = true) {
+                    request(sound = true)
+                }
+            }
+            TextButton({ openSettings(refresh(), sound = false) }) { Text(stringResource(R.string.alert_android_settings)) }
+            if (settingsFailed) Text(stringResource(R.string.alert_settings_failed),
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = palette.error)
+            HorizontalDivider(color = palette.outlineVariant)
             if (alerts != null) {
                 fun change(next: AlertDetails) {
                     sent = false
@@ -194,10 +242,5 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
                 sent = false
                 delivery.run(AlertAction.Disable)
             }
-            TextButton({
-                val intent = if (allowed) Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_CHANNEL_ID, AndroidAlerts.CHANNEL) else Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                context.startActivity(intent.putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-            }) { Text(stringResource(R.string.alert_android_settings)) }
         } }, confirmButton = { TextButton(back) { Text(stringResource(R.string.back)) } })
 }

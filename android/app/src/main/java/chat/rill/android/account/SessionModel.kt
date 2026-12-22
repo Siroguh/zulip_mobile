@@ -26,6 +26,7 @@ data class Session(
     val browserProvider: String? = null,
     val workspace: WorkspaceStore? = null,
     val alerts: BackgroundAlerts? = null,
+    internal val alertSlot: java.util.UUID? = null,
     val accounts: List<AccountLabel> = emptyList(),
     val choosing: Boolean = false,
     val adding: Boolean = false,
@@ -164,7 +165,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
         saved = vault.load()
         // A system force-stop can remove the persisted job. Scheduling must never prevent sign-in.
         viewModelScope.launch {
-            try { alerts.restore() } catch (_: Exception) { ensureActive() }
+            try { alerts.restore(saved.mapNotNull { it.slot }) } catch (_: Exception) { ensureActive() }
             try { PushSync(getApplication()).restore() } catch (_: Exception) { ensureActive() }
         }
         resumeFirst(preview = true)
@@ -287,7 +288,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
                 try { alerts.clear(slot, removal) } catch (_: Exception) { ensureActive() }
             }
         }
-        return Session(workspace = store, alerts = BackgroundAlerts(viewModelScope) { alerts.perform(slot, it) })
+        return Session(workspace = store, alertSlot = slot, alerts = BackgroundAlerts(viewModelScope) { alerts.perform(slot, it) })
     }
 
     fun chooseAccounts(show: Boolean) {
@@ -423,7 +424,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
 
     internal fun openLocal(load: suspend (Application, Workspaces) -> WorkspaceStore) = attempt {
         var details = AlertDetails()
-        Session(workspace = load(getApplication(), workspaces), alerts = BackgroundAlerts(viewModelScope) { action ->
+        Session(workspace = load(getApplication(), workspaces), alertSlot = java.util.UUID.randomUUID(), alerts = BackgroundAlerts(viewModelScope) { action ->
             if (action is AlertAction.Details) details = action.details
             AlertSettings(details = details)
         })
@@ -431,6 +432,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
 
     fun signOut() = attempt(discardOffline = true) {
         if (LOCAL_WORKSPACES && mutable.value.demo) {
+            try { alerts.removeLocal(requireNotNull(mutable.value.alertSlot)) } catch (_: Exception) { currentCoroutineContext().ensureActive() }
             workspaces.remove(WorkspaceId("demo", requireNotNull(mutable.value.workspace).client.me.id))
         } else {
             val first = saved.first()

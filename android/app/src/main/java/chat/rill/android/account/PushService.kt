@@ -99,7 +99,7 @@ internal class PushSync(private val context: Context) {
             restore()
             return@withLock
         }
-        if (vault.alerts(entry) != null || !AndroidAlerts(context).allowed()) throw ChatFailure(Problem.Forbidden)
+        if (vault.alerts(entry) != null || !AndroidAlerts(context).allowed(slot)) throw ChatFailure(Problem.Forbidden)
         val session = Zulip().pushRegistration(entry.account, requireNotNull(entry.userId))
         val remote = session.devices.singleOrNull { it.id == before?.device }
         if (before != null && remote == null) {

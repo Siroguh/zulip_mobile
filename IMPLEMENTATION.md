@@ -103,7 +103,7 @@
 - [x] Change the destination of a server draft without creating a second copy.
 - [x] Select and delete multiple server drafts without disabling draft synchronization.
 - [ ] Open personal settings, organization settings, invitations and help from Zulip links.
-- [ ] Preview and choose a notification sound for each account on this phone.
+- [x] Preview and choose a notification sound for each account on this phone.
 - [ ] Adjust message text size and line spacing in Rill.
 - [ ] Browse web-public channels and topics as a spectator before signing in.
 - [ ] Show the organization icon and description beside its name before sign-in.

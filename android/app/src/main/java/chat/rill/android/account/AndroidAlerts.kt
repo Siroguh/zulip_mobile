@@ -21,13 +21,13 @@ import java.util.UUID
 
 internal class AndroidAlerts(private val context: Context) {
     private val manager = requireNotNull(context.getSystemService(NotificationManager::class.java))
+    val channels = AlertChannels(context, manager)
     private val jobs = requireNotNull(context.getSystemService(JobScheduler::class.java))
     private val vault = AccountVault(context)
     private val device = DevicePreferences(context)
 
     companion object {
         const val ACTION = "chat.rill.android.OPEN_ALERT"
-        const val CHANNEL = "direct-and-mentions"
         private const val JOB = 7341
         private const val MESSAGE = 1
         private const val SUMMARY = 2
@@ -35,13 +35,7 @@ internal class AndroidAlerts(private val context: Context) {
         internal val changed = MutableSharedFlow<UUID>(extraBufferCapacity = AlertRecord.LIMIT)
     }
 
-    fun channel() {
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.alert_channel),
-            NotificationManager.IMPORTANCE_DEFAULT))
-    }
-
-    fun allowed() = manager.areNotificationsEnabled() &&
-        manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+    fun allowed(slot: UUID) = channels.read(AlertChannel(slot)).allowed
 
     private fun schedule() {
         if (jobs.getPendingJob(JOB) != null) return
@@ -50,11 +44,13 @@ internal class AndroidAlerts(private val context: Context) {
         check(jobs.schedule(job) == JobScheduler.RESULT_SUCCESS)
     }
 
-    private fun post(tag: String, notice: AlertNotice?, sampleChannel: Boolean = false, group: String? = null,
+    private fun post(channel: AlertChannel, tag: String, notice: AlertNotice?, sampleChannel: Boolean = false, group: String? = null,
                      summary: Boolean = false, silent: Boolean = false, timeout: Long = 60_000L,
                      preview: AlertPreview? = null) {
-        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED || !allowed())
+        val route = channels.read(channel)
+        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED || !route.allowed)
             throw ChatFailure(Problem.Forbidden)
+        val channelId = requireNotNull(route.id)
         val intent = Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN)
         val title = when {
             sampleChannel -> R.string.alert_channel_sample
@@ -76,13 +72,13 @@ internal class AndroidAlerts(private val context: Context) {
         })
         // Build the public version separately so it can never inherit private
         // extras, contextual actions, a reply input or a conversation identifier.
-        val redacted = Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ms_chat_bubble)
+        val redacted = Notification.Builder(context, channelId).setSmallIcon(R.drawable.ms_chat_bubble)
             .setContentTitle(context.getString(if (notice == null) R.string.alert_sample else R.string.alert_public))
             .setAllowSystemGeneratedContextualActions(false).build()
         val content = alertContent(genericTitle, genericText, preview, summary, context.unlocked()) { size ->
             if (size > 2) context.getString(R.string.alert_group_direct, size) else context.getString(R.string.alert_direct)
         }
-        val notification = Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ms_chat_bubble)
+        val notification = Notification.Builder(context, channelId).setSmallIcon(R.drawable.ms_chat_bubble)
             .setContentTitle(if (notice == null && content.title != genericTitle)
                 context.getString(R.string.alert_sample_title, content.title) else content.title)
             .setContentText(content.text).setPublicVersion(redacted).setAllowSystemGeneratedContextualActions(false)
@@ -105,6 +101,7 @@ internal class AndroidAlerts(private val context: Context) {
     /** Cancelling a summary also cancels its children. Update it in place until the
      * last child is gone, even when the user has just opened the newest message. */
     private fun publish(slot: UUID, before: AlertRecord?, after: AlertRecord?, previews: Map<AlertTarget, AlertPreview> = emptyMap()) {
+        val channel = AlertChannel(slot)
         val old = before?.notices.orEmpty()
         val next = after?.notices.orEmpty()
         val added = next.filter { notice -> old.none { it.token == notice.token } }
@@ -115,7 +112,7 @@ internal class AndroidAlerts(private val context: Context) {
         for ((key, notice) in previous) if (key != null && key !in groups) manager.cancel(notice.groupTag(slot), SUMMARY)
         for (notice in added.asReversed()) {
             val timeout = notice.remaining(now)
-            if (timeout > 0) post(notice.childTag(slot), notice, group = notice.groupTag(slot),
+            if (timeout > 0) post(channel, notice.childTag(slot), notice, group = notice.groupTag(slot),
                 silent = notice != added.last(), timeout = timeout, preview = previews[notice.target])
         }
         val visible by lazy { manager.activeNotifications.filter { it.id == MESSAGE }.mapTo(mutableSetOf()) { it.tag } }
@@ -125,28 +122,25 @@ internal class AndroidAlerts(private val context: Context) {
             // A swipe of the whole group can deliver its child delete intents first.
             if (members.none { it in added } && (previous[key] == newest || members.none { it.childTag(slot) in visible })) continue
             val timeout = members.maxOf { it.remaining(now) }
-            if (timeout > 0 && allowed()) post(group, newest, group = group, summary = true, timeout = timeout)
+            if (timeout > 0 && allowed(slot)) post(channel, group, newest, group = group, summary = true, timeout = timeout)
         }
     }
 
-    private fun sampleTag(demo: Boolean) = if (LOCAL_WORKSPACES && demo) "demo-sample" else "sample"
-
-    suspend fun sample(channel: Boolean, demo: Boolean, details: AlertDetails) = writes.withLock {
-        if (device.alertsSince(demo) == null) return@withLock false
-        if (LOCAL_WORKSPACES && demo) try {
+    suspend fun sample(owner: AlertChannel, channel: Boolean, details: AlertDetails) = writes.withLock {
+        if (device.alertsSince(owner.demo) == null) return@withLock false
+        if (LOCAL_WORKSPACES && owner.demo) try {
             withContext(Dispatchers.IO) { verifyLocalPush() }
         } catch (_: LinkageError) { throw ChatFailure(Problem.Server) }
         val preview = details.preview(context.getString(R.string.alert_sample_sender), context.getString(R.string.alert_sample_channel),
             context.getString(R.string.alert_sample_topic), if (channel) null else 2, context.getString(R.string.alert_sample_message))
-        post(sampleTag(demo), null, channel, preview = preview)
+        post(owner, owner.sample, null, channel, preview = preview)
         true
     }
 
     fun pauseControl(scope: CoroutineScope, demo: Boolean) = AlertPause(scope, { device.alertsSince(demo) == null }) { paused ->
         writes.withLock {
             if (paused) {
-                manager.cancel(sampleTag(demo), MESSAGE)
-                if (!demo) clearMessages()
+                if (LOCAL_WORKSPACES && demo) manager.cancel(AlertChannel.LOCAL_SAMPLE, MESSAGE) else clearMessages()
             }
             device.pauseAlerts(demo, paused)
         }
@@ -155,22 +149,34 @@ internal class AndroidAlerts(private val context: Context) {
     private fun clearMessages(slot: UUID? = null) {
         for (notice in manager.activeNotifications) {
             val tag = notice.tag ?: continue
-            if (notice.notification.channelId != CHANNEL || tag == sampleTag(true)) continue
-            if (slot == null || tag == slot.toString() || tag.startsWith("$slot:") || tag == "test:$slot")
+            if (AlertChannel.shouldClear(notice.notification.channelId, tag, slot))
                 manager.cancel(tag, notice.id)
         }
     }
 
     suspend fun paused() = device.alertsSince() == null
 
-    suspend fun restore() = writes.withLock {
+    suspend fun restore(slots: List<UUID>) = writes.withLock {
         if (paused()) clearMessages()
         if (vault.hasAlerts()) schedule() else if (jobs.getPendingJob(JOB) != null) jobs.cancel(JOB)
+        // The process may have stopped between forgetting a login and removing its category.
+        // A demo session is never restored, and the original shared category can still be blocked.
+        val retained = slots.mapTo(mutableSetOf()) { AlertChannel(it).id }
+        for (channel in manager.notificationChannels) {
+            if (AlertChannel.obsolete(channel.id, retained)) manager.deleteNotificationChannel(channel.id)
+        }
     }
 
     suspend fun removed(slots: List<UUID>) = writes.withLock {
-        for (slot in slots) clearMessages(slot)
+        for (slot in slots) {
+            clearMessages(slot)
+            manager.deleteNotificationChannel(AlertChannel(slot).id)
+        }
         if (!vault.hasAlerts()) jobs.cancel(JOB)
+    }
+
+    suspend fun removeLocal(slot: UUID) = writes.withLock {
+        manager.deleteNotificationChannel(AlertChannel(slot, demo = true).id)
     }
 
     suspend fun perform(slot: UUID, action: AlertAction): AlertSettings {
@@ -214,7 +220,7 @@ internal class AndroidAlerts(private val context: Context) {
             return before?.settings() ?: AlertSettings()
         if (action == AlertAction.Check && before == null) return AlertSettings()
         val since = device.alertsSince() ?: return before?.settings() ?: AlertSettings()
-        if (!allowed()) throw ChatFailure(Problem.Forbidden)
+        if (!allowed(slot)) throw ChatFailure(Problem.Forbidden)
         val scope = (action as? AlertAction.Configure)?.scope ?: requireNotNull(before).scope
         // A scope change starts now, even on servers without max_message_id. Old unread
         // channel messages must not become new notifications when the option is checked.
@@ -231,7 +237,7 @@ internal class AndroidAlerts(private val context: Context) {
             val saved = vault.alerts(current)
             // A pause, even one already lifted, supersedes an in-flight check.
             if (saved != before || device.alertsSince() != since) return@withLock saved?.settings() ?: AlertSettings()
-            if (!allowed()) throw ChatFailure(Problem.Forbidden)
+            if (!allowed(slot)) throw ChatFailure(Problem.Forbidden)
             val now = System.currentTimeMillis()
             val next = if (before == null || action is AlertAction.Configure) AlertRecord(cursor.through, now, scope, since)
                 else before.refresh(cursor, since, now)
@@ -273,15 +279,15 @@ internal class AndroidAlerts(private val context: Context) {
                 PushCrypto.android.open(record.keys, id, box)
             } ?: continue
             val now = System.currentTimeMillis() / 1000
-            val next = if (payload is PushPayload.Message && !allowed())
+            val slot = requireNotNull(entry.slot)
+            val next = if (payload is PushPayload.Message && !allowed(slot))
                 record.clear(AlertRemoval(setOf(payload.target.message)), now * 1000)
             else record.apply(payload, since, now)
             if (next === record) return@withLock
-            val slot = requireNotNull(entry.slot)
             withContext<Unit>(NonCancellable) {
                 vault.savePush(entry, next)
                 when (payload) {
-                    is PushPayload.Test -> if (allowed()) post("test:$slot", null)
+                    is PushPayload.Test -> if (allowed(slot)) post(AlertChannel(slot), "test:$slot", null)
                     is PushPayload.Remove, is PushPayload.Message -> if (next.alert?.resumedAt == since) {
                         val previews = if (payload is PushPayload.Message) payload.preview?.let { mapOf(payload.target to it) } else null
                         publish(slot, record.alert, next.alert, previews.orEmpty())
@@ -337,13 +343,14 @@ internal class AndroidAlerts(private val context: Context) {
     private class Ticket(val entry: StoredAccount, val notice: AlertNotice, val since: Long, val device: Long?)
 
     private suspend fun ticket(token: UUID): Ticket = writes.withLock {
-        check(context.unlocked() && allowed())
+        check(context.unlocked())
         val since = checkNotNull(device.alertsSince())
         for (entry in vault.load()) {
             if (entry.slot == null || entry.id == null) continue
             val push = vault.push(entry)
             val record = push?.alert ?: vault.alerts(entry) ?: continue
             val notice = record.action(token, since, System.currentTimeMillis()) ?: continue
+            check(allowed(entry.slot))
             return@withLock Ticket(entry, notice, since, push?.takeIf { it.alert != null }?.device)
         }
         throw ChatFailure(Problem.Forbidden)
@@ -369,7 +376,7 @@ internal class AndroidAlerts(private val context: Context) {
                     val push = vault.push(current)
                     val record = checkNotNull(push?.alert ?: vault.alerts(current))
                     check(push?.takeIf { it.alert != null }?.device == ticket.device && device.alertsSince() == ticket.since &&
-                        record.resumedAt == ticket.since && allowed() && context.unlocked())
+                        record.resumedAt == ticket.since && allowed(slot) && context.unlocked())
                     val now = System.currentTimeMillis()
                     check(ticket.notice.remaining(now) > 0)
                     if (!claimed) {

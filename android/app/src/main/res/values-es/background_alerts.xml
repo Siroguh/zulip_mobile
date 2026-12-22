@@ -6,7 +6,15 @@
     <string name="alert_paused">Avisos en pausa en este teléfono</string>
     <string name="alert_resume">Reanudar avisos</string>
     <string name="alert_resume_hint">Reanuda todas las cuentas con sus ajustes anteriores. Los mensajes recibidos durante la pausa seguirán en silencio.</string>
-    <string name="alert_channel">Avisos de mensajes</string>
+    <string name="alert_account_channel">Avisos de mensajes · %1$s</string>
+    <string name="alert_sound_default">Predeterminado del teléfono</string>
+    <string name="alert_sound_custom">Sonido personalizado en Android</string>
+    <string name="alert_sound_silent">En silencio</string>
+    <string name="alert_sound_shared_blocked">Android ha bloqueado la categoría original «Avisos de mensajes». Esto bloquea todas las cuentas de este teléfono.</string>
+    <string name="alert_sound_hint">En Android, abre Sonido en «%1$s» para escuchar los tonos de esta cuenta. Si la categoría está en silencio, activa primero las alertas.</string>
+    <string name="alert_sound_choose">Escuchar y elegir sonido</string>
+    <string name="alert_sound_allow">Permitir notificaciones para elegir un sonido</string>
+    <string name="alert_settings_failed">No se pudieron abrir los ajustes de notificaciones. Busca Rill en los ajustes de Android.</string>
     <string name="alert_details">Mostrar con el teléfono desbloqueado</string>
     <string name="alert_details_hint">Elige qué mostrar en los nuevos avisos de esta cuenta en este teléfono. Al desactivar un detalle se borran los avisos de mensajes actuales de esta cuenta. El historial de Android puede conservar vistas previas anteriores.</string>
     <string name="alert_sender">Nombre del remitente</string>

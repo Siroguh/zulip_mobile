@@ -18,9 +18,10 @@ class AlertJob : JobService() {
                     return@launch
                 }
                 val alerts = AndroidAlerts(applicationContext)
-                if (!alerts.allowed() || alerts.paused()) return@launch
+                if (alerts.paused()) return@launch
                 for (entry in AccountVault(applicationContext).load()) {
                     val slot = entry.slot ?: continue
+                    if (!alerts.allowed(slot)) continue
                     try { alerts.perform(slot, AlertAction.Check) }
                     catch (_: Exception) { ensureActive() } // The next scheduled check can recover independently.
                 }

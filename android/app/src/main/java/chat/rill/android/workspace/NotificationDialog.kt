@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.account.LOCAL_WORKSPACES
 import chat.rill.android.account.AlertDialogSettings
+import chat.rill.android.account.Session
 import chat.rill.android.ui.*
 import chat.rill.core.*
 import chat.rill.core.Preference.*
@@ -56,14 +57,15 @@ internal enum class NotificationSection(val title: Int, val rows: Map<Preference
 @Composable
 internal fun NotificationDialog(state: PreferenceState, set: (Preference, Setting) -> Unit,
                                 subscriptions: Map<Long, Subscription>, edit: (Channel) -> Unit,
-                                devices: PushDevices, account: String, demo: Boolean, alerts: BackgroundAlerts?, words: AlertWords,
+                                devices: PushDevices, account: String, session: Session, words: AlertWords,
                                 pause: AlertPause, close: () -> Unit) {
+    val demo = session.demo
     var section by remember { mutableStateOf<NotificationSection?>(null) }
     var customizing by remember { mutableStateOf(false) }
     var local by remember { mutableStateOf(false) }
     if (local) {
-        AlertDialogSettings(account, alerts, words, state.featureLevel >= 366, state.supportsDevices && state.featureLevel >= 470,
-            pause, demo) { local = false }
+        AlertDialogSettings(account, session.alerts, words, state.featureLevel >= 366, state.supportsDevices && state.featureLevel >= 470,
+            pause, requireNotNull(session.alertSlot), demo) { local = false }
         return
     }
     val panel by devices.state.collectAsStateWithLifecycle()

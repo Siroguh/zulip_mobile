@@ -6,7 +6,15 @@
     <string name="alert_paused">Alerts paused on this phone</string>
     <string name="alert_resume">Resume alerts</string>
     <string name="alert_resume_hint">Resume all accounts with their previous settings. Messages received during the pause stay silent.</string>
-    <string name="alert_channel">Message alerts</string>
+    <string name="alert_account_channel">Message alerts · %1$s</string>
+    <string name="alert_sound_default">Phone default</string>
+    <string name="alert_sound_custom">Custom sound in Android</string>
+    <string name="alert_sound_silent">Silent</string>
+    <string name="alert_sound_shared_blocked">Android has blocked the original Message alerts category. This blocks all accounts on this phone.</string>
+    <string name="alert_sound_hint">In Android, open Sound under “%1$s” to preview tones for this account. If the category is silent, select Alerting first.</string>
+    <string name="alert_sound_choose">Preview and choose sound</string>
+    <string name="alert_sound_allow">Allow notifications to choose a sound</string>
+    <string name="alert_settings_failed">Couldn’t open notification settings. Check Rill in Android settings.</string>
     <string name="alert_details">Show when unlocked</string>
     <string name="alert_details_hint">Choose what new alerts for this account show on this phone. Turning off a detail clears current message alerts for this account. Android notification history may keep earlier previews.</string>
     <string name="alert_sender">Sender name</string>
