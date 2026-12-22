@@ -398,6 +398,8 @@ private class ZulipClient(
     override suspend fun createUser(input: NewMember, password: String) = api.createUser(input, password)
     override suspend fun webhook(id: Long) = api.webhooks(setOf(id)).getValue(id)
     override suspend fun webhooks(ids: Set<Long>) = api.webhooks(ids)
+    override suspend fun embeddedBot(id: Long) = api.embeddedBot(id)
+    override suspend fun updateEmbeddedBot(before: EmbeddedSnapshot, field: String, value: String) = api.updateEmbeddedBot(before, field, value)
     override suspend fun integrations(bot: OrganizationUser) = api.integrations(me.id, bot)
     override suspend fun integrationUrl(id: Long, form: IntegrationForm) = form.url(webOrigin, botKey(id, false))
     override suspend fun messageConversation(id: Long) = linkedMessage(id).conversation

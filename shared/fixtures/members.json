@@ -10,6 +10,7 @@
     {"user_id":7,"full_name":"Build reports","is_active":true,"role":400,"is_bot":true,"bot_owner_id":1,"bot_type":2,"email":"build-bot@demo.example.org","delivery_email":"build-bot@demo.example.org"},
     {"user_id":8,"full_name":"Robin Fox","is_active":false,"role":400,"is_bot":false,"is_imported_stub":false,"delivery_email":"robin@example.org"},
     {"user_id":9,"full_name":"Release notes","is_active":false,"role":400,"is_bot":true,"bot_owner_id":8,"bot_type":1,"email":"release-bot@demo.example.org"},
-    {"user_id":10,"full_name":"Dani Silva","is_active":true,"role":400,"is_bot":false,"is_imported_stub":true,"delivery_email":"dani@example.org"}
+    {"user_id":10,"full_name":"GIF helper","is_active":true,"role":400,"is_bot":true,"bot_owner_id":1,"bot_type":4,"email":"gif-helper-bot@demo.example.org"},
+    {"user_id":11,"full_name":"Dani Silva","is_active":true,"role":400,"is_bot":false,"is_imported_stub":true,"delivery_email":"dani@example.org"}
   ]
 }

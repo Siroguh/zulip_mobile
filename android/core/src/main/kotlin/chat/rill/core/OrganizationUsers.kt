@@ -176,6 +176,12 @@ data class UsersPanel(
 
     fun owner(bot: OrganizationUser) = byId[bot.botOwner]
     fun current(user: OrganizationUser) = byId[user.person.id] == user
+    fun canConfigureEmbedded(me: Long, bot: OrganizationUser): Boolean {
+        if (me <= 0 || bot.botKind != BotKind.Embedded || !bot.botIdentityKnown || bot.person.id <= 0 || bot.person.id == me ||
+            byId.size != users.size || UserAction.BotKey !in actions(me, bot)) return false
+        val actor = byId[me] ?: return false
+        return actor.accountKind == AccountKind.Human && !actor.deleted && !actor.imported && !actor.system
+    }
     internal fun creator(me: Long) = byId[me]?.takeIf {
         it.active && !it.deleted && !it.system && (it.role == UserRole.Owner || it.role == UserRole.Administrator)
     }
@@ -277,10 +283,12 @@ class OrganizationUsers internal constructor(private val client: ChatClient, pri
     }
     val exports = BotExports(client, scope) { mutable.value }
     val integrations = BotIntegrations(client, scope) { mutable.value }
+    val embedded = EmbeddedBots(client, scope) { mutable.value }
 
     internal fun apply(changes: Set<Change>) {
         creation.apply(changes)
         exports.apply(changes)
+        embedded.apply(changes)
         if (Change.Registered in changes || Change.Channels in changes || Change.Groups in changes || Change.People in changes)
             integrations.reload()
         val panel = mutable.value
@@ -368,7 +376,8 @@ class OrganizationUsers internal constructor(private val client: ChatClient, pri
     internal fun manage(target: OrganizationUser, back: () -> Unit) {
         val panel = mutable.value
         if (cache.queue == null || panel?.loading == true || panel?.edit != null || panel?.managed != null ||
-            creation.state.value != null || bots.state.value != null || integrations.state.value != null || exports.state.value != null) return
+            creation.state.value != null || bots.state.value != null || integrations.state.value != null || exports.state.value != null ||
+            embedded.state.value != null) return
         fromDirectory = panel != null
         returnToProfile = back
         mutable.value = (panel ?: UsersPanel()).copy(managed = target)
@@ -388,6 +397,7 @@ class OrganizationUsers internal constructor(private val client: ChatClient, pri
         if (!fromDirectory || cache.queue == null) return close()
         exports.close()
         integrations.close()
+        embedded.close()
         request?.cancel()
         mutable.value = panel.copy(managed = null, edit = null, loading = false)
         if (panel.loading || panel.edit?.saving == true || cache.users == null) open()
@@ -464,7 +474,8 @@ class OrganizationUsers internal constructor(private val client: ChatClient, pri
 
     fun begin(target: OrganizationUser, action: UserAction) {
         val panel = mutable.value ?: return
-        if (panel.loading || panel.edit != null || bots.state.value != null || creation.state.value != null || action !in panel.actions(client.me.id, target)) return
+        if (panel.loading || panel.edit != null || bots.state.value != null || creation.state.value != null ||
+            embedded.state.value != null || action !in panel.actions(client.me.id, target)) return
         mutable.value = panel.copy(edit = UserEdit(target, action))
         if (target.role == UserRole.Bot || action != UserAction.Rename && action != UserAction.ChangeRole) open()
     }
@@ -632,6 +643,7 @@ class OrganizationUsers internal constructor(private val client: ChatClient, pri
         bots.close()
         exports.close()
         integrations.close()
+        embedded.close()
         request?.cancel()
         mutable.value = null
     }

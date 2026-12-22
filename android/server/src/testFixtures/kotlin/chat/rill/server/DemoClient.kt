@@ -377,6 +377,17 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private fun topicPolicy() = Change.Topics(topicRules.copy(summarize = grant(OrganizationRule.Summarize)))
     private val demoKeys = mutableMapOf<Long, BotKey>()
     private val webhooks = mutableMapOf<Long, WebhookService>()
+    private var embedded = json.parseToJsonElement(load("embedded-bot-queue.json")).jsonObject.embeddedSnapshot(10)
+    override suspend fun embeddedBot(id: Long): EmbeddedSnapshot? {
+        val bot = accounts[id]?.entry() ?: throw ChatFailure(Problem.Forbidden)
+        if (!UsersPanel(organizationUsers()).canConfigureEmbedded(me.id, bot)) throw ChatFailure(Problem.Forbidden)
+        return embedded?.takeIf { it.id == id }
+    }
+    override suspend fun updateEmbeddedBot(before: EmbeddedSnapshot, field: String, value: String) {
+        if (embeddedBot(before.id) !== before || before.options.fields.singleOrNull() != field) throw ChatFailure(Problem.DirectoryChanged)
+        embedded = EmbeddedSnapshot(before.id, before.options, mapOf(field to value))
+        userUpdates.emit(setOf(Change.BotService(before.id)))
+    }
     private val integrations by lazy { json.parseToJsonElement(load("integration-queue.json")).jsonObject.integrations() }
     override suspend fun integrations(bot: OrganizationUser): IntegrationCatalog {
         if (!UsersPanel(organizationUsers(), level = level).canIntegrate(me.id, bot)) throw ChatFailure(Problem.Forbidden)

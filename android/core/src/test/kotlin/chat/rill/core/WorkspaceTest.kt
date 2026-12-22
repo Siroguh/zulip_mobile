@@ -6290,6 +6290,93 @@ class WorkspaceTest {
         assertEquals(listOf(7L), writes)
     }
 
+    @Test fun `embedded settings require a known active human owner or administrator and an ordinary embedded bot`() = runTest {
+        val actor = OrganizationUser(Person(1, "Alex"), UserRole.Member, true)
+        val bot = OrganizationUser(Person(10, "Helper"), UserRole.Bot, true, botOwner = 1, botKind = BotKind.Embedded)
+        fun allowed(user: OrganizationUser, target: OrganizationUser) = UsersPanel(listOf(user, target)).canConfigureEmbedded(1, target)
+        assertTrue(allowed(actor, bot))
+        assertFalse(allowed(actor, bot.copy(botOwner = 2)))
+        for (role in listOf(UserRole.Administrator, UserRole.Owner)) assertTrue(allowed(actor.copy(role = role), bot.copy(botOwner = 2)))
+        for (invalid in listOf(actor.copy(active = false), actor.copy(role = UserRole.Guest), actor.copy(role = UserRole.Bot),
+            actor.copy(botIdentityKnown = false), actor.copy(imported = true), actor.copy(deleted = true))) assertFalse(allowed(invalid, bot))
+        for (invalid in listOf(bot.copy(active = false), bot.copy(botKind = BotKind.Outgoing), bot.copy(system = true),
+            bot.copy(imported = true), bot.copy(deleted = true), bot.copy(botIdentityKnown = false))) assertFalse(allowed(actor, invalid))
+        assertFalse(UsersPanel(listOf(actor, bot, bot)).canConfigureEmbedded(1, bot))
+        assertFalse(NewBot("Helper", "helper", BotKind.Embedded).valid)
+        assertFalse(BotPolicy(legacy = 1).creationKinds(actor) { emptyList() }.contains(BotKind.Embedded))
+    }
+
+    @Test fun `embedded service checks ownership and exact configuration before saving and reconciles a lost reply once`() = runTest {
+        val actor = OrganizationUser(Person(1, "Alex"), UserRole.Member, true)
+        var bot = OrganizationUser(Person(10, "Helper"), UserRole.Bot, true, botOwner = 1, botKind = BotKind.Embedded)
+        var installed = "synthetic-before"
+        var writes = 0
+        var reads = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun organizationUsers() = listOf(actor, bot)
+            override suspend fun organizationUsersById(ids: Set<Long>) = organizationUsers()
+            override suspend fun embeddedBot(id: Long): EmbeddedSnapshot {
+                reads++
+                val result = EmbeddedSnapshot(id, EmbeddedOptions("service", listOf("key")), mapOf("key" to installed))
+                withContext(NonCancellable) { delay(10) }
+                return result
+            }
+            override suspend fun updateEmbeddedBot(before: EmbeddedSnapshot, field: String, value: String) {
+                assertEquals(10L, before.id)
+                assertEquals("key", field)
+                writes++
+                if (writes == 1) installed = value
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val users = OrganizationUsers(client, this)
+        val editor = users.embedded
+        fun panel() = requireNotNull(editor.state.value)
+        fun open() { editor.close(); editor.open(bot); advanceUntilIdle(); assertEquals(EmbeddedStep.Editing, panel().step) }
+        users.open(); advanceUntilIdle()
+        assertEquals(0, reads)
+        editor.open(bot); runCurrent(); editor.close(); advanceUntilIdle()
+        assertNull(editor.state.value)
+        open()
+        val stale = panel()
+        assertEquals(listOf("key"), editor.options(stale)?.fields)
+        assertFalse("service" in stale.toString() || installed in stale.toString())
+        editor.save(stale, "unknown", "never")
+        users.apply(setOf(Change.BotService(11)))
+        assertSame(stale, panel())
+        users.apply(setOf(Change.BotService(10)))
+        assertEquals(EmbeddedStep.Changed, panel().step)
+        assertNull(editor.options(stale))
+        open()
+        editor.save(stale, "key", "never")
+        installed = "concurrent edit"
+        editor.save(panel(), "key", "never"); advanceUntilIdle()
+        assertEquals(EmbeddedStep.Changed, panel().step)
+        open()
+        bot = bot.copy(botOwner = 2)
+        editor.save(panel(), "key", "never"); advanceUntilIdle()
+        assertEquals(EmbeddedStep.Changed, panel().step)
+        assertEquals(0, writes)
+        bot = bot.copy(botOwner = 1)
+        open()
+        val reviewed = panel()
+        editor.save(reviewed, "key", "  synthetic-after  ")
+        editor.save(reviewed, "key", "never")
+        advanceUntilIdle()
+        assertEquals(EmbeddedStep.Saved, panel().step)
+        assertTrue(installed == "  synthetic-after  ")
+        assertEquals(1, writes)
+        open()
+        editor.save(panel(), "key", ""); advanceUntilIdle()
+        assertEquals(EmbeddedStep.Unconfirmed, panel().step)
+        assertEquals(2, writes)
+        open()
+        editor.save(panel(), "key", "never"); runCurrent()
+        users.apply(setOf(Change.Disconnected)); advanceUntilIdle()
+        assertNull(editor.state.value)
+        assertEquals(2, writes)
+    }
+
     @Test fun `webhook editor discards stale loads, blocks conflicting destinations and checks bot ownership`() = runTest {
         val actor = OrganizationUser(Person(1, "Alex"), UserRole.Member, true)
         var bot = OrganizationUser(Person(10, "Bridge"), UserRole.Bot, true, botOwner = 1, botKind = BotKind.Outgoing)

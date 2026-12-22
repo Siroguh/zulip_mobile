@@ -84,6 +84,13 @@ internal fun UsersDialog(store: WorkspaceStore, me: Long, demo: Boolean, dispatc
         return
     }
     val setup by users.bots.state.collectAsStateWithLifecycle()
+    val embedded by users.embedded.state.collectAsStateWithLifecycle()
+    embedded?.let { editor ->
+        if (editor.bot.person.id in muted || !panel.canConfigureEmbedded(me, editor.bot))
+            LaunchedEffect(editor) { users.embedded.close() }
+        else EmbeddedBotDialog(users.embedded, editor, panel.loading)
+        return
+    }
     val integration by users.integrations.state.collectAsStateWithLifecycle()
     integration?.let { editor ->
         if (editor.bot.person.id in muted) LaunchedEffect(editor) { users.integrations.close() }
@@ -234,6 +241,9 @@ internal fun UsersDialog(store: WorkspaceStore, me: Long, demo: Boolean, dispatc
 private fun UserActions(users: OrganizationUsers, panel: UsersPanel, me: Long, user: OrganizationUser,
                         actions: List<UserAction>, dismiss: () -> Unit) {
     for (action in actions) {
+        if (action == UserAction.BotKey && panel.canConfigureEmbedded(me, user)) DropdownMenuItem(
+            text = { Text(stringResource(R.string.embedded_settings)) }, enabled = !panel.loading,
+            onClick = { dismiss(); users.embedded.open(user) })
         if (action == UserAction.BotKey && panel.canIntegrate(me, user)) DropdownMenuItem(
             text = { Text(stringResource(R.string.integration_url)) }, enabled = !panel.loading,
             onClick = { dismiss(); users.integrations.open(user) })

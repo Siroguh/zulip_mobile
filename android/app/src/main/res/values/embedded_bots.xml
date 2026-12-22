@@ -1,0 +1,14 @@
+<resources>
+    <string name="embedded_settings">Embedded bot settings</string>
+    <string name="embedded_service">Service: %1$s</string>
+    <string name="embedded_field">Service setting</string>
+    <string name="embedded_note">Stored values stay hidden. Replace one setting at a time. This can affect everyone who uses the bot.</string>
+    <string name="embedded_new_value">New value</string>
+    <string name="embedded_empty">Set to an empty value</string>
+    <string name="embedded_confirm">Replace the value of %1$s on the server? The other settings will stay the same.</string>
+    <string name="embedded_confirm_empty">Set %1$s to an empty string on the server? The setting will still exist.</string>
+    <string name="embedded_unavailable">The server lists no editable service settings for this bot.</string>
+    <string name="embedded_changed">The bot or its settings changed. Reopen the settings to review them.</string>
+    <string name="embedded_saved">Service setting saved.</string>
+    <string name="embedded_unconfirmed">Rill couldn’t confirm the change. Check with the bot owner before trying again.</string>
+</resources>

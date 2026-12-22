@@ -1,0 +1,6 @@
+{
+  "result":"success","msg":"",
+  "events":[{"id":1,"type":"realm_bot","op":"update","bot":{"user_id":10,"services":[
+    {"service_name":"giphy","config_data":{"key":"synthetic-event"}}
+  ]}}]
+}

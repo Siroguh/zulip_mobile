@@ -1845,6 +1845,79 @@ class ZulipTest {
         }
     }
 
+    @Test fun `embedded service reads match a single installed service and release every temporary queue`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val data = fixture("embedded-bot-queue")
+            val success = """{"result":"success"}"""
+            suspend fun snapshot(body: String, id: Long = 10): EmbeddedSnapshot? {
+                server.reply(body)
+                server.reply(success)
+                try { return client.embeddedBot(id) } finally {
+                    val register = server.takeRequest()
+                    assertEquals("/api/v1/register", register.url.encodedPath)
+                    assertEquals("""event_types=[]&fetch_event_types=["realm_bot","realm_embedded_bots"]""",
+                        java.net.URLDecoder.decode(register.body!!.utf8(), "UTF-8"))
+                    val release = server.takeRequest()
+                    assertEquals("DELETE", release.method)
+                    assertEquals("/api/v1/events", release.url.encodedPath)
+                    assertEquals("queue_id=embedded", release.body!!.utf8())
+                }
+            }
+            val before = requireNotNull(snapshot(data))
+            assertEquals("giphy", before.options.name)
+            assertEquals(listOf("key"), before.options.fields)
+            assertFalse("synthetic" in before.toString() || "giphy" in before.options.toString())
+            assertNull(snapshot(data, 7))
+            assertNull(snapshot(data.replace("\"key\":\"synthetic-template\"", "")))
+            val extra = data.replace("\"synthetic-installed\"", "\"synthetic-installed\",\"legacy\":\"unused\"")
+            assertEquals(listOf("key"), snapshot(extra)?.options?.fields)
+            val expanded = extra.replace("\"synthetic-template\"", "\"synthetic-template\",\"language\":\"en\"")
+            assertEquals(listOf("key", "language"), snapshot(expanded)?.options?.fields)
+            assertNull(snapshot(data.replace("realm_embedded_bots", "missing")))
+            assertNull(snapshot(data.replace("\"name\":\"converter\"", "\"name\":\"giphy\"")))
+            assertNull(snapshot(data.replace("\"service_name\":\"giphy\"", "\"service_name\":\"unknown\"")))
+            for (bad in listOf(data.replace("\"user_id\":7", "\"user_id\":10"), data.replace("\"user_id\":10", "\"user_id\":99"),
+                data.replace("\"synthetic-installed\"", "123"), data.replace("\"synthetic-template\"", "[]"),
+                data.replace("[{\"service_name\"", "[{}, {\"service_name\""), data.replace("\"service_name\"", "\"base_url\""))) {
+                assertTrue(runCatching { snapshot(bad) }.exceptionOrNull() is ChatFailure)
+            }
+            val count = server.requestCount
+            assertTrue(runCatching { client.updateEmbeddedBot(before, "unknown", "never") }.exceptionOrNull() is ChatFailure)
+            assertEquals(count, server.requestCount)
+            for (value in listOf("  a&é+\"b  ", "")) {
+                server.reply(success)
+                client.updateEmbeddedBot(before, "key", value)
+                val patch = server.takeRequest()
+                assertEquals("PATCH", patch.method)
+                assertEquals("/api/v1/bots/10", patch.url.encodedPath)
+                assertNull(patch.url.query)
+                assertTrue(java.net.URLDecoder.decode(patch.body!!.utf8(), "UTF-8") == "config_data=" + json.encodeToString(mapOf("key" to value)))
+            }
+            server.reply("""{"result":"success","ignored_parameters_unsupported":["config_data"]}""")
+            assertTrue(runCatching { client.updateEmbeddedBot(before, "key", "value") }.exceptionOrNull() is ChatFailure)
+        }
+    }
+
+    @Test fun `embedded settings stay out of foreground registration and service events are reduced to IDs`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply("""{"queue_id":"events","last_event_id":-1,"zulip_feature_level":524}""")
+            server.reply(fixture("embedded-bot-events"))
+            server.reply("""{"result":"success"}""")
+            val changes = withTimeout(5_000) { client.changes().take(2).toList() }
+            val fetch = server.takeRequest().body!!.utf8().substringAfter("fetch_event_types=").substringBefore('&')
+            assertFalse("realm_bot" in fetch || "realm_embedded_bots" in fetch)
+            assertEquals(setOf(Change.BotService(10)), changes.last())
+        }
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val before = requireNotNull(demo.embeddedBot(10))
+        demo.updateEmbeddedBot(before, "key", "synthetic-replacement")
+        assertNotSame(before, demo.embeddedBot(10))
+        assertTrue(runCatching { demo.updateEmbeddedBot(before, "key", "stale") }.exceptionOrNull() is ChatFailure)
+        assertTrue(runCatching { demo.embeddedBot(7) }.exceptionOrNull() is ChatFailure)
+    }
+
     @Test fun `webhook snapshots release queues even on failure and updates preserve legacy request formats`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
@@ -2059,10 +2132,11 @@ class ZulipTest {
             assertEquals("maya@example.org", find(UserFilter.Active, "MAYA@").single().visibleEmail)
             assertNull(find(UserFilter.Active, "#6").single().visibleEmail)
             assertTrue(find(UserFilter.Active, "@demo.example.org").isEmpty())
-            assertEquals(10L, find(UserFilter.Imported, "dani@").single().person.id)
-            assertTrue(find(UserFilter.Members, "#10").isEmpty())
+            assertEquals(11L, find(UserFilter.Imported, "dani@").single().person.id)
+            assertTrue(find(UserFilter.Members, "#11").isEmpty())
             assertEquals(UserRole.Administrator, users.single { it.person.id == 5L }.role)
-            val incoming = users.single { it.role == UserRole.Bot && it.active }
+            val incoming = users.single { it.role == UserRole.Bot && it.active && it.person.id == 7L }
+            assertEquals(BotKind.Embedded, users.single { it.person.id == 10L }.botKind)
             assertEquals(1L, incoming.botOwner)
             assertEquals(BotKind.Incoming, incoming.botKind)
             assertEquals(8L, users.single { !it.active && it.role != UserRole.Bot }.person.id)

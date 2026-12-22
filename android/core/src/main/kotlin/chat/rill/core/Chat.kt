@@ -260,6 +260,8 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun createBot(input: NewBot): Long
     suspend fun webhook(id: Long): WebhookService
     suspend fun webhooks(ids: Set<Long>): Map<Long, WebhookService> = ids.associateWith { webhook(it) }
+    suspend fun embeddedBot(id: Long): EmbeddedSnapshot? = throw ChatFailure(Problem.Forbidden)
+    suspend fun updateEmbeddedBot(before: EmbeddedSnapshot, field: String, value: String): Unit = throw ChatFailure(Problem.Forbidden)
     suspend fun integrations(bot: OrganizationUser): IntegrationCatalog
     suspend fun integrationUrl(id: Long, form: IntegrationForm): String
     suspend fun messages(feed: Feed, position: Position = Position.Latest, limit: Int = 75): Page

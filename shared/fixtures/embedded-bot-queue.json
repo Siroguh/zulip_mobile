@@ -1,0 +1,11 @@
+{
+  "result":"success","msg":"","queue_id":"embedded","last_event_id":-1,
+  "realm_embedded_bots":[
+    {"name":"converter","config":{}},
+    {"name":"giphy","config":{"key":"synthetic-template"}}
+  ],
+  "realm_bots":[
+    {"user_id":7,"services":[]},
+    {"user_id":10,"services":[{"service_name":"giphy","config_data":{"key":"synthetic-installed"}}]}
+  ]
+}

@@ -1,0 +1,14 @@
+<resources>
+    <string name="embedded_settings">Ajustes del bot integrado</string>
+    <string name="embedded_service">Servicio: %1$s</string>
+    <string name="embedded_field">Ajuste del servicio</string>
+    <string name="embedded_note">Los valores guardados permanecen ocultos. Sustituye un ajuste a la vez. Esto puede afectar a todas las personas que usan el bot.</string>
+    <string name="embedded_new_value">Nuevo valor</string>
+    <string name="embedded_empty">Establecer un valor vacío</string>
+    <string name="embedded_confirm">¿Sustituir el valor de %1$s en el servidor? Los demás ajustes se mantendrán.</string>
+    <string name="embedded_confirm_empty">¿Establecer una cadena vacía como valor de %1$s en el servidor? El ajuste seguirá existiendo.</string>
+    <string name="embedded_unavailable">El servidor no indica ningún ajuste de servicio editable para este bot.</string>
+    <string name="embedded_changed">El bot o sus ajustes han cambiado. Vuelve a abrir los ajustes para revisarlos.</string>
+    <string name="embedded_saved">Se ha guardado el ajuste del servicio.</string>
+    <string name="embedded_unconfirmed">Rill no pudo confirmar el cambio. Consulta con el propietario del bot antes de volver a intentarlo.</string>
+</resources>
