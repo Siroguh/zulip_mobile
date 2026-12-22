@@ -1,0 +1,12 @@
+{
+  "result":"success","msg":"",
+  "members":[
+    {"user_id":1,"full_name":"Alex Miller","is_active":true,"role":100,"is_bot":false},
+    {"user_id":21,"full_name":"Build alerts","is_active":true,"role":300,"is_bot":true,"bot_owner_id":1,"bot_type":3},
+    {"user_id":22,"full_name":"Legacy reports","is_active":true,"role":400,"is_bot":true,"bot_owner_id":null,"bot_type":1},
+    {"user_id":23,"full_name":"Notifications","is_active":true,"role":400,"is_bot":true,"is_system_bot":true,"bot_owner_id":null,"bot_type":1},
+    {"user_id":24,"full_name":"Partial record","is_active":true,"is_bot":true},
+    {"user_id":25,"full_name":"Remote alerts","is_active":true,"role":400,"is_bot":true,"bot_owner_id":89,"bot_type":2},
+    {"user_id":26,"full_name":"Future service","is_active":true,"role":999,"is_bot":true,"bot_owner_id":1,"bot_type":99}
+  ]
+}

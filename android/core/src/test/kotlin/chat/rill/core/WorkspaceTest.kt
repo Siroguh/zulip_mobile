@@ -13612,6 +13612,48 @@ class WorkspaceTest {
         }
     }
 
+    @Test fun `linked bot listings keep the directory on Back and recheck filters after a transfer or role change`() = runTest {
+        var owner = OrganizationUser(Person(2, "Sam"), UserRole.Member, true)
+        var bot = OrganizationUser(Person(7, "Build"), UserRole.Bot, true, botOwner = 2,
+            botKind = BotKind.Incoming, botRole = UserRole.Member)
+        val client = object : ChatClient by Client() {
+            override suspend fun organizationUsers() = listOf(OrganizationUser(me, UserRole.Owner, true), owner, bot).also { delay(10) }
+            override suspend fun profile(id: Long) = Profile(bot.person, UserRole.Bot, accountKind = AccountKind.Bot)
+        }
+        val store = WorkspaceStore(client, this)
+        store.mutes.apply(emptySet())
+        store.links.open(workspaceLink("#organization/bots", store.links.origin)!!)
+        advanceUntilIdle()
+        fun panel() = requireNotNull(store.users.state.value)
+        val listing = UserListing(requireNotNull(panel().initialDirectory), order = UserOrder.LastActive, search = "build",
+            botOwner = ProfileOwner.Assigned(2), botRole = UserRole.Member, botKind = BotKind.Incoming)
+        suspend fun results(selection: UserListing = listing) =
+            panel().results(selection, client.me.id, emptySet(), store.availability, PrivacyState()).first()
+        assertEquals(UserResults(listOf(bot)), results())
+        store.dispatch(Action.ViewProfile(bot.person)); advanceUntilIdle()
+        assertEquals(bot.person, store.profiles.state.value?.profile?.person)
+        store.profiles.back()
+        assertEquals(DirectoryLink.Bots, panel().initialDirectory)
+        assertEquals(UserResults(listOf(bot)), results())
+        owner = owner.copy(person = Person(2, "Lee"))
+        store.users.apply(setOf(Change.People)); advanceUntilIdle()
+        assertTrue(panel().botOwners(false, emptySet(), "Sam").isEmpty())
+        assertEquals(UserResults(listOf(bot)), results())
+        store.users.open(); runCurrent()
+        bot = bot.copy(botOwner = client.me.id)
+        store.users.apply(setOf(Change.People))
+        assertTrue(results().rows.isEmpty())
+        advanceUntilIdle()
+        assertEquals(DirectoryLink.Bots, panel().initialDirectory)
+        assertTrue(results().rows.isEmpty())
+        val mine = listing.copy(directory = DirectoryLink.MyBots)
+        assertEquals(UserResults(listOf(bot)), results(mine))
+        bot = bot.copy(botRole = UserRole.Guest)
+        store.users.apply(setOf(Change.People)); advanceUntilIdle()
+        assertTrue(results(mine).rows.isEmpty())
+        assertEquals(UserResults(listOf(bot)), results(mine.copy(botRole = UserRole.Guest)))
+    }
+
     @Test fun `imported directory keeps the link while a visibility change supersedes a pending refresh`() = runTest {
         var person = OrganizationUser(Person(2, "Maya"), UserRole.Member, true, imported = true, deliveryEmail = "shown@example.org")
         val client = object : ChatClient by Client() {

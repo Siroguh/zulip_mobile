@@ -68,6 +68,55 @@ class UserIndexTest {
         assertEquals(listOf(5L), ids(DirectoryLink.Bots))
     }
 
+    @Test fun `bot filters intersect exact ownership type role search and activity independently of people filters`() = runBlocking {
+        val first = OrganizationUser(Person(1, "Sam"), UserRole.Owner, true)
+        val second = OrganizationUser(Person(2, "Sam"), UserRole.Member, false, deliveryEmail = "sam2@example.org")
+        val bot = OrganizationUser(Person(20, "Build"), UserRole.Bot, true, botOwner = 2, botKind = BotKind.Incoming,
+            botRole = UserRole.Administrator, botEmail = "ci-bot@example.org")
+        val panel = UsersPanel(listOf(first, second, bot,
+            bot.copy(person = Person(21, "Build mine"), botOwner = 1),
+            bot.copy(person = Person(22, "Build owner"), botRole = UserRole.Owner),
+            bot.copy(person = Person(23, "Build embedded"), botKind = BotKind.Embedded),
+            bot.copy(person = Person(24, "Build retired"), active = false),
+        ).orderedIndex())
+        val other = ProfileOwner.Assigned(2)
+        val listing = UserListing(DirectoryLink.Bots, role = UserFilter.Owners, search = " BuILd ",
+            botOwner = other, botKind = BotKind.Incoming, botRole = UserRole.Administrator)
+        fun ids(selection: UserListing, muted: Set<Long> = emptySet()) = panel.matching(selection, 1, muted).map { it.person.id }
+        assertEquals(listOf(ProfileOwner.Assigned(1), other), panel.botOwners(false, emptySet(), "SAM"))
+        assertEquals(listOf(other), panel.botOwners(false, emptySet(), "SAM2@"))
+        assertEquals(listOf(other), panel.botOwners(true, emptySet(), " #2 "))
+        assertEquals(listOf(20L), ids(listing))
+        assertEquals(listOf(20L), ids(listing.copy(search = "CI-bot@")))
+        assertEquals(listOf(20L), ids(listing.copy(search = "#20")))
+        assertTrue(ids(listing.copy(search = "Sam")).isEmpty())
+        assertTrue(ids(listing, setOf(20)).isEmpty())
+        assertEquals(listOf(21L), ids(listing.copy(directory = DirectoryLink.MyBots)))
+        assertEquals(listOf(22L), ids(listing.copy(botRole = UserRole.Owner)))
+        assertEquals(listOf(23L), ids(listing.copy(botKind = BotKind.Embedded)))
+        assertEquals(listOf(24L), ids(listing.copy(inactiveBots = true)))
+        assertEquals(listOf(1L), ids(listing.copy(directory = DirectoryLink.Active, search = "")))
+        assertEquals(listOf(20L, 23L, 21L, 22L), ids(UserListing(DirectoryLink.Bots)))
+    }
+
+    @Test fun `unavailable owners never appear by name email or ID and do not match a stale identity`() = runBlocking {
+        val owner = OrganizationUser(Person(2, "Lee"), UserRole.Member, true, deliveryEmail = "private@example.org")
+        val bot = OrganizationUser(Person(20, "Reports"), UserRole.Bot, true, botOwner = 2)
+        val listing = UserListing(DirectoryLink.Bots, botOwner = ProfileOwner.Assigned(2))
+        for (row in listOf(owner, owner.copy(deleted = true), owner.copy(imported = true), owner.copy(system = true),
+            owner.copy(role = UserRole.Bot), owner.copy(botIdentityKnown = false), owner.copy(person = Person(2, " ")), null)) {
+            val panel = UsersPanel(listOfNotNull(row, bot))
+            val muted = if (row == owner) setOf(2L) else emptySet()
+            assertNull(panel.visibleOwner(2, muted))
+            assertTrue(panel.matching(listing, 1, muted).isEmpty())
+            assertEquals(listOf(bot), panel.matching(listing.copy(botOwner = ProfileOwner.Unavailable), 1, muted))
+            for (query in listOf("Lee", "#2", "private@")) assertTrue(panel.botOwners(false, muted, query).isEmpty())
+        }
+        val panel = UsersPanel(listOf(owner, bot))
+        assertTrue(panel.botOwners(false, setOf(20L), "").isEmpty())
+        assertEquals(listOf(ProfileOwner.Unavailable), panel.botOwners(false, setOf(2L), ""))
+    }
+
     @Test fun `people sort by authority numeric id or visible address with stable name and id ties`() = runBlocking {
         val rows = listOf(
             OrganizationUser(Person(20, "Sam"), UserRole.Member, true, deliveryEmail = "a@example.org"),

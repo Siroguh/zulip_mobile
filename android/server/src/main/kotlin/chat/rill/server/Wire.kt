@@ -14,7 +14,8 @@ internal data class User(
     @SerialName("is_active") val active: Boolean = true,
     val role: Int = 0,
     @SerialName("is_bot") val botFlag: Boolean? = null,
-    @SerialName("bot_owner_id") val owner: Long? = null,
+    // As on profiles, explicit null means no owner; omission leaves the owner unknown.
+    @SerialName("bot_owner_id") val owner: Long? = 0,
     @SerialName("is_imported_stub") val imported: Boolean = false,
     @SerialName("bot_type") val botType: Int? = null,
     @SerialName("is_system_bot") val system: Boolean = false,
@@ -28,9 +29,11 @@ internal data class User(
     val bot get() = botFlag == true
     val accountKind get() = botFlag.accountKind()
     fun person() = Person(id, name)
-    fun entry() = OrganizationUser(person(), userRole(role, bot), active, owner, imported, if (bot) botType.botKind() else null,
+    fun entry() = OrganizationUser(person(), userRole(role, bot), active, owner?.takeIf { bot && it > 0 && it != id }, imported,
+        if (bot) botType.botKind() else null,
         system || crossRealm, deleted, if (bot) userRole(role, false) else null, email.takeIf { bot }, avatar.takeIf { bot },
         botIdentityKnown = botFlag != null && !joined.isPlaceholderDate(),
+        botOwnerKnown = !bot || owner == null || owner > 0 && owner != id,
         deliveryEmail = deliveryEmail?.takeUnless {
             it.isBlank() || botFlag == null || joined.isPlaceholderDate() || deleted || system || crossRealm
         })

@@ -496,6 +496,12 @@
     <string name="guests">Invitados</string>
     <string name="all_bots">Todos los bots</string>
     <string name="my_bots">Mis bots</string>
+    <string name="filter_bot_owner">Propietario del bot</string>
+    <string name="all_bot_owners">Todos los propietarios</string>
+    <string name="selected_owner_unavailable">El propietario seleccionado ya no está disponible</string>
+    <string name="all_bot_types">Todos los tipos</string>
+    <string name="unknown_bot_type">Tipo de bot desconocido</string>
+    <string name="unknown_bot_role">Rol desconocido</string>
     <string name="generic_bot">Bot genérico</string>
     <string name="incoming_bot">Webhook entrante</string>
     <string name="outgoing_bot">Webhook saliente</string>

@@ -2153,6 +2153,25 @@ class ZulipTest {
         }
     }
 
+    @Test fun `bot directory separates legacy system omitted and inaccessible owners and unknown values`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("bot-directory"))
+            val panel = UsersPanel(client.organizationUsers())
+            assertEquals("/api/v1/users", server.takeRequest().url.encodedPath)
+            fun ids(owner: ProfileOwner.Identity? = null, kind: BotKind? = null, role: UserRole? = null) =
+                panel.matching(UserListing(DirectoryLink.Bots, botOwner = owner, botKind = kind, botRole = role),
+                    client.me.id, emptySet()).map { it.person.id }
+            assertEquals(listOf(21L), ids(ProfileOwner.Assigned(1), BotKind.Outgoing, UserRole.Moderator))
+            assertEquals(listOf(22L), ids(ProfileOwner.None))
+            assertEquals(listOf(23L), ids(ProfileOwner.System))
+            assertEquals(listOf(24L, 25L), ids(ProfileOwner.Unavailable))
+            assertTrue(ids(ProfileOwner.Assigned(89)).isEmpty())
+            assertEquals(listOf(24L, 26L), ids(kind = BotKind.Unknown, role = UserRole.Unknown))
+            assertEquals(listOf(22L, 23L, 25L), ids(role = UserRole.Member))
+        }
+    }
+
     @Test fun `self deactivation distinguishes the last owner from the last user and requires explicit success`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

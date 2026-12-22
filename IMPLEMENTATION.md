@@ -205,7 +205,7 @@
 ## Lower priority
 
 - [x] Navigate between conversation headings, dates and unread messages with TalkBack.
-- [ ] Find bots by owner, type or role.
+- [x] Find bots by owner, type or role.
 - [ ] Find invitations that are about to expire.
 - [ ] Find custom emoji by creator.
 - [ ] Open Zulip support, integration documentation and feedback options from Help.

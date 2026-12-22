@@ -495,6 +495,12 @@
     <string name="guests">Guests</string>
     <string name="all_bots">All bots</string>
     <string name="my_bots">My bots</string>
+    <string name="filter_bot_owner">Bot owner</string>
+    <string name="all_bot_owners">All owners</string>
+    <string name="selected_owner_unavailable">Selected owner is no longer available</string>
+    <string name="all_bot_types">All types</string>
+    <string name="unknown_bot_type">Unknown bot type</string>
+    <string name="unknown_bot_role">Unknown role</string>
     <string name="generic_bot">Generic bot</string>
     <string name="incoming_bot">Incoming webhook</string>
     <string name="outgoing_bot">Outgoing webhook</string>

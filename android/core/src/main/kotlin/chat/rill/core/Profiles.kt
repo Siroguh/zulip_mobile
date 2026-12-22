@@ -22,12 +22,17 @@ data class ProfileField(
 }
 
 sealed interface ProfileOwner {
-    data object System : ProfileOwner
-    data object None : ProfileOwner
-    data object Unavailable : ProfileOwner
-    data class Assigned(val id: Long) : ProfileOwner
+    // Directory selections retain only an identity; resolve names against the current directory and mutes.
+    sealed interface Identity : ProfileOwner
+    data object System : Identity
+    data object None : Identity
+    data object Unavailable : Identity
+    data class Assigned(val id: Long) : Identity
     data class Visible(val person: Person, val active: Boolean) : ProfileOwner
 }
+
+internal val OrganizationUser.visibleAsOwner get() = person.name.isNotBlank() && accountKind == AccountKind.Human &&
+    !system && !deleted && !imported
 
 data class ProfileBot(val kind: BotKind, val owner: ProfileOwner)
 
@@ -316,8 +321,7 @@ class Profiles internal constructor(private val client: ChatClient, private val 
             if (index != null) index.byId[id] else client.organizationUsersById(setOf(id)).singleOrNull()
         } catch (_: ChatFailure) { null }
         currentCoroutineContext().ensureActive()
-        val owner = if (row != null && version == cache.directoryVersion && allowed() && row.person.id == id &&
-            row.person.name.isNotBlank() && row.accountKind == AccountKind.Human && !row.system && !row.deleted && !row.imported)
+        val owner = if (row != null && version == cache.directoryVersion && allowed() && row.person.id == id && row.visibleAsOwner)
             ProfileOwner.Visible(row.person, row.active) else ProfileOwner.Unavailable
         val panel = mutable.value ?: return
         val current = panel.profile ?: return

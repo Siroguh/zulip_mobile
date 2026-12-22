@@ -10,6 +10,7 @@ data class OrganizationUser(
     val botRole: UserRole? = null, val botEmail: String? = null, val botAvatar: String? = null,
     val botIdentityKnown: Boolean = role != UserRole.Unknown,
     val deliveryEmail: String? = null,
+    val botOwnerKnown: Boolean = true,
 ) {
     val accountKind get() = when {
         role == UserRole.Bot -> AccountKind.Bot
@@ -33,6 +34,9 @@ data class UserListing(
     val order: UserOrder = UserOrder.Name,
     val search: String = "",
     val inactiveBots: Boolean = false,
+    val botOwner: ProfileOwner.Identity? = null,
+    val botKind: BotKind? = null,
+    val botRole: UserRole? = null,
 ) {
     val bots get() = directory == DirectoryLink.Bots || directory == DirectoryLink.MyBots
     val inactive get() = directory.inactive || bots && inactiveBots
@@ -43,6 +47,14 @@ data class UserListing(
 }
 
 private val byUserName = compareBy<OrganizationUser, String>(String.CASE_INSENSITIVE_ORDER) { it.person.name }.thenBy { it.person.id }
+
+private class DirectorySearch(search: String) {
+    private val query = search.trim()
+    val empty = query.isEmpty()
+    private val id = query.removePrefix("#").let { digits -> digits.toLongOrNull()?.takeIf { it.toString() == digits } }
+    fun matches(user: OrganizationUser) = empty || user.person.id == id || user.person.name.contains(query, true) ||
+        user.visibleEmail?.contains(query, true) == true
+}
 
 data class UserResults(val rows: List<OrganizationUser>, val activity: Map<Long, Long> = emptyMap())
 
@@ -137,16 +149,15 @@ class UserIndex(val rows: List<OrganizationUser>) {
             }
             else -> group.rows(filter)
         }
-        val query = search.trim()
-        if (query.isEmpty() && muted.isEmpty() && filter != UserFilter.MyBots) return source
-        val digits = query.removePrefix("#")
-        val id = digits.toLongOrNull()?.takeIf { it.toString() == digits }
+        val query = DirectorySearch(search)
+        if (query.empty && muted.isEmpty() && filter != UserFilter.MyBots) return source
         return source.filter { user ->
-            (filter != UserFilter.MyBots || user.botOwner == me) && user.person.id !in muted &&
-                (query.isEmpty() || user.person.id == id || user.person.name.contains(query, true) ||
-                    user.visibleEmail?.contains(query, true) == true)
+            (filter != UserFilter.MyBots || user.botOwnerKnown && user.botOwner == me && !user.system) &&
+                user.person.id !in muted && query.matches(user)
         }
     }
+
+    internal fun bots(inactive: Boolean) = (if (inactive) deactivated else active).rows(UserFilter.Bots)
 }
 
 internal suspend fun List<OrganizationUser>.orderedIndex(): UserIndex {
@@ -175,6 +186,35 @@ data class UsersPanel(
     private val ownerCount get() = index.ownerCount
 
     fun owner(bot: OrganizationUser) = byId[bot.botOwner]
+    fun visibleOwner(id: Long, muted: Set<Long>) = byId[id]?.takeIf { id > 0 && id !in muted && it.visibleAsOwner }
+
+    fun ownerIdentity(bot: OrganizationUser, muted: Set<Long>): ProfileOwner.Identity {
+        val id = bot.botOwner
+        return when {
+            bot.system -> ProfileOwner.System
+            !bot.botOwnerKnown -> ProfileOwner.Unavailable
+            id == null -> ProfileOwner.None
+            id == bot.person.id || visibleOwner(id, muted) == null -> ProfileOwner.Unavailable
+            else -> ProfileOwner.Assigned(id)
+        }
+    }
+
+    // Keep the owner picker independent of the bot keyword, type and role, including when those have no matches.
+    suspend fun botOwners(inactive: Boolean, muted: Set<Long>, search: String): List<ProfileOwner.Identity> {
+        fun select(): List<ProfileOwner.Identity> {
+            val query = DirectorySearch(search)
+            val owners = index.bots(inactive).asSequence().filter { it.person.id !in muted }
+                .map { ownerIdentity(it, muted) }.toSet()
+            val people = owners.filterIsInstance<ProfileOwner.Assigned>().map { byId.getValue(it.id) }
+                .filter(query::matches).sortedWith(byUserName)
+            return buildList {
+                if (query.empty) addAll(owners.filterNot { it is ProfileOwner.Assigned })
+                people.mapTo(this) { ProfileOwner.Assigned(it.person.id) }
+            }
+        }
+        return if (users.size < 512) select() else withContext(Dispatchers.Default) { select() }
+    }
+
     fun current(user: OrganizationUser) = byId[user.person.id] == user
     fun canConfigureEmbedded(me: Long, bot: OrganizationUser): Boolean {
         if (me <= 0 || bot.botKind != BotKind.Embedded || !bot.botIdentityKnown || bot.person.id <= 0 || bot.person.id == me ||
@@ -190,6 +230,7 @@ data class UsersPanel(
         return level >= 30 && !botDomain.isNullOrBlank() && actor.active && actor.role !in setOf(UserRole.Guest, UserRole.Bot, UserRole.Unknown)
     }
     fun ownerState(bot: OrganizationUser) = when {
+        !bot.botOwnerKnown -> BotOwnerState.Unknown
         bot.botOwner == null -> BotOwnerState.Unchanged
         owner(bot) == null -> BotOwnerState.Unknown
         owner(bot)?.active == false -> BotOwnerState.Transfer
@@ -253,9 +294,21 @@ data class UsersPanel(
     fun matching(filter: UserFilter, inactive: Boolean, search: String, me: Long, muted: Set<Long>,
                  role: UserFilter = UserFilter.People) = index.matching(filter, inactive, search, me, muted, role)
 
+    fun matching(listing: UserListing, me: Long, muted: Set<Long>): List<OrganizationUser> {
+        val rows = matching(listing.directory.filter, listing.inactive, listing.search, me, muted, listing.role)
+        if (!listing.bots) return rows
+        val owner = listing.botOwner.takeIf { listing.directory == DirectoryLink.Bots }
+        if (owner == null && listing.botKind == null && listing.botRole == null) return rows
+        return rows.filter { bot ->
+            (listing.botKind == null || listing.botKind == (bot.botKind ?: BotKind.Unknown)) &&
+                (listing.botRole == null || listing.botRole == (bot.botRole ?: UserRole.Unknown)) &&
+                (owner == null || owner == ownerIdentity(bot, muted))
+        }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     fun results(listing: UserListing, me: Long, muted: Set<Long>, availability: Availability, privacy: PrivacyState): Flow<UserResults> = flow {
-        fun select() = matching(listing.directory.filter, listing.inactive, listing.search, me, muted, listing.role)
+        fun select() = matching(listing, me, muted)
         val matches = if (users.size < 512) select() else withContext(Dispatchers.Default) { select() }
         val order = listing.effectiveOrder
         if (order == UserOrder.LastActive) {

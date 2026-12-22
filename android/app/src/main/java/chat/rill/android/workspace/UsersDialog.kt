@@ -57,14 +57,68 @@ private val UserOrder.label get() = when (this) {
 
 @Composable
 internal fun botOwnerLabel(panel: UsersPanel, bot: OrganizationUser): String {
-    val owner = panel.owner(bot)
-    return when {
-        bot.system -> stringResource(R.string.system_bot)
-        bot.botOwner == null -> stringResource(R.string.no_bot_owner)
-        owner == null || owner.person.id in LocalMutedUsers.current -> stringResource(R.string.unknown_bot_owner)
-        else -> stringResource(if (owner.active) R.string.bot_owner else R.string.inactive_bot_owner, owner.person.name)
+    return ownerLabel(panel, panel.ownerIdentity(bot, LocalMutedUsers.current), row = true)
+}
+
+@Composable
+private fun ownerLabel(panel: UsersPanel, identity: ProfileOwner.Identity?, row: Boolean = false): String = when (identity) {
+    null -> stringResource(R.string.all_bot_owners)
+    ProfileOwner.System -> stringResource(R.string.system_bot)
+    ProfileOwner.None -> stringResource(R.string.no_bot_owner)
+    ProfileOwner.Unavailable -> stringResource(R.string.unknown_bot_owner)
+    is ProfileOwner.Assigned -> {
+        val owner = panel.visibleOwner(identity.id, LocalMutedUsers.current)
+        if (owner == null) stringResource(R.string.selected_owner_unavailable) else {
+            val name = stringResource(R.string.user_identity, owner.person.name, owner.person.id)
+            when {
+                row -> stringResource(if (owner.active) R.string.bot_owner else R.string.inactive_bot_owner, name)
+                owner.active -> name
+                else -> stringResource(R.string.invite_inactive, name)
+            }
+        }
     }
 }
+
+@Composable
+private fun BotOwnerFilter(panel: UsersPanel, listing: UserListing, change: (ProfileOwner.Identity?) -> Unit) {
+    var picking by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    GroupRow(stringResource(R.string.filter_bot_owner), ownerLabel(panel, listing.botOwner)) {
+        focus.clearFocus()
+        picking = true
+    }
+    if (!picking) return
+    val muted = LocalMutedUsers.current
+    var query by remember { mutableStateOf("") }
+    var choices by remember(panel.users, muted, listing.inactive, query) { mutableStateOf<List<ProfileOwner.Identity>?>(null) }
+    LaunchedEffect(panel.users, muted, listing.inactive, query) {
+        choices = panel.botOwners(listing.inactive, muted, query)
+    }
+    fun choose(owner: ProfileOwner.Identity?) {
+        picking = false
+        change(owner)
+    }
+    AlertDialog(onDismissRequest = { picking = false }, containerColor = palette.surface,
+        modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
+        title = { Text(stringResource(R.string.filter_bot_owner), style = type.titleLarge) },
+        text = { Column(Modifier.fillMaxWidth()) {
+            Field(query, { query = it }, stringResource(R.string.directory_search), icon = R.drawable.ms_search) {
+                if (query.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { query = "" }
+            }
+            val owners = choices
+            LazyColumn(state = remember(query) { LazyListState() }) {
+                item { RuleChoice(ownerLabel(panel, null), listing.botOwner == null, true) { choose(null) } }
+                if (panel.loading || owners == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                else if (owners.isEmpty()) item { Text(stringResource(R.string.no_matches)) }
+                else items(owners) { owner ->
+                    RuleChoice(ownerLabel(panel, owner), listing.botOwner == owner, true) { choose(owner) }
+                }
+            }
+        } }, confirmButton = { TextButton({ picking = false }) { Text(stringResource(R.string.back)) } })
+}
+
+private val botTypes = listOf<BotKind?>(null) + BotKind.entries
+private val botRoles = listOf<UserRole?>(null) + UserRole.entries.filterNot { it == UserRole.Bot }
 
 @Composable
 internal fun UsersDialog(store: WorkspaceStore, me: Long, demo: Boolean, dispatch: (Action) -> Unit) {
@@ -160,6 +214,19 @@ internal fun UsersDialog(store: WorkspaceStore, me: Long, demo: Boolean, dispatc
                     }
                     if (listing.bots) {
                         Option(listing.inactive, R.string.inactive_users, true) { focus.clearFocus(); listing = listing.copy(inactiveBots = it) }
+                        if (listing.directory == DirectoryLink.Bots) BotOwnerFilter(panel, listing) { listing = listing.copy(botOwner = it) }
+                        SelectSetting(R.string.bot_type, listing.botKind, botTypes, true, {
+                            stringResource(if (it == null) R.string.all_bot_types else it.typeLabel ?: R.string.unknown_bot_type)
+                        }) {
+                            focus.clearFocus()
+                            listing = listing.copy(botKind = it)
+                        }
+                        SelectSetting(R.string.filter_role, listing.botRole, botRoles, true, {
+                            stringResource(if (it == null) R.string.all_roles else it.label ?: R.string.unknown_bot_role)
+                        }) {
+                            focus.clearFocus()
+                            listing = listing.copy(botRole = it)
+                        }
                     } else {
                         SelectSetting(R.string.filter_role, listing.role, directoryRoles.keys.toList(), true, { stringResource(directoryRoles.getValue(it)) }) {
                             focus.clearFocus()
@@ -200,9 +267,10 @@ internal fun UsersDialog(store: WorkspaceStore, me: Long, demo: Boolean, dispatc
                 } }
                 if (!panel.loading && panel.problem == null && results != null && rows.isEmpty()) item { Text(stringResource(R.string.empty)) }
                 items(rows, key = { it.person.id }) { user ->
-                    val role = (user.botKind?.typeLabel ?: user.role.label)?.let { stringResource(it) }
+                    val role = if (listing.bots) stringResource(user.botKind?.typeLabel ?: R.string.unknown_bot_type)
+                        else user.role.label?.let { stringResource(it) }
                     val detail = listOfNotNull(role, if (user.imported) stringResource(R.string.imported_user) else null,
-                        user.botRole?.label?.let { stringResource(it) },
+                        if (listing.bots) stringResource(user.botRole?.label ?: R.string.unknown_bot_role) else null,
                         if (user.deleted) stringResource(R.string.deleted_user) else null,
                         "#${user.person.id}").joinToString(" · ")
                     HorizontalDivider(color = palette.outlineVariant)
