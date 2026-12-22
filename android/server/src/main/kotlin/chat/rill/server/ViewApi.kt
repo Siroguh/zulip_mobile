@@ -38,13 +38,3 @@ internal class ViewApi(private val api: Api) : ViewClient {
         api.form<JsonObject>("DELETE", path(fragment), emptyMap())
     }
 }
-
-internal class DemoViews(load: (String) -> String) : ViewClient {
-    private var items = json.decodeFromString<ViewList>(load("navigation-views.json")).items.map(ViewWire::view)
-    override suspend fun views() = items
-    override suspend fun saveView(before: NavigationView?, after: NavigationView) {
-        if (before == null && items.any { it.fragment == after.fragment }) throw ChatFailure(Problem.Server)
-        items = items.filterNot { it.fragment == after.fragment } + after
-    }
-    override suspend fun removeView(fragment: String) { items = items.filterNot { it.fragment == fragment } }
-}

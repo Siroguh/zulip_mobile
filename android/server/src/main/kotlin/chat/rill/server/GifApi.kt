@@ -28,7 +28,6 @@ private class ProviderGifs(private val http: OkHttpClient, override val provider
             GifProvider.Tenor -> "https://tenor.googleapis.com/v2"
             GifProvider.Klipy -> "https://api.klipy.com/v2"
             GifProvider.Giphy -> "https://api.giphy.com/v1/gifs"
-            GifProvider.Demo -> error("Offline provider")
         }
         val path = if (query.isNotEmpty()) "search" else if (giphy) "trending" else "featured"
         val url = "$base/$path".toHttpUrl().newBuilder().apply {

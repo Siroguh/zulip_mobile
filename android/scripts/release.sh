@@ -15,6 +15,7 @@ if [[ ${1:-} == --apk-only ]]; then
 else
     scripts/check.sh :app:assembleRelease "$@"
 fi
+java scripts/CheckRelease.java app/build/outputs/apk/release/app-release-unsigned.apk ../shared/fixtures
 cd app/build/outputs/apk/release
 jq --exit-status --arg version "${tag#v}" '
     .applicationId == "chat.rill.android" and .variantName == "release" and

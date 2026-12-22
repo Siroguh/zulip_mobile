@@ -19,6 +19,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
+import chat.rill.android.account.LOCAL_WORKSPACES
 import chat.rill.android.account.Session
 import chat.rill.android.ui.*
 import chat.rill.core.*
@@ -26,7 +27,7 @@ import chat.rill.core.*
 @Composable
 internal fun AccountDetailsDialog(panel: AccountPanel, account: AccountDetails, organization: String, session: Session,
                                   signOut: () -> Unit, signInAgain: () -> Unit) {
-    val demo = session.demo
+    val demo = LOCAL_WORKSPACES && session.demo
     val rules by account.rules.collectAsStateWithLifecycle()
     val keys by account.keys.state.collectAsStateWithLifecycle()
     val storage by account.botStorage.state.collectAsStateWithLifecycle()
@@ -178,10 +179,10 @@ private fun AccountEdit(panel: AccountPanel, profile: Profile, field: AccountFie
                     Text(stringResource(R.string.email_change_hint, profile.email.orEmpty()), style = type.bodyMedium)
                     Field(input, { input = it }, stringResource(R.string.email_hint), label = stringResource(R.string.new_email),
                         enabled = enabled, keyboard = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false))
-                    if (demo) Text(stringResource(R.string.demo_email_hint), style = type.bodySmall)
+                    if (LOCAL_WORKSPACES && demo) Text(stringResource(R.string.demo_email_hint), style = type.bodySmall)
                 }
                 AccountField.Password -> {
-                    if (demo) Text(stringResource(R.string.demo_password_hint), style = type.bodySmall)
+                    if (LOCAL_WORKSPACES && demo) Text(stringResource(R.string.demo_password_hint), style = type.bodySmall)
                     @Composable fun secret(label: Int, hint: Int, value: String, change: (String) -> Unit) {
                         Field(value, change, stringResource(hint), label = stringResource(label), enabled = enabled,
                             keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false,

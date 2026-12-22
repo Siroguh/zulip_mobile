@@ -42,7 +42,12 @@ android {
     // Keep the universal APK under Tangled's 50 MiB artifact limit.
     packaging.dex.useLegacyPackaging = true
     buildFeatures { compose = true }
-    sourceSets["main"].assets.srcDir("../../shared/fixtures")
+    sourceSets["debug"].assets.srcDir("../../shared/fixtures")
+    buildTypes.named("release") {
+        isMinifyEnabled = true
+        isShrinkResources = true
+        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "release.pro")
+    }
     providers.gradleProperty("rillPushResources").orNull?.let { sourceSets["main"].res.srcDir(it) }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -62,7 +67,9 @@ dependencies {
     testImplementation(libs.jna)
     testImplementation(libs.desktop.sodium)
     implementation(project(":core"))
+    debugImplementation(testFixtures(project(":core")))
     implementation(project(":server"))
+    debugImplementation(testFixtures(project(":server")))
     implementation(libs.datastore)
     implementation(libs.coroutines)
     implementation(platform(libs.compose.bom))

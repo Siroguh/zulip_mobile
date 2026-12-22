@@ -18,6 +18,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
+import chat.rill.android.account.LOCAL_WORKSPACES
+import chat.rill.android.account.isLocalClient
 import chat.rill.android.ui.*
 import chat.rill.core.*
 import chat.rill.server.OpenCode
@@ -65,12 +67,13 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
                 if (pairing) {
                     PairingInput(link, preview, !busy) { link = it; attempted = false }
                 } else {
-                    Text(if (writer.demo) stringResource(R.string.writer_demo) else writing.origin.orEmpty(),
+                    val demo = LOCAL_WORKSPACES && isLocalClient(store.client)
+                    Text(if (demo) stringResource(R.string.writer_demo) else writing.origin.orEmpty(),
                         style = type.bodySmall, color = palette.onSurfaceVariant)
                     if (request == null) {
-                        if (!writer.demo) Text(stringResource(R.string.writer_privacy, OpenCode.WRITING_DIRECTORY))
+                        if (!demo) Text(stringResource(R.string.writer_privacy, OpenCode.WRITING_DIRECTORY))
                         Field(instruction, { instruction = it }, stringResource(R.string.writer_prompt), maxLines = 6, enabled = !busy)
-                        if (!writer.demo) {
+                        if (!demo) {
                             TextButton(writer::testConnection, enabled = !busy) { Text(stringResource(R.string.writer_test)) }
                             writing.version?.let { Text(stringResource(R.string.writer_connected, it), style = type.bodyMedium) }
                             FlowRow {
@@ -95,13 +98,13 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
                             } else if (writing.issue == null) {
                                 LinearProgressIndicator(Modifier.fillMaxWidth())
                                 Text(stringResource(when {
-                                    writer.demo -> R.string.writer_sample
+                                    demo -> R.string.writer_sample
                                     request.queued -> R.string.writer_return
                                     else -> R.string.writer_wait
                                 }))
                             }
                         }
-                        if (!writer.demo && request.result == null) Text(stringResource(R.string.writer_discard_info), style = type.bodySmall)
+                        if (!demo && request.result == null) Text(stringResource(R.string.writer_discard_info), style = type.bodySmall)
                         TextButton({ writer.discard(request); close() }, enabled = !busy) { Text(stringResource(R.string.discard)) }
                     }
                 }

@@ -16,6 +16,7 @@ import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import chat.rill.android.R
+import chat.rill.android.account.LOCAL_WORKSPACES
 import chat.rill.android.ui.*
 import chat.rill.core.*
 
@@ -57,7 +58,7 @@ internal fun CreateUserDialog(creation: UserCreation, setup: MemberSetup, panel:
                     if (setup.uncertain) Text(stringResource(R.string.create_user_check))
                     else if (!setup.finished) Text(stringResource(R.string.create_user_confirm))
                 } else {
-                    Text(stringResource(if (demo) R.string.create_user_demo else R.string.create_user_permission), style = type.bodyMedium)
+                    Text(stringResource(if (LOCAL_WORKSPACES && demo) R.string.create_user_demo else R.string.create_user_permission), style = type.bodyMedium)
                     Field(name, { name = it }, stringResource(R.string.full_name), label = stringResource(R.string.full_name),
                         keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next))
                     if (name.isNotEmpty() && !validFullName(name)) Text(stringResource(R.string.name_invalid), color = palette.error, style = type.bodySmall)

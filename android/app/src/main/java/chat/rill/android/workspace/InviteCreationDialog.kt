@@ -14,6 +14,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import chat.rill.android.R
+import chat.rill.android.account.LOCAL_WORKSPACES
 import chat.rill.android.ui.*
 import chat.rill.core.*
 
@@ -135,7 +136,7 @@ internal fun InviteCreationDialog(panel: InviteSetup, store: InviteCreation, dem
                 panel.reviewing -> TextButton(store::submit, enabled = panel.ready) {
                     Text(stringResource(when {
                         !email -> R.string.create_invite_link
-                        demo -> R.string.invite_simulate
+                        LOCAL_WORKSPACES && demo -> R.string.invite_simulate
                         else -> R.string.send_invites
                     }))
                 }
@@ -177,7 +178,7 @@ private fun InviteDestination(input: NewInvite, options: InviteOptions, enabled:
 @Composable
 private fun DeliveryReport(input: NewInvite, result: InviteDelivery, demo: Boolean) {
     if (result.sent) {
-        Text(stringResource(if (demo) R.string.invite_simulated else R.string.invite_accepted), style = type.titleSmall)
+        Text(stringResource(if (LOCAL_WORKSPACES && demo) R.string.invite_simulated else R.string.invite_accepted), style = type.titleSmall)
         Text((input.recipients - result.rejected.toSet()).joinToString("\n"))
     } else Text(stringResource(when (result.limit) {
         InviteLimit.Daily -> R.string.invite_daily_limit
@@ -200,7 +201,7 @@ private fun InviteSummary(input: NewInvite, options: InviteOptions, demo: Boolea
     val role = stringResource(requireNotNull(input.role.label))
     if (input.method == InviteMethod.Email) {
         Text(stringResource(R.string.invite_email_access, role), style = type.titleSmall)
-        if (demo) Text(stringResource(R.string.invite_simulation_note))
+        if (LOCAL_WORKSPACES && demo) Text(stringResource(R.string.invite_simulation_note))
         Text(input.recipients.joinToString("\n"))
         Text(stringResource(if (input.notify) R.string.invite_notify_me else R.string.invite_no_notification))
     } else Text(stringResource(R.string.invite_link_access, role), style = type.titleSmall)

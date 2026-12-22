@@ -15,7 +15,7 @@ internal val UsageChart.wireName get() = when (this) {
 }
 
 @Serializable
-private class ChartData(val result: String, val frequency: String, @SerialName("end_times") val ends: LongArray,
+internal class ChartData(val result: String, val frequency: String, @SerialName("end_times") val ends: LongArray,
                         val everyone: Map<String, LongArray>, val user: Map<String, LongArray>? = null) {
     fun history(chart: UsageChart): UsageHistory {
         fun checkData(valid: Boolean) { if (!valid) throw ChatFailure(Problem.Server) }
@@ -66,9 +66,4 @@ private class ChartData(val result: String, val frequency: String, @SerialName("
 
 internal suspend fun Api.usageHistory(chart: UsageChart) = withContext(Dispatchers.Default) {
     get<ChartData>("analytics/chart_data", mapOf("chart_name" to chart.wireName)).history(chart)
-}
-
-internal fun demoUsage(text: String): Map<String, UsageHistory> {
-    val charts = json.decodeFromString<Map<String, ChartData>>(text)
-    return UsageChart.entries.associate { it.wireName to charts.getValue(it.wireName).history(it) }
 }

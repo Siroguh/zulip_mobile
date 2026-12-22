@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import chat.rill.android.R
+import chat.rill.android.account.LOCAL_WORKSPACES
 import chat.rill.android.ui.*
 import chat.rill.core.*
 import java.io.FileNotFoundException
@@ -82,7 +83,7 @@ internal fun ExportsDialog(panel: ExportsPanel, exports: OrganizationExports, or
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(organization, style = type.titleMedium)
-                            Text(stringResource(if (demo) R.string.demo_exports else R.string.data_exports_detail), style = type.bodySmall, color = palette.onSurfaceVariant)
+                            Text(stringResource(if (LOCAL_WORKSPACES && demo) R.string.demo_exports else R.string.data_exports_detail), style = type.bodySmall, color = palette.onSurfaceVariant)
                             if (panel.choices.isNotEmpty()) ActionButton(stringResource(R.string.new_export), !panel.busy) { creating = true }
                             if (panel.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                             panel.transfer?.let { progress ->

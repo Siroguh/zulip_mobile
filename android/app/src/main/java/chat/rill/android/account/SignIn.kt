@@ -228,8 +228,8 @@ fun SignIn(session: Session, model: SessionModel) {
                     })
                 } else if (session.recovering && server == null) {
                     ActionButton(stringResource(R.string.use_key), !session.busy, secondary = true) { model.discover(address, manual = true) }
-                } else if (server == null && !session.adding) {
-                    ActionButton(stringResource(R.string.demo), !session.busy, secondary = true, onClick = model::demo)
+                } else if (LOCAL_WORKSPACES && server == null && !session.adding) {
+                    LocalWorkspaceButton(model, !session.busy)
                 } else if (server != null && (server.password || server.providers.isNotEmpty())) {
                     ActionButton(stringResource(when {
                         !session.useKey -> R.string.use_key

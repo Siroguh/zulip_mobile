@@ -2,23 +2,9 @@ package chat.rill.android.account
 
 import com.goterl.lazysodium.Sodium
 import com.goterl.lazysodium.SodiumAndroid
-import chat.rill.core.WorkspaceId
-import chat.rill.server.PushPayload
-import java.security.SecureRandom
 import java.util.Base64
 
-internal class PushCrypto(private val sodium: Sodium) {
-    fun demo(now: Long): Boolean {
-        val key = DeviceKey.fresh(now, null)
-        val nonce = ByteArray(24).also(SecureRandom()::nextBytes)
-        val plain = """{"realm_url":"https://demo.example.org","user_id":1,"type":"test","time":$now}""".toByteArray()
-        val ciphertext = ByteArray(plain.size + 16)
-        check(sodium.crypto_secretbox_easy(ciphertext, plain, plain.size.toLong(), nonce, key.secret) == 0)
-        val data = mapOf("push_key_id" to key.id.toString(), "encrypted_data" to Base64.getEncoder().encodeToString(nonce + ciphertext))
-        val payload = PushPayload.open(data, WorkspaceId("https://demo.example.org", 1)) { id, box -> open(listOf(key), id, box) }
-        return payload is PushPayload.Test && payload.time == now
-    }
-
+internal class PushCrypto(internal val sodium: Sodium) {
     fun seal(plain: ByteArray, publicKey: ByteArray): ByteArray {
         require(publicKey.size == 32)
         val box = ByteArray(plain.size + 48)

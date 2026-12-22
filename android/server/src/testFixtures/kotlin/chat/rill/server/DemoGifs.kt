@@ -5,7 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal class DemoGifs(private val files: MutableMap<String, Upload>) : GifSource {
-    override val provider = GifProvider.Demo
+    override val provider = object : GifCatalog { override val label = "Demo" }
     private val items = listOf("Hello", "Celebrate", "Love", "Rocket", "Applause", "Cat", "Great", "Party").map { title ->
         val name = "${title.lowercase()}.gif"
         val url = "/user_uploads/1/demo/gifs/$name"

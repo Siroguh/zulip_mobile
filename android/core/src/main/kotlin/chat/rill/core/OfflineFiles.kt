@@ -52,14 +52,6 @@ interface OfflineFiles {
     suspend fun retain(ids: Set<UUID>)
 }
 
-/** The demo has no account slot and never writes a file to disk. */
-internal class MemoryFiles : OfflineFiles {
-    private val data = mutableMapOf<UUID, ByteArray>()
-    override suspend fun put(blob: OfflineBlob, bytes: ByteArray) { data[blob.id] = bytes }
-    override suspend fun read(blob: OfflineBlob) = requireNotNull(data[blob.id]).copyOf()
-    override suspend fun retain(ids: Set<UUID>) { data.keys.retainAll(ids) }
-}
-
 data class FileTransfer(val message: Long, val fingerprint: String, val problem: Problem? = null, val tooLarge: Boolean = false) {
     val busy get() = problem == null && !tooLarge
 }

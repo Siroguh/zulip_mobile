@@ -51,7 +51,7 @@ internal fun OfflineSettings(history: OfflineHistory, replies: OfflineReplies, a
         title = { Text(stringResource(R.string.offline_messages), style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(account, style = type.titleSmall)
-            Text(stringResource(if (demo) R.string.offline_demo else R.string.offline_scope))
+            Text(stringResource(if (LOCAL_WORKSPACES && demo) R.string.offline_demo else R.string.offline_scope))
             SelectSetting(R.string.offline_size, size, OfflineSize.entries, !state.busy,
                 { stringResource(R.string.offline_size_option, it.limit) }) { size = it }
             Text(stringResource(R.string.offline_limits), style = type.bodySmall)

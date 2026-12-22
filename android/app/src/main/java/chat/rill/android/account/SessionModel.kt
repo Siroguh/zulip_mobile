@@ -26,11 +26,11 @@ data class Session(
     val browserProvider: String? = null,
     val workspace: WorkspaceStore? = null,
     val alerts: BackgroundAlerts? = null,
-    val demo: Boolean = false,
     val accounts: List<AccountLabel> = emptyList(),
     val choosing: Boolean = false,
     val adding: Boolean = false,
 ) {
+    val demo get() = LOCAL_WORKSPACES && isLocalClient(workspace?.client)
     val recovering get() = adding && savedOrigin != null
 
     internal fun matches(link: ExternalConversation, account: AccountLabel?): Boolean {
@@ -44,8 +44,8 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
     private val vault = AccountVault(application)
     private val alerts = AndroidAlerts(application)
     private val phonePause by lazy { alerts.pauseControl(viewModelScope, demo = false) }
-    private val demoPause by lazy { alerts.pauseControl(viewModelScope, demo = true) }
-    internal fun pause(demo: Boolean) = if (demo) demoPause else phonePause
+    private val demoPause = if (LOCAL_WORKSPACES) lazy { alerts.pauseControl(viewModelScope, demo = true) } else null
+    internal fun pause(demo: Boolean) = if (LOCAL_WORKSPACES && demo) checkNotNull(demoPause).value else phonePause
     private val zulip = Zulip()
     private val mutable = MutableStateFlow(Session())
     val session = mutable.asStateFlow()
@@ -390,15 +390,12 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
         activate(StoredAccount(account, null))
     }
 
-    fun demo() = attempt {
-        val client = withContext(Dispatchers.IO) {
-            DemoClient(load = { name -> getApplication<Application>().assets.open(name).bufferedReader().use { it.readText() } })
-        }
-        Session(workspace = workspaces.open("demo", client, writer = demoWriter()), demo = true)
+    internal fun openLocal(load: suspend (Application, Workspaces) -> WorkspaceStore) = attempt {
+        Session(workspace = load(getApplication(), workspaces))
     }
 
     fun signOut() = attempt(discardOffline = true) {
-        if (mutable.value.demo) {
+        if (LOCAL_WORKSPACES && mutable.value.demo) {
             workspaces.remove(WorkspaceId("demo", requireNotNull(mutable.value.workspace).client.me.id))
         } else {
             val first = saved.first()

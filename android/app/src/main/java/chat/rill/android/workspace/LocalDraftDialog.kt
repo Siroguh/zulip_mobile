@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
+import chat.rill.android.account.LOCAL_WORKSPACES
 import chat.rill.android.ui.*
 import chat.rill.core.*
 
@@ -59,7 +60,7 @@ internal fun LocalDraftDialog(store: WorkspaceStore, state: Workspace, demo: Boo
         title = { Text(stringResource(R.string.local_drafts), style = type.titleLarge) },
         text = {
             Column(Modifier.fillMaxWidth()) {
-                if (selected == null) Text(stringResource(if (demo) R.string.demo_drafts_hint else R.string.local_drafts_hint),
+                if (selected == null) Text(stringResource(if (LOCAL_WORKSPACES && demo) R.string.demo_drafts_hint else R.string.local_drafts_hint),
                     style = type.bodySmall, color = palette.onSurfaceVariant)
                 else Option(selected.size == available.size, R.string.select_all_drafts, true) { all ->
                     selection = if (all) available.mapTo(mutableSetOf()) { it.key } else emptySet()

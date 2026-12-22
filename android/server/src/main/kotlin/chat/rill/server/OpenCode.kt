@@ -183,17 +183,3 @@ class OpenCode internal constructor(builder: OkHttpClient.Builder) : WritingServ
             })
         }
 }
-
-/** Local, deliberately fixed example. Demo instructions never leave the device. */
-fun demoWriter(): WriterStorage {
-    val service = object : WritingService {
-        override suspend fun pair(link: String): WriterConnection = error("Demo is already connected")
-        override suspend fun version(connection: WriterConnection): String = error("No demo server")
-        override suspend fun submit(connection: WriterConnection, request: WritingRequest) = Unit
-        override suspend fun answer(connection: WriterConnection, request: WritingRequest): String {
-            kotlinx.coroutines.delay(3000)
-            return "Thanks for the update! I’ll review the changes this afternoon."
-        }
-    }
-    return WriterStorage(service, WriterConnection("Demo", ""), demo = true) { _, _ -> }
-}

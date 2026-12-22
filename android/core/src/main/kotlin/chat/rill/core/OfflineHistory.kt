@@ -136,7 +136,7 @@ private fun OfflineCopy.advance(ids: List<Long>, batch: List<MessageUpdate>, siz
 
 /** A null size disables storage. A size without a copy keeps the choice across invalidations. */
 class OfflineStorage(val size: OfflineSize?, val restore: suspend () -> OfflineCopy? = { null },
-                     val files: OfflineFiles = MemoryFiles(), val hasFiles: Boolean = false,
+                     val files: OfflineFiles, val hasFiles: Boolean = false,
                      val save: suspend (size: OfflineSize?, copy: OfflineCopy?) -> Unit)
 data class OfflineState(val size: OfflineSize?, val copy: OfflineCopy? = null, val busy: Boolean = false, val problem: Problem? = null) {
     val enabled get() = size != null
@@ -194,7 +194,7 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
     private var selection: EarlierSelection? = null
     private var selectedFiles: FileSelection? = null
     private var retainedFiles: Set<java.util.UUID>? = if (storage?.hasFiles == true) null else emptySet()
-    val files: OfflineFiles = storage?.files ?: MemoryFiles()
+    val files: OfflineFiles get() = checkNotNull(storage).files
     private val organization = client.webOrigin.removePrefix("https://")
     val transfers = OfflineTransfers(client, scope, state, now, { connected }) { next, payload ->
         writeSelection(requireNotNull(mutable.value.size), next, optimistic = payload == null, payload = payload)
@@ -437,7 +437,7 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
                     }
                     storage?.save?.invoke(size, null)
                     if (forget) {
-                        files.retain(emptySet())
+                        storage?.files?.retain(emptySet())
                         retainedFiles = emptySet()
                     }
                 }

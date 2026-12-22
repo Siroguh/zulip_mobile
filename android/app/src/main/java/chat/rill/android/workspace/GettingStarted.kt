@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import chat.rill.android.R
+import chat.rill.android.account.LOCAL_WORKSPACES
 import chat.rill.android.account.DevicePreferences
 import chat.rill.android.ui.*
 import chat.rill.core.*
@@ -74,7 +75,7 @@ internal fun GettingStarted(demo: Boolean, preferences: PreferenceState, ready: 
                 }
                 HorizontalDivider(color = palette.outlineVariant)
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                    Text(stringResource(if (demo) R.string.guide_demo else R.string.guide_intro),
+                    Text(stringResource(if (LOCAL_WORKSPACES && demo) R.string.guide_demo else R.string.guide_intro),
                         Modifier.padding(vertical = 16.dp), style = type.bodyLarge)
                     for (item in GuideAction.entries) {
                         if (item == GuideAction.Alerts && preferences.notifications == null) continue

@@ -10,6 +10,10 @@ import java.time.DayOfWeek
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class WorkspaceTest {
+    private fun OfflineStorage(size: OfflineSize?, restore: suspend () -> OfflineCopy? = { null }, hasFiles: Boolean = false,
+                               save: suspend (OfflineSize?, OfflineCopy?) -> Unit) =
+        OfflineStorage(size, restore, MemoryFiles(), hasFiles, save)
+
     private val channel = Channel(10, "design")
     private val first = Conversation.Thread(channel, "Inbox")
     private val second = Conversation.Thread(channel, "Typography")

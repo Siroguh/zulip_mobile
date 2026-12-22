@@ -193,7 +193,6 @@ private class Registration(
 )
 
 @Serializable internal data class ReportType(val key: String, val name: String)
-@Serializable internal data class DemoModeration(@SerialName("server_report_message_types") val types: List<ReportType>)
 
 private fun Registration.reporting(channel: Long): Change.Moderation {
     val types = when {

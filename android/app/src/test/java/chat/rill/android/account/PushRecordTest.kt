@@ -12,10 +12,25 @@ class PushRecordTest {
     private val target = AlertTarget(112, setOf(1, 3))
     private val incoming = PushPayload.Message(now, target)
 
+    @Test fun `an authenticated test notification belongs only to its registered account`() {
+        val sodium = SodiumJava()
+        val crypto = PushCrypto(sodium)
+        val key = initial.keys.single()
+        val nonce = ByteArray(24) { it.toByte() }
+        val plain = """{"realm_url":"https://demo.example.org","user_id":1,"type":"test","time":$now}""".toByteArray()
+        val ciphertext = ByteArray(plain.size + 16)
+        assertEquals(0, sodium.crypto_secretbox_easy(ciphertext, plain, plain.size.toLong(), nonce, key.secret))
+        val data = mapOf("push_key_id" to key.id.toString(), "encrypted_data" to java.util.Base64.getEncoder().encodeToString(nonce + ciphertext))
+        fun read(user: Long) = PushPayload.open(data, WorkspaceId("https://demo.example.org", user)) { id, box ->
+            crypto.open(initial.keys, id, box)
+        }
+        assertEquals(now, (read(1) as PushPayload.Test).time)
+        assertNull(read(2))
+    }
+
     @Test fun `authenticated delivery survives rotation and ignores foreign or corrupted boxes`() {
         val sodium = SodiumJava()
         val crypto = PushCrypto(sodium)
-        assertTrue(crypto.demo(now))
         val first = initial.keys.single()
         val nonce = ByteArray(24) { it.toByte() }
         val plain = "synthetic notification".toByteArray()

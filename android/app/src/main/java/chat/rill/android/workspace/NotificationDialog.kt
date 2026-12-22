@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
+import chat.rill.android.account.LOCAL_WORKSPACES
 import chat.rill.android.account.AlertDialogSettings
 import chat.rill.android.ui.*
 import chat.rill.core.*
@@ -91,7 +92,7 @@ internal fun NotificationDialog(state: PreferenceState, set: (Preference, Settin
                     if (selected == null) {
                         val mode by pause.state.collectAsStateWithLifecycle()
                         Option(mode.paused == true, R.string.do_not_disturb, mode.paused != null && !mode.busy, pause::set)
-                        Text(stringResource(if (demo) R.string.alert_pause_demo else R.string.alert_pause_hint),
+                        Text(stringResource(if (LOCAL_WORKSPACES && demo) R.string.alert_pause_demo else R.string.alert_pause_hint),
                             style = type.bodySmall, color = palette.onSurfaceVariant)
                         mode.problem?.let {
                             ProblemText(it)

@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import chat.rill.android.R
+import chat.rill.android.account.LOCAL_WORKSPACES
 import chat.rill.android.ui.*
 import chat.rill.core.*
 import java.time.Instant
@@ -37,12 +38,12 @@ internal fun PushDevicesDialog(panel: PushPanel, account: String, demo: Boolean,
                     Text(account, style = type.titleSmall, color = palette.onSurface)
                     if (selected != null) {
                         PushDetails(selected)
-                        Text(stringResource(if (demo) R.string.push_demo_review else R.string.push_review_hint, selected.id))
+                        Text(stringResource(if (LOCAL_WORKSPACES && demo) R.string.push_demo_review else R.string.push_review_hint, selected.id))
                     } else {
                         panel.notice?.let { notice ->
                             val label = when (notice) {
                                 PushNotice.Changed -> R.string.push_changed
-                                PushNotice.Accepted -> if (demo) R.string.push_simulated else R.string.push_accepted
+                                PushNotice.Accepted -> if (LOCAL_WORKSPACES && demo) R.string.push_simulated else R.string.push_accepted
                                 PushNotice.Unconfirmed -> R.string.push_unconfirmed
                                 PushNotice.Inactive -> R.string.push_inactive
                             }
@@ -50,7 +51,7 @@ internal fun PushDevicesDialog(panel: PushPanel, account: String, demo: Boolean,
                                 color = if (notice == PushNotice.Unconfirmed || notice == PushNotice.Inactive) palette.error else palette.onSurface)
                         }
                         panel.problem?.let { ProblemText(it) }
-                        Text(stringResource(if (demo) R.string.push_demo else R.string.push_devices_hint), style = type.bodySmall)
+                        Text(stringResource(if (LOCAL_WORKSPACES && demo) R.string.push_demo else R.string.push_devices_hint), style = type.bodySmall)
                         if (panel.devices?.isEmpty() == true) Text(stringResource(R.string.push_empty))
                         for (device in panel.devices.orEmpty()) {
                             HorizontalDivider(color = palette.outlineVariant)
@@ -65,7 +66,7 @@ internal fun PushDevicesDialog(panel: PushPanel, account: String, demo: Boolean,
             TextButton(::back, enabled = !busy) { Text(stringResource(if (selected == null) R.string.back else R.string.cancel)) }
         }, confirmButton = {
             if (selected == null) TextButton(refresh, enabled = !panel.loading && !busy) { Text(stringResource(R.string.refresh)) }
-            else TextButton({ test(panel, selected.id) }) { Text(stringResource(if (demo) R.string.push_simulate else R.string.send)) }
+            else TextButton({ test(panel, selected.id) }) { Text(stringResource(if (LOCAL_WORKSPACES && demo) R.string.push_simulate else R.string.send)) }
         })
 }
 

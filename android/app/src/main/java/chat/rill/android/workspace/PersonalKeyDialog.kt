@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import chat.rill.android.R
+import chat.rill.android.account.LOCAL_WORKSPACES
 import chat.rill.android.ui.*
 import chat.rill.core.*
 
@@ -76,7 +77,7 @@ internal fun PersonalKeyDialog(panel: PersonalKeyPanel, keys: PersonalKeys, orga
             Text(organization, style = type.bodyMedium)
             when (step) {
                 KeyStep.Locked -> {
-                    Text(stringResource(if (demo) R.string.personal_key_demo else R.string.personal_key_access))
+                    Text(stringResource(if (LOCAL_WORKSPACES && demo) R.string.personal_key_demo else R.string.personal_key_access))
                     if (device && activity != null) ActionButton(stringResource(R.string.personal_key_device), prompt == null, secondary = true) {
                         focus.clearFocus()
                         password = ""
@@ -109,7 +110,7 @@ internal fun PersonalKeyDialog(panel: PersonalKeyPanel, keys: PersonalKeys, orga
                 KeyStep.Checking, KeyStep.Replacing -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 KeyStep.Unlocked, KeyStep.Replaced -> {
                     if (step == KeyStep.Replaced) {
-                        Text(stringResource(if (demo) R.string.personal_key_demo_done else R.string.personal_key_done), style = type.titleSmall)
+                        Text(stringResource(if (LOCAL_WORKSPACES && demo) R.string.personal_key_demo_done else R.string.personal_key_done), style = type.titleSmall)
                         if (panel.problem == Problem.Storage) Text(stringResource(R.string.personal_key_storage), color = palette.error)
                     }
                     Text(stringResource(R.string.personal_key_note))
@@ -117,7 +118,7 @@ internal fun PersonalKeyDialog(panel: PersonalKeyPanel, keys: PersonalKeys, orga
                     if (step == KeyStep.Unlocked) TextButton(keys::review) { Text(stringResource(R.string.replace_bot_key), color = palette.error) }
                 }
                 KeyStep.Review -> {
-                    Text(stringResource(if (demo) R.string.personal_key_demo_review else R.string.personal_key_effect))
+                    Text(stringResource(if (LOCAL_WORKSPACES && demo) R.string.personal_key_demo_review else R.string.personal_key_effect))
                     if (!demo && rules.featureLevel < 492) Text(stringResource(R.string.personal_key_old_push), style = type.bodySmall)
                 }
                 KeyStep.Unconfirmed -> Text(stringResource(R.string.personal_key_unconfirmed), color = palette.error)

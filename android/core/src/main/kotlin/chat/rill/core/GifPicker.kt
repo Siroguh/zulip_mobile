@@ -6,7 +6,8 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
-enum class GifProvider(val label: String) { Tenor("Tenor"), Klipy("KLIPY"), Giphy("GIPHY"), Demo("Demo") }
+interface GifCatalog { val label: String }
+enum class GifProvider(override val label: String) : GifCatalog { Tenor("Tenor"), Klipy("KLIPY"), Giphy("GIPHY") }
 
 private val giphyMedia = Regex("""media[0-9]*\.giphy\.com""")
 
@@ -48,18 +49,18 @@ class LinkedGif private constructor(val provider: GifProvider, val original: Str
 
 /** A foreground registration supplies one provider and rating. Keys stay in the transport. */
 interface GifSource {
-    val provider: GifProvider
+    val provider: GifCatalog
     suspend fun search(query: String, language: String, cursor: String?): GifPage
     suspend fun preview(item: GifItem): ByteArray
 }
 
-data class GifPanel(val provider: GifProvider, val target: SnippetTarget, val language: String,
+data class GifPanel(val provider: GifCatalog, val target: SnippetTarget, val language: String,
                     val query: String = "", val submitted: Boolean = false, val loading: Boolean = false,
                     val items: List<GifItem> = emptyList(), val next: String? = null, val problem: Problem? = null)
 
 class GifPicker(private val scope: CoroutineScope, private val valid: (SnippetTarget) -> Boolean) {
     private var source: GifSource? = null
-    private val provider = MutableStateFlow<GifProvider?>(null)
+    private val provider = MutableStateFlow<GifCatalog?>(null)
     val available = provider.asStateFlow()
     private val mutable = MutableStateFlow<GifPanel?>(null)
     val panel = mutable.asStateFlow()
@@ -79,7 +80,6 @@ class GifPicker(private val scope: CoroutineScope, private val valid: (SnippetTa
         if (!valid(target)) return
         close()
         mutable.value = GifPanel(provider, target, language)
-        if (provider == GifProvider.Demo) search()
     }
 
     fun query(text: String) {

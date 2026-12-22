@@ -17,11 +17,12 @@ import chat.rill.core.*
 
 @Composable
 internal fun ConfirmSignOut(target: AccountLabel?, cancel: () -> Unit, confirm: () -> Unit) {
-    val label = stringResource(if (target == null) R.string.leave_demo else R.string.sign_out)
+    if (!LOCAL_WORKSPACES && target == null) return
+    val label = stringResource(if (LOCAL_WORKSPACES && target == null) R.string.leave_demo else R.string.sign_out)
     AlertDialog(onDismissRequest = cancel, containerColor = palette.surface,
         title = { Text(label, style = type.titleLarge) },
-        text = { Text(if (target == null) stringResource(R.string.confirm_leave_demo)
-            else stringResource(R.string.confirm_sign_out, target.email, target.id.origin)) },
+        text = { Text(if (LOCAL_WORKSPACES && target == null) stringResource(R.string.confirm_leave_demo)
+            else stringResource(R.string.confirm_sign_out, requireNotNull(target).email, target.id.origin)) },
         confirmButton = { TextButton(confirm) { Text(label, color = palette.error) } },
         dismissButton = { TextButton(cancel) { Text(stringResource(R.string.cancel)) } })
 }

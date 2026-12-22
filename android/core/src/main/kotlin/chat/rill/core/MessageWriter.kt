@@ -23,7 +23,7 @@ interface WritingService {
 class GenerationFailed : Exception()
 class WritingSessionFailure : Exception()
 class WriterStorage(val service: WritingService, val connection: WriterConnection? = null,
-                    val request: WritingRequest? = null, val demo: Boolean = false,
+                    val request: WritingRequest? = null,
                     val save: suspend (WriterConnection?, WritingRequest?) -> Unit)
 
 enum class WritingIssue { Pair, PairRejected, PairNetwork, PairTls, Connection, Session, Generation, Storage, Test }
@@ -39,7 +39,6 @@ class MessageWriter internal constructor(private val scope: CoroutineScope, stor
     private val foreground = MutableStateFlow(false)
     private val mutable = MutableStateFlow(WritingState(connection?.origin, storage.request))
     val state = mutable.asStateFlow()
-    val demo = storage.demo
     private var work: Job? = null
 
     fun visible(visible: Boolean) {
@@ -64,7 +63,7 @@ class MessageWriter internal constructor(private val scope: CoroutineScope, stor
     }
 
     fun pair(link: String) {
-        if (demo || mutable.value.request != null || mutable.value.saving) return
+        if (mutable.value.request != null || mutable.value.saving) return
         mutable.update { it.copy(saving = true, issue = null) }
         work = scope.launch {
             try {
@@ -79,7 +78,7 @@ class MessageWriter internal constructor(private val scope: CoroutineScope, stor
 
     fun testConnection() {
         val server = connection ?: return
-        if (demo || mutable.value.request != null || mutable.value.saving) return
+        if (mutable.value.request != null || mutable.value.saving) return
         mutable.update { it.copy(saving = true, version = null, issue = null) }
         work = scope.launch {
             try {
@@ -154,7 +153,7 @@ class MessageWriter internal constructor(private val scope: CoroutineScope, stor
     }
 
     fun disconnect() {
-        if (mutable.value.request == null && !demo) clear(null)
+        if (mutable.value.request == null) clear(null)
     }
 
     private fun clear(next: WriterConnection?) {

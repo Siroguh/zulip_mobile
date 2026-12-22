@@ -69,12 +69,12 @@ internal class AndroidAlerts(private val context: Context) {
         manager.notify(tag, MESSAGE, notification)
     }
 
-    private fun sampleTag(demo: Boolean) = if (demo) "demo-sample" else "sample"
+    private fun sampleTag(demo: Boolean) = if (LOCAL_WORKSPACES && demo) "demo-sample" else "sample"
 
     suspend fun sample(channel: Boolean, demo: Boolean) = writes.withLock {
         if (device.alertsSince(demo) == null) return@withLock false
-        if (demo) try {
-            check(withContext(Dispatchers.IO) { PushCrypto.android.demo(System.currentTimeMillis() / 1000) })
+        if (LOCAL_WORKSPACES && demo) try {
+            withContext(Dispatchers.IO) { verifyLocalPush() }
         } catch (_: LinkageError) { throw ChatFailure(Problem.Server) }
         post(sampleTag(demo), null, channel)
         true

@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import chat.rill.android.R
+import chat.rill.android.account.LOCAL_WORKSPACES
 import chat.rill.android.ui.*
 import chat.rill.core.*
 import kotlinx.coroutines.launch
@@ -40,7 +41,7 @@ internal fun TopicSummaryDialog(summaries: TopicSummaries, target: SummaryTarget
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(destinationLabel(target.thread), style = type.titleSmall)
-                if (demo) Text(stringResource(R.string.summary_demo), style = type.bodySmall)
+                if (LOCAL_WORKSPACES && demo) Text(stringResource(R.string.summary_demo), style = type.bodySmall)
                 when {
                     loading -> {
                         LinearProgressIndicator(Modifier.fillMaxWidth())

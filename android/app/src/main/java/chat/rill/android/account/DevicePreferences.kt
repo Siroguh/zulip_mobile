@@ -21,7 +21,7 @@ internal class DevicePreferences(private val context: Context) : ReadPolicyStora
     private val inAppBrowser = booleanPreferencesKey("in_app_browser")
     private val autoplayImages = booleanPreferencesKey("autoplay_images")
 
-    private fun alertsKey(demo: Boolean) = longPreferencesKey(if (demo) "demo_alerts_since" else "alerts_since")
+    private fun alertsKey(demo: Boolean) = longPreferencesKey(if (LOCAL_WORKSPACES && demo) "demo_alerts_since" else "alerts_since")
 
     /** Null while paused, zero before the first pause, otherwise the resume time in milliseconds. */
     suspend fun alertsSince(demo: Boolean = false): Long? =
@@ -31,7 +31,7 @@ internal class DevicePreferences(private val context: Context) : ReadPolicyStora
         context.device.edit { it[alertsKey(demo)] = if (paused) -1L else System.currentTimeMillis() }
     }
 
-    private fun guideKey(demo: Boolean) = booleanPreferencesKey(if (demo) "demo_guide_dismissed" else "guide_dismissed")
+    private fun guideKey(demo: Boolean) = booleanPreferencesKey(if (LOCAL_WORKSPACES && demo) "demo_guide_dismissed" else "guide_dismissed")
 
     suspend fun showGuide(demo: Boolean) = context.device.data.first()[guideKey(demo)] != true
 

@@ -17,13 +17,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import chat.rill.android.R
+import chat.rill.android.account.LOCAL_WORKSPACES
 import chat.rill.android.ui.*
 import chat.rill.core.*
 import kotlinx.coroutines.ensureActive
 
 @Composable
 internal fun GifPickerDialog(panel: GifPanel, picker: GifPicker, showImages: Boolean, select: (GifItem) -> Unit) {
-    val demo = panel.provider == GifProvider.Demo
+    val demo = LOCAL_WORKSPACES && panel.provider !is GifProvider
+    if (demo) LaunchedEffect(picker) { if (!panel.submitted) picker.search() }
     Dialog(onDismissRequest = picker::close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val keyboard = LocalSoftwareKeyboardController.current
         fun submit() {

@@ -21,13 +21,15 @@ Open [Tags](https://tangled.org/example.tngl.sh/zulip-mobile/tags) while signed 
 
 For each release, increase `versionCode` and set `versionName` in `app/build.gradle.kts`. Before tagging, run `scripts/release.sh v0.1.1` locally with the matching version, JDK 17, the SDK and `jq`. This runs tests and lint, builds both variants and validates the unsigned APK in `app/build/outputs/apk/release/`.
 
-Push a branch such as `release/v0.1.1` to build on Tangled before tagging. Both release branches and `v` tags use `--apk-only` to fit the hosted runner’s time limit. This builds only the release variant, skips tests and lint, verifies the package, variant, version and size, and prints the unsigned APK’s SHA-256. Signing and publication are separate so CI never needs the signing key.
+Push a branch such as `release/v0.1.1` to build on Tangled before tagging. Both release branches and `v` tags use `--apk-only` to fit the hosted runner’s time limit. This builds only the release variant, skips tests and lint, verifies the package, variant, version and size, and prints the unsigned APK’s SHA-256. Both build paths check the archive, DEX files, resource table and manifest for development content with `scripts/CheckRelease.java`. Keep the R8 mapping for the published APK locally to interpret crash traces. Signing and publication are separate so CI never needs the signing key.
 
 Sign the unsigned APK with Build Tools `apksigner sign` using the existing local keystore. Verify the signed package with `apksigner verify --print-certs`, check the certificate against the previous APK and test the update on a device. Generate the checksum from the signed file with `sha256sum Rill-0.1.1.apk > Rill-0.1.1.apk.sha256`. Attach both files under **Tags → version → Artifacts**. Each file must fit within 50 MiB.
 
 ## First run
 
-Choose **Try Demo Workspace** for a local session using [the shared fixtures](../shared/README.md). For a real account, enter the HTTPS address of your organization and tap **Continue**. Choose one of the sign-in methods offered by your organization. Password sign-in accepts an email address, or a username with LDAP. **Use an API key** accepts your account email and personal API key. Use Back to change the address. Rill uses the `channel` send type introduced in Zulip 9.0.
+Enter the HTTPS address of your organization and tap **Continue**. Choose one of the sign-in methods offered by your organization. Password sign-in accepts an email address, or a username with LDAP. **Use an API key** accepts your account email and personal API key. Use Back to change the address. Rill uses the `channel` send type introduced in Zulip 9.0.
+
+**Try Demo Workspace** and all demo examples in this guide are available only in debug builds. The release APK excludes the simulated server, [shared fixtures](../shared/README.md), sample conversations, media and local OpenCode responses. The connection and notification checks in Settings are available to signed-in users.
 
 If your organization gives you a JSON Web Token, choose **Continue → Use a sign-in token (JWT)**. Check the HTTPS address, paste the token and tap **Sign In**. Rill offers this option from feature level 160 because Zulip does not advertise whether JWT sign-in is configured. The protected dialog clears the token when you submit it or leave the app. Rill verifies the returned account ID before saving the API key. If sign-in fails, ask your organization for a fresh token or choose another method.
 

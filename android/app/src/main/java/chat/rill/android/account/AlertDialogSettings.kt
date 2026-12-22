@@ -94,7 +94,7 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
             Text(account, style = type.titleSmall, color = palette.onSurface)
             if (mode.paused == true) {
                 Text(stringResource(R.string.alert_paused), style = type.titleMedium)
-                Text(stringResource(if (demo) R.string.alert_pause_demo else R.string.alert_resume_hint), style = type.bodySmall)
+                Text(stringResource(if (LOCAL_WORKSPACES && demo) R.string.alert_pause_demo else R.string.alert_resume_hint), style = type.bodySmall)
                 ActionButton(stringResource(R.string.alert_resume), !mode.busy) { pause.set(false) }
             }
             mode.problem?.let {
@@ -105,7 +105,7 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
             if (pushSupported || instant != null) {
                 Text(stringResource(R.string.instant_alerts), style = type.titleMedium)
                 val info = when {
-                    demo -> R.string.instant_demo
+                    LOCAL_WORKSPACES && demo -> R.string.instant_demo
                     instant?.status == InstantStatus.Removing -> R.string.instant_removing
                     !pushSupported -> R.string.instant_unsupported
                     !ready -> R.string.instant_unavailable
@@ -138,7 +138,9 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
                 HorizontalDivider(color = palette.outlineVariant)
             }
             state?.problem?.let { ProblemText(it) }
-            if (alerts == null) Text(stringResource(R.string.alert_demo))
+            if (alerts == null) {
+                if (LOCAL_WORKSPACES) Text(stringResource(R.string.alert_demo))
+            }
             else if (receiving) Text(stringResource(R.string.instant_background), style = type.bodySmall)
             else {
                 Text(stringResource(if (checked == null) R.string.alert_off else R.string.alert_on), style = type.titleMedium)

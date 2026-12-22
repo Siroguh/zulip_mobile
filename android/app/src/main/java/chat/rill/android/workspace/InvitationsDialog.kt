@@ -20,6 +20,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
+import chat.rill.android.account.LOCAL_WORKSPACES
 import chat.rill.android.ui.*
 import chat.rill.core.*
 import java.time.Instant
@@ -82,14 +83,14 @@ internal fun InvitationsDialog(panel: InvitePanel, invitations: Invitations, me:
                     details(review.item)
                     Text(stringResource(when (review.action) {
                         InviteAction.Copy -> R.string.invite_copy_note
-                        InviteAction.Resend -> if (demo) R.string.invite_demo_note else R.string.invite_resend_note
+                        InviteAction.Resend -> if (LOCAL_WORKSPACES && demo) R.string.invite_demo_note else R.string.invite_resend_note
                         InviteAction.Revoke -> if (review.item.key.reusable) R.string.invite_revoke_link else R.string.invite_revoke_email
                     }))
                 } else {
                     panel.notice?.let {
                         Text(stringResource(when (it) {
                             InviteNotice.Copied -> R.string.url_copied
-                            InviteNotice.Resent -> if (demo) R.string.invite_demo_resent else R.string.invite_resent
+                            InviteNotice.Resent -> if (LOCAL_WORKSPACES && demo) R.string.invite_demo_resent else R.string.invite_resent
                             InviteNotice.Revoked -> R.string.invite_revoked
                             InviteNotice.Changed -> R.string.invite_changed
                             InviteNotice.Unconfirmed -> R.string.invite_unconfirmed
