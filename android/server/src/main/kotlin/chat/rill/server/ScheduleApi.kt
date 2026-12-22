@@ -104,6 +104,22 @@ internal class ScheduleApi(private val api: Api, private val me: Person) : Sched
         return ScheduleReceipt(id, noteIgnored)
     }
 
+    override suspend fun changeDestination(original: Delivery, edited: Delivery) {
+        val chat = (edited.target as? DeliveryTarget.Message)?.chat ?: throw ChatFailure(Problem.Forbidden)
+        if (!features.canChangeDestination(original) || edited.id != original.id || !features.canSchedule(edited))
+            throw ChatFailure(Problem.Forbidden)
+        val fields = buildMap {
+            putAll(chat.destination())
+            if (chat is Conversation.Thread) {
+                if (api.featureLevel < 248) put("type", "stream")
+                if (api.featureLevel < 334 && chat.topic.isEmpty()) throw ChatFailure(Problem.Forbidden)
+            }
+            if (edited.content != original.content) put("content", edited.content)
+            if (edited.at != original.at || original.failed) put("scheduled_delivery_timestamp", edited.at.toString())
+        }
+        api.form<JsonObject>("PATCH", "${ScheduleKind.Messages.path}/${original.id}", fields).requireApplied()
+    }
+
     override suspend fun unschedule(kind: ScheduleKind, id: Long) {
         if (!features.available(kind)) throw ChatFailure(Problem.Forbidden)
         api.form<JsonObject>("DELETE", "${kind.path}/$id", emptyMap()).requireApplied()

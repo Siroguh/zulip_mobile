@@ -1027,7 +1027,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if ((current.screen as? Screen.Thread)?.chat?.key == draft.chat.key) show(Workspace(screen = screen)) else push(screen)
         }
     }
-    val schedule = Schedule(client, scope, ::savedFeatures, broadcasts, cache, reclaim = scheduledDrafts::reclaim, canSend = ::canReply,
+    val schedule = Schedule(client, scope, ::savedFeatures, broadcasts, cache, destinations = quotes, reclaim = scheduledDrafts::reclaim, canSend = ::canReply,
         postingIssue = ::postingIssue, navigate = { chat, mark ->
         if (chat.mutedDirect(current.mutedUsers)) throw ChatFailure(Problem.Forbidden)
         push(Screen.Thread(chat, mark.messageId), returnReminder = mark.id)

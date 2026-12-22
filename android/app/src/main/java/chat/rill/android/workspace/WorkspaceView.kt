@@ -105,7 +105,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, un
         quotes?.let { panel ->
             val account = session.accounts.firstOrNull()?.let { "${it.email} · ${it.id.origin.removePrefix("https://")}" }
                 ?: store.client.organization
-            key(panel.anchor, panel.sharedText) { QuoteDialog(panel, store.quotes, state, store.client.me, account) }
+            key(panel.anchor, panel.sharedText, panel.scheduled?.id) { QuoteDialog(panel, store.quotes, state, store.client.me, account, store.schedule) }
         }
     }
 }

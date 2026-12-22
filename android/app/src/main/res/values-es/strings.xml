@@ -1545,6 +1545,13 @@
     <string name="attempt_stays">Puede que esta respuesta ya se haya enviado. Se queda en la conversación original.</string>
     <string name="transfer_draft">Mover borrador y abrir</string>
     <string name="change_destination">Cambiar destino</string>
+    <string name="schedule_destination_review">Revisar el destino del mensaje programado</string>
+    <string name="schedule_destination_use">Usar este destino</string>
+    <string name="schedule_destination_same">Ya has elegido este destino.</string>
+    <string name="schedule_destination_note">El mensaje sigue programado para el destino original hasta que pulses Guardar en el editor.</string>
+    <string name="schedule_destination_unavailable">Este destino no está disponible. Comprueba la conexión y tus permisos y vuelve a elegir.</string>
+    <string name="schedule_destination_changed">El mensaje programado ha cambiado o ya no está pendiente. Copia los cambios que quieras conservar y vuelve atrás para actualizar la lista.</string>
+    <string name="schedule_destination_unconfirmed">No se pudo confirmar el destino nuevo. Copia tus cambios, vuelve atrás y revisa Mensajes programados y ambas conversaciones.</string>
     <string name="move_draft_review">¿Mover este borrador?</string>
     <string name="draft_from">De: %1$s</string>
     <string name="draft_to">A: %1$s</string>

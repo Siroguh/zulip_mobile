@@ -65,6 +65,7 @@ data class ScheduleReceipt(val id: Long, val noteIgnored: Boolean = false)
 interface ScheduleClient {
     suspend fun pending(kind: ScheduleKind): List<Delivery>
     suspend fun schedule(delivery: Delivery): ScheduleReceipt
+    suspend fun changeDestination(original: Delivery, edited: Delivery): Unit = throw ChatFailure(Problem.Forbidden)
     suspend fun unschedule(kind: ScheduleKind, id: Long)
 }
 
@@ -81,7 +82,11 @@ data class ScheduleState(
     val reclaiming: Boolean = false,
     val notice: ScheduleNotice? = null,
     val posting: PostingIssue? = null,
-)
+    val conflict: ScheduleConflict? = null,
+) {
+    internal val original get() = editing?.id?.let { id -> items.singleOrNull { it.id == id } }
+    val changingDestination get() = original?.sameDestination((editing?.target as? DeliveryTarget.Message)?.chat) == false
+}
 
 class Schedule internal constructor(
     private val client: ChatClient,
@@ -92,6 +97,7 @@ class Schedule internal constructor(
     private val now: () -> Long = { System.currentTimeMillis() / 1000 },
     private val canSend: (Conversation) -> Boolean = { true },
     private val postingIssue: suspend (Conversation) -> PostingIssue? = { null },
+    private val destinations: MessageQuotes? = null,
     private val reclaim: suspend (Delivery) -> ScheduleNotice?,
     private val navigate: (Conversation, ReminderMark) -> Unit,
     private val submitted: (Conversation, String) -> Unit,
@@ -104,6 +110,7 @@ class Schedule internal constructor(
     private val byMessage = MutableStateFlow<Map<Long, List<ReminderMark>>>(emptyMap())
     val reminders = byMessage.asStateFlow()
     private var revision = 0L
+    private var messageRevision = 0L
 
     private fun publish() {
         byMessage.value = marks.values.sortedWith(compareBy(ReminderMark::at, ReminderMark::id)).groupBy(ReminderMark::messageId)
@@ -119,11 +126,12 @@ class Schedule internal constructor(
             publish()
         }
         val open = mutable.value?.kind
-        val destinations = changes.affectDestinations()
-        if (destinations) cache.pending.clear()
+        val destinationsChanged = changes.affectDestinations()
+        if (destinationsChanged) cache.pending.clear()
         if (update != null) cache.pending.remove(ScheduleKind.Reminders)
-        var refresh = destinations || update != null && open == ScheduleKind.Reminders
+        var refresh = destinationsChanged || update != null && open == ScheduleKind.Reminders
         for (change in changes) if (change is Change.Pending) {
+            if (change.kind == ScheduleKind.Messages) messageRevision++
             cache.pending.remove(change.kind)
             if (change.kind == open) refresh = true
         }
@@ -132,6 +140,7 @@ class Schedule internal constructor(
 
     fun close() {
         request?.cancel()
+        if (destinations?.state?.value?.scheduled != null) destinations.close()
         stale = false
         mutable.value = null
     }
@@ -192,31 +201,58 @@ class Schedule internal constructor(
         val original = state.editing ?: state.items.find { it.id == item.id } ?: return
         if (original.target != item.target || original.id != item.id || item.kind != state.kind) return
         if (!features().editable(item)) return
-        if (!state.busy) mutable.value = state.copy(editing = item, problem = null, posting = null)
+        if (!state.busy) mutable.value = state.copy(editing = item, problem = null, posting = null, notice = null)
+    }
+
+    fun chooseDestination() {
+        val state = mutable.value ?: return
+        val item = state.editing ?: return
+        if (state.busy || state.conflict != null || state.original == null || cache.queue == null || !features().canChangeDestination(item)) return
+        destinations?.chooseScheduled(item)
+    }
+
+    /** Confirming a picker only edits the open form. Save is a separate action. */
+    fun useDestination(review: QuotePanel) {
+        val picker = destinations ?: return
+        val state = mutable.value ?: return
+        val item = state.editing ?: return
+        val chat = review.destination ?: return
+        if (picker.state.value !== review || review.scheduled !== item || review.step != QuoteStep.Review || review.busy ||
+            review.sameDestination || state.busy || state.conflict != null || !features().canChangeDestination(item) ||
+            cache.queue == null || !picker.acceptsScheduled(chat)) return
+        if (chat is Conversation.Direct && chat.people.any { it !in review.people }) return
+        picker.close()
+        mutable.value = state.copy(editing = item.copy(target = DeliveryTarget.Message(chat)), problem = null, posting = null)
     }
 
     fun back() {
         val state = mutable.value ?: return
         if (state.reclaiming || state.busy && state.editing != null) return
-        if (state.editing?.id != null) mutable.value = state.copy(editing = null, problem = null, posting = null) else close()
+        if (destinations?.state?.value?.scheduled != null) return destinations.back()
+        if (state.editing?.id != null) mutable.value = state.copy(editing = null, problem = null, posting = null, conflict = null) else close()
         refreshIfReady()
     }
 
     fun save() = save(reviewed = false)
 
     private fun save(reviewed: Boolean) {
-        val item = mutable.value?.editing ?: return
-        if (mutable.value?.busy == true || !features().canSchedule(item)) return
+        val editor = mutable.value ?: return
+        val item = editor.editing ?: return
+        if (editor.busy || editor.conflict != null || !features().canSchedule(item) || destinations?.state?.value?.scheduled != null) return
+        if (editor.changingDestination && (!features().canChangeDestination(item) || cache.queue == null)) return
         if (item.at <= now() || item.target is DeliveryTarget.Message && (item.content.isBlank() || !canSend(item.target.chat))) return
         if (!reviewed && item.target is DeliveryTarget.Message && broadcasts.review(item.target.chat, item.content,
                 BroadcastAction.Schedule, current = { mutable.value?.editing === item && canSend(item.target.chat) }) { save(reviewed = true) }) return
         val version = broadcasts.permissionVersion
+        val queue = cache.queue
         run { state ->
             if (item.target is DeliveryTarget.Message) {
-                val issue = postingIssue(item.target.chat)
+                val chat = item.target.chat
+                val issue = postingIssue(chat)
                 currentCoroutineContext().ensureActive()
                 if (reviewed && version != broadcasts.permissionVersion) return@run state.copy(posting = PostingIssue.Retry)
-                if (issue != null || !canSend(item.target.chat) || !features().canSchedule(item)) return@run state.copy(posting = issue)
+                if (issue != null || !canSend(chat) || !features().canSchedule(item)) return@run state.copy(posting = issue)
+                if (item.id != null) checkEdit(state, item, chat, queue, version)?.let { return@run it }
             }
             if (item.at <= now()) return@run state // Posting checks may have outlasted the selected time.
             val before = revision
@@ -234,6 +270,32 @@ class Schedule internal constructor(
                 state.copy(editing = null, confirmed = saved, noteIgnored = receipt.noteIgnored)
             } else state.copy(editing = null, items = state.items.map { if (it.id == saved.id) saved else it }.sortedBy(Delivery::at))
         }
+    }
+
+    /** A text or time edit must not restore a destination moved elsewhere. Only unchanged
+     * destinations can continue on the ordinary schedule path after this check. */
+    private suspend fun checkEdit(state: ScheduleState, item: Delivery, chat: Conversation, queue: Any?, version: Long): ScheduleState? {
+        val original = state.original ?: return state.copy(conflict = ScheduleConflict.Changed)
+        val moving = state.changingDestination
+        if (moving) {
+            if (queue == null || destinations?.acceptsScheduled(chat) != true) throw ChatFailure(Problem.QuoteUnavailable)
+            destinations.validate(chat)
+        }
+        cache.pending.remove(item.kind)
+        val started = messageRevision
+        val latest = client.pending(item.kind).singleOrNull { it.id == item.id }
+        currentCoroutineContext().ensureActive()
+        if (!original.matches(latest)) {
+            stale = true
+            return state.copy(conflict = ScheduleConflict.Changed)
+        }
+        if (started != messageRevision || version != broadcasts.permissionVersion || queue !== cache.queue ||
+            !canSend(chat) || !features().canSchedule(item)) return state.copy(posting = PostingIssue.Retry)
+        if (!moving) return null
+        if (!features().canChangeDestination(item) || destinations?.acceptsScheduled(chat) != true)
+            throw ChatFailure(Problem.QuoteUnavailable)
+        if (item.at <= now()) return state
+        return client.saveDestination(state, original, item).also { if (it.conflict != null) stale = true }
     }
 
     fun remove(item: Delivery) = run { state ->

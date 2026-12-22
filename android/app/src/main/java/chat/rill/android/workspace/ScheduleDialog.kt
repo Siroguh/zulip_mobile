@@ -37,20 +37,29 @@ private fun Delivery.label() = when (val to = target) {
 }
 
 @Composable
-private fun DeliveryEditor(item: Delivery, busy: Boolean, store: WorkspaceStore, workspace: Workspace, now: ZonedDateTime, edit: (Delivery) -> Unit) {
+private fun DeliveryEditor(item: Delivery, busy: Boolean, store: WorkspaceStore, workspace: Workspace, now: ZonedDateTime,
+                           canChoose: Boolean, edit: (Delivery) -> Unit) {
     val context = LocalContext.current
     val instant = Instant.ofEpochSecond(item.at).atZone(now.zone)
     val clock = LocalClock.current
-    var adjusted by remember(item.id, item.target) { mutableStateOf(false) }
+    var adjusted by remember(item.id) { mutableStateOf(false) }
     fun custom(local: LocalDateTime) {
         val selected = ZonedDateTime.ofLocal(local, instant.zone, instant.offset)
         adjusted = selected.toLocalDateTime() != local
         edit(item.copy(at = selected.toEpochSecond()))
     }
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(item.label(), style = type.titleSmall, color = palette.onSurface)
+        val chat = (item.target as? DeliveryTarget.Message)?.chat
+        if (chat != null && item.id != null) {
+            Text(stringResource(R.string.draft_to, scheduledAudience(chat)), style = type.titleSmall)
+        } else Text(item.label(), style = type.titleSmall, color = palette.onSurface)
         val reminder = item.target is DeliveryTarget.Reminder
         val features = LocalSavedFeatures.current
+        if (features.canChangeDestination(item)) {
+            TextButton(store.schedule::chooseDestination, Modifier.heightIn(min = 48.dp), enabled = !busy && workspace.mutesLoaded && canChoose) {
+                Text(stringResource(R.string.change_destination))
+            }
+        }
         if (!features.editable(item)) {
             Text(stringResource(R.string.saved_edit_unavailable), style = type.bodySmall, color = palette.error)
             MarkdownReview(item.content, item.rendered, widgets = !reminder, sourceToggle = true)
@@ -121,6 +130,9 @@ internal fun ScheduleDialog(store: WorkspaceStore, workspace: Workspace) {
     val issue = workspace.topicIssue(chat)
     val posting = workspace.postingIssue(chat)
     val moved = chat?.key in workspace.topicMoves
+    val disconnected by store.disconnected.collectAsStateWithLifecycle()
+    val unavailable = state.changingDestination && (disconnected || editing == null || !features.canChangeDestination(editing) ||
+        chat == null || !workspace.acceptsScheduledDestination(chat))
     val confirmed = state.confirmed
     var deleting by remember(state.kind, state.items, state.busy) { mutableStateOf<Delivery?>(null) }
     var reclaiming by remember(state.kind, state.items, state.busy) { mutableStateOf<Delivery?>(null) }
@@ -174,7 +186,15 @@ internal fun ScheduleDialog(store: WorkspaceStore, workspace: Workspace) {
                     ScheduleNotice.Parked -> R.string.schedule_parked
                 }), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = type.bodyMedium, color = palette.error)
             }
-            if (state.unavailable == null) state.problem?.let { ProblemText(it) }
+            val warning = when {
+                state.conflict == ScheduleConflict.Changed -> R.string.schedule_destination_changed
+                state.conflict == ScheduleConflict.Unconfirmed -> R.string.schedule_destination_unconfirmed
+                unavailable || state.problem == Problem.QuoteUnavailable -> R.string.schedule_destination_unavailable
+                else -> null
+            }
+            if (warning != null) Text(stringResource(warning), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = type.bodyMedium, color = palette.error)
+            else if (state.unavailable == null) state.problem?.let { ProblemText(it) }
             if (issue != null) Text(issue.label(workspace.topicRules), color = palette.error, style = type.bodySmall)
             (posting ?: state.posting)?.let { PostingNotice(it) }
             if (moved) Text(stringResource(R.string.moved_schedule), color = palette.error, style = type.bodySmall)
@@ -187,12 +207,14 @@ internal fun ScheduleDialog(store: WorkspaceStore, workspace: Workspace) {
                         }
                     }
                 }
-                editing != null -> DeliveryEditor(editing, state.busy, store, workspace, now, schedule::edit)
+                editing != null -> DeliveryEditor(editing, state.busy, store, workspace, now,
+                    canChoose = state.conflict == null && !disconnected, edit = schedule::edit)
                 else -> Deliveries(state, schedule::refresh, schedule::edit, schedule::original, { reclaiming = it }) { deleting = it }
             }
         } }, confirmButton = {
             when {
-                editing != null -> TextButton(schedule::save, enabled = features.canSchedule(editing) && issue == null && posting == null && !moved && !state.busy && editing.at > now.toEpochSecond() &&
+                editing != null -> TextButton(schedule::save, enabled = state.conflict == null && !unavailable &&
+                    features.canSchedule(editing) && issue == null && posting == null && !moved && !state.busy && editing.at > now.toEpochSecond() &&
                     (editing.kind == ScheduleKind.Reminders || editing.content.isNotBlank())) {
                     Text(stringResource(if (editing.id == null) R.string.schedule else R.string.save))
                 }

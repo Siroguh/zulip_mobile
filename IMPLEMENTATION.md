@@ -98,7 +98,7 @@
 - [x] Preview linked images and video thumbnails through the organization’s media proxy.
 - [x] Schedule messages and reminders for common times such as tomorrow morning in one tap.
 - [x] Undo scheduling from the confirmation and restore the message to the composer.
-- [ ] Change the channel, topic or DM recipients of a scheduled message without cancelling it.
+- [x] Change the channel, topic or DM recipients of a scheduled message without cancelling it.
 - [ ] Use the full formatting and attachment tools when editing scheduled messages and server drafts.
 - [ ] Change the destination of a server draft without creating a second copy.
 - [ ] Select and delete multiple server drafts without disabling draft synchronization.

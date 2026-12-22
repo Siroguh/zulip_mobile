@@ -946,6 +946,12 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         return ScheduleReceipt(id)
     }
 
+    override suspend fun changeDestination(original: Delivery, edited: Delivery) {
+        if (!savedFeatures.canChangeDestination(original) || edited.kind != original.kind || edited.id != original.id ||
+            outbox[original.id] != original) throw ChatFailure(Problem.Forbidden)
+        schedule(edited)
+    }
+
     override suspend fun unschedule(kind: ScheduleKind, id: Long) {
         deliverDue()
         if (outbox[id]?.kind != kind) throw ChatFailure(Problem.Server)

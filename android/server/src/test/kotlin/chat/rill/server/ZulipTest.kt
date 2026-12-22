@@ -6511,6 +6511,63 @@ class ZulipTest {
         }
     }
 
+    @Test fun `destination PATCH uses existing schedule ID and omits unchanged text and time`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            listOf("scheduled", "subscriptions", "members").forEach { server.reply(fixture(it)) }
+            val (failed, group) = client.pending(ScheduleKind.Messages)
+            repeat(3) { server.takeRequest() }
+            val channel = Channel(10, "general")
+            val thread = DeliveryTarget.Message(Conversation.Thread(channel, "New topic"))
+            val toChannel = group.copy(target = thread)
+            suspend fun patch(from: Delivery, to: Delivery): String {
+                server.reply("""{"result":"success","msg":""}""")
+                client.changeDestination(from, to)
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method)
+                assertEquals("/api/v1/scheduled_messages/${from.id}", request.url.encodedPath)
+                return request.body!!.utf8()
+            }
+            server.registerLevel(client, 183)
+            val before = server.requestCount
+            assertEquals(Problem.Forbidden, (runCatching { client.changeDestination(group, toChannel) }.exceptionOrNull() as? ChatFailure)?.problem)
+            assertEquals(before, server.requestCount)
+            server.registerLevel(client, 184)
+            assertEquals("type=stream&to=10&topic=New+topic", patch(group, toChannel))
+            server.registerLevel(client, 248)
+            assertEquals("type=channel&to=10&topic=New+topic", patch(group, toChannel))
+            assertEquals("type=direct&to=%5B4%2C5%5D", patch(toChannel, group))
+            val self = DeliveryTarget.Message(Conversation.Direct.of(listOf(client.me), client.me))
+            assertEquals("type=direct&to=%5B1%5D", patch(group, group.copy(target = self)))
+            assertEquals("type=direct&to=%5B4%2C5%5D&content=New+text&scheduled_delivery_timestamp=3165826990",
+                patch(failed, failed.copy(target = group.target, content = "New text", at = group.at)))
+            server.registerLevel(client, 334)
+            val general = toChannel.copy(target = DeliveryTarget.Message(Conversation.Thread(channel, "")))
+            assertEquals("type=channel&to=10&topic=", patch(toChannel, general))
+            server.reply("""{"result":"success","ignored_parameters_unsupported":["to"]}""")
+            assertEquals(Problem.Server, (runCatching { client.changeDestination(group, toChannel) }.exceptionOrNull() as? ChatFailure)?.problem)
+            assertEquals("PATCH", server.takeRequest().method)
+        }
+    }
+
+    @Test fun `demo destination changes deliver only once to the new topic`() = runBlocking {
+        var clock = 100L
+        val demo = DemoClient({ fixture(it.removeSuffix(".json")) }) { clock }
+        val channel = demo.subscriptions().first { it.channel.id == 20L }.channel
+        val before = Conversation.Thread(channel, "Inbox layout")
+        val after = Conversation.Thread(channel, "Type scale")
+        val text = "**Scheduled** for a different topic"
+        val id = demo.schedule(Delivery(DeliveryTarget.Message(before), text, 102)).id
+        val original = demo.pending(ScheduleKind.Messages).single()
+        val edited = original.copy(target = DeliveryTarget.Message(after))
+        demo.changeDestination(original, edited)
+        assertEquals(edited.copy(id = id), demo.pending(ScheduleKind.Messages).single())
+        clock = 103
+        assertTrue(demo.pending(ScheduleKind.Messages).isEmpty())
+        assertTrue(demo.messages(Feed.Chat(before)).messages.none { it.html.contains("for a different topic") })
+        assertEquals(1, demo.messages(Feed.Chat(after)).messages.count { it.html.contains("for a different topic") })
+    }
+
     @Test fun `only scheduled self DMs and reminders arrive unread to the author`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

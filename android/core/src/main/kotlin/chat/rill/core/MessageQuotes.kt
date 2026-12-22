@@ -14,6 +14,7 @@ data class QuotePanel internal constructor(
     val excerpt: MessageInfo.Source? = null,
     val sharedText: String? = null,
     val moving: LocalDraft? = null,
+    val scheduled: Delivery? = null,
     val displaced: LocalDraft? = null,
     val files: List<SharedFile> = emptyList(),
     val uploading: Upload? = null,
@@ -27,7 +28,7 @@ data class QuotePanel internal constructor(
     val problem: Problem? = null,
 ) {
     val reply get() = selected.firstOrNull()?.conversation?.takeIf { to -> selected.all { it.conversation.key == to.key } }
-    val sameDestination get() = moving != null && moving.key == destination?.key
+    val sameDestination get() = moving != null && moving.key == destination?.key || scheduled?.sameDestination(destination) == true
     val awaitingFiles get() = sharedText == "" && files.isEmpty()
     fun canPost(topic: String) = posting == null || posting == PostingIssue.RepliesOnly && topics.any { it.name.equals(topic, true) }
     fun matches(visible: List<Message>): Boolean {
@@ -73,6 +74,15 @@ class MessageQuotes internal constructor(
         close()
         mutable.value = QuotePanel(null, QuoteStep.Channels, emptyList(), false, moving = draft)
     }
+
+    internal fun chooseScheduled(item: Delivery) {
+        if (mutable.value != null || !workspace().mutesLoaded) return
+        val chat = (item.target as? DeliveryTarget.Message)?.chat ?: return
+        mutable.value = QuotePanel(null, QuoteStep.Channels, emptyList(), false, scheduled = item,
+            recipients = (chat as? Conversation.Direct)?.people.orEmpty())
+    }
+
+    internal fun acceptsScheduled(chat: Conversation) = workspace().acceptsScheduledDestination(chat)
 
     /** Shares use the same reviewed audience as forwarding, but have no server message or permalink. */
     internal fun share(text: String, files: List<Upload>) {
@@ -194,6 +204,7 @@ class MessageQuotes internal constructor(
         val panel = mutable.value ?: return
         if (Change.AccessDenied in changes) return close()
         if (Change.Disconnected in changes) {
+            if (panel.scheduled != null) return close()
             if (panel.step == QuoteStep.Topic || panel.step == QuoteStep.People) {
                 request?.cancel()
                 mutable.value = panel.copy(busy = false, problem = Problem.Network, people = emptyList(), topics = emptyList(),
@@ -307,7 +318,7 @@ class MessageQuotes internal constructor(
     /** Ambiguous writes need a second, explicit confirmation tied to this exact review. */
     fun compose(confirmed: QuotePanel?) {
         val panel = at(QuoteStep.Review) ?: at(QuoteStep.Messages) ?: return
-        if (panel.moving != null) return
+        if (panel.moving != null || panel.scheduled != null) return
         if (confirmed != null && confirmed !== panel || confirmed == null && panel.files.any { it.uncertain }) return
         val to = panel.destination ?: panel.reply ?: return
         run(panel) {
@@ -352,7 +363,7 @@ class MessageQuotes internal constructor(
         }
     }
 
-    private suspend fun validate(destination: Conversation?) {
+    internal suspend fun validate(destination: Conversation?) {
         val valid = when (destination) {
             is Conversation.Direct -> {
                 // Historical identity lookups can include deactivated accounts.

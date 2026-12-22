@@ -17602,6 +17602,146 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `scheduled destination review preserves the edit and reconciles a lost response by exact DM IDs`() = runTest {
+        val sam = Person(2, "Sam")
+        val other = Person(4, "Sam")
+        val base = Client().apply { directory = listOf(me, sam, other) }
+        val source = Delivery(DeliveryTarget.Message(first), "  **Later**\n🐟  ", 3165826990L, 7)
+        base.deliveries = listOf(source)
+        val writes = mutableListOf<Delivery>()
+        var cancels = 0
+        val client = object : ChatClient by base {
+            override suspend fun changeDestination(original: Delivery, edited: Delivery) {
+                assertEquals(source, original)
+                writes += edited
+                val resolved = Conversation.Direct.of(listOf(other, me, sam), me)
+                base.deliveries = listOf(edited.copy(target = DeliveryTarget.Message(resolved)))
+                throw ChatFailure(Problem.Network)
+            }
+            override suspend fun unschedule(kind: ScheduleKind, id: Long) { cancels++ }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.UserPolicy(530), Change.Subscriptions(base.subscriptions())))
+        runCurrent()
+        val schedule = store.schedule
+        val picker = store.quotes
+        schedule.open(ScheduleKind.Messages); advanceUntilIdle()
+        schedule.edit(source)
+        val edited = source.copy(at = source.at + 81, content = source.content + "\naddition")
+        schedule.edit(edited)
+        schedule.chooseDestination(); picker.direct(); advanceUntilIdle()
+        picker.toggleRecipient(other); picker.toggleRecipient(base.me); picker.toggleRecipient(sam)
+        picker.reviewPeople(); advanceUntilIdle()
+        val old = picker.state.value!!
+        assertEquals("dm:2,4", old.destination?.key)
+        picker.compose(); schedule.save(); advanceUntilIdle()
+        picker.back(); advanceUntilIdle(); picker.reviewPeople(); advanceUntilIdle()
+        schedule.useDestination(old)
+        assertEquals(edited, schedule.state.value!!.editing)
+        schedule.useDestination(picker.state.value!!)
+        assertNull(picker.state.value)
+        val selected = schedule.state.value!!.editing!!
+        assertEquals(edited.copy(target = selected.target), selected)
+        assertEquals("dm:2,4", (selected.target as DeliveryTarget.Message).chat.key)
+        assertTrue(writes.isEmpty())
+        schedule.save(); schedule.save(); advanceUntilIdle()
+        assertEquals(listOf(selected), writes)
+        assertNull(schedule.state.value!!.editing)
+        assertTrue(selected.matches(schedule.state.value!!.items.single()))
+        assertEquals(0, cancels); assertEquals(0, base.sends); assertEquals(0, base.scheduled)
+        assertTrue(store.localDrafts.value.isEmpty())
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `rescheduling never drops a missing DM participant or overwrites a concurrent change`() = runTest {
+        val maya = Person(2, "Maya")
+        val lee = Person(3, "Lee")
+        val base = Client().apply { directory = listOf(me, maya, lee) }
+        val source = Delivery(DeliveryTarget.Message(Conversation.Direct.of(listOf(maya), base.me)), "later", 3165826990L, 9)
+        base.deliveries = listOf(source)
+        var writes = 0
+        val client = object : ChatClient by base {
+            override suspend fun changeDestination(original: Delivery, edited: Delivery) { writes++ }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.UserPolicy(183), Change.Subscriptions(base.subscriptions())))
+        runCurrent()
+        val schedule = store.schedule
+        val picker = store.quotes
+        schedule.open(ScheduleKind.Messages); advanceUntilIdle()
+        schedule.edit(source); schedule.chooseDestination(); assertNull(picker.state.value)
+        store.preferences.apply(Change.Preferences(emptyMap(), featureLevel = 184), true)
+        schedule.edit(source); schedule.chooseDestination(); picker.direct(); advanceUntilIdle()
+        assertEquals(listOf(maya), picker.state.value!!.recipients)
+        picker.reviewPeople(); advanceUntilIdle()
+        assertTrue(picker.state.value!!.sameDestination)
+        schedule.useDestination(picker.state.value!!); picker.back(); advanceUntilIdle()
+        picker.toggleRecipient(lee); picker.reviewPeople(); advanceUntilIdle()
+        schedule.useDestination(picker.state.value!!)
+        base.directory = listOf(base.me, lee)
+        schedule.save(); advanceUntilIdle()
+        assertEquals(Problem.QuoteUnavailable, schedule.state.value!!.problem)
+        base.directory = base.directory + maya
+        base.updates.emit(setOf(Change.MutedUsers(setOf(lee.id))))
+        runCurrent()
+        schedule.save(); advanceUntilIdle()
+        assertEquals(Problem.QuoteUnavailable, schedule.state.value!!.problem)
+        base.updates.emit(setOf(Change.MutedUsers(emptySet())))
+        runCurrent()
+        val remote = source.copy(content = "changed elsewhere")
+        base.deliveries = listOf(remote)
+        schedule.save(); advanceUntilIdle()
+        assertEquals(ScheduleConflict.Changed, schedule.state.value!!.conflict)
+        assertEquals(source.content, schedule.state.value!!.editing!!.content)
+        schedule.save(); advanceUntilIdle(); schedule.back(); advanceUntilIdle()
+        assertEquals(listOf(remote), schedule.state.value!!.items)
+        assertEquals(0, writes); assertEquals(0, base.scheduled)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `scheduled topic rechecks subscription and blocks replay when verification fails`() = runTest {
+        val base = Client()
+        val source = Delivery(DeliveryTarget.Message(first), "later", 3165826990L, 7)
+        val next = Channel(20, "private", true)
+        var joined = listOf(Subscription(channel), Subscription(next))
+        val writes = mutableListOf<Delivery>()
+        val client = object : ChatClient by base {
+            override suspend fun subscriptions() = joined
+            override suspend fun pending(kind: ScheduleKind): List<Delivery> {
+                if (writes.isNotEmpty()) throw ChatFailure(Problem.Network)
+                return listOf(source)
+            }
+            override suspend fun changeDestination(original: Delivery, edited: Delivery) {
+                writes += edited
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.UserPolicy(530), Change.Subscriptions(joined)))
+        runCurrent()
+        val schedule = store.schedule
+        val picker = store.quotes
+        schedule.open(ScheduleKind.Messages); advanceUntilIdle()
+        schedule.edit(source); schedule.chooseDestination(); picker.channel(next); advanceUntilIdle()
+        picker.reviewTopic("  New topic  "); schedule.useDestination(picker.state.value!!)
+        val expected = source.copy(target = DeliveryTarget.Message(Conversation.Thread(next, "New topic")))
+        assertEquals(expected, schedule.state.value!!.editing)
+        joined = listOf(Subscription(channel))
+        schedule.save(); advanceUntilIdle()
+        assertEquals(Problem.QuoteUnavailable, schedule.state.value!!.problem)
+        assertTrue(writes.isEmpty())
+        joined = joined + Subscription(next)
+        schedule.save(); advanceUntilIdle()
+        assertEquals(ScheduleConflict.Unconfirmed, schedule.state.value!!.conflict)
+        assertEquals(expected, schedule.state.value!!.editing)
+        schedule.save(); advanceUntilIdle()
+        assertEquals(listOf(expected), writes)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `offscreen posting checks prevent new topics during sharing rescheduling and send now`() = runTest {
         val base = Client()
         val item = Delivery(DeliveryTarget.Message(second), "scheduled", 3165826990, 7)

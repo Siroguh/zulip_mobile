@@ -1544,6 +1544,13 @@
     <string name="attempt_stays">This reply may already have been sent. It stays in the original conversation.</string>
     <string name="transfer_draft">Move draft and open</string>
     <string name="change_destination">Change destination</string>
+    <string name="schedule_destination_review">Review scheduled destination</string>
+    <string name="schedule_destination_use">Use destination</string>
+    <string name="schedule_destination_same">This is already the selected destination.</string>
+    <string name="schedule_destination_note">The message stays scheduled for its original destination until you tap Save in the editor.</string>
+    <string name="schedule_destination_unavailable">This destination is unavailable. Check your connection and permissions, then choose again.</string>
+    <string name="schedule_destination_changed">The scheduled message changed or is no longer pending. Copy any edits you want to keep, then go back to refresh the list.</string>
+    <string name="schedule_destination_unconfirmed">Couldn’t confirm the new destination. Copy any edits, then go back and check Scheduled messages and both conversations.</string>
     <string name="move_draft_review">Move this draft?</string>
     <string name="draft_from">From: %1$s</string>
     <string name="draft_to">To: %1$s</string>
