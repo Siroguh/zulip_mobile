@@ -11,8 +11,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,7 +67,8 @@ internal fun EmojiSuggestions(query: EmojiQuery, dismiss: () -> Unit, change: (S
 
 @Composable
 internal fun EmojiPicker(close: () -> Unit, selected: Set<Pair<String, String>> = emptySet(),
-                         reactByName: ((String) -> Unit)? = null, topic: Boolean = false, choose: (EmojiChoice) -> Unit) {
+                         reactByName: ((String) -> Unit)? = null, topic: Boolean = false,
+                         picker: ReactionPicker? = null, selectedNames: Set<String> = emptySet(), choose: (EmojiChoice) -> Unit) {
     val catalog = LocalEmoji.current
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf<EmojiCategory?>(null) }
@@ -73,6 +76,7 @@ internal fun EmojiPicker(close: () -> Unit, selected: Set<Pair<String, String>> 
     val filter = category?.takeIf { it in categories }
     val index = emojiIndex(topic)
     val plain = LocalEmojiStyle.current.plain
+    val pending = picker?.pending.orEmpty().mapTo(mutableSetOf()) { it.key }
     val matches = remember(index, query, filter) { index?.search(query, filter).orEmpty() }
     // Keep targets in place while the picker is open, even when a reaction is confirmed.
     val frequency = LocalEmojiFrequency.current
@@ -86,9 +90,10 @@ internal fun EmojiPicker(close: () -> Unit, selected: Set<Pair<String, String>> 
         Surface(shape = MaterialTheme.shapes.large, color = palette.surface) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(if (topic) R.string.topic_emoji else if (reactByName == null) R.string.choose_emoji else R.string.react),
+                    Text(stringResource(if (topic) R.string.topic_emoji else if (reactByName == null) R.string.choose_emoji else R.string.your_reactions),
                         Modifier.weight(1f), style = type.titleLarge)
-                    Tool(R.drawable.ms_close, stringResource(R.string.close), close)
+                    if (picker == null) Tool(R.drawable.ms_close, stringResource(R.string.close), close)
+                    else TextButton(close) { Text(stringResource(R.string.done)) }
                 }
                 Field(query, { query = it }, stringResource(R.string.search_emoji), icon = R.drawable.ms_search) {
                     if (query.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { query = "" }
@@ -100,19 +105,31 @@ internal fun EmojiPicker(close: () -> Unit, selected: Set<Pair<String, String>> 
                     }
                 }
                 HorizontalDivider(color = palette.outlineVariant)
+                picker?.failed?.let { emoji ->
+                    Text(stringResource(R.string.reaction_failed, emoji.name),
+                        Modifier.padding(vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        style = type.bodyMedium, color = palette.error)
+                }
                 Box(Modifier.fillMaxWidth().height(360.dp)) {
+                    val grid = key(query, filter) { rememberLazyGridState() }
                     when {
                         index == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
                         matches.isEmpty() -> Column(Modifier.padding(vertical = 16.dp)) {
                             Text(stringResource(R.string.no_matches), style = type.bodyMedium)
                             val name = query.trim().trim(':')
                             if (reactByName != null && filter == null && name.isNotEmpty() && name.none { it.isWhitespace() || it == ':' }) {
-                                TextButton({ reactByName(name) }) { Text(stringResource(R.string.reaction_by_name, name)) }
+                                val saving = picker?.pending.orEmpty().any { it.type == "unicode_emoji" && it.name == name }
+                                val label = when {
+                                    saving -> R.string.reaction_saving
+                                    name in selectedNames -> R.string.remove_reaction
+                                    else -> R.string.reaction_by_name
+                                }
+                                TextButton({ reactByName(name) }, enabled = !saving) { Text(stringResource(label, name)) }
                             }
                         }
                         else -> key(query, filter) {
                             val sections = remember(matches) { matches.groupBy { it.category } }
-                            LazyVerticalGrid(GridCells.Adaptive(48.dp)) {
+                            LazyVerticalGrid(GridCells.Adaptive(48.dp), state = grid) {
                                 fun section(title: Int?, rows: List<EmojiChoice>, named: Boolean) {
                                     if (title != null) item(span = { GridItemSpan(maxLineSpan) }) {
                                         Text(stringResource(title), Modifier.padding(vertical = 8.dp).semantics { heading() },
@@ -120,7 +137,8 @@ internal fun EmojiPicker(close: () -> Unit, selected: Set<Pair<String, String>> 
                                     }
                                     fun showName(row: EmojiChoice) = named || plain || row.category == EmojiCategory.Custom
                                     items(rows, span = { GridItemSpan(if (showName(it)) maxLineSpan else 1) }) { row ->
-                                        EmojiCell(row, showName(row), row.emoji.key in selected, reactByName != null) { choose(row) }
+                                        EmojiCell(row, showName(row), row.emoji.key in selected, reactByName != null,
+                                            saving = row.emoji.key in pending) { choose(row) }
                                     }
                                 }
                                 if (query.isNotBlank()) section(null, matches, true) else {
@@ -142,10 +160,14 @@ internal fun EmojiPicker(close: () -> Unit, selected: Set<Pair<String, String>> 
 }
 
 @Composable
-internal fun EmojiCell(row: EmojiChoice, named: Boolean, selected: Boolean, reacting: Boolean, click: () -> Unit) {
+internal fun EmojiCell(row: EmojiChoice, named: Boolean, selected: Boolean, reacting: Boolean, saving: Boolean = false, click: () -> Unit) {
     val emoji = row.emoji
-    val label = if (reacting) stringResource(if (selected) R.string.remove_reaction else R.string.add_reaction, emoji.name) else emoji.name
-    Surface(selected, click, Modifier.semantics { contentDescription = label }, shape = control,
+    val label = when {
+        saving -> stringResource(R.string.reaction_saving, emoji.name)
+        reacting -> stringResource(if (selected) R.string.remove_reaction else R.string.add_reaction, emoji.name)
+        else -> emoji.name
+    }
+    Surface(selected, click, Modifier.semantics { contentDescription = label }, enabled = !saving, shape = control,
         border = if (selected) BorderStroke(1.dp, palette.primary) else null,
         color = if (selected) palette.surfaceContainerHigh else palette.surface) {
         Row(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {

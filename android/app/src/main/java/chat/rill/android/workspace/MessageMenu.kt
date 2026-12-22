@@ -43,7 +43,7 @@ internal fun Reactions(message: Message, me: Person, busy: Boolean, names: Map<L
     }
 }
 
-internal enum class MessagePopup { Menu, Reaction, Delete, Move }
+internal enum class MessagePopup { Menu, Delete, Move }
 
 @Composable
 internal fun policyTime(rules: MessagePolicy, timestamp: Long): Long {
@@ -116,7 +116,7 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
             Text(LocalClock.current.exact(message.timestamp), Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 style = type.labelMedium, color = palette.onSurfaceVariant)
             HorizontalDivider(color = palette.outlineVariant)
-            item(R.string.react) { show(MessagePopup.Reaction) }
+            item(R.string.react) { show(null); dispatch(Action.PickReactions(message.id)) }
             if ((access != null || failed) && access != DeleteAccess.Unavailable && rules.editable(message, me.id, now) &&
                 !message.conversation.mutedDirect(LocalMutedUsers.current)) item(R.string.edit_message) { inspect(Detail.Edit) }
             if (rules.canInspect(message, me.id, Detail.Reactions)) item(R.string.see_reactions) { inspect(Detail.Reactions) }
@@ -169,14 +169,6 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
                 else if (access == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }
-    }
-    if (popup == MessagePopup.Reaction) {
-        val mine = message.reactions.filter { it.userId == me.id }.associateBy { it.emoji.key }
-        fun react(emoji: Emoji) {
-            val existing = mine[emoji.key]
-            apply(MessageChange.React(existing?.emoji ?: emoji, existing == null))
-        }
-        EmojiPicker({ show(null) }, selected = mine.keys, reactByName = { react(Emoji(it)) }) { react(it.emoji) }
     }
     if (popup == MessagePopup.Delete) AlertDialog(onDismissRequest = { show(null) }, containerColor = palette.surface,
         title = { Text(stringResource(R.string.confirm_delete), style = type.titleLarge) },

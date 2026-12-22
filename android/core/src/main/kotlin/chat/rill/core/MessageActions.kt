@@ -10,6 +10,30 @@ data class Emoji(val name: String, val code: String = "", val type: String = "un
 }
 
 data class Reaction(val emoji: Emoji, val userId: Long)
+
+// A by-name request may receive its Unicode code for the first time in the live event.
+internal fun Emoji.sameReaction(other: Emoji) = type == other.type &&
+    (if (code.isEmpty() || other.code.isEmpty()) name == other.name else code == other.code)
+
+/** Each opening has its own identity, even when two accounts have the same message ID. */
+class ReactionTarget internal constructor(message: Message, state: Workspace) {
+    val id = message.id
+    private val conversation = message.conversation.key
+    private val visit = state.visit
+    private val version = state.permissionVersion
+    private val muted = message.sender.id in state.mutedUsers
+
+    internal fun available(state: Workspace): Boolean {
+        if (state.screen !is Screen.Thread && state.screen !is Screen.Timeline && state.screen !is Screen.Results) return false
+        val row = state.transcriptMessage(id) ?: return false
+        return state.visit == visit && state.permissionVersion == version && row.conversation.key == conversation &&
+            (row.sender.id in state.mutedUsers) == muted && state.mutesLoaded &&
+            state.problem != Problem.Forbidden && state.problem != Problem.Credentials && state.problem != Problem.MissingChannel
+    }
+}
+
+data class ReactionPicker(val target: ReactionTarget, val pending: Set<Emoji> = emptySet(), val failed: Emoji? = null)
+
 data class Revision(val author: Long?, val timestamp: Long, val topic: String, val source: String?,
                     val previousChannel: Long? = null, val channel: Long? = null)
 

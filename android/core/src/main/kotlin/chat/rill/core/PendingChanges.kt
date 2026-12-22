@@ -8,6 +8,10 @@ internal class PendingChanges {
     private var range = mutableSetOf<Long>()
     private class Mutation(var update: MessageUpdate?, val original: MessageWidget?, val widget: MessageWidget?, var stars: Int)
     private val mutations = mutableMapOf<Long, Mutation>()
+    // Keep an acknowledged emoji locked until its HTTP request finishes. A null
+    // update lets subsequent queue events win without accepting a duplicate tap.
+    private class ReactionWrite(val change: MessageChange.React, var update: MessageUpdate.React?)
+    private val reactions = mutableMapOf<Long, MutableList<ReactionWrite>>()
     private var content: ContentChange? = null
     private var unread: UnreadMark? = null
     private var earlierRead = false
@@ -33,19 +37,31 @@ internal class PendingChanges {
         counters?.let { if (it.base === base && it.range === range && it.read == reads && it.add == unread) return it.result }
         return CounterProjection(base, reads.toSet(), range, unread).also { counters = it }.result
     }
-    operator fun contains(id: Long) = id in mutations
+    operator fun contains(id: Long) = id in mutations || id in reactions
+    fun blocks(id: Long, change: MessageChange) = id in mutations || reactions[id]?.any {
+        change !is MessageChange.React || it.change.emoji.sameReaction(change.emoji)
+    } == true
+    fun awaiting(id: Long, change: MessageChange.React) = reactions[id]?.any { it.change === change && it.update != null } == true
     fun awaiting(change: ContentChange) = content === change
+    fun revokeReactions() {
+        projection = null
+        reactions.clear()
+    }
     val starring get() = mutations.values.any { (it.update as? MessageUpdate.Flags)?.flag == MessageUpdate.Flag.Starred }
     var topic: ConfiguredTopic? = null
 
     fun start(message: Message, change: MessageChange, me: Long, updated: MessageWidget?, replacement: ContentChange?) {
         projection = null
+        if (change is MessageChange.React) {
+            val update = MessageUpdate.React(message.id, Reaction(change.emoji, me), change.add)
+            reactions.getOrPut(message.id) { mutableListOf() }.add(ReactionWrite(change, update))
+            return
+        }
         fun flag(flag: MessageUpdate.Flag, enabled: Boolean) = MessageUpdate.Flags(setOf(message.id), flag, enabled)
         val update = when (change) {
             is MessageChange.Star -> flag(MessageUpdate.Flag.Starred, change.enabled)
             is MessageChange.Collapse -> flag(MessageUpdate.Flag.Collapsed, change.enabled)
             is MessageChange.HidePreviews -> flag(MessageUpdate.Flag.HidePreviews, change.enabled)
-            is MessageChange.React -> MessageUpdate.React(message.id, Reaction(change.emoji, me), change.add)
             MessageChange.Unread -> flag(MessageUpdate.Flag.Read, false)
             else -> null
         }
@@ -58,8 +74,15 @@ internal class PendingChanges {
         if (replacement != null) content = replacement
     }
 
-    fun finish(id: Long): MessageUpdate? {
+    fun finish(id: Long, change: MessageChange? = null): MessageUpdate? {
         projection = null
+        if (change is MessageChange.React) {
+            val writes = reactions[id] ?: return null
+            val write = writes.find { it.change === change } ?: return null
+            writes.remove(write)
+            if (writes.isEmpty()) reactions.remove(id)
+            return write.update
+        }
         if (content?.id == id) content = null
         if (unread?.id == id) unread = null
         return mutations.remove(id)?.update
@@ -106,6 +129,7 @@ internal class PendingChanges {
         if (updates.isNotEmpty()) projection = null
         for (event in updates) {
             if (event is MessageUpdate.Delete) {
+                event.ids.forEach(reactions::remove)
                 reads.removeAll(event.ids)
                 excludeFromRange(event.ids)
                 unread = unread?.takeUnless { it.id in event.ids }
@@ -149,10 +173,13 @@ internal class PendingChanges {
                     item.stars = 0
                 }
             } else if (event is MessageUpdate.React) {
-                val item = mutations[event.id] ?: continue
-                val change = item.update as? MessageUpdate.React ?: continue
-                if (change.reaction.userId == event.reaction.userId && change.reaction.emoji.key == event.reaction.emoji.key)
-                    item.update = null
+                val writes = reactions[event.id] ?: continue
+                for (write in writes) {
+                    // The preceding tap's opposite event may arrive after its HTTP response.
+                    if (write.change.add == event.add && write.update?.reaction?.userId == event.reaction.userId &&
+                        write.change.emoji.sameReaction(event.reaction.emoji))
+                        write.update = null
+                }
             }
         }
     }
@@ -168,13 +195,14 @@ internal class PendingChanges {
                 !original.unread && original.id in awaiting -> original.withMetadata(unread = true)
                 else -> original
             }
+            reactions[row.id]?.forEach { write -> write.update?.let { row = row.apply(it) } }
             val item = mutations[row.id] ?: return row
             item.update?.let { row = row.apply(it) }
             if (item.widget != null && row.widget == item.original) row = row.copy(widget = item.widget)
             return row
         }
-        val single = if (reads.size + range.size + mutations.size + awaiting.size == 1) {
-            reads.firstOrNull() ?: range.firstOrNull() ?: mutations.keys.firstOrNull() ?: awaiting.first()
+        val single = if (reads.size + range.size + mutations.size + reactions.size + awaiting.size == 1) {
+            reads.firstOrNull() ?: range.firstOrNull() ?: mutations.keys.firstOrNull() ?: reactions.keys.firstOrNull() ?: awaiting.first()
         } else null
         val rows = if (single != null) source.replacing(single, ::change) else source.replacingEach(::change)
         projection = Projection(source, awaiting.toSet(), rows)
@@ -184,7 +212,7 @@ internal class PendingChanges {
     fun display(state: Workspace): Workspace {
         val base = topic?.let { state.copy(topicSettings = state.topicSettings.apply(listOf(it))) } ?: state
         val counts = counters(base.unreads)
-        if (reads.isEmpty() && range.isEmpty() && mutations.isEmpty() && confirmedReads.awaitingUnread.isEmpty()) {
+        if (reads.isEmpty() && range.isEmpty() && mutations.isEmpty() && reactions.isEmpty() && confirmedReads.awaitingUnread.isEmpty()) {
             projection = null
             return base
         }
@@ -192,6 +220,9 @@ internal class PendingChanges {
         val stars = base.starCount?.let { (it + mutations.values.sumOf { item -> item.stars }).coerceAtLeast(0) }
         val removedLast = rows.isEmpty() && base.messages.isNotEmpty()
         return base.copy(messages = rows, more = base.more && !removedLast, newer = base.newer && !removedLast,
-            unreads = counts, updating = mutations.keys.toSet(), starCount = stars, starring = starring)
+            unreads = counts, updating = mutations.keys + reactions.keys, starCount = stars, starring = starring,
+            reactionPicker = base.reactionPicker?.let { picker ->
+                picker.copy(pending = reactions[picker.target.id].orEmpty().mapTo(mutableSetOf()) { it.change.emoji })
+            })
     }
 }

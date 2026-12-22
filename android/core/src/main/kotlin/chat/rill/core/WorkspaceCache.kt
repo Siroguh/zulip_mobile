@@ -34,10 +34,12 @@ internal fun Message.apply(update: MessageUpdate): Message = when (update) {
     }
     is MessageUpdate.React -> if (id != update.id) this else {
         val reaction = update.reaction
-        val before = reactions.find { it.userId == reaction.userId && it.emoji.key == reaction.emoji.key }
+        val before = reactions.find { it.userId == reaction.userId && it.emoji.sameReaction(reaction.emoji) }
         when {
             before == null && update.add -> withMetadata(reactions = reactions + reaction)
             before != null && !update.add -> withMetadata(reactions = reactions - before)
+            before != null && before.emoji.code.isEmpty() && reaction.emoji.code.isNotEmpty() ->
+                withMetadata(reactions = reactions.map { if (it === before) reaction else it })
             else -> this
         }
     }

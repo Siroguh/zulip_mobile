@@ -256,7 +256,7 @@ internal fun messageKeys(focus: MessageFocus, message: Message, client: ChatClie
             MessageKey.Link -> copy(message)
             MessageKey.Quote -> inspect(Detail.Quote)
             MessageKey.Forward -> if (!message.collapsed) dispatch(Action.SelectMessages(message.id, forward = true))
-            MessageKey.React -> show(MessagePopup.Reaction)
+            MessageKey.React -> dispatch(Action.PickReactions(message.id))
             MessageKey.FirstReaction -> if (!message.collapsed) message.reactions.firstOrNull()?.let { react(it.emoji) }
             MessageKey.Like -> react(Emoji("+1", "1f44d"))
             MessageKey.Collapse -> change(MessageChange.Collapse(!message.collapsed))

@@ -333,6 +333,18 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sta
             ReadAtEnd(state, level, automatic, dispatch)
         }
     }
+    // Keep the dialog outside the lazy row: the keyboard or new arrivals can move it off screen.
+    state.reactionPicker?.let { picker ->
+        val target = picker.target
+        val message = messages.messageById(target.id) ?: return@let
+        key(target) {
+            val mine = message.reactions.filter { it.userId == client.me.id }.map { it.emoji }
+            fun toggle(emoji: Emoji) = dispatch(Action.ToggleReaction(target, emoji))
+            EmojiPicker({ dispatch(Action.CloseReactions(target)) }, selected = mine.mapTo(mutableSetOf()) { it.key },
+                reactByName = { toggle(Emoji(it)) }, picker = picker,
+                selectedNames = mine.filter { it.type == "unicode_emoji" }.mapTo(mutableSetOf()) { it.name }) { toggle(it.emoji) }
+        }
+    }
     if (inspected != null) ReactionDialog(selected, names, client.me, store.transcriptPeople::resolve, dispatch)
     else if (history != null) {
         val message = state.inspection?.let { state.messages.messageById(it.id) }

@@ -996,6 +996,9 @@
     <string name="cancel">Cancel</string>
     <string name="actions_for">Message actions for %1$s</string>
     <string name="react">Add reaction</string>
+    <string name="your_reactions">Your reactions</string>
+    <string name="reaction_saving">Saving reaction: %1$s</string>
+    <string name="reaction_failed">Couldn’t update your :%1$s: reaction. Try again.</string>
     <string name="see_reactions">See who reacted</string>
     <string name="filter_reactions">Find a person or emoji</string>
     <string name="no_reactions">No visible reactions</string>

@@ -656,6 +656,8 @@ On Zulip 12.0 (feature level 434+) and later, **Channel events** controls notice
 
 Open the three-dot menu beside a message to star it, mark it unread, quote it into the current draft, inspect its Markdown, check available read receipts or see its edit history. Marking a message unread exits the transcript to preserve the unread flag. Use Add reaction for quick emoji or enter an emoji name. Tap an existing reaction to add or remove your vote.
 
+Choose **Add reaction** or press **:** on a focused message. Tap as many emoji as you like to add or remove your reactions to that message. The picker keeps your search, category and scroll position. Each tap updates the outline immediately. While one emoji is saving, you can still choose others. If a change fails, only that emoji reverts. **Done** or Back closes the picker and keeps the changes you made. The picker also closes if the message disappears, permissions change or you switch accounts.
+
 In **View Markdown**, use **Copy and close** or **Share** to pass the original text to the Android clipboard or share sheet. Long-press a word and adjust the handles to copy, share or quote just the selection. **Quote and reply** also works directly from search results and feeds. It checks the current conversation, opens the message in context and appends a linked quote to the existing draft for review. Back returns to the original result. Moved messages and pending or uncertain sends must be resolved first.
 
 In the demo, **View Markdown**, quotes and edits use the original sample text, including mentions, attachment links and code fences. Website cards and thumbnail markup are only part of the rendered message.

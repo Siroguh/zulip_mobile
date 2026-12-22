@@ -93,7 +93,7 @@
 - [x] Convert pasted spreadsheet cells into a Markdown table.
 - [x] Preserve left, center and right column alignment in rendered tables, offline copies and printouts.
 - [x] Rank frequently used emoji by the current account’s reactions.
-- [ ] Add or remove multiple reactions without closing the emoji picker.
+- [x] Add or remove multiple reactions without closing the emoji picker.
 - [ ] Find and open an image or video in a conversation without paging through each attachment.
 - [ ] Preview linked images and video thumbnails through the organization’s media proxy.
 - [ ] Schedule messages and reminders for common times such as tomorrow morning in one tap.

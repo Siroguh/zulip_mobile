@@ -3419,6 +3419,163 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `one picker projects multiple reactions and settles each identity independently`() = runTest {
+        val source = Client()
+        val wave = Emoji("wave", "1f44b")
+        val party = Emoji("tada", "1f389")
+        val custom = CustomEmoji("7", party.name, "/user_avatars/1/emoji/images/7.png", null, false, 1)
+        val requests = mutableListOf<MessageChange.React>()
+        val client = object : ChatClient by source {
+            override suspend fun change(id: Long, change: MessageChange) {
+                assertEquals(3L, id)
+                val reaction = change as MessageChange.React
+                requests += reaction
+                when (reaction.emoji) {
+                    wave -> { delay(300); throw ChatFailure(Problem.Network) }
+                    party -> { delay(500); throw ChatFailure(Problem.Network) }
+                    else -> delay(100)
+                }
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel))),
+            Change.EmojiList(mapOf(custom.id to custom))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        suspend fun event(vararg updates: MessageUpdate) {
+            source.updates.emit(setOf(Change.History, Change.MessageUpdates(updates.toList())))
+            runCurrent()
+        }
+        fun picker() = requireNotNull(store.state.value.reactionPicker)
+        fun votes() = store.state.value.messages.single { it.id == 3L }.reactions.toSet()
+        val original = Reaction(wave, 1)
+        event(MessageUpdate.React(3, original, true))
+        store.dispatch(Action.PickReactions(3))
+        val target = picker().target
+        fun toggle(emoji: Emoji) = store.dispatch(Action.ToggleReaction(target, emoji))
+        toggle(wave.copy(name = "alias")); toggle(party); toggle(custom.emoji); toggle(party.copy(name = "alias"))
+        assertEquals(setOf(wave, party, custom.emoji), picker().pending)
+        assertEquals(setOf(Reaction(party, 1), Reaction(custom.emoji, 1)), votes())
+        assertTrue(store.state.value.messages.first().reactions.isEmpty())
+        runCurrent()
+        assertEquals(listOf(MessageChange.React(wave, false), MessageChange.React(party, true),
+            MessageChange.React(custom.emoji, true)), requests)
+        val remote = Reaction(wave, 2)
+        event(MessageUpdate.React(3, remote, true), MessageUpdate.React(3, Reaction(party, 1), true))
+        toggle(party) // An early queue echo does not unlock a duplicate request.
+        advanceTimeBy(150)
+        assertEquals(setOf(wave, party), picker().pending)
+        assertEquals(setOf(remote, Reaction(party, 1), Reaction(custom.emoji, 1)), votes())
+        advanceTimeBy(200)
+        assertEquals(wave, picker().failed)
+        assertEquals(setOf(party), picker().pending)
+        assertTrue(original in votes())
+        event(MessageUpdate.React(3, Reaction(party, 1), false))
+        advanceUntilIdle()
+        assertSame(target, picker().target)
+        assertEquals(wave, picker().failed)
+        assertTrue(picker().pending.isEmpty())
+        assertEquals(3, requests.size)
+        assertEquals(setOf(original, remote, Reaction(custom.emoji, 1)), votes())
+        toggle(custom.emoji)
+        event(MessageUpdate.React(3, Reaction(custom.emoji, 1), true))
+        assertEquals(setOf(original, remote), votes())
+        store.dispatch(Action.Back)
+        assertNull(store.state.value.reactionPicker)
+        assertEquals(Screen.Thread(first), store.state.value.screen)
+        toggle(party)
+        advanceUntilIdle()
+        assertEquals(4, requests.size)
+        assertEquals(setOf(original, remote), votes())
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `a forbidden reaction closes the picker and keeps an independent confirmation`() = runTest {
+        val source = Client()
+        val accepted = Emoji("tada", "1f389")
+        val denied = Emoji("wave", "1f44b")
+        val client = object : ChatClient by source {
+            override suspend fun change(id: Long, change: MessageChange) {
+                if (change == MessageChange.React(denied, true)) throw ChatFailure(Problem.Forbidden)
+                delay(100)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel)))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        store.dispatch(Action.PickReactions(3))
+        val target = requireNotNull(store.state.value.reactionPicker).target
+        store.dispatch(Action.ToggleReaction(target, accepted))
+        store.dispatch(Action.ToggleReaction(target, denied)); runCurrent()
+        assertNull(store.state.value.reactionPicker)
+        assertEquals(Problem.Forbidden, store.state.value.problem)
+        store.dispatch(Action.ToggleReaction(target, Emoji("heart", "2764"))); advanceUntilIdle()
+        assertEquals(listOf(Reaction(accepted, 1)), store.state.value.messages.last().reactions)
+        assertTrue(store.state.value.updating.isEmpty())
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `by name reactions use the server identity and stale pickers cannot act on another account or deleted row`() = runTest {
+        val source = Client()
+        val requests = mutableListOf<MessageChange>()
+        val client = object : ChatClient by source {
+            override suspend fun change(id: Long, change: MessageChange) { requests += change; delay(200) }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel)))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        fun open(id: Long): ReactionTarget {
+            store.dispatch(Action.PickReactions(id))
+            return requireNotNull(store.state.value.reactionPicker).target
+        }
+        val original = open(3)
+        val name = Emoji("new_emoji")
+        val resolved = name.copy(code = "1f600")
+        val toggle = Action.ToggleReaction(original, name)
+        store.dispatch(toggle); advanceUntilIdle()
+        source.updates.emit(setOf(Change.History, Change.MessageUpdates(listOf(MessageUpdate.React(3, Reaction(resolved, 1), true)))))
+        runCurrent()
+        assertEquals(resolved, store.state.value.messages.last().reactions.single().emoji)
+        store.dispatch(toggle); runCurrent()
+        assertEquals(listOf(MessageChange.React(name, true), MessageChange.React(resolved, false)), requests)
+        source.updates.emit(setOf(Change.History, Change.MessageUpdates(listOf(MessageUpdate.Delete(setOf(3L))))))
+        runCurrent()
+        assertNull(store.state.value.reactionPicker)
+        assertTrue(store.state.value.updating.isEmpty())
+        val next = open(2)
+        store.dispatch(toggle); store.dispatch(Action.CloseReactions(original)); advanceUntilIdle()
+        assertSame(next, store.state.value.reactionPicker?.target)
+        assertEquals(2L, store.state.value.messages.single().id)
+        source.updates.emit(setOf(Change.Groups)); runCurrent()
+        assertNull(store.state.value.reactionPicker)
+        val fresh = open(2)
+        store.dispatch(Action.ToggleReaction(next, name))
+        store.dispatch(Action.CloseReactions(fresh))
+        assertNull(store.state.value.reactionPicker)
+        val active = open(2)
+        sync.cancelAndJoin()
+        assertNull(store.state.value.reactionPicker)
+        val other = WorkspaceStore(client, this)
+        val otherSync = other.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel)))))
+        advanceUntilIdle()
+        other.dispatch(Action.Open(first)); advanceUntilIdle()
+        other.dispatch(Action.PickReactions(2))
+        val otherTarget = requireNotNull(other.state.value.reactionPicker).target
+        other.dispatch(Action.ToggleReaction(active, name)); runCurrent()
+        assertEquals(2, requests.size)
+        other.dispatch(Action.ToggleReaction(otherTarget, name)); runCurrent()
+        source.updates.emit(setOf(Change.AccessDenied, Change.Disconnected)); advanceUntilIdle()
+        assertNull(other.state.value.reactionPicker)
+        assertTrue(other.state.value.messages.all { it.reactions.isEmpty() })
+        otherSync.cancelAndJoin()
+    }
+
     @Test fun `actions on different rows finish independently without dismissing a newer inspection`() = runTest {
         val source = Client()
         val requests = mutableListOf<Long>()

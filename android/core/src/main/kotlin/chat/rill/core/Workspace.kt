@@ -79,6 +79,7 @@ data class Workspace(
     val browserPosition: BrowserPosition? = null,
     val jump: Long = 0,
     val inspection: Inspection? = null,
+    val reactionPicker: ReactionPicker? = null,
     val moving: MoveEditor? = null,
     val deletingTopic: String? = null,
     val topicMoves: Map<String, TopicMove> = emptyMap(),
@@ -197,6 +198,9 @@ sealed interface Action {
     class QuoteRendered(val message: Message, val text: String, val forward: Boolean) : Action
     data class SelectMessages(val id: Long, val forward: Boolean = false) : Action
     data object CloseInspection : Action
+    data class PickReactions(val id: Long) : Action
+    data class ToggleReaction(val target: ReactionTarget, val emoji: Emoji) : Action
+    data class CloseReactions(val target: ReactionTarget) : Action
     data class ChangeMessage(val id: Long, val change: MessageChange) : Action
     data class ClearContent(val review: Inspection) : Action
     data class Remind(val id: Long) : Action
@@ -262,6 +266,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if (value.topicSettings !== field.topicSettings || value.subscriptions !== field.subscriptions) cache.invalidateCombined()
             // A subscription snapshot can arrive after history. Never rescan pages on a flag or draft change.
             field = if (value.subscriptions !== field.subscriptions || value.visit != field.visit) value.withChannelPrivacy() else value
+            if (field.reactionPicker?.target?.available(field) == false) field = field.copy(reactionPicker = null)
             publish()
         }
     private fun publish() {
@@ -1299,7 +1304,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 val results = Screen.Results(query, sharedAudience = audience)
                 if (current.screen is Screen.Results) show(Workspace(screen = results)) else push(results)
             }
-            Action.Back -> history.removeLastOrNull()?.let(::show)
+            Action.Back -> if (current.reactionPicker != null) current = current.copy(reactionPicker = null)
+                else history.removeLastOrNull()?.let(::show)
             Action.Refresh -> {
                 previewRequest?.job?.cancel()
                 cache.clearDirectories()
@@ -1476,6 +1482,22 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 inspection?.cancel()
                 current = current.copy(inspection = null)
             }
+            is Action.PickReactions -> {
+                if (action.id <= 0 || current.changing != null || current.markingRange || current.inspection != null ||
+                    current.reactionPicker != null || offline.value || action.id in pending) return
+                val message = current.transcriptMessage(action.id) ?: return
+                current = current.copy(reactionPicker = ReactionPicker(ReactionTarget(message, current)))
+            }
+            is Action.CloseReactions -> if (current.reactionPicker?.target === action.target) current = current.copy(reactionPicker = null)
+            is Action.ToggleReaction -> {
+                val target = action.target
+                if (current.reactionPicker?.target !== target || !target.available(current)) return
+                val message = current.transcriptMessage(target.id) ?: return
+                val mine = message.reactions.find { it.userId == client.me.id && it.emoji.sameReaction(action.emoji) }
+                if (mine == null && action.emoji.type == "realm_emoji" &&
+                    emoji.catalog.value.find(action.emoji)?.takeUnless { it.inactive }?.emoji != action.emoji) return
+                changeMessage(target.id, MessageChange.React(mine?.emoji ?: action.emoji, mine == null))
+            }
             is Action.ChangeMessage -> changeMessage(action.id, action.change)
             is Action.ClearContent -> {
                 val view = action.review
@@ -1548,6 +1570,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             syncing.cancel()
             deferredRefresh?.cancel()
             if (refreshGeneration == generation) {
+                if (current.reactionPicker != null) current = current.copy(reactionPicker = null)
                 cancelResume()
                 refreshAfterNotification = null
                 draftSync.connect(null)
@@ -1587,6 +1610,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             if (Change.AccessDenied in changes) {
                 emojiFrequency.clear()
+                pending.revokeReactions()
+                current = current.copy(reactionPicker = null)
                 dismissPreview()
                 links.cancel()
                 profiles.close()
@@ -1914,7 +1939,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         current = next.copy(draft = draft?.text.orEmpty(), sending = drafts.sending(key), sendProblem = draft?.problem, sentId = null, problem = null,
             feedOffset = next.feedOffset.takeIf { restarting },
             returnReminder = null, returnUploads = null, visit = current.visit + 1, browsingDrafts = false,
-            inspection = null, moving = null, moveReview = null, topicMoves = current.topicMoves, changing = current.changing, topicSettings = current.topicSettings,
+            inspection = null, reactionPicker = null, moving = null, moveReview = null, topicMoves = current.topicMoves,
+            changing = current.changing, topicSettings = current.topicSettings,
             deletingTopic = current.deletingTopic,
             markingRange = current.markingRange, subscriptions = current.subscriptions, topicRules = current.topicRules,
             reactivatedChannels = current.reactivatedChannels,
@@ -2690,8 +2716,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private fun changeMessage(id: Long, change: MessageChange, reviewed: Boolean = false, clearing: Boolean = false) {
         if ((change is MessageChange.Star || change == MessageChange.Unread) && current.markingRange) return
         if (change is MessageChange.HidePreviews && !current.canHideLinkPreviews) return
-        if (current.changing != null || id in pending) return
+        if (current.changing != null || pending.blocks(id, change)) return
         val message = current.messages.messageById(id) ?: return
+        val picker = current.reactionPicker?.takeIf { change is MessageChange.React && it.target.id == id }
         val view = current.inspection
         if (change is MessageChange.Edit) {
             if (current.editTarget(client.me.id)?.id != id || (view?.info as? MessageInfo.Source)?.text != change.original ||
@@ -2724,6 +2751,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val visit = current.visit
         pending.start(message, change, client.me.id, updated, content)
         current = current.copy(changing = id.takeIf { exclusive }, problem = null,
+            reactionPicker = picker?.copy(failed = null) ?: current.reactionPicker,
             inspection = view.takeUnless { change is MessageChange.Edit })
         scope.launch {
             try {
@@ -2747,6 +2775,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 }
                 // A mark-as-read already in flight must not undo the user's explicit unread action.
                 if (change == MessageChange.Unread) reads[id]?.join()
+                if (change is MessageChange.React && !pending.awaiting(id, change)) return@launch
                 val queue = liveQueue
                 client.change(id, change)
                 ensureActive()
@@ -2757,7 +2786,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 val stars = pending.confirmedStars(id, current.starCount)
                 val live = content != null && queue != null && queue === liveQueue
                 val preview = content != null && pending.awaiting(content)
-                val confirmed = pending.finish(id)
+                val confirmed = pending.finish(id, change)
+                if (change is MessageChange.React && confirmed == null) return@launch
                 val drained = change == MessageChange.Delete && (current.more || current.newer) && current.messages.singleOrNull()?.id == id
                 val reload = content != null && !live || updated != null || drained
                 if (reload) cache.invalidateMessages()
@@ -2789,14 +2819,22 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             } catch (e: Exception) {
                 ensureActive()
                 val problem = (e as? ChatFailure)?.problem ?: Problem.Server
-                if (change !is MessageChange.Edit) current = current.copy(problem = problem)
+                if (change is MessageChange.React) {
+                    // A matching queue event or deletion already settled this write.
+                    if (pending.finish(id, change) == null) return@launch
+                    val active = current.reactionPicker
+                    if (active != null && active.target === picker?.target && problem != Problem.Forbidden &&
+                        problem != Problem.Credentials && problem != Problem.MissingChannel)
+                        current = current.copy(reactionPicker = active.copy(failed = change.emoji))
+                    else current = current.copy(problem = problem)
+                } else if (change !is MessageChange.Edit) current = current.copy(problem = problem)
                 else if (current.visit == visit && current.inspection == null && !message.conversation.mutedDirect(current.mutedUsers) &&
                     current.transcriptMessage(id)?.conversation?.key == message.conversation.key) {
                     pending.finish(id)
                     current = current.copy(inspection = view, problem = problem)
                 } else interruptedEdits[id] = requireNotNull(view)
             } finally {
-                pending.finish(id)
+                pending.finish(id, change)
                 if (exclusive) current = current.copy(changing = null) else publish()
             }
         }
