@@ -1175,6 +1175,8 @@
     <string name="md_block">Code block</string>
     <string name="md_math">Math (LaTeX)</string>
     <string name="paste_formula">Paste KaTeX</string>
+    <string name="paste_formatted">Paste as Markdown</string>
+    <string name="no_copied_format">Copy formatted text or spreadsheet cells first.</string>
     <string name="no_copied_formula">Copy a single formula from a website that includes its LaTeX source.</string>
     <string name="latex">LaTeX</string>
     <string name="equation_label">Equation</string>
@@ -1421,6 +1423,7 @@
     <string name="follow_topic">Follow topic</string>
     <string name="mute_topic">Mute topic</string>
     <string name="unmute_topic">Unmute topic</string>
+    <string name="reply_muted_topic">This topic is muted.</string>
     <string name="default_topic">Use channel default</string>
     <string name="followed">Followed</string>
     <string name="muted">Muted</string>

@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.selection.rememberSelectionState
+import androidx.compose.foundation.text.contextmenu.builder.item
+import androidx.compose.foundation.text.contextmenu.modifier.appendTextContextMenuComponents
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -496,11 +499,30 @@ private fun MessageRow(message: Message, client: ChatClient, focus: MessageFocus
                     val picture = avatar?.let { smallImage(it) }
                     if (picture == null) Symbol(R.drawable.ms_account_circle, Modifier.size(24.dp), palette.onSurfaceVariant)
                     else Image(picture, null, Modifier.size(24.dp).clip(control))
-                    SelectionContainer { MessageText(message.body, client.organization, alerts) }
+                    SelectableMessage(message, client.organization, alerts, local == null && !busy, dispatch)
                 }
-                else SelectionContainer { MessageText(message.body, client.organization, alerts) }
+                else SelectableMessage(message, client.organization, alerts, local == null && !busy, dispatch)
             }
             if (message.reactions.isNotEmpty()) Reactions(message, client.me, busy, names, dispatch)
         }
     }
+}
+
+@Composable
+private fun SelectableMessage(message: Message, organization: String, alerts: List<String>, enabled: Boolean,
+                              dispatch: (Action) -> Unit) = key(message.id, message.html, message.match) {
+    val selection = rememberSelectionState()
+    val quote = stringResource(R.string.quote_selection)
+    val forward = stringResource(R.string.forward_selection)
+    fun use(forward: Boolean) {
+        val text = selection.selectedTexts.joinToString("\n") { it.text }
+        selection.clear()
+        if (text.isNotBlank()) dispatch(Action.QuoteRendered(message, text, forward))
+    }
+    SelectionContainer(selection, Modifier.appendTextContextMenuComponents {
+        if (enabled && selection.selectedTexts.any { it.text.isNotBlank() }) {
+            item(R.string.quote_selection, quote) { use(false); close() }
+            item(R.string.forward_selection, forward) { use(true); close() }
+        }
+    }) { MessageText(message.body, organization, alerts) }
 }

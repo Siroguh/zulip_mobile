@@ -17,9 +17,9 @@
 - [ ] Sync composer drafts automatically when enabled and preserve conflicting local edits.
 - [ ] Warn before merging messages into an existing topic during a move or rename.
 - [ ] Show which participants are missing from the destination channel before moving messages.
-- [ ] Offer to unmute a muted topic when composing a reply.
-- [ ] Paste formatted text, links, lists and code as Zulip Markdown with an option to undo the conversion.
-- [ ] Quote or forward selected text directly from a rendered message.
+- [x] Offer to unmute a muted topic when composing a reply.
+- [x] Paste formatted text, links, lists and code as Zulip Markdown with an option to undo the conversion.
+- [x] Quote or forward selected text directly from a rendered message.
 - [-] Render nested emphasis, multi-paragraph quotes and section breaks in drafts, snippets, scheduled messages and OpenCode reviews.
 - [-] Register Android devices for real-time, end-to-end encrypted push notifications and unregister them on sign-out.
 - [ ] Group Android notifications by conversation and clear individual alerts when messages are read or deleted.
@@ -88,7 +88,7 @@
 - [ ] Open user management directly from a profile with the appropriate permissions.
 - [ ] Offer preset statuses with matching emoji.
 - [ ] Suggest updating the profile time zone when it differs from the device and suggestions are enabled.
-- [ ] Convert pasted spreadsheet cells into a Markdown table.
+- [x] Convert pasted spreadsheet cells into a Markdown table.
 - [ ] Preserve left, center and right column alignment in rendered tables, offline copies and printouts.
 - [ ] Rank frequently used emoji by the current account’s reactions.
 - [ ] Add or remove multiple reactions without closing the emoji picker.

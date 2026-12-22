@@ -14,6 +14,7 @@ import chat.rill.core.MAX_UPLOAD_FILES
 import chat.rill.core.Selection
 import chat.rill.core.Upload
 import chat.rill.core.pasteFormula
+import chat.rill.core.formattedPaste
 
 /** Check the entire selection before querying even the first provider. */
 internal fun Context.requireFileGrants(uris: List<Uri>) {
@@ -32,6 +33,15 @@ internal fun ClipData?.formula(selection: Selection): LinkPaste? {
     val item = getItemAt(0)
     if (item.uri != null || item.intent != null) return null
     return selection.pasteFormula(item.htmlText ?: return null, item.text?.toString() ?: return null)
+}
+
+internal fun ClipData?.formatted(selection: Selection): LinkPaste? {
+    if (this == null || itemCount != 1) return null
+    val item = getItemAt(0)
+    if (item.intent != null || item.uri != null) return null
+    val text = item.text ?: return null
+    val html = item.htmlText ?: (text as? android.text.Spanned)?.let { android.text.Html.toHtml(it, android.text.Html.TO_HTML_PARAGRAPH_LINES_INDIVIDUAL) }
+    return selection.formattedPaste(text.toString(), html)
 }
 
 /** Return false for ordinary keyboard pastes so Android keeps native selection and undo. */

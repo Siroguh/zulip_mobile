@@ -77,6 +77,14 @@ fun Workspace.editTarget(me: Long, now: Long = messageRules.now()): Message? {
     }
 }
 
+/** A rendered selection contains literal characters, including inactive mention syntax and code. */
+internal fun String.literalExcerpt() = buildString {
+    for (char in this@literalExcerpt) {
+        if (char in "\\`*_[]{}<>~@#|") append('\\')
+        append(char)
+    }
+}
+
 internal fun Message.quoted(source: String, me: Person): String {
     val quote = Selection(source, 0, source.length).format(Format.Quote).text
     return "${sender.mention().markdown(silent = true)} [wrote](${fragment(me)}):\n$quote\n"

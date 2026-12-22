@@ -5,6 +5,28 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MarkdownTest {
+    @Test fun `formatted paste keeps original selection boundaries and offers literal undo`() {
+        val selection = Selection("a OLD b", 2, 5)
+        val html = """<b>Bold</b> <i>and</i> <a href="https://example.org/a(b)">link</a> <code>code</code>"""
+        val result = selection.formattedPaste("Bold and link code", html)!!
+        assertEquals("a **Bold** *and* [link](https://example.org/a%28b%29) `code` b", result.current.text)
+        assertEquals("a Bold and link code b", result.plain.text)
+        assertNull(selection.formattedPaste("Bold", "<b>extra</b>"))
+        assertNull(selection.formattedPaste("link", "<a href='javascript:void(0)'>link</a>"))
+        assertNull(Selection("```\n", 4).formattedPaste("Bold", "<b>Bold</b>"))
+        assertEquals("1. first\n2. second", Selection("", 0).formattedPaste("first\nsecond", "<ol><li>first</li><li>second</li></ol>")?.current?.text)
+        assertEquals("````\nx```y\n````", Selection("", 0).formattedPaste("x```y", "<pre>x```y</pre>")?.current?.text)
+    }
+
+    @Test fun `spreadsheet cells use the first row as headings and undo restores tabs and line endings`() {
+        val data = "Name\tNote\r\nAlex\ta|b\r\n"
+        val result = Selection("", 0).spreadsheetPaste(data)!!
+        assertEquals("| Name | Note |\n| --- | --- |\n| Alex | a\\|b |\n", result.current.text)
+        assertEquals(data, result.plain.text)
+        assertNull(Selection("", 0).spreadsheetPaste("a\tb\nc"))
+        assertNull(Selection("", 0).spreadsheetPaste("\t"))
+    }
+
     @Test fun `action toggling shifts the selection without replacing it and honors message normalization`() {
         val original = Selection("\n🚀 launches", 1, 3)
         val action = original.toggleAction()

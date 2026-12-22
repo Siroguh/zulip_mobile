@@ -5,6 +5,8 @@ import android.app.TimePickerDialog
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.contextmenu.builder.item
+import androidx.compose.foundation.text.contextmenu.modifier.appendTextContextMenuComponents
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -110,10 +112,14 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     fun input(next: TextFieldValue) {
         // Ignore the field's automatic deselection when focus moves to another control.
         if (!focused && next.text == value.text && next.selection.collapsed && !value.selection.collapsed) return
-        if (next.composition == null && next.selection.collapsed && next.selection.start - selection.start >= 8) {
+        if (next.composition == null && next.selection.collapsed && next.selection.start - selection.start >= 3) {
             val inserted = Selection(next.text, next.selection.start)
             largePaste = PastedText.from(selection, inserted)
-            val formatted = store.links.topics.formatPaste(selection, inserted, state, preferences.featureLevel,
+            val cells = if (next.text.length - inserted.start == selection.text.length - selection.end &&
+                next.text.regionMatches(0, selection.text, 0, selection.start) &&
+                next.text.regionMatches(inserted.start, selection.text, selection.end, selection.text.length - selection.end))
+                selection.spreadsheetPaste(next.text.substring(selection.start, inserted.start)) else null
+            val formatted = cells ?: store.links.topics.formatPaste(selection, inserted, state, preferences.featureLevel,
                 shortcuts.takeIf { rules.isNotEmpty() })
             if (formatted != null) {
                 paste = formatted
@@ -131,10 +137,15 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
         keyboard?.show()
     }
     fun apply(format: Format) = transform { it.format(format) }
-    fun insertFormula(result: LinkPaste) {
-        largePaste = null
+    fun insertFormatted(result: LinkPaste) {
+        largePaste = PastedText.from(selection, result.plain)
         paste = result
         transform { result.current }
+    }
+    fun pasteFormatted() {
+        val formatted = context.readClip().formatted(selection)
+        if (formatted != null) insertFormatted(formatted)
+        else Toast.makeText(context, R.string.no_copied_format, Toast.LENGTH_SHORT).show()
     }
     val snippetTarget = SnippetTarget(state.visit, view?.id, selection)
     val snippets = LocalSavedFeatures.current.available(CollectionKind.Snippets)
@@ -180,15 +191,18 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
         timePicker = false
         transform { it.time(instant) }
     }
-    val field = Modifier.focusRequester(focus).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
+    val pasteLabel = stringResource(R.string.paste_formatted)
+    val field = Modifier.focusRequester(focus).onFocusChanged { focused = it.isFocused }.appendTextContextMenuComponents {
+        if (active) item(R.string.paste_formatted, pasteLabel) { close(); pasteFormatted() }
+    }.onPreviewKeyEvent { event ->
         if (!event.isCtrlPressed || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
         when (event.key) {
             Key.V if !event.isShiftPressed && !event.isAltPressed && !event.isMetaPressed -> {
                 if (!active || event.nativeKeyEvent.repeatCount != 0) return@onPreviewKeyEvent true
                 val clip = context.readClip()
-                val formula = clip.formula(selection)
-                if (formula != null) {
-                    insertFormula(formula)
+                val formatted = clip.formatted(selection)
+                if (formatted != null) {
+                    insertFormatted(formatted)
                     return@onPreviewKeyEvent true
                 }
                 return@onPreviewKeyEvent context.pasteFiles(if (view == null) store.composer else store.editTools, keyboard = true, clip = clip)
@@ -290,9 +304,9 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
             gif = if (gifProvider != null) ::openGifs else null,
             call = if (calls == null || !canAttach) null else { { store.calls.open(view?.id) } },
             widget = { if (text.isBlank() && !busy) change(TextFieldValue(it, TextRange(it.length))) },
-            format = ::apply, pasteFormula = {
+            format = ::apply, pasteFormatted = ::pasteFormatted, pasteFormula = {
                 val formula = context.readClip().formula(selection)
-                if (formula != null) insertFormula(formula)
+                if (formula != null) insertFormatted(formula)
                 else Toast.makeText(context, R.string.no_copied_formula, Toast.LENGTH_SHORT).show()
             }, globalTime = { timePicker = true },
             action = { transform(Selection::toggleAction) }, snippets = if (snippets && active) ::openSnippets else null,
@@ -380,6 +394,22 @@ internal fun ColumnScope.Composer(state: Workspace, store: WorkspaceStore, prefe
     val moved = state.topicMoves[chat.key]
     val posting = state.postingIssue(chat)
     val allowed = issue == null && moved == null && state.deletingTopic != chat.key && posting == null
+    if (allowed && chat is Conversation.Thread && state.mutesLoaded && state.draft.isNotBlank() &&
+        chat.visibility(state.policies, state.subscriptions) == TopicVisibility.Muted &&
+        (chat.topic.isNotEmpty() || preferences.featureLevel >= 334)) {
+        val subscription = state.subscriptions[chat.channel.id]
+        val next = if (subscription?.options?.muted == true) TopicVisibility.Unmuted else TopicVisibility.Default
+        var dismissed by remember(state.visit) { mutableStateOf(false) }
+        if (!dismissed && subscription?.channel == chat.channel && next.supported(preferences.featureLevel)) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.reply_muted_topic), Modifier.weight(1f), style = type.bodySmall, color = palette.onSurfaceVariant)
+                TextButton({ dispatch(Action.SetVisibility(next)) }, enabled = state.changing == null && !state.markingRange) {
+                    Text(stringResource(R.string.unmute_topic))
+                }
+                Tool(R.drawable.ms_close, stringResource(R.string.close)) { dismissed = true }
+            }
+        }
+    }
     if (moved != null && chat is Conversation.Thread) {
         MoveNotice(chat, moved, state.moveReview, store)
     }

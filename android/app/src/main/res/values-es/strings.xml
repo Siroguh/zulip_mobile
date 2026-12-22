@@ -1176,6 +1176,8 @@
     <string name="md_block">Bloque de código</string>
     <string name="md_math">Fórmula (LaTeX)</string>
     <string name="paste_formula">Pegar KaTeX</string>
+    <string name="paste_formatted">Pegar como Markdown</string>
+    <string name="no_copied_format">Copia primero texto con formato o celdas de una hoja de cálculo.</string>
     <string name="no_copied_formula">Copia una sola fórmula de una web que incluya el código LaTeX.</string>
     <string name="latex">LaTeX</string>
     <string name="equation_label">Ecuación</string>
@@ -1422,6 +1424,7 @@
     <string name="follow_topic">Seguir tema</string>
     <string name="mute_topic">Silenciar tema</string>
     <string name="unmute_topic">Reactivar tema</string>
+    <string name="reply_muted_topic">Este tema está silenciado.</string>
     <string name="default_topic">Usar el valor del canal</string>
     <string name="followed">Seguido</string>
     <string name="muted">Silenciado</string>

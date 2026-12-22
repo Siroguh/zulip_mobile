@@ -85,6 +85,8 @@ This option requires Zulip 10.0 (feature level 350+) with summaries enabled, per
 
 Open the **⋮** menu or hold the sender and timestamp above a message. **Reply** focuses the conversation’s draft, including from search or a feed. **Reply privately** opens only the sender’s DM, even from a group conversation, while **Message yourself** opens your own notes. **Reply with mention** appends the sender’s mention to a channel draft. Nothing is sent until you choose Send. Back returns to the original search result or feed message. Long-press the message text itself to select it.
 
+Drag the selection handles in a conversation, feed or search result and choose **Quote selection** or **Forward selection** from the text menu. Rill uses only the selected text and links back to the original message. Forwarding opens destination review. When you write in a muted topic, **Unmute topic** changes that topic alone. Dismiss the suggestion to keep composing with the current settings.
+
 In a conversation, feed or search results, press **J** or **K** to focus a message, then use those keys or ↓/↑ to move in screen order. The outline follows the focused sender. **I** opens message actions, **R** or Enter replies, **Shift + R** replies to just the sender, and **@** replies with a mention. **E** edits an eligible message or shows its Markdown. Use **S** to open a focused hit in context, **&gt;** to quote or **&lt;** to forward. See **Keyboard shortcuts → Focused message** for reactions, starring, history and other actions. The shortcuts apply to the sender control; links, widgets and text fields retain their own keyboard behavior.
 
 Scroll up with **Page Up** or **Shift + K** and down with **Page Down**, **Shift + J** or **Space**. Each page keeps a few lines in view, even inside long messages. At a loaded edge, press again to fetch more history if available. Use **J** or **K** to focus a visible message after scrolling. Scrolling and jumping follow this device’s read policy; use **Mark all as read** to include messages you skipped.
@@ -510,7 +512,9 @@ From a browser or another app, share a single Zulip HTTPS conversation URL to Ri
 
 Messages and composer previews render headings, nested lists, quotes, inline formatting, Unicode emoji, tables and code blocks. Scroll wide tables and code sideways. **Wrap** fits long lines to the screen; **Unwrap** restores horizontal scrolling. Zulip’s syntax colors and search hits are shown together. The share icon sends the complete code to Android with its original indentation and line breaks. Try **#engineering → Faster local builds** in the demo.
 
-Choose **Table** on the formatting bar to insert a two-column Markdown table with the first heading selected. To use spreadsheet data, paste and select tab-separated text first. Each line becomes a row and the first line supplies the headings. Use **Preview message** to check the table before sending.
+Choose **Table** on the formatting bar to insert a two-column Markdown table with the first heading selected. Pasting rectangular tab-separated cells converts the first row to headings and escapes vertical bars. Use **Preview message** to check the table before sending.
+
+In replies and edits, choose **Paste as Markdown** from the text menu or message tools for formatted clipboard text, links, lists, quotes, code and spreadsheet tables. **Ctrl + V** also tries this conversion. **Undo · Paste as plain text** restores the original insertion. Rill reads the clipboard only on a paste gesture.
 
 Open **Benchmark results** in that conversation and tap the share icon above the table. The preview and exports include all rows and columns, even outside the viewport. Choose **SVG** for a scalable image, **PNG** for a bitmap or **CSV** for cell text. CSV quotes each field and prefixes formula-like text with an apostrophe to keep it literal in spreadsheets. Tables too large for an image still offer CSV.
 

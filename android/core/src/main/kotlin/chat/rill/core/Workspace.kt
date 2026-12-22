@@ -192,6 +192,7 @@ sealed interface Action {
     data class Unstar(val review: StarReview) : Action
     data class Inspect(val id: Long, val detail: Detail, val item: String? = null) : Action
     data class QuoteSelection(val view: Inspection, val start: Int, val end: Int, val forward: Boolean = false) : Action
+    class QuoteRendered(val message: Message, val text: String, val forward: Boolean) : Action
     data class SelectMessages(val id: Long, val forward: Boolean = false) : Action
     data object CloseInspection : Action
     data class ChangeMessage(val id: Long, val change: MessageChange) : Action
@@ -1165,6 +1166,18 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             is Action.Unstar -> unstar(action.review)
             is Action.Inspect -> inspect(action.id, action.detail, action.item)
             is Action.SelectMessages -> quotes.open(action.id, action.forward)
+            is Action.QuoteRendered -> {
+                val row = action.message
+                if (!current.mutesLoaded || current.inspection != null || current.changing != null || row.id <= 0 ||
+                    action.text.isBlank() || row.conversation.key in current.topicMoves) return
+                val live = current.transcriptMessage(row.id) ?: return
+                if (live.html != row.html || live.match != row.match || live.sender != row.sender || live.collapsed ||
+                    live.sender.id in current.mutedUsers || live.conversation.key != row.conversation.key ||
+                    live.conversation.mutedDirect(current.mutedUsers)) return
+                val excerpt = MessageInfo.Source(action.text.literalExcerpt(), live.conversation.key)
+                if (action.forward) quotes.open(row.id, true, excerpt)
+                else inspect(row.id, Detail.Quote, null, excerpt)
+            }
             is Action.QuoteSelection -> {
                 val view = current.inspection?.takeIf { it === action.view && it.detail == Detail.Source } ?: return
                 val info = view.info as? MessageInfo.Source ?: return
@@ -2194,6 +2207,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val thread = current.screen as? Screen.Thread
         val live = current.transcriptMessage(message.id)
         if (chat.key != source.destination || live?.conversation?.key != chat.key || live.sender.id != message.sender.id ||
+            live.html != message.html || live.collapsed || live.sender.id in current.mutedUsers ||
             thread != null && thread.chat.key != chat.key) throw ChatFailure(Problem.QuoteUnavailable)
         appendQuote(chat, message.id, message.id, live.copy(conversation = chat).quoted(source.text, client.me))
     }

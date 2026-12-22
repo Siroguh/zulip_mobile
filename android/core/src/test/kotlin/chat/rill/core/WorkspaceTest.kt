@@ -12967,6 +12967,31 @@ class WorkspaceTest {
         assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
     }
 
+    @Test fun `rendered selections quote only visible text and refuse stale or hidden messages`() = runTest {
+        val client = Client().apply { linked = first }
+        client.pageFor = { _, _ -> Page(listOf(Message(3, Person(2, "Maya"), first, 101, "hello", false)), true) }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.MutedUsers(emptySet())))
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        val row = store.state.value.messages.last()
+        store.dispatch(Action.QuoteRendered(row.copy(html = "different"), "el", true))
+        assertNull(store.quotes.state.value)
+        store.dispatch(Action.QuoteRendered(row, "el", true))
+        assertEquals("el", store.quotes.state.value?.excerpt?.text)
+        store.quotes.close()
+        store.dispatch(Action.Edit("draft"))
+        store.dispatch(Action.QuoteRendered(row, "el", false)); advanceUntilIdle()
+        assertTrue(store.state.value.draft.startsWith("draft\n\n"))
+        assertTrue(store.state.value.draft.contains("```quote\nel\n```"))
+        assertEquals(0, client.sends)
+        client.updates.emit(setOf(Change.MutedUsers(setOf(row.sender.id))))
+        advanceUntilIdle()
+        store.dispatch(Action.QuoteRendered(row, "el", true))
+        assertNull(store.quotes.state.value)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `selected Markdown from a search hit uses the displayed text and preserves both drafts and Back anchor`() = runTest {
         val base = Client().apply { linked = first }
         var fetches = 0
