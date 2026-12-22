@@ -480,6 +480,10 @@ Use **Channels → +** to search available channels by name or description, insp
 
 **Initial subscribers** starts with you selected. Search by name or user ID to add people and bots. **Show selected only** narrows the list; **Done** applies the selection and **Cancel** discards picker changes. To create a channel for others, clear **Subscribe me** and select at least one other account. Review names, IDs, roles and access before creating. If you skip joining a private channel, you may need an invitation to access it later.
 
+In **Initial subscribers**, choose **Add from channel** or **Add from group**. Select people individually or filter and tap **Select matches**, then **Use selection**. You can combine sources and individual choices. Groups include active subgroups. Muted, unavailable and already selected accounts are skipped. **Subscribe me** stays as you set it.
+
+Tap **Done → Review channel** to check each person, their source and the new channel’s privacy and history settings. Rill rechecks selected memberships and your access to private sources before submitting the list in the creation request. If a source changed, reopen **Initial subscribers** to adjust your selection. Later membership changes don’t sync. If the response is lost, check whether the channel exists before creating it again.
+
 Reopening the picker during the same channel creation reuses the loaded directory while the workspace is connected and memberships are current. Rill checks the selected accounts again before creating the channel.
 
 **Channel information → Message retention** shows how long messages are kept, including the current organization default for channels that inherit it. On eligible plans, owners can select **Organization default**, **Forever** or **Custom period** in days, including at channel creation. Review changes before saving. Shortening retention can delete existing messages for everyone during daily cleanup. The demo stores the policy for the session without running cleanup.

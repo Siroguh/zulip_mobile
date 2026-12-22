@@ -84,9 +84,11 @@ sealed interface ChannelPanel {
         }
     }
     data class Create(val input: NewChannel = NewChannel(), val choices: ChannelChoices? = null,
-                      val directory: Map<Long, ChannelSubscriber> = emptyMap(), val picking: Boolean = false,
+                      val directory: Map<Long, ChannelSubscriber> = emptyMap(),
+                      val copied: Map<Long, MemberSource> = emptyMap(), val subscriberDraft: InitialSubscriberDraft? = null,
                       val grants: ChannelPermissionChoices? = null, val editingRules: Boolean = false,
-                      val changed: Boolean = false, val announcementChanged: Boolean = false) : ChannelPanel {
+                      val changed: Boolean = false, val announcementChanged: Boolean = false, val submitting: Boolean = false) : ChannelPanel {
+        val picking get() = subscriberDraft != null
         val validRules get() = input.permissions.isEmpty() || grants?.valid(input) == true
         internal fun checkAnnouncement(destination: Long?): Create =
             if (!input.announce || destination != null && destination == choices?.announcementChannel) this
@@ -274,7 +276,7 @@ class Channels(
         }
         if (panel is ChannelPanel.Create && panel.picking) {
             request?.cancel()
-            mutable.value = ChannelState(panel.copy(picking = false))
+            mutable.value = ChannelState(panel.copy(subscriberDraft = null))
             if (panel.choices == null) loadChoices()
             return
         }
@@ -504,6 +506,7 @@ class Channels(
     fun loadChoices() {
         val panel = (mutable.value?.panel as? ChannelPanel.Create)?.checkAnnouncement(policy?.announcementChannel) ?: return
         if (writing) return
+        picker.close()
         request?.cancel()
         mutable.value = ChannelState(panel.copy(choices = null, editingRules = false, grants = null))
         if (policy == null) return
@@ -532,23 +535,57 @@ class Channels(
 
     fun pickSubscribers() {
         val panel = mutable.value?.takeUnless { it.busy }?.panel as? ChannelPanel.Create ?: return
+        if (panel.picking || panel.editingRules || panel.input.access !in panel.choices?.access.orEmpty()) return
         val reuse = mutable.value?.problem == null && panel.directory.isNotEmpty() &&
             discovery?.subscriptions?.let { it === liveSubscriptions() } == true
-        mutable.value = ChannelState(panel.copy(picking = true))
+        val editing = panel.copy(subscriberDraft = InitialSubscriberDraft(panel.input.subscribers, panel.copied))
+        mutable.value = ChannelState(editing)
         // The parent browser is invalidated on membership and directory changes.
         // Creation always rechecks selected subscribers with a separate request.
         if (reuse) return
-        run { panel.copy(picking = true, directory = client.channelCandidates()) }
+        run { editing.copy(directory = client.channelCandidates()) }
+    }
+
+    private fun pickingSubscribers(): ChannelPanel.Create? {
+        val panel = mutable.value?.takeUnless { it.busy || it.problem != null }?.panel as? ChannelPanel.Create ?: return null
+        return panel.takeIf { it.picking && it.input.access in it.choices?.access.orEmpty() }
+    }
+
+    fun browseInitialSubscribers(groups: Boolean) {
+        val panel = pickingSubscribers() ?: return
+        val selected = requireNotNull(panel.subscriberDraft).selection.others.mapTo(mutableSetOf()) { it.person.id }
+        picker.open(panel.directory.values.mapNotNull { row -> row.person.takeUnless { it.id in selected } }, groups)
+    }
+
+    fun includeInitialSubscribers(from: MemberPickerState, ids: Set<Long>) {
+        val panel = pickingSubscribers() ?: return
+        val draft = requireNotNull(panel.subscriberDraft)
+        val source = from.source ?: return
+        val rows = picker.selected(from, ids) ?: return
+        if (draft.selection.others.any { it.person.id in ids }) return
+        val added = rows.map { person -> panel.directory[person.id]?.takeIf { it.person == person } ?: return }
+        val next = InitialSubscriberDraft(draft.selection.copy(others = draft.selection.others + added),
+            draft.copied + ids.associateWith { source })
+        picker.close()
+        mutable.value = ChannelState(panel.copy(subscriberDraft = next))
+    }
+
+    fun editSubscribers(selection: InitialSubscribers) {
+        val panel = pickingSubscribers() ?: return
+        if (picker.state.value != null) return
+        mutable.value = ChannelState(panel.copy(subscriberDraft = requireNotNull(panel.subscriberDraft).edit(selection)))
     }
 
     fun selectSubscribers(selection: InitialSubscribers) {
-        val panel = mutable.value?.takeUnless { it.busy || it.problem != null }?.panel as? ChannelPanel.Create ?: return
-        if (!panel.picking || !selection.valid(panel.directory, muted())) return
-        mutable.value = ChannelState(panel.copy(input = panel.input.copy(subscribers = selection), picking = false))
+        val panel = pickingSubscribers() ?: return
+        if (picker.state.value != null || !selection.valid(panel.directory, muted())) return
+        val draft = requireNotNull(panel.subscriberDraft).edit(selection)
+        mutable.value = ChannelState(panel.copy(input = panel.input.copy(subscribers = selection), copied = draft.copied, subscriberDraft = null))
     }
 
     fun edit(input: NewChannel) {
         val panel = mutable.value?.takeUnless { it.busy }?.panel as? ChannelPanel.Create ?: return
+        if (panel.picking || input.subscribers != panel.input.subscribers) return
         if (input.permissions.isNotEmpty() && input.permissions != panel.input.permissions) return
         mutable.value = ChannelState(panel.copy(input = input, announcementChanged = panel.announcementChanged && !input.announce))
     }
@@ -689,12 +726,17 @@ class Channels(
         }
     }
 
-    fun create() {
-        val panel = mutable.value?.panel as? ChannelPanel.Create ?: return
+    fun create(reviewed: ChannelState? = null) {
+        val state = mutable.value ?: return
+        val panel = state.panel as? ChannelPanel.Create ?: return
+        if (reviewed != null && reviewed !== state) return
+        if (panel.copied.isNotEmpty() && reviewed == null) return
         val input = panel.input
         if (panel.picking || panel.editingRules || !panel.validRules || panel.choices?.valid(input) != true ||
             !input.subscribers.valid(panel.directory, muted())) return
-        run(write = true) {
+        val revision = memberRevision
+        // Back can still cancel the checks. Block dismissal only once the creation request starts.
+        run {
             val latest = creationChoices()
             if (choicesChanged || latest != panel.choices) {
                 choicesChanged = true
@@ -708,6 +750,7 @@ class Channels(
                     }) return@run panel.copy(grants = fresh, changed = true)
             }
             if (input.subscribers.others.isNotEmpty()) {
+                client.checkSubscriberSources(panel.copied)
                 val directory = client.channelCandidates()
                 currentCoroutineContext().ensureActive()
                 if (choicesChanged) throw ChatFailure(Problem.Forbidden)
@@ -716,6 +759,10 @@ class Channels(
             if (input.retention != MessageRetention.Inherit && (client.currentRole() != UserRole.Owner || choicesChanged ||
                 panel.choices.retention != retention)) throw ChatFailure(Problem.Forbidden)
             currentCoroutineContext().ensureActive()
+            if (panel.copied.isNotEmpty() && memberRevision != revision) throw ChatFailure(Problem.DirectoryChanged)
+            writing = true
+            discovery = null
+            mutable.value = ChannelState(panel.copy(submitting = true), busy = true)
             val created = client.createChannel(input.copy(name = input.name.trim()))
             currentCoroutineContext().ensureActive()
             if (!input.subscribers.includeMe) return@run ChannelPanel.Created(created)

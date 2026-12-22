@@ -1,6 +1,9 @@
 <resources>
     <string name="from_channel">Add from channel</string>
     <string name="from_group">Add from group</string>
+    <string name="initial_from_channel_note">Choose subscribers to copy once. Review everyone before creating the channel.</string>
+    <string name="initial_from_group_note">Choose members to copy once, including members of active subgroups. Review everyone before creating the channel.</string>
+    <string name="initial_subscriber_from">%1$s · From %2$s</string>
     <string name="subscribe_group_note">Choose people to subscribe to #%1$s. Includes members of active subgroups. Future group changes won’t affect subscriptions.</string>
     <string name="subscribe_channel_note">Choose people to subscribe to #%1$s. Future changes to the source channel won’t affect subscriptions.</string>
     <string name="batch_source">From %2$s · Selected: %1$d</string>

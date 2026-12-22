@@ -9035,6 +9035,157 @@ class WorkspaceTest {
         assertEquals(before, store.state.value)
     }
 
+    @Test fun `initial subscribers combine reviewed subsets from a private channel and nested group without joining`() = runTest {
+        val base = Client()
+        base.directory = (1L..8L).map { Person(it, "User $it") }
+        val origin = channel.copy(private = true)
+        val team = UserGroup(11, "Team", "", setOf(1, 2, 4), setOf(12, 13))
+        val child = UserGroup(12, "Child", "", setOf(2, 3, 5, 6, 9), emptySet())
+        base.groups = listOf(team, child, UserGroup(13, "Old", "", setOf(7), emptySet(), inactive = true))
+        val writes = mutableListOf<NewChannel>()
+        val client = object : ChatClient by base {
+            override suspend fun discover() = listOf(ChannelInfo(origin))
+            override suspend fun channelInfo(id: Long) = ChannelInfo(origin)
+            override suspend fun subscriberIds(id: Long) = setOf(1L, 2L, 4L, 5L, 8L)
+            override suspend fun createChannel(input: NewChannel) = base.createChannel(input.also { writes += it })
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        val own = GroupPermission(setOf(1), emptySet())
+        base.updates.emit(setOf(Change.Registered, Change.UserPolicy(530), Change.MutedUsers(setOf(5)),
+            Change.ChannelCreation(ChannelCreationPolicy(null, own, null, null, false, false, 60, 1024))))
+        advanceUntilIdle()
+        val channels = store.channels
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Create
+        fun draft() = requireNotNull(panel().subscriberDraft)
+        fun picker() = requireNotNull(channels.picker.state.value)
+        channels.browse(); advanceUntilIdle(); channels.startCreation(); advanceUntilIdle()
+        val input = NewChannel("Plans", "Notes", ChannelAccess.Private)
+        channels.edit(input); channels.pickSubscribers(); advanceUntilIdle()
+        channels.editSubscribers(InitialSubscribers(false, listOf(panel().directory.getValue(4))))
+        channels.browseInitialSubscribers(false); advanceUntilIdle()
+        channels.picker.choose(picker().sources.single()); advanceUntilIdle()
+        assertEquals(listOf(2L, 8L), picker().people.map { it.id })
+        val previous = picker()
+        channels.includeInitialSubscribers(previous, setOf(2, 5)); assertTrue(draft().copied.isEmpty())
+        channels.includeInitialSubscribers(previous, setOf(2)); assertNull(channels.picker.state.value)
+        channels.browseInitialSubscribers(true); advanceUntilIdle()
+        channels.picker.choose(picker().sources.single { it.name == "Team" }); advanceUntilIdle()
+        channels.includeInitialSubscribers(previous, setOf(8))
+        assertEquals(listOf(3L, 6L), picker().people.map { it.id })
+        channels.includeInitialSubscribers(picker(), setOf(3))
+        assertEquals(input, panel().input)
+        assertEquals(listOf(4L, 2L, 3L), draft().selection.ids(1))
+        channels.selectSubscribers(draft().selection)
+        assertEquals(mapOf(2L to MemberSource.Subscribers(origin), 3L to MemberSource.Group(11, "Team")), panel().copied)
+        val before = panel()
+        channels.pickSubscribers(); advanceUntilIdle()
+        channels.editSubscribers(InitialSubscribers()); assertTrue(draft().copied.isEmpty())
+        channels.back(); assertEquals(before, panel())
+        assertTrue(panel().input.review)
+        val stale = channels.state.value!!
+        channels.edit(panel().input.copy(sharedHistory = true))
+        channels.create(stale); channels.create(); advanceUntilIdle(); assertTrue(writes.isEmpty())
+        base.groups = listOf(team, child.copy(members = setOf(3, 8)))
+        val review = channels.state.value!!
+        channels.create(review); channels.create(review); advanceUntilIdle()
+        assertEquals(listOf(4L, 2L, 3L), writes.single().subscribers.ids(1))
+        assertTrue(writes.single().private && writes.single().sharedHistory)
+        assertEquals(ChannelPanel.Created(Channel(30, "Plans", true)), channels.state.value!!.panel)
+        assertFalse(30L in store.state.value.subscriptions)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `creation rechecks copied identities and access and never replays an uncertain request`() = runTest {
+        val base = Client()
+        val maya = Person(2, "Maya")
+        base.directory = listOf(maya, Person(3, "Sam"))
+        val team = UserGroup(11, "Team", "", setOf(3), emptySet())
+        base.groups = listOf(team)
+        val origin = channel.copy(private = true)
+        var current = origin
+        var members = setOf(1L, 2L)
+        var role = UserRole.Member
+        var writes = 0
+        val client = object : ChatClient by base {
+            override suspend fun discover() = listOf(ChannelInfo(origin))
+            override suspend fun channelInfo(id: Long) = ChannelInfo(current)
+            override suspend fun subscriberIds(id: Long) = members
+            override suspend fun currentRole() = role
+            override suspend fun createChannel(input: NewChannel): Channel {
+                writes++
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val channels = WorkspaceStore(client, this).channels
+        val own = GroupPermission(setOf(1), emptySet())
+        channels.apply(setOf(Change.ChannelCreation(ChannelCreationPolicy(own, own, null, null, false, false, 60, 1024))))
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Create
+        fun picker() = channels.picker.state.value!!
+        channels.browse(); advanceUntilIdle(); channels.startCreation(); advanceUntilIdle()
+        channels.edit(NewChannel("Plans")); channels.pickSubscribers(); advanceUntilIdle()
+        for (groups in listOf(false, true)) {
+            channels.browseInitialSubscribers(groups); advanceUntilIdle()
+            channels.picker.choose(picker().sources.single()); advanceUntilIdle()
+            channels.includeInitialSubscribers(picker(), setOf(picker().people.single().id))
+        }
+        channels.selectSubscribers(panel().subscriberDraft!!.selection)
+        val reviewed = panel().input
+        fun reject(change: () -> Unit) {
+            val review = channels.state.value!!
+            change(); channels.create(review); advanceUntilIdle()
+            assertEquals(0, writes); assertEquals(reviewed, panel().input)
+        }
+        reject { current = origin.copy(private = false) }; current = origin
+        reject { members = setOf(2) }; assertEquals(Problem.Forbidden, channels.state.value!!.problem)
+        reject { members = setOf(1) }; members = setOf(1, 2)
+        reject { base.groups = listOf(team.copy(members = setOf(2))) }
+        reject { base.groups = listOf(team.copy(inactive = true)) }; base.groups = listOf(team)
+        reject { base.directory = listOf(maya.copy(name = "Changed"), Person(3, "Sam")) }
+        base.directory = listOf(maya, Person(3, "Sam"))
+        channels.loadChoices(); advanceUntilIdle()
+        reject { role = UserRole.Guest }; role = UserRole.Member
+        channels.loadChoices(); advanceUntilIdle()
+        val sent = channels.state.value!!
+        channels.create(sent); advanceUntilIdle(); assertEquals(Problem.Network, channels.state.value!!.problem)
+        channels.create(sent); channels.loadChoices(); advanceUntilIdle(); channels.create(sent); advanceUntilIdle()
+        assertEquals(1, writes); assertEquals(reviewed, panel().input)
+        members = setOf(1)
+        channels.create(channels.state.value!!); advanceUntilIdle()
+        assertEquals(1, writes); assertEquals(Problem.DirectoryChanged, channels.state.value!!.problem)
+    }
+
+    @Test fun `back and live changes cancel initial subscriber lookups before creation`() = runTest {
+        val base = Client()
+        base.directory = listOf(Person(2, "Maya"))
+        val client = object : ChatClient by base {
+            override suspend fun subscriberIds(id: Long): Set<Long> { delay(100); return setOf(1, 2) }
+        }
+        val channels = WorkspaceStore(client, this).channels
+        val own = GroupPermission(setOf(1), emptySet())
+        channels.apply(setOf(Change.ChannelCreation(ChannelCreationPolicy(own, own, null, null, false, false, 60, 1024))))
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Create
+        fun picker() = channels.picker.state.value!!
+        channels.browse(); advanceUntilIdle(); channels.startCreation(); advanceUntilIdle()
+        channels.edit(NewChannel("Plans")); channels.pickSubscribers(); advanceUntilIdle()
+        channels.browseInitialSubscribers(false); advanceUntilIdle()
+        val source = MemberSource.Subscribers(channel)
+        channels.picker.choose(source); runCurrent(); channels.back(); advanceUntilIdle()
+        assertNull(picker().source); assertTrue(picker().people.isEmpty())
+        channels.picker.choose(source); advanceUntilIdle()
+        val stale = picker()
+        channels.apply(setOf(Change.Channels)); channels.includeInitialSubscribers(stale, setOf(2))
+        assertTrue(panel().subscriberDraft!!.copied.isEmpty())
+        channels.browseInitialSubscribers(false); advanceUntilIdle()
+        channels.picker.choose(source); advanceUntilIdle(); channels.includeInitialSubscribers(picker(), setOf(2))
+        channels.selectSubscribers(panel().subscriberDraft!!.selection)
+        channels.create(channels.state.value!!); runCurrent(); channels.apply(setOf(Change.Channels)); advanceUntilIdle()
+        assertEquals(Problem.DirectoryChanged, channels.state.value!!.problem)
+        channels.create(channels.state.value!!); runCurrent(); channels.back(); advanceUntilIdle()
+        assertTrue(channels.state.value!!.panel is ChannelPanel.Browse)
+        assertEquals(0, base.creations)
+    }
+
     @Test fun `creation clears consent when the announcement destination changes and retains channel edits`() = runTest {
         val channels = WorkspaceStore(Client(), this).channels
         val own = GroupPermission(setOf(1), emptySet())

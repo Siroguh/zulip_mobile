@@ -19,6 +19,25 @@ data class InitialSubscribers(val includeMe: Boolean = true, val others: List<Ch
     }
 }
 
+/** Keep sources in the editor only. Removing and then picking someone by hand is a new choice. */
+data class InitialSubscriberDraft(val selection: InitialSubscribers, val copied: Map<Long, MemberSource>) {
+    internal fun edit(next: InitialSubscribers): InitialSubscriberDraft {
+        val ids = next.others.mapTo(mutableSetOf()) { it.person.id }
+        return InitialSubscriberDraft(next, copied.filterKeys { it in ids })
+    }
+}
+
+internal suspend fun ChatClient.checkSubscriberSources(copied: Map<Long, MemberSource>) {
+    var directory: GroupDirectory? = null
+    for ((source, ids) in copied.keys.groupBy(copied::getValue)) {
+        if (source is MemberSource.Group && directory == null) directory = GroupDirectory(groups().associateBy { it.id }, emptyList())
+        val members = sourceIds(source, directory)
+        // Discovery includes private channels only through our own subscriptions.
+        if (source is MemberSource.Subscribers && source.channel.private && me.id !in members) throw ChatFailure(Problem.Forbidden)
+        if (!members.containsAll(ids)) throw ChatFailure(Problem.DirectoryChanged)
+    }
+}
+
 private val subscriberOrder = compareBy<ChannelSubscriber, String>(String.CASE_INSENSITIVE_ORDER) { it.person.name }.thenBy { it.person.id }
 
 internal suspend fun ChatClient.channelCandidates(ids: Set<Long>? = null): Map<Long, ChannelSubscriber> {

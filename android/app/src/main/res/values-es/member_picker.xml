@@ -1,6 +1,9 @@
 <resources>
     <string name="from_channel">Añadir desde un canal</string>
     <string name="from_group">Añadir desde un grupo</string>
+    <string name="initial_from_channel_note">Elige qué suscriptores copiar una sola vez. Revisa la lista antes de crear el canal.</string>
+    <string name="initial_from_group_note">Elige qué miembros copiar una sola vez, incluidos los de los subgrupos activos. Revisa la lista antes de crear el canal.</string>
+    <string name="initial_subscriber_from">%1$s · De %2$s</string>
     <string name="subscribe_group_note">Elige a quién suscribir a #%1$s. Incluye los miembros de subgrupos activos. Los cambios futuros en el grupo no afectarán a las suscripciones.</string>
     <string name="subscribe_channel_note">Elige a quién suscribir a #%1$s. Los cambios futuros en el canal de origen no afectarán a las suscripciones.</string>
     <string name="batch_source">De %2$s · Selección: %1$d</string>
