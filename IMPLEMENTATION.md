@@ -2,6 +2,10 @@
 
 ## High priority
 
+- [x] Preview and play uploaded images in drafts, templates, snippets, scheduled messages, edits, message reviews and OpenCode instructions and replies.
+- [x] Play saved GIF, WebP and SVG files offline and resolve images in saved Markdown from the same account’s encrypted files.
+- [x] Show formatted content and provide access to full messages with playable uploads from compact summaries and lists.
+- [x] Publish and verify the signed Android 0.1.11 release with media playback across message previews and saved files.
 - [x] Preview named and bare links to uploaded images when Zulip omits a thumbnail or the thumbnail fails.
 - [x] Decode supported image uploads with generic MIME types and play animated GIFs and WebP files inline.
 - [x] Cache local previews per account, avoid duplicate requests and respect hidden content and media limits.

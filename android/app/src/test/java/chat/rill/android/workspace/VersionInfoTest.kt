@@ -17,9 +17,11 @@ class VersionInfoTest {
         val after = rillReleases("0.1.8")
         assertEquals(planned.copy(heading = R.string.rill_installed), after.first())
         assertEquals(before.first().copy(heading = R.string.rill_version), after.single { it.version == "0.1.7" })
-        val latest = rillReleases("0.1.10")
-        assertEquals(listOf("0.1.10", "0.1.9", "0.1.8", "0.1.7"), latest.map { it.version })
-        assertTrue(R.string.release_0110_math in latest.first().changes)
+        val latest = rillReleases("0.1.11")
+        assertEquals(listOf("0.1.11", "0.1.10", "0.1.9", "0.1.8", "0.1.7"), latest.map { it.version })
+        assertEquals(listOf(R.string.release_0111_lists, R.string.release_0111_reviews,
+            R.string.release_0111_writer, R.string.release_0111_offline), latest.first().changes)
+        assertTrue(R.string.release_0110_math in latest[1].changes)
         assertEquals(R.string.rill_installed, latest.first().heading)
         assertTrue(latest.drop(1).all { it.heading == R.string.rill_version })
     }

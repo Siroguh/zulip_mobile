@@ -6,6 +6,11 @@
     <string name="zulip_version">Zulip %1$s</string>
     <string name="release_notes">Notas de la versión</string>
 
+    <string name="release_0111_lists">Abre vistas previas completas desde los resúmenes compactos y las listas. Estas listas no descargan imágenes automáticamente.</string>
+    <string name="release_0111_reviews">Ve las imágenes subidas y reproduce animaciones al revisar borradores, fragmentos, mensajes programados y cambios en los mensajes.</string>
+    <string name="release_0111_writer">En «Escribir con OpenCode», elige cuándo abrir la vista previa de las imágenes y animaciones subidas.</string>
+    <string name="release_0111_offline">Reproduce sin conexión los archivos guardados: GIF, WebP animados y animaciones SVG sin recursos externos. Los archivos Markdown guardados solo muestran las imágenes que también hayas guardado.</string>
+
     <string name="release_0110_uploads">Ve imágenes, GIF y archivos SVG sin recursos externos en mensajes de personas y bots, incluso cuando Zulip no genera una miniatura.</string>
     <string name="release_0110_bots">Rill identifica a los bots en mensajes directos y perfiles. Solo muestra el estado de conexión cuando confirma que la cuenta pertenece a una persona.</string>
     <string name="release_0110_math">Lee ecuaciones complejas, como matrices y funciones por tramos, con KaTeX en tu dispositivo. Toca una ecuación para ver su código LaTeX.</string>

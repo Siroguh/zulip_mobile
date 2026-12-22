@@ -6,6 +6,11 @@
     <string name="zulip_version">Zulip %1$s</string>
     <string name="release_notes">Release notes</string>
 
+    <string name="release_0111_lists">Open full previews from compact summaries and lists. These lists never download images automatically.</string>
+    <string name="release_0111_reviews">See uploaded images and play animations while reviewing drafts, snippets, scheduled messages and message edits.</string>
+    <string name="release_0111_writer">In Write with OpenCode, choose when to preview uploaded images and animations.</string>
+    <string name="release_0111_offline">Play saved GIFs, animated WebP files and self-contained SVG animations offline. Saved Markdown files show only images you also saved.</string>
+
     <string name="release_0110_uploads">See uploaded images, GIFs and self-contained SVGs in messages from people and bots, even when Zulip has no thumbnail.</string>
     <string name="release_0110_bots">Rill identifies bots in direct messages and profiles. Only confirmed human accounts show an online or offline status.</string>
     <string name="release_0110_math">Read complex equations, including matrices and piecewise functions, with KaTeX on your device. Tap an equation for its LaTeX source.</string>
