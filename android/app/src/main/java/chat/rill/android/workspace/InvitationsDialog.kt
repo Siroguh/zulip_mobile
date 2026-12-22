@@ -23,6 +23,7 @@ import chat.rill.android.R
 import chat.rill.android.account.LOCAL_WORKSPACES
 import chat.rill.android.ui.*
 import chat.rill.core.*
+import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 
@@ -32,21 +33,41 @@ private val InviteAction.label get() = when (this) {
     InviteAction.Revoke -> R.string.revoke_invitation
 }
 
+private val InviteExpiry.label get() = when (this) {
+    InviteExpiry.All -> R.string.invite_all_pending
+    InviteExpiry.Day -> R.string.invite_next_day
+    InviteExpiry.Week -> R.string.invite_next_week
+    InviteExpiry.Never -> R.string.invite_no_expiry
+}
+
+@Composable
+private fun invitationTime(items: List<Invitation>, expiry: InviteExpiry): Long {
+    // Restart on device clock changes and wake at exact boundaries between minute ticks.
+    val tick = currentMinute()
+    val now by produceState(tick.epochSecond, tick, items, expiry) {
+        while (true) {
+            val millis = System.currentTimeMillis()
+            value = millis / 1000
+            val next = expiry.nextChange(items, value) ?: break
+            delay(next * 1000 - millis)
+        }
+    }
+    return now
+}
+
 @Composable
 internal fun InvitationsDialog(panel: InvitePanel, invitations: Invitations, me: Long, muted: Set<Long>, demo: Boolean) {
     val clipboard = LocalClipboard.current
     val list = rememberLazyListState()
     var query by remember { mutableStateOf("") }
+    var expiry by remember { mutableStateOf(InviteExpiry.All) }
     val review = panel.review
     val link = stringResource(R.string.reusable_invite)
-    val rows = remember(panel.items, panel.names, muted, query, link) {
-        val search = query.trim()
-        panel.items.filter { item ->
-            (item.email ?: link).contains(search, true) || item.key.id.toString() == search.removePrefix("#") ||
-                item.creator !in muted && panel.names[item.creator]?.contains(search, true) == true
-        }
+    val now = invitationTime(panel.items, expiry)
+    val rows = remember(panel.items, panel.names, muted, query, link, expiry, now) {
+        panel.rows(expiry, now, query, link, muted)
     }
-    LaunchedEffect(query) { list.scrollToItem(0) }
+    LaunchedEffect(query, expiry) { list.scrollToItem(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { invitations.close() }
     val creation by invitations.creation.state.collectAsStateWithLifecycle()
     creation?.let {
@@ -65,7 +86,12 @@ internal fun InvitationsDialog(panel: InvitePanel, invitations: Invitations, me:
         Text(item.email ?: stringResource(R.string.user_identity, link, item.key.id), style = type.titleSmall, color = palette.onSurface)
         Text(stringResource(R.string.invite_role_creator, role, creator), style = type.bodyMedium)
         Text(stringResource(R.string.invite_created, date(item.created)), style = type.bodySmall)
-        Text(item.expires?.let { stringResource(R.string.invite_expires, date(it)) } ?: stringResource(R.string.invite_no_expiry), style = type.bodySmall)
+        val end = item.expires
+        Text(when {
+            end == null -> stringResource(R.string.invite_no_expiry)
+            end <= now -> stringResource(R.string.invite_expired)
+            else -> stringResource(R.string.invite_expires, date(end))
+        }, style = type.bodySmall)
         if (review != null) Text(stringResource(if (item.notify) R.string.invite_notify_on else R.string.invite_notify_off, creator), style = type.bodyMedium)
     }
     AlertDialog(onDismissRequest = invitations::back, containerColor = palette.surface,
@@ -81,7 +107,7 @@ internal fun InvitationsDialog(panel: InvitePanel, invitations: Invitations, me:
                 if (panel.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (review != null) Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     details(review.item)
-                    Text(stringResource(when (review.action) {
+                    if (review.item.pending(now)) Text(stringResource(when (review.action) {
                         InviteAction.Copy -> R.string.invite_copy_note
                         InviteAction.Resend -> if (LOCAL_WORKSPACES && demo) R.string.invite_demo_note else R.string.invite_resend_note
                         InviteAction.Revoke -> if (review.item.key.reusable) R.string.invite_revoke_link else R.string.invite_revoke_email
@@ -102,9 +128,14 @@ internal fun InvitationsDialog(panel: InvitePanel, invitations: Invitations, me:
                             Field(query, { query = it }, stringResource(R.string.invite_search), icon = R.drawable.ms_search) {
                                 if (query.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { query = "" }
                             }
+                            SelectSetting(R.string.invite_expiry_filter, expiry, InviteExpiry.entries, true, { stringResource(it.label) }) {
+                                focus.clearFocus()
+                                expiry = it
+                            }
                         }
                         if (rows.isEmpty() && !panel.busy && panel.problem == null) item {
-                            Text(stringResource(if (query.isBlank()) R.string.no_invitations else R.string.no_matches), Modifier.padding(vertical = 14.dp))
+                            val unfiltered = query.isBlank() && expiry == InviteExpiry.All
+                            Text(stringResource(if (unfiltered) R.string.no_invitations else R.string.no_matches), Modifier.padding(vertical = 14.dp))
                         }
                         items(rows, key = { "${it.key.reusable}:${it.key.id}" }) { item ->
                             Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -124,7 +155,7 @@ internal fun InvitationsDialog(panel: InvitePanel, invitations: Invitations, me:
             }
         }, confirmButton = {
             if (review == null) TextButton(invitations::back) { Text(stringResource(R.string.close)) }
-            else TextButton({ invitations.confirm { clipboard.copySensitive(it) } }, enabled = !panel.busy) {
+            else TextButton({ invitations.confirm { clipboard.copySensitive(it) } }, enabled = !panel.busy && review.item.pending(now)) {
                 Text(stringResource(review.action.label), color = if (review.action == InviteAction.Revoke) palette.error else LocalContentColor.current)
             }
         }, dismissButton = {

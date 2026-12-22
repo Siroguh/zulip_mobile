@@ -652,6 +652,11 @@
     <string name="account_details">Datos de la cuenta</string>
     <string name="invitations">Invitaciones</string>
     <string name="invite_search">Correo, enlace o remitente</string>
+    <string name="invite_expiry_filter">Caducidad</string>
+    <string name="invite_all_pending">Todas las invitaciones pendientes</string>
+    <string name="invite_next_day">Próximas 24 horas</string>
+    <string name="invite_next_week">Próximos 7 días</string>
+    <string name="invite_expired">Esta invitación ha caducado.</string>
     <string name="reusable_invite">Enlace reutilizable</string>
     <string name="unknown_invite_role">Rol desconocido</string>
     <string name="invite_role_creator">Rol: %1$s · Invitación de: %2$s</string>

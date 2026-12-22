@@ -10,6 +10,8 @@ data class Invitation(val key: InviteKey, val email: String?, val role: UserRole
                       val created: Long, val expires: Long?, val notify: Boolean) {
     override fun toString() = "Invitation($key)"
 
+    fun pending(now: Long) = expires == null || expires > now
+
     fun manageable(me: Long, actor: UserRole) = when {
         actor == UserRole.Owner -> true
         role == UserRole.Owner || role == UserRole.Unknown -> false
@@ -34,6 +36,17 @@ interface InvitationClient {
 
 enum class InviteAction { Copy, Resend, Revoke }
 enum class InviteNotice { Copied, Resent, Revoked, Changed, Unconfirmed }
+enum class InviteExpiry(val seconds: Long? = null) {
+    All, Day(86_400), Week(7 * 86_400L), Never;
+
+    /** A pending invitation can enter a rolling window before it leaves the list. */
+    fun nextChange(items: List<Invitation>, now: Long): Long? = items.asSequence()
+        .mapNotNull { it.expires }.filter { it > now }.minOfOrNull { end ->
+            val start = end - (seconds ?: 0L)
+            if (start > now) start else end
+        }
+}
+
 data class InviteReview(val item: Invitation, val action: InviteAction)
 data class InvitePanel(
     val items: List<Invitation> = emptyList(), val names: Map<Long, String> = emptyMap(),
@@ -41,6 +54,19 @@ data class InvitePanel(
     val loading: Boolean = false, val saving: Boolean = false,
 ) {
     val busy get() = loading || saving
+
+    fun rows(expiry: InviteExpiry, now: Long, query: String, linkLabel: String, muted: Set<Long>): List<Invitation> {
+        val search = query.trim()
+        val window = expiry.seconds
+        val matches = items.filter { item ->
+            val end = item.expires
+            if (!item.pending(now) || expiry == InviteExpiry.Never && end != null) return@filter false
+            if (window != null && (end == null || end - now > window)) return@filter false
+            (item.email ?: linkLabel).contains(search, true) || item.key.id.toString() == search.removePrefix("#") ||
+                item.creator !in muted && names[item.creator]?.contains(search, true) == true
+        }
+        return if (window == null) matches else matches.sortedBy { it.expires }
+    }
 }
 
 class Invitations(private val client: ChatClient, private val scope: CoroutineScope,
@@ -78,7 +104,7 @@ class Invitations(private val client: ChatClient, private val scope: CoroutineSc
         }
     }
 
-    private fun Invitation.current(role: UserRole) = manageable(client.me.id, role) && (expires == null || expires > now())
+    private fun Invitation.current(role: UserRole) = manageable(client.me.id, role) && pending(now())
 
     private suspend fun refresh(notice: InviteNotice? = null, failure: Problem? = null) {
         do {
@@ -104,7 +130,7 @@ class Invitations(private val client: ChatClient, private val scope: CoroutineSc
 
     fun review(item: Invitation, action: InviteAction) {
         val panel = mutable.value ?: return
-        if (panel.busy || panel.review != null || item !in panel.items) return
+        if (panel.busy || panel.review != null || item !in panel.items || !item.pending(now())) return
         if (action == InviteAction.Resend && item.key.reusable || action == InviteAction.Copy && !item.key.reusable) return
         mutable.value = panel.copy(review = InviteReview(item, action), notice = null, problem = null)
     }

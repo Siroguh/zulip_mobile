@@ -3034,8 +3034,14 @@ class ZulipTest {
                 assertEquals(0L, request.bodySize)
             }
         }
-        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
-        val (mail, link) = demo.invitations().items
+        var now = 1_800_000_000L
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) }, now = { now })
+        val (mail, link, email) = demo.invitations().items
+        assertNull(mail.expires)
+        assertEquals(now + 3600, email.expires)
+        assertEquals(now + 3 * 86_400, link.expires)
+        now += 60
+        assertEquals(link, demo.invitations().items.single { it.key == link.key })
         demo.revokeInvitation(link.key)
         assertNull(demo.invitations().link(link.key))
         demo.resendInvitation(mail.key.id)

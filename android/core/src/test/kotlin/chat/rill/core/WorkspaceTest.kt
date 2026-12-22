@@ -9521,6 +9521,54 @@ class WorkspaceTest {
         assertEquals(new, selected)
     }
 
+    @Test fun `invitation windows roll through exact deadlines and search only manageable invitations`() = runTest {
+        var now = 1_800_000_000L
+        val mail = Invitation(InviteKey(1, false), "jo@example.org", UserRole.Member, 1, now - 60, now + 86_400, true)
+        val link = mail.copy(key = InviteKey(1, true), email = null, creator = 5, created = now - 90, expires = now + 2)
+        val week = mail.copy(key = InviteKey(2, false), email = "iman@example.org", expires = now + 604_800)
+        val later = mail.copy(key = InviteKey(3, false), email = "sam@example.org", expires = now + 604_801)
+        val never = mail.copy(key = InviteKey(4, false), email = "lee@example.org", expires = null)
+        val owner = mail.copy(key = InviteKey(5, false), role = UserRole.Owner)
+        val sample = listOf(week, later, never, mail, link, owner)
+        var role = UserRole.Administrator
+        val client = object : ChatClient by Client() {
+            override suspend fun organizationUsers() = listOf(OrganizationUser(me, role, true),
+                OrganizationUser(Person(5, "Nora"), UserRole.Member, true))
+            override suspend fun invitations() = InvitationList(sample, mapOf(link.key to "https://demo.example.org/join/synthetic/"))
+        }
+        val store = Invitations(client, this) { now }
+        store.open()
+        advanceUntilIdle()
+        fun rows(expiry: InviteExpiry, query: String = "", muted: Set<Long> = emptySet()) =
+            store.state.value!!.rows(expiry, now, query, "Enlace reutilizable", muted)
+        assertEquals(sample.dropLast(1), rows(InviteExpiry.All))
+        assertEquals(listOf(never), rows(InviteExpiry.Never))
+        assertEquals(listOf(link, mail), rows(InviteExpiry.Day, "#1"))
+        assertEquals(listOf(link, mail, week), rows(InviteExpiry.Week))
+        assertEquals(listOf(link), rows(InviteExpiry.Week, " enlace "))
+        assertEquals(listOf(link), rows(InviteExpiry.Day, "nora"))
+        assertTrue(rows(InviteExpiry.Day, "nora", setOf(5L)).isEmpty())
+        assertTrue(rows(InviteExpiry.Week, "synthetic").isEmpty())
+        assertTrue(rows(InviteExpiry.Day, "iman").isEmpty())
+        assertEquals(listOf(week), rows(InviteExpiry.Week, "IMAN"))
+        assertEquals(now + 1, InviteExpiry.Week.nextChange(sample, now))
+        now++
+        assertEquals(listOf(link, mail, week, later), rows(InviteExpiry.Week))
+        assertEquals(now + 1, InviteExpiry.Week.nextChange(sample, now))
+        now++
+        assertEquals(listOf(mail), rows(InviteExpiry.Day))
+        assertFalse(link in rows(InviteExpiry.All))
+        store.review(link, InviteAction.Copy)
+        assertNull(store.state.value!!.review)
+        now -= 3
+        assertEquals(listOf(link), rows(InviteExpiry.Day))
+        role = UserRole.Member
+        store.apply(setOf(Change.AccountChanged))
+        advanceUntilIdle()
+        assertTrue(rows(InviteExpiry.Day).isEmpty())
+        assertEquals(listOf(mail), rows(InviteExpiry.Week))
+    }
+
     @Test fun `invitation reviews recheck access, remote revocations and expiration before disclosing a link`() = runTest {
         val base = Client()
         var role = UserRole.Owner

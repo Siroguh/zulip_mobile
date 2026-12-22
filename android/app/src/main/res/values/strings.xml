@@ -651,6 +651,11 @@
     <string name="account_details">Account details</string>
     <string name="invitations">Invitations</string>
     <string name="invite_search">Email, link or inviter</string>
+    <string name="invite_expiry_filter">Expiration</string>
+    <string name="invite_all_pending">All pending invitations</string>
+    <string name="invite_next_day">Next 24 hours</string>
+    <string name="invite_next_week">Next 7 days</string>
+    <string name="invite_expired">This invitation has expired.</string>
     <string name="reusable_invite">Reusable link</string>
     <string name="unknown_invite_role">Unknown role</string>
     <string name="invite_role_creator">Role: %1$s · Invited by: %2$s</string>

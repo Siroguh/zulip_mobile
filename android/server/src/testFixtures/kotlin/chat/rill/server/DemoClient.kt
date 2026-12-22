@@ -50,7 +50,12 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     private val deletedPictures = mutableSetOf<Long>()
     private val people get() = accounts.values.filter { it.active }.map(User::person)
     override suspend fun organizationUsers() = accounts.values.map(User::entry)
-    private val pendingInvites = json.decodeFromString<InviteResponse>(load("invites.json")).snapshot()
+    private val pendingInvites = json.decodeFromString<InviteResponse>(load("invites.json")).snapshot().let { sample ->
+        // Anchor once per demo so refreshing the list doesn't extend the invitations.
+        val offset = now() - sample.items.maxOf { it.created }
+        val items = sample.items.map { it.copy(created = it.created + offset, expires = it.expires?.plus(offset)) }
+        InvitationList(items, items.mapNotNull { item -> sample.link(item.key)?.let { item.key to it } }.toMap())
+    }
     private val revoked = mutableSetOf<InviteKey>()
     private val newInvites = mutableMapOf<Invitation, String?>()
     override suspend fun inviteOptions(): InviteOptions {
