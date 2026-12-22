@@ -38,7 +38,7 @@ internal fun PairingCamera(close: () -> Unit, scanned: (String) -> Unit) {
                 implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                 controller = camera
             } }, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
-        }, confirmButton = { TextButton(close) { Text(stringResource(R.string.cancel)) } })
+        }, confirmButton = { WriterAction(R.drawable.ms_close, R.string.cancel, click = close) })
 
     DisposableEffect(camera, owner) {
         var active = true

@@ -38,7 +38,8 @@ internal fun MessageReview(message: Message) {
 /** Preview the exact stored draft without submitting it to the server's Markdown endpoint. */
 @Composable
 internal fun MarkdownReview(text: String, rendered: String? = null, lines: Int? = null, widgets: Boolean = true,
-                            images: Boolean = true, sourceToggle: Boolean = false, destination: Conversation? = null) {
+                            images: Boolean = true, sourceToggle: Boolean = false, destination: Conversation? = null,
+                            sourceAction: @Composable ((Boolean, () -> Unit) -> Unit)? = null) {
     if (text.isBlank() && rendered.isNullOrBlank()) return
     val local = LocalReadOnly.current
     val organization = if (local) "" else LocalConversationLinks.current.origin.removePrefix("https://")
@@ -73,7 +74,8 @@ internal fun MarkdownReview(text: String, rendered: String? = null, lines: Int? 
                 }
             }
         }
-        if (sourceToggle) TextButton({ source = !source }) {
+        if (sourceAction != null) sourceAction(source) { source = !source }
+        else if (sourceToggle) TextButton({ source = !source }) {
             Text(stringResource(if (source) R.string.hide_source else R.string.source))
         }
     }
