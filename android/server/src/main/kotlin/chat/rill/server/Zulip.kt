@@ -56,6 +56,16 @@ class Zulip(http: OkHttpClient = OkHttpClient()) {
         return Api(transport, Account.origin(server.origin), null).exchangeJwt(token)
     }
 
+    suspend fun loginIcon(server: LoginServer): ByteArray? {
+        val path = server.iconPath ?: return null
+        val api = Api(transport, Account.origin(server.origin), null)
+        val request = Request.Builder().url(api.origin + path).header("Accept-Encoding", "identity").build()
+        return api.publicHttp.publicBytes(request, 512 * 1024) { response ->
+            val type = response.body.contentType()
+            response.code == 200 && type?.type == "image" && type.subtype == "png"
+        }
+    }
+
     suspend fun connect(account: Account): ChatClient {
         val safe = Account.create(account.origin, account.email, account.key)
         return connect(safe, safe.origin)

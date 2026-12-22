@@ -404,6 +404,11 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
         mutable.value = state.copy(jwtDialog = show, problem = null)
     }
 
+    internal suspend fun loginIcon(server: LoginServer): ByteArray? {
+        if (session.value.server !== server) return null
+        return zulip.loginIcon(server)?.takeIf { session.value.server === server }
+    }
+
     internal fun signInJwt(server: LoginServer, token: String) {
         val current = mutable.value
         if (!current.jwtDialog || current.server !== server || !server.acceptsJwt(token)) return

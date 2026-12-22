@@ -24,7 +24,7 @@ class AlertPreview internal constructor(val sender: String?, val thread: String?
 
 private val separators = Regex("[\\p{Z}\\p{Cc}\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+")
 
-private fun String.line(limit: Int): String? {
+internal fun String.line(limit: Int): String? {
     val value = replace(separators, " ").trim().ifEmpty { return null }
     return if (value.codePointCount(0, value.length) <= limit) value
         else value.substring(0, value.offsetByCodePoints(0, limit - 1)) + "…"

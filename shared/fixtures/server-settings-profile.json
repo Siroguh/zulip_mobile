@@ -1,0 +1,7 @@
+{
+  "result": "success", "msg": "", "zulip_version": "12.0", "zulip_feature_level": 440,
+  "realm_name": "Northstar", "realm_url": "https://office.example.org",
+  "realm_icon": "/user_avatars/12/realm/icon.png?version=3",
+  "realm_description": "<p>Design &amp; <strong>research</strong>.</p><p>Visit <a href=\"https://guide.example.org/\">our guide</a>.</p><img src=\"https://metrics.example.org/pixel\">",
+  "authentication_methods": {"password": true, "email": true}
+}

@@ -1,6 +1,8 @@
 <resources>
     <string name="org_profile">Perfil de la organización</string>
     <string name="org_profile_name">Nombre de la organización</string>
+    <string name="org_description_expand">Ver descripción completa</string>
+    <string name="org_description_collapse">Contraer descripción</string>
     <string name="org_directory_consent">Permitir aparecer en el directorio de comunidades de Zulip</string>
     <string name="org_directory_allowed">Inclusión en el directorio: permitida</string>
     <string name="org_directory_denied">Inclusión en el directorio: no permitida</string>

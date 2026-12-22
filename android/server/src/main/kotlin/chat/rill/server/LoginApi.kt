@@ -1,7 +1,10 @@
 package chat.rill.server
 
 import chat.rill.core.ChatFailure
+import chat.rill.core.OrganizationProfile
 import chat.rill.core.Problem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
@@ -16,10 +19,15 @@ class LoginServer internal constructor(
     val password: Boolean,
     val requiresEmail: Boolean,
     val providers: List<LoginProvider> = emptyList(),
+    val description: String? = null,
+    icon: String? = null,
     val registration: AccountPage? = null,
     val resetPassword: AccountPage? = null,
     val jwtEndpoint: Boolean = false,
 ) {
+    internal val iconPath = icon?.removePrefix(origin)?.takeIf(realmIcon::matches)
+    val hasIcon get() = iconPath != null
+
     // Zulip does not advertise per-realm JWT configuration. Only check the compact
     // format locally; the organization validates the signature and claims.
     fun acceptsJwt(token: String) = jwtEndpoint && compactJwt.matches(token)
@@ -35,7 +43,9 @@ private class ServerSettings(
     @SerialName("zulip_version") val version: String,
     @SerialName("zulip_feature_level") val level: Int = 0,
     @SerialName("is_incompatible") val incompatible: Boolean = false,
-    @SerialName("realm_name") val name: String? = null,
+    @SerialName("realm_name") val name: JsonElement? = null,
+    @SerialName("realm_description") val description: JsonElement? = null,
+    @SerialName("realm_icon") val icon: JsonElement? = null,
     @SerialName("realm_url") val url: String? = null,
     @SerialName("realm_uri") val uri: String? = null,
     @SerialName("email_auth_enabled") val email: Boolean? = null,
@@ -54,10 +64,17 @@ private class ServerSettings(
 @Serializable
 private class LoginResponse(val email: String, @SerialName("api_key") val key: String)
 
+private fun JsonElement?.profileString() = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+// Match the raw path before URL normalization. Only Zulip's uploaded realm icon and its
+// numeric cache version can trigger a request; never follow a canonical host or Gravatar.
+private val realmIcon = Regex("""/user_avatars/[0-9]{1,19}/realm/icon\.png(?:\?version=[0-9]{1,10})?""")
+
 internal suspend fun Api.loginServer(origin: String): LoginServer {
-    val settings = get<ServerSettings>("server_settings")
+    val settings = get<ServerSettings>("server_settings", client = publicHttp)
     if (settings.incompatible || settings.version.isBlank()) throw ChatFailure(Problem.Server)
-    if (settings.name.isNullOrBlank() && settings.url.isNullOrBlank() && settings.uri.isNullOrBlank()) {
+    val name = settings.name.profileString()
+    if (name.isNullOrBlank() && settings.url.isNullOrBlank() && settings.uri.isNullOrBlank()) {
         throw ChatFailure(Problem.Address)
     }
     val ldap = settings.methods["ldap"] == true
@@ -73,7 +90,11 @@ internal suspend fun Api.loginServer(origin: String): LoginServer {
             method.name.isBlank() || method.label.isBlank() || method.label.any(Char::isISOControl)) return@mapNotNull null
         LoginProvider(method.name, method.label, url, AccountPage.signup(origin, method.signup))
     }.distinctBy { it.name }
-    return LoginServer(origin, settings.name, password, settings.requiresEmail ?: !ldap, providers,
+    val description = settings.description.profileString()?.let { html ->
+        withContext(Dispatchers.Default) { OrganizationProfile.loginDescription(html) }
+    }
+    return LoginServer(origin, OrganizationProfile.loginName(name), password, settings.requiresEmail ?: !ldap, providers,
+        description = description, icon = settings.icon.profileString(),
         registration = AccountPage.join(origin), resetPassword = if (password && localPassword) AccountPage.reset(origin) else null,
         jwtEndpoint = settings.level >= 160)
 }

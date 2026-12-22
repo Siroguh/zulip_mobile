@@ -148,8 +148,7 @@ fun SignIn(session: Session, model: SessionModel) {
                     }
                 } else {
                     Column {
-                        server.name?.let { Text(it, style = type.titleMedium, maxLines = 2) }
-                        Text(server.origin, color = palette.onSurfaceVariant, style = type.bodyMedium)
+                        LoginOrganization(server, model::loginIcon)
                         if (server.jwtEndpoint && browser == null) {
                             TextButton({ focus.clearFocus(); model.showJwt(true) }, enabled = !session.busy, contentPadding = PaddingValues(0.dp)) {
                                 Text(stringResource(R.string.use_jwt))

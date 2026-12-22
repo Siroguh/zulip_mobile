@@ -1,5 +1,7 @@
 package chat.rill.core
 
+import org.jsoup.Jsoup
+
 enum class OrganizationType(val code: Int) {
     Unspecified(0), Business(10), OpenSource(20), NonprofitEducation(30), CommercialEducation(35), Research(40),
     Event(50), Nonprofit(60), Government(70), PoliticalGroup(80), Community(90), Personal(100), Other(1000);
@@ -31,5 +33,17 @@ data class OrganizationProfile(val name: String, val description: String, val ty
         const val NAME_LIMIT = 40
         const val DESCRIPTION_LIMIT = 1000
         const val DIRECTORY_LEVEL = 129
+
+        fun loginName(name: String?) = name?.takeIf { it.length <= NAME_LIMIT * 2 }?.line(NAME_LIMIT)
+
+        // Discovery supplies rendered HTML, unlike the editable Markdown in the admin panel.
+        fun loginDescription(html: String): String? {
+            if (html.length > 16 * 1024) return null
+            return try {
+                val body = Jsoup.parseBodyFragment(html).body()
+                body.select("script, style, template, noscript, iframe, svg, [hidden], [aria-hidden=true], .message_embed, .spoiler-content").remove()
+                body.text().line(DESCRIPTION_LIMIT)
+            } catch (_: RuntimeException) { null } // A malformed profile must not prevent login.
+        }
     }
 }
