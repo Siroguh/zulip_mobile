@@ -87,7 +87,7 @@
 - [x] Open links, external accounts and referenced people from custom profile fields.
 - [x] Show user IDs, imported account status, bot type and bot owner on profiles.
 - [x] Show last active times on profiles when presence data is available.
-- [ ] Open user management directly from a profile with the appropriate permissions.
+- [x] Open user management directly from a profile with the appropriate permissions.
 - [x] Offer preset statuses with matching emoji.
 - [x] Suggest updating the profile time zone when it differs from the device and suggestions are enabled.
 - [x] Convert pasted spreadsheet cells into a Markdown table.

@@ -6776,6 +6776,158 @@ class WorkspaceTest {
         assertEquals(AccountField.Password, details.panel.value!!.completed)
     }
 
+    @Test fun `profile management keeps the exact account user and Back path and only writes on explicit save`() = runTest {
+        val actor = OrganizationUser(Person(1, "Alex"), UserRole.Administrator, true)
+        val other = OrganizationUser(Person(22, "Maya"), UserRole.Member, true)
+        var target = other.copy(person = Person(2, "Maya"))
+        val field = ProfileField(3, "Team", FieldKind.People, "[2]", people = listOf(target.person))
+        val writes = mutableListOf<Long>()
+        val client = object : ChatClient by Client() {
+            override suspend fun organizationUsers() = listOf(actor, other, target)
+            override suspend fun organizationUsersById(ids: Set<Long>) = organizationUsers().filter { it.person.id in ids }
+            override suspend fun profile(id: Long): Profile {
+                val user = organizationUsers().single { it.person.id == id }
+                return Profile(user.person, user.role, fields = if (id == me.id) listOf(field) else emptyList())
+            }
+            override suspend fun profileByEmail(email: String) = profile(target.person.id)
+            override suspend fun updateUser(id: Long, change: UserMutation) {
+                writes.add(id)
+                target = target.copy(person = Person(id, (change as UserMutation.Rename).name))
+            }
+        }
+        val cache = WorkspaceCache().apply { clear(registered = true) }
+        val users = OrganizationUsers(client, this, cache)
+        val profiles = Profiles(client, this, cache, users)
+        profiles.apply(setOf(Change.Registered, Change.MutedUsers(emptySet())))
+        fun card() = requireNotNull(profiles.state.value)
+        fun directory() = requireNotNull(users.state.value)
+        users.open(); advanceUntilIdle()
+        profiles.open(1); advanceUntilIdle()
+        val previous = card()
+        profiles.openPerson(1, field, target.person); advanceUntilIdle()
+        profiles.manage(previous)
+        profiles.manage(card().copy())
+        assertNull(directory().managed)
+        profiles.manage(card()); advanceUntilIdle()
+        assertEquals(target, directory().managed)
+        assertFalse(UserRole.Owner in directory().roles(1, target))
+        users.begin(other, UserAction.Rename)
+        assertNull(directory().edit)
+        users.begin(target, UserAction.Deactivate); advanceUntilIdle()
+        assertEquals(target, directory().edit?.target)
+        users.cancel(); users.backFromProfile(); advanceUntilIdle()
+        assertEquals(target.person, card().profile?.person)
+        assertEquals(listOf(1L), card().previous)
+        profiles.back(); advanceUntilIdle()
+        assertEquals(actor.person, card().profile?.person)
+        profiles.back()
+        assertNull(directory().managed)
+        assertTrue(directory().current(other))
+        users.close()
+
+        profiles.lookup("maya@example.org"); advanceUntilIdle()
+        profiles.manage(card()); advanceUntilIdle()
+        users.begin(target, UserAction.Rename)
+        assertTrue(writes.isEmpty())
+        users.save(UserMutation.Rename("Maya Chen")); advanceUntilIdle()
+        assertEquals(listOf(2L), writes)
+        assertNull(users.state.value)
+        assertEquals(Person(2, "Maya Chen"), card().profile?.person)
+    }
+
+    @Test fun `profile management rechecks live authority and cancels late directory reads on Back mute and disconnect`() = runTest {
+        val base = Client()
+        var actor = OrganizationUser(base.me, UserRole.Owner, true)
+        val target = OrganizationUser(Person(2, "Maya"), UserRole.Member, true)
+        val client = object : ChatClient by base {
+            override suspend fun profile(id: Long) = Profile(target.person, target.role)
+            override suspend fun organizationUsersById(ids: Set<Long>) = listOf(actor, target)
+            override suspend fun organizationUsers(): List<OrganizationUser> {
+                val before = actor
+                withContext(NonCancellable) { delay(100) }
+                return listOf(before, target)
+            }
+            override suspend fun updateUser(id: Long, change: UserMutation) = error("Unexpected write")
+        }
+        val store = WorkspaceStore(client, this)
+        val queue = store.startRefreshing()
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.MutedUsers(emptySet())))
+        val profiles = store.profiles
+        val users = store.users
+        fun card() = requireNotNull(profiles.state.value)
+        profiles.open(2); advanceUntilIdle()
+        assertTrue(card().canManage)
+        profiles.manage(card()); runCurrent()
+        users.backFromProfile(); advanceUntilIdle()
+        assertNull(users.state.value)
+        assertEquals(target.person, card().profile?.person)
+        profiles.manage(card()); advanceUntilIdle()
+        users.begin(target, UserAction.ChangeRole)
+        assertNotNull(users.state.value?.edit)
+        actor = actor.copy(role = UserRole.Moderator)
+        base.updates.emit(setOf(Change.People)); runCurrent()
+        users.save(UserMutation.ChangeRole(UserRole.Guest)); advanceUntilIdle()
+        assertNull(users.state.value?.edit)
+        assertTrue(requireNotNull(users.state.value).actions(1, target).isEmpty())
+        users.backFromProfile(); advanceUntilIdle()
+        assertFalse(card().canManage)
+        actor = actor.copy(role = UserRole.Administrator)
+        base.updates.emit(setOf(Change.People)); advanceUntilIdle()
+        profiles.manage(card()); runCurrent()
+        store.mutes.apply(setOf(2L)); advanceUntilIdle()
+        assertNull(users.state.value)
+        assertFalse(card().canManage)
+        store.mutes.apply(emptySet()); advanceUntilIdle()
+        assertTrue(card().canManage)
+        profiles.manage(card()); runCurrent()
+        base.updates.emit(setOf(Change.Disconnected)); advanceUntilIdle()
+        assertNull(users.state.value)
+        assertFalse(card().canManage)
+        queue.cancelAndJoin()
+    }
+
+    @Test fun `profile shortcut requires unambiguous accounts and bot ownership grants only bot actions`() = runTest {
+        val member = OrganizationUser(Person(1, "Alex"), UserRole.Member, true)
+        val bot = OrganizationUser(Person(7, "Reports"), UserRole.Bot, true, botOwner = 1, botKind = BotKind.Incoming)
+        val profile = Profile(bot.person, bot.role, accountKind = AccountKind.Bot)
+        var rows = listOf(member, bot)
+        val client = object : ChatClient by Client() {
+            override suspend fun organizationUsersById(ids: Set<Long>) = rows
+            override suspend fun organizationUsers() = rows
+        }
+        val cache = WorkspaceCache().apply { clear(registered = true) }
+        val users = OrganizationUsers(client, this, cache)
+        assertEquals(bot, users.managementTarget(profile))
+        assertNull(users.managementTarget(profile.copy(bot = ProfileBot(BotKind.Incoming, ProfileOwner.Assigned(3)))))
+        users.manage(bot) {}; advanceUntilIdle()
+        fun actions() = requireNotNull(users.state.value).actions(1, bot)
+        assertTrue(UserAction.Rename in actions())
+        assertFalse(UserAction.BotOwner in actions())
+        rows = listOf(member, bot.copy(botOwner = 3))
+        users.apply(setOf(Change.People)); advanceUntilIdle()
+        assertTrue(actions().isEmpty())
+        users.backFromProfile()
+        cache.clearDirectories()
+        val admin = member.copy(role = UserRole.Administrator)
+        for (invalid in listOf(rows, listOf(bot), listOf(admin, bot, bot), listOf(admin.copy(active = false), bot),
+            listOf(admin, bot.copy(imported = true)), listOf(admin, bot.copy(deleted = true)), listOf(admin, bot.copy(system = true)),
+            listOf(admin, bot.copy(person = Person(8, "Reports"))))) {
+            rows = invalid
+            assertNull(users.managementTarget(profile))
+        }
+        val inactive = bot.copy(active = false)
+        rows = listOf(member, inactive)
+        assertNull(users.managementTarget(profile.copy(active = false)))
+        val grant = GroupPermission(setOf(1L), emptySet())
+        users.apply(setOf(Change.UserPolicy(530, bots = BotPolicy(incoming = grant))))
+        assertEquals(inactive, users.managementTarget(profile.copy(active = false)))
+        users.manage(inactive) {}; advanceUntilIdle()
+        assertEquals(listOf(UserAction.ReactivateBot), requireNotNull(users.state.value).actions(1, inactive))
+        users.apply(setOf(Change.UserPolicy(530))); advanceUntilIdle()
+        assertTrue(requireNotNull(users.state.value).actions(1, inactive).isEmpty())
+    }
+
     @Test fun `profile references use exact visible IDs and Back reloads the previous person even after a failed lookup`() = runTest {
         val maya = Person(2, "Maya")
         val lee = Person(6, "Lee")

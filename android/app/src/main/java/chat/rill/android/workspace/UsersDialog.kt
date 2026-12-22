@@ -3,6 +3,8 @@ package chat.rill.android.workspace
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -103,6 +105,24 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, demo: Boolean, disp
         else key(editor.target, editor.action) { UserEditor(panel, editor, me, users) }
         return
     }
+    panel.managed?.let { user ->
+        val actions = panel.actions(me, user)
+        AlertDialog(onDismissRequest = users::backFromProfile, containerColor = palette.surface,
+            title = { Text(stringResource(if (user.role == UserRole.Bot) R.string.profile_manage_bot else R.string.profile_manage_user)) },
+            text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.user_identity, user.person.name, user.person.id), style = type.titleSmall)
+                when {
+                    panel.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    panel.problem != null -> {
+                        ProblemText(requireNotNull(panel.problem))
+                        TextButton(users::open) { Text(stringResource(R.string.retry)) }
+                    }
+                    actions.isEmpty() || user.person.id in muted -> Text(stringResource(R.string.user_changed), color = palette.error)
+                    else -> UserActions(users, panel, me, user, actions) {}
+                }
+            } }, confirmButton = { TextButton(users::backFromProfile) { Text(stringResource(R.string.back)) } })
+        return
+    }
     val results = remember(panel.users, muted, search.trim(), inactive, filter, me) { panel.matching(filter, inactive, search, me, muted) }
     AlertDialog(onDismissRequest = users::close, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
@@ -172,20 +192,26 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, demo: Boolean, disp
                                 expanded = true
                             }
                             DropdownMenu(expanded, { expanded = false }, containerColor = palette.surface) {
-                                for (action in actions) {
-                                    if (action == UserAction.BotKey && panel.canIntegrate(me, user)) DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.integration_url)) }, enabled = !panel.loading,
-                                        onClick = { expanded = false; users.integrations.open(user) })
-                                    DropdownMenuItem(text = { Text(stringResource(action.label)) },
-                                        enabled = !panel.loading, onClick = { expanded = false; users.begin(user, action) })
-                                    if (action == UserAction.BotKey && panel.canExport(me, user)) DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.export_zuliprc)) }, enabled = !panel.loading,
-                                        onClick = { expanded = false; users.exports.open(user) })
-                                }
+                                UserActions(users, panel, me, user, actions) { expanded = false }
                             }
                         }
                     }
                 }
             }
         }, confirmButton = { TextButton(users::close) { Text(stringResource(R.string.close)) } })
+}
+
+@Composable
+private fun UserActions(users: OrganizationUsers, panel: UsersPanel, me: Long, user: OrganizationUser,
+                        actions: List<UserAction>, dismiss: () -> Unit) {
+    for (action in actions) {
+        if (action == UserAction.BotKey && panel.canIntegrate(me, user)) DropdownMenuItem(
+            text = { Text(stringResource(R.string.integration_url)) }, enabled = !panel.loading,
+            onClick = { dismiss(); users.integrations.open(user) })
+        DropdownMenuItem(text = { Text(stringResource(action.label)) },
+            enabled = !panel.loading, onClick = { dismiss(); users.begin(user, action) })
+        if (action == UserAction.BotKey && panel.canExport(me, user)) DropdownMenuItem(
+            text = { Text(stringResource(R.string.export_zuliprc)) }, enabled = !panel.loading,
+            onClick = { dismiss(); users.exports.open(user) })
+    }
 }

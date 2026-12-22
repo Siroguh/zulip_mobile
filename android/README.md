@@ -335,6 +335,8 @@ For an incoming webhook bot, choose **⋮ → Integration URL** (feature level 4
 
 At feature level 463+, use **⋮ → Export zuliprc** to copy or save a configuration for a generic bot you manage or a webhook bot you own. **My bots → Export botserverrc** lists all your active outgoing webhook bots together, regardless of the current search. Review the list before choosing a destination. These files contain plaintext API keys and, for outgoing bots, verification tokens. Rill fetches credentials only after you choose where to export them.
 
+On a profile, owners and administrators can choose **Manage user** or **Manage bot**. Bot owners can also manage their own bots. Rill checks the signed-in account and the profile’s user ID, then shows the same actions as **Organization users → ⋮**. Opening the menu changes nothing. Back returns to the profile and preserves any earlier profiles and directory filters. Try **Manage user → Change role** on Maya Chen’s profile in the demo, then cancel.
+
 Administrators can use the three-dot menu beside a person to change their name or role. Only owners can grant or remove ownership, and the last active owner cannot step down. Review the current and new roles before saving, particularly when changing your own access. Changes to the target account or your permissions can invalidate an open editor.
 
 **Edit profile** in this menu also includes administrator-only fields, such as **Job title** in the demo. Only changed fields are sent. Unedited values follow live changes; if someone changes a field you’re editing, reopen the profile to review the conflict before saving. Personal edits under **My profile** use the organization’s self-service field permissions.

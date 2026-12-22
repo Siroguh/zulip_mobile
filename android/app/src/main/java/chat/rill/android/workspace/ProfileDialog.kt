@@ -29,6 +29,8 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
     val profiles = store.profiles
     val state by profiles.state.collectAsStateWithLifecycle()
     val panel = state ?: return
+    val directory by store.users.state.collectAsStateWithLifecycle()
+    if (directory?.managed != null) return
     val profile = panel.profile
     val fieldLinks by profiles.fieldLinks.collectAsStateWithLifecycle()
     val showIdentity = profile != null && (profile.person.id == store.client.me.id ||
@@ -126,6 +128,11 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                         } }) { Text(stringResource(R.string.copy_mention)) }
                         TextButton({ store.groups.memberships(person) }, enabled = workspace.mutesLoaded) {
                             Text(stringResource(R.string.user_groups))
+                        }
+                    }
+                    if (showIdentity && panel.canManage) {
+                        TextButton({ profiles.manage(panel) }, Modifier.heightIn(min = 48.dp), enabled = directory?.loading != true) {
+                            Text(stringResource(if (role == UserRole.Bot) R.string.profile_manage_bot else R.string.profile_manage_user))
                         }
                     }
                     Row(Modifier.fillMaxWidth()) {

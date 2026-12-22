@@ -446,6 +446,8 @@
     <string name="retention_owner_only">Only organization owners can change message retention.</string>
     <string name="retention_unavailable">Custom retention is unavailable on this server or plan.</string>
     <string name="manage_user">Manage %1$s</string>
+    <string name="profile_manage_user">Manage user</string>
+    <string name="profile_manage_bot">Manage bot</string>
     <string name="user_identity">%1$s · #%2$d</string>
     <string name="user_changed">The account or your permissions have changed. Reopen this user to review the latest details.</string>
     <string name="change_role">Change role</string>

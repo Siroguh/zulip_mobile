@@ -447,6 +447,8 @@
     <string name="retention_owner_only">Solo los propietarios de la organización pueden cambiar la conservación de mensajes.</string>
     <string name="retention_unavailable">La conservación personalizada no está disponible en este servidor o plan.</string>
     <string name="manage_user">Gestionar %1$s</string>
+    <string name="profile_manage_user">Gestionar usuario</string>
+    <string name="profile_manage_bot">Gestionar bot</string>
     <string name="user_identity">%1$s · #%2$d</string>
     <string name="user_changed">La cuenta o tus permisos han cambiado. Vuelve a abrir el usuario para ver los datos actuales.</string>
     <string name="change_role">Cambiar rol</string>

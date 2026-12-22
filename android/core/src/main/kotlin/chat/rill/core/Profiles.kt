@@ -78,6 +78,10 @@ data class ProfileEditor(val original: List<ProfileField>, val fields: List<Prof
     }
 }
 
+// A refreshed card can have identical text. Give each successful check a distinct identity
+// so the UI replaces the previous callback even when all visible fields are unchanged.
+class ProfileManagement internal constructor(internal val target: OrganizationUser)
+
 data class ProfileState(
     val profile: Profile? = null,
     val busy: Boolean = false, val problem: Problem? = null,
@@ -86,10 +90,14 @@ data class ProfileState(
     val conflict: Boolean = false,
     val linkedId: Long? = null,
     val previous: List<Long> = emptyList(),
-)
+    internal val management: ProfileManagement? = null,
+) {
+    val canManage get() = management != null && !busy && editor == null && !picture
+}
 
 class Profiles internal constructor(private val client: ChatClient, private val scope: CoroutineScope,
                                     private val cache: WorkspaceCache = WorkspaceCache(),
+                                    private val users: OrganizationUsers? = null,
                                     private val muted: () -> Set<Long>? = { emptySet() }) {
     val subscriptions = ProfileSubscriptions(client, scope)
     private val mutable = MutableStateFlow<ProfileState?>(null)
@@ -99,6 +107,7 @@ class Profiles internal constructor(private val client: ChatClient, private val 
     private val links = MutableStateFlow<ProfileFieldLinks?>(null)
     val fieldLinks = links.asStateFlow()
     private var request: Job? = null
+    private var managementCheck: Job? = null
     // A null delivery email revokes visibility, including during an in-flight lookup.
     private val pendingEmails = mutableMapOf<Long, String?>()
 
@@ -119,6 +128,7 @@ class Profiles internal constructor(private val client: ChatClient, private val 
     internal fun apply(changes: Set<Change>) {
         subscriptions.apply(changes)
         if (Change.Disconnected in changes || Change.AccessDenied in changes) {
+            clearManagement()
             links.value = null
             // Opening a browser pauses registration. Keep the profile and Back path on pause.
             if (Change.AccessDenied in changes && mutable.value?.linkedId != null) close()
@@ -132,7 +142,7 @@ class Profiles internal constructor(private val client: ChatClient, private val 
         }
         if (Change.Registered !in changes && Change.People !in changes && Change.ProfileFields !in changes) return
         val panel = mutable.value ?: return
-        if (panel.editor != null || panel.picture || subscriptions.state.value != null) return
+        if (panel.editor != null || panel.picture || subscriptions.state.value != null || users?.state?.value?.managed != null) return
         val id = panel.profile?.person?.id ?: panel.linkedId ?: return
         val access = links.value
         if (panel.previous.isNotEmpty() && (access == null || id in access.muted)) return close()
@@ -141,8 +151,42 @@ class Profiles internal constructor(private val client: ChatClient, private val 
     }
 
     internal fun muted(ids: Set<Long>) {
+        val card = mutable.value?.profile
+        val wasMuted = card?.person?.id in links.value?.muted.orEmpty()
         links.value = links.value?.copy(muted = ids)
+        if (card?.person?.id in ids) clearManagement()
+        else if (wasMuted && card != null) checkManagement(card)
         if (mutable.value?.linkedId in ids) close()
+    }
+
+    private fun clearManagement() {
+        managementCheck?.cancel()
+        users?.dismissManagement()
+        mutable.value = mutable.value?.copy(management = null)
+    }
+
+    private fun checkManagement(profile: Profile) {
+        val directory = users ?: return
+        val queue = cache.queue ?: return
+        val version = cache.directoryVersion
+        fun visible() = muted()?.let { profile.person.id !in it } == true && cache.queue === queue
+        if (!visible()) return
+        managementCheck?.cancel()
+        managementCheck = scope.launch {
+            val target = try { directory.managementTarget(profile) } catch (_: ChatFailure) { null }
+            ensureActive()
+            val panel = mutable.value ?: return@launch
+            if (visible() && version == cache.directoryVersion && panel.profile?.person == profile.person)
+                mutable.value = panel.copy(management = target?.let(::ProfileManagement))
+        }
+    }
+
+    fun manage(panel: ProfileState) {
+        if (panel !== mutable.value || !panel.canManage || subscriptions.state.value != null) return
+        val target = panel.management?.target ?: return
+        val id = target.person.id
+        if (panel.profile?.person != target.person || muted()?.contains(id) != false) return
+        users?.manage(target) { openById(id, panel.linkedId != null, panel.previous) }
     }
 
     private fun currentField(owner: Long, field: ProfileField): ProfileState? {
@@ -165,9 +209,17 @@ class Profiles internal constructor(private val client: ChatClient, private val 
     }
 
     internal fun directoryChanged(changes: Set<Change>) {
+        if (Change.Disconnected in changes) clearManagement()
+        if (users?.state?.value?.managed != null) return // Back rechecks the card and its previous path.
         val panel = mutable.value ?: return
         val card = panel.profile ?: return
-        if (panel.editor != null || panel.picture && card.person.id == client.me.id) return
+        if (panel.editor != null || panel.picture && card.person.id == client.me.id) {
+            if (changes.affectDirectory()) {
+                clearManagement()
+                checkManagement(card)
+            }
+            return
+        }
         if (Change.Disconnected in changes) {
             request?.cancel()
             mutable.value = panel.copy(profile = card.copy(bot = null))
@@ -175,6 +227,9 @@ class Profiles internal constructor(private val client: ChatClient, private val 
                 Change.People in changes || Change.AccountChanged in changes)) {
             // Recheck the bot itself before naming an owner after a transfer or loss of access.
             openById(card.person.id, panel.linkedId != null, panel.previous, refreshing = true)
+        } else if (changes.affectDirectory() || !card.active && card.role == UserRole.Bot && changes.any { it is Change.UserPolicy }) {
+            clearManagement()
+            checkManagement(card)
         }
     }
 
@@ -213,6 +268,7 @@ class Profiles internal constructor(private val client: ChatClient, private val 
     }
 
     fun close() {
+        clearManagement()
         subscriptions.close()
         request?.cancel()
         pendingEmails.clear()
@@ -221,6 +277,7 @@ class Profiles internal constructor(private val client: ChatClient, private val 
 
     fun back() {
         val panel = mutable.value ?: return
+        if (users?.state?.value?.managed != null) return users.backFromProfile()
         if (panel.editor?.saving == true || panel.picture && panel.busy) return
         if (subscriptions.state.value != null) return subscriptions.back()
         if (panel.editor != null || panel.picture) {
@@ -313,16 +370,23 @@ class Profiles internal constructor(private val client: ChatClient, private val 
                     }
                 }
                 ensureActive()
-                mutable.value = result.withEmails(pendingEmails)
+                showResult(result)
             } catch (failure: ChatFailure) {
                 ensureActive()
-                mutable.value = panel.copy(problem = failure.problem).withEmails(pendingEmails)
+                showResult(panel.copy(problem = failure.problem))
             }
-            pendingEmails.clear()
         }
     }
 
+    // A personal edit or avatar upload may have started before a change in permissions.
+    private fun showResult(result: ProfileState) {
+        mutable.value = result.copy(management = null).withEmails(pendingEmails)
+        pendingEmails.clear()
+        result.profile?.let(::checkManagement)
+    }
+
     private fun load(initial: ProfileState, refreshing: Boolean = false, block: suspend () -> ProfileState) {
+        if (initial.profile == null) clearManagement()
         if (!refreshing) subscriptions.close()
         request?.cancel()
         pendingEmails.clear()
@@ -340,8 +404,7 @@ class Profiles internal constructor(private val client: ChatClient, private val 
                 initial.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)
             }
             ensureActive()
-            mutable.value = result.withEmails(pendingEmails)
-            pendingEmails.clear()
+            showResult(result)
             result.profile?.let { resolveOwner(it) }
         }
     }

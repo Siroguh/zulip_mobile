@@ -599,9 +599,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private val reads = mutableMapOf<Long, Job>()
     val typing = Typing(client, scope)
     val availability = Availability(client, scope)
-    val profiles = Profiles(client, scope, cache) { current.mutedUsers.takeIf { current.mutesLoaded } }
     val account = AccountDetails(client, scope, keyStorage)
     val users = OrganizationUsers(client, scope, cache) { id, status -> availability.apply(setOf(Change.Statuses(mapOf(id to status)))) }
+    val profiles = Profiles(client, scope, cache, users) { current.mutedUsers.takeIf { current.mutesLoaded } }
     val groups = UserGroups(client, scope, cache) { current.mutedUsers }
     val views = NavigationViews(client, scope)
     val folders = ChannelFolders(client, scope)
@@ -685,7 +685,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private fun checkLinkEditors() {
         val delivery = schedule.state.value
         val saved = library.state.value
-        if (current.inspection?.detail == Detail.Edit || views.state.value.editor != null ||
+        if (current.inspection?.detail == Detail.Edit || views.state.value.editor != null || users.state.value?.managed != null ||
             delivery?.editing != null || delivery?.confirmed != null || delivery?.busy == true ||
             saved?.editing != null || saved?.busy == true) throw ChatFailure(Problem.Forbidden)
     }
@@ -772,13 +772,13 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
         if (chat?.mutedDirect(ids) == true) calls.close()
         if (profiles.subscriptions.state.value?.person?.id in ids) profiles.subscriptions.close()
-        profiles.muted(ids)
-        profiles.hideMutedOwner(ids)
         if (ids != current.mutedUsers) {
             offlineHistory.mutesChanged(ids)
             draftSync.refresh()
         }
         current = current.copy(mutedUsers = ids, mutesLoaded = true, inspection = current.inspection.takeUnless { hide })
+        profiles.muted(ids)
+        profiles.hideMutedOwner(ids)
         lookup.checkAudience()
         stopInvalidEdit()
     }

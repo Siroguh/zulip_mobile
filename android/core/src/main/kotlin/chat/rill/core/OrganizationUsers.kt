@@ -96,6 +96,7 @@ data class UsersPanel(
     val edit: UserEdit? = null,
     val level: Int = 0, val deleteMessages: Boolean = false, val canRestoreBot: Boolean = false,
     val botDomain: String? = null, val avatarMiB: Int = 0,
+    val managed: OrganizationUser? = null,
 ) {
     constructor(users: List<OrganizationUser>, level: Int = 0, deleteMessages: Boolean = false) :
         this(UserIndex(users), level = level, deleteMessages = deleteMessages)
@@ -140,6 +141,13 @@ data class UsersPanel(
     }
 
     fun actions(me: Long, target: OrganizationUser): List<UserAction> {
+        if (managed != null) {
+            val actor = byId[me] ?: return emptyList()
+            if (managed != target || byId.size != users.size || !actor.active || actor.system || actor.imported || actor.deleted ||
+                actor.accountKind != AccountKind.Human || actor.role == UserRole.Unknown || target.imported || !target.botIdentityKnown)
+                return emptyList()
+            if (target.role == UserRole.Bot && !target.active && !canRestoreBot) return emptyList()
+        }
         if (target.deleted || target.system) return emptyList()
         if (target.role == UserRole.Bot) {
             if (target.botKind == null || target.imported || !current(target)) return emptyList()
@@ -186,6 +194,8 @@ class OrganizationUsers internal constructor(private val client: ChatClient, pri
     private var stale = false
     private var policy = Change.UserPolicy(0)
     private var avatarMiB = 0
+    private var returnToProfile: (() -> Unit)? = null
+    private var fromDirectory = false
     val bots = BotCreation(client, scope, { mutable.value }, ::invalidate)
     val creation = UserCreation(client, scope, { mutable.value }) {
         cache.clearDirectories()
@@ -237,7 +247,72 @@ class OrganizationUsers internal constructor(private val client: ChatClient, pri
         return edit.copy(profile = refreshed)
     }
 
-    private fun listing(index: UserIndex) = UsersPanel(index, level = policy.level, botDomain = policy.bots.domain, avatarMiB = avatarMiB)
+    private fun listing(index: UserIndex, managed: OrganizationUser? = mutable.value?.managed) =
+        UsersPanel(index, level = policy.level, botDomain = policy.bots.domain, avatarMiB = avatarMiB, managed = managed)
+
+    // Reactivation is the only possible action for an inactive bot. Check its creation grant
+    // before offering the shortcut, and again when opening or refreshing the menu.
+    private suspend fun managementListing(index: UserIndex, target: OrganizationUser?): UsersPanel {
+        val panel = listing(index, target)
+        if (target == null || target.active || target.role != UserRole.Bot) return panel
+        val candidate = panel.copy(canRestoreBot = true)
+        val me = client.me.id
+        if (UserAction.ReactivateBot !in candidate.actions(me, target)) return panel
+        return if (policy.bots.permits(index.byId.getValue(me), requireNotNull(target.botKind), client::groups)) candidate else panel
+    }
+
+    /** The small lookup only decides whether to offer the shortcut. Opening always checks a full directory,
+     * including the other owners, before showing any actions. */
+    internal suspend fun managementTarget(profile: Profile): OrganizationUser? {
+        if (client.myKind == AccountKind.Bot || profile.imported || profile.role == UserRole.Unknown) return null
+        val me = client.me.id
+        val id = profile.person.id
+        if (me <= 0 || id <= 0) return null
+        val index = cache.users ?: UserIndex(client.organizationUsersById(setOf(me, id)))
+        val target = index.byId[id] ?: return null
+        if (target.person != profile.person || target.role != profile.role || target.active != profile.active ||
+            profile.accountKind != null && target.accountKind != profile.accountKind) return null
+        profile.bot?.let { bot ->
+            if (bot.kind != BotKind.Unknown && bot.kind != target.botKind) return null
+            val matches = when (val owner = bot.owner) {
+                is ProfileOwner.Assigned -> owner.id == target.botOwner
+                is ProfileOwner.Visible -> owner.person.id == target.botOwner
+                ProfileOwner.None -> target.botOwner == null
+                ProfileOwner.System -> false
+                ProfileOwner.Unavailable -> true
+            }
+            if (!matches) return null
+        }
+        return target.takeIf { managementListing(index, it).actions(me, it).isNotEmpty() }
+    }
+
+    internal fun manage(target: OrganizationUser, back: () -> Unit) {
+        val panel = mutable.value
+        if (cache.queue == null || panel?.loading == true || panel?.edit != null || panel?.managed != null ||
+            creation.state.value != null || bots.state.value != null || integrations.state.value != null || exports.state.value != null) return
+        fromDirectory = panel != null
+        returnToProfile = back
+        mutable.value = (panel ?: UsersPanel()).copy(managed = target)
+        open()
+    }
+
+    fun backFromProfile() {
+        val back = returnToProfile ?: return
+        if (mutable.value?.edit?.saving == true) return
+        dismissManagement()
+        back()
+    }
+
+    internal fun dismissManagement() {
+        val panel = mutable.value?.takeIf { it.managed != null } ?: return
+        returnToProfile = null
+        if (!fromDirectory || cache.queue == null) return close()
+        exports.close()
+        integrations.close()
+        request?.cancel()
+        mutable.value = panel.copy(managed = null, edit = null, loading = false)
+        if (panel.loading || panel.edit?.saving == true || cache.users == null) open()
+    }
 
     fun open() {
         if (mutable.value?.loading == true || mutable.value?.edit?.saving == true) return
@@ -257,8 +332,11 @@ class OrganizationUsers internal constructor(private val client: ChatClient, pri
                 val version = cache.directoryVersion
                 val panel = try {
                     val index = client.organizationUsers().orderedIndex()
+                    ensureActive()
+                    if (previous.managed != null && index.byId.size != index.rows.size) throw ChatFailure(Problem.DirectoryChanged)
                     val deleting = mutable.value?.edit?.action == UserAction.Deactivate && policy.level >= 459
-                    val fresh = listing(index).copy(deleteMessages = deleting && canDeleteMessages())
+                    val fresh = managementListing(index, previous.managed).copy(deleteMessages = deleting && canDeleteMessages())
+                    ensureActive()
                     val edit = mutable.value?.edit
                     val result = when {
                         edit?.action == UserAction.Webhook -> {
@@ -268,7 +346,7 @@ class OrganizationUsers internal constructor(private val client: ChatClient, pri
                             }
                             fresh.copy(edit = edit.copy(webhook = webhook))
                         }
-                        edit?.action == UserAction.ReactivateBot && UserAction.ReactivateBot in fresh.actions(client.me.id, edit.target) -> {
+                        edit?.action == UserAction.ReactivateBot && fresh.managed == null && UserAction.ReactivateBot in fresh.actions(client.me.id, edit.target) -> {
                             val actor = index.byId.getValue(client.me.id)
                             fresh.copy(canRestoreBot = policy.bots.permits(actor, requireNotNull(edit.target.botKind), client::groups))
                         }
@@ -283,11 +361,13 @@ class OrganizationUsers internal constructor(private val client: ChatClient, pri
                     if (!stale && cache.queue != null && version == cache.directoryVersion && index.rows.size <= 20_000) cache.users = index
                     result
                 } catch (error: ChatFailure) {
-                    UsersPanel(problem = error.problem)
+                    UsersPanel(problem = error.problem, managed = previous.managed)
                 }
                 ensureActive()
                 if (!stale) {
-                    mutable.value = panel.copy(edit = mutable.value?.edit?.let { panel.edit ?: it })
+                    mutable.value = panel.copy(edit = mutable.value?.edit?.let { panel.edit ?: it }?.takeIf {
+                        panel.managed == null || it.action in panel.actions(client.me.id, it.target)
+                    })
                     exports.reconcile(panel)
                     bots.configure(policy.bots)
                 }
@@ -436,7 +516,8 @@ class OrganizationUsers internal constructor(private val client: ChatClient, pri
             else -> panel
         }
         currentCoroutineContext().ensureActive()
-        if (version != cache.directoryVersion || !valid(fresh, editor, change)) throw ChatFailure(Problem.DirectoryChanged)
+        if (version != cache.directoryVersion || panel.managed != null && (stale || cache.queue == null) ||
+            !valid(fresh, editor, change)) throw ChatFailure(Problem.DirectoryChanged)
     }
 
     fun save(change: UserMutation) {
@@ -457,6 +538,7 @@ class OrganizationUsers internal constructor(private val client: ChatClient, pri
             ensureActive()
             if (failure == null && change is UserMutation.Status && !stale) onStatus(target.person.id, change.value)
             mutable.value = panel.copy(edit = failure?.let { editor.copy(problem = it) })
+            if (failure == null && panel.managed != null) return@launch backFromProfile()
             if (failure == null || failure == Problem.DirectoryChanged || stale || change is UserMutation.Deactivate || change == UserMutation.Reactivate ||
                 change == UserMutation.DeactivateBot || change is UserMutation.ReactivateBot || change is BotEdit) open()
         }
@@ -464,6 +546,7 @@ class OrganizationUsers internal constructor(private val client: ChatClient, pri
 
     fun close() {
         if (bots.state.value?.saving == true || creation.state.value?.saving == true) return
+        returnToProfile = null
         creation.close()
         bots.close()
         exports.close()
