@@ -123,8 +123,35 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
         DropdownMenuItem(text = { Text(stringResource(if (read != null) R.string.mark_all_read else R.string.mark_all_unread)) },
             onClick = { close(); review = read; unread = restore })
     }
+    var participantsFor by remember(state.visit) { mutableStateOf<String?>(null) }
+    val selected = participantsFor?.let { key -> rows.find { it.latest.conversation.key == key } }
+    if (selected != null && selected.participants.isNotEmpty()) {
+        val close = { participantsFor = null }
+        AlertDialog(onDismissRequest = close, containerColor = palette.surface,
+            title = { Text(stringResource(R.string.recent_participants), style = type.titleLarge) },
+            text = { Column {
+                Text(destinationLabel(selected.latest.conversation), style = type.titleSmall)
+                Text(stringResource(R.string.recent_participants_hint), Modifier.padding(vertical = 8.dp),
+                    style = type.bodySmall, color = palette.onSurfaceVariant)
+                LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                    items(selected.participants, key = { it.id }) { person ->
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable {
+                            close(); dispatch(Action.ViewProfile(person))
+                        }, verticalAlignment = Alignment.CenterVertically) {
+                            Text(person.displayName(), Modifier.weight(1f), style = type.bodyLarge)
+                            if (person.id == me.id) Text(stringResource(R.string.you), style = type.labelMedium, color = palette.onSurfaceVariant)
+                        }
+                    }
+                }
+            } }, confirmButton = { TextButton(close) { Text(stringResource(R.string.close)) } })
+    } else if (participantsFor != null) LaunchedEffect(participantsFor) { participantsFor = null }
     @Composable fun Options(chat: Conversation.Thread, anchor: Long?, menu: Boolean, show: (Boolean) -> Unit) {
-        TopicOptions(chat, state, level, dispatch, anchor, menu, show) { close -> RangeChoice(Feed.Chat(chat), close) }
+        TopicOptions(chat, state, level, dispatch, anchor, menu, show) { close ->
+            if (recent && rows.any { it.latest.conversation.key == chat.key && it.participants.isNotEmpty() }) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.recent_participants)) }, onClick = { close(); participantsFor = chat.key })
+            }
+            RangeChoice(Feed.Chat(chat), close)
+        }
     }
     unread?.let { request ->
         if (state.listedUnread(request.target, level) == request && mark != null) {
@@ -301,6 +328,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                     val match = row.match?.takeIf { it.message.id > 0 && !it.message.collapsed && it.message.conversation.key !in state.topicMoves }
                     ConversationRow(row.latest, row.unread, me, availability = availability, count = row.count, visibility = row.visibility,
                         modifier = rowKeys(row.latest.conversation), match = match,
+                        participants = row.participants, showParticipants = { participantsFor = row.latest.conversation.key },
                         mark = row.count?.let { markChat(it.chat) },
                         options = { chat, menu, show -> Options(chat, row.latest.id.takeIf { it > 0 }, menu, show) }) {
                         if (match != null) dispatch(Action.OpenMatch(state.visit, match)) else dispatch(Action.Open(row.latest.conversation))
@@ -415,6 +443,7 @@ private fun RowCounter(count: Int, mentions: Int, label: String, mark: (() -> Un
 @Composable
 private fun ConversationRow(message: Message?, unread: Boolean, me: Person,
                             modifier: Modifier = Modifier, match: LocalMatch? = null,
+                            participants: List<Person> = emptyList(), showParticipants: () -> Unit = {},
                             availability: AvailabilityState? = null, count: UnreadRow? = null,
                             visibility: TopicVisibility? = null, grouped: Boolean = false,
                             mark: (() -> Unit)?, options: @Composable (Conversation.Thread, Boolean, (Boolean) -> Unit) -> Unit, onClick: () -> Unit) {
@@ -424,7 +453,7 @@ private fun ConversationRow(message: Message?, unread: Boolean, me: Person,
         val label = stringResource(if (chat is Conversation.Thread) R.string.topic_actions else R.string.conversation_actions)
         ConversationSummary(Modifier.weight(1f).combinedClickable(onClick = onClick, onLongClickLabel = label,
             onClickLabel = if (match != null) stringResource(R.string.view_in_context) else null, onLongClick = { menu = true }),
-            chat, message, unread, me, availability, count, visibility, grouped, match)
+            chat, message, unread, me, availability, count, visibility, grouped, match, participants)
         if (count != null) RowCounter(count.count, count.mentions,
             stringResource(R.string.mark_destination_read, destinationLabel(chat)), mark)
         if (chat is Conversation.Thread) options(chat, menu) { menu = it }
@@ -432,6 +461,8 @@ private fun ConversationRow(message: Message?, unread: Boolean, me: Person,
             Tool(R.drawable.ms_more_vert, label) { menu = true }
             DropdownMenu(menu, { menu = false }, containerColor = palette.surface) {
                 CopyLinkItem(Screen.Thread(chat), null) { menu = false }
+                if (participants.isNotEmpty()) DropdownMenuItem(text = { Text(stringResource(R.string.recent_participants)) },
+                    onClick = { menu = false; showParticipants() })
                 if (mark != null) DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_read)) }, onClick = { menu = false; mark() })
             }
         }
@@ -449,7 +480,7 @@ internal fun ChannelSymbol(channel: Channel) {
 @Composable
 private fun ConversationSummary(modifier: Modifier, chat: Conversation, message: Message?, unread: Boolean, me: Person,
                                 availability: AvailabilityState?, count: UnreadRow?, visibility: TopicVisibility?, grouped: Boolean,
-                                match: LocalMatch?) {
+                                match: LocalMatch?, participants: List<Person>) {
     val hidden = LocalMutedUsers.current
     val channel = (chat as? Conversation.Thread)?.channel
     val muted = palette.onSurfaceVariant
@@ -477,6 +508,15 @@ private fun ConversationSummary(modifier: Modifier, chat: Conversation, message:
             if (unread && count == null) UnreadDot(Modifier.padding(start = 8.dp))
         }
         if (message == null) return@Column
+        if (participants.size > 1 && chat is Conversation.Thread && match == null) {
+            val names = participants.take(3).map { if (it.id == me.id) stringResource(R.string.you) else it.displayName(it.name.substringBefore(' ')) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Symbol(R.drawable.ms_group, Modifier.size(15.dp), muted)
+                Text(names.joinToString(", "), Modifier.weight(1f, fill = false), style = type.labelSmall, color = muted,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (participants.size > names.size) Text("+${participants.size - names.size}", style = type.labelSmall, color = muted)
+            }
+        }
         if (match != null && match.message.sender.id !in hidden) {
             val name = if (match.message.sender.id == me.id) stringResource(R.string.you) else match.message.sender.displayName(match.message.sender.name.substringBefore(' '))
             val prefix = if (match.sender) stringResource(R.string.local_match_sender, "") else stringResource(R.string.preview, name, "")

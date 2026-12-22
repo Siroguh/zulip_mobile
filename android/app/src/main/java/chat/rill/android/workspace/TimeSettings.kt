@@ -46,6 +46,7 @@ internal class ClockFormat(val use24: Boolean, private val locale: Locale) {
     }
 
     fun global(value: ZonedDateTime) = "${date.format(value)} · ${time.format(value)}"
+    fun day(value: LocalDate): String = date.format(value)
     fun exact(timestamp: Long): String {
         val value = Instant.ofEpochSecond(timestamp).atZone(ZoneId.systemDefault())
         return "${date.format(value)}\n${precise.format(value)} UTC${value.offset.id.removeSuffix("Z")}"

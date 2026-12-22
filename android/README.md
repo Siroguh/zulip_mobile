@@ -135,6 +135,10 @@ In **Inbox** and **Recent**, navigate rows with **J** and **K** or the down and 
 
 **Recent → Filters** combines Standard view, All topics or Followed topics with Include DMs, Unread and Participated. Choosing a folder (including No folder) hides DMs. Participation means you sent a message in the loaded history; load older messages to expand it. Unread uses the account index, including muted topics in All topics. Tap the active filter summary to change or reset these choices. Filters and keywords survive Back and tab switches within this workspace. Mark all as read still applies to the whole organization.
 
+In **Recent**, a topic with several authors shows the latest participants under its title. Open the topic or DM menu → **Recent participants** for all senders in loaded history, most recent first. Tap a name to open the profile without entering the conversation. Muted senders are omitted.
+
+While scrolling a feed or search, the header identifies the conversation at the top. Conversations and feeds separate days in the device time zone. A conversation’s **First unread message** divider stays at the original boundary as you read. Conversation labels, days and the unread divider are accessibility headings.
+
 Search on Recent or Direct filters loaded conversations as you type. Recent matches channel and topic words in any order, DM participants, visible senders and message previews. Names and available previews match immediately. A progress bar appears while Rill checks any remaining previews on the device. Conversations stay in order of latest activity.
 
 When a conversation matches by sender or message text, **View matching message** shows the newest matching sender or excerpt and its time. Tap the row to open the highlighted message with automatic reading paused. Rill uses an exact live conversation page if it contains the match, otherwise it requests the surrounding messages. Back returns to the filter. Matches by channel, topic or DM participant open the conversation at your usual starting point.

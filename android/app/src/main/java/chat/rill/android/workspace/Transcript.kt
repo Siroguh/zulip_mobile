@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -38,6 +39,9 @@ import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
 import kotlinx.coroutines.delay
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** Reverse layouts align a row's bottom at zero offset. Show the start of tall posts instead. */
 internal suspend fun LazyListState.showAnchor(index: Int, id: Long?, reverse: Boolean) {
@@ -49,16 +53,17 @@ internal suspend fun LazyListState.showAnchor(index: Int, id: Long?, reverse: Bo
 }
 
 @Composable
-internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, searching: Boolean, expanded: Boolean, lookup: LookupPage?,
+internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, list: LazyListState, searching: Boolean, expanded: Boolean, lookup: LookupPage?,
                                     focus: MessageFocus, replyFocus: FocusRequester, reply: (Message, Reply) -> Unit,
                                     refresh: () -> Unit, expand: () -> Unit) {
     val client = store.client
     val dispatch = store::dispatch
-    val list = rememberLazyListState()
     val owner = LocalLifecycleOwner.current
     val screen = state.screen as? Screen.Thread
     val results = state.screen is Screen.Results
     val messages = remember(state.screen, state.messages, state.policies, state.subscriptions, state.mutedUsers) { state.transcriptMessages() }
+    // Keep the entry point still while visible rows are automatically marked read.
+    val unreadStart = if (messages.isNotEmpty()) remember(state.visit, state.jump) { state.unreadStart() } else null
     val ids = remember(messages) { messages.map { it.id } }
     val outgoing = state.outgoing
     val leading = outgoing.size + if (state.newer) 1 else 0
@@ -243,9 +248,14 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
                     Text(stringResource(R.string.newer))
                 }
             }
-            items(messages.asReversed(), key = { it.id }) { message ->
+            itemsIndexed(messages.asReversed(), key = { _, message -> message.id }) { index, message ->
                 val highlight = if (message.id == target) Modifier.background(palette.secondary.copy(alpha = .09f), control) else Modifier
                 Column(highlight) {
+                    if (!results) {
+                        val previous = messages.getOrNull(messages.lastIndex - index - 1)
+                        DayBoundary(message.timestamp, previous?.timestamp)
+                        if (message.id == unreadStart) TranscriptHeading(stringResource(R.string.first_unread), unread = true)
+                    }
                     if (results || message.id in headings) FeedDestination(message) { dispatch(Action.Open(message.conversation, message.id)) }
                     val muted = message.sender.id in state.mutedUsers
                     var revealed by remember(muted, message.html) { mutableStateOf(false) }
@@ -325,6 +335,33 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sea
 }
 
 @Composable
+private fun DayBoundary(timestamp: Long, previous: Long?) {
+    val zone = ZoneId.systemDefault()
+    val day = remember(timestamp, previous, zone) {
+        val date = Instant.ofEpochSecond(timestamp).atZone(zone).toLocalDate()
+        date.takeUnless { previous != null && Instant.ofEpochSecond(previous).atZone(zone).toLocalDate() == date }
+    } ?: return
+    val today = LocalDate.now(zone)
+    TranscriptHeading(when (day) {
+        today -> stringResource(R.string.today)
+        today.minusDays(1) -> stringResource(R.string.yesterday)
+        else -> LocalClock.current.day(day)
+    })
+}
+
+@Composable
+private fun TranscriptHeading(label: String, unread: Boolean = false) {
+    val color = if (unread) palette.primary else palette.onSurfaceVariant
+    val line = if (unread) color else palette.outlineVariant
+    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        HorizontalDivider(Modifier.weight(1f), color = line)
+        Text(label, Modifier.semantics { heading() }, style = type.labelMedium, color = color)
+        HorizontalDivider(Modifier.weight(1f), color = line)
+    }
+}
+
+@Composable
 private fun ReadAtEnd(state: Workspace, level: Int, automatic: Boolean, dispatch: (Action) -> Unit) {
     if (state.markingRange || state.changing != null || state.loading || state.inspection != null || state.moving != null ||
         state.messages.isEmpty() && state.problem != null) return
@@ -355,7 +392,7 @@ internal fun FeedDestination(message: Message, open: () -> Unit) {
     val links = LocalConversationLinks.current
     val copy = rememberCopyLink()
     val thread = message.conversation as? Conversation.Thread
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).combinedClickable(onClickLabel = stringResource(R.string.open_link), onClick = open,
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { heading() }.combinedClickable(onClickLabel = stringResource(R.string.open_link), onClick = open,
         onLongClickLabel = stringResource(if (thread == null) R.string.copy_dm_link else R.string.copy_topic_link), onLongClick = {
             links.url(Screen.Thread(message.conversation), message.id)?.let { copy(it, thread?.channel, thread?.topic, false) }
         }),

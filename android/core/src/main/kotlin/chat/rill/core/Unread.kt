@@ -40,6 +40,15 @@ data class UnreadRow(val chat: Conversation, val first: Long, val last: Long, va
 
 enum class UnreadKind { Any, Topic, Followed, Direct }
 
+/** Preserve an earlier boundary even when only the latest page is visible on entry. */
+fun Workspace.unreadStart(): Long? {
+    val chat = (screen as? Screen.Thread)?.chat ?: return null
+    if (chat.mutedDirect(mutedUsers)) return null
+    val first = unreads?.takeUnless { it.incomplete }?.byConversation?.get(chat.key)?.first
+    if (first != null && first < (messages.firstOrNull()?.id ?: return null) && more) return first
+    return messages.firstOrNull { it.unread && it.sender.id !in mutedUsers }?.id
+}
+
 /** The server marks newer matches by ID, independently of display order or loaded pages. */
 data class UnreadFrom(val visit: Long, val feed: Feed, val id: Long, val conversation: String, val sender: Long, val timestamp: Long)
 

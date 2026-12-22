@@ -106,6 +106,8 @@
     <string name="sent_message">Enviado</string>
     <string name="check_latest">Ver últimos mensajes</string>
     <string name="recent">Recientes</string>
+    <string name="recent_participants">Participantes recientes</string>
+    <string name="recent_participants_hint">Personas que escribieron en el historial cargado, empezando por la más reciente.</string>
     <string name="channels">Canales</string>
     <string name="browse_channels">Explorar canales</string>
     <string name="channel_info">Información del canal</string>

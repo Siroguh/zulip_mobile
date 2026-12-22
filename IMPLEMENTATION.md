@@ -10,9 +10,9 @@
 - [ ] Find older DMs and group conversations without loading pages of recent messages first.
 - [ ] Read direct messages across all conversations in chronological order from the first unread message.
 - [-] Find channels, topics and direct conversations in a single search beyond recently loaded messages.
-- [ ] See who recently participated in a conversation before opening it.
-- [ ] Keep the conversation identifiable while scrolling through messages from different topics and DMs.
-- [ ] Show where each day starts and where unread messages begin in a conversation.
+- [x] See who recently participated in a conversation before opening it.
+- [x] Keep the conversation identifiable while scrolling through messages from different topics and DMs.
+- [x] Show where each day starts and where unread messages begin in a conversation.
 - [-] Show sender avatars and status emoji in conversations, feeds and search results.
 - [ ] Sync composer drafts automatically when enabled and preserve conflicting local edits.
 - [ ] Warn before merging messages into an existing topic during a move or rename.
@@ -202,7 +202,7 @@
 
 ## Lower priority
 
-- [ ] Navigate between conversation headings, dates and unread messages with TalkBack.
+- [x] Navigate between conversation headings, dates and unread messages with TalkBack.
 - [ ] Find bots by owner, type or role.
 - [ ] Find invitations that are about to expire.
 - [ ] Find custom emoji by creator.

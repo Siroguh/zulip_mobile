@@ -5,6 +5,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -254,6 +256,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             if (canReply) ({ replyFocus.requestFocus() }) else null) { shortcuts = true }
     }
     val stars = state.starCount?.takeIf { it > 0 && preferences.showStarCount == true }
+    val transcriptList = key(state.visit) { rememberLazyListState() }
     val canDrop = !session.busy && !session.choosing && state.mutesLoaded && state.inspection == null &&
         state.moving == null && state.uploadLimitMiB != 0 && !state.browsingDrafts
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize().fileDrop(store, state.visit, canDrop,
@@ -272,7 +275,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 .clickable(onClickLabel = stringResource(R.string.channel_info), role = Role.Button) {
                     store.channels.details(channel, channel.id in state.subscriptions)
                 }
-            Header(state, client.organization, availability, headerCount, Modifier.weight(1f).then(info))
+            Header(state, client.organization, availability, headerCount, transcriptList, Modifier.weight(1f).then(info))
             if (writing) {
                 TextButton({ store.composer.preview(state.draft, destination = (screen as? Screen.Thread)?.chat) }, enabled = state.draft.isNotBlank()) {
                     Text(stringResource(R.string.preview_message))
@@ -416,7 +419,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         }
         if (state.mutesLoaded || screen is Screen.Topics || screen == Screen.Home(Tab.Channels)) key(state.visit) {
             if (transcript)
-                Transcript(state, store, searching = filtering, expanded = writing, page, messageFocus, replyFocus, ::replyTo, refresh) {
+                Transcript(state, store, transcriptList, searching = filtering, expanded = writing, page, messageFocus, replyFocus, ::replyTo, refresh) {
                     store.lookup.close()
                     expanded = true
                 }
@@ -554,7 +557,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
 }
 
 @Composable
-private fun Header(state: Workspace, organization: String, availability: AvailabilityState, count: Int?, modifier: Modifier) {
+private fun Header(state: Workspace, organization: String, availability: AvailabilityState, count: Int?, list: LazyListState, modifier: Modifier) {
     val screen = state.screen
     val title = when (screen) {
         is Screen.Home -> organization
@@ -570,11 +573,17 @@ private fun Header(state: Workspace, organization: String, availability: Availab
             Text(title, Modifier.weight(1f, fill = false), style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (count != null) UnreadCount(count)
         }
-        if (screen is Screen.Results) screen.query.scope?.let {
-            Text(destinationLabel(it), style = type.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = palette.onSurfaceVariant)
-        }
-        if (screen is Screen.Timeline) screen.channel?.let {
-            Text("# ${it.name}", style = type.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = palette.onSurfaceVariant)
+        if (screen is Screen.Timeline || screen is Screen.Results && !screen.inbox) {
+            val top by remember(list, screen, state.messages) {
+                derivedStateOf {
+                    val items = list.layoutInfo.visibleItemsInfo
+                    val row = if (screen is Screen.Timeline) items.lastOrNull { it.key is Long } else items.firstOrNull { it.key is Long }
+                    (row?.key as? Long)?.let { state.messages.messageById(it)?.conversation }
+                }
+            }
+            val chat = (screen as? Screen.Results)?.query?.scope ?: top
+            val label = if (chat != null) destinationLabel(chat) else (screen as? Screen.Timeline)?.channel?.let { "# ${it.name}" }
+            if (label != null) Text(label, style = type.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = palette.onSurfaceVariant)
         }
         if (screen is Screen.Thread) {
             val channel = (screen.chat as? Conversation.Thread)?.channel

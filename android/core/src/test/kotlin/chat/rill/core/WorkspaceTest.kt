@@ -11419,6 +11419,33 @@ class WorkspaceTest {
 
     private fun Workspace.recentRows(me: Long, emptyTopic: String) = ConversationSummaries(this, me, emptyTopic).search(recentFilter).rows
 
+    @Test fun `Recent lists distinct visible senders by latest activity even in filtered results`() = runTest {
+        val me = Person(1, "Alex")
+        val older = Person(2, "Old name")
+        val latest = Person(2, "Maya")
+        val hidden = Person(3, "Hidden")
+        val rows = listOf(older, me, hidden, latest, hidden).mapIndexed { i, sender ->
+            Message(i + 1L, sender, first, 0, "hello", false)
+        }
+        val state = Workspace(messages = rows, mutedUsers = setOf(hidden.id))
+        val summaries = ConversationSummaries(state, me.id, "")
+        assertEquals(listOf(latest, me), summaries.search(RecentFilter()).rows.single().participants)
+        assertEquals(listOf(latest, me), summaries.search(RecentFilter(query = "Maya")).complete().single().participants)
+        assertTrue(summaries.search(RecentFilter(query = "Hidden")).complete().isEmpty())
+    }
+
+    @Test fun `the unread divider belongs to the original conversation boundary even before the loaded page`() {
+        val me = Person(1, "Alex")
+        val hidden = Person(3, "Hidden")
+        val state = Workspace(screen = Screen.Thread(first), mutedUsers = setOf(hidden.id), more = true,
+            unreads = Change.Unreads(listOf(UnreadRow(first, 5, 11, 3, 0))),
+            messages = listOf(Message(10, hidden, first, 0, "private", true), Message(11, me, first, 0, "hello", true)))
+        assertEquals(5L, state.unreadStart())
+        assertEquals(11L, state.copy(unreads = null).unreadStart())
+        assertNull(state.copy(screen = Screen.Timeline()).unreadStart())
+        assertNull(state.copy(more = false, messages = state.messages.take(1)).unreadStart())
+    }
+
     @Test fun `Recent combines participation folder visibility and indexed unread counts without exposing hidden text`() = runTest {
         val me = Person(1, "Alex")
         val sam = Person(2, "Sam")

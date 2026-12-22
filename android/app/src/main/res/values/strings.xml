@@ -105,6 +105,8 @@
     <string name="sent_message">Sent</string>
     <string name="check_latest">Check latest</string>
     <string name="recent">Recent</string>
+    <string name="recent_participants">Recent participants</string>
+    <string name="recent_participants_hint">People who sent messages in the loaded history, most recent first.</string>
     <string name="channels">Channels</string>
     <string name="browse_channels">Browse channels</string>
     <string name="channel_info">Channel information</string>

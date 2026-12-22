@@ -28,7 +28,7 @@ data class RecentFilter(
 }
 
 data class RecentRow(val latest: Message, val unread: Boolean, val count: UnreadRow?, val visibility: TopicVisibility,
-                     val match: LocalMatch? = null)
+                     val match: LocalMatch? = null, val participants: List<Person> = emptyList())
 
 /** Use only the sender or the same spoiler-safe preview used by the list. */
 class LocalMatch private constructor(val message: Message, internal val keyword: String, val sender: Boolean,
@@ -117,7 +117,9 @@ class ConversationSummaries(state: Workspace, me: Long, emptyTopic: String, dire
             else state.unreads?.byConversation?.get(chat.key)?.takeIf { chat !is Conversation.Thread || folder != null }?.copy(chat = chat)
         val fallback = if (direct) directInbox == null else state.unreads == null || state.unreads.incomplete
         val unread = count != null || fallback && rows.any { it.unread && it.sender.id !in muted }
-        Entry(RecentRow(latest, unread, count, visibility), rows, label, folder, rows.any { it.sender.id == me })
+        val participants = if (direct) emptyList() else rows.asSequence().map { it.sender }
+            .filterNot { it.id in muted }.distinctBy { it.id }.toList()
+        Entry(RecentRow(latest, unread, count, visibility, participants = participants), rows, label, folder, rows.any { it.sender.id == me })
     }
 
     private fun Entry.included(filter: RecentFilter): Boolean {
