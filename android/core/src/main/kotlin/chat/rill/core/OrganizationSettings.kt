@@ -101,8 +101,22 @@ data class OrganizationPanel(
     val signInSaved: Boolean = false,
     // Distinguish identical refreshes so a conflated UI collector gets the new review target.
     val revision: Long = 0,
+    val initialSection: OrganizationLink = OrganizationLink.Settings,
 ) {
     val canChangeRetention get() = owner && policy?.customizable == true && problem == null
+    val hasDefaults get() = newUsers.values.isNotEmpty() || defaultAvatar != null
+
+    internal fun available(section: OrganizationLink) = when (section) {
+        OrganizationLink.Settings -> true
+        OrganizationLink.Profile -> profile != null
+        OrganizationLink.Permissions -> canViewPermissions
+        OrganizationLink.Linkifiers -> level >= 176
+        OrganizationLink.Playgrounds -> code != null
+        OrganizationLink.Fields -> canManageFields
+        OrganizationLink.Defaults -> hasDefaults
+        OrganizationLink.Authentication -> signIn != null
+        OrganizationLink.Exports -> canManageExports
+    }
 }
 
 class OrganizationSettings(private val client: ChatClient, private val scope: CoroutineScope, muted: () -> Set<Long> = { emptySet() },
@@ -171,6 +185,9 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
     }
 
     internal fun apply(changes: Set<Change>) {
+        if (Change.Registered in changes || Change.AccountChanged in changes || Change.AccessDenied in changes ||
+            Change.Disconnected in changes || Change.UserDefaults in changes || Change.SignInMethods in changes ||
+            Change.OrganizationProfileChanged in changes || changes.any { it is Change.Playgrounds }) revision++
         val panel = mutable.value ?: return
         if (Change.AccountChanged in changes || Change.Registered in changes || Change.Disconnected in changes ||
             Change.AccessDenied in changes || Change.UserDefaults in changes || Change.People in changes) reset.invalidate()
@@ -201,6 +218,24 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         if (panel.loading || panel.saving) return
         mutable.value = panel.copy(loading = true, problem = null)
         request = scope.launch { refresh(panel) }
+    }
+
+    /** Check the same fresh, role-filtered snapshot as the menu before opening a specific section. */
+    internal suspend fun openLinked(section: OrganizationLink, checkReady: () -> Unit) {
+        val before = revision
+        val panel = snapshot(OrganizationPanel())
+        currentCoroutineContext().ensureActive()
+        if (before != revision || mutable.value != null || !panel.available(section)) throw ChatFailure(Problem.Forbidden)
+        checkReady()
+        mutable.value = panel.copy(revision = ++revision, initialSection = section)
+        panel.policy?.let(updated)
+        when (section) {
+            OrganizationLink.Permissions -> openPermissions()
+            OrganizationLink.Linkifiers -> openLinkifiers()
+            OrganizationLink.Fields -> openFields()
+            OrganizationLink.Exports -> openExports()
+            else -> Unit // The remaining sections are local dialogs over this snapshot.
+        }
     }
 
     private suspend fun snapshot(before: OrganizationPanel): OrganizationPanel {

@@ -86,6 +86,7 @@ data class Workspace(
     val moveReview: MoveReview? = null,
     val topicSettings: TopicSettings = TopicSettings(),
     val topicBrowser: TopicBrowser? = null,
+    val linkedDialog: LinkedDialog? = null,
     val topicFailure: Problem? = null,
     val markingRange: Boolean = false,
     val changing: Long? = null,
@@ -710,6 +711,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         openView(view)
     }
 
+    fun dismissLinkedDialog() {
+        if (current.linkedDialog != null) current = current.copy(linkedDialog = null)
+    }
+
     private suspend fun openLinkedPanel(link: PanelLink) {
         skipStartup()
         registeredWorkspace()
@@ -717,15 +722,22 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         fun checkReady() {
             checkLinkEditors()
             channels.checkLinkEditors()
-            if (link.id <= 0 || current.moving != null || !current.mutesLoaded || mutes.panel.value != null ||
+            if (link is PanelLink.Identified && link.id <= 0 || current.moving != null || !current.mutesLoaded || mutes.panel.value != null ||
                 groups.state.value.edit != null || groups.state.value.saving || groups.state.value.profile != null ||
                 profiles.state.value?.let { it.editor != null || it.picture } == true || profiles.subscriptions.state.value != null)
+                throw ChatFailure(Problem.Forbidden)
+            // These panels can hold unsaved input or a review. Never reset one from an intent.
+            if (link !is PanelLink.Identified && (organization.state.value != null || invitations.state.value != null ||
+                users.state.value != null || account.panel.value != null || alerts.panel.value != null ||
+                emoji.panel.value != null || uploads.state.value != null || folders.state.value.open ||
+                defaults.state.value != null || current.topicBrowser != null || availability.editor.value != null))
                 throw ChatFailure(Problem.Forbidden)
         }
         checkReady()
         // A second explicit destination supersedes the first, including its pending reads.
         // Keep ordinary group navigation intact when opening a member's profile.
         fun replacePanels() {
+            dismissLinkedDialog()
             if (link !is PanelLink.ChannelSettings && channels.linked) channels.close()
             if (link !is PanelLink.Profile && profiles.state.value?.linkedId != null) profiles.close()
             if (link !is PanelLink.Group && groups.state.value.link != null) groups.close()
@@ -743,6 +755,36 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             is PanelLink.ChannelSettings -> channels.openLinked(link) {
                 checkReady()
                 replacePanels()
+            }
+            is OrganizationLink -> organization.openLinked(link) {
+                checkReady()
+                replacePanels()
+            }
+            is DirectoryLink -> {
+                replacePanels()
+                users.openLinked(link)
+            }
+            is LinkedDialog -> {
+                replacePanels()
+                current = current.copy(linkedDialog = link)
+            }
+            is SettingsLink -> {
+                val level = preferences.state.value.featureLevel
+                if (link == SettingsLink.Topics && level < 134 || link == SettingsLink.Folders && folders.state.value.limits == null ||
+                    link == SettingsLink.Invite && level < 261) throw ChatFailure(Problem.Forbidden)
+                replacePanels()
+                when (link) {
+                    SettingsLink.Profile -> profiles.open(client.me.id, linked = true)
+                    SettingsLink.AlertWords -> alerts.open()
+                    SettingsLink.Uploads -> uploads.open()
+                    SettingsLink.Topics -> current = current.copy(topicBrowser = TopicBrowser(), topicFailure = null)
+                    SettingsLink.MutedUsers -> mutes.list()
+                    SettingsLink.Emoji -> emoji.open()
+                    SettingsLink.Folders -> folders.open()
+                    SettingsLink.DefaultChannels -> defaults.open()
+                    SettingsLink.Invitations -> invitations.open()
+                    SettingsLink.Invite -> invitations.openLinkedForm()
+                }
             }
         }
     }
@@ -1416,7 +1458,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     changeTopic(Move(id, thread, target, MoveRange.EntireTopic))
             }
             is Action.DeleteTopic -> deleteTopic(action.review)
-            is Action.BrowseTopics -> if (current.screen is Screen.Home) current = current.copy(topicBrowser = action.browser, topicFailure = null)
+            is Action.BrowseTopics -> if (current.screen is Screen.Home || current.topicBrowser != null)
+                current = current.copy(topicBrowser = action.browser, topicFailure = null)
             is Action.SetVisibility -> setVisibility(action)
             is Action.ToggleTopicMute -> {
                 val chat = action.chat
@@ -1626,6 +1669,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 current = current.copy(reactionPicker = null)
                 dismissPreview()
                 links.cancel()
+                dismissLinkedDialog()
+                invitations.close()
+                organization.close()
                 profiles.close()
                 if (channels.linked) channels.close()
                 canBookmark = false
@@ -1951,7 +1997,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         val draft = drafts[key]?.takeUnless { it.sending }
         current = next.copy(draft = draft?.text.orEmpty(), sending = drafts.sending(key), sendProblem = draft?.problem, sentId = null, problem = null,
             feedOffset = next.feedOffset.takeIf { restarting },
-            returnReminder = null, returnUploads = null, visit = current.visit + 1, browsingDrafts = false,
+            returnReminder = null, returnUploads = null, visit = current.visit + 1, browsingDrafts = false, linkedDialog = null,
             inspection = null, reactionPicker = null, moving = null, moveReview = null, topicMoves = current.topicMoves,
             changing = current.changing, topicSettings = current.topicSettings,
             deletingTopic = current.deletingTopic,

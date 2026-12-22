@@ -42,12 +42,12 @@ sealed interface ConversationLink {
     }
 }
 
-/** These web overlays identify an object by ID. A name in the URL may predate a rename. */
 sealed interface PanelLink : ConversationLink {
-    val id: Long
-    data class Profile(override val id: Long) : PanelLink
-    data class Group(override val id: Long, val permissions: Boolean) : PanelLink
-    data class ChannelSettings(override val id: Long, val tab: Tab) : PanelLink {
+    /** A name in an object URL may predate a rename. */
+    sealed interface Identified : PanelLink { val id: Long }
+    data class Profile(override val id: Long) : Identified
+    data class Group(override val id: Long, val permissions: Boolean) : Identified
+    data class ChannelSettings(override val id: Long, val tab: Tab) : Identified {
         enum class Tab { General, Personal, Subscribers, Permissions }
     }
 }
@@ -154,13 +154,14 @@ private fun fragment(href: String, origin: String): String? {
 fun workspaceLink(href: String, origin: String): ConversationLink? {
     if (href.length > 8192) return null
     val hashPart = href.substringAfter('#', "")
-    if (hashPart.substringBefore('/') in panelFragments) {
+    val settings = settingsLinks[hashPart]
+    if (settings != null || hashPart.substringBefore('/') in panelFragments) {
         // Check the original path before URI.resolve can normalize traversal or extra slashes.
         val uri = runCatching { URI(href) }.getOrNull() ?: return null
         if (uri.isAbsolute) {
             if (!origin.equals(uri.workspaceOrigin(), true)) return null
         } else if (href.substringBefore('#') !in setOf("", "/", "/app", "/app/", "app", "app/")) return null
-        return panelLink(hashPart)
+        return settings ?: panelLink(hashPart)
     }
     val hash = fragment(href, origin) ?: return null
     if ('/' !in hash) {

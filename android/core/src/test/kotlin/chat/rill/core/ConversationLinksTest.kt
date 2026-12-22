@@ -55,6 +55,57 @@ class ConversationLinksTest {
         assertEquals(PanelLink.Profile(7), workspaceLink("https://CHAT.example.org:443/#user/7", "https://chat.example.org"))
     }
 
+    @Test fun `settings invitation and help overlays retain their exact section and workspace`() {
+        val routes = mapOf<String, PanelLink>(
+            "settings" to LinkedDialog.Personal, "settings/profile" to SettingsLink.Profile,
+            "settings/account-and-privacy" to LinkedDialog.AccountPrivacy, "settings/notifications" to LinkedDialog.Notifications,
+            "settings/preferences" to LinkedDialog.Preferences, "settings/display-settings" to LinkedDialog.Preferences,
+            "settings/topics" to SettingsLink.Topics, "settings/alert-words" to SettingsLink.AlertWords,
+            "settings/uploaded-files" to SettingsLink.Uploads, "settings/muted-users" to SettingsLink.MutedUsers,
+            "settings/bots" to DirectoryLink.MyBots, "settings/your-bots" to DirectoryLink.MyBots,
+            "organization" to OrganizationLink.Settings, "organization/organization-profile" to OrganizationLink.Profile,
+            "organization/organization-permissions" to OrganizationLink.Permissions,
+            "organization/auth-methods" to OrganizationLink.Authentication, "organization/data-exports-admin" to OrganizationLink.Exports,
+            "organization/organization-level-user-defaults" to OrganizationLink.Defaults,
+            "organization/linkifier-settings" to OrganizationLink.Linkifiers, "organization/playground-settings" to OrganizationLink.Playgrounds,
+            "organization/profile-field-settings" to OrganizationLink.Fields, "organization/emoji-settings" to SettingsLink.Emoji,
+            "organization/channel-folders" to SettingsLink.Folders, "organization/default-channels-list" to SettingsLink.DefaultChannels,
+            "organization/user-list-admin" to DirectoryLink.Active, "organization/users/active" to DirectoryLink.Active,
+            "organization/users/imported" to DirectoryLink.Imported, "organization/users/deactivated" to DirectoryLink.Deactivated,
+            "organization/bots" to DirectoryLink.Bots, "organization/bots/your-bots" to DirectoryLink.MyBots,
+            "organization/users/invitations" to SettingsLink.Invitations, "invite" to SettingsLink.Invite,
+            "keyboard-shortcuts" to LinkedDialog.Shortcuts, "message-formatting" to LinkedDialog.Formatting,
+            "search-operators" to LinkedDialog.Search, "about-zulip" to LinkedDialog.About,
+        )
+        for ((hash, target) in routes) {
+            val link = requireNotNull(ExternalConversation.parse("$origin/app/#$hash"))
+            assertEquals(hash, target, link.panel)
+            assertTrue(link.matches(WorkspaceId(origin, 1)))
+            assertFalse(link.matches(WorkspaceId("https://chat.example.org", 1)))
+            assertFalse(link.matches(WorkspaceId("https://other.example.org:8443", 1)))
+            for (base in listOf("", "/", "/app", "app/", "$origin/")) assertEquals(hash, target, workspaceLink("$base#$hash", origin))
+            assertNull(parse("#$hash"))
+        }
+        assertEquals(LinkedDialog.Personal, workspaceLink("https://CHAT.example.org:443/#settings", "https://chat.example.org"))
+    }
+
+    @Test fun `settings never infer a broader panel from an unknown tab action token or ambiguous base`() {
+        for (hash in listOf("Settings", "settings/", "settings//profile", "settings/%70rofile", "settings/account-and-privacy/api-key",
+            "settings/bots/1", "organization/users/unknown", "organization/users/invitations/2/revoke", "organization/bots/invitations",
+            "organization/organization-settings?save=true", "invite?email=x", "invite/example", "invite/", "about-zulip/extra",
+            "keyboard-shortcuts?x", "search-operators/", "message-formatting%2F")) {
+            assertNull(hash, workspaceLink("#$hash", origin))
+            assertNull(hash, ExternalConversation.parse("$origin/#$hash"))
+        }
+        for (base in listOf("https://me@chat.example.org:8443/", "https://chat.example.org:0/", "http://chat.example.org:8443/",
+            "//chat.example.org:8443/", "/app/../", "$origin/app/../", "$origin/?next=x", "$origin/join/example/", "$origin/help/")) {
+            assertNull(base, ExternalConversation.parse("$base#invite"))
+            assertNull(base, workspaceLink("$base#invite", origin))
+        }
+        assertNull(workspaceLink("https://chat.example.org/#settings", origin))
+        assertNull(workspaceLink("https://other.example.org:8443/#organization", origin))
+    }
+
     @Test fun `panel links never guess ids from names partial routes or normalized paths`() {
         for (hash in listOf("user/", "user/0", "user/+3", "user/3-name", "user/3/", "user/%33", "user/9223372036854775808",
             "groups/new", "groups/12x/old", "groups/4//permissions", "groups/4/team/personal", "groups/4/team/members/1", "groups/4/name?next=42",

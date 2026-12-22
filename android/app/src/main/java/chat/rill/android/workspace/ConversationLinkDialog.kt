@@ -30,6 +30,46 @@ internal val PanelLink.openLabel get() = when (this) {
     is PanelLink.Profile -> R.string.view_profile
     is PanelLink.Group -> R.string.open_group_link
     is PanelLink.ChannelSettings -> R.string.open_channel_settings_link
+    is LinkedDialog -> when (this) {
+        LinkedDialog.Personal -> R.string.personal_settings
+        LinkedDialog.AccountPrivacy -> R.string.account_and_privacy
+        LinkedDialog.Preferences -> R.string.personal_preferences
+        LinkedDialog.Notifications -> R.string.notifications
+        LinkedDialog.Shortcuts -> R.string.keyboard_shortcuts
+        LinkedDialog.Formatting -> R.string.message_formatting
+        LinkedDialog.Search -> R.string.search_operators
+        LinkedDialog.About -> R.string.about_zulip
+    }
+    is SettingsLink -> when (this) {
+        SettingsLink.Profile -> R.string.my_profile
+        SettingsLink.AlertWords -> R.string.alert_words
+        SettingsLink.Uploads -> R.string.uploads
+        SettingsLink.Topics -> R.string.configured_topics
+        SettingsLink.MutedUsers -> R.string.muted_users
+        SettingsLink.Emoji -> R.string.custom_emoji
+        SettingsLink.Folders -> R.string.channel_folders
+        SettingsLink.DefaultChannels -> R.string.default_channels
+        SettingsLink.Invitations -> R.string.invitations
+        SettingsLink.Invite -> R.string.new_invitation
+    }
+    is DirectoryLink -> when (this) {
+        DirectoryLink.Active -> R.string.active_users_link
+        DirectoryLink.Imported -> R.string.imported_users_link
+        DirectoryLink.Deactivated -> R.string.deactivated_users_link
+        DirectoryLink.Bots -> R.string.all_bots
+        DirectoryLink.MyBots -> R.string.my_bots
+    }
+    is OrganizationLink -> when (this) {
+        OrganizationLink.Settings -> R.string.organization_settings
+        OrganizationLink.Profile -> R.string.org_profile
+        OrganizationLink.Permissions -> R.string.organization_permissions
+        OrganizationLink.Linkifiers -> R.string.linkifiers
+        OrganizationLink.Playgrounds -> R.string.code_blocks
+        OrganizationLink.Fields -> R.string.profile_fields
+        OrganizationLink.Defaults -> R.string.new_user_defaults
+        OrganizationLink.Authentication -> R.string.sign_in_methods
+        OrganizationLink.Exports -> R.string.data_exports
+    }
 }
 
 @Composable

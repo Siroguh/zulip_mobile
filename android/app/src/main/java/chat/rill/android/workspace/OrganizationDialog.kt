@@ -18,6 +18,11 @@ import chat.rill.core.*
 internal fun OrganizationDialog(panel: OrganizationPanel, settings: OrganizationSettings, organization: String, session: Session, signOut: () -> Unit) {
     val demo = session.demo
     val menuScroll = rememberScrollState()
+    // Keep the initial selection consumed when returning from another subdialog.
+    var signIn by remember(panel.signIn != null) { mutableStateOf(panel.initialSection == OrganizationLink.Authentication) }
+    var code by remember { mutableStateOf(panel.initialSection == OrganizationLink.Playgrounds) }
+    var profile by remember(panel.profile != null) { mutableStateOf(panel.initialSection == OrganizationLink.Profile) }
+    var defaults by remember { mutableStateOf(panel.initialSection == OrganizationLink.Defaults) }
     val usage by settings.usage.state.collectAsStateWithLifecycle()
     usage?.let {
         UsageDialog(it, settings.usage, organization)
@@ -68,12 +73,10 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
         ModerationDialog(panel, settings, organization)
         return
     }
-    var signIn by remember(panel.signIn != null) { mutableStateOf(false) }
     if (signIn && panel.signIn != null) {
         SignInMethodsDialog(panel, settings, organization) { signIn = false }
         return
     }
-    var code by remember { mutableStateOf(false) }
     if (code && panel.code != null) {
         CodeSettingsDialog(panel, settings, organization) { code = false }
         return
@@ -83,7 +86,6 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
         OrganizationImagesDialog(panel, settings, organization) { images = false }
         return
     }
-    var profile by remember(panel.profile != null) { mutableStateOf(false) }
     val closure by settings.deactivation.state.collectAsStateWithLifecycle()
     closure?.let {
         OrganizationDeactivationDialog(it, settings.deactivation, session, signOut)
@@ -135,8 +137,7 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
         ResetPreferencesDialog(panel, settings, organization) { resetting = false }
         return
     }
-    var defaults by remember { mutableStateOf(false) }
-    val hasDefaults = panel.newUsers.values.isNotEmpty() || panel.defaultAvatar != null
+    val hasDefaults = panel.hasDefaults
     if (defaults && hasDefaults) {
         NewUserDialog(panel, settings, organization) { defaults = false }
         return

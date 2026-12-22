@@ -147,7 +147,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         counts.active == counts.home -> counts.count(counts.active)
         else -> null
     }
-    var account by remember(screen) { mutableStateOf(state.topicBrowser != null) }
+    var account by remember(screen) { mutableStateOf(screen is Screen.Home && state.topicBrowser != null) }
     val dismissGuide = rememberGuidePrompt(session.demo)
     var guide by remember(screen) { mutableStateOf(false) }
     fun openGuide() {
@@ -499,14 +499,28 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     val organization by store.organization.state.collectAsStateWithLifecycle()
     val invitations by store.invitations.state.collectAsStateWithLifecycle()
     val browser = state.topicBrowser
+    val linked = state.linkedDialog
+    @Composable fun preferenceButtons() {
+        TextButton({ time = true }) { Text(stringResource(R.string.time_settings)) }
+        TextButton({ navigation = true }) { Text(stringResource(R.string.navigation_settings)) }
+        TextButton({ appearance = true }) { Text(stringResource(R.string.appearance)) }
+        AppLanguage()
+        if (preferences.language != null) TextButton({ language = true }) { Text(stringResource(R.string.zulip_language)) }
+        TextButton({ shortcuts = true }) { Text(stringResource(R.string.keyboard_shortcuts)) }
+        if (preferences.emojiSettings) TextButton({ emojiSettings = true }) { Text(stringResource(R.string.emoji_settings)) }
+        if (preferences.enterSends != null) TextButton({ sendKeys = true }) { Text(stringResource(R.string.send_keys)) }
+    }
     if (browser != null) ConfiguredTopics(browser, state, preferences.featureLevel, dispatch, store::rememberTopicPosition)
     else if (editor != null) StatusDialog(editor, store.availability::change, store.availability::save, store.availability::close)
     else if (details != null) AccountDetailsDialog(requireNotNull(details), store.account, client.organization, session, signOut, signInAgain)
     else if (organization != null) OrganizationDialog(requireNotNull(organization), store.organization, client.organization, session, signOut)
     else if (invitations != null) InvitationsDialog(requireNotNull(invitations), store.invitations, client.me.id, state.mutedUsers, session.demo)
     else if (privacy) PrivacyDialog(store.typing, preferences, state.messageRules, "$name · ${client.organization}", store.preferences) { privacy = false }
-    else if (notifications) NotificationDialog(preferences, store.preferences::set, state.subscriptions, store.channels::options,
-        store.pushDevices, "$name · ${client.organization}", session, store.alerts, pause) { notifications = false }
+    else if (notifications || linked == LinkedDialog.Notifications) NotificationDialog(preferences, store.preferences::set, state.subscriptions, store.channels::options,
+        store.pushDevices, "$name · ${client.organization}", session, store.alerts, pause) {
+        notifications = false
+        if (linked == LinkedDialog.Notifications) store.dismissLinkedDialog()
+    }
     else if (time) TimeSettings(preferences, store.preferences::set) { time = false }
     else if (appearance) AppearanceDialog(preferences, store.preferences::set, store.reading) { appearance = false }
     else if (language && preferences.language != null) LanguageDialog(requireNotNull(preferences.language),
@@ -516,10 +530,14 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     }
     else if (emojiSettings && preferences.emojiSettings) EmojiSettings(preferences, store.preferences::set) { emojiSettings = false }
     else if (sendKeys && preferences.enterSends != null) SendKeys(preferences, store.preferences::set) { sendKeys = false }
-    else if (shortcuts) ShortcutDialog(preferences) { shortcuts = false }
+    else if (shortcuts || linked == LinkedDialog.Shortcuts) ShortcutDialog(preferences) {
+        shortcuts = false
+        if (linked == LinkedDialog.Shortcuts) store.dismissLinkedDialog()
+    }
     else if (navigation) NavigationSettings(preferences, store.preferences::set, store.reading, home = {
         navigation = false
         account = false
+        store.dismissLinkedDialog()
         store.goHome()
     }) { navigation = false }
     else if (offlineSettings) {
@@ -542,6 +560,8 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             GuideAction.Alerts -> notifications = true
         }
     }
+    else if (linked != null) LinkedSettingsDialog(linked, store, preferences, "$name · ${client.organization}",
+        privacy = { privacy = true }, preferencesMenu = { preferenceButtons() })
     else if (account) AlertDialog(onDismissRequest = { account = false }, containerColor = palette.surface,
         title = { Text(name, style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -570,14 +590,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             if (preferences.featureLevel >= 134) TextButton({ dispatch(Action.BrowseTopics(TopicBrowser())) }, enabled = state.mutesLoaded) {
                 Text(stringResource(R.string.configured_topics))
             }
-            TextButton({ time = true }) { Text(stringResource(R.string.time_settings)) }
-            TextButton({ navigation = true }) { Text(stringResource(R.string.navigation_settings)) }
-            TextButton({ appearance = true }) { Text(stringResource(R.string.appearance)) }
-            AppLanguage()
-            if (preferences.language != null) TextButton({ language = true }) { Text(stringResource(R.string.zulip_language)) }
-            TextButton({ shortcuts = true }) { Text(stringResource(R.string.keyboard_shortcuts)) }
-            if (preferences.emojiSettings) TextButton({ emojiSettings = true }) { Text(stringResource(R.string.emoji_settings)) }
-            if (preferences.enterSends != null) TextButton({ sendKeys = true }) { Text(stringResource(R.string.send_keys)) }
+            preferenceButtons()
             TextButton({ account = false; store.alerts.open() }) { Text(stringResource(R.string.alert_words)) }
             TextButton({ account = false; store.emoji.open() }) { Text(stringResource(R.string.custom_emoji)) }
             TextButton({ account = false; store.mutes.list() }, enabled = state.mutesLoaded) { Text(stringResource(R.string.muted_users)) }
@@ -596,7 +609,8 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             Text(stringResource(if (session.demo) R.string.leave_demo else R.string.sign_out), color = palette.error)
         } },
         dismissButton = { TextButton({ account = false }) { Text(stringResource(R.string.close)) } })
-    ChannelDialog(store.channels, client.me, client.organization, folders.active, preferences, notifications) { dispatch(Action.OpenFeed(it)) }
+    ChannelDialog(store.channels, client.me, client.organization, folders.active, preferences,
+        notifications || linked == LinkedDialog.Notifications) { dispatch(Action.OpenFeed(it)) }
 }
 
 @Composable

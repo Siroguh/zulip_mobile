@@ -17,7 +17,7 @@ data class OrganizationUser(
     }
 }
 
-enum class UserFilter { People, Owners, Administrators, Moderators, Members, Guests, Bots, MyBots }
+enum class UserFilter { People, Active, Imported, Owners, Administrators, Moderators, Members, Guests, Bots, MyBots }
 
 enum class UserAction { Rename, ChangeRole, Profile, Status, Deactivate, Reactivate, BotKey, BotAddress, BotOwner, BotPicture, Webhook, DeactivateBot, ReactivateBot }
 
@@ -44,6 +44,8 @@ data class UserEdit(val target: OrganizationUser, val action: UserAction, val sa
 /** Preserve directory order in each role, including the combined administrator list. */
 private class UserRows {
     private val people = mutableListOf<OrganizationUser>()
+    private val active by lazy { people.filter { it.active && !it.imported } }
+    private val imported by lazy { people.filter { it.active && it.imported } }
     private val administrators = mutableListOf<OrganizationUser>()
     private val roles = mutableMapOf<UserRole, MutableList<OrganizationUser>>()
 
@@ -55,6 +57,8 @@ private class UserRows {
 
     fun rows(filter: UserFilter): List<OrganizationUser> = when (filter) {
         UserFilter.People -> people
+        UserFilter.Active -> active
+        UserFilter.Imported -> imported
         UserFilter.Administrators -> administrators
         UserFilter.Owners -> roles[UserRole.Owner].orEmpty()
         UserFilter.Moderators -> roles[UserRole.Moderator].orEmpty()
@@ -97,6 +101,7 @@ data class UsersPanel(
     val level: Int = 0, val deleteMessages: Boolean = false, val canRestoreBot: Boolean = false,
     val botDomain: String? = null, val avatarMiB: Int = 0,
     val managed: OrganizationUser? = null,
+    val initialDirectory: DirectoryLink? = null,
 ) {
     constructor(users: List<OrganizationUser>, level: Int = 0, deleteMessages: Boolean = false) :
         this(UserIndex(users), level = level, deleteMessages = deleteMessages)
@@ -314,15 +319,17 @@ class OrganizationUsers internal constructor(private val client: ChatClient, pri
         if (panel.loading || panel.edit?.saving == true || cache.users == null) open()
     }
 
-    fun open() {
+    fun open() = openLinked(mutable.value?.initialDirectory)
+
+    internal fun openLinked(directory: DirectoryLink?) {
         if (mutable.value?.loading == true || mutable.value?.edit?.saving == true) return
         if (mutable.value == null) cache.users?.let {
-            mutable.value = listing(it)
+            mutable.value = listing(it).copy(initialDirectory = directory)
             bots.configure(policy.bots)
             return
         }
         cache.users = null
-        val previous = mutable.value ?: UsersPanel()
+        val previous = mutable.value ?: UsersPanel(initialDirectory = directory)
         val editor = previous.edit
         val cleared = if (editor?.action == UserAction.BotKey) editor.copy(keyPanel = BotKeyPanel(uncertain = editor.keyPanel?.uncertain == true)) else editor
         mutable.value = previous.copy(loading = true, problem = null, edit = cleared)
@@ -365,7 +372,7 @@ class OrganizationUsers internal constructor(private val client: ChatClient, pri
                 }
                 ensureActive()
                 if (!stale) {
-                    mutable.value = panel.copy(edit = mutable.value?.edit?.let { panel.edit ?: it }?.takeIf {
+                    mutable.value = panel.copy(initialDirectory = directory, edit = mutable.value?.edit?.let { panel.edit ?: it }?.takeIf {
                         panel.managed == null || it.action in panel.actions(client.me.id, it.target)
                     })
                     exports.reconcile(panel)

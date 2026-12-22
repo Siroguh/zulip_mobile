@@ -62,11 +62,20 @@ class Invitations(private val client: ChatClient, private val scope: CoroutineSc
         if (panel.busy) stale = true else open()
     }
 
-    fun open() {
+    fun open() = load(create = false)
+
+    internal fun openLinkedForm() = load(create = true)
+
+    private fun load(create: Boolean) {
         val panel = mutable.value ?: InvitePanel()
         if (panel.busy) return
         mutable.value = panel.copy(loading = true, problem = null)
-        request = scope.launch { refresh() }
+        request = scope.launch {
+            refresh()
+            ensureActive()
+            // Use the same role check as the list and the same grant lookup as the + button.
+            if (create && mutable.value?.let { it.problem == null && !it.busy } == true) creation.open()
+        }
     }
 
     private fun Invitation.current(role: UserRole) = manageable(client.me.id, role) && (expires == null || expires > now())

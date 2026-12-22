@@ -38,6 +38,8 @@ internal val BotKind.typeLabel get() = when (this) {
 
 private val UserFilter.label get() = when (this) {
     UserFilter.People -> R.string.all_people
+    UserFilter.Active -> R.string.active_users_link
+    UserFilter.Imported -> R.string.imported_users_link
     UserFilter.Owners -> R.string.owners
     UserFilter.Administrators -> R.string.audience_admins
     UserFilter.Moderators -> R.string.moderators
@@ -64,8 +66,8 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, demo: Boolean, disp
     val panel = state ?: return
     val muted = LocalMutedUsers.current
     var search by remember { mutableStateOf("") }
-    var inactive by remember { mutableStateOf(false) }
-    var filter by remember { mutableStateOf(UserFilter.People) }
+    var inactive by remember { mutableStateOf(panel.initialDirectory?.inactive == true) }
+    var filter by remember { mutableStateOf(panel.initialDirectory?.filter ?: UserFilter.People) }
     val list = rememberLazyListState()
     LaunchedEffect(filter, inactive, search) { list.scrollToItem(0) }
     val member by users.creation.state.collectAsStateWithLifecycle()
@@ -141,9 +143,11 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, demo: Boolean, disp
                     SelectSetting(R.string.filter_role, filter, UserFilter.entries, true, { stringResource(it.label) }) {
                         focus.clearFocus()
                         filter = it
+                        if (it == UserFilter.Active || it == UserFilter.Imported) inactive = false
                     }
-                    Option(inactive, R.string.inactive_users, true) { focus.clearFocus(); inactive = it }
-                    if (!inactive && (filter == UserFilter.People || filter == UserFilter.Members) && users.creation.available(panel)) {
+                    if (filter != UserFilter.Active && filter != UserFilter.Imported)
+                        Option(inactive, R.string.inactive_users, true) { focus.clearFocus(); inactive = it }
+                    if (!inactive && (filter == UserFilter.People || filter == UserFilter.Active || filter == UserFilter.Members) && users.creation.available(panel)) {
                         TextButton({ focus.clearFocus(); users.creation.open() }) { Text(stringResource(R.string.create_user)) }
                     }
                     if (botList && !inactive && panel.canAddBot(me)) TextButton({

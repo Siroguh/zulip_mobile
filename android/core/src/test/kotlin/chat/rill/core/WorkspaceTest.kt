@@ -13197,6 +13197,163 @@ class WorkspaceTest {
         queue.cancelAndJoin()
     }
 
+    @Test fun `personal and help links wait for registration and leave the current conversation and draft intact`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        store.links.open(ExternalConversation.parse("https://demo/#settings/profile")!!)
+        runCurrent()
+        assertNull(store.profiles.state.value)
+        store.mutes.apply(emptySet())
+        advanceUntilIdle()
+        assertEquals(client.me, store.profiles.state.value?.profile?.person)
+        store.profiles.back()
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("unsent"))
+        advanceUntilIdle()
+        val visit = store.state.value.visit
+        for (target in LinkedDialog.entries) {
+            store.links.open(target)
+            advanceUntilIdle()
+            assertEquals(target, store.state.value.linkedDialog)
+            assertNull(store.links.state.value)
+            store.dismissLinkedDialog()
+            assertNull(store.state.value.linkedDialog)
+        }
+        store.links.open(SettingsLink.Topics)
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, store.links.state.value?.problem)
+        assertNull(store.state.value.topicBrowser)
+        store.preferences.apply(Change.Preferences(emptyMap(), featureLevel = 530), true)
+        store.links.open(SettingsLink.Topics)
+        advanceUntilIdle()
+        assertEquals(TopicBrowser(), store.state.value.topicBrowser)
+        store.dispatch(Action.BrowseTopics(null))
+        assertNull(store.state.value.topicBrowser)
+        assertEquals(visit, store.state.value.visit)
+        assertEquals(Screen.Thread(first), store.state.value.screen)
+        assertEquals("unsent", store.state.value.draft)
+    }
+
+    @Test fun `organization links require a matching origin and fresh section permissions and respect cancellation`() = runTest {
+        val base = Client()
+        var reads = 0
+        val client = object : ChatClient by base {
+            override suspend fun organizationDefaults(): OrganizationDefaults {
+                reads++
+                withContext(NonCancellable) { delay(100) }
+                return base.organizationDefaults().copy(profile = OrganizationProfile("Demo", ""))
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        store.mutes.apply(emptySet())
+        val hash = "#organization/organization-profile"
+        for (origin in listOf("https://elsewhere", "https://demo:8443")) {
+            store.links.open(ExternalConversation.parse("$origin/$hash")!!)
+            advanceUntilIdle()
+            assertEquals(Problem.Forbidden, store.links.state.value?.problem)
+        }
+        assertEquals(0, reads)
+        val link = ExternalConversation.parse("https://demo/$hash")!!
+        store.links.open(link)
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, store.links.state.value?.problem)
+        assertNull(store.organization.state.value)
+        base.admin = true
+        store.links.open(link)
+        runCurrent()
+        store.organization.apply(setOf(Change.AccountChanged))
+        advanceUntilIdle()
+        assertNull(store.organization.state.value)
+        store.links.open(link)
+        runCurrent()
+        store.links.open(LinkedDialog.Search)
+        advanceUntilIdle()
+        assertEquals(LinkedDialog.Search, store.state.value.linkedDialog)
+        assertNull(store.organization.state.value)
+        store.links.open(link)
+        advanceUntilIdle()
+        assertNull(store.state.value.linkedDialog)
+        assertEquals(OrganizationLink.Profile, store.organization.state.value?.initialSection)
+        assertEquals("Demo", store.organization.state.value?.profile?.name)
+        assertFalse(store.organization.state.value!!.saving)
+        store.organization.close()
+        store.links.open(OrganizationLink.Authentication)
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, store.links.state.value?.problem)
+        assertNull(store.organization.state.value)
+    }
+
+    @Test fun `directory links distinguish active imported deactivated and owned bot rows without opening an editor`() = runTest {
+        val client = object : ChatClient by Client() {
+            override suspend fun organizationUsers() = listOf(OrganizationUser(me, UserRole.Member, true),
+                OrganizationUser(Person(2, "Imported"), UserRole.Member, true, imported = true),
+                OrganizationUser(Person(3, "Former"), UserRole.Member, false),
+                OrganizationUser(Person(4, "Mine"), UserRole.Bot, true, botOwner = me.id),
+                OrganizationUser(Person(5, "Other"), UserRole.Bot, true, botOwner = 2))
+        }
+        val store = WorkspaceStore(client, this)
+        store.mutes.apply(emptySet())
+        for ((hash, id) in mapOf("organization/users" to 1L, "organization/users/imported" to 2L,
+            "organization/users/deactivated" to 3L, "settings/bots" to 4L)) {
+            store.links.open(workspaceLink("#$hash", store.links.origin)!!)
+            advanceUntilIdle()
+            val panel = requireNotNull(store.users.state.value)
+            val tab = requireNotNull(panel.initialDirectory)
+            assertEquals(id, panel.matching(tab.filter, tab.inactive, "", client.me.id, emptySet()).single().person.id)
+            assertNull(panel.edit)
+            store.users.close()
+        }
+    }
+
+    @Test fun `invite links respect roles and grants and never send or overwrite a pending form`() = runTest {
+        var role = UserRole.Guest
+        var lookups = 0
+        var granted = false
+        val client = object : ChatClient by Client() {
+            override suspend fun organizationUsers() = listOf(OrganizationUser(me, role, true))
+            override suspend fun inviteOptions(): InviteOptions {
+                lookups++
+                if (!granted) throw ChatFailure(Problem.Forbidden)
+                return InviteOptions(listOf(UserRole.Member), emptyList(), emptyList(), emptyList(), false, listOf(InviteMethod.Email))
+            }
+            override suspend fun createInviteLink(input: NewInvite): String = error("Unexpected invitation link creation")
+            override suspend fun sendInvitations(input: NewInvite, notifyChoice: Boolean): InviteDelivery = error("Unexpected delivery")
+        }
+        val store = WorkspaceStore(client, this)
+        store.mutes.apply(emptySet())
+        store.preferences.apply(Change.Preferences(emptyMap(), featureLevel = 530), true)
+        val invitations = store.invitations
+        fun open(hash: String) {
+            store.links.open(ExternalConversation.parse("https://demo/#$hash")!!)
+            advanceUntilIdle()
+        }
+        open("invite")
+        assertEquals(Problem.Forbidden, invitations.state.value?.problem)
+        assertNull(invitations.creation.state.value)
+        invitations.close()
+        role = UserRole.Member
+        open("organization/users/invitations")
+        assertEquals(InvitePanel(), invitations.state.value)
+        assertNull(invitations.creation.state.value)
+        assertEquals(0, lookups)
+        invitations.close()
+        open("invite")
+        assertEquals(Problem.Forbidden, invitations.creation.state.value?.problem)
+        assertFalse(invitations.creation.state.value!!.ready)
+        invitations.close()
+        granted = true
+        open("invite")
+        val blank = NewInvite(method = InviteMethod.Email)
+        assertEquals(blank, invitations.creation.state.value?.input)
+        assertFalse(invitations.creation.state.value!!.reviewing)
+        val edited = blank.copy(addresses = "person@example.org")
+        invitations.creation.edit(edited)
+        open("invite")
+        assertEquals(Problem.Forbidden, store.links.state.value?.problem)
+        assertEquals(edited, invitations.creation.state.value?.input)
+        assertEquals(2, lookups)
+    }
+
     @Test fun `settings links open the requested native tab by id and Back keeps the conversation draft`() = runTest {
         val base = Client()
         val client = object : ChatClient by base {
