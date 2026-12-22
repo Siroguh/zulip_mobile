@@ -877,6 +877,10 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         emit(setOf<Change>(Change.Registered, Change.Alerts(alerts), Change.MutedUsers(mutedUsers.toSet()), Change.PrivacySettings(privacy, TypingTiming(supportsEdits = true)),
             Change.Subscriptions(subscriptions()), Change.Visibility(topicSettings.entries.values.toList()), Change.Statuses(statuses), reporting(),
             Change.Views(views()), history.unreads(), Change.StarCount(history.count { it.starred }),
+            Change.DirectHistory(history.mapNotNull { row ->
+                val dm = row.conversation as? Conversation.Direct ?: return@mapNotNull null
+                DirectEntry(row.id, dm.people.mapTo(mutableSetOf()) { it.id } - me.id)
+            }),
             Change.Reminders(outbox.values.mapNotNull(Delivery::reminderMark).associateBy(ReminderMark::id)),
             Change.Linkifiers(rules),
             Change.Playgrounds(code.sites), Change.CodeDefault(code.defaultTag), gifSource(), previewChange(),

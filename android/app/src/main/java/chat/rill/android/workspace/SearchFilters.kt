@@ -105,8 +105,12 @@ internal fun SearchChoices(input: Selection, store: WorkspaceStore, state: Works
     val me = store.client.me.id
     val empty = LocalEmptyTopic.current
     val recent = if (source is SearchSource.Topics && source.channel == null) state.messages else null
-    val options = remember(completion, data, channels, recent, state.mutedUsers, state.mutesLoaded, empty, me) {
-        completion.options(state, data, empty, me, channels)
+    val index by store.directs.index.collectAsStateWithLifecycle()
+    val conversations = remember(completion.direct, index, data.people, state.mutedUsers, me) {
+        if (completion.direct) index.resolve(store.client.me, data.people.associateBy { it.id }, state.mutedUsers, groupsOnly = true) else emptyList()
+    }
+    val options = remember(completion, data, channels, recent, state.mutedUsers, state.mutesLoaded, empty, me, conversations) {
+        completion.options(state, data, empty, me, channels, conversations)
     }
     val problem = data.problem
     if (data.source != source || data.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -122,12 +126,13 @@ internal fun SearchChoices(input: Selection, store: WorkspaceStore, state: Works
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { change(completion.choose(option)) }
                     .padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     val filter = option.filter
+                    if (option.group) Symbol(R.drawable.ms_group, Modifier.padding(end = 8.dp).size(18.dp), palette.onSurfaceVariant)
                     if (filter != null) {
                         Text(stringResource(filter.label), Modifier.weight(1f), style = type.bodyMedium)
                         Text(option.label, style = type.bodySmall, color = palette.onSurfaceVariant)
                     } else Text(option.label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = type.bodyLarge)
                     option.id?.let { Text("#$it", Modifier.padding(horizontal = 8.dp), style = type.bodySmall, color = palette.onSurfaceVariant) }
-                    if (completion.direct && option.id != me && input.text.getOrNull(completion.range.end) != ',') {
+                    if (completion.direct && !option.group && option.id != me && input.text.getOrNull(completion.range.end) != ',') {
                         Tool(R.drawable.ms_add, stringResource(R.string.search_add_next, option.label)) { change(completion.choose(option, another = true)) }
                     }
                 }

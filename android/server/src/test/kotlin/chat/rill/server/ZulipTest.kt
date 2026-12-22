@@ -1475,6 +1475,22 @@ class ZulipTest {
         assertEquals(unread.map { it.id }, client.messages(Feed.Recent).messages.filter { it.unread }.map { it.id })
     }
 
+    @Test fun `queue requests the direct conversation index and never reduces malformed groups to a smaller audience`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("direct-history-queue")); server.reply("{}")
+            val history = client.changes().first().filterIsInstance<Change.DirectHistory>().single()
+            assertEquals(listOf(DirectEntry(112, setOf(3)), DirectEntry(105, setOf(4, 5)), DirectEntry(65, emptySet())), history.conversations)
+            assertTrue(server.takeRequest().body!!.utf8().substringAfter("fetch_event_types").contains("recent_private_conversations"))
+            assertEquals("DELETE", server.takeRequest().method)
+            val invalid = """[{"max_message_id":7,"user_ids":[2,1]}, {"max_message_id":8,"user_ids":[3,null]},
+                {"max_message_id":9,"user_ids":[2,2]}, {"max_message_id":10}]"""
+            assertTrue(kotlinx.serialization.json.Json.parseToJsonElement(invalid).let {
+                (it as kotlinx.serialization.json.JsonArray).directHistory(1).conversations.isEmpty()
+            })
+        }
+    }
+
     @Test fun `starred totals use all IDs and replay only new flags and deletions independently of the count preference`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

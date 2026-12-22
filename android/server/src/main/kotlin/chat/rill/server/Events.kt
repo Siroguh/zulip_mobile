@@ -16,6 +16,7 @@ import chat.rill.core.PreviewSize
 import chat.rill.core.LEGACY_MESSAGE_LIMIT
 import chat.rill.core.MessagePolicy
 import chat.rill.core.DirectRules
+import chat.rill.core.DirectEntry
 import chat.rill.core.DeleteGroups
 import chat.rill.core.NotificationOptions
 import chat.rill.core.Preference
@@ -70,6 +71,7 @@ private class Registration(
     @SerialName("event_queue_longpoll_timeout_seconds") val timeout: Long = 90,
     @SerialName("user_topics") val topics: List<Policy> = emptyList(),
     @SerialName("unread_msgs") val unreads: JsonObject? = null,
+    @SerialName("recent_private_conversations") val directHistory: JsonArray? = null,
     @SerialName("starred_messages") val starred: MutableSet<Long>? = null,
     val reminders: JsonArray? = null,
     val subscriptions: List<Stream>? = null,
@@ -266,9 +268,21 @@ private val interests = mapOf(
     "attachment" to Change.Uploads,
 )
 
+internal fun JsonArray.directHistory(me: Long) = Change.DirectHistory(mapNotNull { item ->
+    val row = item as? JsonObject ?: return@mapNotNull null
+    val latest = row.number("max_message_id")?.takeIf { it > 0 } ?: return@mapNotNull null
+    val ids = row["user_ids"] as? JsonArray ?: return@mapNotNull null
+    val others = mutableSetOf<Long>()
+    for (user in ids) {
+        val id = (user as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null
+        if (id <= 0 || id == me || !others.add(id)) return@mapNotNull null
+    }
+    DirectEntry(latest, others)
+})
+
 private suspend fun Api.register() = form<Registration>("POST", "register", mapOf(
     "event_types" to json.encodeToString(interests.keys.toList() + callEvents + listOf("realm", "realm_bot", "realm_emoji", "realm_linkifiers", "realm_playgrounds", "user_topic", "user_settings", "typing", "typing_edit_message", "presence", "user_status", "muted_users", "alert_words", "url_embed_data")),
-    "fetch_event_types" to json.encodeToString(listOf("message", "update_message_flags", "starred_messages", "realm", "realm_emoji", "realm_linkifiers", "realm_playgrounds", "video_calls", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views", "channel_folders", "reminders", "tenor", "klipy", "giphy")),
+    "fetch_event_types" to json.encodeToString(listOf("message", "update_message_flags", "starred_messages", "recent_private_conversations", "realm", "realm_emoji", "realm_linkifiers", "realm_playgrounds", "video_calls", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views", "channel_folders", "reminders", "tenor", "klipy", "giphy")),
     "include_subscribers" to "false",
     "slim_presence" to "true",
     "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true,"stream_typing_notifications":true,"user_settings_object":true,"simplified_presence_events":true,"individual_emoji_changes":true,"linkifier_url_template":true,"notification_settings_null":true}""",
@@ -455,6 +469,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 size ?: PreviewSize.Normal)
             emit(buildSet {
                 add(Change.Registered)
+                queue.directHistory?.let { add(it.directHistory(me.id)) }
                 if (size != null || images != null || queue.serverImages != null) add(previews())
                 gifs(if (queue.level >= 453) queue.gifRating else queue.legacyRating)?.let { add(Change.Gifs(it)) }
                 uploadLimitMiB?.let { add(Change.UploadLimit(it)) }

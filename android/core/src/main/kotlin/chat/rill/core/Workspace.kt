@@ -495,6 +495,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val transcriptPeople = TranscriptPeople(client, scope)
     val guests = GuestDirectory(client, scope, cache)
     val searchSuggestions = SearchSuggestions(client, scope, cache)
+    val directs = DirectConversations(client, scope, cache, { current }) { dispatch(Action.Open(it)) }
     val quotes = MessageQuotes(client, scope, { current }, drafts, cache, { push(Screen.Thread(it)) }, ::canAppendQuote, ::postingIssue, ::appendQuote)
     fun share(text: String, files: List<Upload> = emptyList()) {
         interaction()
@@ -961,7 +962,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (!current.mutesLoaded || people.isEmpty()) return
                 if (people.size == 1) dispatch(Action.Open(Conversation.Direct.of(people, client.me)))
                 else {
-                    push(Screen.Directory)
+                    if (current.screen == Screen.Directory) groups.close() else push(Screen.Directory)
                     current = current.copy(recipients = people)
                 }
             }
@@ -1024,6 +1025,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             Action.Refresh -> {
                 previewRequest?.job?.cancel()
                 cache.clearDirectories()
+                directs.invalidatePeople()
                 guests.refresh()
                 if (current.screen != Screen.Directory) cache.invalidateMessages()
                 groups.invalidate()
@@ -1236,6 +1238,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 composer.forgetPreview()
                 editTools.forgetPreview()
                 searchSuggestions.apply(setOf(Change.Disconnected))
+                directs.apply(setOf(Change.Disconnected))
                 groups.disconnect()
                 playgrounds.apply(setOf(Change.Disconnected))
                 gifs.apply(setOf(Change.Disconnected))
@@ -1249,6 +1252,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
         }.collect { changes ->
             cache.invalidate(changes)
+            directs.apply(changes)
             guests.apply(changes)
             previewRequest?.takeIf { it.revision != cache.revision }?.job?.cancel()
             if (Change.Disconnected in changes || Change.AccessDenied in changes) dismissPreview()
@@ -1486,6 +1490,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         names?.cancel()
         transcriptPeople.show(emptySet())
         searchSuggestions.show(null)
+        directs.close()
         lookup.close()
         quotes.close()
         links.cancel()

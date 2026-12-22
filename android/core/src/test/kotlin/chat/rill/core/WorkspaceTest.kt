@@ -3800,6 +3800,41 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `older DMs and suggested groups use exact audiences and do not fetch message pages`() = runTest {
+        val sam = Person(4, "Sam Rivera")
+        val nora = Person(5, "Nora Park")
+        val base = Client()
+        var reads = 0
+        val client = object : ChatClient by base {
+            override suspend fun peopleById(ids: Set<Long>): List<Person> {
+                reads++
+                return listOf(sam, nora).filter { it.id in ids }
+            }
+        }
+        var state = Workspace(screen = Screen.Home(Tab.Direct), mutesLoaded = true)
+        var opened: Conversation.Direct? = null
+        val browser = DirectConversations(client, this, WorkspaceCache(), { state }) { opened = it }
+        browser.apply(setOf(Change.Registered, Change.DirectHistory(listOf(DirectEntry(5, setOf(4,5)), DirectEntry(6, setOf(5,4)),
+            DirectEntry(3, emptySet()), DirectEntry(7, setOf(5,9))))))
+        browser.browse(); advanceUntilIdle()
+        browser.close(); browser.browse(); advanceUntilIdle()
+        assertEquals(1, reads); assertEquals(0, base.fetches)
+        val groups = browser.index.value.resolve(client.me, browser.state.value!!.names, emptySet())
+        assertEquals(listOf("dm:4,5", "dm:1"), groups.map { it.key })
+        assertEquals(listOf(groups.first()), groups.matchingDirects("park, sam", setOf(5)))
+        assertTrue(groups.matchingDirects("sam", setOf(8)).isEmpty())
+        val input = Selection("dm:nora", 7).searchCompletion(emptyList(), 530)!!
+        val data = SearchData(SearchSource.People, listOf(sam, nora))
+        val choice = input.options(state, data, "", 1, conversations = groups).single { it.group }
+        assertEquals("dm:4,5 ", input.choose(choice).text)
+        state = state.copy(mutedUsers = setOf(4))
+        browser.choose(groups.first()); assertNull(opened)
+        assertFalse(input.options(state, data, "", 1, conversations = groups).any { it.group })
+        state = state.copy(mutedUsers = emptySet())
+        browser.choose(groups.first()); assertEquals("dm:4,5", opened?.key)
+        browser.apply(setOf(Change.Disconnected)); assertFalse(browser.index.value.available)
+    }
+
     @Test fun `Direct feed requests first unread independently of the cached list and stays scoped to DMs`() = runTest {
         val client = Client()
         val maya = Person(2, "Maya")

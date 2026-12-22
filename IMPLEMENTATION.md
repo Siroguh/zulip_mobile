@@ -7,7 +7,7 @@
 - [x] Refresh changed search results without downloading the entire visible page again.
 - [-] Apply edits, deletions and moves to loaded conversations without reloading history or losing the reading position.
 - [ ] Restore the last feed or search with its filters and scroll position after restarting Rill.
-- [ ] Find older DMs and group conversations without loading pages of recent messages first.
+- [x] Find older DMs and group conversations without loading pages of recent messages first.
 - [x] Read direct messages across all conversations in chronological order from the first unread message.
 - [-] Find channels, topics and direct conversations in a single search beyond recently loaded messages.
 - [x] See who recently participated in a conversation before opening it.
@@ -72,8 +72,8 @@
 ## Medium priority
 
 - [ ] Find people in the current conversation and see which participants are subscribed to the channel.
-- [ ] Suggest existing group conversations when choosing DM recipients or searching by participant.
-- [ ] Address a new DM to a user group and review the recipients before sending.
+- [x] Suggest existing group conversations when choosing DM recipients or searching by participant.
+- [x] Address a new DM to a user group and review the recipients before sending.
 - [ ] Hide inactive channels and find them again by folder or search.
 - [ ] Discover channels by folder, activity or number of subscribers.
 - [ ] Choose a channel color visually without entering a color code.

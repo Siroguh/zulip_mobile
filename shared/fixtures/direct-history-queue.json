@@ -1,0 +1,8 @@
+{
+  "queue_id":"direct-history", "last_event_id":9, "zulip_feature_level":530,
+  "recent_private_conversations":[
+    {"user_ids":[3],"max_message_id":112},
+    {"user_ids":[5,4],"max_message_id":105},
+    {"user_ids":[],"max_message_id":65}
+  ]
+}

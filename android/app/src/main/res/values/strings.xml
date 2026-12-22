@@ -272,6 +272,9 @@
     <string name="direct">Direct</string>
     <string name="direct_messages">Direct messages</string>
     <string name="direct_feed">Direct message feed</string>
+    <string name="find_directs">Find older DMs</string>
+    <string name="find_directs_hint">Participant names or IDs</string>
+    <string name="existing_groups">Existing group conversations</string>
     <string name="no_topic">(no topic)</string>
     <string name="open_empty_topic">Open %1$s</string>
     <string name="channel_requires_topic">This channel requires a topic name.</string>

@@ -116,6 +116,7 @@ sealed interface Change {
     /** Read events still settle pending actions when edits require full history reconciliation. */
     data class ReadFlags(val items: List<MessageUpdate.Flags>) : Change
     data class StarCount(val count: Int) : Change
+    data class DirectHistory(val conversations: List<DirectEntry>) : Change
     data class Unreads(val rows: List<UnreadRow>, val incomplete: Boolean = false) : Change {
         internal val byConversation by lazy { rows.associateBy { it.chat.key } }
     }

@@ -28,7 +28,8 @@ import kotlinx.coroutines.flow.collectLatest
 internal fun Browser(state: Workspace, me: Person, availability: AvailabilityState, query: String, dispatch: (Action) -> Unit,
                      folders: FolderState, preferences: PreferenceState, inbox: Inbox?, counters: Map<Long, ChannelCounter>,
                      openFolders: () -> Unit, openDefaults: () -> Unit, savePosition: (Long, BrowserPosition?) -> Unit, modifier: Modifier,
-                     refresh: () -> Unit, prefetch: suspend (Long, List<Pair<Conversation, Long>>) -> Unit, channelInfo: (Channel) -> Unit) {
+                     refresh: () -> Unit, prefetch: suspend (Long, List<Pair<Conversation, Long>>) -> Unit,
+                     directIndex: DirectIndex, channelInfo: (Channel) -> Unit) {
     val emptyTopic = LocalEmptyTopic.current
     val recent = state.screen == Screen.Home(Tab.Recent)
     val inInbox = (state.screen as? Screen.Results)?.inbox == true
@@ -91,6 +92,14 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
     }
     val people = remember(state.people, query, state.recipients != null, state.mutedUsers) {
         state.people.filter { it.id !in state.mutedUsers && (state.recipients == null || it.id != me.id) && it.name.contains(query, true) }
+    }
+    val groups = remember(directIndex, state.people, state.mutedUsers, state.screen, me) {
+        if (state.screen == Screen.Directory) directIndex.resolve(me, state.people.associateBy { it.id }, state.mutedUsers, groupsOnly = true)
+        else emptyList()
+    }
+    val suggestions = remember(groups, query, state.recipients) {
+        if (query.isBlank() && state.recipients.isNullOrEmpty()) emptyList()
+        else groups.matchingDirects(query, state.recipients.orEmpty().mapTo(mutableSetOf()) { it.id }).take(3)
     }
     val level = preferences.featureLevel
     var review by remember(state.visit) { mutableStateOf<CounterRead?>(null) }
@@ -292,12 +301,21 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                         Options(chat, topic.lastMessageId, menu, show)
                     }) { dispatch(Action.Open(chat)) }
             }
-            Screen.Directory -> items(people, key = { it.id }) { person ->
-                if (state.recipients != null) RecipientRow(person, state.recipients.orEmpty().any { it.id == person.id },
-                    availability.description(person), dispatch)
-                else SimpleRow(R.drawable.ms_account_circle, person.displayName(), detail = availability.description(person),
-                    profile = { dispatch(Action.ViewProfile(person)) }) {
-                    dispatch(Action.Open(Conversation.Direct.of(listOf(person), me)))
+            Screen.Directory -> {
+                if (suggestions.isNotEmpty()) item {
+                    Text(stringResource(R.string.existing_groups), Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        style = type.labelMedium, color = palette.onSurfaceVariant)
+                }
+                items(suggestions, key = { it.key }) { chat ->
+                    SimpleRow(R.drawable.ms_group, chat.displayTitle()) { dispatch(Action.Open(chat)) }
+                }
+                items(people, key = { it.id }) { person ->
+                    if (state.recipients != null) RecipientRow(person, state.recipients.orEmpty().any { it.id == person.id },
+                        availability.description(person), dispatch)
+                    else SimpleRow(R.drawable.ms_account_circle, person.displayName(), detail = availability.description(person),
+                        profile = { dispatch(Action.ViewProfile(person)) }) {
+                        dispatch(Action.Open(Conversation.Direct.of(listOf(person), me)))
+                    }
                 }
             }
             else -> if (channels != null) {
@@ -339,7 +357,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
         val lookingUpEmail = state.screen == Screen.Directory && state.recipients == null && '@' in query
         val noMessages = if (inInbox) sections.empty && inbox?.incomplete != true else rows.isEmpty()
         if (searching) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        else if (!lookingUpEmail && noMessages && channels?.empty != false && topics.isEmpty() && people.isEmpty() && !state.loading && state.problem == null) {
+        else if (!lookingUpEmail && noMessages && channels?.empty != false && topics.isEmpty() && people.isEmpty() && suggestions.isEmpty() && !state.loading && state.problem == null) {
             item { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
                 val filtered = query.isNotBlank() || channel != null && state.topicFilter != TopicFilter() || recent && state.recentFilter.active ||
                     inInbox && filter.filtered

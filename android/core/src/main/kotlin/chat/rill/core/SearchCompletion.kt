@@ -10,7 +10,8 @@ sealed interface SearchSource {
     data class Filters(val choices: List<SearchFilter>, val excluded: Boolean = false) : SearchSource
 }
 
-data class SearchOption(val label: String, val operand: String, val id: Long? = null, val filter: SearchFilter? = null)
+data class SearchOption(val label: String, val operand: String, val id: Long? = null, val filter: SearchFilter? = null,
+                        val group: Boolean = false)
 
 private val whitespace = Regex("\\s+")
 internal fun String.suggestionWords() = trim().split(whitespace)
@@ -41,7 +42,8 @@ data class SearchCompletion(val range: Selection, val source: SearchSource, val 
     }
 
     fun options(state: Workspace, data: SearchData, emptyTopic: String, me: Long,
-                channels: List<Channel> = if (source == SearchSource.Channels) state.channels else emptyList()): List<SearchOption> {
+                channels: List<Channel> = if (source == SearchSource.Channels) state.channels else emptyList(),
+                conversations: List<Conversation.Direct> = emptyList()): List<SearchOption> {
         val words = query.suggestionWords()
         val numeric = query.toLongOrNull()?.takeIf { it.toString() == query }
         fun matches(label: String, id: Long? = null) = (id != null && id == numeric) || words.all { label.contains(it, true) }
@@ -56,9 +58,14 @@ data class SearchCompletion(val range: Selection, val source: SearchSource, val 
             SearchSource.People -> {
                 if (!state.mutesLoaded || data.source != source) return emptyList()
                 val grouped = direct && (range.text.getOrNull(range.start - 1) == ',' || range.text.getOrNull(range.end) == ',')
-                data.people.asSequence().filterNot { it.id in state.mutedUsers || it.id in selected || grouped && it.id == me }
+                val people = data.people.asSequence().filterNot { it.id in state.mutedUsers || it.id in selected || grouped && it.id == me }
                     .suggestions({ it.name.removePrefix("#").startsWith(query, true) }, { matches(it.name, it.id) || it.id == me && query.equals("me", true) })
                     .map { SearchOption(it.name, if (it.id == me) "me" else it.id.toString(), it.id) }
+                if (!direct || grouped || query.isBlank() || range.text.take(range.start).substringAfterLast(' ').removePrefix("-") != "dm:") return people
+                val groups = conversations.matchingDirects(query).filter { chat ->
+                    chat.people.size > 1 && chat.people.none { it.id in state.mutedUsers }
+                }.take(5).map { chat -> SearchOption(chat.title, chat.people.joinToString(",") { it.id.toString() }, group = true) }
+                (people.take(1) + groups + people.drop(1)).take(50)
             }
             is SearchSource.Topics -> {
                 val names = if (source.channel == null) state.messages.asReversed().asSequence().mapNotNull {

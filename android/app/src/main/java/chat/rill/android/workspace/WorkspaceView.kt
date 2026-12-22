@@ -168,7 +168,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     var composing by remember(state.visit) { mutableStateOf<Channel?>(null) }
     val replyFocus = remember(state.visit) { FocusRequester() }
     var focusVisit by remember(store) { mutableStateOf<Long?>(null) }
-    var filter by remember(screen, state.visit) { mutableStateOf(when {
+    var filter by remember(screen, state.visit, screen == Screen.Directory && state.recipients != null) { mutableStateOf(when {
         screen == Screen.Directory -> TextFieldValue()
         screen is Screen.Topics && state.topicFilter.query.isNotEmpty() -> state.topicFilter.query.let { TextFieldValue(it, TextRange(it.length)) }
         recent && state.recentFilter.query.isNotEmpty() -> state.recentFilter.query.let { TextFieldValue(it, TextRange(it.length)) }
@@ -314,8 +314,15 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             GuidePrompt(::openGuide, dismissGuide)
         }
         if (recent && !filtering) ViewShortcuts(views, store, counts, stars) { filters() }
-        if (direct && !filtering) TextButton({ dispatch(Action.DirectFeed) }, Modifier.padding(horizontal = 8.dp)) {
-            Text(stringResource(R.string.direct_feed))
+        val directIndex by store.directs.index.collectAsStateWithLifecycle()
+        if (direct) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+                if (!filtering) TextButton({ dispatch(Action.DirectFeed) }) { Text(stringResource(R.string.direct_feed)) }
+                if (state.mutesLoaded && directIndex.available) TextButton({ store.directs.browse(filter?.text.orEmpty()) }) {
+                    Text(stringResource(R.string.find_directs))
+                }
+            }
+            DirectHistoryDialog(store.directs, directIndex, client.me, state)
         }
         filter?.let { input ->
             val value = input.text
@@ -431,7 +438,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
             } else Browser(state, client.me, availability, if (screen is Screen.Results) "" else filter?.text.orEmpty().trim(), dispatch,
                 folders, preferences, inbox, counters, store.folders::open, store.defaults::open, store::rememberBrowserPosition,
-                rowFocus?.modifier ?: Modifier, refresh, store::prefetch) { store.channels.details(it, it.id in state.subscriptions) }
+                rowFocus?.modifier ?: Modifier, refresh, store::prefetch, directIndex) { store.channels.details(it, it.id in state.subscriptions) }
         }
     }
     composing?.let { channel ->
