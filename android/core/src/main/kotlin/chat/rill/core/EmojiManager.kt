@@ -18,15 +18,18 @@ fun emojiName(input: String) = input.trim().lowercase().replace(' ', '_')
 private val emojiPattern = Regex("[a-z0-9_-]*[a-z0-9]")
 fun validEmojiName(name: String) = emojiPattern.matches(name)
 
+data class EmojiFilter(val query: String = "", val inactive: Boolean = false, val creator: EmojiCreator? = null)
+
 data class EmojiPanel(
     val admin: Boolean = false, val canUpload: Boolean = false, val adding: Boolean = false,
     val removing: CustomEmoji? = null, val loading: Boolean = false, val saving: Boolean = false,
-    val problem: Problem? = null,
+    val problem: Problem? = null, val filter: EmojiFilter = EmojiFilter(), val choosingCreator: Boolean = false,
 ) {
     fun canRemove(item: CustomEmoji, me: Long) = !item.inactive && (admin || item.author == me) && validEmojiName(item.name)
 }
 
-class EmojiManager(private val client: ChatClient, private val scope: CoroutineScope) {
+class EmojiManager(private val client: ChatClient, private val scope: CoroutineScope,
+                   private val cachedUsers: () -> UserIndex? = { null }) {
     private val items = MutableStateFlow(EmojiCatalog())
     val catalog = items.asStateFlow()
     private val mutable = MutableStateFlow<EmojiPanel?>(null)
@@ -36,17 +39,70 @@ class EmojiManager(private val client: ChatClient, private val scope: CoroutineS
     private var load: Job? = null
     private var revision = 0L
     private var permissionsChanged = false
+    private val directory = MutableStateFlow(EmojiCreators())
+    val creators = directory.asStateFlow()
+    private var lookup: Job? = null
+    private var disconnected = false
+
+    internal fun clearCreators() {
+        lookup?.cancel()
+        lookup = null
+        directory.value = EmojiCreators()
+    }
+
+    // Keep directory failures separate from catalog and permission checks. Each ID, including an
+    // inaccessible account, needs at most one lookup until the directory changes or the panel closes.
+    fun resolveCreators() {
+        if (current == null || disconnected || lookup?.isActive == true) return
+        lookup = scope.launch {
+            while (true) {
+                val catalog = items.value
+                val known = directory.value.checked
+                fun missing() = catalog.items.values.asSequence().mapNotNull { it.author }
+                    .filter { it > 0 && it !in known }.toSet()
+                val ids = if (catalog.items.size < 512) missing() else withContext(Dispatchers.Default) { missing() }
+                if (ids.isEmpty()) {
+                    if (directory.value.problem != null) directory.value = EmojiCreators(known)
+                } else {
+                    directory.value = EmojiCreators(known, loading = true)
+                    try {
+                        val index = cachedUsers()?.takeIf { it.byId.size == it.rows.size }
+                        val users = if (index == null) client.organizationUsersById(ids) else ids.mapNotNull(index.byId::get)
+                        ensureActive()
+                        val before = directory.value
+                        directory.value = if (ids.size + known.size < 512) before.resolved(ids, users)
+                            else withContext(Dispatchers.Default) { before.resolved(ids, users) }
+                    } catch (e: ChatFailure) {
+                        ensureActive()
+                        directory.value = EmojiCreators(known, problem = e.problem)
+                        return@launch
+                    }
+                }
+                if (catalog === items.value) break
+            }
+        }
+    }
 
     private fun replace(snapshot: Map<String, CustomEmoji>) {
         revision++
         items.value = EmojiCatalog(snapshot)
         val state = current ?: return
+        resolveCreators()
         val selected = state.removing ?: return
         if (!state.saving && items.value.names[selected.name] != selected) current = state.copy(removing = null, problem = null)
     }
 
     internal fun apply(changes: Set<Change>) {
-        changes.filterIsInstance<Change.EmojiList>().singleOrNull()?.let { replace(it.items) }
+        if (Change.Disconnected in changes || Change.AccessDenied in changes) {
+            disconnected = true
+            clearCreators()
+            return
+        }
+        if (Change.Registered in changes) disconnected = false
+        val directoryChanged = changes.affectDirectory()
+        if (directoryChanged) clearCreators()
+        val snapshot = changes.filterIsInstance<Change.EmojiList>().singleOrNull()
+        if (snapshot != null) replace(snapshot.items) else if (directoryChanged) resolveCreators()
         val permissions = changes.filterIsInstance<Change.EmojiPolicy>().singleOrNull()
         if (permissions != null || Change.Registered in changes) policy = permissions
         if (permissions != null || Change.Registered in changes || Change.Groups in changes || Change.People in changes) {
@@ -79,6 +135,7 @@ class EmojiManager(private val client: ChatClient, private val scope: CoroutineS
     fun open() {
         if (current != null) return
         current = EmojiPanel()
+        resolveCreators()
         refresh()
     }
 
@@ -110,16 +167,28 @@ class EmojiManager(private val client: ChatClient, private val scope: CoroutineS
     fun close() {
         if (current?.saving == true) return
         load?.cancel()
+        clearCreators()
         current = null
     }
 
     fun back() {
         val state = current?.takeUnless { it.saving } ?: return
-        if (!state.adding && state.removing == null) close()
+        if (state.choosingCreator) current = state.copy(choosingCreator = false)
+        else if (!state.adding && state.removing == null) close()
         else current = state.copy(adding = false, removing = null, problem = null)
     }
 
-    private fun ready() = current?.takeUnless { it.saving || it.loading }
+    fun filter(filter: EmojiFilter) {
+        val state = current?.takeUnless { it.saving || it.adding || it.removing != null } ?: return
+        current = state.copy(filter = filter, choosingCreator = false)
+    }
+
+    fun pickCreator() {
+        val state = current?.takeUnless { it.saving || it.adding || it.removing != null } ?: return
+        current = state.copy(choosingCreator = true)
+    }
+
+    private fun ready() = current?.takeUnless { it.saving || it.loading || it.choosingCreator }
 
     fun add() {
         val state = ready() ?: return
@@ -156,7 +225,7 @@ class EmojiManager(private val client: ChatClient, private val scope: CoroutineS
             try {
                 write()
                 ensureActive()
-                current = EmojiPanel()
+                current = EmojiPanel(filter = if (state.adding) EmojiFilter() else state.filter)
                 refresh()
             } catch (e: ChatFailure) {
                 ensureActive()

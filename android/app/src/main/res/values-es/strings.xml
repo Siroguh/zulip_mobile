@@ -1065,6 +1065,14 @@
     <string name="add_emoji">Añadir emoji</string>
     <string name="upload_emoji">Subir emoji</string>
     <string name="inactive_emoji">Mostrar solo desactivados</string>
+    <string name="emoji_creator">Creador</string>
+    <string name="all_emoji_creators">Todos los creadores</string>
+    <string name="unknown_emoji_creator">Creador desconocido</string>
+    <string name="unavailable_emoji_creator">Creador no disponible</string>
+    <string name="selected_emoji_creator_unavailable">El creador seleccionado no está disponible</string>
+    <string name="emoji_created_by">Creado por %1$s</string>
+    <string name="emoji_creator_loading">Buscando al creador…</string>
+    <string name="emoji_creator_error">No se pudieron cargar todos los creadores.</string>
     <string name="deactivate_emoji">Desactivar emoji</string>
     <string name="deactivate_named_emoji">Desactivar :%1$s:</string>
     <string name="confirm_emoji_removal">¿Desactivar %1$s para todos? Seguirá apareciendo en los mensajes, reacciones y estados existentes.</string>

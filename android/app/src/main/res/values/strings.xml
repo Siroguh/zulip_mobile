@@ -1064,6 +1064,14 @@
     <string name="add_emoji">Add emoji</string>
     <string name="upload_emoji">Upload emoji</string>
     <string name="inactive_emoji">Show deactivated instead</string>
+    <string name="emoji_creator">Creator</string>
+    <string name="all_emoji_creators">All creators</string>
+    <string name="unknown_emoji_creator">Unknown creator</string>
+    <string name="unavailable_emoji_creator">Creator unavailable</string>
+    <string name="selected_emoji_creator_unavailable">Selected creator unavailable</string>
+    <string name="emoji_created_by">Created by %1$s</string>
+    <string name="emoji_creator_loading">Looking up creator…</string>
+    <string name="emoji_creator_error">Couldn’t load all creators.</string>
     <string name="deactivate_emoji">Deactivate emoji</string>
     <string name="deactivate_named_emoji">Deactivate :%1$s:</string>
     <string name="confirm_emoji_removal">Deactivate %1$s for everyone? It will still appear in existing messages, reactions and statuses.</string>

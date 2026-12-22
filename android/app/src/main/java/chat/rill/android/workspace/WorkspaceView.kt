@@ -491,7 +491,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     UploadsDialog(store, state)
     DownloadDialog(store, state, session.demo, page, openMedia)
     AlertWordsDialog(store.alerts)
-    EmojiManagement(store.emoji, client.me.id)
+    EmojiManagement(store.emoji, client.me.id, state.mutedUsers.takeIf { state.mutesLoaded })
     if (views.open) ViewsDialog(views, store, counts, stars)
     if (folders.open) FolderDialog(store.folders, folders, client.organization, state.subscriptions.values, store.preferences)
     DefaultChannelsDialog(store.defaults)

@@ -8028,6 +8028,110 @@ class WorkspaceTest {
         assertNull(preferences.state.value.problem)
     }
 
+    @Test fun `emoji creators use current visible IDs across duplicate names, keyword search and deactivation`() = runTest {
+        val source = Client()
+        fun emoji(id: String, name: String, author: Long?, inactive: Boolean = false) =
+            CustomEmoji(id, name, "/user_avatars/1/emoji/images/$id.png", null, inactive, author)
+        source.emoji = listOf(emoji("1", "blue_star", 2), emoji("2", "star", 2), emoji("3", "blue_sky", 22),
+            emoji("4", "blue_star", 22, true), emoji("5", "legacy", null), emoji("6", "missing", 6),
+            emoji("7", "deleted", 7), emoji("8", "hidden", 8), emoji("9", "ambiguous", 9)).associateBy { it.id }
+        val first = OrganizationUser(Person(2, "Casey Lee"), UserRole.Guest, true)
+        val second = OrganizationUser(Person(22, "Casey Lee"), UserRole.Member, false)
+        val rows = listOf(second, first, first.copy(person = Person(7, "Removed"), deleted = true),
+            first.copy(person = Person(8, "Placeholder"), botIdentityKnown = false),
+            first.copy(person = Person(9, "Same ID")), first.copy(person = Person(9, "Other name")))
+        val calls = mutableListOf<Set<Long>>()
+        val client = object : ChatClient by source {
+            override suspend fun organizationUsersById(ids: Set<Long>) = rows.also { calls.add(ids) }
+        }
+        val manager = EmojiManager(client, this)
+        manager.open(); advanceUntilIdle()
+        val catalog = manager.catalog.value
+        val creators = manager.creators.value
+        val a = EmojiCreator.User(2)
+        val b = EmojiCreator.User(22)
+        val choices = creators.choices(catalog, false, emptySet())
+        assertEquals(listOf(a, b), creators.search(choices, " cAsEy ", emptySet()))
+        assertEquals(listOf(a), creators.search(choices, "#2", emptySet()))
+        assertEquals(listOf(b), creators.choices(catalog, true, emptySet()))
+        assertTrue(creators.visible(2, emptySet())!!.guest)
+        assertFalse(creators.visible(22, emptySet())!!.active)
+        suspend fun ids(creator: EmojiCreator?, search: String = "", inactive: Boolean = false, muted: Set<Long>? = emptySet()) =
+            creators.matching(catalog, EmojiFilter(search, inactive, creator), muted).map { it.id }
+        assertEquals(listOf("1"), ids(a, " :Blue Star: "))
+        assertEquals(listOf("1", "2"), ids(a))
+        assertEquals(listOf("3", "1"), ids(null, "blue"))
+        assertEquals(listOf("4"), ids(b, "star", true))
+        assertTrue(ids(a, inactive = true).isEmpty())
+        assertEquals(listOf("5"), ids(EmojiCreator.Unknown))
+        assertEquals(listOf("9", "7", "8", "6"), ids(EmojiCreator.Unavailable))
+        assertTrue(ids(a, muted = setOf(2L)).isEmpty())
+        assertTrue(ids(a, muted = null).isEmpty())
+        assertNull(creators.visible(2, setOf(2L)))
+        assertTrue(creators.search(choices, "#2", setOf(2L)).isEmpty())
+        assertTrue(creators.search(choices, "#6", emptySet()).isEmpty())
+        val filter = EmojiFilter("blue", inactive = true, creator = b)
+        manager.filter(filter)
+        manager.pickCreator()
+        assertTrue(manager.panel.value!!.choosingCreator)
+        manager.back()
+        assertFalse(manager.panel.value!!.choosingCreator)
+        assertEquals(filter, manager.panel.value!!.filter)
+        manager.pickCreator(); manager.filter(filter.copy(creator = null))
+        assertEquals(EmojiFilter("blue", true), manager.panel.value!!.filter)
+        manager.back(); manager.open(); advanceUntilIdle()
+        assertEquals(EmojiFilter(), manager.panel.value!!.filter)
+        assertEquals(List(2) { setOf(2L, 22L, 6L, 7L, 8L, 9L) }, calls)
+    }
+
+    @Test fun `creator lookups follow live changes without reviving stale identities or blocking emoji management`() = runTest {
+        val source = Client()
+        val old = CustomEmoji("5", "badge", "/user_avatars/1/emoji/images/5.png", null, false, 2)
+        source.emoji = mapOf(old.id to old)
+        var users = listOf(OrganizationUser(Person(2, "Original"), UserRole.Member, true))
+        var fail = false
+        val calls = mutableListOf<Set<Long>>()
+        val client = object : ChatClient by source {
+            override suspend fun organizationUsersById(ids: Set<Long>): List<OrganizationUser> {
+                calls.add(ids)
+                if (fail) throw ChatFailure(Problem.Network)
+                val snapshot = users.filter { it.person.id in ids }
+                return withContext(NonCancellable) { delay(100); snapshot }
+            }
+        }
+        var cached: UserIndex? = UserIndex(users)
+        val manager = EmojiManager(client, this) { cached }
+        fun name(id: Long) = manager.creators.value.visible(id, emptySet())?.person?.name
+        manager.apply(setOf(Change.EmojiList(source.emoji)))
+        manager.open(); advanceUntilIdle()
+        assertTrue(calls.isEmpty()); assertEquals("Original", name(2))
+        cached = null
+        val replacement = old.copy(id = "6", author = 3)
+        source.emoji = mapOf(old.id to old.copy(inactive = true), replacement.id to replacement)
+        users = users + OrganizationUser(Person(3, "New"), UserRole.Member, true)
+        manager.apply(setOf(Change.EmojiList(source.emoji))); advanceUntilIdle()
+        assertEquals(listOf(setOf(3L)), calls)
+        assertEquals("New", name(3))
+        assertEquals(listOf(EmojiCreator.User(3)), manager.creators.value.choices(manager.catalog.value, false, emptySet()))
+        manager.apply(setOf(Change.People)); runCurrent()
+        assertNull(name(3))
+        users = listOf(OrganizationUser(Person(3, "Renamed"), UserRole.Member, true))
+        manager.apply(setOf(Change.People)); advanceUntilIdle()
+        assertNull(name(2)); assertEquals("Renamed", name(3))
+        fail = true
+        manager.apply(setOf(Change.People)); advanceUntilIdle()
+        assertEquals(Problem.Network, manager.creators.value.problem)
+        assertNull(manager.panel.value!!.problem); assertNull(name(3))
+        assertEquals(replacement, manager.catalog.value.active.single())
+        fail = false
+        manager.resolveCreators(); advanceUntilIdle()
+        assertEquals("Renamed", name(3))
+        manager.apply(setOf(Change.Disconnected)); assertNull(name(3))
+        manager.apply(setOf(Change.Registered)); runCurrent()
+        manager.back(); advanceUntilIdle()
+        assertNull(manager.panel.value); assertNull(name(3))
+    }
+
     @Test fun `custom emoji permissions follow group membership and preserve failed uploads through policy changes`() = runTest {
         val client = Client()
         val manager = EmojiManager(client, this)

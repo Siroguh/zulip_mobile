@@ -14,6 +14,7 @@ data class CustomEmoji(val id: String, val name: String, val source: String, val
 /** Old and newly uploaded images may share a name. Resolve reactions by ID and rendered images by URL. */
 class EmojiCatalog(val items: Map<String, CustomEmoji> = emptyMap()) {
     val active = items.values.filterNot { it.inactive }.sortedBy { it.name }
+    internal val deactivated by lazy { items.values.filter { it.inactive }.sortedBy { it.name } }
     val names = active.associateBy { it.name }
     val images = items.values.associateBy { it.source }
     fun find(emoji: Emoji) = if (emoji.type == "realm_emoji") items[emoji.code] else null

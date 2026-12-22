@@ -647,7 +647,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
     val reports = Reports(client, scope)
     val alerts = AlertWords(client, scope) { cache.queue }
-    val emoji = EmojiManager(client, scope)
+    val emoji = EmojiManager(client, scope) { cache.users }
     val emojiFrequency = EmojiFrequency(client.me.id)
     val downloads = Downloads(client, scope)
     val uploads = MyUploads(client, scope, cache) { chat, id, view ->
@@ -1636,6 +1636,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 preferences.disconnect()
                 profiles.directoryChanged(setOf(Change.Disconnected))
                 guests.apply(setOf(Change.Disconnected))
+                emoji.apply(setOf(Change.Disconnected))
                 composer.forgetPreview()
                 editTools.forgetPreview()
                 searchSuggestions.apply(setOf(Change.Disconnected))
@@ -2223,6 +2224,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     preferences.disconnect()
                     profiles.directoryChanged(setOf(Change.Disconnected))
                     guests.apply(setOf(Change.AccessDenied))
+                    emoji.clearCreators()
                     groups.disconnect()
                     outbox.clearDelivered()
                 }

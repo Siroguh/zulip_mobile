@@ -207,7 +207,7 @@
 - [x] Navigate between conversation headings, dates and unread messages with TalkBack.
 - [x] Find bots by owner, type or role.
 - [x] Find invitations that are about to expire.
-- [ ] Find custom emoji by creator.
+- [x] Find custom emoji by creator.
 - [x] Open Zulip support, integration documentation and feedback options from Help.
 - [ ] Create channels on older servers that support creation through subscriptions.
 - [x] Choose emoji appearance, emoticon conversion and whether reactions show names.

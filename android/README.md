@@ -752,7 +752,11 @@ In a conversation, type a colon and part of an emoji name (such as `:app` or `:t
 
 Topic names are plain text. When starting, moving or forwarding to a topic, or choosing a fixed topic for an incoming integration, use the smiley button or type `:name` and select a suggestion. The picker offers Unicode only and inserts the character at the selection. Typed names left unselected stay literal, and all code points in a multi-part emoji count toward the topic length limit.
 
-In **Account → Custom emoji**, filter the active or deactivated list. If the organization allows uploads, choose **Add emoji**, enter a name and preview an image. Rill submits the original PNG, GIF, JPEG or WebP up to 5 MiB. The server may apply a smaller limit. Authors and administrators can deactivate an emoji with the × button after confirming the image and name.
+In **Account → Custom emoji**, tap **Creator** to search the current list’s uploaders by name or user ID. In the demo, choose **Maya Chen · #2** and type `star` to find `:northstar:`. Back from the picker keeps your filters. **All creators** clears only the creator filter. **Show deactivated instead** keeps both the creator and the emoji name.
+
+**Unknown creator** means Zulip supplied no uploader ID. **Creator unavailable** groups emoji whose uploaders Rill can’t display, including muted users. A selected creator follows name changes by ID. If that person becomes unavailable, the filter shows no matches until you change it or the person becomes visible again. Emoji and creator changes update while the list is open.
+
+If the organization allows uploads, choose **Add emoji**, enter a name and preview an image. Rill submits the original PNG, GIF, JPEG or WebP up to 5 MiB. The server may apply a smaller limit. Authors and administrators can deactivate an emoji with the × button after confirming the image and name.
 
 Choose **Edit message** near the top of your message’s menu in a conversation, channel feed, Combined feed or search results. The editor shows the destination and raw Markdown. Typing indicators and call links use that conversation. Saving keeps you in the current view; the message may disappear if it no longer matches your search. Reply drafts stay separate.
 
