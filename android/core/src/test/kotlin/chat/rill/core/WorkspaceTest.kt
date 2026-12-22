@@ -6778,6 +6778,113 @@ class WorkspaceTest {
         assertNull(keys.state.value)
     }
 
+    @Test fun `personal zuliprc requires a fresh challenge per destination and writes only the verified configuration`() = runTest {
+        var checks = 0
+        val client = object : ChatClient by Client() {
+            override val webOrigin = "https://chat.example.org:8443"
+            override suspend fun unlockPersonalKey(username: String?, password: String?): PersonalKey {
+                checks++
+                if (username == null && password == null) return PersonalKey("previously-viewed")
+                if (username != "alex" || password != " test + pass ") throw ChatFailure(Problem.Credentials)
+                return PersonalKey("synthetic-verified-key")
+            }
+        }
+        val keys = PersonalKeys(client, this, KeyStorage { _, _ -> error("Unexpected rotation") })
+        fun panel() = keys.state.value!!
+        keys.open(client.myAccount())
+        val original = panel()
+        keys.deviceAuthenticated(original); advanceUntilIdle()
+        keys.reviewExport(panel())
+        val review = panel()
+        assertEquals(KeyStep.ExportReview, review.step)
+        assertNull(review.key)
+        val files = mutableListOf<String>()
+        var buffer: ByteArray? = null
+        keys.exportTo(review) {
+            assertNull(panel().key)
+            buffer = it
+            files.add(it.decodeToString())
+        }
+        keys.exportTo(review) { error("Duplicate picker result") }
+        keys.deviceAuthenticated(original)
+        keys.deviceAuthenticated(review)
+        advanceUntilIdle()
+        assertEquals(1, checks)
+        assertEquals(KeyStep.Locked, panel().step)
+        keys.password(panel(), "alex", "wrong"); advanceUntilIdle()
+        assertEquals(Problem.Credentials, panel().problem)
+        assertTrue(files.isEmpty())
+        val challenge = panel()
+        keys.password(challenge, " alex ", " test + pass ")
+        keys.deviceAuthenticated(challenge)
+        advanceUntilIdle()
+        assertEquals(3, checks)
+        assertEquals(listOf("[api]\nemail=alex@example.org\nkey=synthetic-verified-key\nsite=https://chat.example.org:8443\n"), files)
+        assertTrue(buffer!!.all { it == 0.toByte() })
+        assertEquals(KeyStep.Exported, panel().step)
+        assertNull(panel().key)
+        assertFalse(panel().toString().contains("synthetic-verified-key"))
+        assertFalse(panel().toString().contains("test + pass"))
+        assertEquals(0, keys.generation.value)
+    }
+
+    @Test fun `personal zuliprc rejects stale accounts unsafe fields and interrupted or failed writes`() = runTest {
+        val self = Client().myAccount()
+        var actor = self
+        var site = "https://chat.example.org"
+        var secret = "synthetic-key"
+        val client = object : ChatClient by Client() {
+            override val webOrigin get() = site
+            override suspend fun myAccount(): Profile { delay(10); return actor }
+            override suspend fun unlockPersonalKey(username: String?, password: String?) = PersonalKey(secret)
+        }
+        val account = AccountDetails(client, this, KeyStorage { _, _ -> error("Unexpected rotation") })
+        val keys = account.keys
+        fun panel() = keys.state.value!!
+        for (email in listOf(null, "alex@example.org\nkey=other", " alex@example.org")) {
+            keys.open(self.copy(email = email))
+            assertFalse(keys.canExport(panel()))
+            keys.clear()
+        }
+        keys.open(self)
+        keys.reviewExport(panel())
+        val stale = panel()
+        keys.back()
+        keys.open(self)
+        keys.reviewExport(panel())
+        var writes = 0
+        keys.exportTo(stale) { writes++ }
+        assertEquals(KeyStep.ExportReview, panel().step)
+        keys.exportTo(panel()) { writes++; throw java.io.IOException("private provider details") }
+        fun verify() { keys.deviceAuthenticated(panel()); advanceUntilIdle() }
+        for (changed in listOf(self.copy(active = false), self.copy(email = "other@example.org"),
+            self.copy(role = UserRole.Bot), self.copy(person = Person(2, "Other")))) {
+            actor = changed
+            verify()
+            assertEquals(Problem.Credentials, panel().problem)
+        }
+        actor = self
+        site = "https://other.example.org"
+        verify()
+        assertEquals(Problem.Credentials, panel().problem)
+        site = "https://chat.example.org"
+        secret = "key\nsite=https://other.example.org"
+        verify()
+        assertEquals(Problem.Server, panel().problem)
+        assertEquals(0, writes)
+        secret = "synthetic-key"
+        verify()
+        assertEquals(KeyStep.ExportReview, panel().step)
+        assertEquals(Problem.Storage, panel().problem)
+        assertFalse(panel().toString().contains("private provider details"))
+        assertNull(panel().key)
+        keys.exportTo(panel()) { writes++ }
+        keys.deviceAuthenticated(panel()); runCurrent()
+        account.apply(setOf(Change.AccountChanged)); advanceUntilIdle()
+        assertNull(keys.state.value)
+        assertEquals(1, writes)
+    }
+
     @Test fun `key replacement completes after pause without leaking a late result or replaying an uncertain request`() = runTest {
         val client = Client()
         var writes = 0

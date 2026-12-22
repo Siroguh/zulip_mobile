@@ -1,10 +1,13 @@
 package chat.rill.android.workspace
 
+import android.content.ContentResolver
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
 import android.os.SystemClock
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -13,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.*
@@ -27,25 +31,47 @@ import chat.rill.android.R
 import chat.rill.android.account.LOCAL_WORKSPACES
 import chat.rill.android.ui.*
 import chat.rill.core.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun PersonalKeyDialog(panel: PersonalKeyPanel, keys: PersonalKeys, organization: String, rules: AccountRules, demo: Boolean) {
     val step = panel.step
     val review = step == KeyStep.Review
     val locked = step == KeyStep.Locked
+    val exporting = panel.exportSite != null
     val passwordLogin = demo || rules.passwordLogin != false
-    val title = stringResource(R.string.personal_key)
+    val title = stringResource(if (exporting) R.string.export_zuliprc else R.string.personal_key)
     val identity = panel.profile.email ?: panel.profile.person.name
-    var username by remember { mutableStateOf(panel.profile.email.orEmpty()) }
-    var password by remember { mutableStateOf("") }
-    var prompt by remember { mutableStateOf<CancellationSignal?>(null) }
-    var authenticated by remember { mutableStateOf<Pair<PersonalKeyPanel, Long>?>(null) }
+    val site = panel.exportSite ?: organization
+    var username by remember(keys) { mutableStateOf(panel.profile.email.orEmpty()) }
+    var password by remember(keys) { mutableStateOf("") }
+    var prompt by remember(keys) { mutableStateOf<CancellationSignal?>(null) }
+    var authenticated by remember(keys) { mutableStateOf<Pair<PersonalKeyPanel, Long>?>(null) }
     val activity = LocalActivity.current
     val resumed = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value == Lifecycle.State.RESUMED
     val methods = BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
     val device = remember(activity) { !demo && activity?.getSystemService(BiometricManager::class.java)?.canAuthenticate(methods) == BiometricManager.BIOMETRIC_SUCCESS }
+    val resolver = LocalContext.current.applicationContext.contentResolver
+    var pending by remember(keys) { mutableStateOf<PersonalKeyPanel?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val challenge = pending ?: return@rememberLauncherForActivityResult
+        pending = null
+        if (uri == null) return@rememberLauncherForActivityResult
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri.authority.isNullOrBlank()) {
+            keys.pickerFailed(challenge)
+        } else keys.exportTo(challenge) { bytes ->
+            withContext(Dispatchers.IO) {
+                checkNotNull(resolver.openOutputStream(uri, "wt")).use {
+                    ensureActive()
+                    it.write(bytes)
+                }
+            }
+        }
+    }
     val focus = LocalFocusManager.current
-    val ready = locked && passwordLogin && prompt == null && username.isNotBlank() && password.isNotEmpty()
+    val ready = resumed && locked && passwordLogin && prompt == null && username.isNotBlank() && password.isNotEmpty()
     fun submit() {
         if (!ready) return
         focus.clearFocus()
@@ -55,6 +81,8 @@ internal fun PersonalKeyDialog(panel: PersonalKeyPanel, keys: PersonalKeys, orga
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
         password = ""
         authenticated = null
+        // Only a key-free review can survive the document picker.
+        if (pending != null && pending === keys.state.value) return@LifecycleEventEffect
         if (!locked || prompt == null) keys.clear()
     }
     DisposableEffect(keys) {
@@ -74,16 +102,23 @@ internal fun PersonalKeyDialog(panel: PersonalKeyPanel, keys: PersonalKeys, orga
         title = { Text(if (review) stringResource(R.string.personal_key_replace) else title, style = type.titleLarge) },
         text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(identity, style = type.titleSmall)
-            Text(organization, style = type.bodyMedium)
+            Text(site, style = type.bodyMedium)
             when (step) {
+                KeyStep.ExportReview -> {
+                    Text(stringResource(R.string.personal_key_export_warning))
+                    if (panel.problem == Problem.Storage) Text(stringResource(R.string.personal_key_export_failed), color = palette.error)
+                }
+                KeyStep.Exported -> Text(stringResource(R.string.file_saved), style = type.titleSmall)
                 KeyStep.Locked -> {
-                    Text(stringResource(if (LOCAL_WORKSPACES && demo) R.string.personal_key_demo else R.string.personal_key_access))
+                    if (exporting) Text(stringResource(R.string.personal_key_export_verify))
+                    if (LOCAL_WORKSPACES && demo) Text(stringResource(R.string.personal_key_demo))
+                    else if (!exporting) Text(stringResource(R.string.personal_key_access))
                     if (device && activity != null) ActionButton(stringResource(R.string.personal_key_device), prompt == null, secondary = true) {
                         focus.clearFocus()
                         password = ""
                         val signal = CancellationSignal()
                         prompt = signal
-                        BiometricPrompt.Builder(activity).setTitle(title).setSubtitle("$identity · $organization")
+                        BiometricPrompt.Builder(activity).setTitle(title).setSubtitle("$identity · $site")
                             .setAllowedAuthenticators(methods).build().authenticate(signal, activity.mainExecutor,
                                 object : BiometricPrompt.AuthenticationCallback() {
                                     override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
@@ -123,10 +158,30 @@ internal fun PersonalKeyDialog(panel: PersonalKeyPanel, keys: PersonalKeys, orga
                 }
                 KeyStep.Unconfirmed -> Text(stringResource(R.string.personal_key_unconfirmed), color = palette.error)
             }
+            if ((device || passwordLogin) && keys.canExport(panel)) {
+                ActionButton(stringResource(R.string.export_zuliprc), prompt == null, secondary = true) {
+                    focus.clearFocus()
+                    password = ""
+                    keys.reviewExport(panel)
+                }
+            }
         } }, confirmButton = {
+            if (step == KeyStep.ExportReview) TextButton({
+                if (pending == null && keys.state.value === panel) {
+                    pending = panel
+                    try {
+                        picker.launch("zuliprc")
+                    } catch (_: RuntimeException) {
+                        pending = null
+                        keys.pickerFailed(panel)
+                    }
+                }
+            }, enabled = pending == null) { Text(stringResource(R.string.personal_key_export_location)) }
             if (review) TextButton({ keys.replace(panel) }) { Text(stringResource(R.string.replace_bot_key), color = palette.error) }
-            if (locked && passwordLogin) TextButton(::submit, enabled = ready) { Text(stringResource(R.string.personal_key_unlock)) }
+            if (locked && passwordLogin) TextButton(::submit, enabled = ready) {
+                Text(stringResource(if (exporting) R.string.personal_key_export_save else R.string.personal_key_unlock))
+            }
         }, dismissButton = { TextButton(keys::back, enabled = step != KeyStep.Replacing) {
-            Text(stringResource(if (review) R.string.cancel else R.string.close))
+            Text(stringResource(if (review || exporting && step != KeyStep.Exported) R.string.cancel else R.string.close))
         } })
 }

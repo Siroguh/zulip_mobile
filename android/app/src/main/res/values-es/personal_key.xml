@@ -9,6 +9,11 @@
     <string name="personal_key_unlock">Verificar contraseña</string>
     <string name="personal_key_failed">No se pudo verificar la cuenta. Comprueba el usuario y la contraseña o vuelve a iniciar sesión.</string>
     <string name="personal_key_note">Quien tenga esta clave puede actuar en tu nombre. Protégela igual que tu contraseña. Para integraciones, usa la clave de un bot.</string>
+    <string name="personal_key_export_warning">El archivo zuliprc contiene tu correo electrónico, la dirección de la organización y tu clave de API personal en texto sin cifrar. Quien pueda leerlo podrá actuar en tu nombre. Elige un lugar privado de confianza y evita las carpetas compartidas o sincronizadas. Tendrás que verificar tu identidad antes de que Rill escriba en el archivo.</string>
+    <string name="personal_key_export_location">Elegir ubicación</string>
+    <string name="personal_key_export_verify">Verifica tu identidad para guardar tu clave de API personal sin cifrar en el archivo que elegiste.</string>
+    <string name="personal_key_export_save">Verificar y guardar</string>
+    <string name="personal_key_export_failed">No se pudo guardar zuliprc. Elimina cualquier archivo incompleto antes de probar otra ubicación.</string>
     <string name="personal_key_replace">¿Sustituir tu clave de API?</string>
     <string name="personal_key_effect">Tu clave dejará de funcionar inmediatamente. Es posible que se cierre tu sesión en otros dispositivos móviles. Las aplicaciones y scripts que usen la clave anterior necesitarán la nueva. Rill actualizará esta sesión.</string>
     <string name="personal_key_old_push">En servidores antiguos, algunos dispositivos podrían seguir recibiendo notificaciones push cifradas.</string>

@@ -14,17 +14,18 @@ fun interface KeyStorage {
     suspend fun replace(client: ChatClient, reviewed: PersonalKey): KeyReplacement
 }
 
-enum class KeyStep { Locked, Checking, Unlocked, Review, Replacing, Replaced, Unconfirmed }
+enum class KeyStep { Locked, Checking, Unlocked, Review, Replacing, Replaced, Unconfirmed, ExportReview, Exported }
 enum class KeyNotice { Replaced, NotSaved, Unconfirmed }
 
 data class PersonalKeyPanel(val profile: Profile, val step: KeyStep = KeyStep.Locked,
-                            val key: PersonalKey? = null, val problem: Problem? = null)
+                            val key: PersonalKey? = null, val problem: Problem? = null, val exportSite: String? = null)
 
 class PersonalKeys internal constructor(private val client: ChatClient, private val scope: CoroutineScope,
                                         private val storage: KeyStorage?) {
     private val mutable = MutableStateFlow<PersonalKeyPanel?>(null)
     val state = mutable.asStateFlow()
     private var request: Job? = null
+    private var destination: (suspend (ByteArray) -> Unit)? = null
     private var hidden = false
     private val revision = MutableStateFlow(0)
     val generation = revision.asStateFlow()
@@ -40,9 +41,57 @@ class PersonalKeys internal constructor(private val client: ChatClient, private 
 
     private fun eligible(profile: Profile) = profile.person.id == client.me.id && profile.active && profile.role != UserRole.Bot
 
-    private suspend fun recheck(profile: Profile) {
+    private suspend fun recheck(profile: Profile): Profile {
         val latest = client.myAccount()
         if (!eligible(latest) || latest.email != profile.email) throw ChatFailure(Problem.Credentials)
+        return latest
+    }
+
+    private fun exportSite(profile: Profile): String? {
+        val email = profile.email ?: return null
+        if (!eligible(profile) || client.myKind == AccountKind.Bot || profile.accountKind == AccountKind.Bot ||
+            profile.imported || email != email.trim() || !validNewEmail(email)) return null
+        return client.webOrigin.takeIf { it.httpsOrigin() == it }
+    }
+
+    fun canExport(panel: PersonalKeyPanel) = panel.exportSite == null &&
+        (panel.step == KeyStep.Locked || panel.step == KeyStep.Unlocked || panel.step == KeyStep.Replaced) &&
+        exportSite(panel.profile) != null
+
+    /** Drop any revealed key before leaving for the picker. Each destination needs a new challenge. */
+    fun reviewExport(panel: PersonalKeyPanel) {
+        if (mutable.value !== panel || !canExport(panel)) return
+        val site = exportSite(panel.profile) ?: return
+        mutable.value = PersonalKeyPanel(panel.profile, KeyStep.ExportReview, exportSite = site)
+    }
+
+    fun exportTo(review: PersonalKeyPanel, write: suspend (ByteArray) -> Unit) {
+        if (mutable.value !== review || review.step != KeyStep.ExportReview) return
+        destination = write
+        mutable.value = review.copy(step = KeyStep.Locked, problem = null)
+    }
+
+    fun pickerFailed(review: PersonalKeyPanel) {
+        if (mutable.value === review && review.step == KeyStep.ExportReview)
+            mutable.value = review.copy(problem = Problem.Storage)
+    }
+
+    private suspend fun export(panel: PersonalKeyPanel, latest: Profile, key: PersonalKey): PersonalKeyPanel {
+        val site = exportSite(latest) ?: throw ChatFailure(Problem.Credentials)
+        if (site != panel.exportSite) throw ChatFailure(Problem.Credentials)
+        if (key.value.isEmpty() || key.value.any { it.isWhitespace() || it.isISOControl() }) throw ChatFailure(Problem.Server)
+        val write = destination ?: throw ChatFailure(Problem.Storage)
+        destination = null
+        val bytes = "[api]\nemail=${latest.email}\nkey=${key.value}\nsite=$site\n".encodeToByteArray()
+        return try {
+            write(bytes)
+            panel.copy(step = KeyStep.Exported, problem = null)
+        } catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
+            panel.copy(step = KeyStep.ExportReview, problem = Problem.Storage)
+        } finally {
+            bytes.fill(0)
+        }
     }
 
     fun password(panel: PersonalKeyPanel, username: String, password: String) {
@@ -59,8 +108,10 @@ class PersonalKeys internal constructor(private val client: ChatClient, private 
         request = scope.launch {
             val result = try {
                 val key = read()
-                recheck(panel.profile)
-                panel.copy(step = KeyStep.Unlocked, key = key, problem = null)
+                val latest = recheck(panel.profile)
+                ensureActive()
+                if (panel.exportSite != null) export(panel, latest, key)
+                else panel.copy(step = KeyStep.Unlocked, key = key, problem = null)
             } catch (e: ChatFailure) { panel.copy(problem = e.problem) }
             ensureActive()
             mutable.value = result
@@ -115,6 +166,7 @@ class PersonalKeys internal constructor(private val client: ChatClient, private 
 
     fun clear() {
         hidden = true
+        destination = null
         // Never interrupt persistence once the old credential could have been invalidated.
         if (mutable.value?.step == KeyStep.Replacing) return
         request?.cancel()

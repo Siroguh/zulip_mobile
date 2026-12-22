@@ -9,6 +9,11 @@
     <string name="personal_key_unlock">Verify password</string>
     <string name="personal_key_failed">Couldn’t verify this account. Check your username and password or sign in again.</string>
     <string name="personal_key_note">Anyone with this key can act as you. Keep it as private as your password. For integrations, use a bot’s key instead.</string>
+    <string name="personal_key_export_warning">The zuliprc file contains your email, organization address and personal API key in plain text. Anyone who can read it can act as you. Choose private storage you trust and avoid shared or synced folders. You’ll verify your identity before Rill writes the file.</string>
+    <string name="personal_key_export_location">Choose location</string>
+    <string name="personal_key_export_verify">Verify your identity to save your personal API key in plain text to the file you chose.</string>
+    <string name="personal_key_export_save">Verify and save</string>
+    <string name="personal_key_export_failed">Couldn’t save zuliprc. Delete any incomplete file before trying another location.</string>
     <string name="personal_key_replace">Replace your API key?</string>
     <string name="personal_key_effect">Your current key will stop working immediately. Other mobile devices may be signed out. Apps and scripts using the old key will need the new one. Rill will update this sign-in.</string>
     <string name="personal_key_old_push">On older servers, some devices may still receive encrypted push notifications.</string>
