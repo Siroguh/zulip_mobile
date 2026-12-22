@@ -100,7 +100,7 @@ private fun JsonObject.target(me: Long, muted: Set<Long>, personal: Set<Long>, c
 
 /** Snapshot unread IDs first, then ask for just the newest candidates that are still unread and unmuted. */
 internal suspend fun Api.backgroundAlerts(me: Long, before: AlertCursor?, scope: AlertScope = AlertScope(),
-                                          resumedAt: Long? = null): AlertCursor {
+                                          resumedAt: Long? = null, details: AlertDetails = AlertDetails()): AlertCursor {
     verifyUser(me)
     val types = """["message","update_message_flags","muted_users"]"""
     val fetch = when {
@@ -146,12 +146,13 @@ internal suspend fun Api.backgroundAlerts(me: Long, before: AlertCursor?, scope:
             activity != null && id in activity.ids -> ids.add(id)
         }
     }
+    val previews = mutableMapOf<AlertTarget, AlertPreview>()
     suspend fun check(selected: Set<Long>, alerted: Boolean): List<AlertTarget> {
         if (selected.isEmpty()) return emptyList()
         val condition = if (alerted) """,{"operator":"is","operand":"alerted"}""" else ""
         val narrow = """[{"operator":"is","operand":"unread"},{"operator":"is","operand":"muted","negated":true}$condition]"""
         val response = get<JsonObject>("messages", mapOf("message_ids" to json.encodeToString(selected.sorted()), "narrow" to narrow,
-            "allow_empty_topic_name" to "true", "apply_markdown" to "false"))
+            "allow_empty_topic_name" to "true", "apply_markdown" to details.message.toString()))
         response.requireApplied()
         val remaining = selected.toMutableSet()
         return response.array("messages").mapNotNull { item ->
@@ -159,8 +160,11 @@ internal suspend fun Api.backgroundAlerts(me: Long, before: AlertCursor?, scope:
             if (!remaining.remove(row["id"].positive())) invalid()
             // Zulip timestamps are UTC seconds. Include the entire resume second in the pause.
             if (resumedAt != null && row["timestamp"].positive() <= resumedAt) return@mapNotNull null
-            row.target(me, muted, personal, activity)
+            val target = row.target(me, muted, personal, activity) ?: return@mapNotNull null
+            if (target.message > before.through) row.alertPreview(target, details, push = false)?.let { previews[target] = it }
+            target
         }
     }
-    return before.advance(latest, check(ids, false) + check(words, true))
+    val next = before.advance(latest, check(ids, false) + check(words, true))
+    return next.copy(previews = previews)
 }

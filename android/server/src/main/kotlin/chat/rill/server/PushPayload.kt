@@ -1,18 +1,18 @@
 package chat.rill.server
 
-import chat.rill.core.AlertTarget
-import chat.rill.core.WorkspaceId
+import chat.rill.core.*
 import kotlinx.serialization.json.*
 import java.util.Base64
 
-/** Extract only the routing information. Never retain the message, sender or avatar. */
+/** Use only the authenticated payload, including for optional display text. */
 sealed interface PushPayload {
-    class Message(val time: Long, val target: AlertTarget) : PushPayload
+    class Message(val time: Long, val target: AlertTarget, val preview: AlertPreview? = null) : PushPayload
     class Remove(val ids: Set<Long>) : PushPayload
     class Test(val time: Long) : PushPayload
 
     companion object {
-        fun open(data: Map<String, String>, id: WorkspaceId, decrypt: (Long, ByteArray) -> ByteArray?): PushPayload? {
+        fun open(data: Map<String, String>, id: WorkspaceId, details: AlertDetails = AlertDetails(),
+                 decrypt: (Long, ByteArray) -> ByteArray?): PushPayload? {
             val key = data["push_key_id"]?.toLongOrNull() ?: return null
             if (key !in 0..0xffffffffL || key.toString() != data["push_key_id"]) return null
             val encoded = data["encrypted_data"]?.takeIf { it.length in 56..4096 } ?: return null
@@ -47,7 +47,7 @@ sealed interface PushPayload {
                             }
                             else -> return null
                         }
-                        Message(number(value["time"]) ?: return null, target)
+                        Message(number(value["time"]) ?: return null, target, value.alertPreview(target, details, push = true))
                     }
                     else -> null
                 }

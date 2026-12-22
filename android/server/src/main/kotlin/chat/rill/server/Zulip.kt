@@ -77,9 +77,9 @@ class Zulip(http: OkHttpClient = OkHttpClient()) {
     }
 
     suspend fun backgroundAlerts(account: Account, userId: Long, before: AlertCursor?, scope: AlertScope = AlertScope(),
-                                 resumedAt: Long? = null): AlertCursor {
+                                 resumedAt: Long? = null, details: AlertDetails = AlertDetails()): AlertCursor {
         val safe = Account.create(account.origin, account.email, account.key)
-        return Api(transport, safe.origin, safe).backgroundAlerts(userId, before, scope, resumedAt)
+        return Api(transport, safe.origin, safe).backgroundAlerts(userId, before, scope, resumedAt, details)
     }
 
     internal suspend fun connect(account: Account, origin: String): ChatClient {

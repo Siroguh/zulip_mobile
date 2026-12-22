@@ -7,6 +7,51 @@ import org.junit.Test
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class BackgroundAlertsTest {
+    @Test fun `each field requires its own consent and display text stays bounded on one line`() {
+        val all = AlertDetails(true, true, true)
+        fun preview(details: AlertDetails) = details.preview("  Alex\nRivera", "design", "New\u202e icon", null, "🚀".repeat(181))
+        assertNull(preview(AlertSettings().details))
+        for (details in listOf(AlertDetails(sender = true), AlertDetails(destination = true), AlertDetails(message = true), all)) {
+            val result = requireNotNull(preview(details))
+            assertEquals(if (details.sender) "Alex Rivera" else null, result.sender)
+            assertEquals(if (details.destination) "#design › New icon" else null, result.thread)
+            assertEquals(if (details.message) "🚀".repeat(179) + "…" else null, result.text)
+            assertEquals(details != all, details.hidesAnyOf(all))
+            assertFalse(all.hidesAnyOf(details))
+        }
+        assertEquals("#design", all.preview(null, "design", "", null, null)?.thread)
+        assertNull(all.preview(" ", null, "orphan topic", null, "\n"))
+    }
+
+    @Test fun `preview changes stay local to the account and do not switch delivery or reset scope on failure`() = runTest {
+        val periodic = AlertSettings(123, AlertScope(true, true))
+        val instant = AlertSettings(instant = InstantAlerts(82, InstantStatus.Active))
+        val first = BackgroundAlerts(this) { action ->
+            if (action == AlertAction.Load) periodic else {
+                val details = (action as AlertAction.Details).details
+                if (details.message) error("storage")
+                periodic.copy(details = details)
+            }
+        }
+        val second = BackgroundAlerts(this) { action ->
+            if (action == AlertAction.Load) instant else instant.copy(details = (action as AlertAction.Details).details)
+        }
+        first.run(AlertAction.Load)
+        second.run(AlertAction.Load)
+        advanceUntilIdle()
+        val sender = AlertDetails(sender = true)
+        first.run(AlertAction.Details(sender))
+        advanceUntilIdle()
+        assertEquals(periodic.copy(details = sender), first.state.value)
+        assertEquals(instant, second.state.value)
+        val message = AlertDetails(message = true)
+        first.run(AlertAction.Details(message))
+        second.run(AlertAction.Details(message))
+        advanceUntilIdle()
+        assertEquals(periodic.copy(details = sender, problem = Problem.Storage), first.state.value)
+        assertEquals(instant.copy(details = message), second.state.value)
+    }
+
     @Test fun `pausing updates immediately and restores the previous mode on a failed device write`() = runTest {
         var stored = false
         val writes = mutableListOf<Boolean>()

@@ -409,7 +409,11 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
     }
 
     internal fun openLocal(load: suspend (Application, Workspaces) -> WorkspaceStore) = attempt {
-        Session(workspace = load(getApplication(), workspaces))
+        var details = AlertDetails()
+        Session(workspace = load(getApplication(), workspaces), alerts = BackgroundAlerts(viewModelScope) { action ->
+            if (action is AlertAction.Details) details = action.details
+            AlertSettings(details = details)
+        })
     }
 
     fun signOut() = attempt(discardOffline = true) {

@@ -388,6 +388,33 @@ class ZulipTest {
             assertNull(PushPayload.open(invalid, id) { _, _ -> error("unexpected decrypt") })
     }
 
+    @Test fun `push previews use only selected fields of the matching decrypted payload`() {
+        val rows = kotlinx.serialization.json.Json.parseToJsonElement(fixture("push-payloads")) as kotlinx.serialization.json.JsonArray
+        val data = mapOf("push_key_id" to "8", "encrypted_data" to "A".repeat(60), "sender_full_name" to "Outside", "content" to "Outside")
+        val all = AlertDetails(true, true, true)
+        fun message(text: String, details: AlertDetails = all, user: Long = 1): PushPayload.Message? {
+            val bytes = text.toByteArray()
+            val result = PushPayload.open(data, WorkspaceId("https://demo.example.org", user), details) { _, _ -> bytes }
+            assertTrue(bytes.all { it == 0.toByte() })
+            return result as? PushPayload.Message
+        }
+        val channel = rows[1].toString()
+        assertNull(message(channel, user = 2))
+        assertNull(message(channel, AlertDetails())!!.preview)
+        assertNull(message(rows[4].toString())!!.preview)
+        val preview = message(channel)!!.preview!!
+        assertEquals("Casey Lee", preview.sender)
+        assertEquals("#design › Type scale", preview.thread)
+        assertEquals("Example Results (…)", preview.text)
+        for (invalid in listOf("```spoiler", "<div class='spoiler-content'>")) {
+            assertNull(message(channel.replace("Example", invalid))!!.preview!!.text)
+        }
+        val dm = message(rows[0].toString().replace("[1,3]", "[1,3,7]"), AlertDetails(destination = true))!!.preview!!
+        assertEquals(3, dm.directSize)
+        assertNull(dm.sender)
+        assertNull(dm.text)
+    }
+
     @Test fun `unsupported and incomplete registrations fail closed and release their queues`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

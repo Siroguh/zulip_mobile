@@ -12,6 +12,20 @@ class PushRecordTest {
     private val target = AlertTarget(112, setOf(1, 3))
     private val incoming = PushPayload.Message(now, target)
 
+    @Test fun `private push fields never enter saved records and clearing alerts does not replay a delivery`() {
+        val preview = AlertDetails(true, true, true).preview("Private sender", null, null, 2, "Private message")
+        val message = PushPayload.Message(now, target, preview)
+        val bytes = initial.apply(message, 0, now).encode()
+        assertFalse(bytes.decodeToString().contains("Private"))
+        val restored = PushRecord.decode(bytes)
+        val record = requireNotNull(restored.alert)
+        val token = record.notices.single().token
+        val cleared = restored.copy(alert = record.copy(notices = emptyList()))
+        assertNull(cleared.alert!!.action(token, 0, now * 1000))
+        assertSame(cleared, cleared.apply(message, 0, now))
+        assertEquals(initial.settings, cleared.settings)
+    }
+
     @Test fun `an authenticated test notification belongs only to its registered account`() {
         val sodium = SodiumJava()
         val crypto = PushCrypto(sodium)

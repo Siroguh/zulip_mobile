@@ -13,6 +13,33 @@ class AlertRecordTest {
     private val cursor = AlertCursor(113, listOf(mention, dm, activity))
     private val record = AlertRecord(109, 100, scope).refresh(cursor, 0, 123)
 
+    @Test fun `locked notifications and summaries never use optional fields or resolve the DM audience`() {
+        val details = AlertDetails(true, true, true)
+        val direct = details.preview("Sender", null, null, 3, "Excerpt")
+        val topic = details.preview("Sender", "design", "Private topic", null, "Excerpt")
+        for (preview in listOf(direct, topic, null)) {
+            for ((summary, unlocked) in listOf(false to false, true to true, true to false)) {
+                val content = alertContent("Generic", "Open", preview, summary, unlocked) { error("disclosed audience") }
+                assertEquals("Generic", content.title)
+                assertEquals("Open", content.text)
+            }
+        }
+        val dmContent = alertContent("Generic", "Open", direct, false, true) { "DM $it" }
+        assertEquals("Sender · DM 3", dmContent.title)
+        assertEquals("Excerpt", dmContent.text)
+        val channel = alertContent("Generic", "Open", topic, false, true) { error("not a DM") }
+        assertEquals("Sender · #design › Private topic", channel.title)
+    }
+
+    @Test fun `preview content never enters periodic storage or the next check`() {
+        val preview = requireNotNull(AlertDetails(true, true, true).preview("Private sender", "design", "Private topic", null, "Private text"))
+        val result = cursor.copy(previews = mapOf(mention to preview))
+        val saved = AlertRecord(109, 100, scope).refresh(result, 0, 123).encode()
+        assertFalse(saved.decodeToString().contains("Private"))
+        assertEquals(cursor, AlertRecord.decode(saved).forCheck(0, 124))
+        assertFalse(result.toString().contains("Private"))
+    }
+
     @Test fun `only a current child can authorize an action and consumption survives a restart`() {
         val child = record.notices.last()
         assertEquals(child, record.action(child.token, 0, 124))

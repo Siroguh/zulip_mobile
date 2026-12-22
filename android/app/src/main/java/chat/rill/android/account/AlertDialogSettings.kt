@@ -35,6 +35,8 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
     val actions = rememberCoroutineScope()
     val android = remember(context) { AndroidAlerts(context.applicationContext) }
     val state = alerts?.state?.collectAsStateWithLifecycle()?.value
+    val details = state?.details ?: AlertDetails()
+    val delivery = alerts.takeUnless { demo }
     val checked = state?.checked
     val instant = state?.instant
     val receiving = instant != null && instant.status != InstantStatus.Removing
@@ -62,13 +64,13 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
         if (!allowed || !pause.state.value.canCheck) return
         if (sample) {
             actions.launch {
-                sent = runCatching { android.sample(scope.includesChannels, demo) }.getOrElse {
+                sent = runCatching { android.sample(scope.includesChannels, demo, details) }.getOrElse {
                     denied = !android.allowed()
                     failed = !denied
                     false
                 }
             }
-        } else requested?.let { alerts?.run(it) }
+        } else requested?.let { delivery?.run(it) }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { applyPermission() }
     fun request(action: AlertAction? = null) {
@@ -102,6 +104,20 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
                 if (mode.paused == null) TextButton(pause::retry) { Text(stringResource(R.string.retry)) }
             }
             if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (alerts != null) {
+                fun change(next: AlertDetails) {
+                    sent = false
+                    alerts.run(AlertAction.Details(next))
+                }
+                Text(stringResource(R.string.alert_details), style = type.titleMedium)
+                Text(stringResource(R.string.alert_details_hint), style = type.bodySmall)
+                Column {
+                    Option(details.sender, R.string.alert_sender, enabled) { change(details.copy(sender = it)) }
+                    Option(details.destination, R.string.alert_destination, enabled) { change(details.copy(destination = it)) }
+                    Option(details.message, R.string.alert_preview, enabled) { change(details.copy(message = it)) }
+                }
+                HorizontalDivider(color = palette.outlineVariant)
+            }
             if (pushSupported || instant != null) {
                 Text(stringResource(R.string.instant_alerts), style = type.titleMedium)
                 val info = when {
@@ -129,16 +145,16 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
                         Text(stringResource(R.string.instant_last_test, date), style = type.bodySmall)
                     }
                 }
-                if (alerts != null && pushSupported && ready && mode.canCheck && checked == null && instant?.status != InstantStatus.Removing)
+                if (delivery != null && pushSupported && ready && mode.canCheck && checked == null && instant?.status != InstantStatus.Removing)
                     ActionButton(stringResource(if (receiving) R.string.instant_check else R.string.instant_enable), enabled) {
                         request(instant?.let { AlertAction.CheckRegistration(it.device) } ?: AlertAction.Register)
                     }
-                if (alerts != null && instant != null) ActionButton(stringResource(if (receiving) R.string.instant_disable else R.string.instant_retry),
-                    enabled, secondary = true) { alerts.run(AlertAction.Unregister(instant.device)) }
+                if (delivery != null && instant != null) ActionButton(stringResource(if (receiving) R.string.instant_disable else R.string.instant_retry),
+                    enabled, secondary = true) { delivery.run(AlertAction.Unregister(instant.device)) }
                 HorizontalDivider(color = palette.outlineVariant)
             }
             state?.problem?.let { ProblemText(it) }
-            if (alerts == null) {
+            if (delivery == null) {
                 if (LOCAL_WORKSPACES) Text(stringResource(R.string.alert_demo))
             }
             else if (receiving) Text(stringResource(R.string.instant_background), style = type.bodySmall)
@@ -153,7 +169,7 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
                     Text(stringResource(R.string.alert_interval), style = type.bodySmall)
                 } else Text(stringResource(R.string.alert_unavailable))
             }
-            if (!receiving && (supported || alerts == null)) {
+            if (!receiving && (supported || delivery == null)) {
                 Option(scope.words, R.string.alert_include_words, enabled) { scope = scope.copy(words = it); sent = false }
                 Column {
                     Text(stringResource(R.string.alert_words_hint), style = type.bodySmall)
@@ -167,16 +183,16 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
             if (showDenied && !nearInstant) permissionHint()
             if (sent) Text(stringResource(R.string.alert_sent), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             if (failed) Text(stringResource(R.string.alert_sample_failed), color = palette.error)
-            if (!receiving && mode.canCheck && alerts != null && supported) ActionButton(stringResource(when {
+            if (!receiving && mode.canCheck && delivery != null && supported) ActionButton(stringResource(when {
                 checked == null -> R.string.alert_enable
                 changing -> R.string.alert_update
                 else -> R.string.alert_now
             }), enabled) { request(if (checked == null || changing) AlertAction.Configure(scope) else AlertAction.Check) }
             if (mode.canCheck) ActionButton(stringResource(if (receiving) R.string.instant_local_test else R.string.alert_sample_action),
-                enabled, secondary = alerts != null) { request() }
-            if (alerts != null && checked != null) ActionButton(stringResource(R.string.alert_disable), enabled, secondary = true) {
+                enabled, secondary = delivery != null) { request() }
+            if (delivery != null && checked != null) ActionButton(stringResource(R.string.alert_disable), enabled, secondary = true) {
                 sent = false
-                alerts.run(AlertAction.Disable)
+                delivery.run(AlertAction.Disable)
             }
             TextButton({
                 val intent = if (allowed) Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)

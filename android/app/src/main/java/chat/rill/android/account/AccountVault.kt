@@ -63,6 +63,7 @@ internal class AccountVault(private val context: Context) {
         val copies = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("recent:$it") }
         val sizes = accounts.mapNotNull { it.slot }.map { intPreferencesKey("recent-size:$it") }
         val alerts = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("alerts:$it") }
+        val details = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("alert-details:$it") }
         val push = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("push:$it") }
         val writers = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("writer:$it") }
         val places = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("place:$it") }
@@ -74,6 +75,7 @@ internal class AccountVault(private val context: Context) {
             data.asMap().keys.filter { it.name.startsWith("recent:") && it !in copies }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("recent-size:") && it !in sizes }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("alerts:") && it !in alerts }.forEach { data.remove(it) }
+            data.asMap().keys.filter { it.name.startsWith("alert-details:") && it !in details }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("push:") && it !in push }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("writer:") && it !in writers }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("place:") && it !in places }.forEach { data.remove(it) }
@@ -261,6 +263,31 @@ internal class AccountVault(private val context: Context) {
     suspend fun hasAlerts() = context.session.data.first().asMap().keys.any { it.name.startsWith("alerts:") }
 
     suspend fun hasPush() = context.session.data.first().asMap().keys.any { it.name.startsWith("push:") }
+
+    // Independent of the push registration and periodic cursor, including while both are off.
+    private fun detailsBinding(entry: StoredAccount) =
+        "alert-details:${requireNotNull(entry.slot)}\n${entry.account.origin}\n${requireNotNull(entry.userId)}".toByteArray()
+
+    suspend fun alertDetails(entry: StoredAccount): AlertDetails = withContext(Dispatchers.IO) {
+        val bytes = context.session.data.first()[byteArrayPreferencesKey("alert-details:${entry.slot}")]
+            ?: return@withContext AlertDetails()
+        try {
+            val row = JSONArray(String(unseal(bytes, detailsBinding(entry)), Charsets.UTF_8))
+            require(row.length() == 3)
+            AlertDetails(row.get(0) as Boolean, row.get(1) as Boolean, row.get(2) as Boolean)
+        } catch (_: Exception) { AlertDetails() }
+    }
+
+    suspend fun saveAlertDetails(entry: StoredAccount, details: AlertDetails) = withContext(Dispatchers.IO) {
+        val key = byteArrayPreferencesKey("alert-details:${requireNotNull(entry.slot)}")
+        val row = JSONArray().put(details.sender).put(details.destination).put(details.message)
+        val bytes = seal(keyStore().getKey(ALIAS, null) as SecretKey, row.toString().toByteArray(), detailsBinding(entry))
+        context.session.edit {
+            check(it.contains(byteArrayPreferencesKey("drafts:${entry.slot}")))
+            it[key] = bytes
+        }
+        Unit
+    }
 
     private fun pushBinding(entry: StoredAccount) =
         "push:${requireNotNull(entry.slot)}\n${entry.account.origin}\n${requireNotNull(entry.userId)}".toByteArray()

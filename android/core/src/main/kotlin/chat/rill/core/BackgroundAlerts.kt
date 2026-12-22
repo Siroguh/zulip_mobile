@@ -23,7 +23,8 @@ data class AlertTarget(val message: Long, val participants: Set<Long>?, val chan
     }
 }
 
-data class AlertCursor(val through: Long, val targets: List<AlertTarget> = emptyList()) {
+data class AlertCursor(val through: Long, val targets: List<AlertTarget> = emptyList(),
+                       val previews: Map<AlertTarget, AlertPreview> = emptyMap()) {
     constructor(through: Long, target: AlertTarget?) : this(through, listOfNotNull(target))
 
     val target get() = targets.lastOrNull()
@@ -106,6 +107,7 @@ class AlertPause(private val scope: CoroutineScope, private val load: suspend ()
 
 sealed interface AlertAction {
     data object Load : AlertAction
+    data class Details(val details: AlertDetails) : AlertAction
     data class Configure(val scope: AlertScope) : AlertAction
     data object Check : AlertAction
     data object Disable : AlertAction
@@ -123,7 +125,8 @@ sealed interface AlertAction {
 enum class InstantStatus { Pending, Active, Unconfirmed, Removing, UpdateApp }
 data class InstantAlerts(val device: Long, val status: InstantStatus, val lastTest: Long? = null)
 data class AlertSettings(val checked: Long? = null, val scope: AlertScope = AlertScope(), val busy: Boolean = false,
-                         val problem: Problem? = null, val instant: InstantAlerts? = null, val registrationRemoved: Boolean = false)
+                         val problem: Problem? = null, val instant: InstantAlerts? = null, val registrationRemoved: Boolean = false,
+                         val details: AlertDetails = AlertDetails())
 
 class BackgroundAlerts(private val scope: CoroutineScope, private val perform: suspend (AlertAction) -> AlertSettings) {
     private val mutable = MutableStateFlow(AlertSettings())
@@ -131,7 +134,8 @@ class BackgroundAlerts(private val scope: CoroutineScope, private val perform: s
 
     fun run(action: AlertAction) {
         val before = mutable.value
-        if (before.busy || action is AlertAction.Configure && before.checked != null && action.scope == before.scope ||
+        if (before.busy || action is AlertAction.Details && action.details == before.details ||
+            action is AlertAction.Configure && before.checked != null && action.scope == before.scope ||
             action is AlertAction.Configure && before.instant?.status !in listOf(null, InstantStatus.Removing) ||
             action is AlertAction.Instant && (!action.matches(before.instant) || before.checked != null && action !is AlertAction.Unregister) ||
             action in listOf(AlertAction.Check, AlertAction.Disable) && before.checked == null) return

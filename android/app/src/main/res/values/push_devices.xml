@@ -3,7 +3,7 @@
     <string name="push_devices_hint">Zulip identifies devices by number. Request an encrypted test for an active device. See Alerts on this phone for local settings.</string>
     <string name="instant_alerts">Instant alerts</string>
     <string name="instant_demo">Try an encrypted test locally. The demo doesn’t register this phone or contact Google.</string>
-    <string name="instant_description">Receive encrypted notifications through Google’s Firebase service using your Zulip mobile settings. Names and text stay hidden. Check delivery under Mobile devices.</string>
+    <string name="instant_description">Receive encrypted notifications through Google’s Firebase service using your Zulip mobile settings. Check delivery under Mobile devices.</string>
     <string name="instant_unavailable">Instant alerts need a compatible Rill build and Google Play services. You can use background checks instead.</string>
     <string name="instant_unsupported">Instant alerts are unavailable for this organization.</string>
     <string name="instant_switch">Turn off background checks to use instant alerts.</string>

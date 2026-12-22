@@ -1,6 +1,6 @@
 [
-  {"realm_url":"https://demo.example.org","realm_name":"Demo","user_id":1,"type":"message","time":1796983200,"sender_id":3,"recipient_type":"direct","recipient_user_ids":[1,3],"message_id":112,"content":"Synthetic"},
-  {"realm_url":"https://demo.example.org","realm_name":"Demo","user_id":1,"type":"message","time":1796983201,"sender_id":6,"recipient_type":"channel","channel_id":20,"channel_name":"design","topic":"Type scale","message_id":113,"content":"Example"},
+  {"realm_url":"https://demo.example.org","realm_name":"Demo","user_id":1,"type":"message","time":1796983200,"sender_id":3,"sender_full_name":"Theo Costa","recipient_type":"direct","recipient_user_ids":[1,3],"message_id":112,"content":"Synthetic"},
+  {"realm_url":"https://demo.example.org","realm_name":"Demo","user_id":1,"type":"message","time":1796983201,"sender_id":6,"sender_full_name":"Casey Lee","recipient_type":"channel","channel_id":20,"channel_name":"design","topic":"Type scale","message_id":113,"content":"Example\nResults (…)"},
   {"realm_url":"https://demo.example.org","realm_name":"Demo","user_id":1,"type":"remove","message_ids":[112,113]},
   {"realm_url":"https://demo.example.org","realm_name":"Demo","user_id":1,"type":"test","time":1796983202},
   {"realm_url":"https://demo.example.org","user_id":1,"type":"message","time":1796983203,"sender_id":3,"recipient_type":"channel","channel_id":20,"topic":"TYPE SCALE","message_id":114},

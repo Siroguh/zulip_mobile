@@ -104,6 +104,37 @@ class BackgroundApiTest {
         }
     }
 
+    @Test fun `only newly eligible messages get opted in details and raw Markdown never becomes a preview`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = server.api()
+            val rows = fixture("alert-previews")
+            val all = AlertDetails(true, true, true)
+            suspend fun check(details: AlertDetails, body: String = rows, before: AlertCursor = AlertCursor(109)): AlertCursor {
+                server.queue(); server.reply(body)
+                val next = api.backgroundAlerts(1, before, details = details)
+                repeat(3) { server.takeRequest() }
+                assertEquals(details.message.toString(), server.takeRequest().url.queryParameter("apply_markdown"))
+                return next
+            }
+            assertEquals(AlertCursor(113, listOf(mention, direct)), check(AlertDetails()))
+            val result = check(all)
+            val channel = result.previews.getValue(mention)
+            assertEquals("Sam Rivera", channel.sender)
+            assertEquals("#general › Weekly planning", channel.thread)
+            assertEquals("New plan Results", channel.text)
+            val dm = result.previews.getValue(direct)
+            assertEquals(2, dm.directSize)
+            assertNull(dm.thread)
+            assertEquals("Review the patch", dm.text)
+            assertTrue(check(all, before = result).previews.isEmpty())
+            assertTrue(check(all, rows.replace("text/html", "text/x-markdown")).previews.values.all { it.text == null })
+            assertTrue(check(AlertDetails(sender = true)).previews.values.all { it.sender != null && it.text == null && it.thread == null })
+            val collapsed = check(all, rows.replace("\"mentioned\"", "\"mentioned\",\"collapsed\""))
+            assertEquals(setOf(direct), collapsed.previews.keys)
+        }
+    }
+
     @Test fun `resume skips paused mentions DMs and word matches but keeps later messages in the first check`() = runBlocking {
         MockWebServer().use { server ->
             server.start()

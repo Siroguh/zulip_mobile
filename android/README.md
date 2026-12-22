@@ -389,7 +389,7 @@ On Zulip feature levels 500–501 and 504+, requiring encrypted push stops deliv
 
 Two optional settings start off, including for accounts already using background checks:
 
-- **Include alert words** checks for messages Zulip marked as matching your alert words in unmuted topics, even when channel notifications are off. **Manage alert words** opens the same account-wide list as **Account → Alert words**. Edits there take effect immediately. Back returns to your selections. Word matches appear as **New channel message**, keeping the word private.
+- **Include alert words** checks for messages Zulip marked as matching your alert words in unmuted topics, even when channel notifications are off. **Manage alert words** opens the same account-wide list as **Account → Alert words**. Edits there take effect immediately. Back returns to your selections. Word matches appear as **New channel message** by default. If you enable message previews, the text can include a matching word.
 - **Include followed topics and channels** reads **Mobile push** under **Followed topics** and **Channel notifications**, including **Customize by channel** overrides. Following a topic can enable alerts even in a muted channel.
 
 Select either or both, then **Turn on background checks** or **Update background checks**. Changing the selection clears this account’s alerts and skips existing messages. The 100-message limit is shared: DMs and mentions come first, then enabled channel notifications, then other topics checked for alert words. Each check also rechecks outstanding alerts. Busy accounts can miss alerts. The demo can preview the notification without scheduling a job.
@@ -402,7 +402,11 @@ Both actions need a connection. Rill checks the account and verifies that the me
 
 Rill removes individual alerts when it confirms a read or deletion, receives a removal from Zulip or finds that a message no longer qualifies during a background check. Other messages in the conversation stay available. Each account keeps up to 20 message alerts for up to 24 hours each. Checking again doesn’t extend that time. An alert from an earlier app version can stay separate until opened, cleared or expired. Turning off delivery or signing out clears that account’s alerts and saved position.
 
-Alerts omit names, topics and message text. Android notification settings control permission and sound. **Show test notification** works in the demo too.
+In **Account → Notifications → Alerts on this phone → Show when unlocked**, choose **Sender name**, **Channel and topic or DM type** and **Message preview** independently. All three start off for each account, including existing accounts. The destination shows the channel and topic, or identifies a direct message and the group size for group DMs. It never lists DM participants. Turning off a detail clears this account’s current message alerts. Your choices apply to both delivery methods, survive pausing or switching methods and are removed on sign-out.
+
+Only new individual alerts received while unlocked can include details. Alerts received while locked stay generic after unlocking. Summaries stay generic and Rill asks Android to hide alerts on a secure lock screen. The public version has no details or actions. Instant alerts use the plain text inside the encrypted notification. Background checks use the visible text of Zulip’s rendered message. Previews omit spoiler bodies and can be shortened or unavailable. Rill passes selected details to Android without saving them in its alert records. Android notification history and apps with notification access may retain them.
+
+Android notification settings control permission and sound. **Show test notification** uses sample text and your choices. In the demo, select **Include followed topics and channels** to try a channel alert, or clear both background options to try a DM. Demo choices last for the session.
 
 **Mobile devices** lists your account’s registrations when the organization supports push and Zulip feature level 468 or later. Devices are identified by number. Check registration status and the last request time. Choose **Test device**, review the number and tap **Send** to request an encrypted test notification for just that device. Check the receiving device to verify delivery. The demo simulates tests locally.
 

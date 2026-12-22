@@ -1,0 +1,7 @@
+{
+  "result": "success",
+  "messages": [
+    {"id":110,"type":"stream","stream_id":10,"display_recipient":"general","subject":"Weekly planning","timestamp":1767078540,"sender_id":4,"sender_full_name":"Sam Rivera","content_type":"text/html","content":"<p>New <strong>plan</strong></p><div class=\"spoiler-block\"><div class=\"spoiler-header\"><p>Results</p></div><div class=\"spoiler-content\" aria-hidden=\"true\"><p>Hidden answer</p></div></div>","flags":["mentioned"]},
+    {"id":112,"type":"private","display_recipient":[{"id":3,"full_name":"Theo Costa"},{"id":1,"full_name":"Alex Miller"}],"timestamp":1767078780,"sender_id":3,"sender_full_name":"Theo Costa","content_type":"text/html","content":"<p><a href=\"https://example.org/private\">Review the patch</a></p>","flags":[]}
+  ]
+}
