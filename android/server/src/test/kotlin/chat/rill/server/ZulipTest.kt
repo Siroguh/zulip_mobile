@@ -2953,6 +2953,49 @@ class ZulipTest {
         }
     }
 
+    @Test fun `bulk removal sends one DELETE with exact principals and a supported notification choice`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val channel = Channel(70, "research")
+            for (level in listOf(514, 515)) {
+                server.reply(fixture("profile-channels-queue").replace("515", level.toString()))
+                server.reply("{}")
+                client.changes().first()
+                repeat(2) { server.takeRequest() }
+                val notify = true.takeIf { level >= 515 }
+                val before = server.requestCount
+                for (ids in listOf(emptySet(), setOf(1L, 2L), setOf(0L))) {
+                    assertTrue(runCatching { client.unsubscribeMany(channel, ids, notify) }.exceptionOrNull() is IllegalArgumentException)
+                }
+                assertTrue(runCatching { client.unsubscribeMany(channel, setOf(2L), true.takeIf { level < 515 }) }
+                    .exceptionOrNull() is ChatFailure)
+                assertEquals(before, server.requestCount)
+                server.reply(if (notify == true) fixture("bulk-unsubscribed") else """{"result":"success","removed":["research","research"],"not_removed":[]}""")
+                assertEquals(notify, client.unsubscribeMany(channel, setOf(6, 2), notify))
+                val request = server.takeRequest()
+                assertEquals("DELETE", request.method)
+                assertEquals("/api/v1/users/me/subscriptions", request.url.encodedPath)
+                val tail = if (notify == true) "&send_messages_to_removed_subscribers=true" else ""
+                assertEquals("""subscriptions=["research"]&principals=[2,6]$tail""", java.net.URLDecoder.decode(request.body!!.utf8(), "UTF-8"))
+            }
+            server.reply("""{"result":"success","removed":[],"not_removed":["research"]}""")
+            assertNull(client.unsubscribeMany(channel, setOf(2, 6), false))
+            assertTrue(java.net.URLDecoder.decode(server.takeRequest().body!!.utf8(), "UTF-8").endsWith("&send_messages_to_removed_subscribers=false"))
+        }
+    }
+
+    @Test fun `demo bulk removal checks the whole selection before changing subscriptions`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val channel = demo.channelInfo(40).channel
+        val before = demo.subscriberIds(channel.id)
+        for (ids in listOf(emptySet(), setOf(1L, 2L), setOf(2L, 6L))) {
+            assertTrue(runCatching { demo.unsubscribeMany(channel, ids, true) }.exceptionOrNull() is ChatFailure)
+            assertEquals(before, demo.subscriberIds(channel.id))
+        }
+        assertEquals(false, demo.unsubscribeMany(channel, setOf(2, 3), true))
+        assertEquals(setOf(1L), demo.subscriberIds(channel.id))
+    }
+
     @Test fun `bulk subscriptions in the demo validate the whole set before adding people or bots`() = runBlocking {
         val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
         val channel = demo.channelInfo(40).channel

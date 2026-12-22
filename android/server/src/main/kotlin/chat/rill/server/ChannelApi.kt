@@ -155,6 +155,13 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
         return changeSubscribers(channel, true, ids.sorted(), notify)
     }
 
+    override suspend fun unsubscribeMany(channel: Channel, ids: Set<Long>, notify: Boolean?): Boolean? {
+        // Omitting principals would unsubscribe the current account.
+        require(ids.isNotEmpty() && me.id !in ids && ids.all { it > 0 })
+        if (api.featureLevel < 9 || (notify != null) != (api.featureLevel >= 515)) throw ChatFailure(Problem.Forbidden)
+        return changeSubscribers(channel, false, ids.sorted(), notify)
+    }
+
     private suspend fun changeSubscribers(channel: Channel, join: Boolean, ids: List<Long>, notify: Boolean?): Boolean? {
         val fields = buildMap {
             val names = if (join) json.encodeToString(listOf(mapOf("name" to channel.name)))
@@ -166,7 +173,8 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
         val response = api.form<JsonObject>(if (join) "POST" else "DELETE", "users/me/subscriptions", fields)
         if (response.string("result") != "success" || !response["ignored_parameters_unsupported"]?.jsonArray.isNullOrEmpty())
             throw ChatFailure(Problem.Server)
-        return (response["new_subscription_messages_sent"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
+        val sent = if (join) "new_subscription_messages_sent" else "messages_sent_to_removed_subscribers"
+        return (response[sent] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
     }
 
     override suspend fun createChannel(input: NewChannel): Channel {

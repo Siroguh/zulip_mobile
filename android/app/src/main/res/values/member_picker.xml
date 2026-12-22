@@ -13,6 +13,16 @@
     <string name="batch_limit">Notification Bot won’t send direct messages. Limit per request: %1$d.</string>
     <string name="batch_notified">Notification Bot sent direct messages.</string>
     <string name="batch_silent">Notification Bot didn’t send direct messages.</string>
+    <string name="batch_silent_legacy">This server doesn’t notify people when they’re removed.</string>
+    <string name="batch_unsubscribe">Unsubscribe (%1$d)</string>
+    <string name="removal_confirmed">No longer subscribed: %1$d of %2$d.</string>
+    <string name="refresh_removal_permissions">Refresh to check who you can remove.</string>
+    <string name="removal_note">Everyone listed below will be unsubscribed and stop receiving channel notifications.</string>
+    <string name="removal_web">Messages remain visible to anyone on the web.</string>
+    <string name="removal_public">Can still read this public channel.</string>
+    <string name="removal_guest">Loses access to the channel as a guest.</string>
+    <string name="removal_grant">May still have access through permission to subscribe or add others.</string>
+    <string name="removal_unknown">May lose access. The account’s permissions are unclear.</string>
     <string name="copy_to_group">Choose subscribers to add as direct members. The group won’t follow future channel changes. Review your edits before saving.</string>
     <string name="member_selection">Selected: %1$d</string>
     <string name="choose_all_members">Select all</string>

@@ -96,13 +96,21 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
         is ChannelPanel.Create -> stringResource(R.string.create_channel)
         is ChannelPanel.Created -> stringResource(R.string.channel_created)
         is ChannelPanel.Details -> "#${panel.info.channel.name}"
-        is ChannelPanel.Members -> stringResource(if (panel.adding) R.string.add_subscribers else R.string.subscribers)
+        is ChannelPanel.Members -> stringResource(when {
+            panel.adding -> R.string.add_subscribers
+            panel.selection != null -> R.string.channel_rule_remove
+            else -> R.string.subscribers
+        })
         is ChannelPanel.Permissions -> stringResource(R.string.channel_permissions)
     }
     // Both lists keep their position while the other list or a review is open.
     val searches = if (panel is ChannelPanel.Members) remember(panel.details.info.channel.id) {
         SubscriberSearch() to SubscriberSearch()
     } else null
+    if (panel is ChannelPanel.Members) panel.removal?.let {
+        RemovalReview(panel.details.info, it, enabled, channels)
+        return
+    }
     if (panel is ChannelPanel.Members && panel.adding) {
         val picker by channels.picker.state.collectAsStateWithLifecycle()
         picker?.let {
@@ -116,7 +124,7 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
         }
         if (picker != null) return
     }
-    if (person != null && panel is ChannelPanel.Members) {
+    if (person != null && panel is ChannelPanel.Members && panel.adding) {
         SubscriberReview(person, panel.details.info, panel.adding, panel.canNotify, enabled, { selected = null }) { notify ->
             selected = null
             channels.changeMembership(person, notify)
@@ -240,11 +248,27 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
                 is ChannelPanel.Members -> {
                     val search = requireNotNull(searches).let { if (panel.adding) it.second else it.first }
                     val query = search.query
-                    Text("#${panel.details.info.channel.name}", style = type.titleSmall)
+                    val selection = panel.selection
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("#${panel.details.info.channel.name}", Modifier.weight(1f), style = type.titleSmall)
+                        if (!panel.adding && selection == null && enabled) {
+                            Tool(R.drawable.ms_refresh, stringResource(R.string.refresh)) { channels.members() }
+                        }
+                    }
                     panel.receipt?.let { receipt ->
                         Text(if (!receipt.verified) stringResource(R.string.batch_unverified) else
-                            stringResource(R.string.batch_confirmed, receipt.confirmed.size, receipt.requested), style = type.bodyMedium)
+                            stringResource(if (panel.adding) R.string.batch_confirmed else R.string.removal_confirmed,
+                                receipt.confirmed.size, receipt.requested), style = type.bodyMedium)
                         receipt.notified?.let { sent -> Text(stringResource(if (sent) R.string.batch_notified else R.string.batch_silent), style = type.bodySmall) }
+                    }
+                    if (panel.refreshSubscribers && panel.receipt?.verified != false) {
+                        Text(stringResource(R.string.refresh_removal_permissions), style = type.bodySmall)
+                    } else if (selection != null) {
+                        Text(stringResource(R.string.member_selection, selection.size), style = type.titleSmall)
+                    } else if (panel.removable.isNotEmpty()) {
+                        TextButton({ channels.selectRemovals(panel, emptySet()) }, enabled = enabled) {
+                            Text(stringResource(R.string.channel_rule_remove))
+                        }
                     }
                     if (panel.adding && panel.details.canAdd && panel.people.isNotEmpty()) FlowRow {
                         TextButton({ channels.browseMembers(false) }, enabled = enabled) { Text(stringResource(R.string.from_channel)) }
@@ -253,19 +277,30 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
                     Field(query, search::search, stringResource(R.string.find_user), icon = R.drawable.ms_search) {
                         if (query.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { search.search("") }
                     }
-                    val results = remember(panel.people, query.trim()) { panel.matching(query) }
+                    val results = remember(panel.people, query.trim(), selection != null, panel.removable) {
+                        val rows = panel.matching(query)
+                        if (selection == null) rows else rows.filter { it.id in panel.removable }
+                    }
                     if (enabled && results.isEmpty() && panel.receipt == null) Text(stringResource(R.string.no_matches))
                     LazyColumn(Modifier.heightIn(max = 380.dp), state = search.list) {
                         items(results, key = { it.id }) { user ->
-                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (selection != null) {
+                                val checked = user.id in selection
+                                MemberChoice(user.displayName(), "#${user.id}", checked, enabled) {
+                                    channels.selectRemovals(panel, if (checked) selection - user.id else selection + user.id)
+                                }
+                            } else Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                                 val name = user.displayName()
                                 Text(name, Modifier.weight(1f), style = type.bodyLarge)
                                 Text("#${user.id}", style = type.bodySmall, color = palette.onSurfaceVariant)
-                                if (panel.details.joined && user.id != me.id) Tool(
+                                if (panel.details.joined && user.id != me.id && (panel.adding || user.id in panel.removable)) Tool(
                                     if (panel.adding) R.drawable.ms_add else R.drawable.ms_close,
                                     stringResource(if (panel.adding) R.string.add_person else R.string.remove_person,
                                         stringResource(R.string.user_identity, name, user.id))
-                                ) { if (enabled) selected = user }
+                                ) {
+                                    if (enabled && panel.adding) selected = user
+                                    else if (enabled) channels.reviewRemoval(panel, user)
+                                }
                             }
                             HorizontalDivider(color = palette.outlineVariant)
                         }
@@ -288,18 +323,69 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
                 is ChannelPanel.Details -> if (panel.joined) TextButton({ leaving = true }, enabled = enabled) {
                     Text(stringResource(R.string.leave_channel), color = palette.error)
                 } else TextButton({ channels.changeMembership() }, enabled = enabled) { Text(stringResource(R.string.join_channel)) }
-                is ChannelPanel.Members -> if (panel.details.joined) TextButton({ channels.members(!panel.adding) }, enabled = enabled) {
+                is ChannelPanel.Members -> if (panel.selection != null) TextButton({ channels.reviewRemoval(panel) },
+                    enabled = enabled && !panel.selection.isNullOrEmpty()) {
+                    Text(stringResource(R.string.review_changes))
+                } else if (panel.details.joined) TextButton({ channels.members(!panel.adding) }, enabled = enabled) {
                     Text(stringResource(if (panel.adding) R.string.subscribers else R.string.add_subscribers))
                 }
             }
         }, dismissButton = { TextButton(channels::back) {
             Text(stringResource(when {
-                panel is ChannelPanel.Options -> R.string.cancel
+                panel is ChannelPanel.Options || panel is ChannelPanel.Members && panel.selection != null -> R.string.cancel
                 panel is ChannelPanel.Archived || panel is ChannelPanel.Email -> R.string.back
                 panel is ChannelPanel.Members || panel is ChannelPanel.Details && !panel.joined -> R.string.back
                 else -> R.string.close
             }))
         } })
+}
+
+@Composable
+private fun RemovalReview(info: ChannelInfo, review: SubscriberRemoval, enabled: Boolean, channels: Channels) {
+    var notify by remember(review) { mutableStateOf(!review.overLimit) }
+    val muted = LocalMutedUsers.current
+    val valid = review.people.none { it.user.person.id in muted }
+    AlertDialog(onDismissRequest = channels::back, containerColor = palette.surface,
+        title = { Text(stringResource(R.string.channel_rule_remove), style = type.titleLarge) },
+        text = { Column(Modifier.fillMaxWidth()) {
+            if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (!valid) ProblemText(Problem.DirectoryChanged)
+            else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item {
+                    Text("#${info.channel.name}", style = type.titleMedium)
+                    Text(stringResource(when (info.access) {
+                        ChannelAccess.Web -> R.string.web_public_channel
+                        ChannelAccess.Private -> R.string.private_channel
+                        ChannelAccess.Organization -> R.string.public_channel
+                    }), style = type.titleSmall)
+                    Text(stringResource(R.string.removal_note), style = type.bodyMedium)
+                    if (info.channel.private) Text(stringResource(if (info.sharedHistory) R.string.shared_history else R.string.no_history),
+                        style = type.bodySmall)
+                }
+                item {
+                    when {
+                        !review.canNotify -> Text(stringResource(R.string.batch_silent_legacy), style = type.bodySmall)
+                        review.overLimit -> Text(stringResource(R.string.batch_limit, requireNotNull(review.limit)), style = type.bodySmall)
+                        else -> Option(notify, R.string.notify_subscriber, enabled) { notify = it }
+                    }
+                }
+                items(review.people, key = { it.user.person.id }) { row ->
+                    Text(subscriberLabel(row.user), style = type.bodyMedium)
+                    Text(stringResource(when (row.access) {
+                        AfterRemoval.Web -> R.string.removal_web
+                        AfterRemoval.Public -> R.string.removal_public
+                        AfterRemoval.Guest -> R.string.removal_guest
+                        AfterRemoval.Private -> R.string.loses_private_access
+                        AfterRemoval.SeparateGrant -> R.string.removal_grant
+                        AfterRemoval.Unknown -> R.string.removal_unknown
+                    }), style = type.bodySmall, color = palette.onSurfaceVariant)
+                }
+            }
+        } }, confirmButton = {
+            TextButton({ channels.unsubscribe(review, notify.takeIf { review.canNotify }) }, enabled = enabled && valid) {
+                Text(stringResource(R.string.batch_unsubscribe, review.people.size), color = palette.error)
+            }
+        }, dismissButton = { TextButton(channels::back, enabled = enabled) { Text(stringResource(R.string.back)) } })
 }
 
 @Composable

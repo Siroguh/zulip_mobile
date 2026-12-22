@@ -454,6 +454,7 @@ class WorkspaceTest {
         override suspend fun subscribers(id: Long) = listOf(me)
         override suspend fun subscribe(channel: Channel, join: Boolean, user: Person?, notify: Boolean?) = Unit
         override suspend fun subscribeMany(channel: Channel, ids: Set<Long>, notify: Boolean?): Boolean? = error("Unexpected bulk subscription")
+        override suspend fun unsubscribeMany(channel: Channel, ids: Set<Long>, notify: Boolean?): Boolean? = error("Unexpected bulk removal")
         override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) = Unit
         override suspend fun channelEmail(id: Long) = "demo@example.org"
         override suspend fun archivedChannels() = emptyList<ChannelInfo>()
@@ -8917,15 +8918,160 @@ class WorkspaceTest {
         assertEquals(2, ids); assertEquals(2, users)
     }
 
+    @Test fun `subscriber removal keeps selections across filters and Back and reconciles exactly once after a lost response`() = runTest {
+        val base = Client()
+        base.directory = listOf(base.me, Person(2, "Sam"), Person(3, "Sam"), Person(4, "Lee"), Person(5, "Jo"))
+        val team = GroupPermission(emptySet(), setOf(11L))
+        base.groups = listOf(UserGroup(11, "Team", "", emptySet(), setOf(12)), UserGroup(12, "Leads", "", setOf(1, 2), emptySet()))
+        val target = channel.copy(private = true)
+        val info = ChannelInfo(target, permissions = SubscriberPermissions(remove = team, subscribe = team))
+        var members = setOf(1L, 2L, 3L, 4L, 5L)
+        val writes = mutableListOf<Pair<Set<Long>, Boolean?>>()
+        val client = object : ChatClient by base {
+            override suspend fun channelInfo(id: Long) = info
+            override suspend fun subscriberIds(id: Long) = members
+            override suspend fun unsubscribeMany(channel: Channel, ids: Set<Long>, notify: Boolean?): Boolean? {
+                assertEquals(target, channel)
+                writes += ids to notify
+                members -= ids
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        store.mutes.apply(setOf(5L))
+        val channels = store.channels
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Members
+        channels.apply(setOf(Change.UserPolicy(515, subscriptionMessageLimit = 1)))
+        channels.details(target, true); advanceUntilIdle(); channels.members(); advanceUntilIdle()
+        assertEquals(setOf(2L, 3L, 4L), panel().removable.keys)
+        channels.selectRemovals(panel(), setOf(1, 2)); assertNull(panel().selection)
+        channels.selectRemovals(panel(), setOf(5)); assertNull(panel().selection)
+        channels.selectRemovals(panel(), emptySet()); channels.reviewRemoval(panel()); assertNull(panel().removal)
+        channels.selectRemovals(panel(), setOf(panel().matching("#2").single().id))
+        channels.selectRemovals(panel(), panel().selection!! + panel().matching("#3").single().id)
+        assertEquals(4L, panel().matching("Lee").single().id)
+        channels.reviewRemoval(panel())
+        val first = requireNotNull(panel().removal)
+        assertEquals(listOf(2L, 3L), first.people.map { it.user.person.id })
+        assertEquals(listOf(AfterRemoval.SeparateGrant, AfterRemoval.Private), first.people.map { it.access })
+        assertTrue(first.overLimit); channels.unsubscribe(first, true); assertFalse(channels.state.value!!.busy)
+        channels.back(); assertEquals(setOf(2L, 3L), panel().selection)
+        channels.back(); assertNull(panel().selection); channels.unsubscribe(first, false)
+        assertTrue(writes.isEmpty())
+        channels.selectRemovals(panel(), setOf(3, 2)); channels.reviewRemoval(panel())
+        val review = requireNotNull(panel().removal)
+        channels.unsubscribe(first, false); assertFalse(channels.state.value!!.busy)
+        channels.unsubscribe(review, false); channels.unsubscribe(review, false); channels.back(); advanceUntilIdle()
+        assertEquals(listOf(setOf(2L, 3L) to false), writes)
+        assertEquals(SubscriberReceipt(2, setOf(2, 3), true, null), panel().receipt)
+        assertEquals(setOf(1L, 4L, 5L), panel().people.map { it.id }.toSet())
+        assertNull(panel().selection); assertNull(panel().removal)
+    }
+
+    @Test fun `subscriber removals reject stale identities authority membership channel and in-flight changes`() = runTest {
+        val base = Client()
+        val actor = OrganizationUser(base.me, UserRole.Member, true)
+        val guest = OrganizationUser(Person(2, "Lee"), UserRole.Guest, true)
+        val bot = OrganizationUser(Person(3, "Build"), UserRole.Bot, true, botOwner = 1, botRole = UserRole.Member)
+        var users = listOf(actor, guest, bot)
+        var members = setOf(1L, 2L, 3L)
+        val grant = UserGroup(10, "Team", "", setOf(1), emptySet())
+        val original = ChannelInfo(channel, permissions = SubscriberPermissions(remove = GroupPermission(emptySet(), setOf(10))))
+        var info = original
+        var writes = 0
+        val client = object : ChatClient by base {
+            override suspend fun channelInfo(id: Long): ChannelInfo { delay(10); return info }
+            override suspend fun subscriberIds(id: Long) = members
+            override suspend fun organizationUsersById(ids: Set<Long>) = users.filter { it.person.id in ids }
+            override suspend fun unsubscribeMany(channel: Channel, ids: Set<Long>, notify: Boolean?): Boolean? { writes++; return false }
+        }
+        val channels = WorkspaceStore(client, this).channels
+        channels.apply(setOf(Change.UserPolicy(514)))
+        channels.details(channel, true); advanceUntilIdle()
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Members
+        fun review(): SubscriberRemoval {
+            base.groups = listOf(grant); users = listOf(actor, guest, bot); members = setOf(1, 2, 3); info = original
+            channels.members(); advanceUntilIdle()
+            assertEquals(AfterRemoval.Guest, panel().removable.getValue(2).access)
+            assertEquals(AfterRemoval.Public, panel().removable.getValue(3).access)
+            channels.selectRemovals(panel(), setOf(2, 3)); channels.reviewRemoval(panel())
+            return requireNotNull(panel().removal)
+        }
+        fun reject(change: () -> Unit) {
+            val review = review(); change(); channels.unsubscribe(review, null); advanceUntilIdle()
+            assertNull(panel().removal); assertEquals(Problem.DirectoryChanged, channels.state.value?.problem); assertEquals(0, writes)
+        }
+        reject { users = listOf(actor, guest.copy(person = Person(2, "Renamed")), bot) }
+        reject { users = listOf(actor, guest.copy(active = false), bot) }
+        reject { users = listOf(actor.copy(role = UserRole.Guest), guest, bot) }
+        reject { users = listOf(actor, guest, bot.copy(botOwner = 4)) }
+        reject { base.groups = emptyList() }
+        reject { members -= 3L }; reject { members -= 1L }
+        reject { info = original.copy(channel = channel.copy(name = "Renamed")) }
+        reject { info = original.copy(webPublic = true) }; reject { info = original.copy(sharedHistory = false) }
+        reject { info = original.copy(permissions = SubscriberPermissions()) }
+        val old = review(); channels.apply(setOf(Change.People)); channels.unsubscribe(old, null); assertNull(panel().removal)
+        val checking = review(); channels.unsubscribe(checking, null); runCurrent(); channels.apply(setOf(Change.Groups)); advanceUntilIdle()
+        assertNull(panel().removal); assertEquals(Problem.DirectoryChanged, channels.state.value?.problem)
+        base.groups = emptyList(); info = original.copy(webPublic = true)
+        channels.members(); advanceUntilIdle()
+        assertEquals(setOf(3L), panel().removable.keys); assertEquals(AfterRemoval.Web, panel().removable.getValue(3).access)
+        channels.reviewRemoval(panel(), bot.person); val last = requireNotNull(panel().removal)
+        channels.unsubscribe(last, false); assertFalse(channels.state.value!!.busy)
+        channels.unsubscribe(last, null); runCurrent(); channels.close(); advanceUntilIdle()
+        assertEquals(0, writes); assertNull(channels.state.value)
+    }
+
+    @Test fun `removal failures partial application and unavailable verification never replay the batch`() = runTest {
+        val base = Client()
+        base.directory = listOf(base.me, Person(2, "Sam"), Person(3, "Lee"))
+        var members = setOf(1L, 2L, 3L)
+        var writes = 0
+        val client = object : ChatClient by base {
+            override suspend fun channelInfo(id: Long) = ChannelInfo(channel, permissions = SubscriberPermissions(administer = GroupPermission(setOf(1), emptySet())))
+            override suspend fun subscriberIds(id: Long): Set<Long> {
+                if (writes == 3) throw ChatFailure(Problem.Network)
+                return members
+            }
+            override suspend fun unsubscribeMany(channel: Channel, ids: Set<Long>, notify: Boolean?): Boolean {
+                assertNull(notify)
+                if (++writes == 1) throw ChatFailure(Problem.Network)
+                members -= 2L
+                return false
+            }
+        }
+        val channels = WorkspaceStore(client, this).channels
+        channels.apply(setOf(Change.UserPolicy(514)))
+        channels.details(channel, true); advanceUntilIdle(); channels.members(); advanceUntilIdle()
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Members
+        fun confirm() {
+            channels.reviewRemoval(panel()); channels.unsubscribe(requireNotNull(panel().removal), null); advanceUntilIdle()
+        }
+        channels.selectRemovals(panel(), setOf(2, 3)); confirm()
+        assertEquals(Problem.Network, channels.state.value?.problem); assertEquals(setOf(2L, 3L), panel().selection)
+        assertNull(panel().removal); assertEquals(1, writes)
+        confirm(); assertEquals(SubscriberReceipt(2, setOf(2), true, false), panel().receipt)
+        assertEquals(setOf(1L, 3L), panel().people.map { it.id }.toSet())
+        channels.selectRemovals(panel(), setOf(3)); confirm()
+        assertEquals(SubscriberReceipt(1, emptySet(), false, false), panel().receipt)
+        assertTrue(panel().removable.isEmpty()); assertEquals(3, writes)
+    }
+
     @Test fun `subscriber notifications use separate add and removal capabilities and never affect self subscriptions`() = runTest {
         val base = Client()
         val maya = Person(2, "Maya")
         base.directory = listOf(base.me, maya)
         val writes = mutableListOf<Boolean?>()
         val client = object : ChatClient by base {
-            override suspend fun subscribers(id: Long) = if (writes.isEmpty()) listOf(base.me) else base.directory
+            override suspend fun subscriberIds(id: Long) = if (writes.size == 1) setOf(1L, 2L) else setOf(1L)
+            override suspend fun channelInfo(id: Long) = ChannelInfo(channel, permissions = SubscriberPermissions(remove = GroupPermission(setOf(1), emptySet())))
             override suspend fun subscribe(channel: Channel, join: Boolean, user: Person?, notify: Boolean?) {
                 writes += notify
+            }
+            override suspend fun unsubscribeMany(channel: Channel, ids: Set<Long>, notify: Boolean?): Boolean? {
+                assertEquals(setOf(maya.id), ids)
+                writes += notify
+                return notify
             }
         }
         val channels = WorkspaceStore(client, this).channels
@@ -8949,7 +9095,10 @@ class WorkspaceTest {
         assertFalse(choice())
         level(515)
         assertTrue(choice())
-        channels.changeMembership(maya, true)
+        channels.members(); advanceUntilIdle()
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Members
+        channels.reviewRemoval(panel(), maya)
+        channels.unsubscribe(requireNotNull(panel().removal), true)
         advanceUntilIdle()
         assertEquals(listOf(false, true), writes)
     }

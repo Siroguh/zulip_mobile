@@ -8,6 +8,26 @@ data class SubscriberPermissions(
     val administer: GroupPermission? = null, val subscribe: GroupPermission? = null,
 )
 
+/** Use the same recursive grants for profile actions and channel subscriber lists. */
+internal class SubscriberAuthority(private val client: ChatClient, role: UserRole) {
+    private val me = client.me.id
+    private val admin = role == UserRole.Owner || role == UserRole.Administrator
+    val member = role == UserRole.Member || role == UserRole.Moderator || admin
+    private var groups: GroupDirectory? = null
+
+    suspend fun allows(permission: GroupPermission?, id: Long = me): Boolean {
+        if (permission == null || id == me && !member) return false
+        if (id in permission.users) return true
+        if (permission.groups.isEmpty()) return false
+        val directory = groups ?: GroupDirectory(client.groups().associateBy { it.id }, emptyList()).also { groups = it }
+        return directory.allows(permission, id)
+    }
+
+    suspend fun manages(rules: SubscriberPermissions) = admin || allows(rules.administer)
+    suspend fun removesAnyone(rules: SubscriberPermissions) = manages(rules) || allows(rules.remove)
+    fun ownsBot(target: OrganizationUser) = target.role == UserRole.Bot && target.botOwner == me
+}
+
 data class ChannelMembership(val info: ChannelInfo, val subscribed: Boolean, val editable: Boolean = false)
 
 data class ProfileChannelPanel(
@@ -89,25 +109,15 @@ class ProfileSubscriptions(private val client: ChatClient, private val scope: Co
             (it.role == UserRole.Bot) == panel.bot } ?: return null
         val me = client.me.id
         val actor = users.singleOrNull { it.person.id == me && it.active } ?: return null
-        val admin = actor.role == UserRole.Owner || actor.role == UserRole.Administrator
-        val member = actor.role == UserRole.Member || actor.role == UserRole.Moderator || admin
-        var groups: GroupDirectory? = null
+        val authority = SubscriberAuthority(client, actor.role)
         var joined: Set<Long>? = null
-        suspend fun allows(permission: GroupPermission?): Boolean {
-            if (permission == null || !member) return false
-            if (me in permission.users) return true
-            if (permission.groups.isEmpty()) return false
-            val directory = groups ?: GroupDirectory(client.groups().associateBy { it.id }, emptyList()).also { groups = it }
-            return directory.allows(permission, me)
-        }
         return channels.mapNotNull { row ->
             val channel = row.info.channel
             val rules = row.info.permissions
-            val manage = admin || allows(rules.administer)
-            if (row.subscribed) row.copy(editable = manage || allows(rules.remove) || panel.bot && target.botOwner == me)
+            if (row.subscribed) row.copy(editable = authority.removesAnyone(rules) || authority.ownsBot(target))
             else {
-                if (!member || !(manage || allows(policy.addSubscribers) || allows(rules.add))) return@mapNotNull null
-                if (channel.private && !allows(rules.add) && !allows(rules.subscribe)) {
+                if (!authority.member || !(authority.manages(rules) || authority.allows(policy.addSubscribers) || authority.allows(rules.add))) return@mapNotNull null
+                if (channel.private && !authority.allows(rules.add) && !authority.allows(rules.subscribe)) {
                     val ids = joined ?: client.subscriptions().mapTo(mutableSetOf()) { it.channel.id }.also { joined = it }
                     if (channel.id !in ids) return@mapNotNull null
                 }

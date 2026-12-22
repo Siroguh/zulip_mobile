@@ -132,6 +132,14 @@ internal class DemoChannels(load: (String) -> String, private val accounts: Map<
         return if (notify == true) false else null
     }
 
+    override suspend fun unsubscribeMany(channel: Channel, ids: Set<Long>, notify: Boolean?): Boolean? {
+        val current = subscriberIds(channel.id)
+        if (channelInfo(channel.id).channel != channel || me.id !in current || ids.isEmpty() || me.id in ids ||
+            !current.containsAll(ids) || ids.any { accounts[it]?.active != true }) throw ChatFailure(Problem.Forbidden)
+        members.getValue(channel.id).removeAll { it.id in ids }
+        return if (notify == true) false else null
+    }
+
     override suspend fun subscribe(channel: Channel, join: Boolean, user: Person?, notify: Boolean?) {
         val group = members.getValue(channel.id)
         if (join) {
