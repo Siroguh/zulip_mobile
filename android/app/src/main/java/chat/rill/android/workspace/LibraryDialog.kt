@@ -35,14 +35,14 @@ private fun SavedText.label() = when (this) {
 }
 
 @Composable
-internal fun LibraryDialog(library: Library, chat: Conversation?, draft: String, target: SnippetTarget? = null,
+internal fun LibraryDialog(store: WorkspaceStore, library: Library, chat: Conversation?, draft: String, target: SnippetTarget? = null,
                           insert: (SavedText.Snippet) -> Unit = {}) {
     val current by library.state.collectAsStateWithLifecycle()
     val state = current ?: return
     if ((state.target == null) != (target == null) || state.target?.editing != target?.editing) return
     // If access to the underlying message expires, let an in-progress snippet edit
     // continue in the standalone library without an insertion destination.
-    DisposableEffect(state.target) {
+    if (library === store.library) DisposableEffect(state.target) {
         onDispose { state.target?.let(library::detach) }
     }
     val snippets = state.kind == CollectionKind.Snippets
@@ -78,7 +78,7 @@ internal fun LibraryDialog(library: Library, chat: Conversation?, draft: String,
                         if (!features.editable(editing)) {
                             Text(stringResource(R.string.saved_edit_unavailable), style = type.bodySmall, color = palette.error)
                             Text(editing.label(), style = type.titleSmall)
-                            MarkdownReview(editing.text, sourceToggle = true, destination = (editing as? SavedText.Draft)?.to ?: chat)
+                            MarkdownReview(editing.text, sourceToggle = true, destination = if (editing is SavedText.Draft) editing.to else chat)
                             return@editor
                         }
                         if (editing is SavedText.Snippet) {
@@ -86,14 +86,15 @@ internal fun LibraryDialog(library: Library, chat: Conversation?, draft: String,
                                 stringResource(R.string.snippet_title), enabled = !state.busy)
                             if (editing.titleLength > SNIPPET_TITLE_LIMIT) LengthError(SNIPPET_TITLE_LIMIT)
                             else MessageCounter(editing.titleLength, SNIPPET_TITLE_LIMIT)
+                            Field(editing.text, { library.edit(editing.copy(text = it)) }, stringResource(R.string.saved_content),
+                                maxLines = 10, enabled = !state.busy)
+                            MessageCounter(editing.contentLength, features.messageLimit)
+                            DraftPreview(editing.text, destination = chat)
+                        } else if (editing is SavedText.Draft) {
+                            Text(editing.label(), style = type.titleSmall)
+                            library.composer?.let { SavedMessageInput(store, it, state.busy) }
+                            DraftPreview(editing.text, destination = editing.to)
                         }
-                        else Text(editing.label(), style = type.titleSmall)
-                        Field(editing.text, { value -> library.edit(when (editing) {
-                            is SavedText.Draft -> editing.copy(text = value)
-                            is SavedText.Snippet -> editing.copy(text = value)
-                        }) }, stringResource(R.string.saved_content), maxLines = 10, enabled = !state.busy)
-                        if (editing is SavedText.Snippet) MessageCounter(editing.contentLength, features.messageLimit)
-                        DraftPreview(editing.text, destination = (editing as? SavedText.Draft)?.to ?: chat)
                     }
                 } else {
                     if (!snippets && features.syncComposer && entries.isNotEmpty()) {

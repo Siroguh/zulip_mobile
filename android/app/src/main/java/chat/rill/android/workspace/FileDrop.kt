@@ -17,14 +17,20 @@ import chat.rill.core.*
 
 /** Ask Android for access only on drop. Never convert an untrusted URI to text. */
 @Composable
-internal fun Modifier.fileDrop(store: WorkspaceStore, visit: Long, enabled: Boolean, choose: Boolean = false, edit: Long? = null): Modifier {
+internal fun Modifier.fileDrop(store: WorkspaceStore, visit: Long, enabled: Boolean, choose: Boolean = false, edit: Long? = null,
+                               saved: SavedComposer? = null): Modifier {
     val activity = LocalActivity.current ?: return this
     if (!enabled) return this
-    val tools = if (edit == null) store.composer else store.editTools
+    val tools = saved?.tools ?: if (edit == null) store.composer else store.editTools
     fun ready() = store.state.value.visit == visit && tools.panel.value == null && store.quotes.state.value == null &&
-        (if (choose) store.state.value.inspection == null else store.canAttachUpload(edit))
-    var over by remember(store, visit, edit, choose) { mutableStateOf(false) }
-    val target = remember(activity, store, visit, edit, choose) {
+        when {
+            saved != null -> saved.canAttach()
+            store.library.composer != null || store.schedule.composer != null -> false
+            choose -> store.state.value.inspection == null
+            else -> store.canAttachUpload(edit)
+        }
+    var over by remember(store, visit, edit, choose, saved) { mutableStateOf(false) }
+    val target = remember(activity, store, visit, edit, choose, saved) {
         object : DragAndDropTarget {
             override fun onEntered(event: DragAndDropEvent) { over = true }
             override fun onExited(event: DragAndDropEvent) { over = false }

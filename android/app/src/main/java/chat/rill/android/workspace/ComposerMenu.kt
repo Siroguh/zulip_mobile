@@ -38,12 +38,12 @@ internal fun ContentResolver.document(uri: Uri): Upload {
 
 @Composable
 internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String, call: (() -> Unit)?,
-                          chat: Conversation, startAnother: ((LocalDraft) -> Unit)?, write: (() -> Unit)?,
+                          chat: Conversation?, startAnother: ((LocalDraft) -> Unit)?, write: (() -> Unit)?, saved: SavedComposer?,
                           widget: (String) -> Unit, emoji: () -> Unit, gif: (() -> Unit)?, uploadLimitMiB: Int?, canAttach: Boolean,
                           format: (Format) -> Unit, pasteFormula: () -> Unit, pasteFormatted: () -> Unit, action: () -> Unit,
                           globalTime: () -> Unit, mention: () -> Unit, channelLink: () -> Unit,
                           sendLater: (() -> Unit)?, sendKeys: (() -> Unit)?, expand: (() -> Unit)?, snippets: (() -> Unit)?) {
-    val tools = if (editing) store.editTools else store.composer
+    val tools = saved?.tools ?: if (editing) store.editTools else store.composer
     val panel by tools.panel.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val pick = rememberAttachmentPicker(tools)
@@ -63,6 +63,8 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
             shape = MaterialTheme.shapes.large) {
             if (expand != null) DropdownMenuItem(text = { Text(stringResource(R.string.expand_composer)) },
                 onClick = { menu = false; expand() })
+            if (saved != null && draft.isNotBlank()) DropdownMenuItem(text = { Text(stringResource(R.string.preview_with_zulip)) },
+                onClick = { menu = false; tools.preview(draft, destination = chat) })
             if (!editing && draft.isNotBlank()) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.preview_message)) },
                     onClick = { menu = false; tools.preview(draft, editing, chat) })
@@ -73,7 +75,7 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
                 onClick = { menu = false; write() })
             if (!editing && draft.isNotBlank()) DropdownMenuItem(text = { Text(stringResource(R.string.change_destination)) },
                 enabled = store.quotes.canMoveDraft, onClick = { menu = false; store.quotes.moveDraft() })
-            if (!editing) {
+            if (!editing && chat != null) {
                 val lookup by store.lookup.state.collectAsStateWithLifecycle()
                 DropdownMenuItem(text = { Text(stringResource(if (lookup == null) R.string.lookup_messages else R.string.go_to_conversation)) },
                     onClick = { menu = false; if (lookup == null) store.lookup.open() else store.lookup.close() })
@@ -98,7 +100,7 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
             DropdownMenuItem(text = { Text(stringResource(R.string.paste_formatted)) }, onClick = { menu = false; pasteFormatted() })
             DropdownMenuItem(text = { Text(stringResource(R.string.paste_files)) }, enabled = uploadsAllowed,
                 onClick = { menu = false; context.pasteFiles(tools) })
-            DropdownMenuItem(text = { Text(stringResource(R.string.uploads)) }, onClick = { menu = false; store.uploads.open() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.uploads)) }, onClick = { menu = false; (saved?.uploads ?: store.uploads).open() })
             DropdownMenuItem(text = { Text(stringResource(R.string.more_formatting)) },
                 trailingIcon = { Symbol(R.drawable.ms_chevron_right) }, onClick = { menu = false; moreFormatting = true })
             if (snippets != null) DropdownMenuItem(text = { Text(stringResource(R.string.saved_snippets)) },
@@ -111,7 +113,7 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
                 onClick = { menu = false; emoji() })
             DropdownMenuItem(text = { Text(stringResource(R.string.global_time)) }, onClick = { menu = false; globalTime() })
             if (call != null) DropdownMenuItem(text = { Text(stringResource(R.string.add_call)) }, onClick = { menu = false; call() })
-            if (!editing && draft.isBlank()) WidgetKind.entries.forEach { kind ->
+            if ((!editing || saved != null) && draft.isBlank()) WidgetKind.entries.forEach { kind ->
                 DropdownMenuItem(text = { Text(stringResource(kind.createLabel)) }, onClick = { menu = false; building = kind })
             }
             if (sendKeys != null) DropdownMenuItem(text = { Text(stringResource(R.string.send_keys)) }, onClick = { menu = false; sendKeys() })

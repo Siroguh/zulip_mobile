@@ -80,15 +80,33 @@ data class LibraryState(
 class Library internal constructor(
     private val client: LibraryClient, private val scope: CoroutineScope, private val features: () -> SavedFeatures,
     private val cache: WorkspaceCache = WorkspaceCache(), private val draftsChanged: () -> Unit = {},
+    private val openComposer: OpenSavedComposer? = null,
     private val insert: (SavedText.Draft) -> Unit,
 ) {
     private val mutable = MutableStateFlow<LibraryState?>(null)
     val state = mutable.asStateFlow()
     private var request: Job? = null
     private var stale = false
+    var composer: SavedComposer? = null
+        private set
+
+    private fun bind(draft: SavedText.Draft?) {
+        composer?.close()
+        composer = draft?.let { original ->
+            fun current() = (mutable.value?.takeUnless { it.busy }?.editing as? SavedText.Draft)?.takeIf {
+                it.id == original.id && it.to == original.to && features().editable(it)
+            }
+            openComposer?.invoke(original.to, original.text, { current()?.text }) { text ->
+                val state = mutable.value ?: return@invoke
+                val entry = current() ?: return@invoke
+                mutable.value = state.copy(editing = entry.copy(text = text), problem = null)
+            }
+        }
+    }
 
     fun close() {
         request?.cancel()
+        bind(null)
         stale = false
         mutable.value = null
     }
@@ -100,7 +118,11 @@ class Library internal constructor(
         val edit = state.editing as? SavedText.Draft
         close()
         // Preserve unsaved text for copying. The old server ID is no longer valid, even if sync returns.
-        if (edit != null) mutable.value = LibraryState(CollectionKind.Drafts, editing = edit.copy(id = null))
+        if (edit != null) {
+            val retained = edit.copy(id = null)
+            bind(retained)
+            mutable.value = LibraryState(CollectionKind.Drafts, editing = retained)
+        }
     }
 
     fun open(kind: CollectionKind, target: SnippetTarget? = null) {
@@ -157,6 +179,7 @@ class Library internal constructor(
 
     fun edit(entry: SavedText) {
         if (!features().editable(entry) || mutable.value?.busy == true || mutable.value?.let { it.kind != entry.kind } == true) return
+        if (entry is SavedText.Draft && entry != mutable.value?.editing) bind(entry)
         mutable.value = (mutable.value ?: LibraryState(entry.kind)).copy(editing = entry, problem = null)
     }
 
@@ -164,6 +187,7 @@ class Library internal constructor(
         val state = mutable.value ?: return
         if (state.editing != null && state.busy) return
         if (state.editing != null && (state.entries.isNotEmpty() || stale)) {
+            bind(null)
             mutable.value = state.copy(editing = null, problem = null)
             refreshIfReady()
         } else close()
@@ -186,7 +210,7 @@ class Library internal constructor(
 
     fun save() {
         val input = mutable.value?.editing ?: return
-        if (!features().canSave(input)) return
+        if (!features().canSave(input) || composer?.inUse == true) return
         save(input)
     }
 
@@ -221,6 +245,7 @@ class Library internal constructor(
             try {
                 val next = block(state)
                 ensureActive()
+                if (next.editing == null) bind(null)
                 mutable.value = next.copy(target = mutable.value?.target)
                 refreshIfReady()
             } catch (e: Exception) {

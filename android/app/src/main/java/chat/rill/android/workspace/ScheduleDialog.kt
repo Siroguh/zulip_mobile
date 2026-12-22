@@ -42,11 +42,17 @@ private fun DeliveryEditor(item: Delivery, busy: Boolean, store: WorkspaceStore,
     val context = LocalContext.current
     val instant = Instant.ofEpochSecond(item.at).atZone(now.zone)
     val clock = LocalClock.current
-    var adjusted by remember(item.id) { mutableStateOf(false) }
+    var adjusted by remember(item.id, item.target) { mutableStateOf(false) }
+    val composer = store.schedule.composer
+    fun changeTime(at: Long) {
+        val latest = store.schedule.state.value?.editing ?: return
+        if (store.schedule.composer === composer && latest.id == item.id && latest.target == item.target)
+            edit(latest.copy(at = at))
+    }
     fun custom(local: LocalDateTime) {
         val selected = ZonedDateTime.ofLocal(local, instant.zone, instant.offset)
         adjusted = selected.toLocalDateTime() != local
-        edit(item.copy(at = selected.toEpochSecond()))
+        changeTime(selected.toEpochSecond())
     }
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val chat = (item.target as? DeliveryTarget.Message)?.chat
@@ -68,8 +74,9 @@ private fun DeliveryEditor(item: Delivery, busy: Boolean, store: WorkspaceStore,
         }
         if (!reminder || features.notes) {
             if (!busy) (item.target as? DeliveryTarget.Message)?.let { AudienceNotice(store, workspace, it.chat, item.content) }
-            Field(item.content, { edit(item.copy(content = it)) }, stringResource(if (reminder) R.string.reminder_note else R.string.message),
+            if (reminder) Field(item.content, { edit(item.copy(content = it)) }, stringResource(R.string.reminder_note),
                 maxLines = 6, enabled = !busy)
+            else composer?.let { SavedMessageInput(store, it, busy) }
             if (!reminder) MessageCounter(item.content.messageLength(), features.messageLimit)
             else features.noteLimit?.let { limit ->
                 val count = item.content.codePointCount(0, item.content.length)
@@ -111,7 +118,7 @@ private fun DeliveryEditor(item: Delivery, busy: Boolean, store: WorkspaceStore,
                 })
                 RuleChoice("$label\n${clock.global(time)}", item.at == time.toEpochSecond(), !busy) {
                     adjusted = false
-                    edit(item.copy(at = time.toEpochSecond()))
+                    changeTime(time.toEpochSecond())
                 }
             }
         }

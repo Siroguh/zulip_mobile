@@ -1285,6 +1285,7 @@
     <string name="attach">Attach to draft</string>
     <string name="attach_edit">Insert into edit</string>
     <string name="preview_message">Preview message</string>
+    <string name="preview_with_zulip">Preview with Zulip</string>
     <string name="hide_preview">Hide preview</string>
     <string name="add_call">Add call link</string>
     <string name="create_poll">Create poll</string>

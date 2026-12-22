@@ -80,6 +80,7 @@ class ComposerTools(
     private var request: Job? = null
     private val access = FileAccess(scope)
     private var picker: String? = null
+    internal val inUse get() = picker != null || mutable.value != null
 
     fun close() {
         request?.cancel()

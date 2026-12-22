@@ -15607,6 +15607,242 @@ class WorkspaceTest {
 
     private fun document(name: String, size: Long? = null) = Upload(name, "text/plain", size) { name.byteInputStream() }
 
+    @Test fun `scheduled tools preserve time and selection and only save a complete reviewed upload on request`() = runTest {
+        val item = Delivery(DeliveryTarget.Message(second), "Plan\nLater", 3165826990, 7, rendered = "<p>Old</p>")
+        val base = Client().apply { deliveries = listOf(item) }
+        val uploads = mutableListOf<String>()
+        val writes = mutableListOf<Delivery>()
+        val store = WorkspaceStore(object : ChatClient by base {
+            override suspend fun upload(file: Upload): Attachment {
+                uploads.add(file.name)
+                if (uploads.size == 2) throw ChatFailure(Problem.Network)
+                return Attachment(file.name, "/user_uploads/1/${uploads.size}")
+            }
+            override suspend fun schedule(delivery: Delivery): ScheduleReceipt {
+                writes.add(delivery)
+                return ScheduleReceipt(requireNotNull(delivery.id))
+            }
+        }, this)
+        val sync = store.startRefreshing()
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("Local reply"))
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel)))))
+        val schedule = store.schedule
+        schedule.open(ScheduleKind.Messages)
+        advanceUntilIdle()
+        schedule.edit(item)
+        val editor = requireNotNull(schedule.composer)
+        val formatted = Selection(item.content, 0, 4).format(Format.Bold)
+        editor.change(formatted)
+        val later = item.at + 60
+        schedule.edit(schedule.state.value!!.editing!!.copy(at = later))
+        assertSame(editor, schedule.composer)
+        assertEquals(formatted, editor.selection.value)
+        val tools = editor.tools
+        tools.selectFiles(2) { document(if (it == 0) "A" else "B") }
+        val review = tools.panel.first { it is ComposerPanel.Files } as ComposerPanel.Files
+        tools.upload(review)
+        advanceUntilIdle()
+        val failed = tools.panel.value as ComposerPanel.Files
+        assertEquals(Problem.Network, failed.problem)
+        assertEquals(formatted, editor.selection.value)
+        schedule.save()
+        tools.upload(failed, confirmed = true)
+        advanceUntilIdle()
+        assertEquals(listOf("A", "B", "B"), uploads)
+        val attached = "**Plan**\n[A](/user_uploads/1/1)\n[B](/user_uploads/1/3)"
+        val expected = Selection("$attached\nLater", attached.length)
+        assertEquals(expected, editor.selection.value)
+        assertTrue(writes.isEmpty())
+        schedule.save()
+        advanceUntilIdle()
+        assertEquals(item.copy(content = expected.text, at = later, rendered = null), writes.single())
+        assertNull(schedule.composer)
+        assertFalse(editor.change(formatted))
+        assertEquals("Local reply", store.state.value.draft)
+        assertEquals(0, base.sends)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `an unaddressed server edit owns snippets uploads and preview and survives a rejected save`() = runTest {
+        val draft = SavedText.Draft(7, "old text", null, 123)
+        val snippet = SavedText.Snippet(4, "New", "Greeting")
+        val file = OwnedFile(5, Attachment("notes", "/user_uploads/1/notes"), 4, 100, emptyList())
+        val base = Client().apply { savedItems = listOf(draft, snippet) }
+        val writes = mutableListOf<SavedText>()
+        val previews = mutableListOf<Conversation?>()
+        val store = WorkspaceStore(object : ChatClient by base {
+            override suspend fun files() = UploadSnapshot(listOf(file))
+            override suspend fun renderPreview(text: String, destination: Conversation?): String {
+                previews.add(destination)
+                return "<p>Preview</p>"
+            }
+            override suspend fun save(entry: SavedText): Long {
+                writes.add(entry)
+                if (writes.size == 1) throw ChatFailure(Problem.Network)
+                return requireNotNull(entry.id)
+            }
+        }, this)
+        val sync = store.startRefreshing()
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit(draft.text))
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.Preferences(emptyMap(), featureLevel = 525)))
+        advanceUntilIdle()
+        val library = store.library
+        library.edit(draft)
+        val editor = requireNotNull(library.composer)
+        val target = SnippetTarget(store.state.value.visit, null, Selection(draft.text, 0, 3))
+        editor.change(target.selection)
+        editor.snippets.open(CollectionKind.Snippets, target)
+        advanceUntilIdle()
+        assertNull(store.pickSnippet(snippet, target))
+        val inserted = requireNotNull(editor.pickSnippet(snippet, target))
+        editor.change(inserted)
+        assertEquals("New text", inserted.text)
+        editor.uploads.open()
+        advanceUntilIdle()
+        editor.uploads.change(UploadView(selected = file.id))
+        editor.attachUpload(file)
+        val expected = Selection("New text", 8).insertBlock(file.attachment.markdown())
+        assertEquals(expected, editor.selection.value)
+        assertNull(store.uploads.state.value)
+        editor.tools.preview(expected.text, destination = editor.chat)
+        advanceUntilIdle()
+        assertNull(previews.single())
+        assertEquals(ComposerPanel.Preview("<p>Preview</p>"), editor.tools.panel.value)
+        editor.tools.close()
+        assertTrue(writes.isEmpty())
+        library.save()
+        advanceUntilIdle()
+        assertSame(editor, library.composer)
+        assertEquals(Problem.Network, library.state.value!!.problem)
+        assertEquals(expected, editor.selection.value)
+        library.save()
+        advanceUntilIdle()
+        assertEquals(2, writes.size)
+        val saved = writes.last() as SavedText.Draft
+        assertEquals(draft.copy(text = expected.text, timestamp = saved.timestamp), saved)
+        assertNull(library.composer)
+        assertEquals(draft.text, store.state.value.draft)
+        assertEquals(0, base.sends)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `closing a saved editor releases grants and late results cannot follow the same ID into a new edit`() = runTest {
+        val base = Client()
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val store = WorkspaceStore(object : ChatClient by base {
+            override suspend fun upload(file: Upload): Attachment {
+                started.complete(Unit)
+                withContext(NonCancellable) { finish.await() }
+                return base.upload(file)
+            }
+        }, this)
+        val sync = store.startRefreshing()
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("Keep"))
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel)))))
+        advanceUntilIdle()
+        val draft = SavedText.Draft(4, "Keep", first, 123)
+        val library = store.library
+        var releases = 0
+        library.edit(draft)
+        val picker = requireNotNull(library.composer).tools
+        assertTrue(picker.startPicker("old") { releases++ })
+        library.back()
+        library.edit(draft)
+        val editor = requireNotNull(library.composer)
+        picker.picked("old", 1, false) { error("stale picker") }
+        assertEquals(1, releases)
+        editor.tools.selectFiles(1, release = { releases++ }) { document("note") }
+        started.await()
+        assertFalse(editor.change(Selection("overwritten", 0)))
+        library.back()
+        library.edit(draft)
+        finish.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(2, releases)
+        assertNull(editor.tools.panel.value)
+        assertFalse(editor.canAttach())
+        assertNotSame(editor, library.composer)
+        assertEquals(draft, library.state.value!!.editing)
+        assertEquals("Keep", store.state.value.draft)
+        assertEquals(0, base.sends)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `identical server drafts on different accounts do not share a picker or attachment destination`() = runTest {
+        val accounts = Workspaces(this)
+        val base = Client()
+        val other = Client()
+        val draft = SavedText.Draft(7, "Same", null, 123)
+        val one = accounts.open("one", base)
+        val two = accounts.open("two", other)
+        val sync = one.startRefreshing()
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered))
+        advanceUntilIdle()
+        one.library.edit(draft)
+        val old = requireNotNull(one.library.composer)
+        var released = false
+        assertTrue(old.tools.startPicker("one") { released = true })
+        sync.cancelAndJoin()
+        two.startRefreshing()
+        runCurrent()
+        other.updates.emit(setOf(Change.Registered))
+        advanceUntilIdle()
+        two.library.edit(draft)
+        val current = requireNotNull(two.library.composer)
+        current.tools.picked("one", 1, false) { error("wrong account") }
+        accounts.remove(WorkspaceId("one", base.me.id))
+        old.tools.picked("one", 1, false) { error("removed account") }
+        advanceUntilIdle()
+        assertTrue(released)
+        assertNull(current.tools.panel.value)
+        assertTrue(current.canAttach())
+        assertEquals(draft, two.library.state.value!!.editing)
+        assertEquals(0, base.sends + other.sends)
+        accounts.remove(WorkspaceId("two", other.me.id))
+    }
+
+    @Test fun `saved paste conversion replaces only the pasted range and rejects a revoked destination`() = runTest {
+        val base = Client()
+        val store = WorkspaceStore(base, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        val allowed = Change.Subscriptions(listOf(Subscription(channel)))
+        base.updates.emit(setOf(Change.Registered, allowed))
+        advanceUntilIdle()
+        store.schedule.create(DeliveryTarget.Message(first), "before after")
+        val editor = requireNotNull(store.schedule.composer)
+        val before = Selection("before after", 7)
+        val after = before.insert("x".repeat(2000))
+        editor.change(after)
+        editor.convertPaste(requireNotNull(PastedText.from(before, after)))
+        val review = editor.tools.panel.first { it is ComposerPanel.Files } as ComposerPanel.Files
+        val denied = Subscription(channel, posting = PostingRules(post = GroupPermission(emptySet(), emptySet())))
+        base.updates.emit(setOf(Change.Subscriptions(listOf(denied))))
+        advanceUntilIdle()
+        editor.tools.upload(review)
+        advanceUntilIdle()
+        val failed = editor.tools.panel.value as ComposerPanel.Files
+        assertEquals(Problem.Forbidden, failed.problem)
+        assertEquals(after, editor.selection.value)
+        base.updates.emit(setOf(allowed))
+        advanceUntilIdle()
+        editor.tools.upload(failed)
+        advanceUntilIdle()
+        assertEquals(before.insert("[pasted-text.txt](/user_uploads/1/a/b/file)"), editor.selection.value)
+        store.schedule.back()
+        assertEquals(0, base.scheduled)
+        assertEquals(0, base.sends)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `a lost upload response keeps completed links and requires confirmation for just the interrupted file`() = runTest {
         val client = Client()
         val writes = mutableListOf<String>()

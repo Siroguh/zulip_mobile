@@ -39,14 +39,17 @@ import kotlinx.coroutines.withContext
 import java.time.*
 
 @Composable
-internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, preferences: PreferenceState, chat: Conversation,
+internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, preferences: PreferenceState, chat: Conversation?,
                                       allowed: Boolean, view: Inspection? = null, submit: () -> Unit,
                                       expanded: Boolean = false, expand: (() -> Unit)? = null,
+                                      saved: SavedComposer? = null, saving: Boolean = false,
                                       focus: FocusRequester = remember { FocusRequester() },
                                       editor: MutableState<TextFieldValue?> = remember(view?.id) { mutableStateOf(null) }) {
-    val edit = view?.edit
+    val edit = saved?.selection?.collectAsStateWithLifecycle()?.value ?: view?.edit
     val text = edit?.text ?: state.draft
-    val busy = view != null && state.changing != null
+    val busy = saving || view != null && state.changing != null
+    val reply = saved == null && view == null
+    val tools = saved?.tools ?: if (view == null) store.composer else store.editTools
     var editing by editor
     val value = editing?.takeIf { it.text == text } ?: TextFieldValue(text,
         if (edit == null) TextRange(text.length) else TextRange(edit.start, edit.end))
@@ -69,10 +72,10 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     val plain = applied?.plain?.takeUnless { it == selection }
     if (paste != null && applied == null) SideEffect { paste = null }
     val dismissed = dismissal == selection
-    var keys by remember(chat.key) { mutableStateOf(false) }
+    var keys by remember(chat?.key) { mutableStateOf(false) }
     var composing by remember(store, state.visit) { mutableStateOf(false) }
     if (keys) SendKeys(preferences, store.preferences::set) { keys = false }
-    val active = !busy && (view != null || state.inspection == null)
+    val active = !busy && (!reply || state.inspection == null)
     val cursor = if (focused && !dismissed && active) selection else null
     val channels = remember(state.subscriptions) { state.channels }
     val mention = remember(cursor) { cursor?.mentionQuery() }
@@ -83,10 +86,11 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
         cursor?.channelQuery(channels, (chat as? Conversation.Thread)?.channel)
     }
     fun change(next: TextFieldValue) {
+        if (saved != null && !saved.change(Selection(next.text, next.selection.min, next.selection.max))) return
         if (next.text != value.text || next.selection != value.selection) dismissal = null
         editing = next
         if (view != null) store.updateEdit(view, Selection(next.text, next.selection.min, next.selection.max))
-        else if (next.text != value.text) {
+        else if (reply && next.text != value.text) {
             store.dispatch(Action.Edit(next.text))
             store.dispatch(Action.Typing())
         }
@@ -99,7 +103,8 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
         val result = withContext(Dispatchers.Default) { applied.finish() }
         // An IME event or a send can beat recomposition. Recheck both the field and the store.
         val live = store.state.value
-        val current = if (view == null) live.inspection == null && live.draft == selection.text
+        val current = if (saved != null) saved.editable(selection)
+            else if (view == null) live.inspection == null && live.draft == selection.text
             else live.changing == null && live.inspection?.info === view.info && live.inspection?.edit == selection
         if (paste !== applied) return@LaunchedEffect
         if (editing != value || !current || live.visit != state.visit || !focused || store.composer.linkifiers.value != rules) {
@@ -131,6 +136,7 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
         change(if (list == null) next else TextFieldValue(list.text, TextRange(list.start)))
     }
     fun transform(action: (Selection) -> Selection) {
+        if (saved != null && !saved.editable(selection)) return
         val result = action(selection)
         change(TextFieldValue(result.text, TextRange(result.start, result.end)))
         focus.requestFocus()
@@ -149,24 +155,30 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     }
     val snippetTarget = SnippetTarget(state.visit, view?.id, selection)
     val snippets = LocalSavedFeatures.current.available(CollectionKind.Snippets)
+    val library = saved?.snippets ?: store.library
     fun openSnippets() {
-        if (active && snippets) store.library.open(CollectionKind.Snippets, snippetTarget)
+        if (active && snippets) library.open(CollectionKind.Snippets, snippetTarget)
     }
-    if (active) LibraryDialog(store.library, chat, text, snippetTarget) { entry ->
-        store.pickSnippet(entry, snippetTarget)?.let { next -> transform { next } }
+    if (active) LibraryDialog(store, library, chat, text, snippetTarget) { entry ->
+        val next = if (saved != null) saved.pickSnippet(entry, snippetTarget) else store.pickSnippet(entry, snippetTarget)
+        if (next != null) transform { next }
     }
     fun trigger(prefix: String) = transform { selection ->
         val previous = selection.text.getOrNull(selection.start - 1)
         selection.insert(if (previous == null || previous.isWhitespace()) prefix else " $prefix")
     }
-    val calls by store.calls.options.collectAsStateWithLifecycle()
-    val canAttach = active && store.canAttachUpload(view?.id)
-    val gifProvider by store.gifs.available.collectAsStateWithLifecycle()
-    val gifPanel by store.gifs.panel.collectAsStateWithLifecycle()
+    val callLinks = saved?.calls ?: store.calls
+    val calls by callLinks.options.collectAsStateWithLifecycle()
+    fun writable() = saved?.canAttach() ?: store.canAttachUpload(view?.id)
+    val posting = saved?.posting?.collectAsStateWithLifecycle()?.value
+    val canAttach = active && posting == null && writable()
+    val gifs = saved?.gifs ?: store.gifs
+    val gifProvider by gifs.available.collectAsStateWithLifecycle()
+    val gifPanel by gifs.panel.collectAsStateWithLifecycle()
     gifPanel?.takeIf { it.target.editing == view?.id }?.let { panel ->
-        if (!canAttach || panel.target != snippetTarget) LaunchedEffect(panel) { store.gifs.close() }
-        else GifPickerDialog(panel, store.gifs, state.previews.images) { item ->
-            store.gifs.choose(item, snippetTarget)?.let { next -> transform { next } }
+        if (!canAttach || panel.target != snippetTarget) LaunchedEffect(panel) { gifs.close() }
+        else GifPickerDialog(panel, gifs, state.previews.images) { item ->
+            gifs.choose(item, snippetTarget)?.let { next -> transform { next } }
         }
     }
     fun openGifs() {
@@ -175,10 +187,10 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
             val full = android.icu.util.ULocale.addLikelySubtags(android.icu.util.ULocale.forLanguageTag(language))
             "${full.language}_${full.country}"
         } else language
-        store.gifs.open(snippetTarget, locale)
+        gifs.open(snippetTarget, locale)
     }
-    CallDialog(store.calls, view?.id) { label, url ->
-        if (store.canAttachUpload(view?.id)) transform { it.insertCall(label, url) }
+    CallDialog(callLinks, view?.id) { label, url ->
+        if (writable()) transform { it.insertCall(label, url) }
     }
     if (emojiPicker) EmojiPicker({ emojiPicker = false }) { choice ->
         emojiPicker = false
@@ -205,7 +217,7 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
                     insertFormatted(formatted)
                     return@onPreviewKeyEvent true
                 }
-                return@onPreviewKeyEvent context.pasteFiles(if (view == null) store.composer else store.editTools, keyboard = true, clip = clip)
+                return@onPreviewKeyEvent context.pasteFiles(tools, keyboard = true, clip = clip)
             }
             Key.V if event.isShiftPressed && !event.isAltPressed -> {
                 if (active && event.nativeKeyEvent.repeatCount == 0) {
@@ -250,9 +262,9 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
         HorizontalDivider(color = palette.outlineVariant)
     }
     val schedule by store.schedule.state.collectAsStateWithLifecycle()
-    val write: (() -> Unit)? = if (active && view == null && store.writer != null) ({ composing = true }) else null
-    if (write != null) WriterPanel(store, state, chat, composing, write) { composing = false }
-    if (active && schedule == null) AudienceNotice(store, state, chat, text,
+    val write: (() -> Unit)? = if (active && reply && store.writer != null) ({ composing = true }) else null
+    if (write != null && chat != null) WriterPanel(store, state, chat, composing, write) { composing = false }
+    if (active && schedule == null && saved == null && chat != null) AudienceNotice(store, state, chat, text,
         visible = mention == null && link == null && emoji == null && code == null)
     if (code != null) {
         CodeSuggestions(code, dismiss = { dismissal = selection }, change = { next -> transform { next } })
@@ -268,7 +280,7 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
         Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton({
                 paste = applied?.stop()
-                store.convertPaste(conversion, state.visit, view?.id)
+                if (saved != null) saved.convertPaste(conversion) else store.convertPaste(conversion, state.visit, view?.id)
             }, Modifier.weight(1f).heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.convert_paste), Modifier.fillMaxWidth(), style = type.labelMedium)
             }
@@ -282,7 +294,7 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
             }
             Tool(R.drawable.ms_close, stringResource(R.string.close)) { paste = null }
         }
-    } else if (mention == null && link == null && emoji == null && code == null && header == null && focused && active) key(chat.key) {
+    } else if (mention == null && link == null && emoji == null && code == null && header == null && focused && active) key(chat?.key) {
         if (rules.isNotEmpty() && applied?.pending == null) key(shortcuts) {
             LinkSuggestion(value, shortcuts) { result -> transform { result }; dismissal = result }
         }
@@ -291,8 +303,8 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
         FormattingBar(selection, header, write, { toolbarFocused = it }) { next -> transform { next } }
     }
     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (view == null || !busy) ComposerMenu(store, view != null, text, write = write,
-            chat = chat, startAnother = if (view != null || busy || text.isBlank()) null else { draft ->
+        if (reply || !busy) ComposerMenu(store, !reply, text, write = write, saved = saved,
+            chat = chat, startAnother = if (!reply || busy || text.isBlank()) null else { draft ->
                 if (store.putAside(draft, state.visit)) {
                     focus.requestFocus()
                     keyboard?.show()
@@ -300,7 +312,7 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
             },
             uploadLimitMiB = state.uploadLimitMiB, canAttach = canAttach, emoji = { emojiPicker = true },
             gif = if (gifProvider != null) ::openGifs else null,
-            call = if (calls == null || !canAttach) null else { { store.calls.open(view?.id) } },
+            call = if (calls == null || chat == null || !canAttach) null else { { callLinks.open(view?.id) } },
             widget = { if (text.isBlank() && !busy) change(TextFieldValue(it, TextRange(it.length))) },
             format = ::apply, pasteFormatted = ::pasteFormatted, pasteFormula = {
                 val formula = context.readClip().formula(selection)
@@ -309,8 +321,8 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
             }, globalTime = { timePicker = true },
             action = { transform(Selection::toggleAction) }, snippets = if (snippets && active) ::openSnippets else null,
             mention = { trigger("@") }, channelLink = { trigger("#") },
-            sendKeys = if (preferences.enterSends == null) null else { { keys = true } },
-            sendLater = if (!allowed || state.sending || view != null) null else { { store.dispatch(Action.SendLater) } },
+            sendKeys = if (saved != null || preferences.enterSends == null) null else { { keys = true } },
+            sendLater = if (!allowed || state.sending || !reply) null else { { store.dispatch(Action.SendLater) } },
             expand = expand.takeUnless { busy || expanded })
         if (expanded) {
             Tool(R.drawable.ms_alternate_email, stringResource(R.string.mention_person_group)) { trigger("@") }
@@ -318,6 +330,9 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
             Spacer(Modifier.weight(1f))
             SendButton(allowed && !busy, busy, submit)
             Spacer(Modifier.width(8.dp))
+        } else if (saved != null) {
+            Field(value, ::input, stringResource(R.string.saved_content), field.weight(1f),
+                KeyboardOptions.Default, maxLines = 9, enabled = !busy) {}
         } else if (view == null) {
             MessageField(value, busy, allowed, preferences.enterSends, field.weight(1f), ::input, submit)
         } else {

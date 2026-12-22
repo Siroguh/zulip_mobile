@@ -477,7 +477,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         NewTopic(channel, state.topicRules, state.topicPolicy(channel), state.newTopicIssue(channel),
             close = { composing = null }, open = ::composeIn)
     }
-    LibraryDialog(store.library, (screen as? Screen.Thread)?.chat, state.draft)
+    LibraryDialog(store, store.library, (screen as? Screen.Thread)?.chat, state.draft)
     if (state.browsingDrafts) LocalDraftDialog(store, state, session.demo) { store.browseDrafts(false) }
     ScheduleDialog(store, state)
     UploadsDialog(store, state)

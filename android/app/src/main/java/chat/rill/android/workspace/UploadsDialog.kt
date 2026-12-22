@@ -24,11 +24,12 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
-internal fun UploadsDialog(store: WorkspaceStore, state: Workspace) {
-    val uploads = store.uploads
+internal fun UploadsDialog(store: WorkspaceStore, state: Workspace, saved: SavedComposer? = null) {
+    val uploads = saved?.uploads ?: store.uploads
     val current by uploads.state.collectAsStateWithLifecycle()
     val panel = current ?: return
-    val editing = state.inspection?.detail == Detail.Edit
+    val posting = saved?.posting?.collectAsStateWithLifecycle()?.value
+    val editing = saved != null || state.inspection?.detail == Detail.Edit
     val file = panel.selected
     val data = panel.snapshot
     val list = rememberLazyListState()
@@ -62,7 +63,11 @@ internal fun UploadsDialog(store: WorkspaceStore, state: Workspace) {
             }
             when {
                 file != null -> UploadDetails(file, panel.busy, state.mutesLoaded, uploads::message, editing,
-                    if (editing || state.screen is Screen.Thread) store::attachUpload else null, store.canAttachUpload()) { deleting = true }
+                    when {
+                        saved != null -> saved::attachUpload
+                        editing || state.screen is Screen.Thread -> store::attachUpload
+                        else -> null
+                    }, posting == null && (saved?.canAttach() ?: store.canAttachUpload())) { deleting = true }
                 data != null -> UploadList(data, panel.view, list, panel.busy, uploads::change, uploads::refresh)
                 !panel.busy -> TextButton(uploads::refresh) { Text(stringResource(R.string.retry)) }
             }

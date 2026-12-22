@@ -64,6 +64,12 @@ class GifPicker(private val scope: CoroutineScope, private val valid: (SnippetTa
     private val images = Semaphore(3)
     private var request: Job? = null
 
+    /** Share the current provider, but never a search or its insertion target. */
+    internal fun forEditor(valid: (SnippetTarget) -> Boolean) = GifPicker(scope, valid).also {
+        it.source = source
+        it.provider.value = provider.value
+    }
+
     internal fun apply(changes: Set<Change>) {
         if (Change.Registered !in changes && Change.Disconnected !in changes && Change.GifSettings !in changes &&
             Change.AccessDenied !in changes) return

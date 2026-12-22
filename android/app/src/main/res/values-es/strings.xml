@@ -1286,6 +1286,7 @@
     <string name="attach">Adjuntar al borrador</string>
     <string name="attach_edit">Insertar en el mensaje en edición</string>
     <string name="preview_message">Vista previa del mensaje</string>
+    <string name="preview_with_zulip">Vista previa con Zulip</string>
     <string name="hide_preview">Ocultar vista previa</string>
     <string name="add_call">Añadir enlace de llamada</string>
     <string name="create_poll">Crear encuesta</string>

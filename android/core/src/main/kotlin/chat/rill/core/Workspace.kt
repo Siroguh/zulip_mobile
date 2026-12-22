@@ -1019,6 +1019,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
 
     private fun savedFeatures() = preferences.state.value.savedFeatures
+    private fun savedComposer(chat: Conversation?, text: String, active: () -> String?, change: (String) -> Unit): SavedComposer =
+        SavedComposer(client, scope, cache, ::savedFeatures, { current }, ::postingIssue, gifs, calls.options.value,
+            uploads::invalidate, chat, text, active, change)
+
+    private fun updateSavedComposers(changes: Set<Change>) {
+        schedule.composer?.apply(changes, calls.options.value)
+        library.composer?.apply(changes, calls.options.value)
+    }
     private val scheduledDrafts = ScheduledDrafts(client, drafts, ::postingIssue, allowed = { chat ->
         current.mutesLoaded && !drafts.sending(chat.key) && canReply(chat) && !chat.mutedDirect(current.mutedUsers)
     }) { draft ->
@@ -1028,7 +1036,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
     }
     val schedule = Schedule(client, scope, ::savedFeatures, broadcasts, cache, destinations = quotes, reclaim = scheduledDrafts::reclaim, canSend = ::canReply,
-        postingIssue = ::postingIssue, navigate = { chat, mark ->
+        postingIssue = ::postingIssue, openComposer = ::savedComposer, navigate = { chat, mark ->
         if (chat.mutedDirect(current.mutedUsers)) throw ChatFailure(Problem.Forbidden)
         push(Screen.Thread(chat, mark.messageId), returnReminder = mark.id)
     }) { chat, text ->
@@ -1037,7 +1045,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if ((current.screen as? Screen.Thread)?.chat?.key == chat.key) current = current.copy(draft = "", sendProblem = null)
         }
     }
-    val library: Library = Library(client, scope, ::savedFeatures, cache, draftsChanged = { draftSync.refresh() }) { entry ->
+    val library: Library = Library(client, scope, ::savedFeatures, cache, draftsChanged = { draftSync.refresh() },
+        openComposer = ::savedComposer) { entry ->
         val to = entry.to
         if (to != null && preferences.state.value.syncComposer) {
             if (current.mutesLoaded && !to.mutedDirect(current.mutedUsers) && drafts.openServer(to, entry)) {
@@ -1589,6 +1598,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 profiles.apply(setOf(Change.Disconnected))
                 playgrounds.apply(setOf(Change.Disconnected))
                 gifs.apply(setOf(Change.Disconnected))
+                updateSavedComposers(setOf(Change.Disconnected))
                 pushDevices.close()
                 organization.usage.close()
                 organization.deactivation.invalidate()
@@ -1763,6 +1773,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 request?.cancel()
                 current = current.copy(people = emptyList(), recipients = null, loading = false, problem = Problem.Forbidden)
             }
+            updateSavedComposers(changes)
             if (offline.value) {
                 deferredRefresh?.cancel()
                 conversationSearch.sync()
