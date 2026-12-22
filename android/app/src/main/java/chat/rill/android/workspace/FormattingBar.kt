@@ -19,7 +19,7 @@ import chat.rill.android.ui.Symbol
 import chat.rill.android.ui.palette
 import chat.rill.core.*
 
-internal enum class FormattingTool(val format: Format, @DrawableRes val icon: Int, @StringRes val label: Int) {
+internal enum class FormattingTool(val format: Format?, @DrawableRes val icon: Int, @StringRes val label: Int) {
     Bold(Format.Bold, R.drawable.ms_format_bold, R.string.md_bold),
     Italic(Format.Italic, R.drawable.ms_format_italic, R.string.md_italic),
     Strike(Format.Strike, R.drawable.ms_strikethrough_s, R.string.md_strike),
@@ -32,6 +32,12 @@ internal enum class FormattingTool(val format: Format, @DrawableRes val icon: In
     Diagram(Format.Mermaid, R.drawable.ms_account_tree, R.string.mermaid_diagram),
     Spoiler(Format.Spoiler, R.drawable.ms_visibility_off, R.string.spoiler),
     Divider(Format.Rule, R.drawable.ms_horizontal_rule, R.string.md_rule),
+    WriteWithOpenCode(null, R.drawable.ms_edit_square, R.string.write_opencode);
+
+    fun action(selection: Selection, write: (() -> Unit)?, change: (Selection) -> Unit): (() -> Unit)? {
+        val style = format ?: return write
+        return { change(selection.format(style)) }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,7 +51,8 @@ private fun FormatButton(@DrawableRes icon: Int, @StringRes title: Int, enabled:
 }
 
 @Composable
-internal fun FormattingBar(selection: Selection, header: Selection?, onFocus: (Boolean) -> Unit, change: (Selection) -> Unit) {
+internal fun FormattingBar(selection: Selection, header: Selection?, write: (() -> Unit)?,
+                           onFocus: (Boolean) -> Unit, change: (Selection) -> Unit) {
     val indent = remember(selection) { selection.indentList(true) }
     val outdent = remember(selection) { selection.indentList(false) }
     val scroll = rememberScrollState()
@@ -61,7 +68,8 @@ internal fun FormattingBar(selection: Selection, header: Selection?, onFocus: (B
             FormatButton(R.drawable.ms_format_indent_decrease, R.string.outdent, outdent != selection) { change(outdent) }
         }
         for (tool in FormattingTool.entries) {
-            FormatButton(tool.icon, tool.label) { change(selection.format(tool.format)) }
+            val action = tool.action(selection, write, change) ?: continue
+            FormatButton(tool.icon, tool.label, click = action)
         }
     }
 }

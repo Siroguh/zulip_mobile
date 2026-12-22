@@ -27,7 +27,7 @@
 - [x] Let users choose whether unlocked notifications show the sender, destination and message preview.
 - [ ] Open shared profile, channel settings and user group links in the matching account.
 - [ ] Label bots as “Bot” and omit online and offline indicators in direct message lists, conversation headers and other presence displays.
-- [ ] Add Write with OpenCode as the last action in the message formatting toolbar.
+- [x] Add Write with OpenCode as the last action in the message formatting toolbar.
 - [x] Sign in with an email and password, LDAP username, personal API key or browser SSO.
 - [x] Find accounts by email and open registration, invitation and password recovery links in the browser.
 - [x] Switch between accounts and sign out of one account without affecting the others.

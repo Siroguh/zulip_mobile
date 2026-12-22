@@ -250,9 +250,8 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
         HorizontalDivider(color = palette.outlineVariant)
     }
     val schedule by store.schedule.state.collectAsStateWithLifecycle()
-    if (active && view == null && store.writer != null) {
-        WriterPanel(store, state, chat, composing, { composing = true }, { composing = false })
-    }
+    val write: (() -> Unit)? = if (active && view == null && store.writer != null) ({ composing = true }) else null
+    if (write != null) WriterPanel(store, state, chat, composing, write) { composing = false }
     if (active && schedule == null) AudienceNotice(store, state, chat, text,
         visible = mention == null && link == null && emoji == null && code == null)
     if (code != null) {
@@ -289,11 +288,10 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
         }
     }
     if (active && (focused || toolbarFocused)) {
-        FormattingBar(selection, header, { toolbarFocused = it }) { next -> transform { next } }
+        FormattingBar(selection, header, write, { toolbarFocused = it }) { next -> transform { next } }
     }
     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (view == null || !busy) ComposerMenu(store, view != null, text,
-            write = if (view == null && active && store.writer != null) ({ composing = true }) else null,
+        if (view == null || !busy) ComposerMenu(store, view != null, text, write = write,
             chat = chat, startAnother = if (view != null || busy || text.isBlank()) null else { draft ->
                 if (store.putAside(draft, state.visit)) {
                     focus.requestFocus()
