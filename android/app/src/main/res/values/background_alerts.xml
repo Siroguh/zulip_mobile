@@ -13,6 +13,10 @@
     <string name="alert_mention">New mention</string>
     <string name="alert_open">Tap to open the latest message in Rill.</string>
     <string name="alert_open_message">Tap to open this message in Rill.</string>
+    <string name="alert_reply_sent">Reply sent.</string>
+    <string name="alert_reply_failed">Reply unconfirmed. Check Rill before sending again.</string>
+    <string name="alert_read_done">Marked as read through this message.</string>
+    <string name="alert_read_failed">Read status unconfirmed. Check the conversation in Rill.</string>
     <string name="alert_sample">Test notification</string>
     <string name="alert_sample_text">Rill can show alerts on this phone.</string>
     <string name="alert_sample_action">Show test notification</string>

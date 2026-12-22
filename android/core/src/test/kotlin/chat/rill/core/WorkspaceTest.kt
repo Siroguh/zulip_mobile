@@ -1303,6 +1303,27 @@ class WorkspaceTest {
         }
     }
 
+    @Test fun `notification changes refresh the foreground conversation without moving or sending its draft`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel))), Change.MutedUsers(emptySet())))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        store.dispatch(Action.Edit("Keep this draft"))
+        val before = store.state.value
+        client.newest = 4
+        store.notificationChanged(); advanceUntilIdle()
+        val after = store.state.value
+        assertEquals(4L, after.messages.last().id)
+        assertEquals(before.visit, after.visit); assertEquals(before.screen, after.screen)
+        assertEquals("Keep this draft", after.draft); assertEquals(0, client.sends)
+        sync.cancelAndJoin()
+        val count = client.fetches
+        store.notificationChanged(); advanceUntilIdle()
+        assertEquals(count, client.fetches)
+    }
+
     @Test fun `explicit mark unread saves the confirmed flag without invalidating the copy`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this, offlineStorage = OfflineStorage(OfflineSize.Small) { _, _ -> })

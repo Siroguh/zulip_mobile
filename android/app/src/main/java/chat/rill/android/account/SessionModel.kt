@@ -65,7 +65,16 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
     private var expiry: Job? = null
     internal val incoming = pending.asStateFlow()
 
-    init { restore() }
+    init {
+        restore()
+        viewModelScope.launch {
+            AndroidAlerts.changed.collect { slot ->
+                val id = saved.singleOrNull { it.slot == slot }?.id ?: return@collect
+                workspaces[id]?.notificationChanged()
+                unreads.invalidate(id)
+            }
+        }
+    }
 
     internal fun openAlert(identifier: String?) {
         val token = runCatching { java.util.UUID.fromString(identifier ?: return) }.getOrNull() ?: return

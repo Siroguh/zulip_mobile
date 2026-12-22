@@ -1401,6 +1401,15 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     val playgrounds = Playgrounds()
 
+    private var refreshAfterNotification: (() -> Unit)? = null
+
+    /** The notification used its own client. Leave drafts and navigation untouched;
+     * the live queue supplies authoritative unread counts, including partial reads. */
+    fun notificationChanged() {
+        cache.invalidateMessages()
+        if (cache.queue != null && (current.feed != null || current.screen is Screen.Topics)) refreshAfterNotification?.invoke()
+    }
+
     fun startRefreshing() = scope.launch {
         val generation = ++refreshGeneration
         var deferredRefresh: Job? = null
@@ -1439,12 +1448,15 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     load(silent = true, reconcile = replace, searchChanges = candidates?.takeIf { it.hasRevisions() })
             }
         }
+        // Use the queue's existing coalescing when the notification races a page load.
+        refreshAfterNotification = { refreshHistory(true, null) }
         typing.reset()
         availability.reset()
         client.changes().onCompletion {
             deferredRefresh?.cancel()
             if (refreshGeneration == generation) {
                 cancelResume()
+                refreshAfterNotification = null
                 previewRequest?.job?.cancel()
                 cache.clear()
                 guests.apply(setOf(Change.Disconnected))

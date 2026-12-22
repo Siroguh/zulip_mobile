@@ -13,6 +13,10 @@
     <string name="alert_mention">Nueva mención</string>
     <string name="alert_open">Pulsa para abrir el último mensaje en Rill.</string>
     <string name="alert_open_message">Pulsa para abrir este mensaje en Rill.</string>
+    <string name="alert_reply_sent">Respuesta enviada.</string>
+    <string name="alert_reply_failed">Envío sin confirmar. Comprueba Rill antes de repetirlo.</string>
+    <string name="alert_read_done">Se marcó como leído hasta este mensaje.</string>
+    <string name="alert_read_failed">Lectura sin confirmar. Revisa la conversación en Rill.</string>
     <string name="alert_sample">Notificación de prueba</string>
     <string name="alert_sample_text">Rill puede mostrar avisos en este teléfono.</string>
     <string name="alert_sample_action">Mostrar notificación de prueba</string>

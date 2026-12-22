@@ -66,6 +66,11 @@ class Zulip(http: OkHttpClient = OkHttpClient()) {
         return Api(transport, safe.origin, safe).unreadTotal(userId)
     }
 
+    suspend fun alertActions(account: Account, userId: Long): AlertActionStore {
+        val safe = Account.create(account.origin, account.email, account.key)
+        return Api(transport, safe.origin, safe).alertActions(userId)
+    }
+
     suspend fun pushRegistration(account: Account, userId: Long, removing: Boolean = false): PushRegistration {
         val safe = Account.create(account.origin, account.email, account.key)
         return Api(transport, safe.origin, safe).pushRegistration(userId, removing)
@@ -236,6 +241,14 @@ private suspend fun Call.awaitReply(): ApiResponse = suspendCancellableCoroutine
             }
         }
     })
+}
+
+internal suspend fun Api.alertActions(userId: Long): AlertActionStore {
+    val profile = verifyUser(userId)
+    val me = profile.person()
+    val client = ZulipClient(this, me, requireNotNull(account).origin.removePrefix("https://"), profile.bot)
+    return AlertActionStore(client, this::alertAccess, { target, muted -> alertConversation(me, target, muted) },
+        { chat, id, authorize -> markThrough(chat, me, id, authorize) })
 }
 
 @Serializable private data class LinkedMessage(val message: WireMessage)

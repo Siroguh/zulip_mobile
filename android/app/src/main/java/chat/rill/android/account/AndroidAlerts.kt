@@ -14,6 +14,7 @@ import chat.rill.core.*
 import chat.rill.server.Zulip
 import chat.rill.server.PushPayload
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
@@ -31,6 +32,7 @@ internal class AndroidAlerts(private val context: Context) {
         private const val MESSAGE = 1
         private const val SUMMARY = 2
         internal val writes = Mutex()
+        internal val changed = MutableSharedFlow<UUID>(extraBufferCapacity = AlertRecord.LIMIT)
     }
 
     fun channel() {
@@ -80,6 +82,9 @@ internal class AndroidAlerts(private val context: Context) {
             notification.setDeleteIntent(PendingIntent.getBroadcast(context, 0, dismiss, flags))
                 .setGroup(group).setGroupSummary(summary).setWhen(notice.posted).setOnlyAlertOnce(true)
                 .setGroupAlertBehavior(if (silent && !summary) Notification.GROUP_ALERT_SUMMARY else Notification.GROUP_ALERT_CHILDREN)
+            if (!summary && notice.actionable) notification.setAllowSystemGeneratedContextualActions(false)
+                .addAction(AlertCommandReceiver.action(context, notice.token, reply = true))
+                .addAction(AlertCommandReceiver.action(context, notice.token, reply = false))
         }
         manager.notify(tag, if (summary) SUMMARY else MESSAGE, notification.build())
     }
@@ -274,6 +279,13 @@ internal class AndroidAlerts(private val context: Context) {
         }
     }
 
+    private suspend fun commit(entry: StoredAccount, push: PushRecord?, before: AlertRecord, next: AlertRecord) =
+        withContext(NonCancellable) {
+            if (push?.alert != null) vault.savePush(entry, push.copy(alert = next))
+            else vault.saveAlerts(entry, next)
+            publish(requireNotNull(entry.slot), before, next)
+        }
+
     suspend fun consume(token: UUID, dismissGroup: Boolean = false): Pair<UUID, AlertTarget>? = writes.withLock {
         val since = device.alertsSince() ?: return@withLock null
         for (entry in vault.load()) {
@@ -281,13 +293,69 @@ internal class AndroidAlerts(private val context: Context) {
             val push = vault.push(entry)
             val record = push?.alert ?: vault.alerts(entry) ?: continue
             val (target, next) = record.consume(token, since, System.currentTimeMillis(), dismissGroup) ?: continue
-            withContext(NonCancellable) {
-                if (push?.alert != null) vault.savePush(entry, push.copy(alert = next))
-                else vault.saveAlerts(entry, next)
-                publish(slot, record, next)
-            }
+            commit(entry, push, record, next)
             return@withLock slot to target
         }
         null
+    }
+
+    private class Ticket(val entry: StoredAccount, val notice: AlertNotice, val since: Long, val device: Long?)
+
+    private suspend fun ticket(token: UUID): Ticket = writes.withLock {
+        check(context.unlocked() && allowed())
+        val since = checkNotNull(device.alertsSince())
+        for (entry in vault.load()) {
+            if (entry.slot == null || entry.id == null) continue
+            val push = vault.push(entry)
+            val record = push?.alert ?: vault.alerts(entry) ?: continue
+            val notice = record.action(token, since, System.currentTimeMillis()) ?: continue
+            return@withLock Ticket(entry, notice, since, push?.takeIf { it.alert != null }?.device)
+        }
+        throw ChatFailure(Problem.Forbidden)
+    }
+
+    /** Never hold the delivery lock over network I/O. Recheck the login, pause epoch
+     * and child after permission checks, then durably consume it before the first POST.
+     * Opening, dismissing, reading or replacing it during lookup cancels the write. */
+    suspend fun act(token: UUID, command: AlertCommand) = withContext<Unit>(Dispatchers.IO) {
+        val ticket = ticket(token)
+        val entry = ticket.entry
+        val slot = requireNotNull(entry.slot)
+        val id = requireNotNull(entry.id)
+        val target = ticket.notice.target
+        var claimed = false
+        try {
+            if (command is AlertCommand.Reply && command.text.isBlank()) throw ChatFailure(Problem.Rejected)
+            val store = Zulip().alertActions(entry.account, id.userId)
+            store.run(id, target, command) {
+                writes.withLock {
+                    val current = vault.load().singleOrNull { it.slot == slot && it.id == id }
+                    check(current != null && current.account.email == entry.account.email && current.account.key == entry.account.key)
+                    val push = vault.push(current)
+                    val record = checkNotNull(push?.alert ?: vault.alerts(current))
+                    check(push?.takeIf { it.alert != null }?.device == ticket.device && device.alertsSince() == ticket.since &&
+                        record.resumedAt == ticket.since && allowed() && context.unlocked())
+                    val now = System.currentTimeMillis()
+                    check(ticket.notice.remaining(now) > 0)
+                    if (!claimed) {
+                        check(record.action(token, ticket.since, now) == ticket.notice)
+                        check(manager.activeNotifications.any { it.id == MESSAGE && it.tag == ticket.notice.childTag(slot) })
+                        val next = checkNotNull(record.consume(token, ticket.since, now)).second
+                        commit(current, push, record, next)
+                        claimed = true
+                    }
+                    ensureActive()
+                    check(context.unlocked())
+                }
+            }
+            if (command == AlertCommand.Read) clear(slot, AlertRemoval(through = target))
+        } finally {
+            // Even a lost response may have changed the foreground feed or counts.
+            if (claimed) changed.tryEmit(slot)
+            else withContext(NonCancellable) {
+                // End Android's inline reply spinner on rejection or lookup failure.
+                withTimeoutOrNull(500) { consume(token) }
+            }
+        }
     }
 }

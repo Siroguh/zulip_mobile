@@ -24,6 +24,8 @@ import chat.rill.core.Setting
 import chat.rill.core.CollectionKind
 import chat.rill.core.ScheduleKind
 import chat.rill.core.ChatFailure
+import chat.rill.core.AlertAccess
+import chat.rill.core.AlertTarget
 import chat.rill.core.Problem
 import chat.rill.core.TopicVisibility
 import chat.rill.core.TopicRules
@@ -360,6 +362,30 @@ private fun Registration.topicRules(): TopicRules {
     return TopicRules(emptyTopic?.takeIf { level >= 334 && it.isNotBlank() }, empty,
         topicLength?.takeIf { it > 0 } ?: 60, noTopicAlias = level >= 370,
         summarize = if (level >= 350 && canSummarize) summarize.grant() else null)
+}
+
+/** A notification can outlive every foreground queue. Fetch only the permissions
+ * needed for this action and release the temporary registration before writing. */
+internal suspend fun Api.alertAccess(target: AlertTarget, reply: Boolean): AlertAccess {
+    val types = if (reply && target.participants == null) """["realm","muted_users","subscription"]"""
+        else """["realm","muted_users"]"""
+    val data = post("register", mapOf("event_types" to types, "fetch_event_types" to types, "include_subscribers" to "false",
+        "client_capabilities" to """{"empty_topic_name":true,"notification_settings_null":true}"""))
+    val queue = data.string("queue_id")?.takeIf { it.isNotBlank() } ?: throw ChatFailure(Problem.Server)
+    try {
+        data.requireApplied()
+        val snapshot = json.decodeFromJsonElement(Registration.serializer(), data)
+        if (snapshot.level < 366) throw ChatFailure(Problem.Forbidden)
+        featureLevel = snapshot.level
+        val muted = snapshot.muted?.mapTo(mutableSetOf()) { user ->
+            (user["id"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it > 0 }
+                ?: throw ChatFailure(Problem.Server)
+        } ?: throw ChatFailure(Problem.Server)
+        messageLimit = snapshot.messageLength?.takeIf { it > 0 } ?: 0
+        val direct = snapshot.messagePolicy().direct?.takeIf { it.authorize != null && it.start != null }
+        val joined = snapshot.subscriptions.orEmpty().filter { !it.archived && it.post.grant() != null }.map(Stream::subscription)
+        return AlertAccess(muted, messageLimit, direct, snapshot.topicRules(), joined)
+    } finally { releaseQueue(queue) }
 }
 
 private fun JsonObject.linkUpdates(): List<LinkUpdate> = when (string("type")) {

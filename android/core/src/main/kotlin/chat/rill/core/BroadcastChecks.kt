@@ -14,7 +14,7 @@ class BroadcastReview internal constructor(
 )
 
 private const val LARGE_AUDIENCE = 15
-private val wildcard = Regex("""@\*\*(all|everyone|stream|channel|topic)\*\*""")
+internal val wildcard = Regex("""@\*\*(all|everyone|stream|channel|topic)\*\*""")
 internal data class Wildcards(val channel: String?, val topic: Boolean)
 
 /** Use Zulip's rendering to tell a real wildcard from a Markdown example, escaped

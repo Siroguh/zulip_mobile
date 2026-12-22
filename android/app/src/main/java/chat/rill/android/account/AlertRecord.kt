@@ -11,6 +11,7 @@ internal data class AlertNotice(val target: AlertTarget, val posted: Long, val g
     fun remaining(now: Long) = if (now < posted) 0L else 86_400_000L - (now - posted)
     fun childTag(slot: UUID) = if (tag == null) slot.toString() else "$slot:$tag"
     fun groupTag(slot: UUID) = group?.let { "$slot:$it" }
+    val actionable get() = group != null && tag != null && (target.participants != null || target.topic != null)
 }
 
 internal data class AlertRecord(val through: Long, val checked: Long, val scope: AlertScope = AlertScope(),
@@ -26,6 +27,9 @@ internal data class AlertRecord(val through: Long, val checked: Long, val scope:
     fun live(since: Long, now: Long) = if (resumedAt != since) emptyList() else notices.filter { it.remaining(now) > 0 }
 
     fun forCheck(since: Long, now: Long) = AlertCursor(through, live(since, now).map { it.target })
+
+    // Summary and legacy tokens are for navigation only. Never fall back to a sibling.
+    fun action(token: UUID, since: Long, now: Long) = live(since, now).singleOrNull { it.actionable && it.token == token }
 
     fun consume(token: UUID, since: Long, now: Long, dismissGroup: Boolean = false): Pair<AlertTarget, AlertRecord>? {
         val active = live(since, now)
@@ -61,7 +65,7 @@ internal data class AlertRecord(val through: Long, val checked: Long, val scope:
     fun clear(removal: AlertRemoval, now: Long): AlertRecord {
         val remaining = notices.filter { it.remaining(now) > 0 && !removal.matches(it.target) }
         // A request already in flight may have observed an unread message we haven't posted yet.
-        val invalidate = removal.all || removal.topic != null || removal.ids.any { it > through }
+        val invalidate = removal.all || removal.topic != null || removal.through != null || removal.ids.any { it > through }
         return if (!invalidate && remaining == notices) this else copy(notices = remaining, revision = UUID.randomUUID())
     }
 

@@ -42,6 +42,13 @@ class AccountUnreads(private val scope: CoroutineScope, private val now: () -> L
         mutable.value = mutable.value.mapValues { (_, value) -> value.copy(loading = false) }
     }
 
+    /** A notification write can race a foreground snapshot or finish while paused. */
+    fun invalidate(id: WorkspaceId) {
+        checked.remove(id)
+        pending.remove(id)?.cancel()
+        if (id in mutable.value) refresh()
+    }
+
     fun refresh(force: Boolean = false) {
         if (timer == null) return
         for ((id, previous) in mutable.value) {

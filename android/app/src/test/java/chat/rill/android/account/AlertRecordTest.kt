@@ -13,6 +13,32 @@ class AlertRecordTest {
     private val cursor = AlertCursor(113, listOf(mention, dm, activity))
     private val record = AlertRecord(109, 100, scope).refresh(cursor, 0, 123)
 
+    @Test fun `only a current child can authorize an action and consumption survives a restart`() {
+        val child = record.notices.last()
+        assertEquals(child, record.action(child.token, 0, 124))
+        assertNull(record.action(requireNotNull(child.summaryToken), 0, 124))
+        assertNull(record.action(requireNotNull(child.tag), 0, 124))
+        assertNull(record.action(child.token, 1, 124))
+        assertNull(record.action(child.token, 0, child.posted + 86_400_000))
+        assertFalse(child.copy(group = null).actionable)
+        assertFalse(child.copy(target = activity.copy(topic = null)).actionable)
+        val claimed = requireNotNull(record.consume(child.token, 0, 124)).second
+        val restored = AlertRecord.decode(claimed.encode())
+        assertNull(restored.action(child.token, 0, 125))
+        assertNull(restored.consume(child.token, 0, 125))
+        assertEquals(listOf(mention, dm), restored.notices.map { it.target })
+    }
+
+    @Test fun `confirmed read clears earlier siblings but never later arrivals or a different DM group`() {
+        val newer = activity.copy(message = 114)
+        val other = dm.copy(message = 111, participants = setOf(1, 3, 5))
+        val saved = AlertRecord(109, 100, scope).refresh(AlertCursor(114, listOf(mention, other, dm, activity, newer)), 0, 123)
+        val read = saved.clear(AlertRemoval(through = activity), 124)
+        assertEquals(listOf(other, dm, newer), read.notices.map { it.target })
+        assertEquals(listOf(other, newer), read.clear(AlertRemoval(through = dm), 125).notices.map { it.target })
+        assertEquals(114L, read.through)
+    }
+
     @Test fun `each previous version preserves scope cursor and the existing slot-only tap`() {
         val token = UUID.randomUUID()
         val slot = UUID.randomUUID()

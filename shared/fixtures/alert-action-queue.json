@@ -1,0 +1,11 @@
+{
+  "result":"success", "msg":"", "queue_id":"notification-action", "last_event_id":-1,
+  "zulip_feature_level":530, "muted_users":[], "max_message_length":10000, "max_topic_length":60,
+  "realm_empty_topic_display_name":"general chat", "realm_topics_policy":"allow_empty_topic",
+  "realm_direct_message_permission_group":{"direct_members":[1],"direct_subgroups":[]},
+  "realm_direct_message_initiator_group":{"direct_members":[1],"direct_subgroups":[]},
+  "subscriptions":[
+    {"stream_id":20,"name":"design","can_send_message_group":5,"can_create_topic_group":8},
+    {"stream_id":60,"name":"support","can_send_message_group":{"direct_members":[1],"direct_subgroups":[]},"topics_policy":"empty_topic_only"}
+  ]
+}

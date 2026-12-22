@@ -9,9 +9,34 @@ private fun invalid(): Nothing = throw ChatFailure(Problem.Server)
 private fun JsonElement?.positive() = (this as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it > 0 } ?: invalid()
 private fun JsonObject.array(name: String) = get(name) as? JsonArray ?: invalid()
 
-internal suspend fun Api.verifyUser(me: Long) {
+internal suspend fun Api.verifyUser(me: Long): User {
     val profile = get<User>("users/me")
     if (profile.id != me || !profile.active || profile.deleted) throw ChatFailure(Problem.Credentials)
+    return profile
+}
+
+/** Require complete routing fields before constructing a conversation. In particular,
+ * Direct.of normalizes away self and duplicates, and a missing subject isn't general chat. */
+internal suspend fun Api.alertConversation(me: Person, target: AlertTarget, muted: Set<Long>): Conversation {
+    val narrow = """[{"operator":"is","operand":"unread"},{"operator":"is","operand":"muted","negated":true}]"""
+    val response = get<JsonObject>("messages", mapOf("message_ids" to "[${target.message}]", "narrow" to narrow,
+        "allow_empty_topic_name" to "true", "apply_markdown" to "false"))
+    response.requireApplied()
+    val row = response.array("messages").singleOrNull() as? JsonObject ?: invalid()
+    val sender = row["sender_id"].positive()
+    if (row["id"].positive() != target.message || sender == me.id || sender in muted || row.array("flags").any {
+            it !is JsonPrimitive || !it.isString || it.content == "read" || it.content == "collapsed"
+        }) throw ChatFailure(Problem.Forbidden)
+    fun text(field: String) = (row[field] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: invalid()
+    return when (text("type")) {
+        "private" -> {
+            val ids = row.array("display_recipient").map { (it as? JsonObject)?.get("id").positive() }
+            if (me.id !in ids || sender !in ids || ids.distinct().size != ids.size || ids.toSet() != target.participants) invalid()
+            Conversation.Direct.of(ids.map { Person(it, "") }, me)
+        }
+        "stream" -> Conversation.Thread(Channel(row["stream_id"].positive(), text("display_recipient")), text("subject"))
+        else -> invalid()
+    }
 }
 
 /** Since feature level 213, count includes followed and unmuted exceptions.

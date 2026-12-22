@@ -392,6 +392,10 @@ Select either or both, then **Turn on background checks** or **Update background
 
 Instant alerts and background checks group messages separately for each account, by channel and topic or by the full set of DM participants. Expand a group to open a specific message, or tap its summary to open the newest remaining message. Rill opens the matching account with automatic reading paused. Swipe away one alert or the whole group to dismiss it without marking messages read.
 
+Unlock the phone and expand an individual message alert to **Reply** or **Mark as read**. **Reply** sends to the original topic or everyone in the DM, leaves your draft alone and dismisses that alert. **Mark as read** covers the conversation up to and including the selected message. Later messages stay unread. Neither action switches the account open in Rill. Summaries and test notifications have no actions.
+
+Both actions need a connection. Rill checks the account and verifies that the message is still unread, unmuted and in the same conversation. Replies also require current posting permission. Open Rill to use wildcard mentions in a channel. Each action uses up the selected alert. If Rill can’t confirm the result, check the conversation before sending again. Rill never queues or retries an inline reply. A timed-out read can cover only part of a long conversation.
+
 Rill removes individual alerts when it confirms a read or deletion, receives a removal from Zulip or finds that a message no longer qualifies during a background check. Other messages in the conversation stay available. Each account keeps up to 20 message alerts for up to 24 hours each. Checking again doesn’t extend that time. An alert from an earlier app version can stay separate until opened, cleared or expired. Turning off delivery or signing out clears that account’s alerts and saved position.
 
 Alerts omit names, topics and message text. Android notification settings control permission and sound. **Show test notification** works in the demo too.

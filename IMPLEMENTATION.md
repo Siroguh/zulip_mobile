@@ -23,7 +23,7 @@
 - [x] Render nested emphasis, multi-paragraph quotes and section breaks in drafts, snippets, scheduled messages and OpenCode reviews.
 - [-] Register Android devices for real-time, end-to-end encrypted push notifications and unregister them on sign-out.
 - [x] Group Android notifications by conversation and clear individual alerts when messages are read or deleted.
-- [ ] Reply or mark a conversation read from its Android notification.
+- [x] Reply or mark a conversation read from its Android notification.
 - [ ] Let users choose whether unlocked notifications show the sender, destination and message preview.
 - [ ] Open shared profile, channel settings and user group links in the matching account.
 - [ ] Label bots as “Bot” and omit online and offline indicators in direct message lists, conversation headers and other presence displays.

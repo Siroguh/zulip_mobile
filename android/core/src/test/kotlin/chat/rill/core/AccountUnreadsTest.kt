@@ -11,6 +11,23 @@ class AccountUnreadsTest {
     private val second = first.copy(userId = 2)
     private val third = first.copy(origin = "https://two.example.org")
 
+    @Test fun `a notification invalidates an in flight check and the recent count while paused`() = runTest {
+        var calls = 0
+        val counts = AccountUnreads(backgroundScope, { testScheduler.currentTime }) {
+            val n = ++calls
+            withContext(NonCancellable) { delay(if (n == 1) 100 else 5) }
+            UnreadTotal(n)
+        }
+        counts.resume(setOf(first)); runCurrent()
+        counts.invalidate(first); advanceTimeBy(150)
+        assertEquals(UnreadTotal(2), counts.state.value[first]?.total)
+        counts.pause(); counts.invalidate(first); runCurrent()
+        assertEquals(2, calls)
+        counts.resume(setOf(first)); advanceTimeBy(10)
+        assertEquals(UnreadTotal(3), counts.state.value[first]?.total)
+        counts.pause()
+    }
+
     @Test fun `foreground checks are bounded coalesced and isolated by server and user`() = runTest {
         var active = 0
         var peak = 0

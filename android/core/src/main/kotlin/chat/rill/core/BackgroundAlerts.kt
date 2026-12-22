@@ -43,8 +43,9 @@ data class AlertCursor(val through: Long, val targets: List<AlertTarget> = empty
 /** Only positive confirmations invalidate alerts. This also covers mixed batches
  * where an edit or deletion forces the rest of the history to reload. */
 data class AlertRemoval(val ids: Set<Long> = emptySet(), val all: Boolean = false, val topic: String? = null,
-                        val afterAll: Set<Long> = emptySet()) {
-    fun matches(target: AlertTarget) = target.message in ids || all && target.message !in afterAll || topic != null && target.topic == topic
+                        val afterAll: Set<Long> = emptySet(), val through: AlertTarget? = null) {
+    fun matches(target: AlertTarget) = target.message in ids || all && target.message !in afterAll || topic != null && target.topic == topic ||
+        through != null && target.message <= through.message && target.conversation == through.conversation
 }
 
 internal fun Set<Change>.alertRemoval(readFlags: List<MessageUpdate.Flags>, updates: List<MessageUpdate>?,
