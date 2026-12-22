@@ -1,0 +1,8 @@
+{
+  "result":"success", "msg":"", "count":3,
+  "drafts":[
+    {"id":31,"type":"stream","to":[20],"topic":"","content":"General","timestamp":1767078900},
+    {"id":32,"type":"private","to":[5,1,4],"topic":"","content":"Small group","timestamp":1767078899},
+    {"id":33,"type":"private","to":[1],"topic":"","content":"Note","timestamp":1767078898}
+  ]
+}

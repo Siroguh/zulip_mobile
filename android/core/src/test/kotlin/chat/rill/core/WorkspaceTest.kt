@@ -14608,6 +14608,226 @@ class WorkspaceTest {
         assertEquals(false, preferences.state.value.privateExport)
     }
 
+    private inner class DraftClient(val source: Client = Client()) : ChatClient by source {
+        val writes = mutableListOf<SavedText.Draft>()
+        val deleted = mutableListOf<Long>()
+        var reads = 0
+        var offline = false
+        var onSave: suspend () -> Unit = {}
+        val on = Change.Preferences(mapOf(Preference.DraftSync to Setting.Toggle(true)), featureLevel = 87)
+        suspend fun register() = source.updates.emit(setOf(Change.Registered, on))
+        suspend fun changed() = source.updates.emit(setOf(Change.Saved(CollectionKind.Drafts)))
+        override suspend fun draftSnapshot(): List<SavedText.Draft> {
+            reads++
+            if (offline) throw ChatFailure(Problem.Network)
+            return source.savedItems.filterIsInstance<SavedText.Draft>()
+        }
+        override suspend fun save(entry: SavedText): Long {
+            val draft = entry as SavedText.Draft
+            writes.add(draft)
+            val id = draft.id ?: 40L + writes.size
+            source.savedItems = source.savedItems.filterNot { it.id == id } + draft.copy(id = id, text = draft.text.messageBody())
+            onSave()
+            return id
+        }
+        override suspend fun delete(kind: CollectionKind, id: Long) {
+            assertEquals(CollectionKind.Drafts, kind)
+            deleted.add(id)
+            source.savedItems = source.savedItems.filterNot { it.id == id }
+        }
+    }
+
+    @Test fun `only edits with advertised sync create a debounced draft and later edits patch the same id`() = runTest {
+        val client = DraftClient()
+        var disk = emptyList<LocalDraft>()
+        val store = WorkspaceStore(client, this, storage = DraftStorage(disk) { disk = it })
+        val job = store.startRefreshing(); runCurrent()
+        store.dispatch(Action.Open(first)); store.dispatch(Action.Edit("private"))
+        client.source.updates.emit(setOf(Change.Registered, client.on.copy(featureLevel = 86))); advanceUntilIdle()
+        store.dispatch(Action.Edit("unsupported")); advanceUntilIdle()
+        assertEquals(0, client.reads)
+        client.register(); advanceUntilIdle()
+        assertTrue(client.writes.isEmpty())
+        store.dispatch(Action.Edit("one")); advanceTimeBy(800)
+        store.dispatch(Action.Edit("\n  two \n")); advanceTimeBy(999)
+        assertTrue(client.writes.isEmpty())
+        advanceUntilIdle()
+        assertEquals("\n  two \n", store.state.value.draft)
+        assertNull(client.writes.single().id)
+        assertEquals(41L, disk.single().sync?.base?.id)
+        store.dispatch(Action.Edit("three")); store.dispatch(Action.Open(second)); advanceUntilIdle()
+        assertEquals(41L, client.writes.last().id)
+        assertEquals(first.key, client.writes.last().to?.key)
+        assertEquals("", store.state.value.draft)
+        store.dispatch(Action.Back); store.dispatch(Action.Edit("")); advanceUntilIdle()
+        assertEquals(listOf(41L), client.deleted)
+        assertTrue(store.localDrafts.value.isEmpty())
+        assertEquals(0, client.source.sends)
+        job.cancelAndJoin()
+    }
+
+    @Test fun `live draft edits advance a clean mirror but never replace concurrent local edits or recreate a deletion`() = runTest {
+        val client = DraftClient()
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing(); runCurrent(); client.register(); runCurrent()
+        store.dispatch(Action.Open(first)); store.dispatch(Action.Edit("initial")); advanceUntilIdle()
+        val original = client.source.savedItems.single() as SavedText.Draft
+        client.source.savedItems = listOf(original.copy(text = "remote")); client.changed(); advanceUntilIdle()
+        assertEquals("remote", store.state.value.draft)
+        store.dispatch(Action.Edit("local"))
+        val other = original.copy(text = "new remote")
+        client.source.savedItems = listOf(other); client.changed(); advanceUntilIdle()
+        assertEquals(DraftSyncIssue.Conflict, store.draftSyncIssues.value.values.single())
+        assertEquals("local", store.state.value.draft)
+        store.library.open(CollectionKind.Drafts); runCurrent(); store.library.use(other); advanceUntilIdle()
+        assertEquals("new remote", store.state.value.draft)
+        assertEquals("local", store.localDrafts.value.single { it.parked != null }.text)
+        client.source.savedItems = emptyList(); client.changed(); advanceUntilIdle()
+        assertEquals(DraftSyncIssue.Conflict, store.draftSyncIssues.value.values.single())
+        assertEquals("new remote", store.state.value.draft)
+        assertEquals(1, client.writes.size)
+        store.dispatch(Action.Edit("")); advanceUntilIdle()
+        assertTrue(client.deleted.isEmpty()); assertEquals(0, client.source.sends)
+        job.cancelAndJoin()
+    }
+
+    @Test fun `a cancelled create is journaled before dispatch and reconciled after restart without a duplicate or send`() = runTest {
+        val client = DraftClient()
+        var disk = emptyList<LocalDraft>()
+        client.onSave = {
+            assertEquals("first", disk.single().sync?.pending?.text)
+            awaitCancellation()
+        }
+        val store = WorkspaceStore(client, this, storage = DraftStorage(disk) { disk = it })
+        val job = store.startRefreshing(); runCurrent(); client.register(); runCurrent()
+        store.dispatch(Action.Open(first)); store.dispatch(Action.Edit("first")); advanceUntilIdle()
+        store.dispatch(Action.Edit("latest")); runCurrent(); job.cancelAndJoin()
+        assertEquals("latest", disk.single().text)
+        val copy = client.source.savedItems
+        client.source.savedItems = emptyList()
+        client.onSave = {}
+        val resumed = WorkspaceStore(client, this, storage = DraftStorage(disk) { disk = it })
+        val secondJob = resumed.startRefreshing(); runCurrent(); client.register(); advanceUntilIdle()
+        assertEquals(DraftSyncIssue.Unconfirmed, resumed.draftSyncIssues.value.values.single())
+        assertEquals(1, client.writes.size)
+        client.source.savedItems = copy; client.changed(); advanceUntilIdle()
+        assertEquals(listOf(null, 41L), client.writes.map { it.id })
+        assertEquals("latest", client.writes.last().text)
+        assertNull(disk.single().sync?.pending); assertEquals(0, client.source.sends)
+        secondJob.cancelAndJoin()
+    }
+
+    @Test fun `disconnection pauses drafts and disabling even briefly invalidates outstanding saves`() = runTest {
+        val client = DraftClient()
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing(); runCurrent(); client.register(); runCurrent()
+        store.dispatch(Action.Open(first)); store.dispatch(Action.Edit("before")); advanceTimeBy(500)
+        client.source.updates.emit(setOf(Change.Disconnected)); runCurrent()
+        store.dispatch(Action.Edit("offline")); advanceUntilIdle()
+        assertTrue(client.writes.isEmpty())
+        client.offline = true; client.register(); advanceUntilIdle()
+        assertEquals(DraftSyncIssue.Unavailable, store.draftSyncIssues.value.values.single())
+        client.offline = false; store.checkDraftSync(); advanceUntilIdle()
+        assertEquals("offline", client.writes.single().text)
+        store.dispatch(Action.Edit("keep locally"))
+        client.source.updates.emit(setOf(client.on.copy(draftsCleared = true))); advanceUntilIdle()
+        assertNull(store.localDrafts.value.single().sync)
+        assertEquals("keep locally", store.state.value.draft)
+        store.preferences.disableDraftSync(store.preferences.state.value); advanceUntilIdle()
+        store.dispatch(Action.Edit("disabled")); advanceUntilIdle()
+        assertEquals(1, client.writes.size); assertTrue(client.deleted.isEmpty())
+        job.cancelAndJoin()
+    }
+
+    @Test fun `an unrelated server copy is offered for review and successful delivery never deletes a changed copy`() = runTest {
+        val client = DraftClient()
+        val remote = SavedText.Draft(70, "independent", first, 123)
+        client.source.savedItems = listOf(remote)
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing(); runCurrent(); client.register(); runCurrent()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        assertTrue(first.key in store.serverDraftDestinations.value)
+        assertEquals("", store.state.value.draft)
+        store.dispatch(Action.Edit("new reply")); advanceUntilIdle()
+        assertEquals(DraftSyncIssue.Conflict, store.draftSyncIssues.value.values.single())
+        assertTrue(client.writes.isEmpty())
+        store.library.open(CollectionKind.Drafts); runCurrent(); store.library.use(remote); advanceUntilIdle()
+        store.dispatch(Action.Send); runCurrent()
+        client.source.savedItems = listOf(remote.copy(text = "different"))
+        client.changed(); advanceUntilIdle()
+        assertEquals(1, client.source.sends)
+        assertTrue(client.deleted.isEmpty()); assertTrue(client.writes.isEmpty())
+        assertEquals("new reply", store.localDrafts.value.single().text)
+        job.cancelAndJoin()
+    }
+
+    @Test fun `muted directs pause sync and a changed recipient set cannot inherit the server link`() = runTest {
+        val client = DraftClient()
+        val me = client.source.me
+        val person = Person(4, "Pat")
+        val direct = Conversation.Direct.of(listOf(person), me)
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing(); runCurrent(); client.register(); runCurrent()
+        store.dispatch(Action.Open(direct)); store.dispatch(Action.Edit("private reply"))
+        client.source.updates.emit(setOf(Change.MutedUsers(setOf(person.id)))); advanceUntilIdle()
+        assertTrue(client.writes.isEmpty())
+        client.source.updates.emit(setOf(Change.MutedUsers(emptySet()))); advanceUntilIdle()
+        assertEquals(direct.key, client.writes.single().to?.key)
+        val original = client.source.savedItems.single() as SavedText.Draft
+        val group = Conversation.Direct.of(listOf(me, person, Person(7, "Sam")), me)
+        client.source.savedItems = listOf(original.copy(to = group))
+        store.dispatch(Action.Edit("still private")); client.changed(); advanceUntilIdle()
+        assertEquals(DraftSyncIssue.Conflict, store.draftSyncIssues.value.values.single())
+        assertEquals("still private", store.localDrafts.value.single().text)
+        assertEquals(1, client.writes.size)
+        store.dispatch(Action.Edit("")); advanceUntilIdle()
+        assertTrue(client.deleted.isEmpty())
+        job.cancelAndJoin()
+    }
+
+    @Test fun `reset during an outstanding create preserves the latest text and never replays the write`() = runTest {
+        val client = DraftClient()
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing(); runCurrent(); client.register(); runCurrent()
+        val gate = CompletableDeferred<Unit>()
+        client.onSave = { gate.await() }
+        store.dispatch(Action.Open(first)); store.dispatch(Action.Edit("original")); advanceUntilIdle()
+        store.dispatch(Action.Edit("keep"))
+        client.source.savedItems = emptyList()
+        client.source.updates.emit(setOf(client.on.copy(draftsCleared = true))); runCurrent()
+        gate.complete(Unit); advanceUntilIdle()
+        assertEquals("keep", store.state.value.draft)
+        assertNull(store.localDrafts.value.single().sync)
+        assertEquals(1, client.writes.size)
+        assertTrue(client.deleted.isEmpty())
+        job.cancelAndJoin()
+    }
+
+    @Test fun `a late response follows its parked draft and only foreground account edits sync`() = runTest {
+        val client = DraftClient()
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing(); runCurrent(); client.register(); runCurrent()
+        val gate = CompletableDeferred<Unit>()
+        client.onSave = { gate.await() }
+        store.dispatch(Action.Open(first)); store.dispatch(Action.Edit("parked")); advanceUntilIdle()
+        val original = store.localDrafts.value.single()
+        assertTrue(store.putAside(original, store.state.value.visit))
+        store.dispatch(Action.Edit("new reply")); gate.complete(Unit); advanceUntilIdle()
+        assertEquals(listOf(null, null), client.writes.map { it.id })
+        store.dispatch(Action.Edit("updated")); advanceUntilIdle()
+        assertEquals(42L, client.writes.last().id)
+        assertEquals("parked", store.localDrafts.value.single { it.parked != null }.text)
+        store.dispatch(Action.Edit("paused")); job.cancelAndJoin()
+        val other = DraftClient()
+        val another = WorkspaceStore(other, this)
+        val visible = another.startRefreshing(); runCurrent(); other.register(); runCurrent()
+        another.dispatch(Action.Open(first)); another.dispatch(Action.Edit("elsewhere")); advanceUntilIdle()
+        assertEquals("elsewhere", other.writes.single().text)
+        assertEquals("updated", client.writes.last().text)
+        assertEquals(0, client.source.sends + other.source.sends)
+        visible.cancelAndJoin()
+    }
+
     @Test fun `disabling server drafts needs a current review and preserves local and in-progress text`() = runTest {
         val key = Preference.DraftSync
         val remote = SavedText.Draft(7, "Server", first, 123)

@@ -113,7 +113,8 @@ data class PreferenceState(
     val emojiSettings get() = reactionNames != null || emoticons != null || canChooseEmoji
     val draftSync get() = toggle(Preference.DraftSync)
     val privateExport get() = toggle(Preference.PrivateExport)
-    val savedFeatures get() = SavedFeatures(featureLevel, noteLimit, messageLimit, serverDrafts = draftSync != false)
+    val syncComposer get() = draftSync == true && saving != Preference.DraftSync && failed != Preference.DraftSync
+    val savedFeatures get() = SavedFeatures(featureLevel, noteLimit, messageLimit, serverDrafts = draftSync != false, syncComposer = syncComposer)
     fun available(key: Preference) = key in values && featureLevel >= key.since && notifications?.supports(key) != false
 
     fun accepts(key: Preference, value: Setting): Boolean {

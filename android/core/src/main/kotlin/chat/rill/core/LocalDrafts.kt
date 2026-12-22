@@ -15,7 +15,7 @@ data class SendAttempt(val id: UUID, val topic: String?, val started: Long = Sys
 
 data class LocalDraft(val chat: Conversation, val text: String, val retry: SendAttempt? = null, val problem: Problem? = null,
                       val sending: Boolean = false, val parked: UUID? = null, val redirect: TopicMove? = null,
-                      val unconfirmedSchedule: Long? = null, val offline: Boolean = false) {
+                      val unconfirmedSchedule: Long? = null, val offline: Boolean = false, val sync: DraftLink? = null) {
     init { require(!offline || parked != null && !sending && retry == null && unconfirmedSchedule == null) }
     val key get() = parked?.let { "parked:$it" } ?: chat.key
     val movable get() = !sending && retry?.uncertain != true && unconfirmedSchedule == null
@@ -23,8 +23,19 @@ data class LocalDraft(val chat: Conversation, val text: String, val retry: SendA
 }
 
 internal class LocalDrafts(scope: CoroutineScope, storage: DraftStorage?) {
+    var consumed: (LocalDraft) -> Unit = {}
     val writer = DraftWriter(scope, storage?.save)
-    private val items = storage?.initial.orEmpty().asReversed().associateByTo(linkedMapOf()) { it.key }
+    // Keep sync bookkeeping out of the editor's identity. Confirmations, move reviews and
+    // paste undo compare LocalDraft references and should survive a background save.
+    private val links = mutableMapOf<UUID, DraftLink>()
+    private fun LocalDraft.forEditor(): LocalDraft {
+        val link = sync ?: return this
+        links[link.token] = link
+        return copy(sync = DraftLink(link.token))
+    }
+    fun link(draft: LocalDraft): DraftLink? = draft.sync?.let { links[it.token] ?: it }
+    private fun LocalDraft.forStorage() = if (sync == null) this else copy(sync = link(this))
+    private val items = storage?.initial.orEmpty().asReversed().map { it.forEditor() }.associateByTo(linkedMapOf()) { it.key }
     var routes = items.values.mapNotNull { it.redirect }.associateBy { it.from }
         set(value) {
             if (value == field) return
@@ -46,17 +57,62 @@ internal class LocalDrafts(scope: CoroutineScope, storage: DraftStorage?) {
         val snapshot = items.values.reversed()
         if (snapshot == mutable.value) return
         mutable.value = snapshot
-        writer.submit(snapshot)
+        links.keys.retainAll(snapshot.mapNotNullTo(mutableSetOf()) { it.sync?.token })
+        writer.submit(snapshot.map { it.forStorage() })
     }
 
-    fun edit(chat: Conversation, text: String) {
+    fun edit(chat: Conversation, text: String, synchronize: Boolean = false) {
         if (items[chat.key]?.let { !it.sending && it.text == text } == true) return
         val previous = items.remove(chat.key)
         // Editing cannot cancel an in-flight POST. Keep the original until its outcome is known,
         // including across process death, separately from whatever the user types next.
         if (previous?.sending == true) park(previous, requireNotNull(previous.retry).id)
-        if (text.isNotEmpty()) items[chat.key] = LocalDraft(chat, text, redirect = routes[chat.key])
+        val active = previous?.takeUnless { it.sending }
+        if (text.isNotEmpty()) {
+            val link = if (synchronize) active?.sync ?: DraftLink() else null
+            items[chat.key] = LocalDraft(chat, text, redirect = routes[chat.key], sync = link)
+        } else if (active != null) consumed(active.forStorage())
         publish()
+    }
+
+    fun detachAll() {
+        items.replaceAll { _, draft -> if (draft.sync == null) draft else draft.copy(sync = null) }
+        publish()
+    }
+
+    /** A reply can be parked or edited again while its save is in flight. Attach the ID to
+     * that exact composition, never to a replacement which happens to have the same audience. */
+    fun updateLink(before: DraftLink, after: DraftLink, remoteText: String? = null): LocalDraft? {
+        val draft = items.values.singleOrNull { link(it) == before } ?: return null
+        links[before.token] = after
+        if (remoteText == null || remoteText == draft.text) {
+            writer.submit(mutable.value.map { it.forStorage() })
+            return draft
+        }
+        val next = draft.copy(text = remoteText)
+        items[draft.key] = next
+        publish()
+        return next
+    }
+
+    fun openServer(chat: Conversation, entry: SavedText.Draft): Boolean {
+        if (entry.id == null || entry.text.isBlank() || sending(chat.key)) return false
+        val active = items[chat.key]
+        if (active?.movable == false) return false
+        // Opening a conflicting copy is an explicit choice. Preserve the previous reply,
+        // including its delivery status, without leaving two writers for the same ID.
+        val existing = items.values.singleOrNull { link(it)?.id == entry.id }
+        if (existing != null && existing.parked != null && existing.chat.key == chat.key && existing.text == entry.text &&
+            existing.retry == null && existing.problem == null) items.remove(existing.key)
+        items.replaceAll { _, draft ->
+            if (draft === existing) draft.copy(sync = null) else draft
+        }
+        items.remove(chat.key)?.let {
+            if (it.text != entry.text || it.retry != null || it.problem != null) park(it, UUID.randomUUID())
+        }
+        items[chat.key] = LocalDraft(chat, entry.text, redirect = routes[chat.key], sync = DraftLink(base = entry.version())).forEditor()
+        publish()
+        return true
     }
 
     private fun park(draft: LocalDraft, id: UUID) {
@@ -151,6 +207,7 @@ internal class LocalDrafts(scope: CoroutineScope, storage: DraftStorage?) {
         val draft = items.values.singleOrNull { it.chat.key == key && it.retry?.id == attempt.id } ?: return
         if (failure == null) {
             items.remove(draft.key)
+            consumed(draft.forStorage())
             publish()
             return
         }

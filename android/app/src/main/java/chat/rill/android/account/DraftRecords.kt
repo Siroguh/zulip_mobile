@@ -35,6 +35,10 @@ internal object DraftRecords {
         for (draft in drafts) {
             val row = destination(draft.chat).put("text", draft.text)
             if (draft.offline) row.put("offline", true)
+            draft.sync?.let { link ->
+                row.put("sync", JSONObject().put("token", link.token.toString())
+                    .put("base", link.base?.record()).put("pending", link.pending?.record()))
+            }
             draft.parked?.let { row.put("parked", it.toString()) }
             draft.unconfirmedSchedule?.let { row.put("schedule", it) }
             draft.redirect?.let { row.put("moved", JSONObject().put("channel", it.channel).put("topic", it.topic)
@@ -47,6 +51,11 @@ internal object DraftRecords {
         }
         return rows.toString().toByteArray()
     }
+
+    private fun DraftVersion.record() = JSONObject().put("id", id).put("text", text).put("timestamp", timestamp).put("topic", topic)
+
+    private fun JSONObject.version() = DraftVersion(if (has("id")) getLong("id") else null,
+        getString("text"), getLong("timestamp"), opt("topic") as? String)
 
     fun decode(bytes: ByteArray, me: Person): List<LocalDraft> {
         val rows = JSONArray(String(bytes, Charsets.UTF_8))
@@ -62,8 +71,11 @@ internal object DraftRecords {
             val move = row.optJSONObject("moved")?.let { TopicMove(chat.key, it.getLong("channel"), it.getString("topic"),
                 it.getLong("anchor"), MoveRange.valueOf(it.getString("range"))) }
             val schedule = if (parked != null && row.has("schedule")) row.getLong("schedule") else null
+            val sync = row.optJSONObject("sync")?.let {
+                DraftLink(UUID.fromString(it.getString("token")), it.optJSONObject("base")?.version(), it.optJSONObject("pending")?.version())
+            }
             LocalDraft(chat, row.getString("text"), retry, failure, parked = parked, redirect = move,
-                unconfirmedSchedule = schedule, offline = row.optBoolean("offline"))
+                unconfirmedSchedule = schedule, offline = row.optBoolean("offline"), sync = sync)
         }
     }
 }

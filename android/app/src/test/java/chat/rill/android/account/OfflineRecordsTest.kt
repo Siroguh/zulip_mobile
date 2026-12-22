@@ -138,4 +138,15 @@ class OfflineRecordsTest {
         assertEquals(own.key, drafts.last().key)
         assertEquals(listOf(me), (drafts.last().chat as Conversation.Direct).people)
     }
+
+    @Test fun `draft records retain exact mirror and pending source independently of the current text`() {
+        val base = DraftVersion(7L, "base", 100, topic.topic)
+        val link = DraftLink(base = base, pending = base.copy(text = "\nworking \n", timestamp = 101))
+        val create = DraftLink(pending = DraftVersion(null, "unsure", 103, null))
+        val drafts = listOf(LocalDraft(topic, "newer", sync = link), LocalDraft(group, "later", sync = create), LocalDraft(self, "local"))
+        val restored = DraftRecords.decode(DraftRecords.encode(drafts), me)
+        assertEquals(drafts.map { it.sync }, restored.map { it.sync })
+        assertEquals(drafts.map { it.text }, restored.map { it.text })
+        assertFalse(link.toString().contains("working"))
+    }
 }

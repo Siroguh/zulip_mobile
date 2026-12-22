@@ -606,7 +606,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val folders = ChannelFolders(client, scope)
     val defaults = DefaultChannels(client, scope)
     val invitations = Invitations(client, scope)
-    val preferences: Preferences = Preferences(client, scope) { library.draftsDisabled() }
+    val preferences: Preferences = Preferences(client, scope) {
+        library.draftsDisabled()
+        draftSync.reset()
+    }
     val summaries = TopicSummaries(client, cache) { current.summaryTarget(preferences.state.value) }
     val pushDevices = PushDevices(client, scope) { preferences.state.value.supportsDevices }
     val broadcasts = BroadcastChecks(client, scope) { current }
@@ -731,7 +734,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
         if (chat?.mutedDirect(ids) == true) calls.close()
         if (profiles.subscriptions.state.value?.person?.id in ids) profiles.subscriptions.close()
-        if (ids != current.mutedUsers) offlineHistory.mutesChanged(ids)
+        if (ids != current.mutedUsers) {
+            offlineHistory.mutesChanged(ids)
+            draftSync.refresh()
+        }
         current = current.copy(mutedUsers = ids, mutesLoaded = true, inspection = current.inspection.takeUnless { hide })
         lookup.checkAudience()
         stopInvalidEdit()
@@ -981,12 +987,30 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if ((current.screen as? Screen.Thread)?.chat?.key == chat.key) current = current.copy(draft = "", sendProblem = null)
         }
     }
-    val library = Library(client, scope, ::savedFeatures, cache) { entry ->
+    val library: Library = Library(client, scope, ::savedFeatures, cache, draftsChanged = { draftSync.refresh() }) { entry ->
         val to = entry.to
-        if (to != null && (current.screen as? Screen.Thread)?.chat?.key != to.key) dispatch(Action.Open(to))
-        val prefix = current.draft.let { if (it.isEmpty() || it.last().isWhitespace()) it else "$it\n" }
-        if (current.draft != entry.text) dispatch(Action.Edit(prefix + entry.text))
+        if (to != null && preferences.state.value.syncComposer) {
+            if (current.mutesLoaded && !to.mutedDirect(current.mutedUsers) && drafts.openServer(to, entry)) {
+                typing.stop()
+                if ((current.screen as? Screen.Thread)?.chat?.key == to.key) current = current.copy(draft = entry.text, sendProblem = null)
+                else dispatch(Action.Open(to))
+            }
+        } else {
+            if (to != null && (current.screen as? Screen.Thread)?.chat?.key != to.key) dispatch(Action.Open(to))
+            val prefix = current.draft.let { if (it.isEmpty() || it.last().isWhitespace()) it else "$it\n" }
+            if (current.draft != entry.text) dispatch(Action.Edit(prefix + entry.text))
+        }
     }
+    private val draftSync: ComposerDraftSync = ComposerDraftSync(client, drafts, preferences.state, library, allowed = { chat ->
+        current.mutesLoaded && !chat.mutedDirect(current.mutedUsers) && current.topicIssue(chat) != TopicIssue.TooLong &&
+            chat.key !in current.topicMoves && current.deletingTopic != chat.key
+    }) { draft ->
+        if ((current.screen as? Screen.Thread)?.chat?.key == draft.key) current = current.copy(draft = draft.text)
+    }
+    private var draftWatcher: Job? = null
+    val draftSyncIssues = draftSync.problems
+    val serverDraftDestinations = draftSync.available
+    fun checkDraftSync() = draftSync.refresh()
 
     fun pickSnippet(entry: SavedText.Snippet, target: SnippetTarget): Selection? {
         if (target.visit != current.visit) return null
@@ -1259,7 +1283,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 current.screen is Screen.Timeline || (current.screen as? Screen.Results)?.inbox == false)) load(Position.Date(action.at))
             is Action.Edit -> {
                 val chat = (current.screen as? Screen.Thread)?.chat ?: return
-                drafts.edit(chat, action.text)
+                drafts.edit(chat, action.text, synchronize = preferences.state.value.syncComposer)
                 current = current.copy(draft = action.text, sendProblem = drafts[chat.key]?.problem)
                 if (action.text.isEmpty()) typing.stop()
             }
@@ -1427,6 +1451,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     fun startRefreshing() = scope.launch {
         val generation = ++refreshGeneration
+        draftWatcher?.cancel()
+        draftSync.connect(null)
+        val syncing = launch { draftSync.watch() }.also { draftWatcher = it }
         var deferredRefresh: Job? = null
         var waitingFor: Job? = null
         var replace = false
@@ -1468,10 +1495,12 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         typing.reset()
         availability.reset()
         client.changes().onCompletion {
+            syncing.cancel()
             deferredRefresh?.cancel()
             if (refreshGeneration == generation) {
                 cancelResume()
                 refreshAfterNotification = null
+                draftSync.connect(null)
                 previewRequest?.job?.cancel()
                 cache.clear()
                 guests.apply(setOf(Change.Disconnected))
@@ -1492,7 +1521,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 availability.reset()
             }
         }.collect { batch ->
+            if (generation != refreshGeneration) return@collect
             val changes = resolveUpdates(batch)
+            if (generation != refreshGeneration) return@collect
             cache.invalidate(changes)
             directs.apply(changes)
             guests.apply(changes)
@@ -1593,6 +1624,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if (settingsChange != null) preferences.apply(settingsChange, Change.Registered in changes)
             else if (Change.Registered in changes) preferences.apply(Change.Preferences(emptyMap(),
                 featureLevel = changes.filterIsInstance<Change.UserPolicy>().singleOrNull()?.level ?: 0), replace = true)
+            draftSync.connect(cache.queue)
+            if (Change.Saved(CollectionKind.Drafts) in changes) draftSync.refresh()
             pushDevices.apply(changes)
             changes.filterIsInstance<Change.Alerts>().singleOrNull()?.let { alerts.apply(it.words) }
             emoji.apply(changes)

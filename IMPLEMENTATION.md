@@ -14,7 +14,7 @@
 - [x] Keep the conversation identifiable while scrolling through messages from different topics and DMs.
 - [x] Show where each day starts and where unread messages begin in a conversation.
 - [x] Show sender avatars and status emoji in conversations, feeds and search results.
-- [ ] Sync composer drafts automatically when enabled and preserve conflicting local edits.
+- [x] Sync composer drafts automatically when enabled and preserve conflicting local edits.
 - [x] Warn before merging messages into an existing topic during a move or rename.
 - [x] Show which participants are missing from the destination channel before moving messages.
 - [x] Offer to unmute a muted topic when composing a reply.

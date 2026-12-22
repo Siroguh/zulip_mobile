@@ -1321,7 +1321,12 @@
     <string name="file_warning">Permanently delete %1$s? Messages linking to this file will lose access. Linked messages: %2$d.</string>
     <string name="server_drafts">Server drafts</string>
     <string name="draft_sync">Synchronize server drafts</string>
-    <string name="draft_sync_hint">Share server drafts across your Zulip clients. In Rill, only drafts you explicitly save to the server are shared.</string>
+    <string name="draft_sync_hint">Rill automatically saves messages you’re writing to Zulip after a pause. Clearing, sending or scheduling a reply also removes its unchanged server copy. Your local drafts stay on this device.</string>
+    <string name="draft_sync_open_hint">Opening an addressed draft keeps a different reply in Local drafts. Further edits sync with Zulip.</string>
+    <string name="draft_sync_available">Review server drafts for this conversation</string>
+    <string name="draft_sync_conflict">The server draft differs or was removed. Your edits are still here. Review server drafts before continuing.</string>
+    <string name="draft_sync_unavailable">Couldn’t check server drafts. Your edits are still here.</string>
+    <string name="draft_sync_unconfirmed">Save unconfirmed. Your edits are still here. Check server drafts before saving another copy.</string>
     <string name="stop_draft_sync">Turn off draft synchronization?</string>
     <string name="stop_draft_sync_detail">Zulip will permanently delete all server drafts for this account, including drafts saved from other devices. Turning synchronization back on cannot restore them. Local drafts in Rill and saved snippets will be kept.</string>
     <string name="delete_server_drafts">Delete server drafts</string>
@@ -1336,7 +1341,7 @@
     <string name="parked_draft">Saved separately. Opening this keeps your current draft here.</string>
     <string name="separate_draft">Saved separately</string>
     <string name="review_other_drafts">Review other drafts in this conversation</string>
-    <string name="local_drafts_hint">Only on this device. Signing out removes these drafts.</string>
+    <string name="local_drafts_hint">Deleting here or signing out removes local copies only. Check Server drafts for synchronized copies.</string>
     <string name="demo_drafts_hint">These drafts last until you leave the demo.</string>
     <string name="discard_draft">Delete this local draft?</string>
     <string name="draft_save_failed">Couldn’t save draft changes on this device. Keep Rill open and retry.</string>

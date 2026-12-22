@@ -1322,7 +1322,12 @@
     <string name="file_warning">¿Eliminar %1$s definitivamente? Los mensajes que enlazan a este archivo perderán el acceso. Mensajes vinculados: %2$d.</string>
     <string name="server_drafts">Borradores del servidor</string>
     <string name="draft_sync">Sincronizar borradores del servidor</string>
-    <string name="draft_sync_hint">Comparte los borradores del servidor entre tus aplicaciones de Zulip. Rill solo comparte los que guardes expresamente en el servidor.</string>
+    <string name="draft_sync_hint">Al hacer una pausa mientras escribes, Rill guarda el borrador automáticamente en Zulip. Al vaciar, enviar o programar la respuesta, se elimina la copia del servidor si no ha cambiado. Los borradores locales se conservan en este dispositivo.</string>
+    <string name="draft_sync_open_hint">Al abrir un borrador con destino, cualquier respuesta distinta se conserva en Borradores locales. Los cambios posteriores se sincronizan con Zulip.</string>
+    <string name="draft_sync_available">Revisar borradores del servidor para esta conversación</string>
+    <string name="draft_sync_conflict">El borrador del servidor es distinto o se eliminó. Tus cambios siguen aquí. Revisa los borradores del servidor antes de continuar.</string>
+    <string name="draft_sync_unavailable">No se pudieron consultar los borradores del servidor. Tus cambios siguen aquí.</string>
+    <string name="draft_sync_unconfirmed">No se pudo confirmar el guardado. Tus cambios siguen aquí. Revisa los borradores del servidor antes de guardar otra copia.</string>
     <string name="stop_draft_sync">¿Desactivar la sincronización de borradores?</string>
     <string name="stop_draft_sync_detail">Zulip eliminará definitivamente todos los borradores del servidor de esta cuenta, incluidos los guardados desde otros dispositivos. Reactivar la sincronización no los recuperará. Se conservarán los borradores locales de Rill y los fragmentos guardados.</string>
     <string name="delete_server_drafts">Eliminar borradores del servidor</string>
@@ -1337,7 +1342,7 @@
     <string name="parked_draft">Guardado por separado. Al abrirlo se conservará aquí tu borrador actual.</string>
     <string name="separate_draft">Guardado por separado</string>
     <string name="review_other_drafts">Revisar otros borradores de esta conversación</string>
-    <string name="local_drafts_hint">Solo en este dispositivo. Al cerrar sesión se eliminarán estos borradores.</string>
+    <string name="local_drafts_hint">Al eliminar aquí o cerrar sesión solo se quitan las copias locales. Consulta las copias sincronizadas en Borradores del servidor.</string>
     <string name="demo_drafts_hint">Los borradores se conservan hasta que salgas de la demo.</string>
     <string name="discard_draft">¿Eliminar este borrador local?</string>
     <string name="draft_save_failed">No se pudieron guardar los cambios en este dispositivo. Mantén Rill abierto y vuelve a intentarlo.</string>

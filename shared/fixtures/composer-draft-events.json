@@ -1,0 +1,12 @@
+{
+  "result":"success", "msg":"",
+  "events":[
+    {"id":11,"type":"drafts","op":"add","drafts":[
+      {"id":31,"type":"stream","to":[20],"topic":"","content":"General","timestamp":1767078900},
+      {"id":32,"type":"private","to":[4,5],"topic":"","content":"Small group","timestamp":1767078901}
+    ]},
+    {"id":12,"type":"drafts","op":"update","draft":
+      {"id":31,"type":"stream","to":[20],"topic":"","content":"Another edit","timestamp":1767078900}},
+    {"id":13,"type":"drafts","op":"remove","draft_id":32}
+  ]
+}

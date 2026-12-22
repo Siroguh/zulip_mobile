@@ -5,7 +5,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
-@Serializable private data class Drafts(val drafts: List<WireDraft>)
+@Serializable private data class Drafts(val drafts: List<WireDraft>, val count: Int? = null)
 @Serializable private data class WireDraft(
     val id: Long? = null, val type: String, val to: List<Long>, val topic: String, val content: String, val timestamp: Long,
 )
@@ -45,6 +45,23 @@ private val CollectionKind.path get() = when (this) {
 
 internal class LibraryApi(private val api: Api, private val me: Person) : LibraryClient {
     private val features get() = SavedFeatures(api.featureLevel)
+
+    override suspend fun draftSnapshot(): List<SavedText.Draft> {
+        val result = api.get<Drafts>(CollectionKind.Drafts.path)
+        require(result.count == result.drafts.size)
+        val ids = mutableSetOf<Long>()
+        return result.drafts.map { draft ->
+            val id = requireNotNull(draft.id)
+            require(id > 0 && ids.add(id) && draft.to.all { it > 0 })
+            val target = when (draft.type) {
+                "stream" -> Conversation.Thread(Channel(draft.to.single(), ""), draft.topic)
+                "private" -> Conversation.Direct.of(draft.to.map { Person(it, "") }, me)
+                "" -> null
+                else -> throw ChatFailure(Problem.Server)
+            }
+            SavedText.Draft(id, draft.content, target, draft.timestamp)
+        }
+    }
 
     override suspend fun saved(kind: CollectionKind): List<SavedText> = when (kind) {
         CollectionKind.Drafts -> {

@@ -96,6 +96,9 @@ internal fun LibraryDialog(library: Library, chat: Conversation?, draft: String,
                         DraftPreview(editing.text, destination = (editing as? SavedText.Draft)?.to ?: chat)
                     }
                 } else {
+                    if (!snippets && features.syncComposer && entries.isNotEmpty()) {
+                        Text(stringResource(R.string.draft_sync_open_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
+                    }
                     if (snippets && state.entries.isNotEmpty()) Field(query, { query = it }, stringResource(R.string.filter_snippets), icon = R.drawable.ms_search) {
                         if (query.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { query = "" }
                     }
@@ -139,7 +142,7 @@ private fun SavedRow(entry: SavedText, state: LibraryState, library: Library, ch
                     Text(stringResource(if (target.editing == null) R.string.insert else R.string.attach_edit))
                 }
             } else if (entry is SavedText.Draft && (chat != null || entry.to != null)) {
-                val open = entry.to != null && entry.to?.key != chat?.key
+                val open = entry.to != null && (LocalSavedFeatures.current.syncComposer || entry.to?.key != chat?.key)
                 TextButton({ library.use(entry) }, enabled = !state.busy && state.problem == null) {
                     Text(stringResource(if (open) R.string.open_draft else R.string.insert))
                 }

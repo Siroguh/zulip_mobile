@@ -391,6 +391,28 @@ internal fun ColumnScope.Composer(state: Workspace, store: WorkspaceStore, prefe
         }
     }
     val issue = state.topicIssue(chat)
+    if (preferences.syncComposer && state.draft.isEmpty() && !state.sending) {
+        val destinations by store.serverDraftDestinations.collectAsStateWithLifecycle()
+        if (chat.key in destinations) TextButton({ store.library.open(CollectionKind.Drafts) }, Modifier.padding(start = 8.dp)) {
+            Text(stringResource(R.string.draft_sync_available))
+        }
+    } else if (preferences.syncComposer && state.draft.isNotEmpty()) {
+        val drafts by store.localDrafts.collectAsStateWithLifecycle()
+        val issues by store.draftSyncIssues.collectAsStateWithLifecycle()
+        val token = drafts.firstOrNull { it.key == chat.key }?.sync?.token
+        token?.let(issues::get)?.let { problem ->
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                val label = when (problem) {
+                    DraftSyncIssue.Conflict -> R.string.draft_sync_conflict
+                    DraftSyncIssue.Unavailable -> R.string.draft_sync_unavailable
+                    DraftSyncIssue.Unconfirmed -> R.string.draft_sync_unconfirmed
+                }
+                Text(stringResource(label), Modifier.weight(1f).padding(vertical = 8.dp), style = type.bodySmall, color = palette.error)
+                if (problem == DraftSyncIssue.Unavailable) TextButton(store::checkDraftSync) { Text(stringResource(R.string.retry)) }
+                else TextButton({ store.library.open(CollectionKind.Drafts) }) { Text(stringResource(R.string.server_drafts)) }
+            }
+        }
+    }
     val moved = state.topicMoves[chat.key]
     val posting = state.postingIssue(chat)
     val allowed = issue == null && moved == null && state.deletingTopic != chat.key && posting == null

@@ -11,7 +11,7 @@ private fun String.trimmedLength() = trim().let { it.codePointCount(0, it.length
 
 /** Creation, editing and management shipped in separate server releases. */
 data class SavedFeatures(val level: Int, val noteLimit: Int? = null, val messageLimit: Int = LEGACY_MESSAGE_LIMIT,
-                         val serverDrafts: Boolean = true) {
+                         val serverDrafts: Boolean = true, val syncComposer: Boolean = false) {
     fun available(kind: CollectionKind) = when (kind) {
         CollectionKind.Drafts -> serverDrafts
         CollectionKind.Snippets -> level >= 297
@@ -38,6 +38,7 @@ sealed interface SavedText {
 
     data class Draft(override val id: Long?, override val text: String, val to: Conversation?, val timestamp: Long) : SavedText {
         override val kind get() = CollectionKind.Drafts
+        override fun toString() = "Draft(redacted)"
     }
 
     data class Snippet(override val id: Long?, override val text: String, val title: String) : SavedText {
@@ -49,6 +50,8 @@ sealed interface SavedText {
 
 interface LibraryClient {
     suspend fun saved(kind: CollectionKind): List<SavedText>
+    /** Destination IDs suffice for reconciliation; no user or channel directory is needed. */
+    suspend fun draftSnapshot(): List<SavedText.Draft> = saved(CollectionKind.Drafts).map { it as SavedText.Draft }
     suspend fun save(entry: SavedText): Long
     suspend fun delete(kind: CollectionKind, id: Long)
 }
@@ -76,7 +79,8 @@ data class LibraryState(
 /** Server copies are independent of unsent local text. Nothing is sent on insertion. */
 class Library internal constructor(
     private val client: LibraryClient, private val scope: CoroutineScope, private val features: () -> SavedFeatures,
-    private val cache: WorkspaceCache = WorkspaceCache(), private val insert: (SavedText.Draft) -> Unit,
+    private val cache: WorkspaceCache = WorkspaceCache(), private val draftsChanged: () -> Unit = {},
+    private val insert: (SavedText.Draft) -> Unit,
 ) {
     private val mutable = MutableStateFlow<LibraryState?>(null)
     val state = mutable.asStateFlow()
@@ -193,6 +197,7 @@ class Library internal constructor(
         }
         cache.saved.remove(entry.kind)
         val id = client.save(entry)
+        if (entry is SavedText.Draft) draftsChanged()
         val saved = when (entry) {
             is SavedText.Draft -> entry.copy(id = id)
             is SavedText.Snippet -> entry.copy(id = id)
@@ -204,6 +209,7 @@ class Library internal constructor(
         if (entry !in state.entries) return@run state
         cache.saved.remove(entry.kind)
         client.delete(entry.kind, requireNotNull(entry.id))
+        if (entry is SavedText.Draft) draftsChanged()
         state.copy(entries = state.entries.filterNot { it.id == entry.id })
     }
 

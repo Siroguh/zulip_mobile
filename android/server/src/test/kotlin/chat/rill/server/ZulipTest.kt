@@ -6115,6 +6115,25 @@ class ZulipTest {
         }
     }
 
+    @Test fun `composer draft snapshots require complete unique ids without fetching directories and events invalidate the snapshot`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val body = fixture("composer-drafts")
+            server.reply(body)
+            val snapshot = client.draftSnapshot()
+            assertEquals(listOf("channel:20:", "dm:4,5", "dm:1"), snapshot.map { it.to?.key })
+            assertEquals("/api/v1/drafts", server.takeRequest().url.encodedPath)
+            for (bad in listOf(body.replace("\"count\":3", "\"count\":4"), body.replace("\"id\":32", "\"id\":31"))) {
+                server.reply(bad)
+                assertTrue(runCatching { client.draftSnapshot() }.isFailure)
+                assertEquals("GET", server.takeRequest().method)
+            }
+            server.reply(fixture("queue")); server.reply(fixture("composer-draft-events")); server.reply("{}")
+            val changes = withTimeout(5_000) { client.changes().take(2).toList() }
+            assertEquals(setOf(Change.Saved(CollectionKind.Drafts)), changes.last())
+        }
+    }
+
     @Test fun `draft creation batches an array but replacement preserves the audience in one object`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
