@@ -189,9 +189,17 @@ private fun StringBuilder.markdownTable(lines: List<String>, start: Int, inline:
     val labels = tableCells(header)
     val rules = tableCells(separator)
     if (labels.isEmpty() || labels.size != rules.size || !rules.all(divider::matches)) return null
+    val attributes = rules.map { rule ->
+        when {
+            rule.startsWith(':') && rule.endsWith(':') -> " style=\"text-align: center;\""
+            rule.startsWith(':') -> " style=\"text-align: left;\""
+            rule.endsWith(':') -> " style=\"text-align: right;\""
+            else -> ""
+        }
+    }
     fun row(cells: List<String>, tag: String) {
         append("<tr>")
-        for (cell in cells) append("<$tag>${inline(cell)}</$tag>")
+        for ((column, cell) in cells.withIndex()) append("<$tag${attributes.getOrNull(column).orEmpty()}>${inline(cell)}</$tag>")
         append("</tr>")
     }
     before()

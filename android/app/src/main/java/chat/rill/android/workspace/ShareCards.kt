@@ -110,9 +110,10 @@ private class CardStyle(colors: ColorScheme, private val font: Typeface) {
 }
 
 /** Use Android's line breaks for both formats. No HTML, URLs, voter IDs or interaction controls. */
-private class Lines(value: String, val pen: TextPaint, width: Int) {
+private class Lines(value: String, val pen: TextPaint, width: Int, alignment: TableAlignment? = null) {
     private val text = value.replace("\t", "    ")
-    private val layout = StaticLayout.Builder.obtain(text, 0, text.length, pen, width).setIncludePad(false).build()
+    private val layout = StaticLayout.Builder.obtain(text.withTableAlignment(alignment), 0, text.length, pen, width)
+        .setIncludePad(false).build()
     val height = layout.height
 
     fun draw(target: VectorCanvas, x: Int, y: Int) {
@@ -130,7 +131,7 @@ private fun CardStyle.tablePicture(table: TableExport): VectorPicture {
         widths[column] = maxOf(widths[column], (ceil(strong.measureText(text)).toInt() + 56).coerceAtMost(440))
     }
     val rows = table.rows.mapIndexed { y, row -> row.mapIndexed { x, text ->
-        Lines(text, if (y to x in table.headers) strong else body, widths[x] - 40)
+        Lines(text, if (y to x in table.headers) strong else body, widths[x] - 40, table.alignments.getOrNull(x))
     } }
     val heights = rows.map { row -> (row.maxOfOrNull { it.height } ?: 0) + 32 }
     val width = widths.sum()

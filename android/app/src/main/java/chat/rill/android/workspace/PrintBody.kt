@@ -125,8 +125,9 @@ internal class PrintBody(private val width: Int, height: Int, private val clock:
         val cellWidth = space / columns.coerceAtLeast(1)
         for ((i, row) in table.rows.withIndex()) {
             if (i > 0) append('\n')
-            val cells = if (cellWidth < 48) emptyList() else row.map { cell ->
+            val cells = if (cellWidth < 48) emptyList() else row.mapIndexed { column, cell ->
                 val value = SpannableStringBuilder().apply { runs(cell.spans, cellWidth - 8) }
+                    .withTableAlignment(table.alignments.getOrNull(column))
                 val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10f; isFakeBoldText = cell.header }
                 StaticLayout.Builder.obtain(value, 0, value.length, paint, cellWidth - 8).build()
             }

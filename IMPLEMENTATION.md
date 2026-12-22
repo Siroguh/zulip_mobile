@@ -91,7 +91,7 @@
 - [x] Offer preset statuses with matching emoji.
 - [ ] Suggest updating the profile time zone when it differs from the device and suggestions are enabled.
 - [x] Convert pasted spreadsheet cells into a Markdown table.
-- [ ] Preserve left, center and right column alignment in rendered tables, offline copies and printouts.
+- [x] Preserve left, center and right column alignment in rendered tables, offline copies and printouts.
 - [ ] Rank frequently used emoji by the current account’s reactions.
 - [ ] Add or remove multiple reactions without closing the emoji picker.
 - [ ] Find and open an image or video in a conversation without paging through each attachment.

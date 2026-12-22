@@ -23,6 +23,21 @@ class MessageBodyTest {
         assertTrue(LocalMatch.find(message, "Result", message.preview)!!.runs.any { it.bold && it.text == "Result" })
     }
 
+    @Test fun `only bounded literal alignments in visible cells apply to their column`() {
+        val html = """<table><tr><th style="color: red; TEXT-ALIGN : RIGHT;" align="left">A</th><th>B</th>
+            <th style="text-align: rightward">C</th><th style="${" ".repeat(256)}text-align:center">D</th></tr>
+            <tr><td align="left">1</td><td align="Center"><span class="highlight">2</span></td>
+            <td><div class="spoiler-content"><table><tr><td align="left">secret</td></tr></table></div></td>
+            <td aria-hidden="true" style="text-align:right">hidden</td></tr><tr><td>3</td></tr></table>"""
+        val body = MessageBody(html)
+        val table = body.blocks.single() as Block.Table
+        assertEquals(listOf(TableAlignment.Right, TableAlignment.Center, TableAlignment.Default, TableAlignment.Default), table.alignments)
+        assertEquals(listOf(4, 4, 1), table.rows.map { it.size })
+        assertTrue(table.rows[1][1].spans.single().highlight)
+        assertEquals("A B C D 1 2 3", body.preview)
+        assertEquals(listOf("1", "2", "", ""), table.export { it.text }.rows[1])
+    }
+
     @Test fun `table export keeps display values and escapes CSV without exposing hidden links or evaluating cells`() {
         val table = Block.Table(listOf(
             listOf(Cell(true, listOf(Run("A, B"))), Cell(true, listOf(Run("He said \"yes\"")))),

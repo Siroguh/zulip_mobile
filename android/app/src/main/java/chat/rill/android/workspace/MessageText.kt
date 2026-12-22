@@ -14,6 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -194,8 +195,15 @@ private fun MessageTable(table: Block.Table, organization: String, alerts: List<
             if (index > 0) HorizontalDivider(color = palette.outlineVariant, modifier = Modifier.width(widths.fold(0.dp) { a, b -> a + b }))
             Row {
                 row.forEachIndexed { col, cell ->
+                    val style = if (cell.header) type.titleSmall else type.bodyMedium
+                    val alignment = when (table.alignments.getOrNull(col)) {
+                        TableAlignment.Left -> TextAlign.Left
+                        TableAlignment.Center -> TextAlign.Center
+                        TableAlignment.Right -> TextAlign.Right
+                        TableAlignment.Default, null -> style.textAlign
+                    }
                     RichText(cell.spans, organization, alerts, Modifier.width(widths[col]).padding(10.dp),
-                        style = if (cell.header) type.titleSmall else type.bodyMedium)
+                        style = style.copy(textAlign = alignment))
                 }
             }
         }

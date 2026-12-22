@@ -17,12 +17,13 @@ sealed interface Block {
         val showDiagram get() = mermaid && !deferDiagram && spans.none { it.match }
     }
     data class Spoiler(val header: String, val body: List<Block>) : Block
-    data class Table(val rows: List<List<Cell>>) : Block
+    data class Table(val rows: List<List<Cell>>, val alignments: List<TableAlignment> = emptyList()) : Block
     data class LinkPreview(val href: String, val title: String, val description: String, val video: Boolean) : Block
     data class ImagePreview(val image: InlineImage) : Block
     data object Rule : Block
 }
 
+enum class TableAlignment { Default, Left, Center, Right }
 data class Cell(val header: Boolean, val spans: List<Run>)
 data class Run(
     val text: String = "", val bold: Boolean = false, val italic: Boolean = false,
@@ -205,10 +206,7 @@ private fun blocks(parent: Element, depth: Int): List<Block> = buildList {
                     add(Block.Item(marker, blocks(item, depth + 1)))
                 }
             }
-            tag == "table" -> {
-                val rows = node.select("tr").map { row -> row.children().map { Cell(it.normalName() == "th", spans(it)) } }
-                if (rows.isNotEmpty()) add(Block.Table(rows))
-            }
+            tag == "table" -> node.table()?.let { add(it) }
             node.hasClass("message_embed") || node.hasClass("embed-video") || node.hasClass("youtube-video") -> {
                 val anchor = node.selectFirst("a[href]") ?: continue
                 val title = node.selectFirst(".message_embed_title")?.text() ?: anchor.attr("title")
@@ -228,6 +226,55 @@ private fun blocks(parent: Element, depth: Int): List<Block> = buildList {
         }
     }
     flush()
+}
+
+private fun Element.table(): Block.Table? {
+    val alignments = mutableListOf<TableAlignment>()
+    val rows = mutableListOf<List<Cell>>()
+    fun Element.hidden() = hasClass("spoiler-content") || attr("aria-hidden") == "true"
+    // Only visit this table's rows. A descendant table may be inside a hidden cell or spoiler.
+    fun row(element: Element) {
+        if (element.normalName() != "tr" || element.hidden()) return
+        val cells = mutableListOf<Cell>()
+        for (cell in element.children()) {
+            val header = cell.normalName() == "th"
+            if (!header && cell.normalName() != "td") continue
+            val column = cells.size
+            if (column == alignments.size) alignments.add(TableAlignment.Default)
+            if (cell.hidden()) {
+                cells.add(Cell(header, emptyList()))
+                continue
+            }
+            // Zulip repeats the same declaration on th and td. Accept the first explicit one.
+            if (alignments[column] == TableAlignment.Default) alignments[column] = cell.tableAlignment()
+            cells.add(Cell(header, spans(cell)))
+        }
+        if (cells.isNotEmpty()) rows.add(cells)
+    }
+    for (group in children()) when (group.normalName()) {
+        "tr" -> row(group)
+        "thead", "tbody", "tfoot" -> if (!group.hidden()) group.children().forEach(::row)
+    }
+    if (rows.isEmpty()) return null
+    return Block.Table(rows, alignments.takeIf { it.any { a -> a != TableAlignment.Default } }.orEmpty())
+}
+
+private fun Element.tableAlignment(): TableAlignment {
+    fun parse(value: String) = when (value.trim().lowercase()) {
+        "left" -> TableAlignment.Left
+        "center" -> TableAlignment.Center
+        "right" -> TableAlignment.Right
+        else -> TableAlignment.Default
+    }
+    // Read only literal alignment keywords, never retain or evaluate server CSS.
+    val style = attr("style")
+    if (style.length in 1..256) for (declaration in style.splitToSequence(';')) {
+        if (declaration.substringBefore(':').trim().equals("text-align", ignoreCase = true)) {
+            return parse(declaration.substringAfter(':', ""))
+        }
+    }
+    val align = attr("align")
+    return if (align.length in 1..16) parse(align) else TableAlignment.Default
 }
 
 private fun spans(element: Element): List<Run> = buildList {

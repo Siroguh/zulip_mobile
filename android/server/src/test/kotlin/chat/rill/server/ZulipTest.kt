@@ -6210,6 +6210,23 @@ class ZulipTest {
         }
     }
 
+    @Test fun `server and local tables keep column alignment in headings and data without changing CSV`() = runBlocking {
+        val source = "| Item | Stage | Count | Notes |\n| :--- | :----: | -----: | --- |\n| **North** | Ready | 12 | |\n| South | | 4 | OK |"
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("table-alignment"))
+            val table = MessageBody(client.render(source)).blocks.single() as Block.Table
+            assertEquals(listOf(TableAlignment.Left, TableAlignment.Center, TableAlignment.Right, TableAlignment.Default), table.alignments)
+            assertEquals(table, MessageBody(localMarkdown(source)).blocks.single())
+            assertTrue(table.rows.first().all { it.header })
+            assertTrue(table.rows[1][0].spans.single().bold)
+            val snapshot = table.export { it.text }
+            assertEquals(table.alignments, snapshot.alignments)
+            assertEquals("\"Item\",\"Stage\",\"Count\",\"Notes\"\r\n\"North\",\"Ready\",\"12\",\"\"\r\n\"South\",\"\",\"4\",\"OK\"\r\n",
+                buildString { snapshot.writeCsv(this) })
+        }
+    }
+
     @Test fun `demo preserves wide tables in previews, escaped dividers, empty cells and spoiler tables`() = runBlocking {
         val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
         val sheet = "Region\tBuild\tTime\tNotes\tResult\nR&D\t**2**\t\tA|B\t<ready>"

@@ -35,7 +35,9 @@ internal object OfflineLayout {
         is Block.Code -> array("code", value.language, value.text, value.deferDiagram, value.spans.pack {
             array(it.start, it.end, it.syntax?.name.orEmpty(), it.match)
         })
-        is Block.Table -> array("table", value.rows.pack { row -> row.pack { array(it.header, it.spans.pack(::span)) } })
+        is Block.Table -> array("table", value.rows.pack { row -> row.pack { array(it.header, it.spans.pack(::span)) } }).apply {
+            if (value.alignments.isNotEmpty()) put(JSONArray(value.alignments.map { it.name }))
+        }
         Block.Rule -> array("rule")
         is Block.LinkPreview, is Block.ImagePreview, is Block.Spoiler -> error("Unexpected offline block")
     }
@@ -47,7 +49,16 @@ internal object OfflineLayout {
         "code" -> Block.Code(data.getString(1), data.getString(2), data.getJSONArray(4).unpack {
             CodeSpan(it.getInt(0), it.getInt(1), it.getString(2).takeIf(String::isNotEmpty)?.let(Syntax::valueOf), it.getBoolean(3))
         }, data.getBoolean(3))
-        "table" -> Block.Table(data.getJSONArray(1).unpack { row -> row.unpack { Cell(it.getBoolean(0), it.getJSONArray(1).unpack(::readSpan)) } })
+        "table" -> {
+            val rows = data.getJSONArray(1).unpack { row -> row.unpack { Cell(it.getBoolean(0), it.getJSONArray(1).unpack(::readSpan)) } }
+            // Earlier v6 tables end after the rows. Ignore surplus or unknown formatting.
+            val saved = data.optJSONArray(2)
+            val alignments = if (saved == null) emptyList() else List(minOf(saved.length(), rows.maxOfOrNull { it.size } ?: 0)) { i ->
+                val name = saved.opt(i)
+                TableAlignment.entries.find { it.name == name } ?: TableAlignment.Default
+            }
+            Block.Table(rows, alignments)
+        }
         "rule" -> Block.Rule
         else -> error("Unknown offline block")
     }

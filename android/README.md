@@ -586,6 +586,8 @@ Messages and composer previews render headings, nested lists, quotes, inline for
 
 Choose **Table** on the formatting bar to insert a two-column Markdown table with the first heading selected. Pasting rectangular tab-separated cells converts the first row to headings and escapes vertical bars. Use **Preview message** to check the table before sending.
 
+In the [table separator row](https://zulip.com/help/tables), use `:---` for left alignment, `:---:` for center or `---:` for right. Leave `---` for the default. Headings and cells keep their column alignment in previews, messages, offline copies, shared images and printed grids. Refresh older offline copies to pick up alignment. Rows that are too wide or tall to print as a grid still wrap as text. CSV contains cell text only.
+
 In replies and edits, choose **Paste as Markdown** from the text menu or message tools for formatted clipboard text, links, lists, quotes, code and spreadsheet tables. **Ctrl + V** also tries this conversion. **Undo · Paste as plain text** restores the original insertion. Rill reads the clipboard only on a paste gesture.
 
 Open **Benchmark results** in that conversation and tap the share icon above the table. The preview and exports include all rows and columns, even outside the viewport. Choose **SVG** for a scalable image, **PNG** for a bitmap or **CSV** for cell text. CSV quotes each field and prefixes formula-like text with an apostrophe to keep it literal in spreadsheets. Tables too large for an image still offer CSV.

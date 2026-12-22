@@ -27,6 +27,22 @@ class PrintMessagesTest {
         assertNull((rows.last().blocks.last() as Block.Paragraph).spans.single().href)
     }
 
+    @Test fun `offline and print grids preserve alignment while dropping links and spoiler tables`() = runTest {
+        val source = "A | B | C\n:--- | :---: | ---:\n[label](https://example.org/private) | **OK** | 7\n\n" +
+            "```spoiler Details\nX | Y\n---: | :---\nsecret | 42\n```"
+        val message = first.copy(html = localMarkdown(source))
+        val state = base.copy(messages = listOf(message))
+        val printed = (state.printSelection("", "") as PrintSelection.Ready).messages.single()
+        assertEquals("A | B | C\nlabel | OK | 7\nDetails", printed.text)
+        assertEquals(message.offlineBlocks(), printed.blocks)
+        val table = printed.blocks.filterIsInstance<Block.Table>().single()
+        assertEquals(listOf(TableAlignment.Left, TableAlignment.Center, TableAlignment.Right), table.alignments)
+        assertNull(table.rows.last().first().spans.single().href)
+        assertTrue(table.rows.last()[1].spans.single().bold)
+        assertFalse(printed.blocks.toString().contains("secret"))
+        assertTrue(listOf(table).presentationCost() > listOf(table.copy(alignments = emptyList())).presentationCost())
+    }
+
     @Test fun `print image slots only reference exact visible upload previews and never expose paths to the document`() = runTest {
         fun image(name: String) = """<div class="message_inline_image"><a href="/user_uploads/1/a/$name.png"><img src="/user_uploads/thumbnail/1/a/$name.png/840x560.webp"></a></div>"""
         val hiddenImage = """<div class="spoiler-block"><div class="spoiler-content">${image("hidden")}</div></div>"""

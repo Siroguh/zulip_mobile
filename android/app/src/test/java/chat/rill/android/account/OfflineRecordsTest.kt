@@ -31,6 +31,22 @@ class OfflineRecordsTest {
         assertTrue(plain.rows.all { it.blocks.isEmpty() && it.widget == null && it.text == "Sample" })
     }
 
+    @Test fun `offline tables restore alignment and accept older v6 rows without metadata`() {
+        val blocks = MessageBody(localMarkdown("A | B | C\n:--- | :---: | ---:\n1 | | 3")).blocks
+        val row = OfflineRow(1, topic.key, "title", "Sam", 1, "Sample", false, blocks = blocks)
+        val copy = OfflineCopy(10, listOf(row), mapOf(topic.key to topic))
+        val bytes = OfflineRecords.encode(copy)
+        assertEquals(copy, OfflineRecords.decode(bytes, OfflineSize.Small, offline))
+        val data = org.json.JSONArray(String(bytes))
+        val table = data.getJSONArray(2).getJSONArray(0).getJSONArray(8).getJSONArray(1).getJSONArray(0)
+        fun restored() = OfflineRecords.decode(data.toString().toByteArray(), OfflineSize.Small, offline)
+            .rows.single().blocks.single() as Block.Table
+        table.getJSONArray(2).put(1, "future").put("Right")
+        assertEquals(listOf(TableAlignment.Left, TableAlignment.Default, TableAlignment.Right), restored().alignments)
+        table.remove(2)
+        assertEquals((blocks.single() as Block.Table).copy(alignments = emptyList()), restored())
+    }
+
     @Test fun `offline equations retain labels blank rows and one sided braces`() {
         val blocks = listOf("""\begin{align}a&=1\tag{A}\\b&=2\notag\\c&=3\end{align}""",
             """\begin{cases}x&x>0\\0&x<0\end{cases}""").flatMap { MessageBody(localMarkdown("```math\n$it\n```")).blocks }

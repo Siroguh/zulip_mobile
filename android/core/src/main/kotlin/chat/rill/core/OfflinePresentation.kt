@@ -19,7 +19,7 @@ internal fun Message.visibleBlocks(image: (InlineImage) -> Unit = {}): List<Bloc
             is Block.Paragraph -> block.copy(spans = spans(block.spans))
             is Block.Item -> block.copy(body = visible(block.body))
             is Block.Quote -> block.copy(body = visible(block.body))
-            is Block.Table -> Block.Table(block.rows.map { row -> row.map { it.copy(spans = spans(it.spans)) } })
+            is Block.Table -> block.copy(rows = block.rows.map { row -> row.map { it.copy(spans = spans(it.spans)) } })
             is Block.Code, Block.Rule -> block
         }
     }
@@ -57,7 +57,7 @@ internal fun List<Block>.presentationCost(): Int {
             is Block.Quote -> cost(block.body)
             is Block.Item -> cost(block.body)
             is Block.Code -> block.language.length + block.spans.size * 12
-            is Block.Table -> block.rows.sumOf { row -> 4 + row.sumOf { 4 + spans(it.spans) } }
+            is Block.Table -> block.alignments.size * 10 + block.rows.sumOf { row -> 4 + row.sumOf { 4 + spans(it.spans) } }
             else -> 0
         }
     }

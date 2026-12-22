@@ -1,7 +1,7 @@
 package chat.rill.core
 
 /** Use the visible cell labels, never link targets or HTML. Preserve empty cells and embedded newlines. */
-data class TableExport(val rows: List<List<String>>, val headers: Set<Pair<Int, Int>>) {
+data class TableExport(val rows: List<List<String>>, val headers: Set<Pair<Int, Int>>, val alignments: List<TableAlignment> = emptyList()) {
     val columns = rows.maxOfOrNull { it.size } ?: 0
 
     fun writeCsv(output: Appendable) = with(output) {
@@ -33,5 +33,5 @@ fun Block.Table.export(label: (Run) -> String): TableExport {
             cell.spans.joinToString("", transform = label)
         }
     }
-    return TableExport(text, headers)
+    return TableExport(text, headers, alignments)
 }
