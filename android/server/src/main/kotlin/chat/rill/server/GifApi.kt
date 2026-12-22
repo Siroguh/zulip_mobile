@@ -1,13 +1,10 @@
 package chat.rill.server
 
 import chat.rill.core.*
-import java.io.IOException
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 internal fun Api.gifSource(level: Int, rating: GifRating?, tenor: String?, klipy: String?, giphy: String?): GifSource? {
     if (level < 55 || rating == null || rating == GifRating.Disabled) return null
@@ -86,21 +83,4 @@ private class ProviderGifs(private val http: OkHttpClient, override val provider
 }
 
 // Never use Api.exchange: provider searches and CDN downloads must not receive Zulip credentials.
-internal suspend fun OkHttpClient.gifRequest(url: HttpUrl, limit: Int): ByteArray = suspendCancellableCoroutine { result ->
-    val call = newCall(Request.Builder().url(url).build())
-    result.invokeOnCancellation { call.cancel() }
-    call.enqueue(object : Callback {
-        override fun onFailure(call: Call, e: IOException) = result.resumeWithException(ChatFailure(Problem.Network))
-        override fun onResponse(call: Call, response: Response) {
-            response.use {
-                try {
-                    if (!it.isSuccessful) throw ChatFailure(if (it.code == 429) Problem.RateLimit else Problem.Server)
-                    val source = it.body.source()
-                    if (it.body.contentLength() > limit || source.request(limit + 1L)) throw ChatFailure(Problem.Server)
-                    result.resume(source.readByteArray())
-                } catch (e: ChatFailure) { result.resumeWithException(e) }
-                catch (e: IOException) { onFailure(call, e) }
-            }
-        }
-    })
-}
+internal suspend fun OkHttpClient.gifRequest(url: HttpUrl, limit: Int) = publicBytes(Request.Builder().url(url).build(), limit)

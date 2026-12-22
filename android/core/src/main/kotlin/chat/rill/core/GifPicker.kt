@@ -34,14 +34,11 @@ class LinkedGif private constructor(val provider: GifProvider, val original: Str
     val proxied get() = path.startsWith('/')
 
     companion object {
-        private val proxy = Regex("""/external_content/[a-f0-9]{40}/([a-f0-9]+)""")
         fun from(image: InlineImage, organization: String): LinkedGif? {
-            if (image.src.isEmpty() || image.src.length > 4608) return null
+            if (image.src.isEmpty() || image.videoFrame || image.pending) return null
             val provider = gifProvider(image.original) ?: return null
             if (image.src == image.original) return LinkedGif(provider, image.original, image.original)
-            val path = image.src.removePrefix("https://$organization")
-            val encoded = proxy.matchEntire(path)?.groupValues?.get(1) ?: return null
-            if (encoded != image.original.encodeToByteArray().toHexString()) return null
+            val path = LinkedMedia.from(image, organization)?.path ?: return null
             return LinkedGif(provider, image.original, path)
         }
     }

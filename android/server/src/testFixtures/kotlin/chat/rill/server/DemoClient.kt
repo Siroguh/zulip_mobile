@@ -1024,6 +1024,15 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun thumbnailReady(thumbnail: Thumbnail) = documents.containsKey(thumbnail.file.url)
     override suspend fun thumbnail(thumbnail: Thumbnail, output: OutputStream) = download(thumbnail.file.url, output) { _, _ -> }
 
+    override suspend fun linkedMedia(media: LinkedMedia): ByteArray = withContext(Dispatchers.IO) {
+        val name = when (media.href) {
+            "https://media.example.org/spacing.png" -> "inter.png"
+            "https://video.example.org/watch/1" -> "mono.png"
+            else -> throw ChatFailure(Problem.Forbidden)
+        }
+        requireNotNull(javaClass.getResourceAsStream("/demo/$name")).use { it.readBytes() }
+    }
+
     override suspend fun download(path: String, output: OutputStream, progress: (Long, Long?) -> Unit) {
         val file = documents[path] ?: throw ChatFailure(Problem.Server)
         withContext(Dispatchers.IO) {

@@ -136,7 +136,8 @@ internal fun ColumnScope.LookupMessages(page: LookupPage, lookup: ComposeLookup,
                         val id = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == first }?.key as? Long
                         lookup.read(message, id?.let { LookupPosition(it, list.firstVisibleItemScrollOffset) })
                     }
-                    LookupBody(message, recent, organization, state.senderDetails(message, organization, statuses))
+                    LookupBody(message, recent, organization, state.senderDetails(message, organization, statuses),
+                        state.canPreviewLinkedMedia(message))
                 }
             }
             if (page.more) item { TextButton(lookup::older, Modifier.fillMaxWidth(), enabled = !page.loading) { Text(stringResource(R.string.older)) } }
@@ -153,7 +154,7 @@ internal fun ColumnScope.LookupMessages(page: LookupPage, lookup: ComposeLookup,
 }
 
 @Composable
-private fun LookupBody(message: Message, recent: Boolean, organization: String, sender: SenderDetails) {
+private fun LookupBody(message: Message, recent: Boolean, organization: String, sender: SenderDetails, linkedMedia: Boolean) {
     val muted = message.sender.id in LocalMutedUsers.current
     if (muted || message.collapsed) {
         Text(stringResource(if (muted) R.string.muted_message else R.string.collapsed_message), style = type.bodyMedium, color = palette.onSurfaceVariant)
@@ -166,6 +167,6 @@ private fun LookupBody(message: Message, recent: Boolean, organization: String, 
     if (recent) MessageSummary(message, 2, color = palette.onSurfaceVariant)
     else if (widget != null) WidgetCard(widget)
     else CompositionLocalProvider(LocalEditPreview provides true) {
-        SelectionContainer { MessageText(message.body, organization) }
+        SelectionContainer { MessageText(message.body, organization, linkedMedia = linkedMedia) }
     }
 }

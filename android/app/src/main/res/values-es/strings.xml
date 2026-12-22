@@ -309,6 +309,9 @@
     <string name="hide_link_previews">Ocultar vistas previas de enlaces</string>
     <string name="show_link_previews">Mostrar vistas previas de enlaces</string>
     <string name="video_host">Vídeo · %1$s</string>
+    <string name="linked_video_thumbnail">Miniatura de vídeo de %1$s</string>
+    <string name="linked_image_preview">Imagen enlazada de %1$s</string>
+    <string name="open_linked_media">Abrir enlace a %1$s</string>
     <string name="open_image">Abrir %1$s</string>
     <string name="show_spoiler">Mostrar spoiler</string>
     <string name="hide_spoiler">Ocultar spoiler</string>

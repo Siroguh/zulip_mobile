@@ -27,6 +27,7 @@ fun uploadLink(href: String, organization: String): Attachment? {
 private val noThumbnailFormat = MutableStateFlow<String?>(null).asStateFlow()
 
 interface DownloadClient {
+    suspend fun linkedMedia(media: LinkedMedia): ByteArray = throw ChatFailure(Problem.Forbidden)
     suspend fun linkedGif(image: LinkedGif): ByteArray = throw ChatFailure(Problem.Forbidden)
     val pendingThumbnailFormat: StateFlow<String?> get() = noThumbnailFormat
     val animatedThumbnailFormat: StateFlow<String?> get() = noThumbnailFormat
@@ -141,6 +142,13 @@ class Downloads(private val client: DownloadClient, private val scope: Coroutine
     private val thumbnails = Semaphore(2)
     val pendingThumbnailFormat get() = client.pendingThumbnailFormat
     val animatedThumbnailFormat get() = client.animatedThumbnailFormat
+
+    suspend fun <T> linkedMedia(media: LinkedMedia, decode: suspend (ByteArray) -> T): T = thumbnails.withPermit {
+        val bytes = client.linkedMedia(media)
+        currentCoroutineContext().ensureActive()
+        if (bytes.size > LinkedMedia.BYTE_LIMIT) throw PreviewLimitExceeded()
+        decode(bytes)
+    }
 
     suspend fun <T> linkedGif(image: LinkedGif, decode: suspend (ByteArray) -> T): T = thumbnails.withPermit {
         decode(client.linkedGif(image))

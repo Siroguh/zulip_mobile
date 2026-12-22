@@ -307,6 +307,9 @@
     <string name="hide_link_previews">Hide link previews</string>
     <string name="show_link_previews">Show link previews</string>
     <string name="video_host">Video · %1$s</string>
+    <string name="linked_video_thumbnail">Video thumbnail from %1$s</string>
+    <string name="linked_image_preview">Linked image from %1$s</string>
+    <string name="open_linked_media">Open link to %1$s</string>
     <string name="open_image">Open %1$s</string>
     <string name="show_spoiler">Show spoiler</string>
     <string name="hide_spoiler">Hide spoiler</string>

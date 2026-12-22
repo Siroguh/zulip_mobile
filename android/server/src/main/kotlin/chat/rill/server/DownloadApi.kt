@@ -8,7 +8,10 @@ import kotlinx.serialization.Serializable
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl
 import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.IOException
 import java.io.OutputStream
 import java.util.concurrent.TimeUnit
@@ -35,7 +38,45 @@ internal fun List<ThumbnailFormat>.preferredAnimation() = asSequence().filter {
         it.name == "${it.width}x${it.height}-anim.${it.format}"
 }.minByOrNull { kotlin.math.abs(it.width - 840) }?.name
 
+/** Use the anonymous, redirect-free client for proxy previews and GIF requests. Bound
+ * streaming bodies even when Content-Length is absent. */
+internal suspend fun OkHttpClient.publicBytes(request: Request, limit: Int,
+                                              accepts: (Response) -> Boolean = { true }): ByteArray = suspendCancellableCoroutine { result ->
+    val call = newCall(request)
+    result.invokeOnCancellation { call.cancel() }
+    call.enqueue(object : Callback {
+        override fun onFailure(call: Call, e: IOException) = result.resumeWithException(ChatFailure(Problem.Network))
+        override fun onResponse(call: Call, response: Response) {
+            response.use {
+                try {
+                    if (!it.isSuccessful) throw ChatFailure(if (it.code == 429) Problem.RateLimit else Problem.Server)
+                    if (!accepts(it)) throw ChatFailure(Problem.Server)
+                    val source = it.body.source()
+                    if (it.body.contentLength() > limit || source.request(limit + 1L)) throw ChatFailure(Problem.Server)
+                    result.resume(source.readByteArray())
+                } catch (e: ChatFailure) { result.resumeWithException(e) }
+                catch (e: IOException) { onFailure(call, e) }
+            }
+        }
+    })
+}
+
 internal class DownloadApi(private val api: Api) : DownloadClient {
+    override suspend fun linkedMedia(media: LinkedMedia): ByteArray {
+        if (api.origin != "https://${media.organization}") throw ChatFailure(Problem.Forbidden)
+        val video = media.kind == LinkedMedia.Kind.VideoFrame
+        val request = Request.Builder().url(api.origin + media.path).header("Accept-Encoding", "identity")
+        // A fast-start video may have a decodable frame near the beginning. Never fetch the rest.
+        if (video) request.header("Range", "bytes=0-${LinkedMedia.BYTE_LIMIT - 1}")
+        return api.publicHttp.publicBytes(request.build(), LinkedMedia.BYTE_LIMIT) { response ->
+            val type = response.body.contentType() ?: return@publicBytes false
+            if (video) response.code in setOf(200, 206) && type.type == "video" &&
+                type.subtype in setOf("mp4", "webm", "quicktime", "3gpp", "x-matroska")
+            else response.code == 200 && type.type == "image" &&
+                type.subtype in setOf("jpeg", "png", "gif", "webp", "avif", "heic", "heif", "bmp")
+        }
+    }
+
     override suspend fun linkedGif(image: LinkedGif): ByteArray {
         val url = if (image.proxied) api.origin + image.path else image.original
         return api.publicHttp.gifRequest(url.toHttpUrl(), 8 * 1024 * 1024)

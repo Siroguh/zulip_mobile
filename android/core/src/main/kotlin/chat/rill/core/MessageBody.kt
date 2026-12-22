@@ -18,7 +18,8 @@ sealed interface Block {
     }
     data class Spoiler(val header: String, val body: List<Block>) : Block
     data class Table(val rows: List<List<Cell>>, val alignments: List<TableAlignment> = emptyList()) : Block
-    data class LinkPreview(val href: String, val title: String, val description: String, val video: Boolean) : Block
+    data class LinkPreview(val href: String, val title: String, val description: String, val video: Boolean,
+                           val thumbnail: String = "") : Block
     data class ImagePreview(val image: InlineImage) : Block
     data object Rule : Block
 }
@@ -34,7 +35,7 @@ data class Run(
 )
 
 data class InlineImage(val original: String, val src: String, val ratio: Float?, val pending: Boolean = false,
-                       val animated: Boolean = false)
+                       val animated: Boolean = false, val videoFrame: Boolean = false)
 
 private fun Element.image(original: String): InlineImage {
     val dimensions = attr("data-original-dimensions")
@@ -58,7 +59,7 @@ class MessageBody(html: String, hidePreviews: Boolean = false, actionAuthor: Per
                 if (image.closest("a") == null) image.replaceWith(Element("a").attr("href", url).text(label))
                 else image.removeClass("inline-image")
             }
-            root.select(".message_inline_image img, .message_inline_ref img").remove()
+            root.select(".message_inline_image img, .message_inline_ref img, .message_inline_video video").remove()
         }
         // Never load embed CSS, iframe markup or third-party thumbnails. Retain the original link.
         val previews = root.select(".message_embed, .embed-video, .youtube-video")
@@ -77,7 +78,8 @@ class MessageBody(html: String, hidePreviews: Boolean = false, actionAuthor: Per
         }
         // A single large Markdown message is one lazy-list item. Bound its decoded images while
         // keeping all originals accessible through their links and the gallery.
-        root.select(".message_inline_image img, img.inline-image[data-original-src]").drop(6).forEach { it.removeAttr("src") }
+        root.select(".message_inline_image img, .message_inline_ref img, .message_inline_video video, img.inline-image[data-original-src]")
+            .drop(6).forEach { it.removeAttr("src") }
         root.select("img.emoji").drop(32).forEach { it.removeClass("emoji") }
         root.select(".katex").drop(32).forEach { it.attr("data-rill-plain", "") }
         root.select("[data-code-language=mermaid]").drop(2).forEach { it.attr("data-rill-defer", "") }
@@ -218,12 +220,20 @@ private fun blocks(parent: Element, depth: Int): List<Block> = buildList {
                 val anchor = node.selectFirst("a[href]") ?: continue
                 val title = node.selectFirst(".message_embed_title")?.text() ?: anchor.attr("title")
                 val description = node.selectFirst(".message_embed_description")?.text().orEmpty()
-                add(Block.LinkPreview(anchor.attr("href"), title, description, !node.hasClass("message_embed")))
+                val video = !node.hasClass("message_embed")
+                val thumbnail = if (video && node.hasClass("message_inline_image"))
+                    anchor.children().singleOrNull { it.normalName() == "img" }?.attr("src") else null
+                add(Block.LinkPreview(anchor.attr("href"), title, description, video, thumbnail.orEmpty()))
             }
             node.hasClass("message_inline_image") || node.hasClass("message_inline_ref") -> {
                 // Zulip removes the paragraph when a bare media URL is the entire message.
-                val href = node.selectFirst("a[href]")?.attr("href") ?: continue
-                val image = node.selectFirst("img")?.image(href)
+                val anchor = node.selectFirst("a[href]") ?: continue
+                val href = anchor.attr("href")
+                val image = if (node.hasClass("message_inline_video")) {
+                    // For external video Zulip supplies a proxied video source, not a poster image.
+                    anchor.children().singleOrNull { it.normalName() == "video" }?.attr("src")
+                        ?.takeIf { "/external_content/" in it }?.let { InlineImage(href, it, null, videoFrame = true) }
+                } else anchor.children().singleOrNull { it.normalName() == "img" }?.image(href)
                 if (href !in namedLinks) {
                     val label = node.selectFirst("img[alt]")?.attr("alt").orEmpty().ifBlank { href.substringAfterLast('/').ifBlank { href } }
                     add(Block.Paragraph(listOf(Run(label, href = href, image = image))))

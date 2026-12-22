@@ -266,7 +266,8 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sta
                 state.messageRules, state.permissionVersion, store::messageAccess, if (inlineNames) names.people else emptyMap(),
                 if (message.alerted) alerts else emptyList(), if (reasons.isEmpty()) null else { { store.reports.open(message) } },
                 if (local == null) markFrom(message) else null, { store.links.context(message, state.visit) },
-                if (local != null || muted || message.conversation.mutedDirect(state.mutedUsers)) null else { kind -> reply(message, kind) }, local)
+                if (local != null || muted || message.conversation.mutedDirect(state.mutedUsers)) null else { kind -> reply(message, kind) }, local,
+                linkedMedia = local == null && state.canPreviewLinkedMedia(message))
         }
         RefreshList(Modifier.fillMaxSize().then(focus.viewportKeys()), list, state.loading, refresh, fill = true,
             older = if (state.more) ({ dispatch(Action.Older) }) else null,
@@ -475,7 +476,7 @@ private fun MessageRow(message: Message, sender: SenderDetails, client: ChatClie
                        inFeed: Boolean, busy: Boolean, dispatch: (Action) -> Unit,
                        canHideLinkPreviews: Boolean, rules: MessagePolicy, permissionVersion: Long, checkAccess: suspend (Message) -> MessageAccess,
                        names: Map<Long, Person>, alerts: List<String>, report: (() -> Unit)?, unreadFrom: (() -> Unit)?,
-                       context: () -> Unit, reply: ((Reply) -> Unit)?, local: Outgoing?) {
+                       context: () -> Unit, reply: ((Reply) -> Unit)?, local: Outgoing?, linkedMedia: Boolean) {
     var popup by remember(message.id, message.conversation.key, message.html) { mutableStateOf<MessagePopup?>(null) }
     var focused by remember { mutableStateOf(false) }
     val keys = if (reply == null) Modifier else messageKeys(focus, message, client, rules, subscribed, inFeed, busy, canHideLinkPreviews,
@@ -530,7 +531,7 @@ private fun MessageRow(message: Message, sender: SenderDetails, client: ChatClie
                 val widget = message.widget
                 if (widget != null && local != null) WidgetCard(widget)
                 else if (widget != null) WidgetCard(widget, message, client.me, busy, dispatch)
-                else SelectableMessage(message, client.organization, alerts, local == null && !busy, dispatch)
+                else SelectableMessage(message, client.organization, alerts, local == null && !busy, dispatch, linkedMedia)
             }
             if (message.reactions.isNotEmpty()) Reactions(message, client.me, busy, names, dispatch)
         }
@@ -539,7 +540,7 @@ private fun MessageRow(message: Message, sender: SenderDetails, client: ChatClie
 
 @Composable
 private fun SelectableMessage(message: Message, organization: String, alerts: List<String>, enabled: Boolean,
-                              dispatch: (Action) -> Unit) = key(message.id, message.html, message.match) {
+                              dispatch: (Action) -> Unit, linkedMedia: Boolean) = key(message.id, message.html, message.match) {
     val selection = rememberSelectionState()
     val quote = stringResource(R.string.quote_selection)
     val forward = stringResource(R.string.forward_selection)
@@ -553,5 +554,5 @@ private fun SelectableMessage(message: Message, organization: String, alerts: Li
             item(R.string.quote_selection, quote) { use(false); close() }
             item(R.string.forward_selection, forward) { use(true); close() }
         }
-    }) { MessageText(message.body, organization, alerts) }
+    }) { MessageText(message.body, organization, alerts, linkedMedia) }
 }

@@ -43,9 +43,10 @@ internal class ThumbnailCache {
 
 internal val LocalThumbnails = staticCompositionLocalOf<ThumbnailCache> { error("No workspace") }
 internal val LocalPreviewSize = compositionLocalOf { PreviewSize.Normal }
+internal val LocalLinkedMedia = compositionLocalOf { false }
 
 @Composable
-private fun previewWidth(ratio: Float) = (144.dp * LocalPreviewSize.current.percent / 100 * ratio).coerceAtMost(560.dp)
+internal fun previewWidth(ratio: Float) = (144.dp * LocalPreviewSize.current.percent / 100 * ratio).coerceAtMost(560.dp)
 
 @Composable
 internal fun rememberThumbnail(thumbnail: Thumbnail): Pair<UploadImage?, Boolean> {
@@ -72,7 +73,14 @@ internal fun rememberThumbnail(thumbnail: Thumbnail): Pair<UploadImage?, Boolean
 @Composable
 internal fun MessageImage(image: InlineImage, organization: String) {
     val gif = remember(image, organization) { LinkedGif.from(image, organization) }
-    if (gif != null) return GifPicture(gif)
+    if (gif != null) {
+        if (!gif.proxied || LocalLinkedMedia.current) GifPicture(gif)
+        return
+    }
+    if (LocalLinkedMedia.current) {
+        val media = remember(image, organization) { LinkedMedia.from(image, organization) }
+        if (media != null) return LinkedPicture(media)
+    }
     val downloads = LocalDownloads.current
     // History can arrive before registration publishes the organization's formats.
     val format = if (image.pending) downloads.pendingThumbnailFormat.collectAsStateWithLifecycle().value else null
