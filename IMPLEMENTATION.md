@@ -89,7 +89,7 @@
 - [x] Show last active times on profiles when presence data is available.
 - [ ] Open user management directly from a profile with the appropriate permissions.
 - [x] Offer preset statuses with matching emoji.
-- [ ] Suggest updating the profile time zone when it differs from the device and suggestions are enabled.
+- [x] Suggest updating the profile time zone when it differs from the device and suggestions are enabled.
 - [x] Convert pasted spreadsheet cells into a Markdown table.
 - [x] Preserve left, center and right column alignment in rendered tables, offline copies and printouts.
 - [ ] Rank frequently used emoji by the current account’s reactions.

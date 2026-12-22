@@ -17,6 +17,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.security.KeyStore
+import java.time.ZoneId
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -67,6 +68,7 @@ internal class AccountVault(private val context: Context) {
         val push = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("push:$it") }
         val writers = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("writer:$it") }
         val places = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("place:$it") }
+        val zones = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("zone-dismissal:$it") }
         context.session.edit { data ->
             data[encrypted] = sealed
             // Removing an account and its local drafts is one transaction. Each new login
@@ -79,6 +81,7 @@ internal class AccountVault(private val context: Context) {
             data.asMap().keys.filter { it.name.startsWith("push:") && it !in push }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("writer:") && it !in writers }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("place:") && it !in places }.forEach { data.remove(it) }
+            data.asMap().keys.filter { it.name.startsWith("zone-dismissal:") && it !in zones }.forEach { data.remove(it) }
             active.forEach { if (!data.contains(it)) data[it] = byteArrayOf() }
         }
         val retained = accounts.mapNotNull { it.slot?.toString() }.toSet()
@@ -140,6 +143,27 @@ internal class AccountVault(private val context: Context) {
                     check(it.contains(active))
                     if (value == null) it.remove(slot) else it[slot] = value
                 }
+                Unit
+            }
+        }
+    }
+
+    /** Retain only the last dismissed pair, encrypted and bound to this login. */
+    suspend fun zoneDismissal(entry: StoredAccount): ZoneDismissalStorage = withContext(Dispatchers.IO) {
+        val slot = byteArrayPreferencesKey("zone-dismissal:${requireNotNull(entry.slot)}")
+        val active = byteArrayPreferencesKey("drafts:${entry.slot}")
+        val binding = "${slot.name}\n${entry.account.origin}\n${requireNotNull(entry.userId)}".toByteArray()
+        val initial = context.session.data.first()[slot]?.let {
+            try {
+                val pair = JSONArray(String(unseal(it, binding), Charsets.UTF_8))
+                ZoneSuggestion(ZoneId.of(pair.getString(0)), ZoneId.of(pair.getString(1)))
+            } catch (_: Exception) { null }
+        }
+        ZoneDismissalStorage(initial) { dismissed ->
+            withContext(Dispatchers.IO) {
+                val pair = JSONArray().put(dismissed.profile.id).put(dismissed.device.id)
+                val bytes = seal(keyStore().getKey(ALIAS, null) as SecretKey, pair.toString().toByteArray(), binding)
+                context.session.edit { if (it.contains(active)) it[slot] = bytes }
                 Unit
             }
         }

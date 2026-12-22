@@ -281,7 +281,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
         }
         val slot = requireNotNull(saved.first().slot)
         val store = workspaces[id] ?: workspaces.open(id.origin, client, vault.drafts(saved.first(), client.me),
-            vault.offline(saved.first()), vault.writer(saved.first()), vault.feed(saved.first())) { removal ->
+            vault.offline(saved.first()), vault.writer(saved.first()), vault.feed(saved.first()), vault.zoneDismissal(saved.first())) { removal ->
             // A read can finish after switching accounts. Bind it to the original login.
             viewModelScope.launch {
                 try { alerts.clear(slot, removal) } catch (_: Exception) { ensureActive() }

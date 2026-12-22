@@ -1,10 +1,12 @@
 package chat.rill.core
 
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 enum class Preference(val since: Int = 0) {
-    Clock24, ProfileZone, SuggestZone, EmailVisibility, ReactionNames(125), Emoticons(80), EmojiSet(80), EnterSends(81),
+    Clock24, ProfileZone, SuggestZone(329), EmailVisibility, ReactionNames(125), Emoticons(80), EmojiSet(80), EnterSends(81),
     WebTheme(80), FullWidth(80), LeftUsers(80), InactiveChannels(80), UserList(141), WebFont(245), WebSpacing(245),
     AnimatedPreviews(275), HideAI(350), RightClickActions(526), DraftSync(87), Language(80), PrivateExport(293),
     HomeView, EscapeHome, GoToSent(268), ChannelView, TopicOrder, WebRead, ChannelFolders, InboxFolders, StarCount(80), ChannelCounts(210), HomeCount(398),
@@ -79,6 +81,11 @@ data class NotificationOptions(val sounds: List<String>, val push: Boolean, val 
     }
 }
 
+private val zoneIds by lazy { ZoneId.getAvailableZoneIds() }
+
+data class ZoneSuggestion(val profile: ZoneId, val device: ZoneId)
+class ZoneDismissalStorage(val initial: ZoneSuggestion?, val save: suspend (ZoneSuggestion) -> Unit)
+
 data class PreferenceState(
     val values: Map<Preference, Setting> = emptyMap(),
     val notifications: NotificationOptions? = null,
@@ -90,10 +97,31 @@ data class PreferenceState(
     val failed: Preference? = null,
     val problem: Problem? = null,
     private val draftRevision: Long = 0,
+    internal val liveSettings: Boolean = false,
+    internal val dismissedZone: ZoneSuggestion? = null,
 ) {
     internal fun afterDraftReset() = copy(draftRevision = draftRevision + 1)
     fun enabled(key: Preference) = (values[key] as? Setting.Toggle)?.enabled
     val profileZone get() = (values[Preference.ProfileZone] as? Setting.TimeZone)?.id
+    val suggestZone get() = toggle(Preference.SuggestZone)
+
+    /** Zulip compares the two clocks now, including daylight saving, not the zone names. */
+    fun differingZones(device: ZoneId, now: Instant): ZoneSuggestion? {
+        if (!liveSettings || suggestZone != true || saving == Preference.SuggestZone || device.id !in zoneIds) return null
+        val id = profileZone?.takeIf { it in zoneIds } ?: return null
+        val profile = ZoneId.of(id)
+        if (device.rules.getOffset(now) == profile.rules.getOffset(now)) return null
+        return ZoneSuggestion(profile, device)
+    }
+
+    fun zonePrompt(device: ZoneId, now: Instant): ZoneSuggestion? {
+        val suggestion = differingZones(device, now) ?: return null
+        // A renamed IANA zone should not undo a dismissal.
+        if (dismissedZone != null && dismissedZone.profile.rules == suggestion.profile.rules &&
+            dismissedZone.device.rules == device.rules) return null
+        return suggestion
+    }
+
     val language get() = (values[Preference.Language] as? Setting.Language)?.takeIf { available(Preference.Language) }
     val emailAudience get() = (values[Preference.EmailVisibility] as? Setting.EmailAudience)?.takeIf { featureLevel >= 163 }
     val home get() = values[Preference.HomeView] as? Setting.Home
@@ -134,7 +162,7 @@ data class PreferenceState(
             is Setting.TopicOrder -> key == Preference.TopicOrder && topicOrder != null
             is Setting.ChannelCounts -> key == Preference.ChannelCounts
             is Setting.Read -> key == Preference.WebRead
-            is Setting.TimeZone -> key == Preference.ProfileZone && value.id in java.time.ZoneId.getAvailableZoneIds()
+            is Setting.TimeZone -> key == Preference.ProfileZone && value.id in zoneIds
             is Setting.Language -> key == Preference.Language && value in zulipLanguages
             is Setting.Policy -> value in key.policies
             is Setting.Delay -> value.seconds in 1..604800
@@ -144,8 +172,9 @@ data class PreferenceState(
 }
 
 /** Use only settings actually returned by the organization. Live events supersede pending writes. */
-class Preferences(private val client: ChatClient, private val scope: CoroutineScope, private val draftsDisabled: () -> Unit = {}) {
-    private val mutable = MutableStateFlow(PreferenceState())
+class Preferences(private val client: ChatClient, private val scope: CoroutineScope,
+                  private val zoneStorage: ZoneDismissalStorage? = null, private val draftsDisabled: () -> Unit = {}) {
+    private val mutable = MutableStateFlow(PreferenceState(dismissedZone = zoneStorage?.initial))
     val state = mutable.asStateFlow()
     private var current by mutable::value
     private var received = false
@@ -153,6 +182,7 @@ class Preferences(private val client: ChatClient, private val scope: CoroutineSc
     internal fun apply(change: Change.Preferences, replace: Boolean) {
         if (replace || current.saving in change.values) received = true
         val next = current.copy(values = if (replace) change.values else current.values + change.values,
+            liveSettings = replace || current.liveSettings,
             emojiChoices = if (replace) change.emojiChoices else current.emojiChoices,
             featureLevel = if (replace) change.featureLevel else current.featureLevel,
             noteLimit = if (replace) change.noteLimit else current.noteLimit,
@@ -161,6 +191,23 @@ class Preferences(private val client: ChatClient, private val scope: CoroutineSc
         // Off followed by on in a single poll still destroys all previously reviewed server copies.
         current = if (change.draftsCleared) next.afterDraftReset() else next
         if (change.draftsCleared || current.draftSync == false) draftsDisabled()
+    }
+
+    internal fun disconnect() {
+        if (current.liveSettings) current = current.copy(liveSettings = false)
+    }
+
+    fun dismissZone(reviewed: ZoneSuggestion, device: ZoneId = ZoneId.systemDefault(), now: Instant = Instant.now()) {
+        if (current.zonePrompt(device, now) != reviewed) return
+        current = current.copy(dismissedZone = reviewed)
+        if (zoneStorage != null) scope.launch {
+            try { zoneStorage.save(reviewed) } catch (_: Exception) { ensureActive() } // Hidden in memory on a storage failure.
+        }
+    }
+
+    fun acceptZone(reviewed: ZoneSuggestion, device: ZoneId = ZoneId.systemDefault(), now: Instant = Instant.now()) {
+        // Keep the review visible until success so a failed save can be retried explicitly.
+        if (current.zonePrompt(device, now) == reviewed) save(Preference.ProfileZone, Setting.TimeZone(reviewed.device.id), optimistic = false)
     }
 
     fun set(key: Preference, value: Setting) {
@@ -178,11 +225,11 @@ class Preferences(private val client: ChatClient, private val scope: CoroutineSc
         if (reviewed === current && reviewed.draftSync == true) save(Preference.DraftSync, Setting.Toggle(false))
     }
 
-    private fun save(key: Preference, value: Setting) {
+    private fun save(key: Preference, value: Setting,
+                     optimistic: Boolean = key !in setOf(Preference.PrivateExport, Preference.DraftSync, Preference.EmailVisibility)) {
         if (!current.accepts(key, value)) return
         received = false
         val before = current.values.getValue(key)
-        val optimistic = key !in setOf(Preference.PrivateExport, Preference.DraftSync, Preference.EmailVisibility)
         current = current.copy(saving = key, failed = null, problem = null,
             values = if (optimistic) current.values + (key to value) else current.values)
         scope.launch {

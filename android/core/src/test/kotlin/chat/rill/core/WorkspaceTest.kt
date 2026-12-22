@@ -7,6 +7,8 @@ import kotlinx.coroutines.test.*
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.DayOfWeek
+import java.time.Instant
+import java.time.ZoneId
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class WorkspaceTest {
@@ -7264,6 +7266,106 @@ class WorkspaceTest {
         preferences.apply(Change.Preferences(mapOf(key to Setting.EmojiSet.Text)), replace = false)
         assertEquals(choices, preferences.state.value.emojiChoices)
         assertEquals(Setting.EmojiSet.Text, preferences.state.value.emojiSet)
+    }
+
+    @Test fun `zone prompts require advertised opt in and two known zones with different times now`() = runTest {
+        val settings = Preferences(Client(), this)
+        val winter = Instant.parse("2026-01-15T12:00:00Z")
+        val summer = Instant.parse("2026-07-15T12:00:00Z")
+        val utc = ZoneId.of("Etc/UTC")
+        fun register(zone: String?, suggest: Boolean? = true, level: Int = 329) {
+            settings.apply(Change.Preferences(buildMap {
+                if (zone != null) put(Preference.ProfileZone, Setting.TimeZone(zone))
+                if (suggest != null) put(Preference.SuggestZone, Setting.Toggle(suggest))
+            }, featureLevel = level), replace = true)
+        }
+        for (invalid in listOf(null, "", "Mars/Olympus", "+05:30")) {
+            register(invalid)
+            assertNull(settings.state.value.zonePrompt(utc, summer))
+        }
+        register("Asia/Kolkata", level = 328)
+        assertNull(settings.state.value.suggestZone)
+        assertNull(settings.state.value.zonePrompt(utc, winter))
+        for (disabled in listOf(null, false)) {
+            register("Asia/Kolkata", suggest = disabled)
+            assertNull(settings.state.value.zonePrompt(utc, winter))
+        }
+        register("Asia/Kolkata")
+        assertNull(settings.state.value.zonePrompt(ZoneId.of("Asia/Calcutta"), winter))
+        assertNull(settings.state.value.zonePrompt(ZoneId.of("+01:00"), winter))
+        register("Europe/London")
+        assertNull(settings.state.value.zonePrompt(utc, winter))
+        assertEquals(ZoneSuggestion(ZoneId.of("Europe/London"), utc), settings.state.value.zonePrompt(utc, summer))
+    }
+
+    @Test fun `dismissing a zone pair stays local to the account across registration and restart`() = runTest {
+        val now = Instant.parse("2026-01-15T12:00:00Z")
+        val device = ZoneId.of("Asia/Kolkata")
+        val initial = Change.Preferences(mapOf(Preference.ProfileZone to Setting.TimeZone("Europe/London"),
+            Preference.SuggestZone to Setting.Toggle(true)), featureLevel = 329)
+        var saved: ZoneSuggestion? = null
+        val settings = Preferences(Client(), this, ZoneDismissalStorage(null) { saved = it })
+        settings.apply(initial, replace = true)
+        val review = requireNotNull(settings.state.value.zonePrompt(device, now))
+        settings.dismissZone(review, device, now)
+        settings.acceptZone(review, device, now)
+        assertNull(settings.state.value.saving)
+        advanceUntilIdle()
+        assertEquals(review, saved)
+        settings.apply(initial, replace = true)
+        assertNull(settings.state.value.zonePrompt(device, now))
+        assertEquals(initial.values, settings.state.value.values)
+        val restored = Preferences(Client(), this, ZoneDismissalStorage(saved) { error("Unexpected save") })
+        restored.apply(initial, replace = true)
+        assertNull(restored.state.value.zonePrompt(ZoneId.of("Asia/Calcutta"), now))
+        assertNotNull(restored.state.value.zonePrompt(ZoneId.of("Asia/Tokyo"), now))
+        assertEquals(review, restored.state.value.differingZones(device, now))
+        val other = Preferences(Client(), this)
+        other.apply(initial, replace = true)
+        assertEquals(review, other.state.value.zonePrompt(device, now))
+    }
+
+    @Test fun `zone confirmation rechecks live settings and device and never replays a failed write`() = runTest {
+        val now = Instant.parse("2026-01-15T12:00:00Z")
+        val device = ZoneId.of("Asia/Kolkata")
+        val initial = Change.Preferences(mapOf(Preference.ProfileZone to Setting.TimeZone("Europe/London"),
+            Preference.SuggestZone to Setting.Toggle(true)), featureLevel = 329)
+        val writes = mutableListOf<Pair<Preference, Setting>>()
+        val client = object : ChatClient by Client() {
+            override suspend fun setPreference(key: Preference, value: Setting) {
+                writes.add(key to value)
+                if (writes.size == 1) throw ChatFailure(Problem.Network)
+            }
+        }
+        val settings = Preferences(client, this)
+        settings.apply(initial, replace = true)
+        val review = requireNotNull(settings.state.value.zonePrompt(device, now))
+        settings.acceptZone(review, ZoneId.of("Asia/Tokyo"), now)
+        settings.apply(Change.Preferences(mapOf(Preference.ProfileZone to Setting.TimeZone("America/New_York"))), false)
+        settings.acceptZone(review, device, now)
+        settings.apply(initial, replace = true)
+        settings.apply(Change.Preferences(mapOf(Preference.SuggestZone to Setting.Toggle(false))), false)
+        settings.acceptZone(review, device, now)
+        settings.apply(initial, replace = true)
+        settings.disconnect()
+        settings.acceptZone(review, device, now)
+        assertNull(settings.state.value.zonePrompt(device, now))
+        advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        settings.apply(initial, replace = true)
+        repeat(2) { settings.acceptZone(review, device, now) }
+        assertEquals("Europe/London", settings.state.value.profileZone)
+        advanceUntilIdle()
+        val expected = Preference.ProfileZone to Setting.TimeZone(device.id)
+        assertEquals(listOf(expected), writes)
+        assertEquals(Problem.Network, settings.state.value.problem)
+        assertEquals(review, settings.state.value.zonePrompt(device, now))
+        settings.acceptZone(review, device, now)
+        advanceUntilIdle()
+        assertEquals(listOf(expected, expected), writes)
+        assertEquals(device.id, settings.state.value.profileZone)
+        assertNull(settings.state.value.zonePrompt(device, now))
+        assertEquals(true, settings.state.value.suggestZone)
     }
 
     @Test fun `time zone writes require a supported zone and respect a concurrent profile change`() = runTest {

@@ -359,6 +359,12 @@
     <string name="zone_search">Buscar ciudad o región</string>
     <string name="use_device_zone">Usar %1$s en mi perfil</string>
     <string name="suggest_zone">Sugerir actualizar mi perfil si la hora del dispositivo es distinta</string>
+    <string name="zone_prompt">¿Actualizar la zona horaria de tu perfil?</string>
+    <string name="zone_dismiss">Descartar esta sugerencia de zona horaria</string>
+    <string name="zone_current">Hora del perfil: %1$s · %2$s</string>
+    <string name="zone_opt_out">Puedes desactivar las sugerencias en Cuenta → Hora y zona horaria.</string>
+    <string name="zone_update">Usar la zona del dispositivo</string>
+    <string name="zone_keep">Mantener la zona actual</string>
     <string name="profile_joined">Fecha de incorporación</string>
     <string name="profile_user_id">ID de usuario</string>
     <string name="profile_imported">Cuenta importada</string>

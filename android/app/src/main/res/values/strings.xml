@@ -358,6 +358,12 @@
     <string name="zone_search">Search by city or region</string>
     <string name="use_device_zone">Use %1$s for my profile</string>
     <string name="suggest_zone">Offer to update my profile when device time differs</string>
+    <string name="zone_prompt">Update your profile time zone?</string>
+    <string name="zone_dismiss">Dismiss this time zone suggestion</string>
+    <string name="zone_current">Profile time: %1$s · %2$s</string>
+    <string name="zone_opt_out">Turn off suggestions in Account → Time and time zone.</string>
+    <string name="zone_update">Use device time zone</string>
+    <string name="zone_keep">Keep current zone</string>
     <string name="profile_joined">Joined</string>
     <string name="profile_user_id">User ID</string>
     <string name="profile_imported">Imported account</string>

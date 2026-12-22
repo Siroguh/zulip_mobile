@@ -120,6 +120,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         dispatch(Action.Refresh)
     }
     val client = store.client
+    val name by store.account.name.collectAsStateWithLifecycle()
     val inbox = remember(state.unreads, state.subscriptions, state.policies, state.mutedUsers, state.inboxPeople) {
         state.inbox(client.me)
     }
@@ -322,8 +323,12 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             Tool(R.drawable.ms_refresh, stringResource(R.string.refresh), refresh)
         }
         if (screen is Screen.Home && !compactSearch) Tabs(screen.tab, dispatch)
-        if (dismissGuide != null && !filtering && (recent || screen is Screen.Results && screen.inbox || screen == Screen.Timeline())) {
-            GuidePrompt(::openGuide, dismissGuide)
+        if (!filtering && (recent || screen is Screen.Results && screen.inbox || screen == Screen.Timeline())) {
+            if (dismissGuide != null) GuidePrompt(::openGuide, dismissGuide)
+            if (!disconnected && !session.busy && !session.choosing && !time) {
+                ZonePrompt(preferences, "$name · ${client.organization}", store::interaction,
+                    { store.preferences.dismissZone(it) }, { store.preferences.acceptZone(it) })
+            }
         }
         if (recent && !filtering) ViewShortcuts(views, store, counts, stars) { filters() }
         val directIndex by store.directs.index.collectAsStateWithLifecycle()
@@ -485,7 +490,6 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     val details by store.account.panel.collectAsStateWithLifecycle()
     val organization by store.organization.state.collectAsStateWithLifecycle()
     val invitations by store.invitations.state.collectAsStateWithLifecycle()
-    val name by store.account.name.collectAsStateWithLifecycle()
     val browser = state.topicBrowser
     if (browser != null) ConfiguredTopics(browser, state, preferences.featureLevel, dispatch, store::rememberTopicPosition)
     else if (editor != null) StatusDialog(editor, store.availability::change, store.availability::save, store.availability::close)

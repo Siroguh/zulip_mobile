@@ -1,5 +1,9 @@
 package chat.rill.android.workspace
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.text.format.DateFormat
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -16,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
@@ -23,7 +28,6 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
-import kotlinx.coroutines.delay
 
 internal class ClockFormat(val use24: Boolean, private val locale: Locale) {
     private fun pattern(skeleton: String): DateTimeFormatter {
@@ -68,13 +72,70 @@ internal fun timeLabel(timestamp: Long, full: Boolean = false) =
 
 @Composable
 private fun currentMinute(): Instant {
-    val now by produceState(Instant.now()) {
-        while (true) {
-            delay(60_000L - System.currentTimeMillis() % 60_000)
-            value = Instant.now()
+    val context = LocalContext.current
+    var now by remember { mutableStateOf(Instant.now()) }
+    LifecycleResumeEffect(context) {
+        now = Instant.now()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) { now = Instant.now() }
         }
+        val filter = IntentFilter(Intent.ACTION_TIME_TICK).apply {
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
+        context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        onPauseOrDispose { context.unregisterReceiver(receiver) }
     }
     return now
+}
+
+@Composable
+internal fun ZonePrompt(state: PreferenceState, account: String, open: () -> Unit,
+                        keep: (ZoneSuggestion) -> Unit, update: (ZoneSuggestion) -> Unit) {
+    if (state.suggestZone != true || state.profileZone.isNullOrBlank()) return
+    val now = currentMinute()
+    val suggestion = state.zonePrompt(ZoneId.systemDefault(), now) ?: return
+    var review by remember(account, suggestion) { mutableStateOf(false) }
+    val busy = state.saving == Preference.ProfileZone
+    fun dismiss() {
+        if (!busy) {
+            review = false
+            keep(suggestion)
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable(role = Role.Button) {
+            open()
+            review = true
+        }.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.zone_prompt), Modifier.weight(1f), color = palette.secondary, style = type.titleSmall)
+            Symbol(R.drawable.ms_chevron_right, color = palette.secondary)
+        }
+        Tool(R.drawable.ms_close, stringResource(R.string.zone_dismiss), ::dismiss)
+    }
+    HorizontalDivider(color = palette.outlineVariant)
+    if (!review) return
+    val clock = LocalClock.current
+    AlertDialog(onDismissRequest = ::dismiss, containerColor = palette.surface,
+        modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
+        title = { Text(stringResource(R.string.zone_prompt), style = type.titleLarge) },
+        text = {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (state.failed == Preference.ProfileZone) state.problem?.let { ProblemText(it) }
+                Text(account, style = type.titleMedium)
+                Text(stringResource(R.string.zone_current, clock.global(now.atZone(suggestion.profile)), suggestion.profile.id))
+                Text(stringResource(R.string.device_time, clock.global(now.atZone(suggestion.device)), suggestion.device.id))
+                Text(stringResource(R.string.zone_hint), style = type.bodyMedium)
+                Text(stringResource(R.string.zone_opt_out), style = type.bodySmall, color = palette.onSurfaceVariant)
+            }
+        }, confirmButton = {
+            TextButton({ update(suggestion) }, enabled = state.saving == null) {
+                Text(stringResource(R.string.zone_update))
+            }
+        }, dismissButton = {
+            TextButton(::dismiss, enabled = !busy) { Text(stringResource(R.string.zone_keep)) }
+        })
 }
 
 @Composable
@@ -119,8 +180,8 @@ internal fun TimeSettings(state: PreferenceState, set: (Preference, Setting) -> 
                         Symbol(R.drawable.ms_chevron_right)
                     }
                     Text(stringResource(R.string.zone_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
-                    val suggest = state.enabled(Preference.SuggestZone)
-                    if (suggest == true && device.rules.getOffset(now) != profile?.rules?.getOffset(now) && device.id in ZoneId.getAvailableZoneIds()) {
+                    val suggest = state.suggestZone
+                    if (state.differingZones(device, now) != null) {
                         TextButton({ selected = device.id }, enabled = enabled) { Text(stringResource(R.string.use_device_zone, device.id)) }
                     }
                     if (suggest != null) Option(suggest, R.string.suggest_zone, enabled) { set(Preference.SuggestZone, Setting.Toggle(it)) }

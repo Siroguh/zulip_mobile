@@ -224,7 +224,7 @@ sealed interface Action {
 /** Serialized on the UI dispatcher. Each workspace owns its requests and unsent drafts. */
 class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, val reading: DeviceReading = DeviceReading(scope),
                      storage: DraftStorage? = null, offlineStorage: OfflineStorage? = null, keyStorage: KeyStorage? = null,
-                     writerStorage: WriterStorage? = null, feedStorage: FeedStorage? = null,
+                     writerStorage: WriterStorage? = null, feedStorage: FeedStorage? = null, zoneStorage: ZoneDismissalStorage? = null,
                      private val clearAlerts: (AlertRemoval) -> Unit = {}) {
     val writer = writerStorage?.let { MessageWriter(scope, it) }
     private var inserting: WritingRequest? = null
@@ -607,7 +607,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val folders = ChannelFolders(client, scope)
     val defaults = DefaultChannels(client, scope)
     val invitations = Invitations(client, scope)
-    val preferences: Preferences = Preferences(client, scope) {
+    val preferences: Preferences = Preferences(client, scope, zoneStorage) {
         library.draftsDisabled()
         draftSync.reset()
     }
@@ -1549,6 +1549,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 draftSync.connect(null)
                 previewRequest?.job?.cancel()
                 cache.clear()
+                preferences.disconnect()
                 profiles.directoryChanged(setOf(Change.Disconnected))
                 guests.apply(setOf(Change.Disconnected))
                 composer.forgetPreview()
@@ -1677,6 +1678,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if (settingsChange != null) preferences.apply(settingsChange, Change.Registered in changes)
             else if (Change.Registered in changes) preferences.apply(Change.Preferences(emptyMap(),
                 featureLevel = changes.filterIsInstance<Change.UserPolicy>().singleOrNull()?.level ?: 0), replace = true)
+            if (cache.queue == null) preferences.disconnect()
             draftSync.connect(cache.queue)
             if (Change.Saved(CollectionKind.Drafts) in changes) draftSync.refresh()
             pushDevices.apply(changes)
@@ -2120,6 +2122,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 val problem = current.problem?.takeIf { it == Problem.TopicDeletion || it == Problem.Unstar } ?: (e as? ChatFailure)?.problem ?: Problem.Server
                 if (problem == Problem.Credentials || problem == Problem.Forbidden || problem == Problem.MissingChannel) {
                     cache.clear()
+                    preferences.disconnect()
                     profiles.directoryChanged(setOf(Change.Disconnected))
                     guests.apply(setOf(Change.AccessDenied))
                     groups.disconnect()

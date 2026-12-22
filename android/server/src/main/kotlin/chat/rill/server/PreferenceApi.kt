@@ -82,6 +82,7 @@ private fun Preference.decode(value: JsonElement?): Setting? {
         this == Preference.UserList -> Setting.UserList.entries.find { it.code == field.intOrNull }
         this == Preference.AnimatedPreviews -> Setting.Playback.entries.find { it.key == field.content }
         this == Preference.ProfileZone -> field.contentOrNull?.let(Setting::TimeZone)
+        this == Preference.SuggestZone -> field.takeUnless { it.isString }?.booleanOrNull?.let(Setting::Toggle)
         this == Preference.Language -> zulipLanguage(field.contentOrNull)
         this == Preference.EmojiSet -> Setting.EmojiSet.entries.find { it.key == field.content }
         this == Preference.EmailVisibility -> Setting.EmailAudience.entries.find { it.code == field.intOrNull }

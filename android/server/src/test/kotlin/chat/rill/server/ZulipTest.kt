@@ -1627,6 +1627,11 @@ class ZulipTest {
         }
     }
 
+    @Test fun `a string cannot enable profile zone suggestions`() {
+        val data = json.parseToJsonElement("""{"web_suggest_update_timezone":"true"}""") as kotlinx.serialization.json.JsonObject
+        assertNull(data.preferences(canSummarize = false)[Preference.SuggestZone])
+    }
+
     @Test fun `profile zones, clock and reaction preferences sync independently and use plain IANA names`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
