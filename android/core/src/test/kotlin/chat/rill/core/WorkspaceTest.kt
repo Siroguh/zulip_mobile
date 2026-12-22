@@ -16721,6 +16721,8 @@ class WorkspaceTest {
         schedule.save()
         advanceUntilIdle()
         assertEquals(reminder.copy(id = 15), schedule.state.value!!.confirmed)
+        schedule.undo(schedule.state.value!!.confirmed!!)
+        assertFalse(schedule.state.value!!.busy)
         assertEquals(1, client.scheduled)
 
         val message = Delivery(DeliveryTarget.Message(first), "Later", at + 60, id = 15)
@@ -16741,6 +16743,113 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(listOf(custom), schedule.state.value!!.items)
         assertEquals(2, client.scheduled)
+        assertEquals(0, client.sends)
+    }
+
+    @Test fun `undo from confirmation restores the scheduled Markdown once and keeps the original reply separate`() = runTest {
+        val client = Client()
+        val chat = Conversation.Direct.of(listOf(Person(2, "Sam"), Person(3, "Lee")), client.me)
+        val text = "**Review**\n  the plan"
+        var saved = emptyList<LocalDraft>()
+        var cancels = 0
+        val api = object : ChatClient by client {
+            override suspend fun unschedule(kind: ScheduleKind, id: Long) {
+                assertEquals(ScheduleKind.Messages, kind)
+                assertEquals(15L, id)
+                assertEquals(text, saved.single { it.unconfirmedSchedule == id }.text)
+                cancels++
+                delay(50)
+            }
+        }
+        val store = WorkspaceStore(api, this, storage = DraftStorage(saved) { saved = it })
+        store.mutes.apply(emptySet())
+        store.dispatch(Action.Open(chat))
+        store.dispatch(Action.Edit("Original reply"))
+        store.dispatch(Action.SendLater)
+        val schedule = store.schedule
+        schedule.edit(schedule.state.value!!.editing!!.copy(content = text))
+        schedule.save(); advanceUntilIdle()
+        val confirmed = schedule.state.value!!.confirmed!!
+        val fresh = DeliveryTarget.Message(Conversation.Direct.of(chat.people.reversed(), client.me))
+        client.deliveries = listOf(confirmed.copy(id = 14), confirmed.copy(target = fresh))
+        schedule.apply(setOf(Change.Pending(ScheduleKind.Messages)))
+        schedule.undo(confirmed); schedule.undo(confirmed)
+        schedule.open(ScheduleKind.Messages); schedule.back(); runCurrent()
+        assertTrue(schedule.state.value!!.reclaiming)
+        assertEquals("Original reply", store.state.value.draft)
+        advanceUntilIdle()
+        assertNull(schedule.state.value)
+        assertEquals(chat.key, (store.state.value.screen as Screen.Thread).chat.key)
+        assertEquals(text, store.state.value.draft)
+        assertEquals("Original reply", saved.single { it.parked != null }.text)
+        assertTrue(saved.none { it.unconfirmedSchedule != null })
+        assertEquals(1, cancels)
+        assertEquals(1, client.scheduled)
+        assertEquals(0, client.sends)
+    }
+
+    @Test fun `undo rejects an obsolete confirmation and any changed or missing scheduled message`() = runTest {
+        val client = Client()
+        val api = object : ChatClient by client {
+            override suspend fun unschedule(kind: ScheduleKind, id: Long) = fail("Unexpected cancellation")
+        }
+        val store = WorkspaceStore(api, this)
+        store.mutes.apply(emptySet())
+        store.dispatch(Action.Open(first))
+        val schedule = store.schedule
+        val changes = listOf<(Delivery) -> Delivery?>(
+            { null }, { it.copy(id = 16) }, { it.copy(content = "Edited elsewhere") },
+            { it.copy(target = DeliveryTarget.Message(first.copy(topic = "inbox"))) },
+            { it.copy(at = it.at + 60) }, { it.copy(failed = true) },
+        )
+        var previous: Delivery? = null
+        for (change in changes) {
+            store.dispatch(Action.Edit("Later"))
+            store.dispatch(Action.SendLater)
+            schedule.save(); advanceUntilIdle()
+            val confirmed = schedule.state.value!!.confirmed!!
+            previous?.let(schedule::undo)
+            assertFalse(schedule.state.value!!.busy)
+            client.deliveries = listOfNotNull(change(confirmed))
+            schedule.undo(confirmed); advanceUntilIdle()
+            assertNull(schedule.state.value!!.confirmed)
+            assertEquals(ScheduleNotice.Changed, schedule.state.value!!.notice)
+            assertEquals(client.deliveries, schedule.state.value!!.items)
+            assertTrue(store.localDrafts.value.isEmpty())
+            schedule.back()
+            previous = confirmed
+        }
+        assertEquals(0, client.sends)
+    }
+
+    @Test fun `lost undo response retires the confirmation and leaves a marked copy for manual review`() = runTest {
+        val client = Client()
+        var cancels = 0
+        val api = object : ChatClient by client {
+            override suspend fun unschedule(kind: ScheduleKind, id: Long) {
+                cancels++
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val store = WorkspaceStore(api, this)
+        store.mutes.apply(emptySet())
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("Later"))
+        store.dispatch(Action.SendLater)
+        val schedule = store.schedule
+        schedule.save(); advanceUntilIdle()
+        val confirmed = schedule.state.value!!.confirmed!!
+        client.deliveries = listOf(confirmed)
+        store.dispatch(Action.Edit("New reply"))
+        schedule.undo(confirmed); advanceUntilIdle()
+        assertEquals(ScheduleNotice.Unconfirmed, schedule.state.value!!.notice)
+        assertNull(schedule.state.value!!.confirmed)
+        assertEquals(confirmed, schedule.state.value!!.items.single())
+        schedule.undo(confirmed); advanceUntilIdle()
+        assertEquals("New reply", store.state.value.draft)
+        assertEquals("Later", store.localDrafts.value.single { it.unconfirmedSchedule == confirmed.id }.text)
+        assertEquals(1, cancels)
+        assertEquals(1, client.scheduled)
         assertEquals(0, client.sends)
     }
 

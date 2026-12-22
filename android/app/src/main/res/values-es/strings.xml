@@ -1436,6 +1436,7 @@
     <string name="schedule_monday_morning">El lunes por la mañana</string>
     <string name="schedule_clock_change">Al adelantar el reloj se omite esa hora. Revisa la nueva fecha y hora: %1$s.</string>
     <string name="scheduled">Programado</string>
+    <string name="undo_schedule">Deshacer programación</string>
     <string name="edit_scheduled">Editar mensaje programado</string>
     <string name="cancel_delivery">¿Cancelar este envío?</string>
     <string name="send_now">Enviar ahora…</string>

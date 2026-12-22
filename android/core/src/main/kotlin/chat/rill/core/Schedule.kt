@@ -137,7 +137,7 @@ class Schedule internal constructor(
     }
 
     fun open(kind: ScheduleKind, focus: Long? = null) {
-        if (!features().available(kind)) return
+        if (mutable.value?.reclaiming == true || !features().available(kind)) return
         close()
         val time = now()
         val items = cache.pending[kind]?.takeUnless { rows -> rows.any { !it.failed && it.at <= time } }
@@ -247,7 +247,16 @@ class Schedule internal constructor(
 
     fun sendNow(item: Delivery) {
         val state = mutable.value ?: return
-        if (state.busy || state.editing != null || item !in state.items || item.kind != ScheduleKind.Messages) return
+        if (item in state.items) reclaimMessage(state, item)
+    }
+
+    fun undo(item: Delivery) {
+        val state = mutable.value ?: return
+        if (state.confirmed === item) reclaimMessage(state, item)
+    }
+
+    private fun reclaimMessage(state: ScheduleState, item: Delivery) {
+        if (state.busy || state.editing != null || item.kind != ScheduleKind.Messages || (item.id ?: 0L) <= 0L) return
         cache.pending.remove(item.kind)
         mutable.value = state.copy(busy = true, reclaiming = true, problem = null, notice = null)
         request = scope.launch {
@@ -257,8 +266,9 @@ class Schedule internal constructor(
                 return@launch
             } ?: return@launch // The composer now owns the recovered draft.
             ensureActive()
-            mutable.value = state.copy(notice = notice, problem = null)
-            if (notice != ScheduleNotice.Blocked) invalidate()
+            // Retire the confirmation even if the DELETE response was lost. Review the list instead of replaying Undo.
+            mutable.value = state.copy(confirmed = null, notice = notice, problem = null)
+            if (state.confirmed != null || notice != ScheduleNotice.Blocked) invalidate()
         }
     }
 
