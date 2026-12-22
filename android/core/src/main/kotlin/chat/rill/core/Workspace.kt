@@ -1192,7 +1192,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         var deferredRefresh: Job? = null
         var waitingFor: Job? = null
         var replace = false
-        fun refreshHistory(reconcile: Boolean) {
+        fun refreshHistory(reconcile: Boolean, searchChanges: List<MessageUpdate>?) {
             // A search or mixed batch needs another snapshot. Coalesce those reads
             // behind the current page without suspending the event queue itself.
             val page = request?.takeIf { it.isActive }
@@ -1200,7 +1200,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 val combined = if (current.isCombined && !awaitingCombinedDelivery())
                     cache.combined(current, reading.state.value.options?.landing) else null
                 if (combined != null) current = combined
-                else if (!restoreInbox()) load(silent = true, reconcile = reconcile)
+                else if (!restoreInbox()) load(silent = true, reconcile = reconcile, searchChanges = searchChanges)
                 return
             }
             if (waitingFor === page && deferredRefresh?.isActive == true) {
@@ -1442,7 +1442,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 else -> if (current.feed == null) Change.Channels in changes else changed || Change.Channels in changes
             }
             if (Change.Registered in changes || relevant) {
-                refreshHistory(Change.Registered in changes || Change.History in changes || Change.Channels in changes || visibilityChanged || topicUrlsChanged)
+                val reset = Change.Registered in changes || Change.Channels in changes || visibilityChanged || topicUrlsChanged
+                refreshHistory(reset || Change.History in changes, updates?.takeIf { !reset && current.screen is Screen.Results })
             }
         }
     }
@@ -1573,7 +1574,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
     }
 
-    private fun load(pagePosition: Position? = null, silent: Boolean = false, reconcile: Boolean = false) {
+    private fun load(pagePosition: Position? = null, silent: Boolean = false, reconcile: Boolean = false,
+                     searchChanges: List<MessageUpdate>? = null) {
+        val search = searchChanges?.takeIf { current.screen is Screen.Results && request?.isActive != true &&
+            !current.loading && current.problem == null && cache.queue != null }
         request?.cancel()
         val started = cache.revision
         val membership = current.takeIf { it.isCombined && !awaitingCombinedDelivery() }
@@ -1593,6 +1597,25 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             try {
                 when {
                     feed != null -> {
+                        if (search != null && screen is Screen.Results) {
+                            val changed = try {
+                                current.updatedSearch(client, search)
+                            } catch (e: ChatFailure) {
+                                if (e.problem == Problem.Credentials || e.problem == Problem.Forbidden) throw e
+                                null
+                            }
+                            ensureActive()
+                            if (changed != null && cache.revision == started) {
+                                val page = Page(changed, !current.more, !current.newer)
+                                screen.checkAudience(page, client.me.id, current.mutedUsers)
+                                val added = changed.filter { current.messages.messageById(it.id) == null }
+                                if (added.isNotEmpty()) links.topics.load { Page(added, false) }
+                                val rows = requireNotNull(writes).apply(page, feed, Position.Latest).messages
+                                current = current.copy(messages = rows.withChannelPrivacy(current.subscriptions))
+                                stopInvalidEdit()
+                                return@launch
+                            }
+                        }
                         val visible = if (pagePosition == null && reconcile && (screen is Screen.Thread || screen is Screen.Timeline ||
                             screen is Screen.Results && !screen.inbox)) readingMessage?.let(current::transcriptMessage) else null
                         val searchPosition = if (current.messages.isEmpty() && current.jump == 0L && pagePosition == null)
@@ -2286,7 +2309,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     if (change is MessageChange.Edit && current.inspection == null) editTools.close()
                     if (view?.id == id && current.inspection === view) current = current.copy(inspection = null)
                     if (change == MessageChange.Unread && (screen is Screen.Thread || screen is Screen.Timeline)) leaveUnread()
-                    else if (reload || current.feed is Feed.Results) load(silent = true, reconcile = true)
+                    else if (reload || current.feed is Feed.Results) load(silent = true, reconcile = true,
+                        searchChanges = confirmed?.let { listOf(it) })
                 }
             } catch (e: Exception) {
                 ensureActive()
@@ -2394,7 +2418,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 val confirmed = pending.finishRead(ids)
                 if (confirmed.isNotEmpty()) confirm(MessageUpdate.Flags(confirmed, MessageUpdate.Flag.Read, true))
                 if (screen is Screen.Results && current.screen == screen && screen.query.terms.any { it.operator == "is" && it.operand == "unread" })
-                    load(silent = true, reconcile = true)
+                    load(silent = true, reconcile = true, searchChanges = listOf(MessageUpdate.Flags(ids.toSet(), MessageUpdate.Flag.Read, true)))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

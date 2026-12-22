@@ -6565,6 +6565,78 @@ class WorkspaceTest {
         assertEquals(listOf(group), state.copy(screen = Screen.Results(Search("is:dm"))).transcriptMessages())
     }
 
+    @Test fun `live searches check only changed candidates and preserve loaded hits highlights and reading position`() = runTest {
+        val source = Client()
+        val query = Search("is:starred sketch")
+        val results = Feed.Results(query)
+        fun hit(id: Long) = Message(id, source.me, first, id, "<p>sketch</p>", true, starred = true)
+        val highlight = SearchMatch("<p><span class=\"highlight\">sketch</span></p>", "Inbox")
+        val checks = mutableListOf<Set<Long>>()
+        val fetched = mutableListOf<Set<Long>>()
+        var fullPages = 0
+        var delayResponse = false
+        val client = object : ChatClient by source {
+            override val supportsMessageIds = true
+            override suspend fun messagesById(ids: Set<Long>) = ids.map(::hit).also { fetched += ids }
+            override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
+                if (feed != results) return Page(emptyList(), true)
+                fullPages++
+                return Page(listOf(hit(10), hit(20)).map { it.copy(match = highlight) }, false)
+            }
+            override suspend fun searchMatches(feed: Feed.Results, ids: Set<Long>): Map<Long, SearchMatch> {
+                assertEquals(results, feed)
+                checks += ids
+                if (delayResponse) withContext(NonCancellable) { delay(300) }
+                return ids.filterNot { it == 20L || it == 21L }.associateWith { highlight }
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(client.subscriptions()))); advanceUntilIdle()
+        store.dispatch(Action.Find(query.text)); advanceUntilIdle()
+        val visit = store.state.value.visit
+        suspend fun event(vararg updates: MessageUpdate) {
+            source.updates.emit(setOf(Change.History, Change.MessageUpdates(updates.toList())))
+            runCurrent()
+        }
+        event(MessageUpdate.Flags(setOf(10), MessageUpdate.Flag.Read, true))
+        assertTrue(checks.isEmpty()); assertFalse(store.state.value.messages.first().unread)
+        event(MessageUpdate.New(hit(21)), MessageUpdate.New(hit(22)), MessageUpdate.Flags(setOf(22), MessageUpdate.Flag.Read, true))
+        assertEquals(listOf(10L, 20L, 22L), store.state.value.messages.map { it.id })
+        assertFalse(store.state.value.messages.last().unread)
+        assertEquals(highlight, store.state.value.messages.last().match)
+        event(MessageUpdate.Flags(setOf(9, 15), MessageUpdate.Flag.Starred, true),
+            MessageUpdate.Flags(setOf(20), MessageUpdate.Flag.Starred, false))
+        assertEquals(listOf(setOf(21L, 22L), setOf(15L, 20L)), checks)
+        assertEquals(listOf(setOf(15L)), fetched)
+        assertEquals(listOf(10L, 15L, 22L), store.state.value.messages.map { it.id })
+        assertTrue(store.state.value.more); assertEquals(visit, store.state.value.visit)
+        assertEquals(1, fullPages)
+        delayResponse = true
+        event(MessageUpdate.New(hit(23)))
+        store.dispatch(Action.Find("other")); advanceUntilIdle()
+        assertEquals(Screen.Results(Search("other")), store.state.value.screen)
+        assertTrue(store.state.value.messages.isEmpty())
+        assertTrue(source.read.isEmpty())
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `search updates preserve paging boundaries and fall back when a page would lose its last anchor`() = runTest {
+        val client = object : ChatClient by Client() {
+            override suspend fun searchMatches(feed: Feed.Results, ids: Set<Long>) = emptyMap<Long, SearchMatch>()
+        }
+        val row = Message(8, client.me, first, 10, "original", true)
+        val results = Workspace(screen = Screen.Results(Search("is:unread")), messages = listOf(row), more = true, loading = false)
+        val read = MessageUpdate.Flags(setOf(8L), MessageUpdate.Flag.Read, true)
+        assertNull(results.copy(loading = true).updatedSearch(client, listOf(read)))
+        assertNull(results.updatedSearch(client, listOf(read)))
+        assertEquals(emptyList<Message>(), results.copy(more = false).updatedSearch(client, listOf(read)))
+        assertNull(results.updatedSearch(client, listOf(read.copy(all = true))))
+        assertNull(results.copy(screen = Screen.Results(Search("with:8"))).updatedSearch(client, listOf(read)))
+        assertNull(results.copy(screen = Screen.Results(Search("is:unread"), inbox = true)).updatedSearch(client, listOf(read)))
+        assertEquals(listOf(row), results.copy(newer = true).updatedSearch(client, listOf(MessageUpdate.New(row.copy(id = 9)))))
+    }
+
     @Test fun `reading search hits is explicit and refreshes unread results without changing the query`() = runTest {
         val client = Client()
         val store = WorkspaceStore(client, this)

@@ -258,6 +258,7 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun integrations(bot: OrganizationUser): IntegrationCatalog
     suspend fun integrationUrl(id: Long, form: IntegrationForm): String
     suspend fun messages(feed: Feed, position: Position = Position.Latest, limit: Int = 75): Page
+    suspend fun searchMatches(feed: Feed.Results, ids: Set<Long>): Map<Long, SearchMatch>? = null
     val supportsMessageIds: Boolean get() = false
     suspend fun messagesById(ids: Set<Long>): List<Message> = throw ChatFailure(Problem.Server)
     fun changes(): Flow<Set<Change>> = emptyFlow()

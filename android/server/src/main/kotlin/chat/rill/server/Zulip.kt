@@ -428,6 +428,8 @@ private class ZulipClient(
         return api.get<Messages>("messages", query).page(me, searching)
     }
 
+    override suspend fun searchMatches(feed: Feed.Results, ids: Set<Long>) = api.searchMatches(feed, me, ids)
+
     override val supportsMessageIds get() = api.featureLevel >= 300
 
     override suspend fun messagesById(ids: Set<Long>): List<Message> {

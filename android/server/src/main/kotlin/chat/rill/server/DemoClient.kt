@@ -1215,6 +1215,14 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override val supportsMessageIds = true
     override suspend fun messagesById(ids: Set<Long>) = history.filter { it.id in ids }
 
+    override suspend fun searchMatches(feed: Feed.Results, ids: Set<Long>): Map<Long, SearchMatch> {
+        val matches = matcher(feed)
+        val phrase = feed.query.terms.firstOrNull { it.operator == "search" }?.operand?.trim('"')
+        return history.filter { it.id in ids && matches(it) }.associate { row ->
+            row.id to (phrase?.let { SearchMatch.literal(row.html, row.topic, it) } ?: SearchMatch(null, null))
+        }
+    }
+
     override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
         deliverDue()
         val phrase = (feed as? Feed.Results)?.query?.terms?.firstOrNull { it.operator == "search" }?.operand?.trim('"')
