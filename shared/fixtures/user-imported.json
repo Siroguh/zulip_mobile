@@ -1,0 +1,6 @@
+{
+  "result":"success","msg":"",
+  "user":{"user_id":12,"full_name":"Jules Martin","role":400,"is_active":false,"is_bot":false,
+    "is_imported_stub":true,"date_joined":"2025-02-14T10:00:00+00:00","bot_type":null,
+    "email":"user12@demo.example.org","delivery_email":null,"profile_data":{}}
+}

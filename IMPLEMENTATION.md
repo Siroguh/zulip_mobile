@@ -85,7 +85,7 @@
 - [x] Choose a date and combine or remove search filters without typing search syntax.
 - [x] Copy and share a link to a user’s profile.
 - [x] Open links, external accounts and referenced people from custom profile fields.
-- [ ] Show user IDs, imported account status, bot type and bot owner on profiles.
+- [x] Show user IDs, imported account status, bot type and bot owner on profiles.
 - [ ] Show last active times on profiles when presence data is available.
 - [ ] Open user management directly from a profile with the appropriate permissions.
 - [ ] Offer preset statuses with matching emoji.

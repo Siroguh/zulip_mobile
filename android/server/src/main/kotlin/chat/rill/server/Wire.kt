@@ -22,18 +22,25 @@ internal data class User(
     @SerialName("is_deleted") val deleted: Boolean = false,
     val email: String? = null,
     @SerialName("avatar_url") val avatar: String? = null,
+    @SerialName("date_joined") val joined: String = "",
 ) {
     val bot get() = botFlag == true
     val accountKind get() = botFlag.accountKind()
     fun person() = Person(id, name)
-    fun entry() = OrganizationUser(person(), userRole(role, bot), active, owner, imported, if (!bot) null else when (botType) {
-        1 -> BotKind.Generic
-        2 -> BotKind.Incoming
-        3 -> BotKind.Outgoing
-        4 -> BotKind.Embedded
-        else -> BotKind.Unknown
-    }, system || crossRealm, deleted, if (bot) userRole(role, false) else null, email.takeIf { bot }, avatar.takeIf { bot },
-        botIdentityKnown = botFlag != null)
+    fun entry() = OrganizationUser(person(), userRole(role, bot), active, owner, imported, if (bot) botType.botKind() else null,
+        system || crossRealm, deleted, if (bot) userRole(role, false) else null, email.takeIf { bot }, avatar.takeIf { bot },
+        botIdentityKnown = botFlag != null && !joined.isPlaceholderDate())
+}
+
+// Older Zulip servers return synthetic guest-inaccessible users with the Unix epoch as date_joined.
+internal fun String.isPlaceholderDate() = startsWith("1970-01-01T00:00:00")
+
+internal fun Int?.botKind() = when (this) {
+    1 -> BotKind.Generic
+    2 -> BotKind.Incoming
+    3 -> BotKind.Outgoing
+    4 -> BotKind.Embedded
+    else -> BotKind.Unknown
 }
 
 internal fun Boolean?.accountKind() = this?.let { if (it) AccountKind.Bot else AccountKind.Human }

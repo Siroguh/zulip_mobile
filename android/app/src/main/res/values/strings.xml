@@ -358,6 +358,9 @@
     <string name="use_device_zone">Use %1$s for my profile</string>
     <string name="suggest_zone">Offer to update my profile when device time differs</string>
     <string name="profile_joined">Joined</string>
+    <string name="profile_user_id">User ID</string>
+    <string name="profile_imported">Imported account</string>
+    <string name="profile_import_date">Import date</string>
     <string name="profile_inactive">Deactivated</string>
     <string name="role_owner">Organization owner</string>
     <string name="role_admin">Administrator</string>

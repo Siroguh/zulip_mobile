@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
@@ -30,6 +31,8 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
     val panel = state ?: return
     val profile = panel.profile
     val fieldLinks by profiles.fieldLinks.collectAsStateWithLifecycle()
+    val showIdentity = profile != null && (profile.person.id == store.client.me.id ||
+        workspace.mutesLoaded && profile.person.id !in workspace.mutedUsers)
     val groups by store.groups.state.collectAsStateWithLifecycle()
     val membership = groups.profile
     if (membership != null && membership.person.id == profile?.person?.id) {
@@ -63,8 +66,7 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
     AlertDialog(onDismissRequest = profiles::back, containerColor = palette.surface,
         title = { Row(verticalAlignment = Alignment.CenterVertically) {
             Text(profile?.person?.name ?: stringResource(R.string.view_profile), Modifier.weight(1f), style = type.titleLarge)
-            if (profile != null && (profile.person.id == store.client.me.id ||
-                    workspace.mutesLoaded && profile.person.id !in workspace.mutedUsers)) {
+            if (profile != null && showIdentity) {
                 val url = remember(store.links.origin, profile.person.id) { profile.link(store.links.origin) }
                 if (url != null) key(url) {
                     val copy = rememberCopyLink()
@@ -83,6 +85,13 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                     val kind = profile.accountKind ?: if (!muted) person.accountKind() else null
                     val role = if (kind == AccountKind.Bot) UserRole.Bot else profile.role
                     role.label?.let { Text(stringResource(it), style = type.titleSmall) }
+                    if (showIdentity) {
+                        if (profile.imported) Text(stringResource(R.string.profile_imported), style = type.bodyMedium)
+                        SelectionContainer { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            DetailRow(stringResource(R.string.profile_user_id), person.id.toString())
+                            profile.bot?.let { BotDetails(it, workspace) }
+                        } }
+                    }
                     val summary = profile.summary.takeUnless { muted }.orEmpty()
                     summary.forEach { ProfileFieldRow(person.id, it, fieldLinks, profiles) }
                     if (!muted && (profile.avatar != null || profiles.canChangePicture(profile, pictureSettings))) {
@@ -90,7 +99,7 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                     }
                     if (!profile.active) Text(stringResource(R.string.profile_inactive), color = palette.error)
                     else if (!muted) {
-                        if (role != UserRole.Bot) StatusText(availability.description(person, kind), style = type.bodyMedium)
+                        if (role != UserRole.Bot && !profile.imported) StatusText(availability.description(person, kind), style = type.bodyMedium)
                         if (person.id == store.client.me.id) {
                             val (editable, managed) = profile.missing.partition { it.canEdit }
                             if (editable.isNotEmpty()) Text(stringResource(R.string.profile_missing, editable.joinToString { it.name }),
@@ -130,7 +139,9 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                         LocalTimeRow(profile.timezone)
                         val date = remember(profile.joined) { runCatching { OffsetDateTime.parse(profile.joined)
                             .format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) }.getOrNull() }
-                        date?.let { DetailRow(stringResource(R.string.profile_joined), it) }
+                        if (showIdentity && date != null) {
+                            DetailRow(stringResource(if (profile.imported) R.string.profile_import_date else R.string.profile_joined), date)
+                        }
                     } }
                     if (!muted) profile.fields.filter { it !in summary && !it.empty }.forEach {
                         ProfileFieldRow(person.id, it, fieldLinks, profiles)
@@ -192,8 +203,24 @@ private fun ProfileFieldRow(owner: Long, field: ProfileField, links: ProfileFiel
 }
 
 @Composable
+private fun BotDetails(bot: ProfileBot, workspace: Workspace) {
+    DetailRow(stringResource(R.string.bot_type), stringResource(bot.kind.typeLabel ?: R.string.unavailable_choice))
+    val label = when (val owner = bot.owner) {
+        ProfileOwner.System -> stringResource(R.string.system_bot)
+        ProfileOwner.None -> stringResource(R.string.no_bot_owner)
+        ProfileOwner.Unavailable -> stringResource(R.string.unknown_bot_owner)
+        is ProfileOwner.Assigned -> return
+        is ProfileOwner.Visible -> if (!workspace.mutesLoaded || owner.person.id in workspace.mutedUsers) {
+            stringResource(R.string.unknown_bot_owner)
+        } else stringResource(if (owner.active) R.string.bot_owner else R.string.inactive_bot_owner,
+            stringResource(R.string.user_identity, owner.person.name, owner.person.id))
+    }
+    Text(label, style = type.bodyLarge)
+}
+
+@Composable
 private fun DetailRow(label: String, value: String) {
-    Column {
+    Column(Modifier.semantics(mergeDescendants = true) {}) {
         Text(label, color = palette.onSurfaceVariant, style = type.labelMedium)
         Text(value, style = type.bodyLarge)
     }

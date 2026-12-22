@@ -1,0 +1,6 @@
+{
+  "result":"success","msg":"",
+  "user":{"user_id":7,"full_name":"Build reports","role":400,"is_active":true,"is_bot":true,
+    "bot_type":2,"bot_owner_id":1,"is_imported_stub":false,
+    "email":"build-bot@demo.example.org","delivery_email":"build-bot@demo.example.org"}
+}

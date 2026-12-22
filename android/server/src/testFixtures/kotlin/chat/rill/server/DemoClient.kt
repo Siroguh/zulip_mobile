@@ -665,6 +665,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         val user = if (id == maya.id) maya else ProfileUser(id, account.name, email = if (account.bot) account.email else addresses[id],
             timezone = "Europe/London", joined = "2025-01-19T13:00:00+00:00")
         val profile = user.copy(name = account.name, role = account.role, active = account.active, bot = account.bot, values = null,
+            imported = account.imported, botType = account.botType, owner = account.owner, system = account.system || account.crossRealm,
             avatar = if (account.bot) account.avatar else user.avatar)
             .profile(if (account.bot) emptyList() else fields, users)
         val updated = profile.copy(fields = profile.fields.map { field ->

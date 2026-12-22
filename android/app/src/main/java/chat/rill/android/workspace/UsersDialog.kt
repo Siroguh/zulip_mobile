@@ -26,6 +26,14 @@ internal val UserRole.label get() = when (this) {
     UserRole.Unknown -> null
 }
 
+internal val BotKind.typeLabel get() = when (this) {
+    BotKind.Generic -> R.string.generic_bot
+    BotKind.Incoming -> R.string.incoming_bot
+    BotKind.Outgoing -> R.string.outgoing_bot
+    BotKind.Embedded -> R.string.embedded_bot
+    BotKind.Unknown -> null
+}
+
 private val UserFilter.label get() = when (this) {
     UserFilter.People -> R.string.all_people
     UserFilter.Owners -> R.string.owners
@@ -140,13 +148,7 @@ internal fun UsersDialog(users: OrganizationUsers, me: Long, demo: Boolean, disp
                 } }
                 if (!panel.loading && panel.problem == null && results.isEmpty()) item { Text(stringResource(R.string.empty)) }
                 items(results, key = { it.person.id }) { user ->
-                    val role = when (user.botKind) {
-                        BotKind.Generic -> stringResource(R.string.generic_bot)
-                        BotKind.Incoming -> stringResource(R.string.incoming_bot)
-                        BotKind.Outgoing -> stringResource(R.string.outgoing_bot)
-                        BotKind.Embedded -> stringResource(R.string.embedded_bot)
-                        else -> user.role.label?.let { stringResource(it) }
-                    }
+                    val role = (user.botKind?.typeLabel ?: user.role.label)?.let { stringResource(it) }
                     val detail = listOfNotNull(role, if (user.imported) stringResource(R.string.imported_user) else null,
                         user.botRole?.label?.let { stringResource(it) },
                         if (user.deleted) stringResource(R.string.deleted_user) else null,

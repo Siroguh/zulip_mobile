@@ -6790,6 +6790,90 @@ class WorkspaceTest {
         assertNull(profiles.fieldLinks.value)
     }
 
+    @Test fun `profile owners use the current directory and never substitute missing private muted or deleted identities`() = runTest {
+        val owner = OrganizationUser(Person(8, "Robin"), UserRole.Member, active = false)
+        val bot = Profile(Person(9, "Reports"), UserRole.Bot, accountKind = AccountKind.Bot,
+            bot = ProfileBot(BotKind.Generic, ProfileOwner.Assigned(8)))
+        var rows: List<OrganizationUser>? = null
+        var reads = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun profileByEmail(email: String) = bot
+            override suspend fun organizationUsersById(ids: Set<Long>): List<OrganizationUser> {
+                assertEquals(setOf(8L), ids)
+                reads++
+                return rows ?: throw ChatFailure(Problem.Forbidden)
+            }
+        }
+        val cache = WorkspaceCache().apply { clear(registered = true); users = UserIndex(listOf(owner)) }
+        var muted: Set<Long>? = emptySet()
+        val profiles = Profiles(client, this, cache) { muted }
+        fun lookup(): ProfileOwner {
+            profiles.lookup("reports-bot@demo.example.org")
+            advanceUntilIdle()
+            val panel = requireNotNull(profiles.state.value)
+            assertNull(panel.problem)
+            assertEquals(bot.person, panel.profile?.person)
+            return requireNotNull(panel.profile?.bot?.owner)
+        }
+        assertEquals(ProfileOwner.Visible(owner.person, false), lookup())
+        cache.clearDirectories()
+        for (hidden in listOf(null, setOf(8L), setOf(9L))) {
+            muted = hidden
+            assertEquals(ProfileOwner.Unavailable, lookup())
+        }
+        assertEquals(0, reads)
+        muted = emptySet()
+        for (result in listOf(null, emptyList(), listOf(owner, owner), listOf(owner.copy(person = client.me)),
+                listOf(owner.copy(deleted = true)), listOf(owner.copy(imported = true)), listOf(owner.copy(system = true)),
+                listOf(owner.copy(role = UserRole.Bot)), listOf(owner.copy(botIdentityKnown = false)))) {
+            rows = result
+            assertEquals(ProfileOwner.Unavailable, lookup())
+        }
+        rows = listOf(owner.copy(active = true))
+        assertEquals(ProfileOwner.Visible(owner.person, true), lookup())
+    }
+
+    @Test fun `a live ownership change replaces a delayed owner and access loss clears the profile`() = runTest {
+        val base = Client()
+        var owner = Person(2, "Maya")
+        val client = object : ChatClient by base {
+            override suspend fun profile(id: Long) = Profile(Person(id, "Reports"), UserRole.Bot, accountKind = AccountKind.Bot,
+                bot = ProfileBot(BotKind.Incoming, ProfileOwner.Assigned(owner.id)))
+            override suspend fun organizationUsersById(ids: Set<Long>): List<OrganizationUser> {
+                val person = owner
+                if (person.id == 2L) withContext(NonCancellable) { delay(300) }
+                return listOf(OrganizationUser(person, UserRole.Member, true))
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val queue = store.startRefreshing()
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.MutedUsers(emptySet())))
+        advanceUntilIdle()
+        val profiles = store.profiles
+        profiles.open(7, linked = true)
+        runCurrent()
+        fun ownerOnCard() = profiles.state.value?.profile?.bot?.owner
+        assertEquals(ProfileOwner.Assigned(2), ownerOnCard())
+        owner = Person(3, "Sam")
+        base.updates.emit(setOf(Change.People))
+        advanceUntilIdle()
+        assertEquals(ProfileOwner.Visible(owner, true), ownerOnCard())
+        assertEquals(7L, profiles.state.value?.linkedId)
+        store.mutes.apply(setOf(owner.id))
+        assertEquals(ProfileOwner.Unavailable, ownerOnCard())
+        base.updates.emit(setOf(Change.Disconnected))
+        runCurrent()
+        assertNull(ownerOnCard())
+        base.updates.emit(setOf(Change.Registered, Change.MutedUsers(setOf(3L))))
+        advanceUntilIdle()
+        assertEquals(ProfileOwner.Unavailable, ownerOnCard())
+        base.updates.emit(setOf(Change.AccessDenied))
+        runCurrent()
+        assertNull(profiles.state.value)
+        queue.cancelAndJoin()
+    }
+
     @Test fun `email visibility revocation wins over a delayed profile lookup and channel navigation`() = runTest {
         val client = object : ChatClient by Client() {
             override suspend fun profile(id: Long): Profile {

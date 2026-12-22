@@ -599,7 +599,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private val reads = mutableMapOf<Long, Job>()
     val typing = Typing(client, scope)
     val availability = Availability(client, scope)
-    val profiles = Profiles(client, scope)
+    val profiles = Profiles(client, scope, cache) { current.mutedUsers.takeIf { current.mutesLoaded } }
     val account = AccountDetails(client, scope, keyStorage)
     val users = OrganizationUsers(client, scope, cache) { id, status -> availability.apply(setOf(Change.Statuses(mapOf(id to status)))) }
     val groups = UserGroups(client, scope, cache) { current.mutedUsers }
@@ -773,6 +773,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (chat?.mutedDirect(ids) == true) calls.close()
         if (profiles.subscriptions.state.value?.person?.id in ids) profiles.subscriptions.close()
         profiles.muted(ids)
+        profiles.hideMutedOwner(ids)
         if (ids != current.mutedUsers) {
             offlineHistory.mutesChanged(ids)
             draftSync.refresh()
@@ -1548,6 +1549,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 draftSync.connect(null)
                 previewRequest?.job?.cancel()
                 cache.clear()
+                profiles.directoryChanged(setOf(Change.Disconnected))
                 guests.apply(setOf(Change.Disconnected))
                 composer.forgetPreview()
                 editTools.forgetPreview()
@@ -1581,7 +1583,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             if (Change.AccessDenied in changes) {
                 dismissPreview()
                 links.cancel()
-                if (profiles.state.value?.linkedId != null) profiles.close()
+                profiles.close()
                 if (channels.linked) channels.close()
                 canBookmark = false
                 bookmarks?.remember(null, immediate = true)
@@ -1669,7 +1671,6 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             val provider = changes.filterIsInstance<Change.Calls>().singleOrNull()
             if (provider != null || Change.Registered in changes) calls.configure(provider?.options)
             if (avatar != null || Change.Registered in changes) profiles.configure(avatar)
-            changes.filterIsInstance<Change.DeliveryEmails>().singleOrNull()?.let { profiles.emails(it.updates) }
             changes.filterIsInstance<Change.Views>().singleOrNull()?.let(views::apply)
             changes.filterIsInstance<Change.Folders>().singleOrNull()?.let(folders::apply)
             val settingsChange = changes.filterIsInstance<Change.Preferences>().singleOrNull()
@@ -1718,6 +1719,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             if (muted != null) mutes.apply(muted.ids)
             else if (Change.Registered in changes && !current.mutesLoaded) mutes.apply(emptySet())
+            profiles.directoryChanged(changes)
+            changes.filterIsInstance<Change.DeliveryEmails>().singleOrNull()?.let { profiles.emails(it.updates) }
             channels.apply(changes)
             organization.apply(changes)
             quotes.apply(changes)
@@ -2117,6 +2120,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 val problem = current.problem?.takeIf { it == Problem.TopicDeletion || it == Problem.Unstar } ?: (e as? ChatFailure)?.problem ?: Problem.Server
                 if (problem == Problem.Credentials || problem == Problem.Forbidden || problem == Problem.MissingChannel) {
                     cache.clear()
+                    profiles.directoryChanged(setOf(Change.Disconnected))
                     guests.apply(setOf(Change.AccessDenied))
                     groups.disconnect()
                     outbox.clearDelivered()

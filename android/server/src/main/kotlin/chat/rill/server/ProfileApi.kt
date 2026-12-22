@@ -44,8 +44,22 @@ import okhttp3.Request
     val timezone: String = "", val role: Int = 0,
     @SerialName("avatar_url") val avatar: String? = null,
     @SerialName("email") val apiAddress: String? = null,
+    @SerialName("is_imported_stub") val imported: Boolean = false,
+    @SerialName("is_deleted") val deleted: Boolean = false,
+    @SerialName("bot_type") val botType: Int? = null,
+    // Explicit null means an ownerless legacy bot; an omitted field gives no information.
+    @SerialName("bot_owner_id") val owner: Long? = 0,
+    @SerialName("is_system_bot") val system: Boolean = false,
+    @SerialName("is_cross_realm_bot") val crossRealm: Boolean = false,
 ) {
     fun value(field: FieldDefinition) = (values?.get(field.id)?.get("value") as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+
+    private fun botDetails() = if (bot != true) null else ProfileBot(botType.botKind(), when {
+        system || crossRealm -> ProfileOwner.System
+        owner == null -> ProfileOwner.None
+        owner <= 0 || owner == id -> ProfileOwner.Unavailable
+        else -> ProfileOwner.Assigned(owner)
+    })
 
     fun profile(definitions: List<FieldDefinition>, people: Map<Long, Person>): Profile {
         val fields = definitions.sortedBy { it.order }.map { field ->
@@ -57,7 +71,8 @@ import okhttp3.Request
             ProfileField(field.id, field.name, field.kind, value, field.hint, field.options(), users, field.editable, field.required, field.summary,
                 external?.provider, external?.pattern.orEmpty(), ids.filterNotTo(mutableSetOf()) { it in people })
         }
-        return Profile(Person(id, name), userRole(role, bot == true), active, email, timezone, joined, fields, avatar, bot.accountKind())
+        return Profile(Person(id, name), userRole(role, bot == true), active, email, timezone, joined, fields, avatar, bot.accountKind(),
+            imported, botDetails())
     }
 }
 
@@ -126,9 +141,7 @@ internal class ProfileApi(private val api: Api) : ProfileClient {
         api.form<JsonObject>(if (remove) "DELETE" else "PATCH", "users/me/profile_data", mapOf("data" to data.toString()))
     }
 
-    override suspend fun profile(id: Long) = fetch(id.toString()).also {
-        if (it.person.id != id) throw ChatFailure(Problem.Server)
-    }
+    override suspend fun profile(id: Long) = fetch(id.toString(), id)
 
     override suspend fun profileByEmail(email: String): Profile {
         if ('@' !in email) throw ChatFailure(Problem.Address)
@@ -136,8 +149,10 @@ internal class ProfileApi(private val api: Api) : ProfileClient {
         return fetch(segment)
     }
 
-    private suspend fun fetch(segment: String): Profile {
+    private suspend fun fetch(segment: String, expectedId: Long? = null): Profile {
         val user = api.get<UserCard>("users/$segment", mapOf("include_custom_profile_fields" to "true")).user
+        if (expectedId != null && user.id != expectedId) throw ChatFailure(Problem.Server)
+        if (user.id <= 0 || user.name.isBlank() || user.deleted || user.joined.isPlaceholderDate()) throw ChatFailure(Problem.Forbidden)
         if (user.bot == true) return user.profile(emptyList(), emptyMap())
         val fields = api.get<ProfileFields>("realm/profile_fields").fields
         val referenced = fields.filter { it.kind == FieldKind.People }.flatMapTo(mutableSetOf()) { user.value(it).profileUserIds() }

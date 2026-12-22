@@ -2581,6 +2581,52 @@ class ZulipTest {
         }
     }
 
+    @Test fun `public profiles distinguish imported accounts and bot metadata without using API email or private bot data`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("user-bot"))
+            val bot = client.profile(7)
+            assertEquals("/api/v1/users/7", server.takeRequest().url.encodedPath)
+            assertEquals(AccountKind.Bot, bot.accountKind)
+            assertEquals(ProfileBot(BotKind.Incoming, ProfileOwner.Assigned(1)), bot.bot)
+            assertEquals(bot.bot, DemoClient(load = { fixture(it.removeSuffix(".json")) }).profile(7).bot)
+            assertFalse(bot.imported)
+            assertTrue(bot.fields.isEmpty())
+            server.reply(fixture("user-imported"))
+            server.reply(fixture("profile-fields"))
+            val imported = client.profileByEmail("user12@demo.example.org")
+            assertEquals(12L, imported.person.id)
+            assertTrue(imported.imported)
+            assertFalse(imported.active)
+            assertNull(imported.bot)
+            assertNull(imported.email)
+            assertEquals("user12@demo.example.org", server.takeRequest().url.pathSegments.last())
+            assertEquals("/api/v1/realm/profile_fields", server.takeRequest().url.encodedPath)
+            server.reply(fixture("user-imported"))
+            assertEquals(Problem.Server, (runCatching { client.profile(7) }.exceptionOrNull() as ChatFailure).problem)
+            for (body in listOf(fixture("user-inaccessible"), fixture("user-imported").replace("\"is_imported_stub\":true", "\"is_deleted\":true"))) {
+                server.reply(body)
+                val failure = runCatching { client.profileByEmail("lookup@demo.example.org") }.exceptionOrNull() as ChatFailure
+                assertEquals(Problem.Forbidden, failure.problem)
+            }
+        }
+    }
+
+    @Test fun `only explicit bots have types and null missing invalid and system owners are distinct`() {
+        val user = json.decodeFromString<UserCard>(fixture("user-bot")).user
+        fun ProfileUser.card() = profile(emptyList(), emptyMap())
+        assertNull(user.copy(bot = false).card().bot)
+        assertNull(user.copy(bot = null).card().bot)
+        assertEquals(ProfileBot(BotKind.Generic, ProfileOwner.None), user.copy(botType = 1, owner = null).card().bot)
+        assertEquals(ProfileBot(BotKind.Outgoing, ProfileOwner.System), user.copy(botType = 3, system = true).card().bot)
+        assertEquals(ProfileBot(BotKind.Embedded, ProfileOwner.System), user.copy(botType = 4, crossRealm = true).card().bot)
+        assertEquals(ProfileBot(BotKind.Unknown, ProfileOwner.Unavailable), user.copy(botType = 99, owner = user.id).card().bot)
+        val partial = json.decodeFromString<UserCard>(fixture("user-bot").replace("\"bot_type\":2,\"bot_owner_id\":1,", ""))
+        assertEquals(ProfileBot(BotKind.Unknown, ProfileOwner.Unavailable), partial.user.card().bot)
+        val placeholder = json.decodeFromString<UserCard>(fixture("user-inaccessible")).user
+        assertNull(User(placeholder.id, placeholder.name, botFlag = false, joined = placeholder.joined).entry().accountKind)
+    }
+
     @Test fun `profile fields are ordered and resolve references without exposing a substitute API address`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()

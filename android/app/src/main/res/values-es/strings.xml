@@ -359,6 +359,9 @@
     <string name="use_device_zone">Usar %1$s en mi perfil</string>
     <string name="suggest_zone">Sugerir actualizar mi perfil si la hora del dispositivo es distinta</string>
     <string name="profile_joined">Fecha de incorporación</string>
+    <string name="profile_user_id">ID de usuario</string>
+    <string name="profile_imported">Cuenta importada</string>
+    <string name="profile_import_date">Fecha de importación</string>
     <string name="profile_inactive">Desactivado</string>
     <string name="role_owner">Propietario de la organización</string>
     <string name="role_admin">Administrador</string>

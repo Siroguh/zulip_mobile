@@ -21,12 +21,24 @@ data class ProfileField(
     }
 }
 
+sealed interface ProfileOwner {
+    data object System : ProfileOwner
+    data object None : ProfileOwner
+    data object Unavailable : ProfileOwner
+    data class Assigned(val id: Long) : ProfileOwner
+    data class Visible(val person: Person, val active: Boolean) : ProfileOwner
+}
+
+data class ProfileBot(val kind: BotKind, val owner: ProfileOwner)
+
 data class Profile(
     val person: Person, val role: UserRole = UserRole.Unknown, val active: Boolean = true,
     val email: String? = null, val timezone: String = "", val joined: String = "",
     val fields: List<ProfileField> = emptyList(),
     val avatar: String? = null,
     val accountKind: AccountKind? = null,
+    val imported: Boolean = false,
+    val bot: ProfileBot? = null,
 ) {
     val summary get() = fields.filter { it.summary && it.kind != FieldKind.People && !it.empty }.take(2)
     val missing get() = fields.filter { it.required && it.empty }
@@ -76,7 +88,9 @@ data class ProfileState(
     val previous: List<Long> = emptyList(),
 )
 
-class Profiles(private val client: ChatClient, private val scope: CoroutineScope) {
+class Profiles internal constructor(private val client: ChatClient, private val scope: CoroutineScope,
+                                    private val cache: WorkspaceCache = WorkspaceCache(),
+                                    private val muted: () -> Set<Long>? = { emptySet() }) {
     val subscriptions = ProfileSubscriptions(client, scope)
     private val mutable = MutableStateFlow<ProfileState?>(null)
     val state = mutable.asStateFlow()
@@ -150,6 +164,29 @@ class Profiles(private val client: ChatClient, private val scope: CoroutineScope
         openById(person.id, true, panel.previous + owner)
     }
 
+    internal fun directoryChanged(changes: Set<Change>) {
+        val panel = mutable.value ?: return
+        val card = panel.profile ?: return
+        if (panel.editor != null || panel.picture && card.person.id == client.me.id) return
+        if (Change.Disconnected in changes) {
+            request?.cancel()
+            mutable.value = panel.copy(profile = card.copy(bot = null))
+        } else if (changes.affectDirectory() && (card.bot != null || card.imported || Change.Registered in changes ||
+                Change.People in changes || Change.AccountChanged in changes)) {
+            // Recheck the bot itself before naming an owner after a transfer or loss of access.
+            openById(card.person.id, panel.linkedId != null, panel.previous, refreshing = true)
+        }
+    }
+
+    internal fun hideMutedOwner(ids: Set<Long>) {
+        val panel = mutable.value ?: return
+        val card = panel.profile ?: return
+        val bot = card.bot ?: return
+        val owner = bot.owner as? ProfileOwner.Visible ?: return
+        if (owner.person.id in ids || card.person.id in ids)
+            mutable.value = panel.copy(profile = card.copy(bot = bot.copy(owner = ProfileOwner.Unavailable)))
+    }
+
     fun canChangePicture(profile: Profile, settings: Change.AvatarSettings?) = profile.person.id == client.me.id &&
         profile.active && settings != null && (!settings.restricted || profile.role in listOf(UserRole.Owner, UserRole.Administrator))
 
@@ -187,7 +224,7 @@ class Profiles(private val client: ChatClient, private val scope: CoroutineScope
         if (panel.editor?.saving == true || panel.picture && panel.busy) return
         if (subscriptions.state.value != null) return subscriptions.back()
         if (panel.editor != null || panel.picture) {
-            request?.cancel()
+            if (panel.editor != null) request?.cancel()
             pendingEmails.clear()
             mutable.value = panel.copy(editor = null, picture = false, busy = false, problem = null, conflict = false)
         } else if (panel.previous.isNotEmpty()) {
@@ -200,15 +237,36 @@ class Profiles(private val client: ChatClient, private val scope: CoroutineScope
 
     fun open(id: Long, linked: Boolean = false) = openById(id, linked, emptyList())
 
-    private fun openById(id: Long, linked: Boolean, previous: List<Long>) {
+    private fun openById(id: Long, linked: Boolean, previous: List<Long>, refreshing: Boolean = false) {
         val initial = ProfileState(linkedId = id.takeIf { linked }, previous = previous)
-        load(initial) {
+        load(initial, refreshing) {
+            if (id <= 0) throw ChatFailure(Problem.Forbidden)
             val profile = client.profile(id)
             if (profile.person.id != id || previous.isNotEmpty() && !profile.active) throw ChatFailure(Problem.Forbidden)
             initial.copy(profile = profile)
         }
     }
     fun lookup(email: String) = load(ProfileState()) { ProfileState(client.profileByEmail(email.trim())) }
+
+    // The card remains usable if the optional directory read is slow, restricted or incomplete.
+    private suspend fun resolveOwner(profile: Profile) {
+        val bot = profile.bot ?: return
+        val id = (bot.owner as? ProfileOwner.Assigned)?.id ?: return
+        val version = cache.directoryVersion
+        fun allowed() = id > 0 && id != profile.person.id && muted()?.let { id !in it && profile.person.id !in it } == true
+        val row = if (!allowed()) null else try {
+            val index = cache.users
+            if (index != null) index.byId[id] else client.organizationUsersById(setOf(id)).singleOrNull()
+        } catch (_: ChatFailure) { null }
+        currentCoroutineContext().ensureActive()
+        val owner = if (row != null && version == cache.directoryVersion && allowed() && row.person.id == id &&
+            row.person.name.isNotBlank() && row.accountKind == AccountKind.Human && !row.system && !row.deleted && !row.imported)
+            ProfileOwner.Visible(row.person, row.active) else ProfileOwner.Unavailable
+        val panel = mutable.value ?: return
+        val current = panel.profile ?: return
+        if (current.person.id == profile.person.id && current.bot == bot)
+            mutable.value = panel.copy(profile = current.copy(bot = bot.copy(owner = owner)))
+    }
 
     fun channels() {
         val panel = mutable.value?.takeUnless { it.busy } ?: return
@@ -264,18 +322,27 @@ class Profiles(private val client: ChatClient, private val scope: CoroutineScope
         }
     }
 
-    private fun load(initial: ProfileState, block: suspend () -> ProfileState) {
-        subscriptions.close()
+    private fun load(initial: ProfileState, refreshing: Boolean = false, block: suspend () -> ProfileState) {
+        if (!refreshing) subscriptions.close()
         request?.cancel()
         pendingEmails.clear()
         mutable.value = initial.copy(busy = true)
         request = scope.launch {
-            val result = try { block() } catch (e: Exception) {
+            val version = cache.directoryVersion
+            val result = try {
+                val loaded = block()
+                if (initial.profile == null) {
+                    if (version != cache.directoryVersion) throw ChatFailure(Problem.DirectoryChanged)
+                    if (loaded.profile == null || loaded.profile.person.id <= 0) throw ChatFailure(Problem.Forbidden)
+                }
+                loaded
+            } catch (e: Exception) {
                 initial.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)
             }
             ensureActive()
             mutable.value = result.withEmails(pendingEmails)
             pendingEmails.clear()
+            result.profile?.let { resolveOwner(it) }
         }
     }
 }
