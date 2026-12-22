@@ -7,6 +7,76 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DownloadsTest {
+    @Test fun `sender details honor visibility and only accept the current organization avatar paths`() {
+        val me = Person(1, "Alex")
+        val person = Person(2, "Maya")
+        val chat = Conversation.Direct.of(listOf(me, person), me)
+        val path = "/user_avatars/1/maya.png?v=2"
+        val message = Message(10, person, chat, 1, "<p>Hello</p>", false, avatar = "https://office.example.org$path")
+        val emoji = Emoji("art", "1f3a8")
+        val statuses = mapOf(person.id to UserStatus("Drawing", emoji), me.id to UserStatus("Writing", emoji))
+        val visible = Workspace(mutesLoaded = true)
+        fun details(row: Message, state: Workspace = visible) = state.senderDetails(row, "office.example.org", statuses)
+        assertEquals(SenderDetails(path, emoji), details(message))
+        assertEquals(SenderDetails(path, emoji), details(message.copy(avatar = path, action = true)))
+        assertEquals(SenderDetails(), details(message, Workspace()))
+        assertEquals(SenderDetails(), details(message.copy(collapsed = true)))
+        val muted = visible.copy(mutedUsers = setOf(person.id))
+        assertEquals(SenderDetails(), details(message, muted))
+        assertEquals(SenderDetails(), details(message.copy(sender = me), muted))
+        val channel = message.copy(conversation = Conversation.Thread(Channel(1, "design"), "Layout"))
+        assertEquals(SenderDetails(), details(channel, muted))
+        for (unsafe in listOf(null, "https://office.example.org.evil.test$path", "https://other.example.org$path",
+                "http://office.example.org$path", "//office.example.org$path", "$path&extra=1", "$path#other",
+                "/user_avatars/1/%2e%2e/avatar.png", "/user_uploads/1/a.png", "/user_avatars/1/emoji/images/test.png")) {
+            assertEquals(SenderDetails(emoji = emoji), details(message.copy(avatar = unsafe)))
+        }
+    }
+
+    @Test fun `small pictures share loading and decoding per account and cancel after the last row leaves`() = runTest {
+        val paths = mutableListOf<String>()
+        var decodes = 0
+        var cancelled = 0
+        val source = object : DownloadClient {
+            override suspend fun thumbnail(thumbnail: Thumbnail, output: OutputStream) = error("not a thumbnail")
+            override suspend fun download(path: String, output: OutputStream, progress: (Long, Long?) -> Unit) = error("not a file")
+            override suspend fun downloadAvatar(url: String, output: OutputStream) {
+                paths += url
+                try { delay(100) } catch (e: CancellationException) { cancelled++; throw e }
+                if (url.endsWith("broken.png")) throw ChatFailure(Problem.Network)
+                output.write(42)
+            }
+        }
+        fun account() = Downloads(source, this).smallImages { bytes -> decodes++; bytes.single().toInt() }
+        val pictures = account()
+        val path = "/user_avatars/1/maya.png?v=1"
+        val first = launch { pictures.image(path) }
+        val second = async { pictures.image(path) }
+        delay(10)
+        first.cancelAndJoin()
+        assertEquals(42, second.await())
+        assertEquals(42, pictures.image(path))
+        assertEquals(listOf(path), paths)
+        assertEquals(1, decodes)
+        assertEquals(0, cancelled)
+        assertEquals(42, account().image(path))
+        assertEquals(2, decodes)
+        val next = path.dropLast(1) + "2"
+        val offscreen = launch { pictures.image(next) }
+        delay(10)
+        offscreen.cancelAndJoin()
+        delay(1)
+        assertEquals(1, cancelled)
+        assertNull(pictures.cached(next))
+        assertEquals(42, pictures.image(next))
+        val broken = "/user_avatars/1/broken.png"
+        repeat(3) { assertNull(pictures.image(broken)) }
+        assertNull(pictures.image("https://other.example.org$path"))
+        val custom = "/user_avatars/1/emoji/images/still/team.png"
+        repeat(2) { assertEquals(42, pictures.image(custom)) }
+        assertEquals(listOf(path, path, next, next, broken, custom), paths)
+    }
+
     @Test fun `pending previews stop on cancellation and never fall back to original bytes on timeout`() = runTest {
         var probes = 0
         var transfers = 0

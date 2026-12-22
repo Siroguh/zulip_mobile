@@ -2825,6 +2825,31 @@ class WorkspaceTest {
         assertNull(availability.state.value.presence(3))
     }
 
+    @Test fun `sender emoji change and clear on visible rows without requesting message history`() = runTest {
+        val client = Client()
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing()
+        runCurrent()
+        val art = Emoji("art", "1f3a8")
+        val custom = Emoji("art", "42", "realm_emoji")
+        fun change(value: UserStatus) = Change.Statuses(mapOf(client.me.id to value))
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel))), change(UserStatus("Drawing", art))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        val requests = client.fetches
+        val rows = store.state.value.transcriptMessages()
+        fun emoji() = store.state.value.senderDetails(rows.first(), client.organization, store.availability.state.value.statuses).emoji
+        assertEquals(art, emoji())
+        for (status in listOf(UserStatus(emoji = custom), UserStatus("Text only"), UserStatus(emoji = art), UserStatus())) {
+            client.updates.emit(setOf(change(status)))
+            advanceUntilIdle()
+            assertEquals(status.emoji, emoji())
+            assertSame(rows, store.state.value.transcriptMessages())
+            assertEquals(requests, client.fetches)
+        }
+        sync.cancelAndJoin()
+    }
+
     @Test fun `status editing preserves local input on remote updates and failed saves and counts code points`() = runTest {
         val client = Client()
         val availability = Availability(client, this)

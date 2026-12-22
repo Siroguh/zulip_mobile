@@ -75,7 +75,8 @@ internal fun LookupHeader(page: LookupPage, store: WorkspaceStore, state: Worksp
 }
 
 @Composable
-internal fun ColumnScope.LookupMessages(page: LookupPage, lookup: ComposeLookup, state: Workspace, owner: Conversation, organization: String) {
+internal fun ColumnScope.LookupMessages(page: LookupPage, lookup: ComposeLookup, state: Workspace, owner: Conversation,
+                                        organization: String, statuses: Map<Long, UserStatus>) {
     page.problem?.let { problem ->
         Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             ProblemText(problem, Modifier.weight(1f))
@@ -116,7 +117,7 @@ internal fun ColumnScope.LookupMessages(page: LookupPage, lookup: ComposeLookup,
                         val id = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == first }?.key as? Long
                         lookup.read(message, id?.let { LookupPosition(it, list.firstVisibleItemScrollOffset) })
                     }
-                    LookupBody(message, recent, organization)
+                    LookupBody(message, recent, organization, state.senderDetails(message, organization, statuses))
                 }
             }
             if (page.more) item { TextButton(lookup::older, Modifier.fillMaxWidth(), enabled = !page.loading) { Text(stringResource(R.string.older)) } }
@@ -133,23 +134,18 @@ internal fun ColumnScope.LookupMessages(page: LookupPage, lookup: ComposeLookup,
 }
 
 @Composable
-private fun LookupBody(message: Message, recent: Boolean, organization: String) {
+private fun LookupBody(message: Message, recent: Boolean, organization: String, sender: SenderDetails) {
     val muted = message.sender.id in LocalMutedUsers.current
     if (muted || message.collapsed) {
         Text(stringResource(if (muted) R.string.muted_message else R.string.collapsed_message), style = type.bodyMedium, color = palette.onSurfaceVariant)
         return
     }
-    if (recent) {
-        MessageSummary(message, 2, Modifier.padding(top = 6.dp), color = palette.onSurfaceVariant)
-        return
-    }
-    Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        val name = message.sender.displayName()
-        if (!message.action || !message.body.action || name != message.sender.name) Text(name, Modifier.weight(1f, fill = false), style = type.titleSmall)
-        Text(timeLabel(message.timestamp, full = true), style = type.labelSmall, color = palette.onSurfaceVariant)
-    }
+    val name = message.sender.displayName()
+    val label = name.takeUnless { message.action && message.widget == null && message.body.action && it == message.sender.name }
+    SenderHeader(message, label, sender, Modifier.padding(vertical = 6.dp), showFlags = false)
     val widget = message.widget
-    if (widget != null) WidgetCard(widget)
+    if (recent) MessageSummary(message, 2, color = palette.onSurfaceVariant)
+    else if (widget != null) WidgetCard(widget)
     else CompositionLocalProvider(LocalEditPreview provides true) {
         SelectionContainer { MessageText(message.body, organization) }
     }

@@ -38,7 +38,7 @@ internal fun List<ThumbnailFormat>.preferredAnimation() = asSequence().filter {
 internal class DownloadApi(private val api: Api) : DownloadClient {
     override suspend fun linkedGif(image: LinkedGif): ByteArray {
         val url = if (image.proxied) api.origin + image.path else image.original
-        return api.gifHttp.gifRequest(url.toHttpUrl(), 8 * 1024 * 1024)
+        return api.publicHttp.gifRequest(url.toHttpUrl(), 8 * 1024 * 1024)
     }
 
     // Signed links are single-purpose. Never add the API Authorization header or cache the response.
@@ -73,6 +73,13 @@ internal class DownloadApi(private val api: Api) : DownloadClient {
         val url = base.resolve(access.url) ?: throw ChatFailure(Problem.Server)
         if (url.username.isNotEmpty() || url.password.isNotEmpty() || url.scheme != base.scheme) throw ChatFailure(Problem.Server)
         transfer(url, output, progress)
+    }
+
+    override suspend fun downloadSenderAvatar(path: String, output: OutputStream) {
+        if (!isSenderAvatarPath(path)) throw ChatFailure(Problem.Forbidden)
+        // A message must never trigger a request to an external avatar service, even via redirect.
+        val call = api.publicHttp.newCall(Request.Builder().url(api.origin + path).build())
+        if (transfer(call, output) { _, _ -> } != null) throw ChatFailure(Problem.Forbidden)
     }
 
     override suspend fun downloadAvatar(url: String, output: OutputStream) {

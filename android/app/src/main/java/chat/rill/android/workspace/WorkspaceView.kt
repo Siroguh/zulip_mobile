@@ -87,6 +87,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, un
         LocalSavedFeatures provides preferences.savedFeatures,
         LocalEmptyTopic provides (state.topicRules.emptyLabel ?: stringResource(R.string.no_topic)),
         LocalClock provides rememberClock(preferences),
+        LocalSmallImages provides remember(store) { store.downloads.workspacePictures() },
         LocalThumbnails provides remember(store) { ThumbnailCache() },
         LocalProfiles provides store.profiles, LocalUserGroups provides store.groups, LocalConversationLinks provides store.links) {
         WorkspaceContent(store, session, state, preferences, pause, unreadElsewhere, switchAccount, signOut, signInAgain) { reconnect++ }
@@ -429,7 +430,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         }
         if (state.mutesLoaded || screen is Screen.Topics || screen == Screen.Home(Tab.Channels)) key(state.visit) {
             if (transcript)
-                Transcript(state, store, transcriptList, searching = filtering, expanded = writing, page, messageFocus, replyFocus, ::replyTo, refresh) {
+                Transcript(state, store, availability.statuses, transcriptList, searching = filtering, expanded = writing, page, messageFocus, replyFocus, ::replyTo, refresh) {
                     store.lookup.close()
                     expanded = true
                 }

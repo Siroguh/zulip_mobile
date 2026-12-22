@@ -595,6 +595,7 @@
     <string name="user_status_text">Mensaje de estado</string>
     <string name="status_conflict">Tu estado ha cambiado. Vuelve a abrirlo para revisar la última versión antes de editarlo.</string>
     <string name="status_emoji">Emoji de estado</string>
+    <string name="sender_status_emoji">Emoji de estado: %1$s</string>
     <string name="clear_status">Borrar estado</string>
     <string name="account_settings_hint">Los cambios se aplican a tu cuenta de Zulip en todos los dispositivos.</string>
     <string name="account_details">Datos de la cuenta</string>

@@ -15,9 +15,13 @@ import androidx.compose.ui.unit.em
 import chat.rill.android.ui.*
 import chat.rill.core.*
 import java.nio.ByteBuffer
-import kotlinx.coroutines.ensureActive
 
 internal val LocalEmoji = compositionLocalOf { EmojiCatalog() }
+internal val LocalSmallImages = staticCompositionLocalOf<SmallImages<ImageBitmap>> { error("No workspace") }
+
+internal fun Downloads.workspacePictures() = smallImages {
+    decodeImage(ImageDecoder.createSource(ByteBuffer.wrap(it)), maxSide = 96)
+}
 
 internal fun inlineEmoji(bitmap: ImageBitmap) = InlineTextContent(Placeholder(1.2.em, 1.2.em, PlaceholderVerticalAlign.TextCenter)) {
     Image(bitmap, null, Modifier.fillMaxSize())
@@ -28,19 +32,10 @@ internal fun emojiImage(item: CustomEmoji): ImageBitmap? = item.image?.let { sma
 
 @Composable
 internal fun smallImage(path: String): ImageBitmap? {
-    val cache = LocalThumbnails.current
-    val downloads = LocalDownloads.current
-    var bitmap by remember(cache, path) { mutableStateOf(cache.get(path)) }
+    val cache = LocalSmallImages.current
+    var bitmap by remember(cache, path) { mutableStateOf(cache.cached(path)) }
     LaunchedEffect(cache, path) {
-        if (bitmap != null) return@LaunchedEffect
-        try {
-            val image = downloads.smallImage(path) { decodeImage(ImageDecoder.createSource(ByteBuffer.wrap(it)), maxSide = 96) }
-            ensureActive()
-            cache.put(path, image)
-            bitmap = image
-        } catch (_: Exception) {
-            ensureActive() // Keep the text representation if the image is unavailable.
-        }
+        if (bitmap == null) bitmap = cache.image(path)
     }
     return bitmap
 }

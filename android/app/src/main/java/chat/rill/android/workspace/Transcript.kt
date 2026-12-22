@@ -1,6 +1,5 @@
 package chat.rill.android.workspace
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -16,7 +15,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -56,7 +54,8 @@ internal suspend fun LazyListState.showAnchor(index: Int, id: Long?, reverse: Bo
 }
 
 @Composable
-internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, list: LazyListState, searching: Boolean, expanded: Boolean, lookup: LookupPage?,
+internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, statuses: Map<Long, UserStatus>, list: LazyListState,
+                                    searching: Boolean, expanded: Boolean, lookup: LookupPage?,
                                     focus: MessageFocus, replyFocus: FocusRequester, reply: (Message, Reply) -> Unit,
                                     refresh: () -> Unit, expand: () -> Unit) {
     val client = store.client
@@ -216,7 +215,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, lis
             }
         }
     }
-    if (lookup != null && screen != null) LookupMessages(lookup, store.lookup, state, screen.chat, client.organization)
+    if (lookup != null && screen != null) LookupMessages(lookup, store.lookup, state, screen.chat, client.organization, statuses)
     if (!hidden && !searching && state.jump == 0L && screen?.target != null && !state.loading && state.problem == null &&
         ids.displayIndex(target) < 0) {
         Text(stringResource(R.string.anchor_missing), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -233,7 +232,8 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, lis
         focus.Bind(list, messages, ids, state, positioned, leading, dispatch)
         @Composable fun row(message: Message, local: Outgoing? = null, muted: Boolean = false) {
             val channel = (message.conversation as? Conversation.Thread)?.channel
-            MessageRow(message, client, focus, channel != null && state.subscriptions[channel.id]?.channel == channel,
+            MessageRow(message, state.senderDetails(message, client.organization, statuses), client, focus,
+                channel != null && state.subscriptions[channel.id]?.channel == channel,
                 screen == null, state.changing != null || message.id in state.updating || state.markingRange, dispatch, state.canHideLinkPreviews,
                 state.messageRules, state.permissionVersion, store::messageAccess, if (inlineNames) names.people else emptyMap(),
                 if (message.alerted) alerts else emptyList(), if (reasons.isEmpty()) null else { { store.reports.open(message) } },
@@ -431,7 +431,8 @@ private fun TypingLabel(names: List<Person>, editing: Boolean) {
 }
 
 @Composable
-private fun MessageRow(message: Message, client: ChatClient, focus: MessageFocus, subscribed: Boolean, inFeed: Boolean, busy: Boolean, dispatch: (Action) -> Unit,
+private fun MessageRow(message: Message, sender: SenderDetails, client: ChatClient, focus: MessageFocus, subscribed: Boolean,
+                       inFeed: Boolean, busy: Boolean, dispatch: (Action) -> Unit,
                        canHideLinkPreviews: Boolean, rules: MessagePolicy, permissionVersion: Long, checkAccess: suspend (Message) -> MessageAccess,
                        names: Map<Long, Person>, alerts: List<String>, report: (() -> Unit)?, unreadFrom: (() -> Unit)?,
                        context: () -> Unit, reply: ((Reply) -> Unit)?, local: Outgoing?) {
@@ -459,13 +460,8 @@ private fun MessageRow(message: Message, client: ChatClient, focus: MessageFocus
                 val delivery = stringResource(if (local.delivered == null) R.string.sending_message else R.string.sent_message)
                 header.semantics { stateDescription = delivery }.clickable { dispatch(Action.ViewProfile(message.sender)) }
             }
-            Row(author, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!action || name != message.sender.name) Text(if (own) stringResource(R.string.you) else name,
-                    Modifier.weight(1f, fill = false), style = type.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(timeLabel(message.timestamp, full = true), style = type.labelSmall, color = palette.onSurfaceVariant)
-                if (message.unread) UnreadDot()
-                if (message.starred) Text("★", color = palette.secondary)
-            }
+            val label = if (action && name == message.sender.name) null else if (own) stringResource(R.string.you) else name
+            SenderHeader(message, label, sender, author, showFlags = true)
             if (local == null) MessageMenu(message, client.me, inFeed, busy, dispatch, report, canHideLinkPreviews, rules, permissionVersion, checkAccess,
                 reply, unreadFrom, context, popup) { popup = it }
         }
@@ -494,13 +490,6 @@ private fun MessageRow(message: Message, client: ChatClient, focus: MessageFocus
                 val widget = message.widget
                 if (widget != null && local != null) WidgetCard(widget)
                 else if (widget != null) WidgetCard(widget, message, client.me, busy, dispatch)
-                else if (action) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val avatar = if (message.sender.id in LocalMutedUsers.current) null else message.actionAvatar(client.organization)
-                    val picture = avatar?.let { smallImage(it) }
-                    if (picture == null) Symbol(R.drawable.ms_account_circle, Modifier.size(24.dp), palette.onSurfaceVariant)
-                    else Image(picture, null, Modifier.size(24.dp).clip(control))
-                    SelectableMessage(message, client.organization, alerts, local == null && !busy, dispatch)
-                }
                 else SelectableMessage(message, client.organization, alerts, local == null && !busy, dispatch)
             }
             if (message.reactions.isNotEmpty()) Reactions(message, client.me, busy, names, dispatch)

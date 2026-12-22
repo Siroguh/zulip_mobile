@@ -576,6 +576,11 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
                         deletedPictures.add(target)
                     }
                 }
+                if (UserDeletion.Profile in change.delete) {
+                    history = history.map { if (it.sender.id in targets) it.copy(avatar = null) else it }
+                    statuses = statuses - targets
+                    userUpdates.emit(setOf(Change.Statuses(targets.associateWith { UserStatus() })))
+                }
                 history = history.filterNot { message ->
                     if (message.sender.id !in targets) return@filterNot false
                     val category = when (val chat = message.conversation) {
@@ -623,11 +628,14 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         custom = custom + (item.id to item.copy(inactive = true))
     }
     private var avatar: ByteArray? = null
+    private var avatarPath: String? = null
     private val botPictures = mutableMapOf<String, ByteArray>()
     override suspend fun setAvatar(png: ByteArray?): String? {
         if (restricted(IdentityRule.Picture) && !isAdmin()) throw ChatFailure(Problem.Forbidden)
         avatar = png?.copyOf()
-        return avatar?.let { "/user_avatars/demo.png" }
+        avatarPath = png?.let { "/user_avatars/demo.png?v=${++imageVersion}" }
+        history = history.map { if (it.sender.id == me.id) it.copy(avatar = avatarPath) else it }
+        return avatarPath
     }
     override suspend fun downloadAvatar(url: String, output: OutputStream) {
         imageData[url]?.let { output.write(it); return }
@@ -638,11 +646,11 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             withContext(Dispatchers.IO) { requireNotNull(javaClass.getResourceAsStream("/demo/$name")).use { it.copyTo(output) } }
             return
         }
-        if (url == maya.avatar) {
+        if (url == maya.avatar && maya.id !in deletedPictures) {
             withContext(Dispatchers.IO) { requireNotNull(javaClass.getResourceAsStream("/demo/maya.png")).use { it.copyTo(output) } }
             return
         }
-        if (url != "/user_avatars/demo.png") throw ChatFailure(Problem.Server)
+        if (url != avatarPath) throw ChatFailure(Problem.Server)
         output.write(avatar ?: throw ChatFailure(Problem.Server))
     }
     override suspend fun updateProfile(changes: List<ProfileField>) {
@@ -664,7 +672,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             field.copy(value = value, people = saved.people.map { users[it.id] ?: it })
         })
         if (id != me.id) return if (id in deletedPictures) updated.copy(avatar = null) else updated
-        return updated.copy(email = "alex@example.org", avatar = avatar?.let { "/user_avatars/demo.png" },
+        return updated.copy(email = "alex@example.org", avatar = avatarPath,
             timezone = (preferences[Preference.ProfileZone] as? Setting.TimeZone)?.id ?: profile.timezone)
     }
     override suspend fun profileByEmail(email: String) = people.map { profile(it.id) }.firstOrNull { it.email.equals(email, true) }
@@ -1328,7 +1336,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         checkPost(to)
         val id = nextId++
         val message = Message(id, me, to, now(), renderAt(text, to), unread, widget = widgetCommand(text), action = text.isActionMessage(),
-            avatar = avatar?.let { "/user_avatars/demo.png" })
+            avatar = avatarPath)
         history = history + message
         versions[id] = mutableListOf(Revision(me.id, message.timestamp, message.topic, text))
         if ("/user_uploads/" in message.html) userUpdates.tryEmit(setOf(Change.Uploads))

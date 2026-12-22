@@ -4309,6 +4309,7 @@ class ZulipTest {
             assertEquals("local-1", incoming.localId)
             assertFalse(incoming.message.unread)
             assertEquals(114L, incoming.message.id)
+            assertEquals("/user_avatars/1/alex.png?v=3", incoming.message.senderAvatar(client.organization))
             assertEquals("smile", (updates[1] as MessageUpdate.React).reaction.emoji.name)
             assertEquals(MessageUpdate.Flags(setOf(114), MessageUpdate.Flag.Starred, true), updates[2])
             assertEquals(MessageUpdate.Flags(setOf(114), MessageUpdate.Flag.Read, false), updates[3])
@@ -5459,6 +5460,54 @@ class ZulipTest {
         assertEquals(listOf("DOC-7"), links(next))
     }
 
+    @Test fun `demo sender pictures use the latest profile version and disappear with profile deletion`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        suspend fun row(sender: Long) = demo.messages(Feed.Recent).messages.first { it.sender.id == sender }
+        val picture = requireNotNull(row(2).senderAvatar(demo.organization))
+        val bytes = java.io.ByteArrayOutputStream()
+        demo.downloadSenderAvatar(picture, bytes)
+        assertTrue(bytes.size() > 0)
+        demo.updateUser(2, UserMutation.Deactivate(delete = setOf(UserDeletion.Profile)))
+        assertNull(row(2).avatar)
+        assertNull(demo.userStatus(2).emoji)
+        val first = requireNotNull(demo.setAvatar(byteArrayOf(1)))
+        assertEquals(first, row(1).avatar)
+        val next = requireNotNull(demo.setAvatar(byteArrayOf(2)))
+        assertNotEquals(first, next)
+        assertEquals(next, row(1).avatar)
+        demo.setAvatar(null)
+        assertNull(row(1).avatar)
+    }
+
+    @Test fun `ordinary messages retain sender pictures and fetch without credentials or redirects`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val path = "/user_avatars/1/maya.png?v=1"
+            server.reply(fixture("messages"))
+            val rows = client.messages(Feed.Recent).messages
+            server.takeRequest()
+            val author = rows.filter { it.sender.id == 2L }
+            assertEquals(listOf(path, path), author.map { it.senderAvatar(client.organization) })
+            assertNull(rows.first().senderAvatar(client.organization))
+            val output = java.io.ByteArrayOutputStream()
+            server.reply("picture")
+            client.downloadSenderAvatar(path, output)
+            assertEquals("picture", output.toString())
+            val request = server.takeRequest()
+            assertEquals("/user_avatars/1/maya.png", request.url.encodedPath)
+            assertEquals("v=1", request.url.query)
+            assertNull(request.headers["Authorization"])
+            assertNull(request.headers["Cookie"])
+            server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "/other").build())
+            server.reply("unexpected")
+            for (url in listOf(path, "//other.example.org$path", "/user_avatars/../me")) {
+                assertTrue(runCatching { client.downloadSenderAvatar(url, output) }.exceptionOrNull() is ChatFailure)
+            }
+            assertEquals(4, server.requestCount)
+            assertEquals("picture", output.toString())
+        }
+    }
+
     @Test fun `only server flagged actions insert a native author across highlighted text runs`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
@@ -5471,10 +5520,10 @@ class ZulipTest {
             assertTrue(spans.last().bold && spans.last().highlight)
             assertEquals("/me as literal text", literal.preview)
             assertFalse(literal.body.action)
-            assertEquals("/user_avatars/1/maya.png?v=2", action.actionAvatar(client.organization))
-            assertNull(action.copy(collapsed = true).actionAvatar(client.organization))
+            assertEquals("/user_avatars/1/maya.png?v=2", action.senderAvatar(client.organization))
+            assertNull(action.copy(collapsed = true).senderAvatar(client.organization))
             for (url in listOf("https://other.example.org/user_avatars/1/a.png", "/user_avatars/../me", "//host/user_avatars/1/a.png"))
-                assertNull(action.copy(avatar = url).actionAvatar(client.organization))
+                assertNull(action.copy(avatar = url).senderAvatar(client.organization))
         }
     }
 
@@ -5499,6 +5548,7 @@ class ZulipTest {
             val client = server.login()
             server.reply(fixture("search-matches"))
             val (hit, fallback) = client.messages(Feed.Results(Search("sketch"))).messages
+            assertEquals("/user_avatars/1/alex.png?v=3", hit.senderAvatar(client.organization))
             val topic = (hit.conversation as Conversation.Thread).topic
             assertEquals("📐 A & B: sketch", topic)
             assertEquals("sketch", topic.substring(hit.topicMatches.single()))
@@ -5512,6 +5562,7 @@ class ZulipTest {
             server.reply(fixture("search-matches"))
             val normal = client.messages(Feed.Chat(hit.conversation)).messages.first()
             assertNull(normal.match)
+            assertEquals(hit.avatar, normal.avatar)
             assertEquals(hit.html, normal.html)
         }
     }

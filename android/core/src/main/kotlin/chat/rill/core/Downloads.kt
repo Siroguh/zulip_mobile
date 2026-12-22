@@ -34,15 +34,26 @@ interface DownloadClient {
     suspend fun thumbnail(thumbnail: Thumbnail, output: OutputStream)
     suspend fun download(path: String, output: OutputStream, progress: (Long, Long?) -> Unit)
     suspend fun downloadAvatar(url: String, output: OutputStream)
+    suspend fun downloadSenderAvatar(path: String, output: OutputStream) = downloadAvatar(path, output)
 }
 
 // Message avatars may also point to external services. Never use those for
 // automatic inline pictures, nor compute an address from a user's email.
 private val avatarPath = Regex("""/user_avatars/(?:[0-9]+/)?[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9]+)?(?:\?v=[0-9]+)?""")
-fun Message.actionAvatar(organization: String): String? {
-    if (!action || collapsed || widget != null) return null
+fun isSenderAvatarPath(path: String) = path.length <= 512 && avatarPath.matches(path)
+
+fun Message.senderAvatar(organization: String): String? {
+    if (collapsed || action && widget != null) return null
     val path = avatar?.removePrefix("https://$organization") ?: return null
-    return path.takeIf(avatarPath::matches)
+    return path.takeIf(::isSenderAvatarPath)
+}
+
+data class SenderDetails(val avatar: String? = null, val emoji: Emoji? = null)
+
+fun Workspace.senderDetails(message: Message, organization: String, statuses: Map<Long, UserStatus>): SenderDetails {
+    if (!mutesLoaded || message.collapsed || message.sender.id in mutedUsers || message.conversation.mutedDirect(mutedUsers))
+        return SenderDetails()
+    return SenderDetails(message.senderAvatar(organization), statuses[message.sender.id]?.emoji)
 }
 
 private val imageTypes = setOf("png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "heif", "bmp")
@@ -123,11 +134,17 @@ class Downloads(private val client: DownloadClient, private val scope: Coroutine
         decode(client.linkedGif(image))
     }
 
-    suspend fun <T> smallImage(path: String, decode: suspend (ByteArray) -> T): T = thumbnails.withPermit {
-        val output = PreviewBuffer(emojiByteLimit)
-        client.downloadAvatar(path, output)
-        currentCoroutineContext().ensureActive()
-        decode(output.toByteArray())
+    fun <T : Any> smallImages(decode: suspend (ByteArray) -> T) = SmallImages(scope) { path ->
+        thumbnails.withPermit {
+            val output = PreviewBuffer(emojiByteLimit)
+            when {
+                isSenderAvatarPath(path) -> client.downloadSenderAvatar(path, output)
+                CustomEmoji.isImagePath(path) -> client.downloadAvatar(path, output)
+                else -> throw ChatFailure(Problem.Forbidden)
+            }
+            currentCoroutineContext().ensureActive()
+            decode(output.toByteArray())
+        }
     }
 
     suspend fun <T> thumbnail(image: Thumbnail, decode: suspend (ByteArray) -> T): T {

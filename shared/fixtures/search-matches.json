@@ -5,6 +5,7 @@
       "id":109,"type":"stream","stream_id":20,"display_recipient":"design",
       "subject":"📐 A & B: sketch","match_subject":"📐 A &amp; B: <span class=\"highlight\">sketch</span>",
       "timestamp":1767071000,"sender_id":1,"sender_full_name":"Alex Miller","flags":["read"],
+      "avatar_url":"https://office.example.org/user_avatars/1/alex.png?v=3",
       "content":"<p>First <strong>sketch</strong></p><pre>sketch()</pre>",
       "match_content":"<p>First <strong><span class=\"highlight\">sketch</span></strong></p><pre><span class=\"highlight\">sketch</span>()</pre>"
     },

@@ -17,7 +17,7 @@ internal fun Api.gifSource(level: Int, rating: GifRating?, tenor: String?, klipy
         !giphy.isNullOrBlank() -> GifProvider.Giphy to giphy
         else -> return null
     }
-    return ProviderGifs(gifHttp, provider, key, rating)
+    return ProviderGifs(publicHttp, provider, key, rating)
 }
 
 private class ProviderGifs(private val http: OkHttpClient, override val provider: GifProvider,

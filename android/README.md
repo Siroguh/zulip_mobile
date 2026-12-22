@@ -147,6 +147,10 @@ Inside a conversation, open **⋮ → Conversation participants**. Search by nam
 
 While scrolling a feed or search, the header identifies the conversation at the top. Conversations and feeds separate days in the device time zone. A conversation’s **First unread message** divider stays at the original boundary as you read. Conversation labels, days and the unread divider are accessibility headings.
 
+In conversations, feeds and search results, the sender’s picture and current status emoji appear beside their name. Status changes update visible messages in place. Tap the sender to see their full status. Try Maya Chen’s messages in **#design → Inbox layout** in the demo.
+
+Rill loads sender pictures only from your organization’s avatar paths, without credentials or redirects. Repeated pictures share a download and stay in memory for the active workspace. A profile icon stands in for missing, external or unavailable pictures. Collapsed messages and muted senders keep the icon and hide status emoji, even if you reveal a muted message.
+
 Search on Recent or Direct filters loaded conversations as you type. Recent matches channel and topic words in any order, DM participants, visible senders and message previews. Names and available previews match immediately. A progress bar appears while Rill checks any remaining previews on the device. Conversations stay in order of latest activity.
 
 When a conversation matches by sender or message text, **View matching message** shows the newest matching sender or excerpt and its time. Tap the row to open the highlighted message with automatic reading paused. Rill uses an exact live conversation page if it contains the match, otherwise it requests the surrounding messages. Back returns to the filter. Matches by channel, topic or DM participant open the conversation at your usual starting point.
@@ -672,7 +676,7 @@ While connected, lookup and normal browsing share the latest Recent and conversa
 
 By default a successful send returns you to the sent message. Turn off **Account → Navigation → Automatically go to the conversation after sending** to keep reading instead. This setting syncs with Zulip web and desktop when available. Failed sends keep the draft and lookup open.
 
-**Message tools → Write a /me action** adds `/me ` at the start without replacing selected text. For example, `/me waves` appears as **Alex Miller** waves. Choose **Remove /me** to switch back. Previews and search results show the action, while editing, quoting and copying Markdown preserve the command. Rill only loads inline action pictures from organization avatar paths; other pictures use a profile icon.
+**Message tools → Write a /me action** adds `/me ` at the start without replacing selected text. For example, `/me waves` appears as **Alex Miller** waves. Choose **Remove /me** to switch back. Previews and search results show the action, while editing, quoting and copying Markdown preserve the command. The sender’s picture stays beside the timestamp so the name appears once in the action.
 
 Once you start a reply, **Preview message** and **Send later** appear near the top of **Message tools** (+). Reopening the menu starts at the top even if you scrolled to another tool. Back from the preview or time picker keeps the draft.
 

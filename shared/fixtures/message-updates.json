@@ -1,7 +1,7 @@
 {
   "events": [
     {"id":1,"type":"message","flags":["read"],"local_message_id":"local-1","message":{
-      "id":114,"sender_id":1,"sender_full_name":"Alex Miller","timestamp":1782000000,
+      "id":114,"sender_id":1,"sender_full_name":"Alex Miller","avatar_url":"/user_avatars/1/alex.png?v=3","timestamp":1782000000,
       "type":"stream","stream_id":20,"display_recipient":"design","subject":"Inbox layout",
       "content_type":"text/html","content":"<p>Ready to review.</p>"}},
     {"id":2,"type":"reaction","op":"add","message_id":114,"user_id":2,"emoji_name":"smile","emoji_code":"1f604","reaction_type":"unicode_emoji"},

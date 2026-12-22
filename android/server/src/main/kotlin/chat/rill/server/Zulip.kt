@@ -86,7 +86,7 @@ class Zulip(http: OkHttpClient = OkHttpClient()) {
 
 internal class Api(val http: OkHttpClient, val origin: String, account: Account?) {
     val base = "$origin/api/v1/"
-    val gifHttp by lazy { http.newBuilder().cache(null).cookieJar(CookieJar.NO_COOKIES)
+    val publicHttp by lazy { http.newBuilder().cache(null).cookieJar(CookieJar.NO_COOKIES)
         .authenticator(Authenticator.NONE).followRedirects(false).build() }
     var featureLevel: Int = 0
     var reminderNoteLimit: Int? = null
