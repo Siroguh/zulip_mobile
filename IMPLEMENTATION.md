@@ -2,6 +2,8 @@
 
 ## High priority
 
+- [x] Let OpenClaw answer unaddressed human messages in group DMs while ignoring bot replies and mentions directed elsewhere.
+- [x] Let OpenCode answer unaddressed human messages in group DMs while ignoring bot replies and mentions directed elsewhere.
 - [x] Keep OpenClaw replies to group direct messages in the original Zulip conversation with all participants.
 - [x] In group direct messages with an explicit bot mention, allow only the mentioned bots to respond.
 - [x] Preview and play uploaded images in drafts, templates, snippets, scheduled messages, edits, message reviews and OpenCode instructions and replies.
