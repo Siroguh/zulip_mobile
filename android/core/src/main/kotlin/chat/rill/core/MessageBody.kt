@@ -131,7 +131,7 @@ private fun Block.Paragraph.action(author: Person): Block.Paragraph? {
 private val whitespace = Regex("\\s+")
 // Reuse the same spoiler-safe summary for list text and local filters. Retain
 // code boundaries and emoji identities so a theme change cannot alter code.
-fun List<Block>.summaryRuns(): List<Run> = buildList {
+fun List<Block>.summaryRuns(showStructure: Boolean = false): List<Run> = buildList {
     var space = false
     fun collect(spans: List<Run>) {
         for (span in spans) {
@@ -145,15 +145,19 @@ fun List<Block>.summaryRuns(): List<Run> = buildList {
         }
         space = true
     }
-    fun visit(items: List<Block>) {
+    fun visit(items: List<Block>, quoted: Boolean = false) {
         for (block in items) when (block) {
-            is Block.Paragraph -> collect(block.spans)
-            is Block.Quote -> visit(block.body)
+            is Block.Paragraph -> {
+                if (showStructure && quoted) collect(listOf(Run("│")))
+                collect(block.spans)
+            }
+            is Block.Quote -> visit(block.body, quoted = true)
             is Block.Item -> visit(block.body)
             is Block.Code -> collect(listOf(Run(block.text, code = true)))
             is Block.Spoiler -> collect(listOf(Run(block.header.ifBlank { "…" })))
             is Block.Table -> block.rows.forEach { row -> row.forEach { collect(it.spans) } }
-            is Block.LinkPreview, is Block.ImagePreview, Block.Rule -> Unit
+            Block.Rule -> if (showStructure) collect(listOf(Run("———")))
+            is Block.LinkPreview, is Block.ImagePreview -> Unit
         }
     }
     visit(this@summaryRuns)

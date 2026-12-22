@@ -20,7 +20,7 @@
 - [x] Offer to unmute a muted topic when composing a reply.
 - [x] Paste formatted text, links, lists and code as Zulip Markdown with an option to undo the conversion.
 - [x] Quote or forward selected text directly from a rendered message.
-- [-] Render nested emphasis, multi-paragraph quotes and section breaks in drafts, snippets, scheduled messages and OpenCode reviews.
+- [x] Render nested emphasis, multi-paragraph quotes and section breaks in drafts, snippets, scheduled messages and OpenCode reviews.
 - [-] Register Android devices for real-time, end-to-end encrypted push notifications and unregister them on sign-out.
 - [ ] Group Android notifications by conversation and clear individual alerts when messages are read or deleted.
 - [ ] Reply or mark a conversation read from its Android notification.

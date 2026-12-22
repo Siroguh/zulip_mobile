@@ -4,7 +4,41 @@ import java.time.OffsetDateTime
 
 // Used only for immediate local display and the demo. Zulip's HTML replaces this on delivery.
 internal fun String.escaped() = replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
-private val token = Regex("""`([^`]+)`|<time:([^>]+)>|\[([^\]]*)]\(((?:https?://|/user_uploads/|/?#narrow/)[^\s)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*|~~([^~]+)~~|(?<![^\s'"({\[<])@(_?)(?:\*\*([^*|]+)(?:\|(\d+))?\*\*|\*([^*]+)\*)|(?<![^\s'"({/<])#\*\*([^*>]+)(?:>([^*]*?)(?:@([0-9]+))?)?\*\*|\$\$(.+?)\$\$""")
+// Match code, links, mentions and math as units so their contents cannot close an outer style.
+private val token = Regex("""`([^`]+)`|<time:([^>]+)>|\[([^\]]*)]\(((?:https?://|/user_uploads/|/?#narrow/)[^\s)]+)\)|\\([\\`*~])|(\*+)|(~{2,})|(?<![^\s'"({\[<])@(_?)(?:\*\*([^*|]+)(?:\|(\d+))?\*\*|\*([^*]+)\*)|(?<![^\s'"({/<])#\*\*([^*>]+)(?:>([^*]*?)(?:@([0-9]+))?)?\*\*|\$\$(.+?)\$\$""")
+
+private data class EmphasisOpening(val offset: Int, val marker: Char, var width: Int)
+
+/** Leave openers literal until paired. Closing from the inside out keeps earlier offsets valid,
+ * including when the editor's triple asterisks close two styles at different positions. */
+private fun StringBuilder.emphasis(line: String, match: MatchResult, stack: MutableList<EmphasisOpening>) {
+    val marker = match.value.first()
+    var width = match.value.length
+    if (width > 3 || marker == '~' && width != 2) {
+        append(match.value)
+        return
+    }
+    if (line.getOrNull(match.range.first - 1)?.isWhitespace() == false) {
+        while (width > 0) {
+            val open = stack.lastOrNull() ?: break
+            if (open.marker != marker || (open.width != width && open.width != 3 && width != 3)) break
+            val used = minOf(open.width, width, 2)
+            val tag = if (marker == '~') "del" else if (used == 2) "strong" else "em"
+            open.width -= used
+            width -= used
+            val start = open.offset + open.width
+            replace(start, start + used, "<$tag>")
+            append("</$tag>")
+            if (open.width == 0) stack.removeAt(stack.lastIndex)
+        }
+    }
+    if (width == 0) return
+    // Keep even double-style openers below the native reader's inline depth limit.
+    if (stack.size < 12 && line.getOrNull(match.range.last + 1)?.isWhitespace() == false) {
+        stack.add(EmphasisOpening(length, marker, width))
+    }
+    append(match.value.take(width))
+}
 
 private val emojiToken = Regex(""":([\p{L}0-9_+-]+):""")
 // Match Zulip's token boundaries. Translate to Unicode before escaping HTML, never into custom shortcodes.
@@ -33,6 +67,7 @@ private fun inlineMarkdown(line: String, directory: Collection<UserGroup>, custo
         }
         append(withEmoji(text.substring(start)))
     }
+    val styles = mutableListOf<EmphasisOpening>()
     var cursor = 0
     for (match in token.findAll(line)) {
         append(plain(line.substring(cursor, match.range.first)))
@@ -55,9 +90,8 @@ private fun inlineMarkdown(line: String, directory: Collection<UserGroup>, custo
                     append("<img class=\"inline-image\" alt=\"$label\" data-original-src=\"$url\" src=\"$url\">")
                 } else append("<a href=\"$url\">$label</a>")
             }
-            groups[5].isNotEmpty() -> append("<strong>${withEmoji(groups[5])}</strong>")
-            groups[6].isNotEmpty() -> append("<em>${withEmoji(groups[6])}</em>")
-            groups[7].isNotEmpty() -> append("<del>${withEmoji(groups[7])}</del>")
+            groups[5].isNotEmpty() -> append(groups[5])
+            groups[6].isNotEmpty() || groups[7].isNotEmpty() -> emphasis(line, match, styles)
             groups[15].isNotEmpty() -> append(localMath(groups[15], display = false))
             groups[12].isNotEmpty() -> {
                 val name = groups[12]
@@ -89,6 +123,19 @@ private fun inlineMarkdown(line: String, directory: Collection<UserGroup>, custo
 }
 
 private val listItem = Regex("""^([ \t]*)(?:[-+*]|([0-9]+)\.) """)
+private val quotePrefix = Regex("""^ {0,3}>(?:[ \t]|$)""")
+
+private fun String.sectionBreak(): Boolean {
+    val marker = firstOrNull { it != ' ' && it != '\t' } ?: return false
+    if (marker !in "-*_") return false
+    var count = 0
+    for (c in this) when (c) {
+        marker -> count++
+        ' ', '\t' -> Unit
+        else -> return false
+    }
+    return count >= 3
+}
 
 /** Consecutive items share an HTML list, so its first number sets the offset
  * and nested lists do not renumber the surrounding items. */
@@ -99,6 +146,7 @@ private fun StringBuilder.markdownList(lines: List<String>, start: Int, inline: 
     while (i < lines.size) {
         val line = lines[i]
         val match = listItem.find(line) ?: break
+        if (line.sectionBreak()) break
         val (indent, number) = match.destructured
         val depth = minOf(indent.replace("\t", "  ").length / 2, levels.size, 6)
         val tag = if (number.isEmpty()) "ul" else "ol"
@@ -135,7 +183,7 @@ private fun tableCells(line: String): List<String> {
 }
 
 /** Recognize the composer's pipe tables without treating shell pipelines as tables. */
-private fun StringBuilder.markdownTable(lines: List<String>, start: Int, inline: (String) -> String): Int? {
+private fun StringBuilder.markdownTable(lines: List<String>, start: Int, inline: (String) -> String, before: () -> Unit): Int? {
     val header = lines.getOrNull(start)?.takeIf { '|' in it } ?: return null
     val separator = lines.getOrNull(start + 1)?.takeIf { '|' in it } ?: return null
     val labels = tableCells(header)
@@ -146,6 +194,7 @@ private fun StringBuilder.markdownTable(lines: List<String>, start: Int, inline:
         for (cell in cells) append("<$tag>${inline(cell)}</$tag>")
         append("</tr>")
     }
+    before()
     append("<table><thead>")
     row(labels, "th")
     append("</thead><tbody>")
@@ -160,13 +209,36 @@ fun localMarkdown(text: String, groups: Collection<UserGroup> = emptyList(), cus
                           defaultCode: String = "", imagePreviews: Boolean = true,
                           channelLink: (String, String?) -> String? = { _, _ -> null }): String = buildString {
     fun spans(line: String) = inlineMarkdown(line, groups, custom, shortcuts, emoticons, imagePreviews, channelLink)
-    val lines = text.lines()
+    markdownBlocks(text.lines(), defaultCode, ::spans, 0)
+}
+
+private fun StringBuilder.markdownBlocks(lines: List<String>, defaultCode: String, spans: (String) -> String, depth: Int) {
+    // Leave room for lists inside the native reader's block depth limit.
+    if (depth > 6) {
+        append("<p>${lines.joinToString("<br>", transform = spans)}</p>")
+        return
+    }
+    val paragraph = mutableListOf<String>()
+    fun flush() {
+        if (paragraph.isEmpty()) return
+        append("<p>")
+        paragraph.joinTo(this, "<br>", transform = spans)
+        append("</p>")
+        paragraph.clear()
+    }
+    fun quote(content: List<String>) {
+        append("<blockquote>")
+        markdownBlocks(content, defaultCode, spans, depth + 1)
+        append("</blockquote>")
+    }
     var i = 0
     while (i < lines.size) {
         val line = lines[i++]
         val ticks = line.takeWhile { (it == '`' || it == '~') && it == line.first() }
         when {
+            line.isBlank() -> flush()
             ticks.length >= 3 -> {
+                flush()
                 val kind = line.drop(ticks.length).trim()
                 val start = i
                 while (i < lines.size && lines[i].trimEnd() != ticks) i++
@@ -178,28 +250,48 @@ fun localMarkdown(text: String, groups: Collection<UserGroup> = emptyList(), cus
                         append("<div class=\"spoiler-block\"><div class=\"spoiler-header\"><p>")
                         append(spans(kind.substringAfter(' ', "")))
                         append("</p></div><div class=\"spoiler-content\" aria-hidden=\"true\">")
-                        val rest = content.drop(markdownTable(content, 0, ::spans) ?: 0)
-                        if (rest.isNotEmpty()) append("<p>${rest.joinToString("<br>", transform = ::spans)}</p>")
+                        markdownBlocks(content, defaultCode, spans, depth + 1)
                         append("</div></div>")
                     }
-                    "quote" -> append("<blockquote><p>${content.joinToString("<br>", transform = ::spans)}</p></blockquote>")
+                    "quote" -> quote(content)
                     else -> {
                         val language = CodeLanguages.name(kind.substringBefore(' ').ifEmpty { defaultCode }).escaped()
                         append("<pre data-code-language=\"$language\"><code>${content.joinToString("\n").escaped()}\n</code></pre>")
                     }
                 }
             }
-            line == "---" -> append("<hr>")
+            line.sectionBreak() -> {
+                flush()
+                append("<hr>")
+            }
             line.startsWith('#') && line.takeWhile { it == '#' }.length in 1..6 && line.dropWhile { it == '#' }.startsWith(' ') -> {
+                flush()
                 val level = line.indexOf(' ')
                 append("<h$level>${spans(line.drop(level + 1))}</h$level>")
             }
-            line.startsWith("> ") -> append("<blockquote><p>${spans(line.drop(2))}</p></blockquote>")
-            listItem.containsMatchIn(line) -> i = markdownList(lines, i - 1, ::spans)
-            line.isNotBlank() -> {
-                val next = markdownTable(lines, i - 1, ::spans)
-                if (next != null) i = next else append("<p>${spans(line)}</p>")
+            quotePrefix.containsMatchIn(line) -> {
+                flush()
+                val content = mutableListOf(line.replaceFirst(quotePrefix, ""))
+                while (i < lines.size) {
+                    val next = lines[i]
+                    if (next.isNotBlank() && !quotePrefix.containsMatchIn(next)) break
+                    content.add(next.replaceFirst(quotePrefix, ""))
+                    i++
+                }
+                quote(content)
+            }
+            listItem.containsMatchIn(line) -> {
+                flush()
+                i = markdownList(lines, i - 1, spans)
+            }
+            else -> {
+                val next = markdownTable(lines, i - 1, spans, ::flush)
+                if (next != null) i = next else {
+                    paragraph.add(line)
+                    if (depth == 0) flush()
+                }
             }
         }
     }
+    flush()
 }

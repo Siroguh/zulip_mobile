@@ -62,7 +62,9 @@ internal fun MarkdownReview(text: String, rendered: String? = null, lines: Int? 
             else {
                 val (body, widget) = ready
                 when {
-                    lines != null -> SummaryText(widget?.summaryRuns() ?: body.previewRuns, lines)
+                    lines != null -> SummaryText(widget?.summaryRuns() ?: remember(body) {
+                        body.blocks.summaryRuns(showStructure = rendered.isNullOrBlank())
+                    }, lines)
                     widget != null -> WidgetCard(widget)
                     body.blocks.isEmpty() -> Text(text, style = type.bodyMedium)
                     else -> CompositionLocalProvider(LocalEditPreview provides true) {
