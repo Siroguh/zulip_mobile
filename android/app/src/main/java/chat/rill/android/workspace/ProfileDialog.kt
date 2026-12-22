@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -58,7 +59,18 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
         return
     }
     AlertDialog(onDismissRequest = profiles::back, containerColor = palette.surface,
-        title = { Text(profile?.person?.name ?: stringResource(R.string.view_profile), style = type.titleLarge) },
+        title = { Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(profile?.person?.name ?: stringResource(R.string.view_profile), Modifier.weight(1f), style = type.titleLarge)
+            if (profile != null && (profile.person.id == store.client.me.id ||
+                    workspace.mutesLoaded && profile.person.id !in workspace.mutedUsers)) {
+                val url = remember(store.links.origin, profile.person.id) { profile.link(store.links.origin) }
+                if (url != null) key(url) {
+                    val copy = rememberCopyLink()
+                    Tool(R.drawable.ms_link, stringResource(R.string.copy_profile_link)) { copy(url, null, null, false) }
+                    ShareFiles(emptyList(), R.string.share_profile_link, url, R.string.share_profile_link)
+                }
+            }
+        } },
         text = { key(profile?.person?.id) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (panel.busy) LinearProgressIndicator(Modifier.fillMaxWidth())

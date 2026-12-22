@@ -1283,6 +1283,8 @@
     <string name="save_file">Guardar archivo</string>
     <string name="file_saved">Archivo guardado</string>
     <string name="copy_link">Copiar enlace</string>
+    <string name="copy_profile_link">Copiar enlace al perfil</string>
+    <string name="share_profile_link">Compartir enlace al perfil</string>
     <string name="copy_message_link">Copiar enlace al mensaje</string>
     <string name="copy_channel_link">Copiar enlace al canal</string>
     <string name="copy_search_link">Copiar enlace a la búsqueda</string>

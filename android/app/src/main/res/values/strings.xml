@@ -1282,6 +1282,8 @@
     <string name="save_file">Save file</string>
     <string name="file_saved">File saved</string>
     <string name="copy_link">Copy link</string>
+    <string name="copy_profile_link">Copy link to profile</string>
+    <string name="share_profile_link">Share profile link</string>
     <string name="copy_message_link">Copy link to message</string>
     <string name="copy_channel_link">Copy link to channel</string>
     <string name="copy_search_link">Copy link to search</string>

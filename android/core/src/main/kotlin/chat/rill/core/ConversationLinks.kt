@@ -22,6 +22,12 @@ fun Conversation.fragment(me: Person, withMessage: Long? = null): String = when 
 
 fun Message.fragment(me: Person) = conversation.fragment(me) + "/near/$id"
 
+fun Profile.link(origin: String): String? {
+    val url = "$origin/#user/${person.id}"
+    val link = ExternalConversation.parse(url) ?: return null
+    return url.takeIf { link.origin == origin && link.panel == PanelLink.Profile(person.id) }
+}
+
 sealed interface ConversationLink {
     data class ChannelLink(val id: Long, val topic: String?) : ConversationLink
     data class Direct(val ids: Set<Long>, val selfOnly: Boolean = false) : ConversationLink {

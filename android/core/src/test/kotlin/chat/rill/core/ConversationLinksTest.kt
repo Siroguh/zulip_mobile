@@ -8,6 +8,27 @@ class ConversationLinksTest {
     private val me = Person(3, "Alex")
     private fun parse(text: String) = conversationLink(text, origin)
 
+    @Test fun `sharing my profile or another profile includes only the account origin and target id`() {
+        for (person in listOf(me, Person(7, "Alex"))) {
+            val profile = Profile(person, email = "private@example.org", avatar = "/avatar?token=private")
+            val url = requireNotNull(profile.link(origin))
+            assertEquals("https://chat.example.org:8443/#user/${person.id}", url)
+            assertEquals(url, profile.copy(person = person.copy(name = "Renamed")).link(origin))
+            assertEquals(PanelLink.Profile(person.id), workspaceLink(url, origin))
+            assertNull(workspaceLink(url, "https://chat.example.org"))
+            assertEquals("https://other.example.org/#user/${person.id}", profile.link("https://other.example.org"))
+        }
+    }
+
+    @Test fun `profile links require a positive id and a bare HTTPS account origin`() {
+        val profile = Profile(me)
+        for (id in listOf(0L, -1L)) assertNull(Profile(me.copy(id = id)).link(origin))
+        for (invalid in listOf("", "http://chat.example.org", "https://user:pass@chat.example.org", "https://chat.example.org:65536",
+            "$origin/app", "$origin/?token=private", "$origin/#user/7")) {
+            assertNull(profile.link(invalid))
+        }
+    }
+
     @Test fun `profile channel settings and group links bind the organization not the target user`() {
         val routes = mapOf(
             "user/7" to PanelLink.Profile(7),
