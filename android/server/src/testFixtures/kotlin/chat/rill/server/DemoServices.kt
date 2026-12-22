@@ -31,6 +31,8 @@ fun demoWriter(): WriterStorage {
             kotlinx.coroutines.delay(3000)
             return "Thanks for the update! I’ll review the changes this afternoon."
         }
+        override suspend fun answerWithFiles(connection: WriterConnection, request: WritingRequest) =
+            WritingAnswer(answer(connection, request), request.inputs)
     }
     return WriterStorage(service, WriterConnection("Demo", "")) { _, _ -> }
 }

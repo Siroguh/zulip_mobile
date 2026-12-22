@@ -16,6 +16,8 @@ class OpenCodeTest {
     private val fixtures = json.parseToJsonElement(javaClass.getResource("/opencode-compose.json")!!.readText()).jsonObject
     private val request = WritingRequest("dm:2", "Pat", "Confirm receipt", UUID.fromString("11111111-2222-4333-8444-555555555555"))
     private val link = "https://writer.example.org/auth/connect/test-code"
+    private val writer = WriterConnection("https://writer.example.org", "synthetic-only")
+    private val blob = "blob_0123456789abABCDEFGHIJKLMN"
 
     private fun MockWebServer.client() = OpenCode(OkHttpClient.Builder().addInterceptor { chain ->
         val original = chain.request()
@@ -26,6 +28,236 @@ class OpenCodeTest {
 
     private fun MockWebServer.reply(key: String, edit: (String) -> String = { it }) =
         enqueue(MockResponse.Builder().body(edit(fixtures.getValue(key).toString())).build())
+
+    @Test fun `selected bytes go only to the same verified prompt on retry`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val client = server.client()
+            val selected = WritingRequest(request.destination, request.label, request.instruction, request.id, inputs = listOf(
+                WritingFile("notes.txt", "text/plain", "notes".toByteArray()),
+                WritingFile("source.zip", "application/zip", byteArrayOf(80, 75, 3, 4))))
+            repeat(2) {
+                server.reply("location"); server.reply("created"); server.reply("queued")
+                client.submit(writer, selected)
+                assertEquals("/api/location", server.takeRequest().url.encodedPath)
+                assertEquals(fixtures["create"], json.parseToJsonElement(server.takeRequest().body!!.utf8()))
+                val prompt = server.takeRequest()
+                assertEquals("/api/session/ses_${request.id}/prompt", prompt.url.encodedPath)
+                assertEquals(fixtures["promptWithFiles"], json.parseToJsonElement(prompt.body!!.utf8()))
+            }
+        }
+    }
+
+    @Test fun `completed turn includes earlier tool files and verified generated blob but no private reads`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val client = server.client()
+            server.reply("toolFiles"); server.reply("completed"); server.reply("generatedAssets")
+            server.enqueue(MockResponse.Builder().body("%PDF").build())
+            server.reply("imageBlob")
+            val png = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
+            server.enqueue(MockResponse.Builder().body(okio.Buffer().write(png)).build())
+            val answer = client.answerWithFiles(writer, request)!!
+            assertEquals("Received, thanks!", answer.text)
+            assertFalse(answer.omitted)
+            assertEquals(listOf("result.txt", "archive.zip", "receipt.pdf", "chart.png"), answer.files.map { it.name })
+            assertEquals(listOf("text/plain", "application/zip", "application/pdf", "image/png"), answer.files.map { it.mime })
+            assertArrayEquals("hello".toByteArray(), answer.files[0].bytes())
+            assertArrayEquals(byteArrayOf(80, 75, 3, 4), answer.files[1].bytes())
+            assertArrayEquals("%PDF".toByteArray(), answer.files[2].bytes())
+            assertArrayEquals(png, answer.files[3].bytes())
+            assertEquals("experimental-media-uri", server.takeRequest().headers["X-OpenCode-Capabilities"])
+            assertEquals("stop", server.takeRequest().url.queryParameter("cursor"))
+            for (path in listOf("session/ses_${request.id}/asset?source=generated",
+                "media/315d429b7714cedb6ad04ac31240145257692630457f3c88253c5beceac76027", "blob/$blob", "blob/$blob/content")) {
+                val get = server.takeRequest()
+                assertEquals("/api/experimental/$path", get.url.encodedPath + (get.url.encodedQuery?.let { "?$it" } ?: ""))
+                assertEquals(Credentials.basic("opencode", writer.token), get.headers["Authorization"])
+                assertEquals("GET", get.method)
+            }
+        }
+    }
+
+    @Test fun `no attachment requests before success or after interruption or another prompt`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val client = server.client()
+            server.reply("toolFiles") { it.replace("\"next\":\"stop\"", "") }
+            assertNull(client.answerWithFiles(writer, request))
+            for ((before, after) in listOf("succeeded" to "interrupted", "stop" to "length", "assistant" to "user")) {
+                server.reply("toolFiles")
+                server.reply("completed") { it.replace(before, after) }
+                assertTrue(runCatching { client.answerWithFiles(writer, request) }.exceptionOrNull() is GenerationFailed)
+            }
+            assertEquals(7, server.requestCount)
+        }
+    }
+
+    @Test fun `file only turn ignores input echoes links and nested read results`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val selected = WritingRequest(request.destination, request.label, request.instruction, request.id,
+                inputs = listOf(WritingFile("input.txt", "text/plain", "hello".toByteArray())))
+            server.reply("toolFiles") { it.replace("\"synthetic\"", "\"system\"")
+                .replace("\"read\"", "\"execute\"").replace("media:315d", "https://other.invalid/315d") }
+            server.reply("completed") { it.replace("Received, thanks!", "") }
+            val result = server.client().answerWithFiles(writer, selected)!!
+            assertEquals("", result.text)
+            assertTrue(result.omitted)
+            assertEquals("archive.zip", result.files.single().name)
+            assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test fun `invalid session assets unverified blobs redirects and hash mismatches preserve text`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val client = server.client()
+            fun history() {
+                server.reply("toolFiles")
+                server.reply("completed")
+            }
+            suspend fun omitted(count: Int) {
+                val before = server.requestCount
+                val result = client.answerWithFiles(writer, request)!!
+                assertTrue(result.omitted)
+                assertEquals("Received, thanks!", result.text)
+                assertEquals(listOf("result.txt", "archive.zip"), result.files.map { it.name })
+                assertEquals(before + count, server.requestCount)
+            }
+            for ((field, value) in listOf("msg_generated" to "msg_another", "ses_${request.id}" to "ses_other",
+                "\"generated\"" to "\"user\"", blob to "../elsewhere")) {
+                history()
+                server.reply("generatedAssets") { it.replace(field, value) }
+                server.enqueue(MockResponse.Builder().body("other").build())
+                omitted(4)
+            }
+            for ((field, value) in listOf("ses_${request.id}" to "ses_other", blob to "blob_000000000000ABCDEFGHIJKLMN",
+                "image/png" to "image/jpeg", "\"bytes\":8" to "\"bytes\":${WRITING_BYTE_LIMIT - 8}")) {
+                history()
+                server.reply("generatedAssets")
+                server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "https://other.invalid/").build())
+                server.reply("imageBlob") { it.replace(field, value) }
+                omitted(5)
+            }
+            history()
+            server.reply("generatedAssets")
+            server.enqueue(MockResponse.Builder().code(404).build())
+            server.reply("imageBlob")
+            server.enqueue(MockResponse.Builder().chunkedBody("more than eight bytes", 3).build())
+            omitted(6)
+        }
+    }
+
+    @Test fun `only completed explicit file content counts and inline data stays within the output budget`() = runBlocking {
+        suspend fun OpenCodeFiles.inlineOnly() = answer("done", { throw AssertionError("unexpected metadata") },
+            { _, _ -> throw AssertionError("unexpected download") }, { _, _ -> throw AssertionError("unexpected path") })
+        val files = OpenCodeFiles("ses_${request.id}", emptyList())
+        fun tool(name: String, status: String, vararg uris: String) = buildJsonObject {
+            put("type", "tool")
+            put("name", name)
+            putJsonObject("state") {
+                put("status", status)
+                putJsonArray("content") {
+                    for (uri in uris) addJsonObject {
+                        put("type", "file"); put("mime", "image/png"); put("uri", uri)
+                    }
+                }
+            }
+        }
+        val png = "data:image/png;base64,iVBORw0KGgo="
+        files.collect(buildJsonArray {
+            add(tool("generate_image", "error", png))
+            add(tool("generate_image", "running", png))
+            add(tool("files.read", "completed", png))
+            add(tool("generate_image", "completed", "file:///example/chart.png", "data:image/png;base64,!!!!",
+                "data:image/png;base64," + "A".repeat(4 * (WRITING_BYTE_LIMIT / 3 + 1)), png))
+        })
+        val answer = files.inlineOnly()
+        assertTrue(answer.omitted)
+        assertEquals("image/png", answer.files.single().mime)
+        assertTrue(answer.files.single().name.endsWith(".png"))
+        val many = OpenCodeFiles("ses_${request.id}", emptyList())
+        many.collect(buildJsonArray { repeat(WRITING_FILE_LIMIT + 1) { add(tool("generate_image", "completed", png)) } })
+        val capped = many.inlineOnly()
+        assertTrue(capped.omitted)
+        assertEquals(WRITING_FILE_LIMIT, capped.files.size)
+    }
+
+    @Test fun `scoped reads recover path-only generated media and named writes even with asset index disabled`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val client = server.client()
+            for (disabled in listOf(false, true)) {
+                server.reply("diskOutputs") { if (disabled) it.replace("note.txt", "note.zip") else it }
+                if (disabled) server.enqueue(MockResponse.Builder().code(503).build()) else server.reply("pathAssets")
+                for (bytes in listOf("png", "mp4", "x,y", "note")) server.enqueue(MockResponse.Builder().body(bytes).build())
+                val answer = client.answerWithFiles(writer, request)!!
+                val note = if (disabled) "note.zip" else "note.txt"
+                assertFalse(answer.omitted)
+                assertEquals(listOf("chart.png", "test clip.mp4", "data set.csv", note), answer.files.map { it.name })
+                assertEquals(listOf("image/png", "video/mp4", "text/csv", if (disabled) "application/zip" else "text/plain"),
+                    answer.files.map { it.mime })
+                assertEquals("/api/session/ses_${request.id}/message", server.takeRequest().url.encodedPath)
+                assertEquals("generated", server.takeRequest().url.queryParameter("source"))
+                for (path in listOf("chart.png", "media/test%20clip.mp4", "reports/data%20set.csv", note)) {
+                    val get = server.takeRequest()
+                    assertEquals("GET", get.method)
+                    assertEquals(Credentials.basic("opencode", writer.token), get.headers["Authorization"])
+                    assertEquals("/api/fs/read/$path", get.url.encodedPath)
+                    assertEquals(1, get.url.querySize)
+                    assertEquals(OpenCode.WRITING_DIRECTORY, get.url.queryParameter("location[directory]"))
+                }
+            }
+            assertEquals(12, server.requestCount)
+        }
+    }
+
+    @Test fun `untrusted paths tool inputs links and incomplete notices cannot select files`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val client = server.client()
+            val root = OpenCode.WRITING_DIRECTORY
+            val invalid = listOf("$root-copy", "$root/..", "$root/.keys", "$root/%2e%2e", "$root//remote", "$root/..%2f",
+                "$root/\\\\machine", "$root/\\n", "remote:$root", "//$root", "https://example.org", "/etc")
+            for (unsafe in invalid) {
+                server.reply("diskOutputs") { it.replace(root, unsafe) }
+                val answer = client.answerWithFiles(writer, request)!!
+                assertTrue(answer.files.isEmpty())
+                assertTrue(answer.omitted)
+            }
+            server.reply("diskOutputs") { it.replace("\"write\"", "\"read\"").replace("\"state\":\"completed\"", "\"state\":\"running\"") }
+            assertTrue(client.answerWithFiles(writer, request)!!.files.isEmpty())
+            server.reply("diskOutputs") { it.replace("\"type\":\"synthetic\"", "\"type\":\"location-switched\"") }
+            assertTrue(client.answerWithFiles(writer, request)!!.files.isEmpty())
+            assertEquals(invalid.size + 2, server.requestCount)
+        }
+    }
+
+    @Test fun `scoped reads reject mismatched local assets redirects and excess bytes without dropping text`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            server.reply("diskOutputs") { it.replace("\"name\":\"write\"", "\"name\":\"read\"") }
+            server.reply("pathAssets") { it.replaceFirst("\"environmentID\":\"local\"", "\"environmentID\":\"remote\"") }
+            server.enqueue(MockResponse.Builder().chunkedBody("longer than indexed", 2).build())
+            val client = server.client()
+            val media = client.answerWithFiles(writer, request)!!
+            assertTrue(media.omitted && media.files.isEmpty())
+            assertTrue(media.text.startsWith("Here are"))
+            assertEquals(3, server.requestCount)
+            repeat(2) { server.takeRequest() }
+            assertEquals("/api/fs/read/media/test%20clip.mp4", server.takeRequest().url.encodedPath)
+
+            server.reply("diskOutputs") { it.replace("\"synthetic\"", "\"system\"")
+                .replace("${OpenCode.WRITING_DIRECTORY}/reports/data set.csv", "reports/data set.csv") }
+            server.enqueue(MockResponse.Builder().body("x,y").build())
+            server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "https://example.org/note.txt").build())
+            val docs = client.answerWithFiles(writer, request)!!
+            assertTrue(docs.omitted)
+            assertEquals("data set.csv", docs.files.single().name)
+            assertEquals(6, server.requestCount)
+        }
+    }
 
     @Test fun `CLI QR and printed link redeem the same code at the confirmed HTTPS server`() = runBlocking {
         MockWebServer().use { server ->

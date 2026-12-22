@@ -2,14 +2,49 @@ package chat.rill.core
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import java.util.Collections
 import java.util.UUID
 
 /** A separate credential, never passed to ChatClient or exposed in composer state. */
 class WriterConnection(val origin: String, val token: String)
 
+const val WRITING_FILE_LIMIT = 6
+const val WRITING_BYTE_LIMIT = 8 * 1024 * 1024
+private const val MIME_PART = "[a-zA-Z0-9][a-zA-Z0-9!#$&^_.+-]{0,126}"
+private val writingMime = Regex("$MIME_PART/$MIME_PART")
+private val unsafeName = Regex("""[/\\:<>"|?*\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]""")
+
+/** A snapshot, independent of both a temporary picker grant and a mutable service response. */
+class WritingFile(val name: String, val mime: String, bytes: ByteArray) {
+    init {
+        require(name.length in 1..255 && name.trim() == name && !name.endsWith('.') &&
+            !unsafeName.containsMatchIn(name) && name.toByteArray().size <= 255)
+        require(writingMime.matches(mime) && bytes.size <= WRITING_BYTE_LIMIT)
+    }
+    private val content = bytes.copyOf()
+    val size get() = content.size
+    fun bytes() = content.copyOf()
+    fun upload() = Upload(name, mime, size.toLong()) { bytes().inputStream() }
+}
+
+private fun List<WritingFile>.withinLimits() = size <= WRITING_FILE_LIMIT && sumOf { it.size } <= WRITING_BYTE_LIMIT
+private fun List<WritingFile>.snapshot(): List<WritingFile> {
+    require(withinLimits())
+    return Collections.unmodifiableList(toList())
+}
+
+class WritingAnswer(val text: String, files: List<WritingFile> = emptyList(), val omitted: Boolean = false) {
+    val files = files.snapshot()
+}
+
 class WritingRequest(val destination: String, val label: String, val instruction: String,
-                     val id: UUID = UUID.randomUUID(), val queued: Boolean = false, val result: String? = null) {
-    fun accepted(text: String? = null) = WritingRequest(destination, label, instruction, id, true, text)
+                     val id: UUID = UUID.randomUUID(), val queued: Boolean = false, val result: String? = null,
+                     inputs: List<WritingFile> = emptyList(), outputs: List<WritingFile> = emptyList(), val omitted: Boolean = false) {
+    val inputs = inputs.snapshot()
+    val outputs = outputs.snapshot()
+    fun accepted(text: String? = null) = WritingRequest(destination, label, instruction, id, true, text, inputs)
+    internal fun completed(answer: WritingAnswer) = WritingRequest(destination, label, instruction, id, true,
+        answer.text.ifBlank { "" }, inputs, answer.files, answer.omitted)
 }
 
 interface WritingService {
@@ -18,6 +53,8 @@ interface WritingService {
     suspend fun submit(connection: WriterConnection, request: WritingRequest)
     /** Null while queued or generating. Never return streamed or intermediate content. */
     suspend fun answer(connection: WriterConnection, request: WritingRequest): String?
+    suspend fun answerWithFiles(connection: WriterConnection, request: WritingRequest): WritingAnswer? =
+        answer(connection, request)?.let { WritingAnswer(it) }
 }
 
 class GenerationFailed : Exception()
@@ -92,20 +129,20 @@ class MessageWriter internal constructor(private val scope: CoroutineScope, stor
         }
     }
 
-    fun compose(chat: Conversation, instruction: String) {
-        if (mutable.value.request != null || instruction.isBlank()) return
+    fun compose(chat: Conversation, instruction: String, inputs: List<WritingFile> = emptyList()) {
+        if (mutable.value.request != null || instruction.isBlank() && inputs.isEmpty() || !inputs.withinLimits()) return
         val label = when (chat) {
             is Conversation.Thread -> "#${chat.channel.name} › ${chat.topic}"
             is Conversation.Direct -> chat.title
         }
-        start(WritingRequest(chat.key, label, instruction))
+        start(WritingRequest(chat.key, label, instruction, inputs = inputs))
     }
 
     fun retry() {
         val request = mutable.value.request ?: return
         if (request.result != null || work?.isActive == true) return
         if (mutable.value.issue == WritingIssue.Generation) {
-            start(WritingRequest(request.destination, request.label, request.instruction))
+            start(WritingRequest(request.destination, request.label, request.instruction, inputs = request.inputs))
         } else start(request)
     }
 
@@ -125,10 +162,11 @@ class MessageWriter internal constructor(private val scope: CoroutineScope, stor
                 var interval = 1500L
                 while (isActive) {
                     foreground.first { it }
-                    val text = service.answer(server, request)
+                    val answer = service.answerWithFiles(server, request)
                     ensureActive()
-                    if (text != null) {
-                        persist(server, request.accepted(text))
+                    if (answer != null) {
+                        if (answer.text.isBlank() && answer.files.isEmpty()) throw GenerationFailed()
+                        persist(server, request.completed(answer))
                         break
                     }
                     withTimeoutOrNull(interval) { foreground.first { !it } }

@@ -74,7 +74,7 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     if (paste != null && applied == null) SideEffect { paste = null }
     val dismissed = dismissal == selection
     var keys by remember(chat?.key) { mutableStateOf(false) }
-    var composing by remember(store, state.visit) { mutableStateOf(false) }
+    var composing by remember(store, state.visit, chat?.key) { mutableStateOf(false) }
     if (keys) SendKeys(preferences, store.preferences::set) { keys = false }
     val active = !busy && (!reply || state.inspection == null)
     val cursor = if (focused && !dismissed && active) selection else null
@@ -264,7 +264,9 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     }
     val schedule by store.schedule.state.collectAsStateWithLifecycle()
     val write: (() -> Unit)? = if (active && reply && store.writer != null) ({ composing = true }) else null
-    if (write != null && chat != null) WriterPanel(store, state, chat, composing, write) { composing = false }
+    if (write != null && chat != null) key(store, state.visit, chat.key) {
+        WriterPanel(store, state, chat, composing, write) { composing = false }
+    }
     if (active && schedule == null && saved == null && chat != null) AudienceNotice(store, state, chat, text,
         visible = mention == null && link == null && emoji == null && code == null)
     if (code != null) {

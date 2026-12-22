@@ -30,11 +30,56 @@
     ]
   }},
   "prompt": {"id":"msg_11111111-2222-4333-8444-555555555555","text":"Write a Zulip message for me in the language of my instruction unless specified.\n\nConfirm receipt"},
+  "promptWithFiles": {
+    "id":"msg_11111111-2222-4333-8444-555555555555",
+    "text":"Write a Zulip message for me in the language of my instruction unless specified.\n\nConfirm receipt",
+    "files":[
+      {"uri":"data:text/plain;base64,bm90ZXM=","name":"notes.txt","source":{"type":"inline"}},
+      {"uri":"data:application/zip;base64,UEsDBA==","name":"source.zip","source":{"type":"inline"}}
+    ]
+  },
   "queued": {"data":{"id":"msg_11111111-2222-4333-8444-555555555555","sessionID":"ses_11111111-2222-4333-8444-555555555555","type":"user","time":{"created":1},"payload":{"text":"Write a Zulip message for me in the language of my instruction unless specified.\n\nConfirm receipt"},"delivery":"steer"}},
   "running": {"data":[
     {"id":"msg_11111111-2222-4333-8444-555555555555","type":"user","text":"Write a Zulip message for me in the language of my instruction unless specified.\n\nConfirm receipt","time":{"created":1}},
     {"id":"msg_early","type":"assistant","time":{"created":2},"agent":"build","model":{"providerID":"sample","id":"demo"},"content":[{"type":"text","text":"Partial"}]}
   ],"cursor":{}},
+  "toolFiles": {"data":[
+    {"id":"msg_11111111-2222-4333-8444-555555555555","type":"user","time":{"created":1},"text":"Confirm receipt",
+      "files":[{"name":"notes.txt","mime":"text/plain","data":"bm90ZXM=","source":{"type":"inline"}}]},
+    {"id":"msg_tools","type":"assistant","time":{"created":2,"completed":3},"agent":"build","model":{"providerID":"sample","id":"demo"},"finish":"tool-calls","content":[
+      {"type":"text","text":"Work in progress"},
+      {"type":"tool","id":"call_read","name":"read","time":{"created":2,"completed":3},"state":{"status":"completed","input":{"path":"private.txt"},"content":[
+        {"type":"file","name":"private.txt","mime":"text/plain","uri":"data:text/plain;base64,T0s="}
+      ]}},
+      {"type":"tool","id":"call_export","name":"export","time":{"created":2,"completed":3},"state":{"status":"completed","input":{},"content":[
+        {"type":"text","text":"Intermediate tool output"},
+        {"type":"file","name":"result.txt","mime":"text/plain","uri":"data:text/plain;base64,aGVsbG8="},
+        {"type":"file","name":"archive.zip","mime":"application/zip","uri":"data:application/zip;base64,UEsDBA=="},
+        {"type":"file","name":"receipt.pdf","mime":"application/pdf","uri":"media:315d429b7714cedb6ad04ac31240145257692630457f3c88253c5beceac76027"}
+      ]}}
+    ]},
+    {"type":"synthetic","id":"msg_generated","time":{"created":3},"metadata":{"source":"generate_image","state":"completed","jobID":"image_sample","path":"/home/writer/zulip-opencode/chart"},"text":"<background-result kind=\"image\" id=\"image_sample\" state=\"completed\">\nImage request finished. Saved image: /home/writer/zulip-opencode/chart.png (sample/demo).\nUse the read tool on this path to view the image.\n</background-result>"}
+  ],"cursor":{"next":"stop"}},
+  "generatedAssets": {"data":[
+    {"id":"msg_generated:generated:0","messageID":"msg_generated","sessionID":"ses_11111111-2222-4333-8444-555555555555","source":"generated","type":"image","mime":"image/png","name":"chart.png","key":"file:local:/home/writer/zulip-opencode/chart.png","blobID":"blob_0123456789abABCDEFGHIJKLMN","bytes":8,"time":{"created":3,"updated":4}}
+  ],"cursor":{}},
+  "diskOutputs": {"data":[
+    {"id":"msg_11111111-2222-4333-8444-555555555555","type":"user","time":{"created":1},"text":"Prepare a report"},
+    {"type":"synthetic","id":"msg_generated","time":{"created":2},"metadata":{"source":"generate_image","state":"completed","jobID":"image_sample","path":"/home/writer/zulip-opencode/chart"},"text":"Image request finished. Saved image: /home/writer/zulip-opencode/chart.png (sample/demo)."},
+    {"type":"synthetic","id":"msg_movie","time":{"created":2},"metadata":{"source":"generate_video","state":"completed","jobID":"video_sample","path":"/home/writer/zulip-opencode/media/test clip.mp4"},"text":"<background-result kind=\"video\" id=\"video_sample\" state=\"completed\">\nVideo request finished. Saved video: /home/writer/zulip-opencode/media/test clip.mp4.\n</background-result>"},
+    {"id":"msg_writes","type":"assistant","time":{"created":3,"completed":4},"agent":"build","model":{"providerID":"sample","id":"demo"},"finish":"tool-calls","content":[
+      {"type":"tool","id":"call_write","name":"write","time":{"created":3,"completed":4},"state":{"status":"completed","input":{"path":"/home/writer/zulip-opencode/reports/data set.csv","content":"x,y"},"content":[{"type":"text","text":"Created file successfully: reports/data set.csv"}]}},
+      {"type":"tool","id":"call_note","name":"write","time":{"created":3,"completed":4},"state":{"status":"completed","input":{"filePath":"/home/writer/zulip-opencode/note.txt","content":"note"},"content":[{"type":"text","text":"Created file successfully: note.txt"}]}},
+      {"type":"tool","id":"call_private","name":"write","time":{"created":3,"completed":4},"state":{"status":"completed","input":{"path":"scratch.txt","content":"draft"},"content":[{"type":"text","text":"Created file successfully: scratch.txt"}]}}
+    ]},
+    {"id":"msg_final","type":"assistant","time":{"created":5,"completed":6},"agent":"build","model":{"providerID":"sample","id":"demo"},"finish":"stop","content":[{"type":"text","text":"Here are `reports/data set.csv` and note.txt. See https://example.org/scratch.txt"}]},
+    {"id":"msg_end","type":"idle","outcome":"succeeded","time":{"created":7}}
+  ],"cursor":{}},
+  "pathAssets": {"data":[
+    {"id":"msg_generated:generated:0","messageID":"msg_generated","sessionID":"ses_11111111-2222-4333-8444-555555555555","source":"generated","type":"image","mime":"image/png","name":"chart.png","key":"file:local:/home/writer/zulip-opencode/chart.png","path":"/home/writer/zulip-opencode/chart.png","environmentID":"local","bytes":3,"time":{"created":2,"updated":4}},
+    {"id":"msg_movie:generated:0","messageID":"msg_movie","sessionID":"ses_11111111-2222-4333-8444-555555555555","source":"generated","type":"video","mime":"video/mp4","name":"test clip.mp4","key":"file:local:/home/writer/zulip-opencode/media/test clip.mp4","path":"/home/writer/zulip-opencode/media/test clip.mp4","environmentID":"local","bytes":3,"time":{"created":2,"updated":4}}
+  ],"cursor":{}},
+  "imageBlob": {"data":{"id":"blob_0123456789abABCDEFGHIJKLMN","sessionID":"ses_11111111-2222-4333-8444-555555555555","type":"image","mime":"image/png","name":"chart.png","bytes":8,"time":{"created":3,"updated":4}}},
   "completed": {"data":[
     {"id":"msg_final","type":"assistant","time":{"created":3,"completed":4},"agent":"build","model":{"providerID":"sample","id":"demo"},"finish":"stop","content":[{"type":"reasoning","text":"Hidden"},{"type":"text","text":"Received, thanks!"}]},
     {"id":"msg_end","type":"idle","outcome":"succeeded","time":{"created":5}}

@@ -56,7 +56,20 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
     var deleting by remember(writing.origin) { mutableStateOf(false) }
     var connecting by remember { mutableStateOf(false) }
     var attempted by remember { mutableStateOf(false) }
-    val busy = writing.saving
+    val origin = writing.origin
+    val files = remember(origin, request, pairing) { WriterFiles() }
+    DisposableEffect(files) { onDispose { files.finish() } }
+    val busy = writing.saving || files.busy
+    val writable = !state.sending && store.canAttachUpload(null)
+    val canAttach = writable && state.uploadLimitMiB != 0
+    // Picker results can arrive before Compose has observed navigation or a different request.
+    fun current(): Boolean {
+        val live = store.state.value
+        val active = writer.state.value
+        return live.visit == state.visit && (live.screen as? Screen.Thread)?.chat?.key == chat.key &&
+            live.inspection == null && active.request === request && active.origin == origin && !active.saving
+    }
+    fun canGenerate() = current() && store.canAttachUpload(null)
     val images = LocalReviewImages.current && state.canPreviewUploads(chat)
     val host = store.client.uploadHost
     val demo = LOCAL_WORKSPACES && isLocalClient(store.client)
@@ -89,7 +102,9 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
                         WriterAction(R.drawable.ms_close, R.string.close, click = close)
                     }
                 }
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                val scroll = rememberScrollState()
+                LaunchedEffect(request?.id, pairing) { scroll.scrollTo(0) }
+                Column(Modifier.weight(1f, fill = false).verticalScroll(scroll),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (pairing) {
                         PairingInput(link, preview, !busy, update = { link = it; attempted = false }) {
@@ -99,16 +114,30 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
                         }
                     } else if (request == null) {
                         if (!demo) writing.origin?.let { Text(it, style = type.bodySmall, color = palette.onSurfaceVariant) }
-                        val ready = !busy && writing.origin != null
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-                            Field(instruction, { instruction = it }, stringResource(R.string.writer_prompt),
-                                Modifier.weight(1f), maxLines = 6, enabled = ready)
-                            WriterAction(R.drawable.ms_send, R.string.writer_generate, ready && instruction.isNotBlank(), primary = true) {
-                                writer.compose(chat, instruction)
-                            }
-                        }
+                        val ready = !busy && writing.origin != null && writable
+                        Field(instruction, { instruction = it }, stringResource(R.string.writer_prompt),
+                            Modifier.fillMaxWidth(), maxLines = 6, enabled = ready)
                         if (images && instruction.mayContainUpload()) key(store, writing.origin, chat.key) {
                             WriterReview(instruction, host, images, input = true)
+                        }
+                        WriterInputs(files.inputs, remove = { file ->
+                            files.inputs = files.inputs - file
+                            files.notice = null
+                        }, enabled = !busy)
+                        if (writing.origin != null) {
+                            Text(stringResource(if (LOCAL_WORKSPACES && demo) R.string.writer_demo_flow else R.string.writer_flow),
+                                style = type.bodySmall, color = palette.onSurfaceVariant)
+                            Text(stringResource(R.string.writer_limits, WRITING_FILE_LIMIT, WRITING_BYTE_LIMIT / 1048576),
+                                style = type.bodySmall, color = palette.onSurfaceVariant)
+                            if (!writable) Text(stringResource(R.string.writer_unavailable), style = type.bodySmall, color = palette.error)
+                        }
+                        Row(Modifier.fillMaxWidth()) {
+                            key(files) { WriterPickers(files, ready, ::current) }
+                            Spacer(Modifier.weight(1f))
+                            WriterAction(R.drawable.ms_send, R.string.writer_generate,
+                                ready && (instruction.isNotBlank() || files.inputs.isNotEmpty()), primary = true) {
+                                if (!files.busy && canGenerate()) writer.compose(chat, instruction, files.inputs)
+                            }
                         }
                         writing.version?.let { Text(stringResource(R.string.writer_connected, it), style = type.bodyMedium) }
                     } else {
@@ -116,12 +145,18 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
                         if (!here) Text(stringResource(R.string.writer_elsewhere))
                         else {
                             key(store, request.id) {
-                                Surface(shape = control, color = palette.surfaceContainerHigh) {
+                                if (request.instruction.isNotBlank()) Surface(shape = control, color = palette.surfaceContainerHigh) {
                                     Box(Modifier.padding(12.dp)) {
                                         WriterReview(request.instruction, host, images)
                                     }
                                 }
-                                request.result?.let { WriterReview(it, host, images, answer = true) }
+                                WriterInputs(request.inputs)
+                                request.result?.let { text ->
+                                    if (text.isNotBlank()) WriterReview(text, host, images, answer = true)
+                                    if (request.omitted) Text(stringResource(R.string.writer_omitted),
+                                        Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = type.bodySmall, color = palette.error)
+                                    key(files) { WriterOutputs(request.outputs, files, !busy, canAttach, ::current) }
+                                }
                             }
                             if (request.result == null && writing.issue == null) {
                                 LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -138,16 +173,28 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
                         }
                     }?.let { WriterError(it) }
                 }
+                if (files.busy && request != null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                files.notice?.let { notice ->
+                    Text(stringResource(notice), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        style = type.bodySmall, color = if (notice == R.string.file_saved) palette.onSurfaceVariant else palette.error)
+                }
                 if (request != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     WriterAction(R.drawable.ms_delete, R.string.discard, !busy) { writer.discard(request); close() }
                     if (here && request.result != null) {
-                        val empty = state.draft.isEmpty()
-                        WriterAction(if (empty) R.drawable.ms_check else R.drawable.ms_add,
-                            if (empty) R.string.insert else R.string.writer_append, !busy && !state.sending, primary = true) {
+                        if (request.outputs.isNotEmpty()) {
+                            WriterAction(R.drawable.ms_attach_file, R.string.writer_stage,
+                                !busy && canAttach && files.selected.isNotEmpty(), primary = files.selected.isNotEmpty()) {
+                                val chosen = request.outputs.filter { it in files.selected }
+                                if (store.attachWriterFiles(request, state.visit, chosen)) close()
+                                else files.notice = R.string.writer_upload_unavailable
+                            }
+                        }
+                        WriterInsert(request, state.draft.isEmpty(), !busy && writable, files.selected.isEmpty()) {
                             if (store.insertAnswer(request, state.visit)) close()
+                            else files.notice = R.string.writer_unavailable
                         }
                     } else if (here && writing.issue != null) {
-                        WriterAction(R.drawable.ms_refresh, R.string.retry, !busy, click = writer::retry)
+                        WriterAction(R.drawable.ms_refresh, R.string.retry, !busy && writable) { if (canGenerate()) writer.retry() }
                     }
                 }
             }
@@ -161,6 +208,22 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
             writer.disconnect()
         } },
         dismissButton = { WriterAction(R.drawable.ms_close, R.string.cancel) { deleting = false } })
+}
+
+@Composable
+private fun WriterInsert(request: WritingRequest, empty: Boolean, enabled: Boolean, primary: Boolean, insert: () -> Unit) {
+    if (request.result.isNullOrBlank()) return
+    val icon = if (empty) R.drawable.ms_check else R.drawable.ms_add
+    val title = if (empty) R.string.insert else R.string.writer_append
+    var confirm by remember(request) { mutableStateOf(false) }
+    WriterAction(icon, title, enabled, primary) {
+        if (request.outputs.isEmpty()) insert() else confirm = true
+    }
+    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, containerColor = palette.surface,
+        title = { Text(stringResource(R.string.writer_text_only), style = type.titleLarge) },
+        text = { Text(stringResource(R.string.writer_text_warning)) },
+        confirmButton = { WriterAction(icon, title, enabled) { confirm = false; insert() } },
+        dismissButton = { WriterAction(R.drawable.ms_close, R.string.cancel) { confirm = false } })
 }
 
 private class WriterPreview(val body: MessageBody, val widget: MessageWidget?, val uploads: List<Attachment>)
@@ -225,11 +288,16 @@ private val writerSourceAction: @Composable (Boolean, () -> Unit) -> Unit = { so
         if (source) R.string.hide_source else R.string.source, click = toggle)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WriterAction(@DrawableRes icon: Int, @StringRes title: Int, enabled: Boolean = true,
                           primary: Boolean = false, click: () -> Unit) {
-    val label = stringResource(title)
+    WriterAction(icon, stringResource(title), enabled, primary, click)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun WriterAction(@DrawableRes icon: Int, label: String, enabled: Boolean = true,
+                          primary: Boolean = false, click: () -> Unit) {
     TooltipBox(positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
         tooltip = { PlainTooltip { Text(label) } }, state = rememberTooltipState(), focusable = false) {
         val modifier = Modifier.size(48.dp).semantics { contentDescription = label }

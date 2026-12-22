@@ -234,13 +234,28 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val writer = writerStorage?.let { MessageWriter(scope, it) }
     private var inserting: WritingRequest? = null
 
+    private fun reviewing(request: WritingRequest, visit: Long): Boolean {
+        val writing = writer?.state?.value ?: return false
+        val chat = (current.screen as? Screen.Thread)?.chat ?: return false
+        return scope.isActive && writing.origin != null && writing.request === request && request.result != null &&
+            inserting !== request && !writing.saving && current.visit == visit && chat.key == request.destination &&
+            current.inspection == null && !current.sending && canReply(chat)
+    }
+
+    /** Stage only this answer's selected files. Upload and text insertion are separate decisions. */
+    fun attachWriterFiles(request: WritingRequest, visit: Long, files: List<WritingFile>): Boolean {
+        if (!reviewing(request, visit) || composer.inUse || !canAttachUpload(null) || current.uploadLimitMiB == 0 ||
+            files.isEmpty() || files.size > request.outputs.size) return false
+        val selected = files.toList()
+        if (selected.distinct().size != selected.size || selected.any { it !in request.outputs }) return false
+        composer.selectFiles(selected.size, reviewSingle = true) { selected[it].upload() }
+        return true
+    }
+
     fun insertAnswer(request: WritingRequest, visit: Long): Boolean {
         val writer = writer ?: return false
-        val chat = (current.screen as? Screen.Thread)?.chat ?: return false
         val answer = request.result ?: return false
-        val writing = writer.state.value
-        if (writing.request !== request || inserting === request || writing.saving || current.visit != visit || chat.key != request.destination ||
-            current.inspection != null || current.sending || !canReply(chat)) return false
+        if (answer.isBlank() || !reviewing(request, visit)) return false
         inserting = request
         val draft = current.draft
         dispatch(Action.Edit(if (draft.isEmpty()) answer else "$draft\n\n$answer"))

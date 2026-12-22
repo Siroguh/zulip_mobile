@@ -21,6 +21,87 @@ class MessageWriterTest {
         override suspend fun answer(connection: WriterConnection, request: WritingRequest) = answer.await()
     }
 
+    @Test fun `writing files validate metadata and snapshot bytes and both bounded lists independently`() {
+        val raw = "private".toByteArray()
+        for (name in listOf("", " ", ".", "..", "../local", "folder\\local", "C:local", "line\r\nbreak", "a\u0000b", "a\u202eb", "é".repeat(128))) {
+            assertThrows(IllegalArgumentException::class.java) { WritingFile(name, "text/plain", raw) }
+        }
+        for (mime in listOf("", "text", "image/*", "text/plain\nextra", "text/plain; charset=utf-8", "a/b/c")) {
+            assertThrows(IllegalArgumentException::class.java) { WritingFile("a", mime, raw) }
+        }
+        val file = WritingFile("résumé.svg", "image/svg+xml", raw)
+        val files = mutableListOf(file)
+        val answer = WritingAnswer("private", files)
+        val request = WritingRequest(chat.key, "label", "private", inputs = files, outputs = files)
+        files.clear()
+        raw.fill(0)
+        file.bytes().fill(0)
+        val upload = file.upload()
+        assertEquals(7L, upload.size)
+        repeat(2) { assertEquals("private", upload.open().use { String(it.readBytes()) }) }
+        assertSame(file, request.inputs.single())
+        assertSame(file, request.outputs.single())
+        assertSame(file, answer.files.single())
+        for (value in listOf(file, request, answer, upload)) {
+            assertFalse(value.toString().contains("private"))
+            assertFalse(value.toString().contains(file.name))
+        }
+        val large = WritingFile("large", "application/octet-stream", ByteArray(WRITING_BYTE_LIMIT / 2))
+        val full = listOf(large, large)
+        WritingRequest(chat.key, "", "", inputs = full, outputs = full)
+        assertThrows(IllegalArgumentException::class.java) { WritingAnswer("", full + file) }
+        assertThrows(IllegalArgumentException::class.java) { WritingRequest(chat.key, "", "", inputs = full + file) }
+        assertThrows(IllegalArgumentException::class.java) { WritingAnswer("", List(WRITING_FILE_LIMIT + 1) { file }) }
+    }
+
+    @Test fun `files survive lost acknowledgement generation retry and restart with a file only answer`() = runTest {
+        val input = WritingFile("input.txt", "text/plain", byteArrayOf(1))
+        val output = WritingFile("output.txt", "text/plain", byteArrayOf(2))
+        var saved: WritingRequest? = null
+        var polls = 0
+        val files = object : WritingService by service {
+            override suspend fun answerWithFiles(connection: WriterConnection, request: WritingRequest): WritingAnswer? {
+                assertSame(input, request.inputs.single())
+                assertTrue(saved!!.queued)
+                return when (++polls) {
+                    1 -> throw GenerationFailed()
+                    2 -> null
+                    else -> WritingAnswer("", listOf(output), omitted = true)
+                }
+            }
+        }
+        fun restored(scope: CoroutineScope) = MessageWriter(scope, WriterStorage(files, connection, saved) { _, value -> saved = value })
+        val session = CoroutineScope(coroutineContext + Job())
+        val writer = restored(session)
+        writer.visible(true)
+        writer.compose(chat, "  ")
+        writer.compose(chat, "invalid", List(WRITING_FILE_LIMIT + 1) { input })
+        assertFalse(writer.state.value.saving)
+        val picked = mutableListOf(input)
+        writer.compose(chat, "  \n", picked)
+        picked.clear()
+        runCurrent()
+        assertEquals(WritingIssue.Connection, writer.state.value.issue)
+        writer.retry(); runCurrent()
+        assertEquals(WritingIssue.Generation, writer.state.value.issue)
+        assertSame(submissions[0], submissions[1])
+        writer.retry(); runCurrent()
+        assertNotEquals(submissions[0].id, submissions[2].id)
+        assertTrue(submissions.all { it.instruction == "  \n" && it.inputs.single() === input })
+        session.cancel()
+        val resumed = restored(this)
+        resumed.visible(true); runCurrent()
+        val complete = saved!!
+        assertSame(complete, resumed.state.value.request)
+        assertEquals("", complete.result)
+        assertTrue(complete.omitted)
+        assertSame(output, complete.outputs.single())
+        assertSame(input, complete.inputs.single())
+        restored(this).visible(true); runCurrent()
+        assertEquals(3, submissions.size)
+        assertEquals(3, polls)
+    }
+
     @Test fun `lost acknowledgement reuses identity and discarded work cannot restore content`() = runTest {
         var saved: WritingRequest? = null
         var paired: WriterConnection? = null

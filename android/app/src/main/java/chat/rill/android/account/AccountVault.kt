@@ -12,9 +12,10 @@ import chat.rill.server.Account
 import chat.rill.server.OpenCode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.security.KeyStore
 import java.time.ZoneId
@@ -27,6 +28,20 @@ import javax.crypto.spec.GCMParameterSpec
 private val Context.session by preferencesDataStore("session")
 private const val ALIAS = "chat.rill.session.v1"
 private const val TRANSFORMATION = "AES/GCM/NoPadding"
+private val writerLock = Mutex()
+
+internal fun seal(key: SecretKey, bytes: ByteArray, binding: ByteArray? = null): ByteArray {
+    val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key) }
+    if (binding != null) cipher.updateAAD(binding)
+    return cipher.iv + cipher.doFinal(bytes)
+}
+
+internal fun unsealWithKey(key: SecretKey, bytes: ByteArray, binding: ByteArray?): ByteArray {
+    val cipher = Cipher.getInstance(TRANSFORMATION)
+    cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, bytes, 0, 12))
+    if (binding != null) cipher.updateAAD(binding)
+    return cipher.doFinal(bytes, 12, bytes.size - 12)
+}
 
 internal class StoredAccount(val account: Account, val userId: Long?, val slot: UUID? = null) {
     val id = userId?.let { WorkspaceId(account.origin, it) }
@@ -35,6 +50,7 @@ internal class StoredAccount(val account: Account, val userId: Long?, val slot: 
 internal class AccountVault(private val context: Context) {
     private val encrypted = byteArrayPreferencesKey("account")
     private val offlineRoot get() = File(context.noBackupFilesDir, "offline-files")
+    private val writerRoot get() = File(context.noBackupFilesDir, "writer-files")
 
     private fun keyStore() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
@@ -43,6 +59,7 @@ internal class AccountVault(private val context: Context) {
         if (accounts.isEmpty()) {
             context.session.edit { it.clear() }
             offlineRoot.deleteRecursively()
+            writerLock.withLock { writerRoot.deleteRecursively() }
             keyStore().deleteEntry(ALIAS)
             return@withContext
         }
@@ -86,21 +103,12 @@ internal class AccountVault(private val context: Context) {
         }
         val retained = accounts.mapNotNull { it.slot?.toString() }.toSet()
         offlineRoot.listFiles()?.filter { it.name !in retained }?.forEach { it.deleteRecursively() }
+        writerLock.withLock { writerRoot.listFiles()?.filter { it.name !in retained }?.forEach { it.deleteRecursively() } }
         Unit
     }
 
-    private fun seal(key: SecretKey, bytes: ByteArray, binding: ByteArray? = null): ByteArray {
-        val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key) }
-        if (binding != null) cipher.updateAAD(binding)
-        return cipher.iv + cipher.doFinal(bytes)
-    }
-
-    private fun unseal(bytes: ByteArray, binding: ByteArray? = null): ByteArray {
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, keyStore().getKey(ALIAS, null), GCMParameterSpec(128, bytes, 0, 12))
-        if (binding != null) cipher.updateAAD(binding)
-        return cipher.doFinal(bytes, 12, bytes.size - 12)
-    }
+    private fun unseal(bytes: ByteArray, binding: ByteArray? = null) =
+        unsealWithKey(keyStore().getKey(ALIAS, null) as SecretKey, bytes, binding)
 
     suspend fun drafts(entry: StoredAccount, me: Person): DraftStorage = withContext(Dispatchers.IO) {
         require(entry.userId == me.id)
@@ -123,27 +131,26 @@ internal class AccountVault(private val context: Context) {
     suspend fun writer(entry: StoredAccount): WriterStorage = withContext(Dispatchers.IO) {
         val slot = byteArrayPreferencesKey("writer:${requireNotNull(entry.slot)}")
         val active = byteArrayPreferencesKey("drafts:${entry.slot}")
-        val binding = "${slot.name}\n${entry.account.origin}\n${requireNotNull(entry.userId)}".toByteArray()
-        val record = context.session.data.first()[slot]?.let { JSONObject(String(unseal(it, binding), Charsets.UTF_8)) }
-        val connection = record?.let { WriterConnection(it.getString("origin"), it.getString("token")) }
-        val request = record?.optJSONObject("request")?.let {
-            WritingRequest(it.getString("destination"), it.getString("label"), it.getString("instruction"),
-                UUID.fromString(it.getString("id")), it.getBoolean("queued"), it.opt("result") as? String)
-        }
-        WriterStorage(OpenCode(), connection, request) { server, pending ->
-            withContext(Dispatchers.IO) {
-                val value = server?.let {
-                    val row = JSONObject().put("origin", it.origin).put("token", it.token)
-                    if (pending != null) row.put("request", JSONObject().put("destination", pending.destination)
-                        .put("label", pending.label).put("instruction", pending.instruction).put("id", pending.id.toString())
-                        .put("queued", pending.queued).put("result", pending.result))
-                    seal(keyStore().getKey(ALIAS, null) as SecretKey, row.toString().toByteArray(), binding)
+        val binding = "${slot.name}\n${entry.account.origin}\n${requireNotNull(entry.userId)}"
+        val records = WriterRecords(File(writerRoot, entry.slot.toString()), binding, keyStore().getKey(ALIAS, null) as SecretKey)
+        writerLock.withLock {
+            val data = context.session.data.first()
+            check(data.contains(active))
+            var saved = data[slot]
+            val (connection, request) = records.restore(saved)
+            WriterStorage(OpenCode(), connection, request) { server, pending ->
+                withContext(Dispatchers.IO) {
+                    writerLock.withLock {
+                        check(context.session.data.first().contains(active))
+                        records.save(server, pending) { value ->
+                            context.session.edit {
+                                check(it.contains(active) && it[slot].contentEquals(saved))
+                                if (value == null) it.remove(slot) else it[slot] = value
+                            }
+                            saved = value
+                        }
+                    }
                 }
-                context.session.edit {
-                    check(it.contains(active))
-                    if (value == null) it.remove(slot) else it[slot] = value
-                }
-                Unit
             }
         }
     }

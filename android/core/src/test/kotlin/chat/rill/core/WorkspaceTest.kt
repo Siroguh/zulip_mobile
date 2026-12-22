@@ -490,6 +490,84 @@ class WorkspaceTest {
         accounts.remove(WorkspaceId("two", client.me.id))
     }
 
+    @Test fun `only reviewed writer outputs reach the current composer and still require upload confirmation`() = runTest {
+        val source = Client()
+        val uploaded = mutableListOf<String>()
+        val client = object : ChatClient by source {
+            override suspend fun upload(file: Upload): Attachment {
+                uploaded += file.name
+                return source.upload(file)
+            }
+        }
+        val service = object : WritingService {
+            override suspend fun pair(link: String): WriterConnection = error("unexpected pairing")
+            override suspend fun version(connection: WriterConnection): String = error("unexpected connection")
+            override suspend fun submit(connection: WriterConnection, request: WritingRequest) = error("unexpected submission")
+            override suspend fun answer(connection: WriterConnection, request: WritingRequest): String = error("unexpected poll")
+        }
+        val input = WritingFile("in.txt", "text/plain", byteArrayOf(1))
+        val output = WritingFile("out.txt", "text/plain", byteArrayOf(2))
+        val fileOnly = WritingRequest(first.key, "title", "", queued = true, result = "", inputs = listOf(input), outputs = listOf(output))
+        val answer = fileOnly.completed(WritingAnswer("Reply", listOf(output, WritingFile("other.txt", "text/plain", byteArrayOf(3)))))
+        val connection = WriterConnection("https://writer.example.org", "test")
+        var saved: WritingRequest? = answer
+        val store = WorkspaceStore(client, this, writerStorage = WriterStorage(service, connection, answer) { _, value -> saved = value })
+        val other = WorkspaceStore(client, this, writerStorage = WriterStorage(service, connection, fileOnly) { _, _ -> fail() })
+        other.dispatch(Action.Open(first))
+        assertFalse(other.insertAnswer(fileOnly, other.state.value.visit))
+        val sync = store.startRefreshing()
+        runCurrent()
+        val allowed = Change.Subscriptions(listOf(Subscription(channel)))
+        source.updates.emit(setOf(Change.Registered, allowed))
+        store.dispatch(Action.Open(second))
+        val previous = store.state.value.visit
+        assertFalse(store.attachWriterFiles(answer, previous, listOf(output)))
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("Original"))
+        val visit = store.state.value.visit
+        fun attach(vararg files: WritingFile) = store.attachWriterFiles(answer, visit, files.toList())
+        assertFalse(store.attachWriterFiles(fileOnly, visit, listOf(output)))
+        assertFalse(store.attachWriterFiles(answer, previous, listOf(output)))
+        assertFalse(attach())
+        assertFalse(attach(input))
+        assertFalse(attach(output, output))
+        assertFalse(attach(WritingFile(output.name, output.mime, output.bytes())))
+        assertTrue(store.composer.startPicker("active"))
+        assertFalse(attach(output))
+        store.composer.cancelPicker("active")
+        val denied = Change.Subscriptions(listOf(Subscription(channel, posting = PostingRules(post = GroupPermission(emptySet(), emptySet())))))
+        source.updates.emit(setOf(denied))
+        assertFalse(attach(output))
+        source.updates.emit(setOf(allowed))
+        val selection = mutableListOf(output)
+        assertTrue(store.attachWriterFiles(answer, visit, selection))
+        selection[0] = input
+        val stale = store.composer.panel.first { it != ComposerPanel.Working } as ComposerPanel.Files
+        assertEquals(output.name, stale.files.single().file.name)
+        assertFalse(attach(output))
+        assertTrue(uploaded.isEmpty())
+        assertEquals("Original", store.state.value.draft)
+        store.dispatch(Action.Open(second))
+        store.composer.upload(stale)
+        advanceUntilIdle()
+        assertTrue(uploaded.isEmpty())
+        assertEquals("", store.state.value.draft)
+        store.dispatch(Action.Open(first))
+        val latest = store.state.value.visit
+        assertTrue(store.attachWriterFiles(answer, latest, listOf(output)))
+        store.composer.upload(store.composer.panel.first { it != ComposerPanel.Working } as ComposerPanel.Files)
+        advanceUntilIdle()
+        assertEquals(listOf(output.name), uploaded)
+        assertEquals("Original\n[out.txt](/user_uploads/1/a/b/file)\n", store.state.value.draft)
+        assertSame(answer, saved)
+        assertTrue(store.insertAnswer(answer, latest))
+        advanceUntilIdle()
+        assertTrue(store.state.value.draft.endsWith("\n\nReply"))
+        assertNull(saved)
+        assertEquals(0, source.sends)
+        sync.cancelAndJoin()
+    }
+
     private inner class Client : ChatClient {
         override val me = Person(1, "Alex")
         override val organization = "Demo"

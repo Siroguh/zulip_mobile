@@ -95,7 +95,7 @@ internal fun UploadProgress(row: SharedFile?) {
 }
 
 @Composable
-private fun uploadSize(bytes: Long): String {
+internal fun uploadSize(bytes: Long): String {
     if (bytes < 1024L * 1024) return Formatter.formatShortFileSize(LocalContext.current, bytes)
     val locale = LocalConfiguration.current.locales[0]
     val mib = remember(locale) { NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 } }
