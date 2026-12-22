@@ -1,0 +1,4 @@
+{
+  "result":"success","msg":"","queue_id":"identity","last_event_id":-1,"zulip_feature_level":530,
+  "cross_realm_bots":[{"user_id":22,"full_name":"Welcome","is_system_bot":true}]
+}

@@ -155,6 +155,7 @@ sealed interface Change {
     data object InvitePermissions : Change
     data class Subscriptions(val items: List<Subscription>) : Change
     data object People : Change
+    data class AccountKinds(val items: Map<Long, AccountKind>) : Change
     data class BotService(val id: Long) : Change
     data class UserPolicy(val level: Int, val deleteMessages: GroupPermission? = null, val bots: BotPolicy = BotPolicy(),
                           val addSubscribers: GroupPermission? = null, val subscriptionMessageLimit: Int? = null) : Change

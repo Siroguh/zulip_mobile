@@ -608,10 +608,11 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private val reads = mutableMapOf<Long, Job>()
     val typing = Typing(client, scope)
     val availability = Availability(client, scope)
-    val account = AccountDetails(client, scope, keyStorage)
+    val guests = GuestDirectory(client, scope, cache)
+    val account = AccountDetails(client, scope, keyStorage, guests::learnProfile)
     val cloudConversion = (client as? CloudConversionClient)?.let { CloudConversion(it, WorkspaceId(client.webOrigin, client.me.id), scope) }
     val users = OrganizationUsers(client, scope, cache) { id, status -> availability.apply(setOf(Change.Statuses(mapOf(id to status)))) }
-    val profiles = Profiles(client, scope, cache, users) { current.mutedUsers.takeIf { current.mutesLoaded } }
+    val profiles = Profiles(client, scope, cache, users, guests) { current.mutedUsers.takeIf { current.mutesLoaded } }
     val groups = UserGroups(client, scope, cache, ::channelPermissionsChanged) { current.mutedUsers }
     val views = NavigationViews(client, scope)
     val folders = ChannelFolders(client, scope)
@@ -626,7 +627,6 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val broadcasts = BroadcastChecks(client, scope) { current }
     val audience = ComposeAudience(client, scope, profiles.subscriptions) { current }
     val transcriptPeople = TranscriptPeople(client, scope)
-    val guests = GuestDirectory(client, scope, cache)
     val searchSuggestions = SearchSuggestions(client, scope, cache)
     val directs = DirectConversations(client, scope, cache, { current }, guests::peopleById) { dispatch(Action.Open(it)) }
     val conversationSearch = ConversationSearch(client, scope, cache, directs, { state.value }, { !subscriptionsStale }, {

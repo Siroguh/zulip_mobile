@@ -1,0 +1,16 @@
+{
+  "result":"success","msg":"",
+  "events":[
+    {"id":1,"type":"realm_user","op":"add","person":{"user_id":20,"full_name":"Reports","bot_type":2,"role":400}},
+    {"id":2,"type":"realm_user","op":"update","person":{"user_id":20,"full_name":"New reports"}},
+    {"id":3,"type":"realm_user","op":"update","person":{"user_id":21,"is_system_bot":true}},
+    {"id":4,"type":"realm_bot","op":"add","bot":{"user_id":23}},
+    {"id":5,"type":"realm_user","op":"update","person":{"user_id":24,"is_bot":false}},
+    {"id":6,"type":"realm_user","op":"update","person":{"user_id":25,"full_name":"Build Bot","email":"build-bot@example.org"}},
+    {"id":7,"type":"realm_user","op":"update","person":{"user_id":26,"is_bot":false}},
+    {"id":8,"type":"realm_user","op":"update","person":{"user_id":26,"bot_type":3}},
+    {"id":9,"type":"realm_user","op":"update","person":{"user_id":27,"is_bot":true}},
+    {"id":10,"type":"realm_user","op":"remove","person":{"user_id":27}},
+    {"id":11,"type":"realm_user","op":"update","person":{"user_id":1,"is_bot":true}}
+  ]
+}

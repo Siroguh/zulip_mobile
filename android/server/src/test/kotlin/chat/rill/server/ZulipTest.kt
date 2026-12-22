@@ -28,7 +28,7 @@ class ZulipTest {
         return client
     }
 
-    @Test fun `presence needs an explicit bot flag even when the numeric role is known`() {
+    @Test fun `a numeric role alone cannot establish presence`() {
         val members = json.decodeFromString<Members>(fixture("members")).members.associateBy { it.id }
         assertEquals(AccountKind.Bot, members.getValue(7).entry().accountKind)
         assertEquals(AccountKind.Human, members.getValue(3).entry().accountKind)
@@ -37,6 +37,80 @@ class ZulipTest {
         assertNull(partial.entry().accountKind)
         assertNull(json.decodeFromString<ProfileUser>(fixture("profile")).profile(emptyList(), emptyMap()).accountKind)
         assertEquals(AccountKind.Bot, members.getValue(7).copy(role = 0, owner = null).entry().accountKind)
+    }
+
+    @Test fun `sparse official metadata labels bots without granting management or inferring from contact details`() {
+        val members = json.decodeFromString<Members>(fixture("bot-identities")).members
+        val panel = UsersPanel(members.map(User::entry), level = 530)
+        val bots = panel.matching(UserFilter.Bots, false, "", 1, emptySet())
+        assertEquals(listOf(20L, 21L, 22L, 23L), bots.map { it.person.id })
+        assertTrue(panel.matching(UserFilter.MyBots, false, "", 1, emptySet()).isEmpty())
+        assertEquals(listOf(1L, 24L), panel.matching(UserFilter.People, false, "", 1, emptySet()).map { it.person.id })
+        for (row in members.drop(1)) {
+            val expected = when (row.id) {
+                in 20L..23L -> AccountKind.Bot
+                24L -> AccountKind.Human
+                26L -> AccountKind.Conflict
+                else -> null
+            }
+            val entry = row.entry()
+            val card = json.decodeFromString<ProfileUser>(json.encodeToString(row)).profile(emptyList(), emptyMap())
+            assertEquals(expected, row.accountKind)
+            assertEquals(expected, entry.accountKind)
+            assertEquals(expected, card.accountKind)
+            assertNull(card.bot)
+            assertFalse(row.bot)
+            assertNotEquals(UserRole.Bot, entry.role)
+            assertNull(entry.botOwner)
+            if (expected == AccountKind.Bot || expected == AccountKind.Conflict) {
+                assertFalse(entry.botIdentityKnown)
+                assertTrue(panel.actions(1, entry).isEmpty())
+                assertTrue(panel.roles(1, entry).isEmpty())
+            }
+        }
+    }
+
+    @Test fun `unresolved DM reads only public profile metadata and checks the requested ID`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val sparse = """{"user_id":20,"full_name":"Reports","role":400,"bot_type":2}"""
+            val response = """{"user":$sparse,"result":"success","msg":""}"""
+            server.reply(response)
+            assertEquals(AccountKind.Bot, client.profileKind(20))
+            val lookup = server.takeRequest()
+            assertEquals("GET", lookup.method)
+            assertEquals("/api/v1/users/20", lookup.url.encodedPath)
+            assertNull(lookup.url.query)
+            server.reply(response)
+            assertNull(client.profileKind(21))
+            server.reply(fixture("user-inaccessible"))
+            assertNull(client.profileKind(13))
+            server.reply(response)
+            assertEquals(AccountKind.Bot, client.profile(20).accountKind)
+            server.reply(sparse)
+            val bot = Zulip().connect(account, server.url("/").toString().dropLast(1))
+            assertEquals(AccountKind.Bot, bot.myKind)
+            server.reply(sparse)
+            assertEquals(AccountKind.Bot, bot.myAccount().accountKind)
+            assertTrue(runCatching { bot.botStorage() }.exceptionOrNull() is ChatFailure)
+            assertEquals(7, server.requestCount)
+        }
+    }
+
+    @Test fun `live account labels use public user fields and bot IDs and discard removed accounts`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("bot-identity-queue"))
+            server.reply(fixture("bot-identity-events"))
+            server.reply("""{"result":"success"}""")
+            val batches = withTimeout(5_000) { client.changes().take(2).toList() }
+            assertTrue(Change.AccountKinds(mapOf(22L to AccountKind.Bot)) in batches.first())
+            assertTrue(Change.People in batches.last())
+            assertTrue(Change.AccountChanged in batches.last())
+            assertEquals(mapOf(20L to AccountKind.Bot, 21L to AccountKind.Bot, 23L to AccountKind.Bot,
+                24L to AccountKind.Human, 26L to AccountKind.Conflict, 1L to AccountKind.Bot),
+                batches.last().filterIsInstance<Change.AccountKinds>().single().items)
+        }
     }
 
     @Test fun `directory delivery addresses never fall back to API aliases or placeholder users`() {
@@ -1913,7 +1987,7 @@ class ZulipTest {
             val changes = withTimeout(5_000) { client.changes().take(2).toList() }
             val fetch = server.takeRequest().body!!.utf8().substringAfter("fetch_event_types=").substringBefore('&')
             assertFalse("realm_bot" in fetch || "realm_embedded_bots" in fetch)
-            assertEquals(setOf(Change.BotService(10)), changes.last())
+            assertEquals(setOf(Change.BotService(10), Change.AccountKinds(mapOf(10L to AccountKind.Bot))), changes.last())
         }
         val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
         val before = requireNotNull(demo.embeddedBot(10))
@@ -1973,7 +2047,7 @@ class ZulipTest {
             server.takeRequest()
             server.takeRequest()
             server.takeRequest()
-            assertEquals(setOf(Change.BotService(10)), batches[1])
+            assertEquals(setOf(Change.BotService(10), Change.AccountKinds(mapOf(10L to AccountKind.Bot))), batches[1])
             assertEquals(setOf(Change.People), batches.last())
             assertEquals("service_payload_url=\"https://example.org/new\"", edit(change))
             assertEquals("service_interface=1", edit(BotEdit.Webhook(service.config, service.config.copy(format = WebhookFormat.Zulip))))

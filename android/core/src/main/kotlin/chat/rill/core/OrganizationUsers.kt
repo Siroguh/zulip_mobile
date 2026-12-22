@@ -11,16 +11,19 @@ data class OrganizationUser(
     val botIdentityKnown: Boolean = role != UserRole.Unknown,
     val deliveryEmail: String? = null,
     val botOwnerKnown: Boolean = true,
+    // Supplemental metadata affects presentation only. Keep role and ownership tied to explicit is_bot.
+    val displayIdentity: AccountKind? = null,
 ) {
     val accountKind get() = when {
+        displayIdentity != null -> displayIdentity
+        !botIdentityKnown -> null
         role == UserRole.Bot -> AccountKind.Bot
-        botIdentityKnown -> AccountKind.Human
-        else -> null
+        else -> AccountKind.Human
     }
     val visibleEmail = when (accountKind) {
         AccountKind.Human -> deliveryEmail?.takeIf { !deleted && !system && it.isNotBlank() }
         AccountKind.Bot -> botEmail
-        null -> null
+        AccountKind.Conflict, null -> null
     }
 }
 
@@ -100,9 +103,10 @@ private class UserRows {
     private val roles = mutableMapOf<UserRole, MutableList<OrganizationUser>>()
 
     fun add(user: OrganizationUser) {
-        if (user.role != UserRole.Bot) people.add(user)
-        if (user.role == UserRole.Owner || user.role == UserRole.Administrator) administrators.add(user)
-        roles.getOrPut(user.role) { mutableListOf() }.add(user)
+        val role = if (user.accountKind == AccountKind.Bot) UserRole.Bot else user.role
+        if (role != UserRole.Bot) people.add(user)
+        if (role == UserRole.Owner || role == UserRole.Administrator) administrators.add(user)
+        roles.getOrPut(role) { mutableListOf() }.add(user)
     }
 
     fun rows(filter: UserFilter): List<OrganizationUser> = when (filter) {
@@ -126,7 +130,7 @@ class UserIndex(val rows: List<OrganizationUser>) {
         // The last-owner check is independent of the visible directory sections.
         if (it.active && it.role == UserRole.Owner) ownerCount++
         when {
-            it.accountKind == null -> Unit // Missing is_bot or an inaccessible placeholder.
+            it.accountKind == null || it.accountKind == AccountKind.Conflict -> Unit
             !it.active -> deactivated.add(it)
             it.imported && it.accountKind == AccountKind.Human -> imported.add(it)
             else -> active.add(it)
@@ -238,7 +242,7 @@ data class UsersPanel(
     }
 
     private fun manager(me: Long, target: OrganizationUser): UserRole? {
-        if (!current(target) || target.deleted || target.system || target.role == UserRole.Unknown) return null
+        if (!current(target) || target.deleted || target.system || target.displayIdentity != null || target.role == UserRole.Unknown) return null
         return byId[me]?.takeIf { it.active && (it.role == UserRole.Owner || it.role == UserRole.Administrator) }?.role
     }
 
@@ -259,7 +263,7 @@ data class UsersPanel(
                 return emptyList()
             if (target.role == UserRole.Bot && !target.active && !canRestoreBot) return emptyList()
         }
-        if (target.deleted || target.system) return emptyList()
+        if (target.deleted || target.system || target.displayIdentity != null) return emptyList()
         if (target.role == UserRole.Bot) {
             if (target.botKind == null || target.imported || !current(target)) return emptyList()
             val actor = byId[me]?.takeIf { it.active } ?: return emptyList()
@@ -404,7 +408,8 @@ class OrganizationUsers internal constructor(private val client: ChatClient, pri
     /** The small lookup only decides whether to offer the shortcut. Opening always checks a full directory,
      * including the other owners, before showing any actions. */
     internal suspend fun managementTarget(profile: Profile): OrganizationUser? {
-        if (client.myKind == AccountKind.Bot || profile.imported || profile.role == UserRole.Unknown) return null
+        if (client.myKind == AccountKind.Bot || profile.imported || profile.role == UserRole.Unknown ||
+            profile.accountKind == AccountKind.Conflict || profile.accountKind == AccountKind.Bot && profile.role != UserRole.Bot) return null
         val me = client.me.id
         val id = profile.person.id
         if (me <= 0 || id <= 0) return null

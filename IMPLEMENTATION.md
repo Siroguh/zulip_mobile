@@ -2,6 +2,7 @@
 
 ## High priority
 
+- [x] Resolve bot identities consistently across directory, profile and conversation updates before displaying presence.
 - [x] Load missing conversations as they scroll into view in Inbox.
 - [x] Reuse downloaded history around the first unread message after checking its position with Zulip.
 - [x] Refresh changed search results without downloading the entire visible page again.

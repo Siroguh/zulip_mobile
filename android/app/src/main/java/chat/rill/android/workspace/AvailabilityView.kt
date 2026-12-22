@@ -26,11 +26,11 @@ internal data class StatusLine(val presence: String?, val status: UserStatus?)
 internal val LocalAccountKinds = compositionLocalOf { emptyMap<Long, AccountKind>() }
 
 @Composable
-internal fun Person.accountKind(): AccountKind? {
-    val directory = LocalGuestDirectory.current ?: return null
-    directory.authenticatedKind(id)?.let { return it }
-    DisposableEffect(directory, id) { onDispose(directory.watchPresence(id)) }
-    return LocalAccountKinds.current[id]
+internal fun Person.accountKind(profile: AccountKind? = null, inHeader: Boolean = false): AccountKind? {
+    val directory = LocalGuestDirectory.current ?: return profile
+    val kind = profile.combinedWith(directory.authenticatedKind(id))
+    if (kind == null) DisposableEffect(directory, id, inHeader) { onDispose(directory.watchPresence(id, inHeader)) }
+    return kind.combinedWith(LocalAccountKinds.current[id])
 }
 
 @Composable

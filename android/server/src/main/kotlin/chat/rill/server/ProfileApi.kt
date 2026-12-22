@@ -52,6 +52,7 @@ import okhttp3.Request
     @SerialName("is_system_bot") val system: Boolean = false,
     @SerialName("is_cross_realm_bot") val crossRealm: Boolean = false,
 ) {
+    val accountKind get() = displayKind(id, bot, botType, owner, system || crossRealm, joined)
     fun value(field: FieldDefinition) = (values?.get(field.id)?.get("value") as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
 
     private fun botDetails() = if (bot != true) null else ProfileBot(botType.botKind(), when {
@@ -71,7 +72,7 @@ import okhttp3.Request
             ProfileField(field.id, field.name, field.kind, value, field.hint, field.options(), users, field.editable, field.required, field.summary,
                 external?.provider, external?.pattern.orEmpty(), ids.filterNotTo(mutableSetOf()) { it in people })
         }
-        return Profile(Person(id, name), userRole(role, bot == true), active, email, timezone, joined, fields, avatar, bot.accountKind(),
+        return Profile(Person(id, name), userRole(role, bot == true), active, email, timezone, joined, fields, avatar, accountKind,
             imported, botDetails())
     }
 }
@@ -143,6 +144,11 @@ internal class ProfileApi(private val api: Api) : ProfileClient {
 
     override suspend fun profile(id: Long) = fetch(id.toString(), id)
 
+    override suspend fun profileKind(id: Long): AccountKind? {
+        val user = api.get<UserCard>("users/$id").user
+        return user.accountKind.takeIf { user.id == id && user.name.isNotBlank() && !user.deleted }
+    }
+
     override suspend fun profileByEmail(email: String): Profile {
         if ('@' !in email) throw ChatFailure(Problem.Address)
         val segment = api.base.toHttpUrl().newBuilder().addPathSegment(email).build().encodedPathSegments.last()
@@ -153,7 +159,7 @@ internal class ProfileApi(private val api: Api) : ProfileClient {
         val user = api.get<UserCard>("users/$segment", mapOf("include_custom_profile_fields" to "true")).user
         if (expectedId != null && user.id != expectedId) throw ChatFailure(Problem.Server)
         if (user.id <= 0 || user.name.isBlank() || user.deleted || user.joined.isPlaceholderDate()) throw ChatFailure(Problem.Forbidden)
-        if (user.bot == true) return user.profile(emptyList(), emptyMap())
+        if (user.accountKind == AccountKind.Bot) return user.profile(emptyList(), emptyMap())
         val fields = api.get<ProfileFields>("realm/profile_fields").fields
         val referenced = fields.filter { it.kind == FieldKind.People }.flatMapTo(mutableSetOf()) { user.value(it).profileUserIds() }
         val users = if (referenced.isNotEmpty())

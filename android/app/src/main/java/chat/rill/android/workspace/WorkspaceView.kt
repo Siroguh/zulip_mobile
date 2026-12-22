@@ -666,7 +666,7 @@ private fun Header(state: Workspace, organization: String, availability: Availab
             }
             val person = (screen.chat as? Conversation.Direct)?.people?.singleOrNull()?.takeUnless { it.id in state.mutedUsers }
             val subtitle = channel?.let { "# ${it.name}" } ?: stringResource(R.string.direct_messages)
-            StatusText(person?.let { availability.description(it) }, maxLines = 1,
+            StatusText(person?.let { availability.description(it, it.accountKind(inHeader = true)) }, maxLines = 1,
                 fallback = if (label == null) subtitle else "$subtitle · ${stringResource(label)}")
         }
     }

@@ -84,7 +84,7 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                 if (profile != null) {
                     val person = profile.person
                     val muted = person.id in workspace.mutedUsers
-                    val kind = profile.accountKind ?: if (!muted) person.accountKind() else null
+                    val kind = if (muted) profile.accountKind else person.accountKind(profile.accountKind)
                     val role = if (kind == AccountKind.Bot) UserRole.Bot else profile.role
                     role.label?.let { Text(stringResource(it), style = type.titleSmall) }
                     if (showIdentity) {

@@ -63,7 +63,8 @@ data class AccountPanel(
 )
 
 /** Passwords never enter state. Email requests leave the verified address in place until confirmation. */
-class AccountDetails(private val client: ChatClient, private val scope: CoroutineScope, storage: KeyStorage? = null) {
+class AccountDetails(private val client: ChatClient, private val scope: CoroutineScope, storage: KeyStorage? = null,
+                     private val onProfile: (Profile) -> Unit = {}) {
     val keys = PersonalKeys(client, scope, storage)
     val botStorage = BotStorage(client, scope)
     private val mutable = MutableStateFlow<AccountPanel?>(null)
@@ -215,7 +216,10 @@ class AccountDetails(private val client: ChatClient, private val scope: Coroutin
             if (stale) {
                 stale = false
                 refresh()
-            } else if (next.problem == null) next.profile?.let { display.value = it.person.name }
+            } else if (next.problem == null) next.profile?.let {
+                display.value = it.person.name
+                if (before.field == null || before.field == AccountField.Name) onProfile(it)
+            }
         }
     }
 }

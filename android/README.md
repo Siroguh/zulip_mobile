@@ -498,7 +498,9 @@ In **Account → Set status**, open **Preset statuses** to fill in a message and
 
 Status and online, idle or offline indicators appear in the direct message directory and one-to-one conversations. Foreground sessions use incremental presence updates (Zulip 9.0 feature level 263) and server timeouts. Zulip enforces invisible mode; switch off **Show when I’m online** under Privacy.
 
-Direct message lists, conversation headers and profiles identify bots with the **Bot** label. Screen readers announce the same label. Bots have no online, idle or offline indicator. The label says nothing about whether an integration is working. Rill uses the active account’s Zulip directory and hides presence while the account type is unknown. In the demo, compare **Build reports** with **Maya Chen** in **Direct → New direct message**.
+Direct message lists, conversation headers and profiles identify bots with the **Bot** label. Screen readers announce the same label. Bots have no online, idle or offline indicator. The label says nothing about whether an integration is working. In the demo, compare **Build reports** with **Maya Chen** in **Direct → New direct message**.
+
+Rill uses Zulip’s [user records](https://zulip.com/api/get-user) and live updates for the active account. If `is_bot` is missing, a positive bot type, valid bot owner ID or system or cross-realm bot marker can supply the label. This never grants bot management or posting privileges. Opening a one-to-one DM with an unresolved participant can trigger one additional profile check with Zulip. Rill reuses the result in lists and cached conversations. Missing or contradictory identity data hides presence. Only identified people can appear **Offline**. Rill never guesses from names, addresses or inactivity, or contacts an integration to test it.
 
 Changes from other clients can update the status text or emoji independently. Changing online visibility leaves both intact.
 

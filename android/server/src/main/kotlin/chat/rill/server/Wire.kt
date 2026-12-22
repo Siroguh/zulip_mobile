@@ -27,16 +27,18 @@ internal data class User(
     @SerialName("delivery_email") val deliveryEmail: String? = null,
 ) {
     val bot get() = botFlag == true
-    val accountKind get() = botFlag.accountKind()
+    val accountKind get() = displayKind(id, botFlag, botType, owner, system || crossRealm, joined)
     fun person() = Person(id, name)
-    fun entry() = OrganizationUser(person(), userRole(role, bot), active, owner?.takeIf { bot && it > 0 && it != id }, imported,
-        if (bot) botType.botKind() else null,
-        system || crossRealm, deleted, if (bot) userRole(role, false) else null, email.takeIf { bot }, avatar.takeIf { bot },
-        botIdentityKnown = botFlag != null && !joined.isPlaceholderDate(),
-        botOwnerKnown = !bot || owner == null || owner > 0 && owner != id,
-        deliveryEmail = deliveryEmail?.takeUnless {
-            it.isBlank() || botFlag == null || joined.isPlaceholderDate() || deleted || system || crossRealm
-        })
+    fun entry(): OrganizationUser {
+        val kind = accountKind
+        val verified = botFlag != null && kind != null && kind != AccountKind.Conflict
+        return OrganizationUser(person(), userRole(role, bot), active, owner?.takeIf { bot && it > 0 && it != id }, imported,
+            if (kind == AccountKind.Bot) botType.botKind() else null,
+            system || crossRealm, deleted, if (bot) userRole(role, false) else null, email.takeIf { bot }, avatar.takeIf { bot },
+            botIdentityKnown = verified, botOwnerKnown = kind != AccountKind.Bot || bot && (owner == null || owner > 0 && owner != id),
+            displayIdentity = kind.takeUnless { verified },
+            deliveryEmail = deliveryEmail?.takeIf { it.isNotBlank() && verified && !deleted && !system && !crossRealm })
+    }
 }
 
 // Older Zulip servers return synthetic guest-inaccessible users with the Unix epoch as date_joined.
@@ -50,7 +52,19 @@ internal fun Int?.botKind() = when (this) {
     else -> BotKind.Unknown
 }
 
-internal fun Boolean?.accountKind() = this?.let { if (it) AccountKind.Bot else AccountKind.Human }
+// GET users, users/{id}, users/me and partial realm_user events share these fields. Never use
+// this display fallback for permissions, bot storage, ownership or the bot-only DM exemption.
+internal fun displayKind(id: Long, flag: Boolean?, type: Int?, owner: Long?, system: Boolean, joined: String): AccountKind? {
+    if (id <= 0 || joined.isPlaceholderDate()) return null
+    val metadata = system || type != null && type > 0 || owner != null && owner > 0 && owner != id
+    return when {
+        flag == true -> AccountKind.Bot
+        flag == false && metadata -> AccountKind.Conflict
+        flag == false -> AccountKind.Human
+        metadata -> AccountKind.Bot
+        else -> null
+    }
+}
 
 internal fun userRole(role: Int, bot: Boolean) = if (bot) UserRole.Bot else when (role) {
     100 -> UserRole.Owner

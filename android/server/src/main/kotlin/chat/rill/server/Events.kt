@@ -6,6 +6,8 @@ import chat.rill.core.Announcement
 import chat.rill.core.MessageUpdate
 import chat.rill.core.OrganizationRule
 import chat.rill.core.AccountRules
+import chat.rill.core.AccountKind
+import chat.rill.core.combinedWith
 import chat.rill.core.BotPolicy
 import chat.rill.core.ChannelCreationPolicy
 import chat.rill.core.ConfiguredTopic
@@ -76,6 +78,7 @@ private class Registration(
     @SerialName("user_topics") val topics: List<Policy> = emptyList(),
     @SerialName("unread_msgs") val unreads: JsonObject? = null,
     @SerialName("recent_private_conversations") val directHistory: JsonArray? = null,
+    @SerialName("cross_realm_bots") val crossRealmBots: JsonArray? = null,
     @SerialName("starred_messages") val starred: MutableSet<Long>? = null,
     val reminders: JsonArray? = null,
     val subscriptions: List<Stream>? = null,
@@ -244,6 +247,35 @@ private fun List<Policy>.visibility() = mapNotNull { row ->
 }
 
 @Serializable private data class Events(val events: List<JsonObject>)
+
+// Keep only the public identity, never service configuration or credentials from realm_bot.
+private fun MutableMap<Long, AccountKind>.identity(user: JsonObject, bot: Boolean, removed: Boolean = false) {
+    fun field(key: String) = (user[key] as? JsonPrimitive)?.takeUnless { it.isString }
+    val id = field("user_id")?.longOrNull?.takeIf { it > 0 } ?: return
+    if (removed || field("is_deleted")?.booleanOrNull == true) {
+        remove(id)
+        return
+    }
+    val kind = displayKind(id, field("is_bot")?.booleanOrNull, field("bot_type")?.intOrNull,
+        field("bot_owner_id")?.longOrNull, bot || field("is_system_bot")?.booleanOrNull == true ||
+            field("is_cross_realm_bot")?.booleanOrNull == true, user.string("date_joined").orEmpty()) ?: return
+    this[id] = get(id).combinedWith(kind) ?: return
+}
+
+private fun List<JsonObject>.accountKinds() = buildMap<Long, AccountKind> {
+    for (event in this@accountKinds) {
+        val bot = when (event.string("type")) {
+            "realm_user" -> false
+            "realm_bot" -> true
+            else -> continue
+        }
+        val user = event[if (bot) "bot" else "person"] as? JsonObject ?: continue
+        when (event.string("op")) {
+            "add", "update" -> identity(user, bot)
+            "remove", "delete" -> identity(user, bot, removed = true)
+        }
+    }
+}
 
 // Visibility changes can replace the API alias in a separate event for the same person.
 // Keep the usual directory invalidation for mixed batches, including role or access changes.
@@ -521,6 +553,12 @@ internal fun Api.eventChanges(me: Person) = flow {
                 size ?: PreviewSize.Normal)
             emit(buildSet {
                 add(Change.Registered)
+                queue.crossRealmBots?.let { rows ->
+                    val kinds = buildMap<Long, AccountKind> {
+                        for (row in rows) if (row is JsonObject) identity(row, bot = true)
+                    }
+                    if (kinds.isNotEmpty()) add(Change.AccountKinds(kinds))
+                }
                 if (queue.deadline != null && queue.result == JsonPrimitive("success") && signedIn === this@eventChanges.account) {
                     cloudExpiry(signedIn, origin, me.id, started, queue.level, queue.plan, queue.timestamp,
                         queue.deadline, queue.realmName, queue.realmUrl, queue.realmUri, queue.realmUuid, queue.realmCreated)?.let(::add)
@@ -579,6 +617,8 @@ internal fun Api.eventChanges(me: Person) = flow {
                 ), poller).events.filter { (it.number("id") ?: throw ChatFailure(Problem.Server)) > cursor }
                 backoff = 1_000L
                 val changes = batch.mapNotNull { interests[it.string("type")] }.toMutableSet<Change>()
+                val kinds = batch.accountKinds()
+                if (kinds.isNotEmpty()) changes.add(Change.AccountKinds(kinds))
                 if (queue.level >= 513) batch.mapNotNullTo(changes) { it.urlEmbed() }
                 if (Change.History in changes || Change.NewMessage in changes) {
                     val updates = batch.messageUpdates(me)
@@ -629,7 +669,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                     event["person"] as? JsonObject
                 }
                 val own = people.filter { it.number("user_id") == me.id }
-                if (own.any { "full_name" in it || "delivery_email" in it || "role" in it || "is_active" in it || "is_billing_admin" in it }) {
+                if (me.id in kinds || own.any { "full_name" in it || "delivery_email" in it || "role" in it || "is_active" in it || "is_billing_admin" in it }) {
                     changes.add(Change.AccountChanged)
                     own.asReversed().firstNotNullOfOrNull { it.string("full_name") }?.let { changes.add(Change.OwnName(it)) }
                 }

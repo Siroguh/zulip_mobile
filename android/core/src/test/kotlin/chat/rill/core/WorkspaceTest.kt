@@ -167,6 +167,100 @@ class WorkspaceTest {
         assertEquals(2, calls)
     }
 
+    @Test fun `only an unresolved open DM checks a profile and shares the answer with cached rows`() = runTest {
+        val checks = mutableListOf<Long>()
+        val client = object : ChatClient by Client() {
+            override suspend fun organizationUsersById(ids: Set<Long>) = error("Already in the directory")
+            override suspend fun profileKind(id: Long): AccountKind? {
+                checks += id
+                return when (id) {
+                    7L -> AccountKind.Bot
+                    8L -> throw ChatFailure(Problem.Forbidden)
+                    else -> error("Unnecessary profile lookup")
+                }
+            }
+        }
+        val person = Person(7, "Build Bot")
+        val rows = listOf(OrganizationUser(person, UserRole.Member, true, botIdentityKnown = false),
+            OrganizationUser(Person(2, "Build Bot"), UserRole.Member, true), OrganizationUser(Person(3, "Sam"), UserRole.Bot, true),
+            OrganizationUser(Person(4, "Lee"), UserRole.Member, true, botIdentityKnown = false, displayIdentity = AccountKind.Conflict))
+        val cache = WorkspaceCache().apply { clear(true); users = UserIndex(rows) }
+        val directory = GuestDirectory(client, this, cache)
+        directory.apply(setOf(Change.Registered, Change.UserPolicy(530)))
+        val presence = AvailabilityState(emptyMap())
+        fun status(id: Long) = presence.forUser(id, directory.state.value.accountKinds[id])
+        for (id in listOf(2L, 3L, 4L, 7L, 8L)) directory.watchPresence(id)
+        advanceUntilIdle()
+        assertTrue(checks.isEmpty())
+        assertNull(status(7).presence)
+        assertEquals(Presence.Offline, status(2).presence)
+        assertEquals(UserAvailability(bot = true), status(3))
+        assertEquals(UserAvailability(), status(4))
+        repeat(2) {
+            for (id in listOf(2L, 3L, 4L, 7L, 8L)) {
+                val close = directory.watchPresence(id, inHeader = true)
+                advanceUntilIdle()
+                close()
+            }
+        }
+        assertEquals(listOf(7L, 8L), checks)
+        assertEquals(UserAvailability(bot = true), status(7))
+        assertEquals(UserAvailability(), status(8))
+        assertSame(rows.first(), cache.users?.byId?.get(7L))
+        directory.learnProfile(Profile(person, accountKind = AccountKind.Human))
+        assertEquals(UserAvailability(), status(7))
+    }
+
+    @Test fun `opened cards and account data fill labels without another lookup or a guest role`() = runTest {
+        val client = object : ChatClient by Client() {
+            override suspend fun profile(id: Long) = Profile(Person(id, "Reports"), accountKind = AccountKind.Bot)
+            override suspend fun myAccount() = Profile(me, accountKind = AccountKind.Human)
+            override suspend fun organizationUsersById(ids: Set<Long>) = error("Already identified")
+            override suspend fun profileKind(id: Long) = error("Already identified")
+        }
+        val cache = WorkspaceCache().apply { clear(true) }
+        val directory = GuestDirectory(client, this, cache)
+        directory.apply(setOf(Change.Registered, Change.UserPolicy(530)))
+        val profiles = Profiles(client, this, cache, guests = directory)
+        profiles.open(7); advanceUntilIdle(); profiles.close()
+        AccountDetails(client, this, onProfile = directory::learnProfile).open()
+        advanceUntilIdle()
+        directory.watchPresence(7, inHeader = true)
+        directory.watchPresence(1)
+        advanceUntilIdle()
+        assertEquals(mapOf(7L to AccountKind.Bot, 1L to AccountKind.Human), directory.state.value.accountKinds)
+        assertTrue(directory.state.value.checked.isEmpty())
+        assertEquals(AccountKind.Conflict, AccountKind.Human.combinedWith(AccountKind.Bot))
+        val other = Person(8, "Reports")
+        cache.users = UserIndex(listOf(OrganizationUser(other, UserRole.Bot, true)))
+        directory.learnProfile(Profile(other, accountKind = AccountKind.Human))
+        assertEquals(AccountKind.Conflict, directory.state.value.accountKinds[8])
+    }
+
+    @Test fun `live account changes replace cached header labels and discard stale profile results`() = runTest {
+        var lookups = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun organizationUsersById(ids: Set<Long>) = emptyList<OrganizationUser>().also { lookups++ }
+            override suspend fun profileKind(id: Long): AccountKind {
+                withContext(NonCancellable) { delay(100) }
+                return AccountKind.Human
+            }
+        }
+        val cache = WorkspaceCache().apply { clear(true) }
+        val directory = GuestDirectory(client, this, cache)
+        directory.apply(setOf(Change.Registered, Change.UserPolicy(530)))
+        directory.watchPresence(7, inHeader = true)
+        advanceTimeBy(90)
+        directory.apply(setOf(Change.People, Change.AccountKinds(mapOf(7L to AccountKind.Bot))))
+        advanceUntilIdle()
+        assertEquals(1, lookups)
+        assertEquals(AccountKind.Bot, directory.state.value.accountKinds[7])
+        directory.apply(setOf(Change.AccountKinds(mapOf(7L to AccountKind.Human))))
+        assertEquals(AccountKind.Conflict, directory.state.value.accountKinds[7])
+        cache.clear(); directory.apply(setOf(Change.Disconnected)); advanceUntilIdle()
+        assertTrue(directory.state.value.accountKinds.isEmpty())
+    }
+
     @Test fun `guest lookups batch visible identities without changing DM targets and forget stale roles`() = runTest {
         val source = Client()
         val guest = Person(6, "Lee")

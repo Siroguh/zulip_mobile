@@ -51,6 +51,7 @@ data class Profile(
 
 interface ProfileClient {
     suspend fun profile(id: Long): Profile
+    suspend fun profileKind(id: Long): AccountKind? = profile(id).takeIf { it.person.id == id }?.accountKind
     suspend fun profileByEmail(email: String): Profile
     suspend fun channelMemberships(id: Long): List<ChannelMembership>
     suspend fun isSubscribed(user: Long, channel: Long): Boolean
@@ -103,6 +104,7 @@ data class ProfileState(
 class Profiles internal constructor(private val client: ChatClient, private val scope: CoroutineScope,
                                     private val cache: WorkspaceCache = WorkspaceCache(),
                                     private val users: OrganizationUsers? = null,
+                                    private val guests: GuestDirectory? = null,
                                     private val muted: () -> Set<Long>? = { emptySet() }) {
     val subscriptions = ProfileSubscriptions(client, scope)
     private val mutable = MutableStateFlow<ProfileState?>(null)
@@ -408,6 +410,7 @@ class Profiles internal constructor(private val client: ChatClient, private val 
                 initial.copy(problem = (e as? ChatFailure)?.problem ?: Problem.Server)
             }
             ensureActive()
+            if (initial.profile == null) result.profile?.let { guests?.learnProfile(it) }
             showResult(result)
             result.profile?.let { resolveOwner(it) }
         }

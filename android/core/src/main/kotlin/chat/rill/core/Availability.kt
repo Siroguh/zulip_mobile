@@ -9,7 +9,13 @@ data class UserStatus(val text: String = "", val emoji: Emoji? = null) {
 }
 
 enum class Presence { Active, Idle, Offline }
-enum class AccountKind { Human, Bot }
+// Missing evidence can be filled in later. Contradictory evidence must never fall back to human presence.
+enum class AccountKind { Human, Bot, Conflict }
+fun AccountKind?.combinedWith(other: AccountKind?): AccountKind? = when {
+    this == null -> other
+    other == null || this == other -> this
+    else -> AccountKind.Conflict
+}
 data class UserAvailability(val bot: Boolean = false, val presence: Presence? = null, val status: UserStatus? = null)
 data class LastSeen(val active: Long = 0, val idle: Long = 0)
 data class PresencePage(val users: Map<Long, LastSeen>, val serverTime: Long, val cursor: Long)
@@ -72,7 +78,7 @@ class Availability(private val client: ChatClient, private val scope: CoroutineS
     fun lastActive(profile: Profile, kind: AccountKind?, privacy: PrivacyState): Flow<Long?>? {
         val id = profile.person.id
         if (!visibleActivity(id, privacy) || !profile.active || profile.imported || profile.role == UserRole.Bot || profile.bot != null ||
-            profile.accountKind == AccountKind.Bot || kind != AccountKind.Human) return null
+            profile.accountKind.combinedWith(kind) != AccountKind.Human || kind != AccountKind.Human) return null
         return activityRevision.map { activeTimes[id] }.distinctUntilChanged()
     }
 

@@ -1,0 +1,15 @@
+{
+  "result":"success","msg":"",
+  "members":[
+    {"user_id":1,"full_name":"Alex Miller","role":100,"is_bot":false},
+    {"user_id":20,"full_name":"Reports","role":400,"bot_type":2},
+    {"user_id":21,"full_name":"Notices","role":400,"is_system_bot":true},
+    {"user_id":22,"full_name":"Welcome","is_cross_realm_bot":true},
+    {"user_id":23,"full_name":"Assistant","role":600,"bot_owner_id":1},
+    {"user_id":24,"full_name":"Build Bot","email":"build-bot@example.org","role":400,"is_bot":false,"bot_type":null},
+    {"user_id":25,"full_name":"Build Bot","email":"build-bot@example.org","role":400,"is_active":false,"bot_type":null},
+    {"user_id":26,"full_name":"Reports","role":400,"is_bot":false,"bot_type":3},
+    {"user_id":27,"full_name":"Assistant","role":400,"bot_type":0,"bot_owner_id":null},
+    {"user_id":28,"full_name":"Unknown user","role":400,"is_bot":false,"date_joined":"1970-01-01T00:00:00+00:00"}
+  ]
+}
