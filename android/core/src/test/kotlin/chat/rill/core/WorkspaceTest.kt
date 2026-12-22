@@ -3124,6 +3124,66 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `profile activity survives offline expiry and follows only newer active reports in this queue`() = runTest {
+        val client = Client()
+        val availability = Availability(client, this) { currentTime / 1000 }
+        val profile = Profile(Person(2, "Maya"), accountKind = AccountKind.Human)
+        fun observe(source: Availability) = requireNotNull(source.lastActive(profile, profile.accountKind, PrivacyState()))
+        val page = PresencePage(mapOf(2L to LastSeen(800, 900)), 1000, 7)
+        availability.apply(setOf(Change.Registered, Change.PresenceStart(PresenceConfig(page, 60, 30))))
+        assertEquals(Presence.Offline, availability.state.value.presence(2))
+        assertEquals(800L, observe(availability).first())
+        assertNull(observe(Availability(Client(), this)).first())
+
+        val times = mutableListOf<Long?>()
+        val watch = launch { observe(availability).collect { times.add(it) } }
+        runCurrent() // First incremental poll reports active at 980, idle at 1000.
+        assertEquals(listOf(980L), times)
+        fun event(time: LastSeen) = availability.apply(setOf(Change.Online(mapOf(2L to time))))
+        event(LastSeen(995, 1000))
+        runCurrent()
+        event(LastSeen(990, 1000))
+        advanceTimeBy(31_000)
+        assertEquals(Presence.Offline, availability.state.value.presence(2))
+        event(LastSeen(idle = 1031))
+        runCurrent()
+        assertEquals(Presence.Idle, availability.state.value.presence(2))
+        assertEquals(listOf(980L, 995L), times)
+        event(LastSeen(1032, 1032)) // One second ahead of the rounded server clock.
+        runCurrent()
+        assertEquals(listOf(7L to false), client.polls)
+        availability.apply(setOf(Change.Registered))
+        event(LastSeen(1031, 1031))
+        runCurrent()
+        assertEquals(listOf(980L, 995L, 1032L, null), times)
+        watch.cancelAndJoin()
+    }
+
+    @Test fun `profile activity requires an identified active human and visible presence on self`() = runTest {
+        val client = Client()
+        val availability = Availability(client, this) { currentTime / 1000 }
+        val page = PresencePage(mapOf(1L to LastSeen(999), 2L to LastSeen(980), 3L to LastSeen(idle = 999),
+            4L to LastSeen(-1), 5L to LastSeen(1100)), 1000, 7)
+        availability.apply(setOf(Change.Registered, Change.PresenceStart(PresenceConfig(page, 60, 30))))
+        val human = Profile(Person(2, "Maya"), accountKind = AccountKind.Human)
+        val hidden = PrivacyState(mapOf(Privacy.Presence to false))
+        suspend fun time(profile: Profile, privacy: PrivacyState = hidden) =
+            availability.lastActive(profile, profile.accountKind, privacy)?.first()
+        assertEquals(980L, time(human))
+        assertNull(time(human.copy(accountKind = AccountKind.Bot)))
+        assertNull(time(human.copy(role = UserRole.Bot)))
+        assertNull(time(human.copy(accountKind = null, role = UserRole.Member)))
+        assertNull(time(human.copy(imported = true)))
+        assertNull(time(human.copy(active = false)))
+        for (id in 3L..6L) assertNull(time(human.copy(person = Person(id, "Other"))))
+        val self = human.copy(person = client.me)
+        assertNull(time(self))
+        assertNull(time(self, PrivacyState()))
+        assertEquals(999L, time(self, PrivacyState(mapOf(Privacy.Presence to true))))
+        availability.apply(setOf(Change.Disconnected))
+        assertNull(time(human))
+    }
+
     @Test fun `presence ages using server time even during failed polls and stops on pause`() = runTest {
         val client = Client()
         val availability = Availability(client, this) { currentTime / 1000 }

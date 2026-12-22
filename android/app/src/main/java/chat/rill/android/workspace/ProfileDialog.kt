@@ -99,7 +99,10 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                     }
                     if (!profile.active) Text(stringResource(R.string.profile_inactive), color = palette.error)
                     else if (!muted) {
-                        if (role != UserRole.Bot && !profile.imported) StatusText(availability.description(person, kind), style = type.bodyMedium)
+                        if (role != UserRole.Bot && !profile.imported) {
+                            StatusText(availability.description(person, kind), style = type.bodyMedium)
+                            if (showIdentity) LastActiveRow(store, profile, kind)
+                        }
                         if (person.id == store.client.me.id) {
                             val (editable, managed) = profile.missing.partition { it.canEdit }
                             if (editable.isNotEmpty()) Text(stringResource(R.string.profile_missing, editable.joinToString { it.name }),
@@ -224,6 +227,17 @@ private fun DetailRow(label: String, value: String) {
         Text(label, color = palette.onSurfaceVariant, style = type.labelMedium)
         Text(value, style = type.bodyLarge)
     }
+}
+
+@Composable
+private fun LastActiveRow(store: WorkspaceStore, profile: Profile, kind: AccountKind?) {
+    val privacy by store.typing.privacy.collectAsStateWithLifecycle()
+    val updates = remember(store, profile, kind, privacy) {
+        store.availability.lastActive(profile, kind, privacy)
+    } ?: return
+    val timestamp by updates.collectAsStateWithLifecycle(initialValue = null)
+    val time = Instant.ofEpochSecond(timestamp ?: return).atZone(ZoneId.systemDefault())
+    DetailRow(stringResource(R.string.profile_last_active), LocalClock.current.global(time))
 }
 
 @Composable

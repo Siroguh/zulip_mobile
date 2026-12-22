@@ -349,6 +349,7 @@
     <string name="subscriptions_unavailable">Viewing this account’s subscriptions requires a connection to a Zulip server at feature level %1$d or newer.</string>
     <string name="subscription_changed">The channel, membership or your permissions changed. Review the latest details.</string>
     <string name="profile_time">Local time</string>
+    <string name="profile_last_active">Last active</string>
     <string name="time_settings">Time and time zone</string>
     <string name="device_time">Device time: %1$s · %2$s</string>
     <string name="use_clock24">Use 24-hour time</string>

@@ -350,6 +350,7 @@
     <string name="subscriptions_unavailable">Para ver las suscripciones de esta cuenta necesitas un servidor de Zulip con nivel de funciones %1$d o superior.</string>
     <string name="subscription_changed">Han cambiado el canal, la suscripción o tus permisos. Revisa la información actual.</string>
     <string name="profile_time">Hora local</string>
+    <string name="profile_last_active">Última actividad</string>
     <string name="time_settings">Hora y zona horaria</string>
     <string name="device_time">Hora del dispositivo: %1$s · %2$s</string>
     <string name="use_clock24">Usar formato de 24 horas</string>

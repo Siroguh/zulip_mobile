@@ -86,7 +86,7 @@
 - [x] Copy and share a link to a user’s profile.
 - [x] Open links, external accounts and referenced people from custom profile fields.
 - [x] Show user IDs, imported account status, bot type and bot owner on profiles.
-- [ ] Show last active times on profiles when presence data is available.
+- [x] Show last active times on profiles when presence data is available.
 - [ ] Open user management directly from a profile with the appropriate permissions.
 - [x] Offer preset statuses with matching emoji.
 - [ ] Suggest updating the profile time zone when it differs from the device and suggestions are enabled.

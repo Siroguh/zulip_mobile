@@ -62,6 +62,17 @@ class Availability(private val client: ChatClient, private val scope: CoroutineS
     private var offset = 0L
     private var input = false
     private val seen = mutableMapOf<Long, LastSeen>()
+    // Keep active timestamps past the online timeout without republishing every DM row on each ping.
+    private val activeTimes = mutableMapOf<Long, Long>()
+    private val activityRevision = MutableStateFlow(0L)
+
+    fun lastActive(profile: Profile, kind: AccountKind?, privacy: PrivacyState): Flow<Long?>? {
+        val id = profile.person.id
+        if (id <= 0 || !profile.active || profile.imported || profile.role == UserRole.Bot || profile.bot != null ||
+            profile.accountKind == AccountKind.Bot || kind != AccountKind.Human) return null
+        if (id == client.me.id && (client.myKind == AccountKind.Bot || privacy.settings[Privacy.Presence] != true)) return null
+        return activityRevision.map { activeTimes[id] }.distinctUntilChanged()
+    }
 
     fun interaction() { input = true }
 
@@ -70,18 +81,20 @@ class Availability(private val client: ChatClient, private val scope: CoroutineS
         expiry?.cancel()
         config = null
         seen.clear()
+        activeTimes.clear()
+        activityRevision.value++
         mutable.value = mutable.value.copy(online = null)
     }
 
     internal fun apply(changes: Set<Change>) {
-        if (Change.Disconnected in changes || Change.Registered in changes) reset()
+        if (Change.Disconnected in changes || Change.AccessDenied in changes || Change.Registered in changes) reset()
         for (change in changes) when (change) {
             is Change.Statuses -> {
                 val base = if (Change.Registered in changes) emptyMap() else mutable.value.statuses
                 mutable.value = mutable.value.copy(statuses = (base + change.items).filterValues { it != UserStatus() })
             }
             is Change.PresenceStart -> start(change.config)
-            is Change.Online -> merge(change.items)
+            is Change.Online -> merge(change.items, event = true)
             else -> Unit
         }
     }
@@ -109,14 +122,23 @@ class Availability(private val client: ChatClient, private val scope: CoroutineS
         }
     }
 
-    private fun merge(users: Map<Long, LastSeen>) {
+    private fun merge(users: Map<Long, LastSeen>, event: Boolean = false) {
         val settings = config ?: return
+        val now = seconds() + offset
+        // The server clock and elapsed time are both rounded down to seconds between polls.
+        val latest = if (event) now + 1 else now
+        var changed = false
         users.forEach { (id, value) ->
+            if (value.active in 1L..latest && value.active > (activeTimes[id] ?: 0L)) {
+                activeTimes[id] = value.active
+                changed = true
+            }
             val old = seen[id] ?: LastSeen()
             seen[id] = LastSeen(maxOf(old.active, value.active), maxOf(old.idle, value.idle))
         }
+        if (changed) activityRevision.value++
         expiry?.cancel()
-        val cutoff = seconds() + offset - settings.threshold
+        val cutoff = now - settings.threshold
         val current = mutableMapOf<Long, Presence>()
         var next = Long.MAX_VALUE
         seen.entries.removeAll { (id, time) ->
