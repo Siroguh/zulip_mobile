@@ -385,6 +385,10 @@ Open **Account → User groups**. Under **Show**, switch from **Active groups** 
 
 Open a group from the list or tap a group mention to follow subgroups and open members’ profiles. **Direct only** shows the people and subgroups added directly. Turn it off to see nested subgroups and inherited members. Counts reflect the visible matches.
 
+On servers at feature level 326 or higher, open **Role permissions** in **User groups**, or open an active group and choose **Assigned permissions**. Search by action or target to review organization settings, visible active channels and active groups. An assignment can be both direct and inherited. In the demo, **Mobile** has direct assignments in all three categories; **Design team** inherits permissions through **Mobile**.
+
+Open an assignment to compare the current and proposed access. **Remove permission** removes only that direct assignment and preserves other people, groups and memberships. Removing the last assignment sets the rule to **Nobody** where allowed. Inherited assignments are read-only; review the granting group to change them. Rill checks access and the reviewed values again before submitting one change, then reads the setting back. If the result is uncertain, use **Refresh** before trying again.
+
 Before saving user or group changes, Rill checks the selected accounts, group membership and permissions again. If the details changed, go back and review the current list. An unsaved group edit stays visible until you leave the editor.
 
 **Message all members** opens a DM or preselects the recipients for review. It includes everyone in the group regardless of your search or **Direct only** filter, excludes yourself, counts each member once, and is unavailable if membership is incomplete or includes muted users.

@@ -28,7 +28,7 @@ internal fun JsonElement.permission(): GroupPermission {
     return if (id != null) GroupPermission(emptySet(), setOf(id)) else GroupPermission(ids("direct_members"), ids("direct_subgroups"))
 }
 
-private val GroupRule.field get() = when (this) {
+internal val GroupRule.field get() = when (this) {
     GroupRule.Manage -> "can_manage_group"
     GroupRule.Add -> "can_add_members_group"
     GroupRule.Remove -> "can_remove_members_group"

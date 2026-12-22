@@ -1,0 +1,30 @@
+{
+  "result":"success", "msg":"", "queue_id":"permissions-example", "last_event_id":-1,
+  "zulip_feature_level":530, "realm_plan_type":1, "user_id":1,
+  "realm_users":[
+    {"user_id":1,"full_name":"Alex Miller","is_bot":false,"role":100},
+    {"user_id":2,"full_name":"Maya Chen","is_bot":false,"role":300}
+  ],
+  "realm_can_add_custom_emoji_group":{"direct_members":[2],"direct_subgroups":[11,12]},
+  "server_supported_permission_settings":{
+    "realm":{"can_add_custom_emoji_group":{"require_system_group":false,"allow_internet_group":false,"allow_nobody_group":true,"allow_everyone_group":false,"default_group_name":"role:members","allowed_system_groups":[]}},
+    "stream":{"can_send_message_group":{"require_system_group":false,"allow_internet_group":false,"allow_nobody_group":true,"allow_everyone_group":true,"default_group_name":"role:everyone","allowed_system_groups":[]}},
+    "group":{"can_join_group":{"require_system_group":false,"allow_internet_group":false,"allow_nobody_group":true,"allow_everyone_group":false,"default_group_name":"role:nobody","allowed_system_groups":[]}}
+  },
+  "realm_user_groups":[
+    {"id":8,"name":"role:nobody","description":"Nobody","members":[],"direct_subgroup_ids":[],"is_system_group":true},
+    {"id":10,"name":"role:owners","description":"Owners","members":[1],"direct_subgroup_ids":[],"is_system_group":true},
+    {"id":11,"name":"Design team","description":"Design","members":[2],"direct_subgroup_ids":[],"is_system_group":false,"can_manage_group":10,"can_join_group":12},
+    {"id":12,"name":"Mobile","description":"Android","members":[1],"direct_subgroup_ids":[11],"is_system_group":false}
+  ],
+  "subscriptions":[
+    {"stream_id":11,"name":"design","invite_only":false,"is_web_public":false,"history_public_to_subscribers":true,"is_archived":false,"can_send_message_group":{"direct_members":[2],"direct_subgroups":[12]}}
+  ],
+  "unsubscribed":[
+    {"stream_id":20,"name":"former","invite_only":false,"is_web_public":false,"history_public_to_subscribers":true,"is_archived":false,"can_send_message_group":11},
+    {"stream_id":30,"name":"old","invite_only":false,"is_web_public":false,"history_public_to_subscribers":true,"is_archived":true,"can_send_message_group":12}
+  ],
+  "never_subscribed":[
+    {"stream_id":40,"name":"releases","invite_only":true,"is_web_public":false,"history_public_to_subscribers":false,"is_archived":false,"can_send_message_group":12}
+  ]
+}

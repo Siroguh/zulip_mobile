@@ -75,9 +75,16 @@ internal suspend fun ChatClient.channelPermissions(id: Long, level: Int, setting
 internal suspend fun ChatClient.channelPermissionChoices(level: Int, settings: Change.GroupSettings?, muted: Set<Long>,
                                                       info: ChannelInfo? = null, joined: Boolean = false): ChannelPermissionChoices {
     val choices = permissionChoices(settings?.channelRules.orEmpty(), muted)
+    currentCoroutineContext().ensureActive()
+    return choices.forChannel(level, settings, info, joined)
+}
+
+internal fun ChannelPermissionChoices.forChannel(level: Int, settings: Change.GroupSettings?, info: ChannelInfo?,
+                                                joined: Boolean): ChannelPermissionChoices {
+    val choices = this
     val actor = choices.actor
     val admin = actor == UserRole.Owner || actor == UserRole.Administrator
-    fun allows(grant: GroupPermission?) = grant != null && choices.directory.allows(grant, me.id)
+    fun allows(grant: GroupPermission?) = grant != null && choices.directory.allows(grant, choices.me)
     val manage = admin || (actor == UserRole.Member || actor == UserRole.Moderator) && (info == null || allows(info.permissions.administer))
     val content = info == null || joined || !info.channel.private || allows(info.permissions.add) || allows(info.permissions.subscribe)
     val editable = settings?.channelRules.orEmpty().filterKeys { rule ->
@@ -89,6 +96,5 @@ internal suspend fun ChatClient.channelPermissionChoices(level: Int, settings: C
             else -> true
         }
     }
-    currentCoroutineContext().ensureActive()
     return choices.copy(editable = editable)
 }

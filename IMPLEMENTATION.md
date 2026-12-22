@@ -108,7 +108,7 @@
 - [x] Browse web-public channels and topics as a spectator before signing in.
 - [x] Show the organization icon and description beside its name before sign-in.
 - [x] Export a personal zuliprc file after verifying the account holder’s identity.
-- [ ] Review and remove organization, channel and group permissions assigned to a role or user group.
+- [x] Review and remove organization, channel and group permissions assigned to a role or user group.
 - [x] Filter the group directory by joined groups, roles and groups available to join.
 - [x] Filter imported accounts separately and sort people by role, visible email, user ID or last activity.
 - [ ] Search channel subscribers and initial invitees by visible email address.

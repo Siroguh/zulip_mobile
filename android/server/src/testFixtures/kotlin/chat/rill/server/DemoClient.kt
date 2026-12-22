@@ -420,6 +420,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         return demoKeys.getOrPut(id) { BotKey("demo-${java.util.UUID.randomUUID()}") }
     }
     override suspend fun groups() = groups
+    override suspend fun permissionCatalog() = PermissionCatalog(level, 1, organizationRules, groupSettings(), groups,
+        organizationUsers(), if (isAdmin()) directory.permissionChannels() else discover(), subscriptions().map { it.channel.id }.toSet())
     override suspend fun saveGroup(edit: GroupEdit): Long {
         var updated = if (edit.original == null) edit.input.copy(id = groups.maxOf { it.id } + 1) else edit.input
         if (edit.original == null) {

@@ -17,7 +17,7 @@ private val GuestSetting.label get() = when (this) {
     GuestSetting.DirectWarning -> R.string.guest_warning
 }
 
-private val OrganizationRule.label get() = when (this) {
+internal val OrganizationRule.label get() = when (this) {
     OrganizationRule.PublicChannel -> R.string.org_public
     OrganizationRule.PrivateChannel -> R.string.org_private
     OrganizationRule.WebChannel -> R.string.org_web
@@ -44,7 +44,7 @@ private val OrganizationRule.label get() = when (this) {
     OrganizationRule.Billing -> R.string.org_billing
 }
 
-private val OrganizationRule.hint get() = when (this) {
+internal val OrganizationRule.hint get() = when (this) {
     OrganizationRule.Direct -> R.string.org_direct_hint
     OrganizationRule.StartDirect -> R.string.org_start_direct_hint
     OrganizationRule.WebChannel -> R.string.org_web_hint

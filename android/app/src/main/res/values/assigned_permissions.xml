@@ -1,0 +1,19 @@
+<resources>
+    <string name="role_permissions">Role permissions</string>
+    <string name="assigned_permissions">Assigned permissions</string>
+    <string name="assigned_channel">Channel #%1$s (ID %2$d)</string>
+    <string name="assigned_group">Group %1$s (ID %2$d)</string>
+    <string name="assigned_person">User · %1$s</string>
+    <string name="assigned_direct">Assigned directly</string>
+    <string name="assigned_inherited">Inherited through %1$s</string>
+    <string name="assigned_required">At least one assignment is required.</string>
+    <string name="assigned_read_only">Read only</string>
+    <string name="assigned_hint">Includes organization settings, visible active channels and active groups. Only direct assignments can be removed. People may still have access through other groups, roles or rules.</string>
+    <string name="assigned_none">No matching permissions in the available settings.</string>
+    <string name="assigned_confirm">Remove the direct assignment for %1$s? Inherited permissions and group memberships will stay in place.</string>
+    <string name="assigned_manage_warning">You may lose permission to manage this group.</string>
+    <string name="assigned_remove">Remove permission</string>
+    <string name="assigned_changed">People, groups or settings may have changed. Review the latest assignments.</string>
+    <string name="assigned_unconfirmed">Couldn’t confirm the removal. Refresh to check before trying again.</string>
+    <string name="assigned_removed">Direct assignment removed: %1$s · %2$s</string>
+</resources>

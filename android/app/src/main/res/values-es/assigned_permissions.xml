@@ -1,0 +1,19 @@
+<resources>
+    <string name="role_permissions">Permisos por rol</string>
+    <string name="assigned_permissions">Permisos asignados</string>
+    <string name="assigned_channel">Canal #%1$s (ID %2$d)</string>
+    <string name="assigned_group">Grupo %1$s (ID %2$d)</string>
+    <string name="assigned_person">Usuario · %1$s</string>
+    <string name="assigned_direct">Asignado directamente</string>
+    <string name="assigned_inherited">Heredado a través de %1$s</string>
+    <string name="assigned_required">Se requiere al menos una asignación.</string>
+    <string name="assigned_read_only">Solo lectura</string>
+    <string name="assigned_hint">Incluye los ajustes de la organización, los canales activos visibles y los grupos activos. Solo puedes quitar asignaciones directas. Es posible que otras reglas, roles o grupos mantengan el acceso.</string>
+    <string name="assigned_none">No hay permisos que coincidan en los ajustes disponibles.</string>
+    <string name="assigned_confirm">¿Quitar la asignación directa de %1$s? Se conservarán los permisos heredados y la pertenencia a grupos.</string>
+    <string name="assigned_manage_warning">Podrías perder el permiso para administrar este grupo.</string>
+    <string name="assigned_remove">Quitar permiso</string>
+    <string name="assigned_changed">Es posible que hayan cambiado las personas, los grupos o los ajustes. Revisa las asignaciones actuales.</string>
+    <string name="assigned_unconfirmed">No se pudo confirmar la eliminación. Actualiza la lista antes de volver a intentarlo.</string>
+    <string name="assigned_removed">Asignación directa eliminada: %1$s · %2$s</string>
+</resources>

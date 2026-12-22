@@ -62,6 +62,14 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
     for (id in path) page = remember(id) { GroupPage() }
     val query = page.filter.trim()
     val hidden = LocalMutedUsers.current
+    val assignments by groups.assignments.state.collectAsStateWithLifecycle()
+    val supported = !state.settings?.rules.isNullOrEmpty() || !state.settings?.channelRules.isNullOrEmpty()
+    var reviewRoles by remember(path) { mutableStateOf(false) }
+    assignments?.let { AssignedPermissionsDialog(it, groups.assignments); return }
+    if (reviewRoles && directory != null && supported && state.problem == null) {
+        RolePermissionsDialog(directory, !state.loading, groups::reviewPermissions) { reviewRoles = false }
+        return
+    }
     val edit = state.edit
     if (edit != null && directory != null) {
         GroupEditor(groups, state, edit, directory, me.id)
@@ -143,6 +151,9 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
                     item {
                         if (!selected.system && selected.description.isNotBlank()) Text(selected.description, style = type.bodyMedium)
                         if (selected.inactive) Text(stringResource(R.string.inactive_group), style = type.labelSmall)
+                        if (supported && selected.canReviewPermissions()) TextButton({ groups.reviewPermissions(selected) }, enabled = !state.loading) {
+                            Text(stringResource(R.string.assigned_permissions))
+                        }
                         if (roster.incomplete) Text(stringResource(R.string.group_incomplete), style = type.bodySmall)
                         if (roster.hidden) Text(stringResource(R.string.hidden_members), style = type.bodySmall)
                     }
@@ -168,6 +179,9 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
             else TextButton(groups::close) { Text(stringResource(R.string.close)) }
         }, dismissButton = {
             if (path.isNotEmpty()) TextButton(groups::back) { Text(stringResource(R.string.back)) }
+            else if (supported && state.problem == null && directory != null) TextButton({ reviewRoles = true }, enabled = !state.loading) {
+                Text(stringResource(R.string.role_permissions))
+            }
         })
 }
 

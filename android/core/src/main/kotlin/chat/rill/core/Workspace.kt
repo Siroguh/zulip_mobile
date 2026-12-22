@@ -611,7 +611,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val account = AccountDetails(client, scope, keyStorage)
     val users = OrganizationUsers(client, scope, cache) { id, status -> availability.apply(setOf(Change.Statuses(mapOf(id to status)))) }
     val profiles = Profiles(client, scope, cache, users) { current.mutedUsers.takeIf { current.mutesLoaded } }
-    val groups = UserGroups(client, scope, cache) { current.mutedUsers }
+    val groups = UserGroups(client, scope, cache, ::channelPermissionsChanged) { current.mutedUsers }
     val views = NavigationViews(client, scope)
     val folders = ChannelFolders(client, scope)
     val defaults = DefaultChannels(client, scope)
@@ -933,20 +933,22 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         schedule.apply(changes)
     }
 
-    val channels = Channels(client, scope, muted = { current.mutedUsers }, defaults = { preferences.state.value.channelDefaults },
-        liveSubscriptions = { current.subscriptions.takeIf { cache.channels && !subscriptionsStale } }, optionsChanged = { subscription ->
-        val before = current.subscriptions[subscription.channel.id]
-        current = current.copy(subscriptions = current.subscriptions + (subscription.channel.id to subscription))
-        if (before?.options?.muted != subscription.options.muted) offlineHistory.apply(setOf(Change.Channels), current)
-        if (before?.posting != subscription.posting) checkPosting()
-    }, permissionsChanged = {
+    private fun channelPermissionsChanged() {
         channelsChanged()
         current = current.copy(permissionVersion = current.permissionVersion + 1)
         subscriptionsStale = true
         postingCheck = PostingCheck(client)
         checkPosting()
         if (current.screen == Screen.Home(Tab.Channels)) load(silent = true)
-    }, removed = { id ->
+    }
+
+    val channels = Channels(client, scope, muted = { current.mutedUsers }, defaults = { preferences.state.value.channelDefaults },
+        liveSubscriptions = { current.subscriptions.takeIf { cache.channels && !subscriptionsStale } }, optionsChanged = { subscription ->
+        val before = current.subscriptions[subscription.channel.id]
+        current = current.copy(subscriptions = current.subscriptions + (subscription.channel.id to subscription))
+        if (before?.options?.muted != subscription.options.muted) offlineHistory.apply(setOf(Change.Channels), current)
+        if (before?.posting != subscription.posting) checkPosting()
+    }, permissionsChanged = ::channelPermissionsChanged, removed = { id ->
         channelsChanged()
         subscriptionsStale = true
         current = current.copy(subscriptions = current.subscriptions - id, permissionVersion = current.permissionVersion + 1)
@@ -1812,6 +1814,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             profiles.directoryChanged(changes)
             changes.filterIsInstance<Change.DeliveryEmails>().singleOrNull()?.let { profiles.emails(it.updates) }
             channels.apply(changes)
+            groups.assignments.apply(changes)
             organization.apply(changes)
             quotes.apply(changes)
             lookup.apply(changes)

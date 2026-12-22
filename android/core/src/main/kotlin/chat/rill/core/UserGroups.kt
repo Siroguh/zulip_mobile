@@ -134,7 +134,11 @@ data class GroupState(
 /** Load the directory only for an open group browser or a mention lookup. */
 class UserGroups internal constructor(private val client: ChatClient, private val scope: CoroutineScope,
                                       private val cache: WorkspaceCache = WorkspaceCache(),
+                                      channelPermissionsChanged: () -> Unit = {},
                                       private val muted: () -> Set<Long> = { emptySet() }) {
+    val assignments = AssignedPermissions(client, scope, muted) { target ->
+        if (target is PermissionTarget.Stream) channelPermissionsChanged() else invalidate()
+    }
     val subscribers = MemberPicker(client, scope, muted)
     private val imported = mutableMapOf<Long, MemberSource>()
     private val mutable = MutableStateFlow(GroupState())
@@ -167,6 +171,7 @@ class UserGroups internal constructor(private val client: ChatClient, private va
     }
 
     internal fun disconnect() {
+        assignments.dismiss()
         subscribers.close()
         suggestions = null
         if (current.path == null && current.profile == null && (current.directory != null || current.loading)) {
@@ -176,6 +181,12 @@ class UserGroups internal constructor(private val client: ChatClient, private va
     }
 
     fun configure(settings: Change.GroupSettings?) { current = current.copy(settings = settings) }
+
+    fun reviewPermissions(group: UserGroup) {
+        if (current.path == null || current.loading || current.saving || current.edit != null || current.problem != null ||
+            current.directory?.groups?.get(group.id) != group || (group != current.selected && !group.system)) return
+        assignments.open(group)
+    }
 
     fun memberships(person: Person) {
         if (current.edit != null || current.saving) return
@@ -319,11 +330,13 @@ class UserGroups internal constructor(private val client: ChatClient, private va
 
     fun open(id: Long? = null) {
         if (current.edit != null || current.saving) return
+        assignments.dismiss()
         current = current.copy(path = listOfNotNull(id), link = null)
         browse()
     }
 
     internal fun openLinked(link: PanelLink.Group) {
+        assignments.dismiss()
         // A mention lookup may contain a stale or partial directory. Ask as the chosen account.
         current = GroupState(settings = current.settings, path = listOf(link.id), link = link)
         load()
@@ -342,6 +355,7 @@ class UserGroups internal constructor(private val client: ChatClient, private va
 
     fun back() {
         val path = current.path ?: return
+        if (assignments.state.value != null) return assignments.close()
         if (current.saving) return
         if (subscribers.state.value != null) return subscribers.back()
         if (current.edit != null) {
@@ -354,6 +368,7 @@ class UserGroups internal constructor(private val client: ChatClient, private va
     }
 
     fun close() {
+        assignments.dismiss()
         subscribers.close()
         imported.clear()
         request?.cancel()

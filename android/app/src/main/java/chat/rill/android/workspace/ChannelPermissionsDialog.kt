@@ -36,7 +36,7 @@ private val ChannelRule.hint get() = when (this) {
 }
 
 @Composable
-private fun PermissionHint(rule: ChannelRule, privateChannel: Boolean) {
+internal fun PermissionHint(rule: ChannelRule, privateChannel: Boolean) {
     Text(stringResource(rule.hint), style = type.bodySmall)
     if (privateChannel && rule in listOf(ChannelRule.Add, ChannelRule.Subscribe)) {
         Text(stringResource(R.string.channel_rule_private_hint), color = palette.error)

@@ -41,10 +41,16 @@ suspend fun ChatClient.organizationGrants(muted: Set<Long>): OrganizationGrants 
     val snapshot = organizationDefaults()
     val rules = snapshot.permissions ?: throw ChatFailure(Problem.Forbidden)
     val choices = permissionChoices(rules.options, muted)
+    if (choices.actor != UserRole.Owner && choices.actor != UserRole.Administrator) throw ChatFailure(Problem.Forbidden)
+    return rules.grants(snapshot.level, choices)
+}
+
+internal fun OrganizationRules.grants(level: Int, choices: PermissionChoices<OrganizationRule>): OrganizationGrants {
+    val rules = this
     val owner = choices.actor == UserRole.Owner
-    if (!owner && choices.actor != UserRole.Administrator) throw ChatFailure(Problem.Forbidden)
+    val admin = owner || choices.actor == UserRole.Administrator
     val options = rules.options.filterKeys { rule ->
-        rule in rules.values && snapshot.level >= rule.level && rule !in rules.planLocked && (owner || !rule.ownerOnly) &&
+        admin && rule in rules.values && level >= rule.level && rule !in rules.planLocked && (owner || !rule.ownerOnly) &&
             (rule != OrganizationRule.WebChannel || rules.webAccess?.enabled == true)
     }.toMutableMap()
     // At zero days the roles are equivalent. Keep an existing full-members grant editable.
@@ -56,15 +62,18 @@ suspend fun ChatClient.organizationGrants(muted: Set<Long>): OrganizationGrants 
     }
     // Managing a group used to classify workplace users can affect billing.
     val manage = OrganizationRule.ManageGroups
-    if (snapshot.level >= 477 && rules.workplace?.groups?.all { choices.directory.groups[it]?.system == true } != true) {
-        options[manage]?.let { config ->
-            val roles = setOf("role:owners", "role:administrators", "role:nobody").filterTo(mutableSetOf()) {
-                config.roles.isEmpty() || it in config.roles
-            }
-            if (roles.isEmpty()) options.remove(manage) else options[manage] = config.copy(systemOnly = true, roles = roles)
-        }
+    if (level >= 477 && rules.workplace?.groups?.all { choices.directory.groups[it]?.system == true } != true) {
+        val restricted = options[manage]?.adminsOnly()
+        if (restricted == null) options.remove(manage) else options[manage] = restricted
     }
-    return OrganizationGrants(rules, choices.copy(editable = options), snapshot.level)
+    return OrganizationGrants(rules, choices.copy(editable = options), level)
+}
+
+internal fun PermissionOptions.adminsOnly(): PermissionOptions? {
+    val allowed = setOf("role:owners", "role:administrators", "role:nobody").filterTo(mutableSetOf()) {
+        roles.isEmpty() || it in roles
+    }
+    return if (allowed.isEmpty()) null else copy(systemOnly = true, roles = allowed)
 }
 
 // Every refresh replaces the review target, even when the displayed names are unchanged.
