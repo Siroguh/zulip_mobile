@@ -1,0 +1,22 @@
+{
+  "settings": {
+    "result": "success", "zulip_version": "12.0", "zulip_feature_level": 480,
+    "realm_url": "https://demo.example.org", "realm_name": "Northstar",
+    "realm_web_public_access_enabled": true
+  },
+  "register": {
+    "result": "success", "queue_id": null, "zulip_feature_level": 480,
+    "subscriptions": [
+      {"stream_id":20,"name":"design","is_web_public":true,"invite_only":false,"history_public_to_subscribers":true,"is_archived":false},
+      {"stream_id":30,"name":"engineering","is_web_public":true,"invite_only":false,"history_public_to_subscribers":true,"is_archived":false},
+      {"stream_id":60,"name":"support","is_web_public":true,"invite_only":false,"history_public_to_subscribers":true,"is_archived":false},
+      {"stream_id":70,"name":"archive","is_web_public":true,"invite_only":false,"history_public_to_subscribers":true,"is_archived":true}
+    ],
+    "unsubscribed": [], "never_subscribed": []
+  },
+  "topics": {"result":"success","topics":[{"name":"","max_id":102}]},
+  "messages": {
+    "result":"success","found_oldest":false,"found_newest":true,
+    "messages":[{"id":102,"type":"stream","stream_id":60,"display_recipient":"support","subject":"","timestamp":1767011100,"sender_id":5,"sender_full_name":"Nora Park","content_type":"text/html","content":"<p>New <strong>support</strong> hours.</p>","flags":["read"]}]
+  }
+}

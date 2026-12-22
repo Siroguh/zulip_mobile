@@ -40,7 +40,7 @@ class Zulip(http: OkHttpClient = OkHttpClient()) {
 
     suspend fun discover(address: String): LoginServer {
         val origin = Account.origin(address)
-        return Api(transport, origin, null).loginServer(origin)
+        return Api(transport, origin, null).loginServer(origin, allowSpectator = AccountPage.join(address)?.origin == origin)
     }
 
     suspend fun password(server: LoginServer, username: String, password: String): Account {

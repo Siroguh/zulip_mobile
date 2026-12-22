@@ -1,6 +1,7 @@
 package chat.rill.android.account
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import chat.rill.android.R
 import chat.rill.android.ui.ActionButton
@@ -13,6 +14,14 @@ import java.util.Base64
 
 internal const val LOCAL_WORKSPACES = true
 internal fun isLocalClient(client: ChatClient?) = client is DemoClient
+
+@Composable
+internal fun LocalSpectatorButton(enabled: Boolean, open: (SpectatorClient) -> Unit) {
+    val assets = LocalContext.current.assets
+    ActionButton(stringResource(R.string.spectator_demo), enabled, secondary = true) {
+        open(DemoSpectator { name -> assets.open(name).bufferedReader().use { it.readText() } })
+    }
+}
 
 @Composable
 internal fun LocalWorkspaceButton(model: SessionModel, enabled: Boolean) {

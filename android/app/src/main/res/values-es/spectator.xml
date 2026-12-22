@@ -1,0 +1,5 @@
+<resources>
+    <string name="spectator_browse">Explorar canales públicos en la web</string>
+    <string name="spectator_read_only">Espectador · Solo lectura</string>
+    <string name="spectator_unavailable">El acceso público no está disponible o ha cambiado. Vuelve a consultar la lista de canales o inicia sesión.</string>
+</resources>

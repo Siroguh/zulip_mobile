@@ -105,7 +105,7 @@
 - [x] Open personal settings, organization settings, invitations and help from Zulip links.
 - [x] Preview and choose a notification sound for each account on this phone.
 - [x] Adjust message text size and line spacing in Rill.
-- [ ] Browse web-public channels and topics as a spectator before signing in.
+- [x] Browse web-public channels and topics as a spectator before signing in.
 - [x] Show the organization icon and description beside its name before sign-in.
 - [ ] Export a personal zuliprc file after verifying the account holder’s identity.
 - [ ] Review and remove organization, channel and group permissions assigned to a role or user group.

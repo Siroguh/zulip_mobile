@@ -11,6 +11,7 @@ import java.util.zip.ZipFile;
 class CheckRelease {
     private static final List<String> forbidden = List.of(
         "demo.example.org", "demo-only", "Try Demo Workspace", "Northstar · Demo", "demo_drafts_hint",
+        "spectator_demo", "Browse the demo as a spectator", "Explorar la demo como espectador",
         "demo_alerts_since", "demo_guide_dismissed", "demo-sample", "invite_simulat", "invite_demo", "writer_demo",
         "writer_sample", "gif_demo", "leave_demo", "alert_demo", "alert_pause_demo", "instant_demo", "push_demo",
         "push_simulat", "deactivate_demo", "demo_server", "demo_password", "demo_email", "personal_key_demo",

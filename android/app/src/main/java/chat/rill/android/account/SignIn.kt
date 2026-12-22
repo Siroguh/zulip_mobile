@@ -27,6 +27,7 @@ import chat.rill.android.R
 import chat.rill.android.openBrowser
 import chat.rill.android.ui.*
 import chat.rill.core.Problem
+import chat.rill.core.SpectatorClient
 import chat.rill.server.AccountPage
 import chat.rill.server.LoginServer
 
@@ -37,6 +38,13 @@ fun SignIn(session: Session, model: SessionModel) {
         mutableStateOf("")
     }
     val server = session.server
+    var visitor by remember(server, session.workspace, session.adding, session.busy, session.choosing) {
+        mutableStateOf<SpectatorClient?>(null)
+    }
+    visitor?.let { client ->
+        SpectatorScreen(client) { visitor = null }
+        return
+    }
     var setup by remember(server) { mutableStateOf<SetupRequest?>(null) }
     val restoring = session.savedOrigin != null && !session.recovering
     val password = server?.password == true && !session.useKey
@@ -145,6 +153,10 @@ fun SignIn(session: Session, model: SessionModel) {
                             contentPadding = PaddingValues(0.dp), shape = control) {
                             Text(stringResource(R.string.use_key), color = palette.secondary)
                         }
+                        if (LOCAL_WORKSPACES && !session.adding) LocalSpectatorButton(!session.busy && !incompleteInvite) {
+                            focus.clearFocus()
+                            visitor = it
+                        }
                     }
                 } else {
                     Column {
@@ -158,6 +170,12 @@ fun SignIn(session: Session, model: SessionModel) {
                             TextButton({ beginSetup(Setup.Register) }, enabled = !session.busy, contentPadding = PaddingValues(0.dp)) {
                                 Text(stringResource(R.string.setup_signup))
                             }
+                        }
+                    }
+                    if (!session.recovering && browser == null && !session.jwtDialog) server.spectator?.let { client ->
+                        ActionButton(stringResource(R.string.spectator_browse), !session.busy, secondary = true) {
+                            focus.clearFocus()
+                            visitor = client
                         }
                     }
                     if (browser != null) {

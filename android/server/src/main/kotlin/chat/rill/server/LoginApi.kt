@@ -3,6 +3,7 @@ package chat.rill.server
 import chat.rill.core.ChatFailure
 import chat.rill.core.OrganizationProfile
 import chat.rill.core.Problem
+import chat.rill.core.SpectatorClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -24,6 +25,7 @@ class LoginServer internal constructor(
     val registration: AccountPage? = null,
     val resetPassword: AccountPage? = null,
     val jwtEndpoint: Boolean = false,
+    val spectator: SpectatorClient? = null,
 ) {
     internal val iconPath = icon?.removePrefix(origin)?.takeIf(realmIcon::matches)
     val hasIcon get() = iconPath != null
@@ -40,6 +42,8 @@ class LoginServer internal constructor(
 
 @Serializable
 private class ServerSettings(
+    val result: String? = null,
+    @SerialName("realm_web_public_access_enabled") val webPublic: JsonElement? = null,
     @SerialName("zulip_version") val version: String,
     @SerialName("zulip_feature_level") val level: Int = 0,
     @SerialName("is_incompatible") val incompatible: Boolean = false,
@@ -70,7 +74,7 @@ private fun JsonElement?.profileString() = (this as? JsonPrimitive)?.takeIf { it
 // numeric cache version can trigger a request; never follow a canonical host or Gravatar.
 private val realmIcon = Regex("""/user_avatars/[0-9]{1,19}/realm/icon\.png(?:\?version=[0-9]{1,10})?""")
 
-internal suspend fun Api.loginServer(origin: String): LoginServer {
+internal suspend fun Api.loginServer(origin: String, allowSpectator: Boolean = false): LoginServer {
     val settings = get<ServerSettings>("server_settings", client = publicHttp)
     if (settings.incompatible || settings.version.isBlank()) throw ChatFailure(Problem.Server)
     val name = settings.name.profileString()
@@ -93,10 +97,15 @@ internal suspend fun Api.loginServer(origin: String): LoginServer {
     val description = settings.description.profileString()?.let { html ->
         withContext(Dispatchers.Default) { OrganizationProfile.loginDescription(html) }
     }
+    val realms = listOfNotNull(settings.url, settings.uri)
+    val spectator = if (allowSpectator && settings.result == "success" && settings.level >= SPECTATOR_LEVEL &&
+        settings.webPublic == JsonPrimitive(true) && realms.isNotEmpty() && realms.all {
+            it.startsWith("https://") && it == it.trim() && AccountPage.join(it)?.origin == origin
+        }) SpectatorApi(publicHttp, origin, settings.level) else null
     return LoginServer(origin, OrganizationProfile.loginName(name), password, settings.requiresEmail ?: !ldap, providers,
         description = description, icon = settings.icon.profileString(),
         registration = AccountPage.join(origin), resetPassword = if (password && localPassword) AccountPage.reset(origin) else null,
-        jwtEndpoint = settings.level >= 160)
+        jwtEndpoint = settings.level >= 160, spectator = spectator)
 }
 
 internal suspend fun Api.exchangeJwt(token: String): LoginAccount {
