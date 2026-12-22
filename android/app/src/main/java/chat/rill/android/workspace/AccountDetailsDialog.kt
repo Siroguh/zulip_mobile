@@ -129,10 +129,7 @@ internal fun AccountDetailsDialog(panel: AccountPanel, account: AccountDetails, 
                     Text(stringResource(R.string.deactivate_account))
                 }
             }
-            if (rules.featureLevel > 0) {
-                Text(stringResource(R.string.server_version, rules.version ?: if (demo) stringResource(R.string.demo_server) else "—",
-                    rules.featureLevel), Modifier.padding(top = 16.dp), style = type.bodySmall, color = palette.onSurfaceVariant)
-            }
+            VersionInfo(rules, demo)
         } }, confirmButton = { TextButton(account::back) { Text(stringResource(R.string.back)) } })
 }
 

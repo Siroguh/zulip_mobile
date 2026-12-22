@@ -1370,7 +1370,7 @@
     <string name="deactivated_users_link">Deactivated users</string>
     <string name="message_formatting">Message formatting</string>
     <string name="search_operators">Search operators</string>
-    <string name="about_zulip">About Zulip</string>
+    <string name="about_zulip">About Rill and Zulip</string>
     <string name="open_zulip_help">Open Zulip help in browser</string>
     <string name="format_sample">Project update</string>
     <string name="link_choose_account">Choose an account to open this conversation.</string>

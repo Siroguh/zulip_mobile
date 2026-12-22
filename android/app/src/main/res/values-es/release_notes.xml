@@ -1,0 +1,21 @@
+<resources>
+    <string name="rill_version">Rill %1$s</string>
+    <string name="rill_installed">Rill %1$s · Versión instalada</string>
+    <string name="rill_planned">Novedades previstas para Rill %1$s</string>
+    <string name="rill_version_unavailable">Rill · Versión no disponible</string>
+    <string name="zulip_version">Zulip %1$s</string>
+    <string name="release_notes">Notas de la versión</string>
+
+    <string name="release_018_about">Abre «Acerca de Rill y Zulip» para consultar ambas versiones y leer las novedades.</string>
+    <string name="release_018_account">Verifica tu identidad para exportar tu archivo zuliprc personal.</string>
+    <string name="release_018_groups">Filtra el directorio para ver tus grupos, los roles o los grupos a los que puedes unirte. Revisa y retira los permisos de organización, canal y grupo asignados a un rol o grupo de usuarios.</string>
+    <string name="release_018_people">Muestra las cuentas importadas por separado y ordena a las personas por rol, correo visible, ID de usuario o última actividad. Busca por correo visible entre los suscriptores de un canal y los invitados iniciales.</string>
+    <string name="release_018_bots">Busca bots por propietario, tipo o rol. En servidores compatibles, gestiona los bots integrados existentes y la configuración de sus servicios.</string>
+    <string name="release_018_plans">Si tienes permiso, accede a la gestión del plan, las opciones de mejora y las solicitudes de patrocinio. Consulta cuándo caduca una organización de demostración de Zulip Cloud y cómo hacerla permanente.</string>
+
+    <string name="release_017_sign_in">Comprueba el icono y la descripción de la organización antes de iniciar sesión. Si se permite el acceso de espectadores, explora los canales públicos en la web y sus temas sin tener una cuenta.</string>
+    <string name="release_017_device">Ajusta el tamaño del texto y el interlineado de los mensajes en este dispositivo. Escucha y elige un sonido de notificación para cada cuenta.</string>
+    <string name="release_017_schedule">Deshaz la programación para recuperar un borrador o cambia el destino de un mensaje programado.</string>
+    <string name="release_017_drafts">Usa las herramientas de formato y adjunta archivos al editar mensajes programados y borradores del servidor. Mueve un borrador del servidor o elimina varios a la vez.</string>
+    <string name="release_017_links">Abre los ajustes personales y de la organización, las invitaciones y la ayuda desde enlaces de Zulip.</string>
+</resources>

@@ -1371,7 +1371,7 @@
     <string name="deactivated_users_link">Usuarios desactivados</string>
     <string name="message_formatting">Formato de mensajes</string>
     <string name="search_operators">Operadores de búsqueda</string>
-    <string name="about_zulip">Acerca de Zulip</string>
+    <string name="about_zulip">Acerca de Rill y Zulip</string>
     <string name="open_zulip_help">Abrir la ayuda de Zulip en el navegador</string>
     <string name="format_sample">Avances del proyecto</string>
     <string name="link_choose_account">Elige una cuenta para abrir esta conversación.</string>

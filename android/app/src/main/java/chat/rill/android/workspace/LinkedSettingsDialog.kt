@@ -19,8 +19,7 @@ import chat.rill.core.*
 
 @Composable
 internal fun LinkedSettingsDialog(link: LinkedDialog, store: WorkspaceStore, preferences: PreferenceState, identity: String,
-                                  privacy: () -> Unit, preferencesMenu: @Composable () -> Unit) {
-    val close = store::dismissLinkedDialog
+                                  demo: Boolean, close: () -> Unit, privacy: () -> Unit, preferencesMenu: @Composable () -> Unit) {
     val article = when (link) {
         LinkedDialog.Formatting -> "/help/format-your-message-using-markdown"
         LinkedDialog.Search -> "/help/search-for-messages#search-filters"
@@ -38,7 +37,7 @@ internal fun LinkedSettingsDialog(link: LinkedDialog, store: WorkspaceStore, pre
                         Text(identity, style = type.bodyMedium)
                         for (destination in listOf<PanelLink>(SettingsLink.Profile, LinkedDialog.AccountPrivacy, LinkedDialog.Preferences,
                             LinkedDialog.Notifications, DirectoryLink.MyBots, SettingsLink.AlertWords, SettingsLink.Uploads,
-                            SettingsLink.Topics, SettingsLink.MutedUsers)) {
+                            SettingsLink.Topics, SettingsLink.MutedUsers, LinkedDialog.About)) {
                             if (destination == SettingsLink.Topics && preferences.featureLevel < 134) continue
                             TextButton({ store.links.open(destination) }) { Text(stringResource(destination.openLabel)) }
                         }
@@ -57,7 +56,7 @@ internal fun LinkedSettingsDialog(link: LinkedDialog, store: WorkspaceStore, pre
                     LinkedDialog.About -> {
                         val rules by store.account.rules.collectAsStateWithLifecycle()
                         Text(store.links.origin, style = type.titleSmall)
-                        rules.version?.let { Text(stringResource(R.string.server_version, it, rules.featureLevel)) }
+                        VersionInfo(rules, demo)
                     }
                     LinkedDialog.Notifications, LinkedDialog.Shortcuts -> Unit // Shown directly by WorkspaceContent.
                 }

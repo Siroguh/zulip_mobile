@@ -1,0 +1,21 @@
+<resources>
+    <string name="rill_version">Rill %1$s</string>
+    <string name="rill_installed">Rill %1$s · Installed</string>
+    <string name="rill_planned">Planned for Rill %1$s</string>
+    <string name="rill_version_unavailable">Rill · Version unavailable</string>
+    <string name="zulip_version">Zulip %1$s</string>
+    <string name="release_notes">Release notes</string>
+
+    <string name="release_018_about">Open About Rill and Zulip to check both versions and read release notes.</string>
+    <string name="release_018_account">Verify your identity to export a personal zuliprc file.</string>
+    <string name="release_018_groups">Filter the directory to see your groups, roles or groups you can join. Review and remove organization, channel and group permissions assigned to a role or user group.</string>
+    <string name="release_018_people">Show imported accounts separately and sort people by role, visible email address, user ID or last activity. Search channel subscribers and initial invitees by visible email address.</string>
+    <string name="release_018_bots">Find bots by owner, type or role. On supported servers, manage existing embedded bots and their service settings.</string>
+    <string name="release_018_plans">With the right permissions, open plan management, upgrades and sponsorship requests. Check when a Zulip Cloud demo organization expires and how to make it permanent.</string>
+
+    <string name="release_017_sign_in">Check the organization icon and description before signing in. Where spectator access is enabled, browse web-public channels and topics without an account.</string>
+    <string name="release_017_device">Adjust message text size and line spacing on this device. Choose and preview a notification sound for each account.</string>
+    <string name="release_017_schedule">Undo scheduling to recover a draft or change where a scheduled message will be sent.</string>
+    <string name="release_017_drafts">Use formatting and attachments when editing scheduled messages and server drafts. Move a server draft or delete several at once.</string>
+    <string name="release_017_links">Open personal settings, organization settings, invitations and help directly from Zulip links.</string>
+</resources>
