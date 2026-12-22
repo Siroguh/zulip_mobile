@@ -15,6 +15,7 @@ data class QuotePanel internal constructor(
     val sharedText: String? = null,
     val moving: LocalDraft? = null,
     val scheduled: Delivery? = null,
+    val serverDraft: SavedText.Draft? = null,
     val displaced: LocalDraft? = null,
     val files: List<SharedFile> = emptyList(),
     val uploading: Upload? = null,
@@ -28,7 +29,8 @@ data class QuotePanel internal constructor(
     val problem: Problem? = null,
 ) {
     val reply get() = selected.firstOrNull()?.conversation?.takeIf { to -> selected.all { it.conversation.key == to.key } }
-    val sameDestination get() = moving != null && moving.key == destination?.key || scheduled?.sameDestination(destination) == true
+    val sameDestination get() = destination != null && ((moving?.key ?: serverDraft?.to?.key) == destination.key ||
+        scheduled?.sameDestination(destination) == true)
     val awaitingFiles get() = sharedText == "" && files.isEmpty()
     fun canPost(topic: String) = posting == null || posting == PostingIssue.RepliesOnly && topics.any { it.name.equals(topic, true) }
     fun matches(visible: List<Message>): Boolean {
@@ -83,6 +85,11 @@ class MessageQuotes internal constructor(
     }
 
     internal fun acceptsScheduled(chat: Conversation) = workspace().acceptsScheduledDestination(chat)
+
+    internal fun chooseDraftDestination(draft: SavedText.Draft) {
+        if (mutable.value != null) return
+        mutable.value = QuotePanel(null, QuoteStep.Channels, emptyList(), false, serverDraft = draft)
+    }
 
     /** Shares use the same reviewed audience as forwarding, but have no server message or permalink. */
     internal fun share(text: String, files: List<Upload>) {
@@ -318,7 +325,7 @@ class MessageQuotes internal constructor(
     /** Ambiguous writes need a second, explicit confirmation tied to this exact review. */
     fun compose(confirmed: QuotePanel?) {
         val panel = at(QuoteStep.Review) ?: at(QuoteStep.Messages) ?: return
-        if (panel.moving != null || panel.scheduled != null) return
+        if (panel.moving != null || panel.scheduled != null || panel.serverDraft != null) return
         if (confirmed != null && confirmed !== panel || confirmed == null && panel.files.any { it.uncertain }) return
         val to = panel.destination ?: panel.reply ?: return
         run(panel) {
@@ -363,7 +370,28 @@ class MessageQuotes internal constructor(
         }
     }
 
-    internal suspend fun validate(destination: Conversation?) {
+    /** Recheck this grant after reading the server draft immediately before PATCH. */
+    internal suspend fun validateDraftDestination(destination: Conversation): () -> Boolean {
+        val valid = when (destination) {
+            is Conversation.Direct -> destination.people.all { it.id > 0 }
+            is Conversation.Thread -> destination.channel.id > 0 && '\u0000' !in destination.topic
+        }
+        if (!valid || !workspace().mutesLoaded) throw ChatFailure(Problem.QuoteUnavailable)
+        validate(destination, freshDirect = true)
+        val version = workspace().permissionVersion
+        val rules = workspace().topicRules
+        return {
+            val current = workspace()
+            current.permissionVersion == version && current.mutesLoaded && destination.key !in current.topicMoves &&
+                current.deletingTopic != destination.key && when (destination) {
+                    is Conversation.Direct -> destination.people.none { it.id in current.mutedUsers }
+                    is Conversation.Thread -> current.topicRules == rules && current.topicIssue(destination) == null &&
+                        current.subscriptions[destination.channel.id]?.channel == destination.channel
+                }
+        }
+    }
+
+    internal suspend fun validate(destination: Conversation?, freshDirect: Boolean = false) {
         val valid = when (destination) {
             is Conversation.Direct -> {
                 // Historical identity lookups can include deactivated accounts.
@@ -371,7 +399,9 @@ class MessageQuotes internal constructor(
                 val active = client.people().toSet()
                 currentCoroutineContext().ensureActive()
                 if (version == workspace().permissionVersion && destination.people.any { it !in active }) cache.directory.clear()
-                postingIssue(destination) == null && workspace().permissionVersion == version &&
+                val issue = if (freshDirect) PostingCheck(client).directDestination(destination, workspace().messageRules.direct)
+                    else postingIssue(destination)
+                issue == null && workspace().permissionVersion == version &&
                     destination.people.all { it in active && it.id !in workspace().mutedUsers }
             }
             is Conversation.Thread -> {

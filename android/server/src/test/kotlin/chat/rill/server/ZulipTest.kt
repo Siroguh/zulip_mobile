@@ -6405,6 +6405,28 @@ class ZulipTest {
         }
     }
 
+    @Test fun `changing server draft destinations patches one original id and clears obsolete audience fields`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("composer-drafts"))
+            val (channel, group) = client.draftSnapshot()
+            assertEquals("GET", server.takeRequest().method)
+            suspend fun change(draft: SavedText.Draft, expected: String) {
+                server.reply("""{"result":"success"}""")
+                assertEquals(draft.id, client.save(draft))
+                val request = server.takeRequest()
+                assertEquals("PATCH", request.method)
+                assertEquals("/api/v1/drafts/${draft.id}", request.url.encodedPath)
+                assertEquals(expected, java.net.URLDecoder.decode(request.body!!.utf8(), "UTF-8"))
+            }
+            val thread = channel.to as Conversation.Thread
+            change(channel.copy(to = group.to),
+                """draft={"type":"private","to":[4,5],"topic":"","content":"General","timestamp":1767078900}""")
+            change(group.copy(to = thread.copy(topic = "Exact & Mixed")),
+                """draft={"type":"stream","to":[20],"topic":"Exact & Mixed","content":"Small group","timestamp":1767078899}""")
+        }
+    }
+
     private suspend fun MockWebServer.registerLevel(client: ChatClient, level: Int): Change.Preferences {
         reply(fixture("preferences-queue").replace("\"zulip_feature_level\":530", "\"zulip_feature_level\":$level"))
         reply("{}")

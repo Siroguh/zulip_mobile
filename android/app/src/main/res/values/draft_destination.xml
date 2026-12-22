@@ -1,0 +1,11 @@
+<resources>
+    <string name="server_draft_destination_review">Change this server draft’s destination?</string>
+    <string name="server_draft_save_destination">Save destination</string>
+    <string name="server_draft_destination_same">This draft already has that destination. Go back to choose another conversation.</string>
+    <string name="server_draft_destination_note">Only this draft on Zulip will change. Local replies stay in their original conversations. Nothing will be sent.</string>
+    <string name="server_draft_destination_saving">Checking the draft and saving its destination…</string>
+    <string name="server_draft_destination_saved">Destination saved. Local replies are unchanged.</string>
+    <string name="server_draft_destination_changed">The draft or your access changed. Review the updated list before choosing again.</string>
+    <string name="server_draft_destination_blocked">Couldn’t verify this destination. Check your connection, posting permissions and recipients.</string>
+    <string name="server_draft_destination_unconfirmed">Couldn’t confirm the new destination. Refresh and check this draft before making another change.</string>
+</resources>

@@ -72,6 +72,7 @@ internal fun LibraryDialog(store: WorkspaceStore, library: Library, chat: Conver
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                state.destinationNotice?.let { DraftDestinationStatus(it) }
                 state.problem?.let { ProblemText(it) }
                 if (editing != null) {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) editor@{
@@ -127,7 +128,9 @@ internal fun LibraryDialog(store: WorkspaceStore, library: Library, chat: Conver
                     Text(stringResource(if (state.kind == CollectionKind.Drafts) R.string.new_draft else R.string.new_snippet))
                 }
             }
-        }, dismissButton = { TextButton(library::back) { Text(stringResource(if (editing == null) R.string.close else R.string.cancel)) } })
+        }, dismissButton = { TextButton(library::back, enabled = state.destinationNotice != DraftDestinationNotice.Saving) {
+            Text(stringResource(if (editing == null) R.string.close else R.string.cancel))
+        } })
 }
 
 @Composable
@@ -137,6 +140,11 @@ private fun SavedRow(entry: SavedText, state: LibraryState, library: Library, ch
         Text(entry.label(), style = type.titleSmall, color = palette.onSurface)
         if (entry is SavedText.Draft) Text(timeLabel(entry.timestamp, true), style = type.labelSmall)
         MarkdownReview(entry.text, destination = (entry as? SavedText.Draft)?.to ?: chat)
+        if (entry is SavedText.Draft && LocalSavedFeatures.current.serverDrafts) {
+            TextButton({ library.changeDestination(entry) }, enabled = !state.busy && state.problem == null) {
+                Text(stringResource(R.string.change_destination))
+            }
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (entry is SavedText.Snippet && target != null) {
                 TextButton({ insert(entry) }, enabled = state.target == target && !state.busy && state.problem == null) {

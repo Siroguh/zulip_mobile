@@ -66,6 +66,7 @@ data class LibraryState(
     val busy: Boolean = false,
     val problem: Problem? = null,
     val target: SnippetTarget? = null,
+    val destinationNotice: DraftDestinationNotice? = null,
 ) {
     fun filtered(query: String): List<SavedText> {
         if (kind != CollectionKind.Snippets || query.isBlank()) return entries
@@ -81,6 +82,7 @@ class Library internal constructor(
     private val client: LibraryClient, private val scope: CoroutineScope, private val features: () -> SavedFeatures,
     private val cache: WorkspaceCache = WorkspaceCache(), private val draftsChanged: () -> Unit = {},
     private val openComposer: OpenSavedComposer? = null,
+    private val destinations: MessageQuotes? = null,
     private val insert: (SavedText.Draft) -> Unit,
 ) {
     private val mutable = MutableStateFlow<LibraryState?>(null)
@@ -105,6 +107,7 @@ class Library internal constructor(
     }
 
     fun close() {
+        if (destinations?.state?.value?.serverDraft != null) destinations.close()
         request?.cancel()
         bind(null)
         stale = false
@@ -134,7 +137,9 @@ class Library internal constructor(
         if (entries == null) refresh()
     }
 
-    fun refresh() = run { state ->
+    fun refresh() = reload(null)
+
+    private fun reload(notice: DraftDestinationNotice?) = run(notice) { state ->
         cache.saved.remove(state.kind)
         val queue = cache.queue
         val entries = client.saved(state.kind)
@@ -173,19 +178,25 @@ class Library internal constructor(
         val state = mutable.value ?: return
         if (stale && !state.busy && state.editing == null) {
             stale = false
-            refresh()
+            reload(state.destinationNotice)
         }
     }
 
     fun edit(entry: SavedText) {
         if (!features().editable(entry) || mutable.value?.busy == true || mutable.value?.let { it.kind != entry.kind } == true) return
-        if (entry is SavedText.Draft && entry != mutable.value?.editing) bind(entry)
-        mutable.value = (mutable.value ?: LibraryState(entry.kind)).copy(editing = entry, problem = null)
+        // Text edits must not bypass destination review, including a stale row after a move.
+        val state = mutable.value
+        if (entry is SavedText.Draft && state != null && entry.id != null) {
+            val source = state.editing ?: state.entries.singleOrNull { it.id == entry.id }
+            if (source !is SavedText.Draft || source.copy(text = entry.text) != entry) return
+        }
+        if (entry is SavedText.Draft && entry != state?.editing) bind(entry)
+        mutable.value = (state ?: LibraryState(entry.kind)).copy(editing = entry, problem = null, destinationNotice = null)
     }
 
     fun back() {
         val state = mutable.value ?: return
-        if (state.editing != null && state.busy) return
+        if (state.editing != null && state.busy || state.destinationNotice == DraftDestinationNotice.Saving) return
         if (state.editing != null && (state.entries.isNotEmpty() || stale)) {
             bind(null)
             mutable.value = state.copy(editing = null, problem = null)
@@ -198,6 +209,39 @@ class Library internal constructor(
         if (!features().serverDrafts || state.busy || state.editing != null || state.problem != null || entry !in state.entries) return
         close()
         insert(entry)
+    }
+
+    fun changeDestination(entry: SavedText.Draft) {
+        val state = mutable.value ?: return
+        if (state.kind != CollectionKind.Drafts || state.busy || state.problem != null || state.editing != null ||
+            entry.id == null || entry.id <= 0 || !features().serverDrafts || state.entries.singleOrNull { it.id == entry.id } != entry) return
+        destinations?.chooseDraftDestination(entry)
+    }
+
+    fun saveDestination(review: QuotePanel) {
+        val picker = destinations ?: return
+        val original = review.serverDraft ?: return
+        val to = review.destination ?: return
+        val state = mutable.value ?: return
+        if (picker.state.value !== review || review.step != QuoteStep.Review || review.busy || review.sameDestination ||
+            state.kind != CollectionKind.Drafts || state.busy || state.editing != null) return
+        picker.close()
+        val queue = cache.queue
+        run(DraftDestinationNotice.Saving) { before ->
+            cache.saved.remove(CollectionKind.Drafts)
+            val notice = when {
+                queue == null || state.problem != null || '\u0000' in original.text -> DraftDestinationNotice.Blocked
+                !original.matchesDraft(before.entries.singleOrNull { it.id == original.id } as? SavedText.Draft) -> DraftDestinationNotice.Changed
+                else -> client.changeDraftDestination(original, to, picker) {
+                    !stale && cache.queue === queue && features().serverDrafts
+                }
+            }
+            currentCoroutineContext().ensureActive()
+            draftsChanged()
+            stale = true
+            // A failed list refresh must not offer the old destination for editing or insertion.
+            before.copy(entries = emptyList(), destinationNotice = notice)
+        }
     }
 
     internal fun pick(entry: SavedText.Snippet, target: SnippetTarget): Selection? {
@@ -237,10 +281,11 @@ class Library internal constructor(
         state.copy(entries = state.entries.filterNot { it.id == entry.id })
     }
 
-    private fun run(block: suspend (LibraryState) -> LibraryState) {
-        val state = mutable.value?.takeUnless { it.busy }?.copy(problem = null) ?: return
+    private fun run(notice: DraftDestinationNotice? = null, block: suspend (LibraryState) -> LibraryState) {
+        val state = mutable.value?.takeUnless { it.busy }?.copy(problem = null,
+            destinationNotice = notice.takeUnless { it == DraftDestinationNotice.Saving }) ?: return
         if (!features().available(state.kind)) return close()
-        mutable.value = state.copy(busy = true)
+        mutable.value = state.copy(busy = true, destinationNotice = notice)
         request = scope.launch {
             try {
                 val next = block(state)

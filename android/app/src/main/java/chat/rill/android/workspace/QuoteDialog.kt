@@ -13,15 +13,18 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
 
 @Composable
-internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Workspace, me: Person, account: String, schedule: Schedule) {
+internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Workspace, me: Person, account: String,
+                         schedule: Schedule, library: Library) {
     val shared = panel.sharedText
     val moving = panel.moving
     val scheduled = panel.scheduled
+    val serverDraft = panel.serverDraft
     val files = panel.files
     val pending = files.filter { it.result == null }
     val oversized = pending.any { it.oversized(state.uploadLimitMiB) }
@@ -39,7 +42,7 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
     val changed = if (moving != null) !quotes.canMoveDraft || state.draft != moving.text
         else remember(visible, panel.selected) { !panel.matches(visible) }
     val step = panel.step
-    val waiting = (shared != null || scheduled != null) && !state.mutesLoaded
+    val waiting = (shared != null || scheduled != null || serverDraft != null) && !state.mutesLoaded
     val unavailable = scheduled != null && (!LocalSavedFeatures.current.canChangeDestination(scheduled) ||
         panel.destination?.let { !state.acceptsScheduledDestination(it) || it is Conversation.Direct && panel.people.isEmpty() } == true)
     val enabled = !panel.busy && !changed && !waiting && !unavailable
@@ -53,7 +56,7 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
     val title = when (step) {
         QuoteStep.Messages -> R.string.select_messages
         QuoteStep.Channels -> when {
-            moving != null || scheduled != null -> R.string.change_destination
+            moving != null || scheduled != null || serverDraft != null -> R.string.change_destination
             shared == null -> R.string.forward_to
             else -> R.string.share_destination
         }
@@ -61,6 +64,7 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
         QuoteStep.People -> R.string.forward_direct
         QuoteStep.Review -> when {
             scheduled != null -> R.string.schedule_destination_review
+            serverDraft != null -> R.string.server_draft_destination_review
             moving != null -> R.string.move_draft_review
             files.isNotEmpty() -> R.string.share_files_review
             shared == null -> R.string.forward_review
@@ -71,7 +75,7 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
         title = { Text(stringResource(title), style = type.titleLarge) },
         text = { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (shared != null) Text(account, style = type.labelMedium, color = palette.onSurfaceVariant)
+            if (shared != null || serverDraft != null) Text(account, style = type.labelMedium, color = palette.onSurfaceVariant)
             if (panel.busy || waiting) UploadProgress(if (panel.uploading != null) pending.firstOrNull() else null)
             panel.uploading?.let { Text(stringResource(R.string.share_uploading, files.indexOfFirst { row -> row.file === it } + 1,
                 files.size, it.name), style = type.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
@@ -179,6 +183,8 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                     (panel.destination as? Conversation.Direct)?.let { chat -> item { GuestNotice(chat, me.id) } }
                     if (scheduled != null) item {
                         ScheduledDestinationReview(scheduled, panel)
+                    } else if (serverDraft != null) item {
+                        ServerDraftReview(serverDraft, panel)
                     } else if (moving != null) item {
                         DraftDestination(moving, panel)
                     } else item {
@@ -226,6 +232,11 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                 QuoteStep.People -> TextButton(quotes::reviewPeople, enabled = enabled && recipientsReady) { Text(stringResource(R.string.continue_label)) }
                 QuoteStep.Review -> if (scheduled != null) TextButton({ schedule.useDestination(panel) }, enabled = enabled && !panel.sameDestination) {
                     Text(stringResource(R.string.schedule_destination_use))
+                } else if (serverDraft != null) {
+                    val drafts by library.state.collectAsStateWithLifecycle()
+                    TextButton({ library.saveDestination(panel) }, enabled = enabled && !panel.sameDestination && drafts?.busy == false) {
+                        Text(stringResource(R.string.server_draft_save_destination))
+                    }
                 } else if (moving != null) TextButton({ quotes.confirmMove(panel) }, enabled = enabled && !panel.sameDestination) {
                     Text(stringResource(R.string.transfer_draft))
                 } else TextButton({ if (uncertain == null) quotes.compose() else retry = true }, enabled = enabled && !oversized) {

@@ -16559,6 +16559,178 @@ class WorkspaceTest {
         }
     }
 
+    @Test fun `moving a linked server draft keeps both composers and links separate until explicitly opened`() = runTest {
+        val client = DraftClient()
+        var disk = emptyList<LocalDraft>()
+        val store = WorkspaceStore(client, this, storage = DraftStorage(disk) { disk = it })
+        val job = store.startRefreshing(); runCurrent()
+        client.source.updates.emit(setOf(Change.Registered, client.on, Change.Subscriptions(listOf(Subscription(channel)))))
+        runCurrent()
+        store.dispatch(Action.Open(second)); store.dispatch(Action.Edit("separate")); advanceUntilIdle()
+        store.dispatch(Action.Open(first)); store.dispatch(Action.Edit("  **Original** 🐟")); advanceUntilIdle()
+        val local = disk
+        val original = client.source.savedItems.last() as SavedText.Draft
+        val library = store.library
+        val picker = store.quotes
+        library.open(CollectionKind.Drafts); advanceUntilIdle()
+        library.edit(original.copy(to = second))
+        assertNull(library.state.value!!.editing)
+        library.changeDestination(original); picker.channel(channel); advanceUntilIdle()
+        picker.reviewTopic(first.topic.uppercase())
+        library.saveDestination(picker.state.value!!)
+        picker.back(); advanceUntilIdle(); picker.reviewTopic(second.topic)
+        val cancelled = picker.state.value!!
+        picker.compose(); picker.back(); advanceUntilIdle(); picker.reviewTopic(second.topic)
+        library.saveDestination(cancelled)
+        assertEquals(2, client.writes.size)
+        val review = picker.state.value!!
+        assertNull(review.displaced)
+        library.saveDestination(review); library.saveDestination(review); advanceUntilIdle()
+        assertEquals(DraftDestinationNotice.Saved, library.state.value?.destinationNotice)
+        val moved = client.writes.last()
+        assertEquals(original.copy(to = second, timestamp = moved.timestamp), moved)
+        assertEquals(2, library.state.value!!.entries.size)
+        assertEquals(2, library.state.value!!.entries.count { (it as SavedText.Draft).to == second })
+        library.close(); advanceUntilIdle()
+        assertEquals(local, disk)
+        assertEquals(original.text, store.state.value.draft)
+        assertEquals(Screen.Thread(first), store.state.value.screen)
+        assertEquals(DraftSyncIssue.Conflict, store.draftSyncIssues.value.values.single())
+        store.dispatch(Action.Edit("keep here")); advanceUntilIdle()
+        assertEquals(3, client.writes.size)
+        library.open(CollectionKind.Drafts); advanceUntilIdle(); library.use(moved); advanceUntilIdle()
+        assertEquals("keep here", disk.single { it.key == first.key }.text)
+        assertEquals("separate", disk.single { it.parked != null }.text)
+        assertEquals(original.id, disk.single { it.key == second.key }.sync?.base?.id)
+        assertEquals(1, disk.count { it.sync?.base?.id == original.id })
+        assertTrue(client.deleted.isEmpty()); assertEquals(0, client.source.sends)
+        job.cancelAndJoin()
+    }
+
+    @Test fun `unaddressed draft uses all reviewed DM ids and verifies a lost response without repeating the patch`() = runTest {
+        val client = DraftClient()
+        val draft = SavedText.Draft(13, "**Unsent**", null, 123)
+        val a = Person(4, "Sam")
+        val b = Person(7, "Sam")
+        client.source.savedItems = listOf(draft)
+        client.source.directory = listOf(client.me, a, b)
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing(); runCurrent(); client.register(); runCurrent()
+        val picker = store.quotes
+        val library = store.library
+        library.open(CollectionKind.Drafts); advanceUntilIdle()
+        fun review(): QuotePanel {
+            library.changeDestination(draft); picker.direct(); advanceUntilIdle()
+            picker.toggleRecipient(b); picker.toggleRecipient(client.me); picker.toggleRecipient(a)
+            picker.reviewPeople(); advanceUntilIdle()
+            return picker.state.value!!
+        }
+        val old = review()
+        client.source.directory = listOf(client.me, a)
+        library.saveDestination(old); advanceUntilIdle()
+        assertEquals(DraftDestinationNotice.Blocked, library.state.value?.destinationNotice)
+        assertTrue(client.writes.isEmpty())
+        client.source.directory = listOf(client.me, a, b)
+        client.onSave = { throw ChatFailure(Problem.Network) }
+        library.saveDestination(review()); advanceUntilIdle()
+        val patch = client.writes.single()
+        assertEquals(draft.id, patch.id)
+        assertEquals(draft.text, patch.text)
+        assertEquals(listOf(a, b), (patch.to as Conversation.Direct).people)
+        assertEquals(DraftDestinationNotice.Saved, library.state.value?.destinationNotice)
+        assertEquals(patch, library.state.value!!.entries.single())
+        assertTrue(store.localDrafts.value.isEmpty()); assertEquals(0, client.source.sends)
+        job.cancelAndJoin()
+    }
+
+    @Test fun `server draft preflight checks id content timestamp and exact topic before replacing it`() = runTest {
+        val client = DraftClient()
+        val draft = SavedText.Draft(9, "original", first, 123)
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing(); runCurrent(); client.register(); runCurrent()
+        val picker = store.quotes
+        val library = store.library
+        client.source.savedItems = listOf(draft)
+        library.open(CollectionKind.Drafts); advanceUntilIdle()
+        for (replacement in listOf(draft.copy(id = 10), draft.copy(timestamp = 124), draft.copy(text = "concurrent"),
+            draft.copy(to = first.copy(topic = first.topic.uppercase())), null)) {
+            client.source.savedItems = listOf(draft); library.refresh(); advanceUntilIdle()
+            library.changeDestination(draft); picker.direct(); advanceUntilIdle()
+            picker.toggleRecipient(client.me); picker.reviewPeople(); advanceUntilIdle()
+            client.source.savedItems = listOfNotNull(replacement)
+            library.saveDestination(picker.state.value!!); advanceUntilIdle()
+            assertEquals(DraftDestinationNotice.Changed, library.state.value?.destinationNotice)
+            assertEquals(client.source.savedItems, library.state.value!!.entries)
+        }
+        assertTrue(client.writes.isEmpty()); assertTrue(client.deleted.isEmpty())
+        job.cancelAndJoin()
+    }
+
+    @Test fun `live recipient and draft sync changes invalidate a pending destination save`() = runTest {
+        val client = DraftClient()
+        val person = Person(4, "Robin")
+        client.source.directory = listOf(client.me, person)
+        val draft = SavedText.Draft(13, "Draft", first, 123)
+        client.source.savedItems = listOf(draft)
+        val api = object : ChatClient by client {
+            override suspend fun draftSnapshot() = withContext(NonCancellable) { delay(80); listOf(draft) }
+        }
+        val store = WorkspaceStore(api, this)
+        val job = store.startRefreshing(); runCurrent(); client.register(); runCurrent()
+        val picker = store.quotes
+        val library = store.library
+        library.open(CollectionKind.Drafts); advanceUntilIdle()
+        fun start() {
+            library.changeDestination(draft); picker.direct(); advanceUntilIdle()
+            picker.toggleRecipient(person); picker.reviewPeople(); advanceUntilIdle()
+            library.saveDestination(picker.state.value!!); runCurrent()
+            assertEquals(DraftDestinationNotice.Saving, library.state.value?.destinationNotice)
+        }
+        start()
+        client.source.updates.emit(setOf(Change.MutedUsers(setOf(person.id)))); advanceUntilIdle()
+        assertEquals(DraftDestinationNotice.Changed, library.state.value?.destinationNotice)
+        client.source.updates.emit(setOf(Change.MutedUsers(emptySet()))); advanceUntilIdle()
+        start()
+        client.source.updates.emit(setOf(client.on.copy(draftsCleared = true))); advanceUntilIdle()
+        assertNull(library.state.value); assertNull(picker.state.value)
+        assertTrue(client.writes.isEmpty()); assertTrue(client.deleted.isEmpty())
+        job.cancelAndJoin()
+    }
+
+    @Test fun `a server draft move rechecks channel grants and never retries an unconfirmed update`() = runTest {
+        val client = DraftClient()
+        var subscription = Subscription(channel, posting = PostingRules(post = GroupPermission(emptySet(), emptySet())))
+        val api = object : ChatClient by client { override suspend fun subscriptions() = listOf(subscription) }
+        val draft = SavedText.Draft(11, "body", Conversation.Direct.of(listOf(client.me), client.me), 123)
+        client.source.savedItems = listOf(draft)
+        val store = WorkspaceStore(api, this)
+        val job = store.startRefreshing(); runCurrent()
+        client.source.updates.emit(setOf(Change.Registered, client.on, Change.Subscriptions(listOf(Subscription(channel)))))
+        runCurrent()
+        val library = store.library
+        val picker = store.quotes
+        library.open(CollectionKind.Drafts); advanceUntilIdle()
+        fun review(): QuotePanel {
+            library.changeDestination(draft); picker.channel(channel); advanceUntilIdle()
+            picker.reviewTopic("Mixed Case")
+            return picker.state.value!!
+        }
+        library.saveDestination(review()); advanceUntilIdle()
+        assertEquals(DraftDestinationNotice.Blocked, library.state.value?.destinationNotice)
+        assertTrue(client.writes.isEmpty())
+        subscription = Subscription(channel)
+        client.onSave = { client.offline = true; throw ChatFailure(Problem.Network) }
+        val confirmed = review()
+        library.saveDestination(confirmed); library.back(); advanceUntilIdle()
+        assertEquals(DraftDestinationNotice.Unconfirmed, library.state.value?.destinationNotice)
+        client.offline = false
+        library.saveDestination(confirmed); library.refresh(); advanceUntilIdle()
+        assertEquals(Conversation.Thread(channel, "Mixed Case"), client.writes.single().to)
+        assertEquals(draft.id, library.state.value!!.entries.single().id)
+        assertTrue(client.deleted.isEmpty()); assertEquals(0, client.source.sends)
+        job.cancelAndJoin()
+    }
+
     @Test fun `only edits with advertised sync create a debounced draft and later edits patch the same id`() = runTest {
         val client = DraftClient()
         var disk = emptyList<LocalDraft>()

@@ -1,0 +1,11 @@
+<resources>
+    <string name="server_draft_destination_review">¿Cambiar el destino de este borrador del servidor?</string>
+    <string name="server_draft_save_destination">Guardar destino</string>
+    <string name="server_draft_destination_same">El borrador ya tiene ese destino. Vuelve atrás para elegir otra conversación.</string>
+    <string name="server_draft_destination_note">Solo cambiará este borrador en Zulip. Las respuestas locales seguirán en sus conversaciones originales. No se enviará nada.</string>
+    <string name="server_draft_destination_saving">Comprobando el borrador y guardando su destino…</string>
+    <string name="server_draft_destination_saved">Destino guardado. Las respuestas locales no han cambiado.</string>
+    <string name="server_draft_destination_changed">El borrador o tus permisos han cambiado. Revisa la lista actualizada antes de volver a elegir.</string>
+    <string name="server_draft_destination_blocked">No se pudo verificar el destino. Comprueba la conexión, los permisos para publicar y los destinatarios.</string>
+    <string name="server_draft_destination_unconfirmed">No se pudo confirmar el nuevo destino. Actualiza la lista y comprueba el borrador antes de hacer otro cambio.</string>
+</resources>
