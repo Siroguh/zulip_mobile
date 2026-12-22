@@ -35,8 +35,10 @@ sealed interface PushPayload {
                         val message = number(value["message_id"]) ?: return null
                         val target = when (value["recipient_type"]) {
                             JsonPrimitive("channel") -> {
-                                if (number(value["channel_id"]) == null || "recipient_user_ids" in value) return null
-                                AlertTarget(message, null, channel = true)
+                                val channel = number(value["channel_id"]) ?: return null
+                                val topic = (value["topic"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+                                if ("recipient_user_ids" in value) return null
+                                AlertTarget(message, null, channel = true, topic = AlertTarget.topic(channel, topic))
                             }
                             JsonPrimitive("direct") -> {
                                 val people = ids("recipient_user_ids") ?: return null

@@ -222,7 +222,7 @@ sealed interface Action {
 /** Serialized on the UI dispatcher. Each workspace owns its requests and unsent drafts. */
 class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, val reading: DeviceReading = DeviceReading(scope),
                      storage: DraftStorage? = null, offlineStorage: OfflineStorage? = null, keyStorage: KeyStorage? = null,
-                     writerStorage: WriterStorage? = null) {
+                     writerStorage: WriterStorage? = null, private val clearAlerts: (AlertRemoval) -> Unit = {}) {
     val writer = writerStorage?.let { MessageWriter(scope, it) }
     private var inserting: WritingRequest? = null
 
@@ -467,6 +467,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         updateCache(listOf(update))
         lookup.confirm(update)
         if (update is MessageUpdate.Flags) offlineHistory.confirmed(update)
+        if (update is MessageUpdate.Flags && update.flag == MessageUpdate.Flag.Read && update.enabled)
+            clearAlerts(AlertRemoval(update.ids, update.all))
         val counts = if (update is MessageUpdate.Flags && update.flag == MessageUpdate.Flag.Read)
             current.unreads?.let { pending.confirmedReads.confirm(it, update.ids, unread) } else current.unreads
         current = current.copy(messages = current.messages.withMetadata(update), starCount = stars, unreads = counts)
@@ -1365,6 +1367,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             // Settle read actions before a late HTTP success can overwrite a newer event.
             val readFlags = updates?.filterIsInstance<MessageUpdate.Flags>()?.filter { it.flag == MessageUpdate.Flag.Read }
                 ?: changes.filterIsInstance<Change.ReadFlags>().singleOrNull()?.items.orEmpty()
+            changes.alertRemoval(readFlags, updates, unreads)?.let(clearAlerts)
             if (readFlags.isNotEmpty()) {
                 pending.receive(readFlags)
                 if (updates == null) {
@@ -2053,6 +2056,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 submitted = true
                 client.deleteTopic(review.thread)
                 ensureActive()
+                clearAlerts(AlertRemoval(topic = AlertTarget.topic(review.thread.channel.id, review.thread.topic)))
                 cache.invalidateMessages()
                 offlineHistory.apply(setOf(Change.History), current)
                 links.topics.delete(review.thread)
@@ -2335,6 +2339,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (change == MessageChange.Unread) reads[id]?.join()
                 client.change(id, change)
                 ensureActive()
+                if (change == MessageChange.Delete) clearAlerts(AlertRemoval(setOf(id)))
                 val stars = pending.confirmedStars(id, current.starCount)
                 val confirmed = pending.finish(id)
                 val reload = content != null || updated != null

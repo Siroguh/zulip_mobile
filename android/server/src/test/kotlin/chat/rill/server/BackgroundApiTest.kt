@@ -12,6 +12,9 @@ import org.junit.Test
 class BackgroundApiTest {
     private val channelScope = AlertScope(channels = true)
     private val wordScope = AlertScope(words = true)
+    private val mention = AlertTarget(110, null, topic = AlertTarget.topic(10, "Weekly planning"))
+    private val direct = AlertTarget(112, setOf(1, 3))
+    private val activity = AlertTarget(113, null, channel = true, topic = AlertTarget.topic(20, "Inbox layout"))
     private fun fixture(name: String) = javaClass.getResource("/$name.json")!!.readText()
     private val snapshot = fixture("background-queue")
     private val messages = json.parseToJsonElement(fixture("messages")).jsonObject["messages"]!!.jsonArray
@@ -85,7 +88,7 @@ class BackgroundApiTest {
             val api = server.api()
             server.queue(); server.page(message(110), message(112))
             val next = api.backgroundAlerts(1, AlertCursor(109))
-            assertEquals(AlertCursor(113, AlertTarget(112, setOf(1, 3))), next)
+            assertEquals(AlertCursor(113, listOf(mention, direct)), next)
             repeat(3) { server.takeRequest() }
             val request = server.takeRequest()
             assertEquals("GET", request.method)
@@ -95,7 +98,7 @@ class BackgroundApiTest {
                 request.url.queryParameter("narrow"))
             assertEquals(ConversationLink.Anchored(112, true, ConversationLink.Direct(setOf(1, 3))), next.target?.link())
             server.queue(); server.page(message(112))
-            assertEquals(next, api.backgroundAlerts(1, next))
+            assertEquals(AlertCursor(113, direct), api.backgroundAlerts(1, next))
             server.queue(); server.page()
             assertEquals(AlertCursor(113), api.backgroundAlerts(1, next))
         }
@@ -108,7 +111,7 @@ class BackgroundApiTest {
             val before = AlertCursor(110, AlertTarget(110, null))
             val dmTime = 1767078780L
             val wordTime = 1767078900L
-            for ((time, target) in listOf(dmTime to AlertTarget(113, null, channel = true), wordTime to null)) {
+            for ((time, target) in listOf(dmTime to activity, wordTime to null)) {
                 server.queue(fixture("background-words")); server.page(message(110), message(112)); server.page(message(113))
                 assertEquals(AlertCursor(113, target), api.backgroundAlerts(1, before, wordScope, time))
             }
@@ -138,7 +141,7 @@ class BackgroundApiTest {
             val api = server.api()
             val muted = snapshot.replace("\"muted_users\": []", "\"muted_users\": [{\"id\":3}]")
             server.queue(muted); server.page(message(110), message(112))
-            assertEquals(AlertTarget(110, null), api.backgroundAlerts(1, AlertCursor(109)).target)
+            assertEquals(mention, api.backgroundAlerts(1, AlertCursor(109)).target)
             for (flag in listOf("read", "wildcard_mentioned", "collapsed\",\"mentioned")) {
                 server.queue(muted); server.page(message(110).replace("mentioned", flag), message(112))
                 assertNull(api.backgroundAlerts(1, AlertCursor(109)).target)
@@ -162,17 +165,17 @@ class BackgroundApiTest {
         }
     }
 
-    @Test fun `large queues only inspect the newest hundred candidates plus an outstanding alert`() = runBlocking {
+    @Test fun `large queues inspect the newest hundred candidates plus every outstanding alert`() = runBlocking {
         MockWebServer().use { server ->
             server.start()
             val api = server.api()
             server.queue(snapshot.replace("[110]", (1..110).toList().toString()))
             server.page(message(110), message(112))
-            val next = api.backgroundAlerts(1, AlertCursor(5, AlertTarget(2, null)))
+            val next = api.backgroundAlerts(1, AlertCursor(5, listOf(AlertTarget(2, null), AlertTarget(5, null))))
             assertEquals(112L, next.target?.message)
             repeat(3) { server.takeRequest() }
             val ids = server.takeRequest().url.queryParameter("message_ids")!!
-            assertEquals(listOf(2L) + (12L..110L) + 112L, json.decodeFromString<List<Long>>(ids))
+            assertEquals(listOf(2L, 5L) + (12L..110L) + 112L, json.decodeFromString<List<Long>>(ids))
         }
     }
 
@@ -201,7 +204,7 @@ class BackgroundApiTest {
             repeat(3) { server.takeRequest() }
             server.queue(snapshot); server.page(message(110), message(112)); server.page(message(113))
             val cursor = api.backgroundAlerts(1, AlertCursor(109), wordScope)
-            assertEquals(AlertCursor(113, AlertTarget(113, null, channel = true)), cursor)
+            assertEquals(AlertCursor(113, listOf(mention, direct, activity)), cursor)
             server.takeRequest()
             val form = server.takeRequest().body!!.utf8()
             assertTrue("user_topic" in form && "subscription" in form)
@@ -214,9 +217,9 @@ class BackgroundApiTest {
                 request.queryParameter("narrow"))
             assertNull(request.queryParameter("anchor"))
             assertEquals("false", request.queryParameter("apply_markdown"))
-            server.queue(snapshot); server.page(message(113))
+            server.queue(snapshot); server.page(message(110), message(112)); server.page(message(113))
             assertEquals(cursor, api.backgroundAlerts(1, cursor, wordScope))
-            server.queue(snapshot); server.page()
+            server.queue(snapshot); server.page(); server.page()
             assertEquals(AlertCursor(113), api.backgroundAlerts(1, cursor, wordScope))
         }
     }
@@ -299,7 +302,7 @@ class BackgroundApiTest {
 
             server.queue(channels); server.page(message(111), message(112), message(113))
             val next = api.backgroundAlerts(1, before, channelScope)
-            assertEquals(AlertCursor(113, AlertTarget(113, null, channel = true)), next)
+            assertEquals(AlertCursor(113, listOf(activity.copy(message = 111), direct, activity)), next)
             server.takeRequest()
             val form = server.takeRequest().body!!.utf8()
             for (field in listOf("user_topic", "subscription", "user_settings", "notification_settings_null"))
@@ -307,14 +310,16 @@ class BackgroundApiTest {
             assertEquals("DELETE", server.takeRequest().method)
             assertEquals("[110,111,112,113]", server.takeRequest().url.queryParameter("message_ids"))
 
+            server.queue(channels); server.page(message(111), message(112))
+            assertEquals(AlertCursor(113, listOf(activity.copy(message = 111), direct)), api.backgroundAlerts(1, next, channelScope))
             server.queue(channels); server.page(message(113))
-            assertEquals(next, api.backgroundAlerts(1, next, channelScope))
+            assertEquals(AlertCursor(113, activity), api.backgroundAlerts(1, next, channelScope))
             for (row in listOf(message(113).replace("Inbox layout", "Elsewhere"),
                 message(113).replace("has_alert_word", "collapsed"), message(113).replace("has_alert_word", "read"))) {
                 server.queue(channels); server.page(row)
                 assertNull(api.backgroundAlerts(1, next, channelScope).target)
             }
-            server.queue(channels.replace("topic_push_notifications\": true", "topic_push_notifications\": false"))
+            server.queue(channels.replace("topic_push_notifications\": true", "topic_push_notifications\": false")); server.page()
             assertNull(api.backgroundAlerts(1, next, channelScope).target)
         }
     }

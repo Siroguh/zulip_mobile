@@ -253,9 +253,14 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
             persist(listOf(verified) + saved.filterNot { it.id == null || it.id == verified.id })
             if (replace) workspaces.remove(id)
         }
-        val store = workspaces[id] ?: workspaces.open(id.origin, client, vault.drafts(saved.first(), client.me),
-            vault.offline(saved.first()), vault.writer(saved.first()))
         val slot = requireNotNull(saved.first().slot)
+        val store = workspaces[id] ?: workspaces.open(id.origin, client, vault.drafts(saved.first(), client.me),
+            vault.offline(saved.first()), vault.writer(saved.first())) { removal ->
+            // A read can finish after switching accounts. Bind it to the original login.
+            viewModelScope.launch {
+                try { alerts.clear(slot, removal) } catch (_: Exception) { ensureActive() }
+            }
+        }
         return Session(workspace = store, alerts = BackgroundAlerts(viewModelScope) { alerts.perform(slot, it) })
     }
 

@@ -63,8 +63,22 @@ class BackgroundAlertsTest {
         val cleared = previous.advance(35, listOf(changed))
         assertEquals(AlertCursor(38), cleared)
         assertEquals(cleared, cleared.advance(36, listOf(direct)))
-        assertEquals(AlertCursor(42, AlertTarget(41, null)), previous.advance(42,
+        assertEquals(AlertCursor(42, listOf(direct, AlertTarget(40, null), AlertTarget(41, null))), previous.advance(42,
             listOf(AlertTarget(41, null), direct, AlertTarget(40, null))))
+    }
+
+    @Test fun `topics use channel and normalized topic while DMs use every participant`() {
+        val mention = AlertTarget(101, null, topic = AlertTarget.topic(10, "Plans"))
+        val activity = AlertTarget(102, null, true, AlertTarget.topic(10, "PLANS"))
+        assertEquals(mention.conversation, activity.conversation)
+        assertNotEquals(activity.conversation, AlertTarget.topic(11, "Plans"))
+        assertNotEquals(activity.conversation, AlertTarget.topic(10, ""))
+        assertNotEquals(AlertTarget(1, null).conversation, AlertTarget(2, null).conversation)
+        val dm = AlertTarget(103, setOf(3, 1, 2))
+        assertEquals(dm.conversation, AlertTarget(104, setOf(1, 2, 3)).conversation)
+        assertNotEquals(dm.conversation, AlertTarget(105, setOf(1, 2)).conversation)
+        val cursor = AlertCursor(103, listOf(mention, activity, dm))
+        assertEquals(listOf(mention, dm), cursor.advance(103, listOf(dm, activity.copy(topic = AlertTarget.topic(10, "Moved")), mention)).targets)
     }
 
     @Test fun `push reconciles pending registration rotation and refresh without overlapping requests`() {

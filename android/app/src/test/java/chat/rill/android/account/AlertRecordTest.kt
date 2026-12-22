@@ -6,57 +6,129 @@ import org.junit.Test
 import java.util.UUID
 
 class AlertRecordTest {
-    @Test fun `a pause invalidates older targets across accounts without losing cursor or scope`() {
-        for (scope in listOf(AlertScope(), AlertScope(true, true))) {
-            val saved = AlertRecord(AlertCursor(113, AlertTarget(112, setOf(1, 3))), 123, scope = scope)
-            assertSame(saved.cursor, saved.forCheck(0))
-            assertEquals(AlertCursor(113), saved.forCheck(122))
-            assertEquals(AlertCursor(113), saved.forCheck(123))
-            assertEquals(AlertCursor(113), saved.forCheck(124))
-            val current = AlertRecord.decode(saved.copy(resumedAt = 123).encode())
-            assertSame(current.cursor, current.forCheck(123))
-            assertEquals(AlertCursor(113), current.forCheck(120))
-            assertEquals(scope, saved.settings().scope)
-        }
-    }
+    private val dm = AlertTarget(112, setOf(1, 3))
+    private val mention = AlertTarget(110, null, topic = AlertTarget.topic(20, "Private topic"))
+    private val activity = AlertTarget(113, null, true, AlertTarget.topic(20, "Private TOPIC"))
+    private val scope = AlertScope(true, true)
+    private val cursor = AlertCursor(113, listOf(mention, dm, activity))
+    private val record = AlertRecord(109, 100, scope).refresh(cursor, 0, 123)
 
-    @Test fun `word checks from version three keep their scope and target until the first pause`() {
+    @Test fun `each previous version preserves scope cursor and the existing slot-only tap`() {
         val token = UUID.randomUUID()
-        val record = AlertRecord.decode("""[3,113,123,"$token",false,true,113,true]""".toByteArray())
-        assertEquals(AlertRecord(AlertCursor(113, AlertTarget(113, null, channel = true)), 123, token, AlertScope(words = true)), record)
-        assertSame(record.cursor, record.forCheck(0))
-        assertNull(record.forCheck(100).target)
-    }
-
-    @Test fun `existing opt ins stay limited to DMs and mentions and retain their original notification tokens`() {
-        val token = UUID.randomUUID()
-        fun read(tail: String) = AlertRecord.decode("""[1,113,123,"$token"$tail]""".toByteArray())
-        assertEquals(AlertRecord(AlertCursor(113), 123, token), read(""))
-        assertEquals(AlertRecord(AlertCursor(113, AlertTarget(110, null)), 123, token), read(",110"))
-        assertEquals(AlertRecord(AlertCursor(113, AlertTarget(112, setOf(1, 3))), 123, token), read(",112,[1,3]"))
-    }
-
-    @Test fun `channel opt ins from version two do not enable word checks or invalidate outstanding alerts`() {
-        val token = UUID.randomUUID()
-        fun read(tail: String) = AlertRecord.decode("""[2,113,123,"$token",true$tail]""".toByteArray())
-        val scope = AlertScope(channels = true)
-        assertEquals(AlertRecord(AlertCursor(113), 123, token, scope), read(""))
-        assertEquals(AlertRecord(AlertCursor(113, AlertTarget(112, setOf(1, 3))), 123, token, scope), read(",112,false,[1,3]"))
-        assertEquals(AlertRecord(AlertCursor(113, AlertTarget(113, null, channel = true)), 123, token, scope), read(",113,true"))
-    }
-
-    @Test fun `remember the chosen scope after checking and opening each kind of alert`() {
-        val dm = AlertTarget(112, setOf(1, 3))
-        for (scope in listOf(AlertScope(channels = true), AlertScope(words = true), AlertScope(true, true)))
-        for (target in listOf(null, dm, AlertTarget(110, null), AlertTarget(113, null, channel = true))) {
-            val saved = AlertRecord(AlertCursor(113, target), 123, scope = scope)
+        val slot = UUID.randomUUID()
+        fun check(version: Int, tail: String, scope: AlertScope, target: AlertTarget?, since: Long = 0) {
+            val saved = AlertRecord.decode("""[$version,113,123,"$token"$tail]""".toByteArray())
             val restored = AlertRecord.decode(saved.encode())
             assertEquals(saved, restored)
-            val cleared = restored.consumed()
-            assertNotEquals(saved.token, cleared.token)
-            assertNull(cleared.cursor.target)
-            assertEquals(113L, cleared.cursor.through)
-            assertEquals(scope, cleared.settings().scope)
+            assertEquals(AlertSettings(123, scope), restored.settings())
+            assertEquals(AlertCursor(113, target), restored.forCheck(since, 125))
+            assertEquals(AlertCursor(113), restored.forCheck(since + 1, 125))
+            if (target == null) assertNull(restored.consume(token, since, 125)) else {
+                assertEquals(slot.toString(), restored.notices.single().childTag(slot))
+                val (opened, next) = requireNotNull(restored.consume(token, since, 125))
+                assertEquals(target, opened)
+                assertEquals(AlertCursor(113), next.forCheck(since, 125))
+                assertNull(next.consume(token, since, 125))
+                assertEquals(scope, next.scope)
+            }
         }
+        check(1, "", AlertScope(), null)
+        check(1, ",110", AlertScope(), AlertTarget(110, null))
+        check(1, ",112,[1,3]", AlertScope(), dm)
+        check(2, ",true", AlertScope(true), null)
+        check(2, ",true,112,false,[1,3]", AlertScope(true), dm)
+        check(2, ",true,113,true", AlertScope(true), AlertTarget(113, null, true))
+        check(3, ",false,true,113,true", AlertScope(words = true), AlertTarget(113, null, true))
+        check(4, ",true,true,111,112,false,[1,3]", scope, dm, 111)
+    }
+
+    @Test fun `pause and consumption preserve the opted in scope and position for each kind of alert`() {
+        for (selection in listOf(AlertScope(), AlertScope(channels = true), AlertScope(words = true), scope)) {
+            val targets = cursor.targets.filter { !it.channel || selection.includesChannels }
+            val saved = AlertRecord(109, 100, selection).refresh(AlertCursor(113, targets), 123, 123)
+            var restored = AlertRecord.decode(saved.encode())
+            assertEquals(saved, restored)
+            for (since in listOf(0L, 120L, 124L)) assertEquals(AlertCursor(113), restored.forCheck(since, 125))
+            for (item in saved.notices) {
+                restored = requireNotNull(restored.consume(item.token, 123, 125)).second
+                assertNull(restored.consume(item.token, 123, 125))
+                assertEquals(selection, restored.settings().scope)
+            }
+            assertEquals(AlertCursor(113), restored.forCheck(123, 125))
+        }
+    }
+
+    @Test fun `stable account-scoped groups keep per-message taps private across checks and restart`() {
+        val bytes = record.encode()
+        assertFalse(bytes.decodeToString().contains("Private", ignoreCase = true))
+        val restored = AlertRecord.decode(bytes)
+        assertEquals(record, restored)
+        val (first, direct, latest) = restored.notices
+        val slot = UUID.randomUUID()
+        assertNotNull(first.groupTag(slot))
+        assertEquals(first.groupTag(slot), latest.groupTag(slot))
+        assertNotEquals(first.groupTag(slot), direct.groupTag(slot))
+        assertNotEquals(first.groupTag(slot), first.groupTag(UUID.randomUUID()))
+        assertNotEquals(first.childTag(slot), latest.childTag(slot))
+        assertFalse(first.childTag(slot).contains(first.token.toString()))
+        assertEquals(3, restored.notices.map { it.token }.distinct().size)
+        val checked = restored.refresh(cursor, 0, 200)
+        assertEquals(restored.notices, checked.notices)
+        val (opened, next) = requireNotNull(checked.consume(latest.token, 0, 201))
+        assertEquals(activity, opened)
+        assertEquals(listOf(first, direct), next.notices)
+        assertNull(next.consume(latest.token, 0, 201))
+        assertEquals(dm, next.consume(direct.token, 0, 201)?.first)
+        val summary = requireNotNull(latest.summaryToken)
+        assertNotEquals(latest.token, summary)
+        assertEquals(activity, checked.consume(summary, 0, 201)?.first)
+        assertNull(next.consume(summary, 0, 201))
+        assertEquals(listOf(direct), checked.consume(summary, 0, 201, dismissGroup = true)?.second?.notices)
+        assertEquals(listOf(direct, latest), checked.consume(requireNotNull(first.summaryToken), 0, 201, dismissGroup = true)?.second?.notices)
+    }
+
+    @Test fun `late deliveries can outlive a higher message ID without redirecting an expired child tap`() {
+        val latest = record.notices.last()
+        val late = mention.copy(message = 111)
+        val saved = record.refresh(AlertCursor(113, listOf(late, activity)), 0, 200, incoming = late)
+        val expiry = latest.posted + 86_400_000L
+        val summary = requireNotNull(latest.summaryToken)
+        assertEquals(activity, saved.consume(summary, 0, expiry - 1)?.first)
+        assertNull(saved.consume(latest.token, 0, expiry))
+        assertEquals(late, saved.consume(summary, 0, expiry)?.first)
+        assertNull(saved.consume(summary, 0, expiry + 100))
+    }
+
+    @Test fun `reads deletions and expired taps leave unrelated alerts and the high water mark alone`() {
+        val first = record.notices.first()
+        val last = record.notices.last()
+        val next = record.clear(AlertRemoval(setOf(113, 112)), 130)
+        assertEquals(listOf(first), next.notices)
+        assertEquals(113L, next.through)
+        assertNull(next.consume(last.token, 0, 131))
+        assertEquals(listOf(dm), record.clear(AlertRemoval(topic = mention.topic), 130).notices.map { it.target })
+        assertTrue(record.clear(AlertRemoval(all = true), 130).notices.isEmpty())
+        assertSame(record, record.clear(AlertRemoval(setOf(109)), 130))
+        assertNotEquals(record, record.clear(AlertRemoval(setOf(114)), 130))
+        val more = next.refresh(AlertCursor(114, listOf(mention, activity.copy(message = 114))), 0, 150)
+        assertEquals(first.group, more.notices.last().group)
+        val expiry = 123 + 86_400_000L
+        assertEquals(1L, first.remaining(expiry - 1))
+        assertNull(more.consume(first.token, 0, expiry))
+        assertEquals(114L, more.forCheck(0, expiry).targets.single().message)
+        assertNull(more.consume(first.token, 0, 122))
+        assertNull(more.consume(first.token, 1, 150))
+        assertTrue(more.forCheck(1, 150).targets.isEmpty())
+        assertTrue(more.copy(resumedAt = 123).forCheck(120, 150).targets.isEmpty())
+        assertEquals(scope, more.settings().scope)
+    }
+
+    @Test fun `bounded batches retain newest messages and never re-alert evicted ids`() {
+        val batch = AlertCursor(200, (101L..200L).map { dm.copy(message = it) })
+        val saved = AlertRecord(100, 100).refresh(batch, 0, 200)
+        assertEquals(AlertRecord.LIMIT, saved.notices.size)
+        assertEquals(200L, saved.notices.last().target.message)
+        assertEquals(1, saved.notices.map { it.group }.distinct().size)
+        assertEquals(saved.notices, saved.refresh(batch, 0, 201).notices)
     }
 }

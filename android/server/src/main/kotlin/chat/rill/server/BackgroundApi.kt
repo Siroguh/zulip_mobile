@@ -63,10 +63,11 @@ private fun JsonObject.target(me: Long, muted: Set<Long>, personal: Set<Long>, c
             if (me !in people || sender !in people) invalid()
             AlertTarget(id, people).takeUnless { people.any(muted::contains) }
         }
-        "stream" -> when {
-            id in personal && "mentioned" in flags -> AlertTarget(id, null)
-            channels?.matches(this, "has_alert_word" in flags) == true -> AlertTarget(id, null, channel = true)
-            else -> null
+        "stream" -> {
+            val mention = id in personal && "mentioned" in flags
+            if (!mention && channels?.matches(this, "has_alert_word" in flags) != true) return null
+            val subject = (get("subject") as? JsonPrimitive)?.takeIf { it.isString }?.content ?: invalid()
+            AlertTarget(id, null, channel = !mention, topic = AlertTarget.topic(get("stream_id").positive(), subject))
         }
         else -> invalid()
     }
@@ -112,7 +113,8 @@ internal suspend fun Api.backgroundAlerts(me: Long, before: AlertCursor?, scope:
     val words = mutableSetOf<Long>()
     if (activity != null && ids.size < 100) words += activity.wordOnly.filter { it > before.through && it !in ids }
         .sortedDescending().take(100 - ids.size)
-    before.target?.message?.let { id ->
+    for (target in before.targets) {
+        val id = target.message
         when {
             id in personal -> ids.add(id)
             activity != null && id in activity.wordOnly -> words.add(id)

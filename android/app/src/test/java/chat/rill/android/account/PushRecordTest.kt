@@ -65,14 +65,14 @@ class PushRecordTest {
         assertSame(initial, initial.apply(incoming, now * 1000, now))
         assertSame(initial, initial.apply(incoming, 0, now + 86401))
         val active = PushRecord.decode(initial.apply(incoming, 0, now).encode())
-        assertEquals(target, active.alert?.cursor?.target)
+        assertEquals(target, active.alert?.notices?.single()?.target)
         assertSame(active, active.apply(incoming, 0, now))
-        assertSame(active, active.apply(PushPayload.Remove(setOf(111)), 0, now))
+        assertSame(active.alert, active.apply(PushPayload.Remove(setOf(111)), 0, now).alert)
         val early = PushRecord.decode(active.apply(PushPayload.Remove(setOf(115)), 0, now).encode())
-        assertEquals(target, early.alert?.cursor?.target)
+        assertEquals(target, early.alert?.notices?.single()?.target)
         assertSame(early, early.apply(PushPayload.Message(now, target.copy(message = 115)), 0, now))
         val removed = active.apply(PushPayload.Remove(setOf(112)), 0, now)
-        assertNull(removed.alert?.cursor?.target)
+        assertTrue(removed.alert!!.notices.isEmpty())
         assertSame(removed, removed.apply(incoming, 0, now))
         val disabled = PushRecord.decode(active.removing().encode())
         assertEquals(82L, disabled.device)
@@ -84,5 +84,41 @@ class PushRecordTest {
         assertEquals(now, PushRecord.decode(tested.encode()).settings.lastTest)
         assertNull(tested.removing().settings.lastTest)
         assertSame(tested, tested.apply(PushPayload.Test(now), 0, now))
+    }
+
+    @Test fun `out of order push removes just the selected alerts and never replays seen messages`() {
+        val topic = AlertTarget(115, null, true, AlertTarget.topic(20, ""))
+        val latest = target.copy(message = 116)
+        val first = initial.apply(PushPayload.Message(now, latest), 0, now)
+        val active = first.apply(PushPayload.Message(now, topic), 0, now).apply(incoming, 0, now)
+        val saved = PushRecord.decode(active.rotate(now + MONTH).encode())
+        val notices = saved.alert!!.notices
+        assertEquals(listOf(target, topic, latest), notices.map { it.target })
+        assertEquals(notices.first().group, notices.last().group)
+        assertNotEquals(notices.first().group, notices[1].group)
+        val removed = saved.apply(PushPayload.Remove(setOf(116, 115, 111)), 0, now)
+        assertEquals(listOf(notices.first()), removed.alert!!.notices)
+        for (id in listOf(111L, 112L, 115L, 116L)) {
+            assertSame(removed, removed.apply(PushPayload.Message(now, target.copy(message = id)), 0, now))
+        }
+        val local = removed.clear(AlertRemoval(setOf(112, 120)), now * 1000)
+        assertTrue(local.alert!!.notices.isEmpty())
+        assertSame(local, local.apply(PushPayload.Message(now, target.copy(message = 120)), 0, now))
+        val resumed = saved.apply(PushPayload.Message(now + 2, target.copy(message = 121)), now * 1000, now + 2)
+        assertEquals(121L, resumed.alert!!.notices.single().target.message)
+        val busy = PushRecord.decode(local.apply(PushPayload.Remove((130L..300L).toSet()), 0, now).encode())
+        assertEquals(100, busy.seen.size)
+        assertSame(busy, busy.apply(incoming, 0, now))
+    }
+
+    @Test fun `legacy push records keep their tap and reject old deliveries after migration`() {
+        val token = java.util.UUID.randomUUID()
+        val legacy = org.json.JSONArray(initial.encode().decodeToString()).put(0, 1).put(4, org.json.JSONArray(listOf(115)))
+            .put(6, """[4,112,${now * 1000},"$token",true,false,0,112,false,[1,3]]""")
+        val record = PushRecord.decode(legacy.toString().toByteArray())
+        val migrated = PushRecord.decode(record.encode())
+        assertEquals(target, migrated.alert!!.consume(token, 0, now * 1000)?.first)
+        assertSame(migrated, migrated.apply(incoming, 0, now))
+        assertSame(migrated, migrated.apply(PushPayload.Message(now, target.copy(message = 115)), 0, now))
     }
 }

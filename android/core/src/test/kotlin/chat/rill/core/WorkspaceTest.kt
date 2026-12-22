@@ -1791,7 +1791,8 @@ class WorkspaceTest {
             override suspend fun channelInfo(id: Long) = ChannelInfo(channel.copy(name = channelName))
             override suspend fun deleteTopic(thread: Conversation.Thread) { deleted += thread }
         }
-        val store = WorkspaceStore(client, this)
+        val cleared = mutableListOf<AlertRemoval>()
+        val store = WorkspaceStore(client, this, clearAlerts = { cleared += it })
         val job = store.startRefreshing()
         store.dispatch(Action.Open(first))
         advanceUntilIdle()
@@ -1818,11 +1819,13 @@ class WorkspaceTest {
         store.dispatch(Action.DeleteTopic(review))
         advanceUntilIdle()
         assertTrue(deleted.isEmpty())
+        assertTrue(cleared.isEmpty())
         store.dispatch(Action.Edit("keep me"))
         store.dispatch(Action.DeleteTopic(store.state.value.topicDeletion()!!))
         store.dispatch(Action.Send)
         advanceUntilIdle()
         assertEquals(listOf(first), deleted)
+        assertEquals(listOf(AlertRemoval(topic = AlertTarget.topic(channel.id, first.topic))), cleared)
         assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
         store.dispatch(Action.Open(first))
         assertEquals("keep me", store.state.value.draft)
@@ -1870,7 +1873,8 @@ class WorkspaceTest {
             override suspend fun change(id: Long, change: MessageChange) { writes += change }
             override suspend fun revisions(id: Long) = listOf(Revision(1, 0, "Inbox", "private"))
         }
-        val store = WorkspaceStore(client, this)
+        val cleared = mutableListOf<AlertRemoval>()
+        val store = WorkspaceStore(client, this, clearAlerts = { cleared += it })
         val job = store.startRefreshing()
         val full = MessagePolicy(525, editing = true, history = HistoryAccess.All, receipts = true,
             delete = DeleteGroups(any = GroupPermission(setOf(1), emptySet())))
@@ -1920,9 +1924,11 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertTrue(writes.isEmpty())
         base.linked = first
+        assertTrue(cleared.isEmpty())
         store.dispatch(Action.ChangeMessage(3, MessageChange.Delete))
         advanceUntilIdle()
         assertEquals(listOf(MessageChange.Delete), writes)
+        assertEquals(listOf(AlertRemoval(setOf(3))), cleared)
         job.cancel()
     }
 
@@ -2988,6 +2994,40 @@ class WorkspaceTest {
         assertEquals(9, store.state.value.starCount)
         store.dispatch(Action.Open(first))
         assertTrue(store.state.value.messages.all { it.starred })
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `alerts follow confirmed local reads and live read or delete batches without relying on loaded rows`() = runTest {
+        val source = Client()
+        val cleared = mutableListOf<AlertRemoval>()
+        val store = WorkspaceStore(source, this, clearAlerts = { cleared += it })
+        val sync = store.startRefreshing()
+        runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.MutedUsers(emptySet())))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        source.fail = true
+        store.dispatch(Action.Read(3)); advanceUntilIdle()
+        assertTrue(cleared.isEmpty())
+        source.fail = false
+        store.dispatch(Action.Seen(listOf(3))); runCurrent()
+        assertTrue(cleared.isEmpty())
+        advanceUntilIdle()
+        assertEquals(listOf(AlertRemoval(setOf(3))), cleared)
+        val read = MessageUpdate.Flags(setOf(87), MessageUpdate.Flag.Read, true)
+        source.updates.emit(setOf(Change.History, Change.MessageUpdates(listOf(read.copy(enabled = false),
+            read.copy(flag = MessageUpdate.Flag.Starred)))))
+        source.updates.emit(setOf(Change.History, Change.MessageUpdates(listOf(read))))
+        source.updates.emit(setOf(Change.History, Change.ReadFlags(listOf(read.copy(ids = setOf(42)))),
+            Change.MessageLinks(listOf(LinkUpdate(listOf(11, 12), deleted = true), LinkUpdate(listOf(13), edited = 13)))))
+        val arrival = MessageUpdate.New(Message(88, Person(2, "Robin"), first, 99, "Example", true))
+        source.updates.emit(setOf(Change.History, Change.NewMessage,
+            Change.MessageUpdates(listOf(read.copy(ids = emptySet(), all = true), arrival))))
+        advanceUntilIdle()
+        assertEquals(listOf(AlertRemoval(setOf(3)), AlertRemoval(setOf(87)), AlertRemoval(setOf(11, 12, 42)),
+            AlertRemoval(all = true, afterAll = setOf(88))), cleared)
+        assertTrue(cleared.last().matches(AlertTarget(87, null)))
+        assertFalse(cleared.last().matches(AlertTarget(88, null)))
         sync.cancelAndJoin()
     }
 
@@ -7450,7 +7490,8 @@ class WorkspaceTest {
 
     @Test fun `complete bulk reads keep the current window and cached conversations without another fetch`() = runTest {
         val source = Client()
-        val store = WorkspaceStore(source, this)
+        val cleared = mutableListOf<AlertRemoval>()
+        val store = WorkspaceStore(source, this, clearAlerts = { cleared += it })
         val sync = store.startRefreshing()
         runCurrent()
         val counts = Change.Unreads(listOf(UnreadRevision(listOf(1L, 3L)).row(first)))
@@ -7460,6 +7501,7 @@ class WorkspaceTest {
         store.dispatch(Action.Open(first)); advanceUntilIdle()
         val before = source.fetches
         store.dispatch(Action.MarkRange(true)); advanceUntilIdle()
+        assertEquals(listOf(AlertRemoval(setOf(1, 3))), cleared)
         repeat(3) {
             store.dispatch(Action.Back)
             assertFalse(store.state.value.messages.last().unread)

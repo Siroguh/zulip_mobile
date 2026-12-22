@@ -372,7 +372,12 @@ class ZulipTest {
         }
         val dm = rows[0].toString()
         assertEquals(AlertTarget(112, setOf(1, 3)), (open(dm) as PushPayload.Message).target)
-        assertEquals(AlertTarget(113, null, true), (open(rows[1].toString()) as PushPayload.Message).target)
+        val topic = AlertTarget(113, null, true, AlertTarget.topic(20, "Type scale"))
+        assertEquals(topic, (open(rows[1].toString()) as PushPayload.Message).target)
+        assertEquals(topic.copy(message = 114), (open(rows[4].toString()) as PushPayload.Message).target)
+        assertEquals(AlertTarget.topic(20, ""), (open(rows[5].toString()) as PushPayload.Message).target.topic)
+        assertNull(open(rows[1].toString().replace("\"topic\"", "\"missing\"")))
+        assertNull(open(rows[1].toString().replace("\"Type scale\"", "42")))
         assertEquals(setOf(112L, 113L), (open(rows[2].toString()) as PushPayload.Remove).ids)
         assertEquals(1796983202L, (open(rows[3].toString()) as PushPayload.Test).time)
         for (invalid in listOf(dm.replace("demo.", "other."), dm.replace("https://", ""), dm.replace("user_id\":1", "user_id\":2"),

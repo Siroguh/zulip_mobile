@@ -123,7 +123,7 @@ internal class PushSync(private val context: Context) {
             check(vault.alerts(entry) == null)
             val latest = vault.push(entry)?.takeIf { it.device == record.device }
             vault.savePush(entry, record.copy(status = status, alert = latest?.alert, lastTest = latest?.lastTest ?: 0,
-                removed = latest?.removed.orEmpty()))
+                seen = latest?.seen.orEmpty(), floor = latest?.floor ?: 0))
         }
         // An ambiguous POST can already have enabled delivery. Commit the key and device first.
         try { withContext(NonCancellable) { persist(plan.status) } } catch (e: Exception) {
