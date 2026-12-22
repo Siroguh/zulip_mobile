@@ -201,6 +201,7 @@ interface EchoClient {
 
 interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryClient, ScheduleClient, TopicClient, ChannelClient, AvailabilityClient, ProfileClient, GroupClient, ViewClient, FolderClient, EmojiClient, AccountClient, InvitationClient, LinkifierClient, ExportClient, PushClient {
     val me: Person
+    val myKind: AccountKind? get() = null
     val organization: String
     val webOrigin: String get() = "https://$organization"
     suspend fun createCall(options: CallOptions, name: String, voice: Boolean): String

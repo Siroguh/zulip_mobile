@@ -430,7 +430,7 @@ internal fun FeedDestination(message: Message, open: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (thread != null) ChannelSymbol(thread.channel)
         else Symbol(R.drawable.ms_chat_bubble, Modifier.size(16.dp), palette.onSurfaceVariant)
-        val label = destinationLabel(message.conversation).removePrefix("#")
+        val label = destinationLabel(message.conversation, labelBots = true).removePrefix("#")
         val highlight = palette.secondary.copy(alpha = .24f)
         val title = remember(label, message, highlight) { buildAnnotatedString {
             append(label)

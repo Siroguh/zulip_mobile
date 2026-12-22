@@ -19,17 +19,27 @@ import chat.rill.android.ui.*
 import chat.rill.core.*
 
 internal data class StatusLine(val presence: String?, val status: UserStatus?)
+internal val LocalAccountKinds = compositionLocalOf { emptyMap<Long, AccountKind>() }
 
 @Composable
-internal fun AvailabilityState.description(person: Person): StatusLine? {
-    val presence = when (presence(person.id)) {
+internal fun Person.accountKind(): AccountKind? {
+    val directory = LocalGuestDirectory.current ?: return null
+    directory.authenticatedKind(id)?.let { return it }
+    DisposableEffect(directory, id) { onDispose(directory.watchPresence(id)) }
+    return LocalAccountKinds.current[id]
+}
+
+@Composable
+internal fun AvailabilityState.description(person: Person, kind: AccountKind? = person.accountKind()): StatusLine? {
+    val user = forUser(person.id, kind)
+    if (user.bot) return StatusLine(stringResource(R.string.role_bot), null)
+    val presence = when (user.presence) {
         Presence.Active -> stringResource(R.string.online)
         Presence.Idle -> stringResource(R.string.idle)
         Presence.Offline -> stringResource(R.string.offline)
         null -> null
     }
-    val status = statuses[person.id]?.takeUnless { it.label.isBlank() }
-    return if (presence == null && status == null) null else StatusLine(presence, status)
+    return if (presence == null && user.status == null) null else StatusLine(presence, user.status)
 }
 
 @Composable

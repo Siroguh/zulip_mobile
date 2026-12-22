@@ -44,6 +44,7 @@ data class DirectBrowser(val initial: String, val names: Map<Long, Person> = emp
 /** Only resolve names when the browser is opened. No history pages or message bodies are fetched. */
 class DirectConversations internal constructor(private val client: ChatClient, private val scope: CoroutineScope,
                                               private val cache: WorkspaceCache, private val workspace: () -> Workspace,
+                                              private val lookup: suspend (Set<Long>) -> List<Person> = client::peopleById,
                                               private val open: (Conversation.Direct) -> Unit) {
     private val mutable = MutableStateFlow(DirectIndex())
     val index = mutable.asStateFlow()
@@ -88,7 +89,7 @@ class DirectConversations internal constructor(private val client: ChatClient, p
     internal suspend fun complete(source: DirectIndex, names: Map<Long, Person>): Map<Long, Person> {
         val missing = source.ids - names.keys - unavailable
         if (missing.isEmpty()) return names
-        val resolved = client.peopleById(missing)
+        val resolved = lookup(missing)
         currentCoroutineContext().ensureActive()
         if (index.value !== source) throw ChatFailure(Problem.DirectoryChanged)
         known = names + resolved.filter { it.id in missing }.associateBy { it.id }

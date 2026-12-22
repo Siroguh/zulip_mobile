@@ -13,7 +13,7 @@ internal data class User(
     @SerialName("full_name") val name: String,
     @SerialName("is_active") val active: Boolean = true,
     val role: Int = 0,
-    @SerialName("is_bot") val bot: Boolean = false,
+    @SerialName("is_bot") val botFlag: Boolean? = null,
     @SerialName("bot_owner_id") val owner: Long? = null,
     @SerialName("is_imported_stub") val imported: Boolean = false,
     @SerialName("bot_type") val botType: Int? = null,
@@ -23,6 +23,8 @@ internal data class User(
     val email: String? = null,
     @SerialName("avatar_url") val avatar: String? = null,
 ) {
+    val bot get() = botFlag == true
+    val accountKind get() = botFlag.accountKind()
     fun person() = Person(id, name)
     fun entry() = OrganizationUser(person(), userRole(role, bot), active, owner, imported, if (!bot) null else when (botType) {
         1 -> BotKind.Generic
@@ -30,8 +32,11 @@ internal data class User(
         3 -> BotKind.Outgoing
         4 -> BotKind.Embedded
         else -> BotKind.Unknown
-    }, system || crossRealm, deleted, if (bot) userRole(role, false) else null, email.takeIf { bot }, avatar.takeIf { bot })
+    }, system || crossRealm, deleted, if (bot) userRole(role, false) else null, email.takeIf { bot }, avatar.takeIf { bot },
+        botIdentityKnown = botFlag != null)
 }
+
+internal fun Boolean?.accountKind() = this?.let { if (it) AccountKind.Bot else AccountKind.Human }
 
 internal fun userRole(role: Int, bot: Boolean) = if (bot) UserRole.Bot else when (role) {
     100 -> UserRole.Owner

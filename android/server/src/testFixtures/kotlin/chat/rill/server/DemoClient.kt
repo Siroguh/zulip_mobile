@@ -40,6 +40,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         ?: throw ChatFailure(Problem.Server)
     override var me = json.decodeFromString<User>(load("profile.json")).person()
         private set
+    override val myKind get() = accounts[me.id]?.accountKind
     private val addresses = accounts.mapValuesTo(mutableMapOf()) { "${it.value.name.substringBefore(' ').lowercase()}@example.org" }
     private val userUpdates = MutableSharedFlow<Set<Change>>(extraBufferCapacity = 32)
     private val websitePreviews = MutableSharedFlow<Boolean>(extraBufferCapacity = 1)
@@ -321,7 +322,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
     override suspend fun sendWelcomeTest(text: String): Long {
         if (currentRole() !in setOf(UserRole.Owner, UserRole.Administrator)) throw ChatFailure(Problem.Forbidden)
         val bot = accounts.values.find { it.system && it.bot } ?: User(accounts.keys.max() + 1, "Welcome Bot", role = 400,
-            bot = true, botType = 1, system = true, email = "welcome@demo.example.org").also { accounts[it.id] = it }
+            botFlag = true, botType = 1, system = true, email = "welcome@demo.example.org").also { accounts[it.id] = it }
         val sender = bot.person()
         val message = Message(nextId++, sender, Conversation.Direct.of(listOf(sender), me), now(), render(text), true)
         history = history + message
@@ -395,7 +396,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             throw ChatFailure(Problem.Rejected)
         checkUniqueName(input.name)
         val id = accounts.keys.max() + 1
-        accounts[id] = User(id, input.name, role = UserRole.Member.code)
+        accounts[id] = User(id, input.name, role = UserRole.Member.code, botFlag = false)
         addresses[id] = input.email
         userUpdates.emit(setOf(Change.People))
         return id
@@ -407,7 +408,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         checkUniqueName(bot.name)
         if (accounts.values.any { it.active && it.name == bot.name || it.email.equals(email, true) }) throw ChatFailure(Problem.Server)
         val id = accounts.keys.max() + 1
-        accounts[id] = User(id, bot.name, role = UserRole.Member.code, bot = true, owner = me.id, botType = bot.kind.code, email = email)
+        accounts[id] = User(id, bot.name, role = UserRole.Member.code, botFlag = true, owner = me.id, botType = bot.kind.code, email = email)
         if (bot.kind == BotKind.Outgoing) webhooks[id] = WebhookService(bot.webhook, "demo-${java.util.UUID.randomUUID()}")
         userUpdates.emit(setOf(Change.People))
         return id

@@ -617,7 +617,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val transcriptPeople = TranscriptPeople(client, scope)
     val guests = GuestDirectory(client, scope, cache)
     val searchSuggestions = SearchSuggestions(client, scope, cache)
-    val directs = DirectConversations(client, scope, cache, { current }) { dispatch(Action.Open(it)) }
+    val directs = DirectConversations(client, scope, cache, { current }, guests::peopleById) { dispatch(Action.Open(it)) }
     val conversationSearch = ConversationSearch(client, scope, cache, directs, { state.value }, { !subscriptionsStale }, {
         // Most queue changes already refresh subscriptions. A restricted DM can have a
         // separate posting check, so a missing snapshot may still need a directory read.
@@ -1563,8 +1563,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             val changes = resolveUpdates(batch)
             if (generation != refreshGeneration) return@collect
             cache.invalidate(changes)
-            directs.apply(changes)
             guests.apply(changes)
+            directs.apply(changes)
             previewRequest?.takeIf { it.revision != cache.revision }?.job?.cancel()
             if (Change.Disconnected in changes) {
                 cancelResume()
@@ -1953,7 +1953,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (missing.isEmpty()) return
         names = scope.launch {
             try {
-                val resolved = client.peopleById(missing).associateBy { it.id }
+                val resolved = guests.peopleById(missing).associateBy { it.id }
                 ensureActive()
                 current = current.copy(inboxPeople = current.inboxPeople + resolved)
             } catch (_: ChatFailure) {

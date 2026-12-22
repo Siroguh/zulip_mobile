@@ -8,7 +8,14 @@ data class OrganizationUser(
     val botOwner: Long? = null, val imported: Boolean = false,
     val botKind: BotKind? = null, val system: Boolean = false, val deleted: Boolean = false,
     val botRole: UserRole? = null, val botEmail: String? = null, val botAvatar: String? = null,
-)
+    val botIdentityKnown: Boolean = role != UserRole.Unknown,
+) {
+    val accountKind get() = when {
+        role == UserRole.Bot -> AccountKind.Bot
+        botIdentityKnown -> AccountKind.Human
+        else -> null
+    }
+}
 
 enum class UserFilter { People, Owners, Administrators, Moderators, Members, Guests, Bots, MyBots }
 

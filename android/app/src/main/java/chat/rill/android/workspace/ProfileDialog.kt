@@ -66,7 +66,9 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                 if (profile != null) {
                     val person = profile.person
                     val muted = person.id in workspace.mutedUsers
-                    profile.role.label?.let { Text(stringResource(it), style = type.titleSmall) }
+                    val kind = profile.accountKind ?: if (!muted) person.accountKind() else null
+                    val role = if (kind == AccountKind.Bot) UserRole.Bot else profile.role
+                    role.label?.let { Text(stringResource(it), style = type.titleSmall) }
                     val summary = profile.summary.takeUnless { muted }.orEmpty()
                     summary.forEach { SelectionContainer { DetailRow(it.name, it.display) } }
                     if (!muted && (profile.avatar != null || profiles.canChangePicture(profile, pictureSettings))) {
@@ -74,7 +76,7 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                     }
                     if (!profile.active) Text(stringResource(R.string.profile_inactive), color = palette.error)
                     else if (!muted) {
-                        if (profile.role != UserRole.Bot) StatusText(availability.description(person), style = type.bodyMedium)
+                        if (role != UserRole.Bot) StatusText(availability.description(person, kind), style = type.bodyMedium)
                         if (person.id == store.client.me.id) {
                             val (editable, managed) = profile.missing.partition { it.canEdit }
                             if (editable.isNotEmpty()) Text(stringResource(R.string.profile_missing, editable.joinToString { it.name }),

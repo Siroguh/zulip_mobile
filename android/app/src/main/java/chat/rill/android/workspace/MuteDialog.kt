@@ -15,12 +15,20 @@ import chat.rill.core.*
 internal val LocalMutedUsers = compositionLocalOf { emptySet<Long>() }
 
 @Composable
-internal fun Conversation.displayTitle(): String {
+internal fun Conversation.displayTitle(labelBots: Boolean = true): String {
     if (this !is Conversation.Direct) return title.ifEmpty { LocalEmptyTopic.current }
     val ids = LocalMutedUsers.current
     val hidden = stringResource(R.string.muted_user)
-    return people.map { if (it.id in ids) hidden else it.displayName() }.joinToString()
+    return people.map { person ->
+        if (person.id in ids) return@map hidden
+        val name = person.displayName()
+        if (labelBots && person.accountKind() == AccountKind.Bot) stringResource(R.string.bot_label, name) else name
+    }.joinToString()
 }
+
+/** One-to-one DMs already identify the bot in the status line. */
+@Composable
+internal fun Conversation.titleWithStatus() = displayTitle(labelBots = this is Conversation.Direct && people.size > 1)
 
 @Composable
 internal fun MuteDialog(panel: MutePanel, ids: Set<Long>, mutes: UserMutes) {

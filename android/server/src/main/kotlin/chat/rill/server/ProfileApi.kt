@@ -38,7 +38,7 @@ import okhttp3.Request
     @SerialName("full_name") val name: String,
     @SerialName("is_active") val active: Boolean = true,
     @SerialName("delivery_email") val email: String? = null,
-    @SerialName("is_bot") val bot: Boolean = false,
+    @SerialName("is_bot") val bot: Boolean? = null,
     @SerialName("date_joined") val joined: String = "",
     @SerialName("profile_data") val values: Map<Long, JsonObject>? = null,
     val timezone: String = "", val role: Int = 0,
@@ -54,7 +54,7 @@ import okhttp3.Request
             } else emptyList()
             ProfileField(field.id, field.name, field.kind, value, field.hint, field.options(), users, field.editable, field.required, field.summary)
         }
-        return Profile(Person(id, name), userRole(role, bot), active, email, timezone, joined, fields, avatar)
+        return Profile(Person(id, name), userRole(role, bot == true), active, email, timezone, joined, fields, avatar, bot.accountKind())
     }
 }
 
@@ -124,7 +124,7 @@ internal class ProfileApi(private val api: Api) : ProfileClient {
 
     private suspend fun fetch(segment: String): Profile {
         val user = api.get<UserCard>("users/$segment", mapOf("include_custom_profile_fields" to "true")).user
-        if (user.bot) return user.profile(emptyList(), emptyMap())
+        if (user.bot == true) return user.profile(emptyList(), emptyMap())
         val fields = api.get<ProfileFields>("realm/profile_fields").fields
         val users = if (fields.any { it.kind == FieldKind.People && it.id in user.values.orEmpty() })
             api.get<Members>("users").members.associate { it.id to it.person() } else emptyMap()

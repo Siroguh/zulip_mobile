@@ -424,6 +424,8 @@ Choose **Mute user** on a profile. Zulip marks the sender’s messages as read a
 
 Use **Account → Set status** to share a short message and an optional emoji. To remove both, select **Clear status → Save**. Status and online, idle or offline indicators appear in the direct message directory and one-to-one conversations. Foreground sessions use incremental presence updates (Zulip 9.0 feature level 263) and server timeouts. Zulip enforces invisible mode; switch off **Show when I’m online** under Privacy.
 
+Direct message lists, conversation headers and profiles identify bots with the **Bot** label. Screen readers announce the same label. Bots have no online, idle or offline indicator. The label says nothing about whether an integration is working. Rill uses the active account’s Zulip directory and hides presence while the account type is unknown. In the demo, compare **Build reports** with **Maya Chen** in **Direct → New direct message**.
+
 Changes from other clients can update the status text or emoji independently. Changing online visibility leaves both intact.
 
 On Zulip 11.0 (feature level 407) or later, administrators can use **Organization users → ⋮ → Set status** for another active person. Check the name and ID before saving. Changing one field preserves the other. If another client updates the same field, reopen the editor to review the latest status.

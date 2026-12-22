@@ -19,13 +19,13 @@ internal class ActivePeople(private val connected: () -> Boolean) {
     var cached: List<Person>? = null
         private set
     var includeRoles = false
-    var guestRoles: Map<Long, Boolean>? = null
+    var labels: Map<Long, DirectoryLabel>? = null
         private set
     private var request = Mutex()
 
     fun clear() {
         cached = null
-        guestRoles = null
+        labels = null
         // A new queue needn't wait for the previous queue's request to finish.
         request = Mutex()
     }
@@ -40,11 +40,11 @@ internal class ActivePeople(private val connected: () -> Boolean) {
             val rows = users?.filter { it.active }?.map { it.person } ?: client.people()
             currentCoroutineContext().ensureActive()
             val people = rows.orderedPeople()
-            val roles = users?.guestRoles()
+            val roles = users?.directoryLabels()
             if (started !== request) throw ChatFailure(Problem.Network)
             if (connected()) {
                 cached = people
-                if (includeRoles) guestRoles = roles
+                if (includeRoles) labels = roles
             }
             people
         }

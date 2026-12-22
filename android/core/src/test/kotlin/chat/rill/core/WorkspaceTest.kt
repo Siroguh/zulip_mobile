@@ -85,6 +85,85 @@ class WorkspaceTest {
         assertEquals(4, writes); assertNull(storage.state.value)
     }
 
+    @Test fun `only known humans get presence while bots always have just their identity label`() {
+        val status = UserStatus("In a meeting", Emoji("calendar", "1f4c6"))
+        val state = AvailabilityState(mapOf(2L to Presence.Active, 3L to Presence.Idle), mapOf(2L to status))
+        for (id in 2L..4L) {
+            assertEquals(UserAvailability(bot = true), state.forUser(id, AccountKind.Bot))
+            assertNull(state.forUser(id, null).presence)
+            assertFalse(state.forUser(id, null).bot)
+        }
+        assertEquals(UserAvailability(presence = Presence.Active, status = status), state.forUser(2, AccountKind.Human))
+        assertEquals(Presence.Idle, state.forUser(3, AccountKind.Human).presence)
+        assertEquals(Presence.Offline, state.forUser(4, AccountKind.Human).presence)
+        assertEquals(UserAvailability(bot = true), AvailabilityState().forUser(2, AccountKind.Bot))
+        assertNull(AvailabilityState().forUser(2, AccountKind.Human).presence)
+    }
+
+    @Test fun `presence batches visible IDs without guest settings and never shares classification between accounts`() = runTest {
+        val calls = mutableListOf<Set<Long>>()
+        val client = object : ChatClient by Client() {
+            override val myKind = AccountKind.Bot
+            override suspend fun organizationUsersById(ids: Set<Long>): List<OrganizationUser> {
+                calls += ids
+                return listOf(OrganizationUser(Person(2, "Same"), UserRole.Bot, true, botRole = UserRole.Guest),
+                    OrganizationUser(Person(3, "Same"), UserRole.Member, true),
+                    OrganizationUser(Person(4, "Missing flag"), UserRole.Member, true, botIdentityKnown = false))
+            }
+        }
+        val cache = WorkspaceCache().apply { clear(true) }
+        val directory = GuestDirectory(client, this, cache)
+        val registration = setOf(Change.Registered, Change.UserPolicy(530))
+        directory.apply(registration)
+        assertEquals(AccountKind.Bot, directory.authenticatedKind(1))
+        assertNull(directory.authenticatedKind(2))
+        for (id in 2L..5L) directory.watchPresence(id)
+        directory.watchPresence(2)()
+        directory.watchPresence(6)()
+        assertTrue(directory.state.value.accountKinds.isEmpty())
+        advanceUntilIdle()
+        assertEquals(listOf(setOf(2L, 3L, 4L, 5L)), calls)
+        assertEquals(mapOf(2L to AccountKind.Bot, 3L to AccountKind.Human), directory.state.value.accountKinds)
+        assertFalse(directory.state.value.indicator)
+        assertFalse(directory.state.value.warning)
+        val otherCache = WorkspaceCache().apply { clear(true); users = UserIndex(listOf(OrganizationUser(Person(2, "Same"), UserRole.Member, true))) }
+        val other = GuestDirectory(Client(), this, otherCache)
+        other.apply(registration); other.watchPresence(2); advanceUntilIdle()
+        assertEquals(AccountKind.Human, other.state.value.accountKinds[2])
+        assertEquals(AccountKind.Bot, directory.state.value.accountKinds[2])
+        cache.clear(); directory.apply(setOf(Change.Disconnected)); advanceUntilIdle()
+        assertTrue(directory.state.value.accountKinds.isEmpty())
+        assertEquals(1, calls.size)
+    }
+
+    @Test fun `DM name lookups and picker reads supply bot labels and failures do not imply offline`() = runTest {
+        val bot = OrganizationUser(Person(7, "Reports"), UserRole.Bot, true)
+        var calls = 0
+        val client = object : ChatClient by Client() {
+            override suspend fun organizationUsers() = listOf(bot)
+            override suspend fun organizationUsersById(ids: Set<Long>): List<OrganizationUser> {
+                if (++calls > 1) throw ChatFailure(Problem.Network)
+                delay(120)
+                return listOf(bot)
+            }
+        }
+        val cache = WorkspaceCache().apply { clear(true) }
+        val directory = GuestDirectory(client, this, cache)
+        directory.apply(setOf(Change.Registered, Change.Guests(384, emptyMap())))
+        val names = async { directory.peopleById(setOf(7)) }
+        val dismiss = directory.watchPresence(7)
+        assertEquals(listOf(bot.person), names.await())
+        advanceUntilIdle(); assertEquals(1, calls)
+        assertEquals(AccountKind.Bot, directory.state.value.accountKinds[7])
+        directory.apply(setOf(Change.People)); advanceUntilIdle()
+        assertNull(AvailabilityState(emptyMap()).forUser(7, directory.state.value.accountKinds[7]).presence)
+        dismiss()
+        cache.directory.load(client)
+        directory.watchPresence(7); advanceUntilIdle()
+        assertEquals(AccountKind.Bot, directory.state.value.accountKinds[7])
+        assertEquals(2, calls)
+    }
+
     @Test fun `guest lookups batch visible identities without changing DM targets and forget stale roles`() = runTest {
         val source = Client()
         val guest = Person(6, "Lee")
@@ -181,7 +260,7 @@ class WorkspaceTest {
             dispose()
         }
         assertEquals(1, calls)
-        cache.clear(); assertNull(cache.directory.guestRoles)
+        cache.clear(); assertNull(cache.directory.labels)
     }
 
     @Test fun `summary eligibility needs an existing channel topic and visible AI settings`() {

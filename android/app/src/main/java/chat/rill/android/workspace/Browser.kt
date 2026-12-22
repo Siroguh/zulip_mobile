@@ -531,7 +531,7 @@ private fun ConversationSummary(modifier: Modifier, chat: Conversation, message:
             if (message != null) Text(timeLabel(match?.message?.timestamp ?: message.timestamp), color = muted, style = type.labelSmall)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(chat.displayTitle(), Modifier.weight(1f), style = type.titleMedium,
+            Text(chat.titleWithStatus(), Modifier.weight(1f), style = type.titleMedium,
                 fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (grouped && visibility != null && visibility != TopicVisibility.Default) {
                 Text(stringResource(visibility.label), Modifier.padding(horizontal = 6.dp), style = type.labelSmall, color = muted)

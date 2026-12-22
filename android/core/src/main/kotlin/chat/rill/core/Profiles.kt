@@ -25,6 +25,7 @@ data class Profile(
     val email: String? = null, val timezone: String = "", val joined: String = "",
     val fields: List<ProfileField> = emptyList(),
     val avatar: String? = null,
+    val accountKind: AccountKind? = null,
 ) {
     val summary get() = fields.filter { it.summary && it.kind != FieldKind.People && !it.empty }.take(2)
     val missing get() = fields.filter { it.required && it.empty }

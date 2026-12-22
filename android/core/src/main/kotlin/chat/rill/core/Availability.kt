@@ -9,6 +9,8 @@ data class UserStatus(val text: String = "", val emoji: Emoji? = null) {
 }
 
 enum class Presence { Active, Idle, Offline }
+enum class AccountKind { Human, Bot }
+data class UserAvailability(val bot: Boolean = false, val presence: Presence? = null, val status: UserStatus? = null)
 data class LastSeen(val active: Long = 0, val idle: Long = 0)
 data class PresencePage(val users: Map<Long, LastSeen>, val serverTime: Long, val cursor: Long)
 data class PresenceConfig(val page: PresencePage, val interval: Long, val threshold: Long)
@@ -16,7 +18,14 @@ data class AvailabilityState(
     val online: Map<Long, Presence>? = null,
     val statuses: Map<Long, UserStatus> = emptyMap(),
 ) {
-    fun presence(id: Long) = online?.let { it[id] ?: Presence.Offline }
+    internal fun presence(id: Long) = online?.let { it[id] ?: Presence.Offline }
+
+    /** A missing presence entry means offline only for an identified human. */
+    fun forUser(id: Long, kind: AccountKind?): UserAvailability {
+        if (kind == AccountKind.Bot) return UserAvailability(bot = true)
+        return UserAvailability(presence = if (kind == AccountKind.Human) presence(id) else null,
+            status = statuses[id]?.takeUnless { it.label.isBlank() })
+    }
 }
 
 data class StatusEditor(val input: UserStatus, val saving: Boolean = false, val problem: Problem? = null)

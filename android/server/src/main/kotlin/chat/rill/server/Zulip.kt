@@ -85,7 +85,7 @@ class Zulip(http: OkHttpClient = OkHttpClient()) {
     internal suspend fun connect(account: Account, origin: String): ChatClient {
         val api = Api(transport, origin, account)
         val me = api.get<User>("users/me")
-        return ZulipClient(api, me.person(), account.origin.removePrefix("https://"), me.bot && me.active)
+        return ZulipClient(api, me.person(), account.origin.removePrefix("https://"), me.bot && me.active, me.accountKind)
     }
 }
 
@@ -246,7 +246,7 @@ private suspend fun Call.awaitReply(): ApiResponse = suspendCancellableCoroutine
 internal suspend fun Api.alertActions(userId: Long): AlertActionStore {
     val profile = verifyUser(userId)
     val me = profile.person()
-    val client = ZulipClient(this, me, requireNotNull(account).origin.removePrefix("https://"), profile.bot)
+    val client = ZulipClient(this, me, requireNotNull(account).origin.removePrefix("https://"), profile.bot, profile.accountKind)
     return AlertActionStore(client, this::alertAccess, { target, muted -> alertConversation(me, target, muted) },
         { chat, id, authorize -> markThrough(chat, me, id, authorize) })
 }
@@ -258,6 +258,7 @@ private class ZulipClient(
     override val me: Person,
     override val organization: String,
     bot: Boolean,
+    override val myKind: AccountKind?,
 ) : ChatClient, EchoClient, MessageClient by MessageApi(api), ComposerClient by ComposerApi(api), DownloadClient by DownloadApi(api),
     LibraryClient by LibraryApi(api, me), ScheduleClient by ScheduleApi(api, me), TopicClient by TopicApi(api),
     ChannelClient by ChannelApi(api, me), AvailabilityClient by AvailabilityApi(api), ProfileClient by ProfileApi(api), AccountClient by AccountApi(api, bot),

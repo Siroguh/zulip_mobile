@@ -41,7 +41,7 @@ internal fun LookupHeader(page: LookupPage, store: WorkspaceStore, state: Worksp
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.lookup_messages), style = type.labelMedium, color = palette.onSurfaceVariant)
                 Text(when (feed) {
-                    is Feed.Chat -> destinationLabel(feed.conversation)
+                    is Feed.Chat -> destinationLabel(feed.conversation, labelBots = true)
                     is Feed.Results -> feed.query.text
                     else -> stringResource(R.string.recent)
                 }, style = type.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -129,7 +129,7 @@ internal fun ColumnScope.LookupMessages(page: LookupPage, lookup: ComposeLookup,
     HorizontalDivider(color = palette.outlineVariant)
     Row(Modifier.fillMaxWidth().background(palette.surfaceContainerHigh).clickable(onClickLabel = stringResource(R.string.go_to_conversation),
         onClick = lookup::close).heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.lookup_destination, destinationLabel(owner)), Modifier.weight(1f), style = type.titleSmall,
+        Text(stringResource(R.string.lookup_destination, destinationLabel(owner, labelBots = true)), Modifier.weight(1f), style = type.titleSmall,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         Symbol(R.drawable.ms_chevron_right, color = palette.onSurfaceVariant)
     }

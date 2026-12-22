@@ -28,6 +28,17 @@ class ZulipTest {
         return client
     }
 
+    @Test fun `presence needs an explicit bot flag even when the numeric role is known`() {
+        val members = json.decodeFromString<Members>(fixture("members")).members.associateBy { it.id }
+        assertEquals(AccountKind.Bot, members.getValue(7).entry().accountKind)
+        assertEquals(AccountKind.Human, members.getValue(3).entry().accountKind)
+        val partial = json.decodeFromString<User>(fixture("profile"))
+        assertEquals(UserRole.Owner, partial.entry().role)
+        assertNull(partial.entry().accountKind)
+        assertNull(json.decodeFromString<ProfileUser>(fixture("profile")).profile(emptyList(), emptyMap()).accountKind)
+        assertEquals(AccountKind.Bot, members.getValue(7).copy(role = 0, owner = null).entry().accountKind)
+    }
+
     @Test fun `storage requires a signed in bot and always sends an explicit single key even on delete`() = runBlocking {
         MockWebServer().use { server ->
             val human = server.login()
@@ -36,6 +47,7 @@ class ZulipTest {
             assertEquals(1, server.requestCount)
             server.reply("""{"user_id":7,"full_name":"Build reports","is_bot":true,"role":400}""")
             val client = Zulip().connect(account, server.url("/").toString().dropLast(1))
+            assertEquals(AccountKind.Bot, client.myKind)
             server.takeRequest()
             server.reply(fixture("bot-storage"))
             assertEquals("Ready for review.\nNext: Android", client.botStorage()["release notes"])
@@ -61,7 +73,7 @@ class ZulipTest {
 
     @Test fun `demo bot keeps its own storage in memory and rejects missing keys`() = runBlocking {
         fun demo() = DemoClient(load = { name -> fixture(name.removeSuffix(".json")).let {
-            if (name == "members.json") it.replace("\"role\":100", "\"role\":400,\"is_bot\":true") else it
+            if (name == "members.json") it.replace("\"role\":100,\"is_bot\":false", "\"role\":400,\"is_bot\":true") else it
         } })
         val client = demo()
         assertEquals(UserRole.Bot, client.myAccount().role)

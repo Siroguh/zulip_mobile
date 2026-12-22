@@ -75,6 +75,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, un
     }
     CompositionLocalProvider(LocalMutedUsers provides state.mutedUsers, LocalDownloads provides store.downloads,
         LocalGuestDirectory provides store.guests, LocalGuestLabels provides guestLabels,
+        LocalAccountKinds provides guests.value.accountKinds,
         LocalWebsite provides website,
         LocalPanelAccount provides choosePanelAccount,
         LocalReviewImages provides state.previews.images,
@@ -593,7 +594,7 @@ private fun Header(state: Workspace, organization: String, availability: Availab
             screen.combined -> R.string.combined_feed
             else -> R.string.channel_feed
         })
-        is Screen.Thread -> screen.chat.displayTitle()
+        is Screen.Thread -> screen.chat.titleWithStatus()
         Screen.Directory -> stringResource(if (state.recipients == null) R.string.directory else R.string.new_group)
     }
     Column(modifier.padding(horizontal = 4.dp, vertical = 6.dp), verticalArrangement = Arrangement.Center) {
@@ -611,7 +612,7 @@ private fun Header(state: Workspace, organization: String, availability: Availab
                 }
             }
             val chat = (screen as? Screen.Results)?.query?.scope ?: top
-            val label = if (chat != null) destinationLabel(chat) else (screen as? Screen.Timeline)?.channel?.let { "# ${it.name}" }
+            val label = if (chat != null) destinationLabel(chat, labelBots = true) else (screen as? Screen.Timeline)?.channel?.let { "# ${it.name}" }
             if (label != null) Text(label, style = type.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = palette.onSurfaceVariant)
         }
         if (screen is Screen.Thread) {
