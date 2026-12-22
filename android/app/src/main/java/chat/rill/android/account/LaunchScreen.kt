@@ -21,11 +21,14 @@ import kotlinx.coroutines.delay
 
 @Composable
 internal fun LaunchScreen(preview: LaunchPreview, account: AccountLabel, files: OfflineFiles?, dismiss: () -> Unit) {
-    LocalReading { SavedLaunch(preview, account, files, dismiss) }
+    key(files, preview) {
+        val media = remember { files?.let { OfflineMedia(preview.copy, it, account.id.origin.removePrefix("https://")) } }
+        LocalReading { SavedLaunch(preview, account, media, dismiss) }
+    }
 }
 
 @Composable
-private fun SavedLaunch(preview: LaunchPreview, account: AccountLabel, files: OfflineFiles?, dismiss: () -> Unit) {
+private fun SavedLaunch(preview: LaunchPreview, account: AccountLabel, media: OfflineMedia?, dismiss: () -> Unit) {
     val copy = preview.copy
     val at by preview.place.collectAsStateWithLifecycle()
     fun back() = at.back()?.let(preview::show) ?: dismiss()
@@ -68,7 +71,7 @@ private fun SavedLaunch(preview: LaunchPreview, account: AccountLabel, files: Of
                         Text(row.sender, style = type.titleSmall)
                         Text(savedTime(row.timestamp), style = type.bodySmall, color = palette.onSurfaceVariant)
                         OfflineBody(row)
-                        if (files != null) for (file in row.files) OfflineImage(copy, file, files)
+                        if (media != null) for (file in row.files) OfflineImage(media, file)
                     }
                 }
             }

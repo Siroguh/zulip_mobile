@@ -305,6 +305,8 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
     }
     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (reply || !busy) ComposerMenu(store, !reply, text, write = write, saved = saved,
+            previewImages = if (view == null) state.canPreviewUploads(chat)
+                else state.messages.messageById(view.id)?.let(state::canPreviewLinkedMedia) == true,
             chat = chat, startAnother = if (!reply || busy || text.isBlank()) null else { draft ->
                 if (store.putAside(draft, state.visit)) {
                     focus.requestFocus()

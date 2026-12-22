@@ -105,6 +105,10 @@ class MessageBody(html: String, hidePreviews: Boolean = false, actionAuthor: Per
     }
     private val summaryRuns = lazy { blocks.summaryRuns() }
     val previewRuns by summaryRuns
+    // Keep display markers out of search text and its excerpt offsets.
+    val compactRuns by lazy {
+        if (blocks.all { it is Block.Paragraph }) previewRuns else blocks.summaryRuns(showStructure = true)
+    }
     val preview by lazy { previewRuns.joinToString("") { it.text } }
     internal val cachedPreview get() = if (summaryRuns.isInitialized()) preview else null
 }
@@ -159,14 +163,14 @@ private val whitespace = Regex("\\s+")
 // code boundaries and emoji identities so a theme change cannot alter code.
 fun List<Block>.summaryRuns(showStructure: Boolean = false): List<Run> = buildList {
     var space = false
-    fun collect(spans: List<Run>) {
+    fun collect(spans: List<Run>, bold: Boolean = false) {
         for (span in spans) {
             val text = span.text.replace(whitespace, " ")
             if (text.isEmpty()) continue
             if (text == " ") { space = true; continue }
             if (isNotEmpty() && (space || text.startsWith(' '))) add(Run(" "))
             val trimmed = text.trim(' ')
-            add(if (trimmed == span.text) span else span.copy(text = trimmed))
+            add(if (trimmed == span.text && !bold) span else span.copy(text = trimmed, bold = bold || span.bold))
             space = text.endsWith(' ')
         }
         space = true
@@ -175,18 +179,41 @@ fun List<Block>.summaryRuns(showStructure: Boolean = false): List<Run> = buildLi
         for (block in items) when (block) {
             is Block.Paragraph -> {
                 if (showStructure && quoted) collect(listOf(Run("│")))
-                collect(block.spans)
+                collect(block.spans, bold = block.heading > 0)
             }
             is Block.Quote -> visit(block.body, quoted = true)
-            is Block.Item -> visit(block.body)
+            is Block.Item -> {
+                if (showStructure) collect(listOf(Run(block.marker)))
+                visit(block.body, quoted)
+            }
             is Block.Code -> collect(listOf(Run(block.text, code = true)))
             is Block.Spoiler -> collect(listOf(Run(block.header.ifBlank { "…" })))
-            is Block.Table -> block.rows.forEach { row -> row.forEach { collect(it.spans) } }
+            is Block.Table -> for (row in block.rows) row.forEachIndexed { index, cell ->
+                if (showStructure && index > 0) collect(listOf(Run("│")))
+                collect(cell.spans, bold = cell.header)
+            }
             Block.Rule -> if (showStructure) collect(listOf(Run("———")))
             is Block.LinkPreview, is Block.ImagePreview -> Unit
         }
     }
     visit(this@summaryRuns)
+}
+
+/** Limit work before emoji expansion and text layout. Keep the original runs for filtering and full reviews. */
+fun List<Run>.forSummaryLines(lines: Int): List<Run> {
+    var left = 160 * lines
+    for ((index, run) in withIndex()) {
+        val atomic = run.math != null || run.unicode != null || run.time != null
+        val size = if (atomic) 1 else run.text.length
+        if (size > left) return buildList {
+            addAll(this@forSummaryLines.subList(0, index))
+            if (left > 0 && run.text[left].isLowSurrogate()) left--
+            if (left > 0) add(run.copy(text = run.text.take(left)))
+            add(Run("…"))
+        }
+        left -= size
+    }
+    return this
 }
 
 private fun Element.hidden() = hasClass("spoiler-content") || attr("aria-hidden") == "true" || hasAttr("hidden")

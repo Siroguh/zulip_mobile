@@ -750,6 +750,15 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         documents[signal.url] = Upload(signal.name, "image/svg+xml", null) {
             requireNotNull(javaClass.getResourceAsStream("/demo/${signal.name}"))
         }
+        documents["/user_uploads/1/demo/design/motion.md"] = Upload("motion.md", "text/markdown", null) {
+            """# Launch sequence
+
+            |Start with the [radio signal](${signal.url}).
+            |
+            |Then launch the rocket:
+            |user_uploads/1/demo/gifs/rocket.gif
+            """.trimMargin().byteInputStream()
+        }
         for ((name, size) in listOf("inter.png" to 41294L, "mono.png" to 14371L)) {
             seed(Upload(name, "image/png", size) { requireNotNull(javaClass.getResourceAsStream("/demo/$name")) }, shared - 60)
         }

@@ -38,7 +38,7 @@ internal fun ContentResolver.document(uri: Uri): Upload {
 
 @Composable
 internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String, call: (() -> Unit)?,
-                          chat: Conversation?, startAnother: ((LocalDraft) -> Unit)?, write: (() -> Unit)?, saved: SavedComposer?,
+                          chat: Conversation?, previewImages: Boolean, startAnother: ((LocalDraft) -> Unit)?, write: (() -> Unit)?, saved: SavedComposer?,
                           widget: (String) -> Unit, emoji: () -> Unit, gif: (() -> Unit)?, uploadLimitMiB: Int?, canAttach: Boolean,
                           format: (Format) -> Unit, pasteFormula: () -> Unit, pasteFormatted: () -> Unit, action: () -> Unit,
                           globalTime: () -> Unit, mention: () -> Unit, channelLink: () -> Unit,
@@ -146,10 +146,12 @@ internal fun ComposerMenu(store: WorkspaceStore, editing: Boolean, draft: String
                     if (widget != null) WidgetCard(widget)
                     else CompositionLocalProvider(LocalEditPreview provides editing) {
                         val author = store.client.me.takeIf { active.action }
-                        val body by produceState<MessageBody?>(null, active.html, author) {
-                            value = withContext(Dispatchers.Default) { MessageBody(active.html, actionAuthor = author) }
+                        key(store, active.html, author) {
+                            val body by produceState<MessageBody?>(null) {
+                                value = withContext(Dispatchers.Default) { MessageBody(active.html, actionAuthor = author) }
+                            }
+                            body?.let { ReviewBody(it, store.client.uploadHost, previewImages) } ?: LinearProgressIndicator(Modifier.fillMaxWidth())
                         }
-                        body?.let { MessageText(it, store.client.organization) } ?: LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                 }
             }

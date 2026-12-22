@@ -69,7 +69,13 @@ internal fun DraftSelectionDialog(library: Library, state: LibraryState, selecti
                                     MarkdownReview(entry.text, lines = if (confirming) null else 4, destination = entry.to,
                                         sourceToggle = confirming)
                                 }
-                                if (!confirming) Checkbox(checked, null, enabled = !state.busy)
+                                if (!confirming) {
+                                    Checkbox(checked, null, enabled = !state.busy)
+                                    if (entry.text.isNotBlank()) PreviewAction(entry) {
+                                        Text(destinationLabel(entry.to), style = type.titleSmall)
+                                        MarkdownReview(entry.text, destination = entry.to, sourceToggle = true)
+                                    }
+                                }
                             }
                             HorizontalDivider(color = palette.outlineVariant)
                         }

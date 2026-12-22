@@ -10,6 +10,7 @@ import androidx.activity.viewModels
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.SideEffect
@@ -24,6 +25,7 @@ import chat.rill.android.account.AndroidAlerts
 import chat.rill.android.account.SignIn
 import chat.rill.android.account.ShareAccount
 import chat.rill.android.ui.RillTheme
+import chat.rill.android.workspace.LocalAutoplayImages
 import chat.rill.android.workspace.WorkspaceView
 import chat.rill.core.Preference
 import chat.rill.core.Setting
@@ -100,23 +102,25 @@ class MainActivity : ComponentActivity() {
                 window.insetsController?.setSystemBarsAppearance(if (dark) 0 else bars, bars)
             }
             RillTheme(dark, device.options?.messageTypography) {
-                Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
-                    val store = session.workspace
-                    if (session.preview != null) LaunchScreen(requireNotNull(session.preview), session.accounts.first(), session.offlineFiles, model::dismissPreview)
-                    else if (store == null || session.adding) SignIn(session, model)
-                    else key(store) {
-                        val unreadElsewhere = session.accounts.drop(1).any { account ->
-                            counts[account.id]?.let { !it.failed && (it.total?.count ?: 0) > 0 } == true
+                CompositionLocalProvider(LocalAutoplayImages provides (device.options?.autoplayImages == true)) {
+                    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
+                        val store = session.workspace
+                        if (session.preview != null) LaunchScreen(requireNotNull(session.preview), session.accounts.first(), session.offlineFiles, model::dismissPreview)
+                        else if (store == null || session.adding) SignIn(session, model)
+                        else key(store) {
+                            val unreadElsewhere = session.accounts.drop(1).any { account ->
+                                counts[account.id]?.let { !it.failed && (it.total?.count ?: 0) > 0 } == true
+                            }
+                            WorkspaceView(store, session, model.pause(session.demo), unreadElsewhere,
+                                { model.chooseAccounts(true) }, { if (model.session.value.workspace === store) model.signOut() }, model::signInAgain,
+                                model::choosePanelAccount)
                         }
-                        WorkspaceView(store, session, model.pause(session.demo), unreadElsewhere,
-                            { model.chooseAccounts(true) }, { if (model.session.value.workspace === store) model.signOut() }, model::signInAgain,
-                            model::choosePanelAccount)
+                        if (session.choosing) AccountPicker(session, counts, { model.unreads.refresh(force = true) },
+                            model::switchAccount, model::removeOther, model::addAccount) {
+                            model.chooseAccounts(false)
+                        }
+                        ShareAccount(session, model)
                     }
-                    if (session.choosing) AccountPicker(session, counts, { model.unreads.refresh(force = true) },
-                        model::switchAccount, model::removeOther, model::addAccount) {
-                        model.chooseAccounts(false)
-                    }
-                    ShareAccount(session, model)
                 }
             }
         }

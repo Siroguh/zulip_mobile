@@ -46,40 +46,47 @@ internal fun SvgUploadPreview(file: Attachment) {
         val cache = downloads.svgPreviews
         var image by remember { mutableStateOf(cache.cached(file.url)) }
         var failed by remember { mutableStateOf(false) }
-        var visible by remember { mutableStateOf(false) }
-        var expanded by remember { mutableStateOf(false) }
-        val autoplay = LocalAutoplayImages.current
-        var playing by remember(autoplay) { mutableStateOf(autoplay) }
-        val active = visible && !expanded && foreground()
-        LaunchedEffect(active) {
-            if (active && !failed && image == null) {
-                image = cache.image(file.url)
-                failed = image == null
-            }
-        }
-        val ready = image
-        val ratio = (ready?.ratio ?: 1.6f).coerceIn(1f, 3f)
-        val label = stringResource(R.string.open_image, file.name)
+        val ratio = (image?.ratio ?: 1.6f).coerceIn(1f, 3f)
         Row(Modifier.widthIn(max = previewWidth(ratio) + 48.dp).fillMaxWidth()) {
             if (failed) {
                 TextButton({ downloads.open(file) }, Modifier.weight(1f)) { Text(stringResource(R.string.save_file)) }
-            } else Box(Modifier.weight(1f).aspectRatio(ratio).clip(control).background(palette.surfaceContainer)
-                .border(1.dp, palette.outlineVariant, control).onGloballyPositioned { visible = !it.boundsInWindow().isEmpty },
-                contentAlignment = Alignment.Center) {
-                if (active && ready != null) SvgImage(ready, playing, Modifier.matchParentSize()) { failed = true }
-                if (active && ready == null) CircularProgressIndicator(Modifier.size(24.dp))
-                Box(Modifier.matchParentSize().semantics { contentDescription = label }
-                    .clickable(enabled = ready != null) { expanded = true })
-                if (ready?.animation != null) Surface(Modifier.align(Alignment.TopEnd).padding(6.dp), shape = control,
-                    color = palette.surfaceContainerHigh) { SvgPlayback(playing) { playing = !playing } }
+            } else SvgPicture(file.name, image, Modifier.weight(1f).aspectRatio(ratio), failed = { failed = true }, load = {
+                image = cache.image(file.url)
+                failed = image == null
+            }) { close ->
+                TextButton({ close(); downloads.open(file) }) { Text(stringResource(R.string.save_file)) }
+                ShareAttachment(downloads, file)
             }
             ShareAttachment(downloads, file)
         }
-        if (expanded && ready != null && !failed) {
-            SvgViewer(file, ready, playing, toggle = { playing = !playing }, close = { expanded = false },
-                failed = { expanded = false; failed = true })
-        }
     }
+}
+
+/** Local readers supply a validated drawing directly, without a workspace or download actions. */
+@Composable
+internal fun SvgPicture(name: String, image: SvgPreview?, modifier: Modifier, failed: () -> Unit,
+                        open: (() -> Unit)? = null, load: (suspend () -> Unit)? = null,
+                        actions: @Composable (() -> Unit) -> Unit = {}) {
+    var visible by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(false) }
+    val autoplay = LocalAutoplayImages.current
+    var playing by remember(autoplay) { mutableStateOf(autoplay) }
+    val active = visible && !expanded && foreground()
+    val label = stringResource(R.string.open_image, name)
+    Box(modifier.clip(control).background(palette.surfaceContainer).border(1.dp, palette.outlineVariant, control)
+        .onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }, contentAlignment = Alignment.Center) {
+        if (active && image != null) SvgImage(image, playing, Modifier.matchParentSize(), failed)
+        if (active && image == null && load != null) {
+            LaunchedEffect(Unit) { load() }
+            CircularProgressIndicator(Modifier.size(24.dp))
+        }
+        Box(Modifier.matchParentSize().semantics { contentDescription = label }
+            .clickable(enabled = image != null, onClick = open ?: { expanded = true }))
+        if (image?.animation != null) Surface(Modifier.align(Alignment.TopEnd).padding(6.dp), shape = control,
+            color = palette.surfaceContainerHigh) { SvgPlayback(playing) { playing = !playing } }
+    }
+    if (expanded && image != null) SvgViewer(name, image, playing, toggle = { playing = !playing },
+        close = { expanded = false }, failed = { expanded = false; failed() }, actions = actions)
 }
 
 @Composable
@@ -93,17 +100,15 @@ private fun SvgPlayback(playing: Boolean, toggle: () -> Unit) {
 }
 
 @Composable
-private fun SvgViewer(file: Attachment, image: SvgPreview, playing: Boolean, toggle: () -> Unit,
-                      close: () -> Unit, failed: () -> Unit) {
-    val downloads = LocalDownloads.current
+private fun SvgViewer(name: String, image: SvgPreview, playing: Boolean, toggle: () -> Unit,
+                      close: () -> Unit, failed: () -> Unit, actions: @Composable (() -> Unit) -> Unit) {
     Dialog(close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize(), color = palette.surface) {
             Column(Modifier.safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Tool(R.drawable.ms_close, stringResource(R.string.close), close)
-                    Text(file.name, Modifier.weight(1f), style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    TextButton({ close(); downloads.open(file) }) { Text(stringResource(R.string.save_file)) }
-                    ShareAttachment(downloads, file)
+                    Text(name, Modifier.weight(1f), style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    actions(close)
                 }
                 HorizontalDivider(color = palette.outlineVariant)
                 var size by remember { mutableStateOf(IntSize.Zero) }
@@ -113,7 +118,7 @@ private fun SvgViewer(file: Attachment, image: SvgPreview, playing: Boolean, tog
                         scaleX = viewport.zoom; scaleY = viewport.zoom
                         translationX = viewport.offset.x; translationY = viewport.offset.y
                     }, failed)
-                    Box(Modifier.matchParentSize().semantics { contentDescription = file.name }
+                    Box(Modifier.matchParentSize().semantics { contentDescription = name }
                         .pointerInput(viewport) { detectTapGestures(onDoubleTap = {
                             viewport.transform(if (viewport.zoom == 1f) 3f else 0f, it)
                         }) }.pointerInput(viewport) { detectTransformGestures { focus, pan, scale, _ ->

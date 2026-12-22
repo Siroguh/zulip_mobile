@@ -68,7 +68,7 @@ private fun DeliveryEditor(item: Delivery, busy: Boolean, store: WorkspaceStore,
         }
         if (!features.editable(item)) {
             Text(stringResource(R.string.saved_edit_unavailable), style = type.bodySmall, color = palette.error)
-            MarkdownReview(item.content, item.rendered, widgets = !reminder, sourceToggle = true)
+            MarkdownReview(item.content, item.rendered, widgets = !reminder, images = !reminder, sourceToggle = true, destination = chat)
             if (features.reminders) TextButton({ edit(item.copy(content = "")) }, enabled = !busy) { Text(stringResource(R.string.remove_note)) }
             return@Column
         }
@@ -83,7 +83,7 @@ private fun DeliveryEditor(item: Delivery, busy: Boolean, store: WorkspaceStore,
                 Text("$count / $limit", style = type.labelSmall, color = if (count > limit) palette.error else palette.onSurfaceVariant)
             }
         }
-        DraftPreview(item.content, widgets = !reminder, destination = (item.target as? DeliveryTarget.Message)?.chat)
+        DraftPreview(item.content, widgets = !reminder, images = !reminder, destination = chat)
         if (reminder && !features.available(item.kind)) Text(stringResource(R.string.reminder_create_only), style = type.bodySmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton({
@@ -150,7 +150,7 @@ internal fun ScheduleDialog(store: WorkspaceStore, workspace: Workspace) {
             text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("${reclaim.label()}\n${timeLabel(reclaim.at, true)}", style = type.titleSmall)
                 Text(stringResource(R.string.unschedule_review))
-                MarkdownReview(reclaim.content, reclaim.rendered)
+                DeliveryReview(reclaim)
             } },
             confirmButton = { TextButton({ reclaiming = null; schedule.sendNow(reclaim) }) { Text(stringResource(R.string.unschedule_open)) } },
             dismissButton = { TextButton({ reclaiming = null }) { Text(stringResource(R.string.cancel)) } })
@@ -162,7 +162,7 @@ internal fun ScheduleDialog(store: WorkspaceStore, workspace: Workspace) {
             title = { Text(stringResource(R.string.cancel_delivery), style = type.titleLarge) },
             text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("${selected.label()}\n${timeLabel(selected.at, true)}")
-                MarkdownReview(selected.content, selected.rendered, widgets = selected.kind == ScheduleKind.Messages)
+                DeliveryReview(selected)
             } },
             confirmButton = { TextButton({ deleting = null; schedule.remove(selected) }) { Text(stringResource(R.string.unschedule), color = palette.error) } },
             dismissButton = { TextButton({ deleting = null }) { Text(stringResource(R.string.keep)) } })
@@ -237,6 +237,14 @@ internal fun ScheduleDialog(store: WorkspaceStore, workspace: Workspace) {
 }
 
 @Composable
+private fun DeliveryReview(item: Delivery, compact: Boolean = false) {
+    // A rendered reminder can include a quote whose author and visibility are unknown.
+    val chat = (item.target as? DeliveryTarget.Message)?.chat
+    if (compact) MarkdownSummary(item.content, item.rendered, widgets = chat != null, images = chat != null, destination = chat)
+    else MarkdownReview(item.content, item.rendered, widgets = chat != null, images = chat != null, destination = chat)
+}
+
+@Composable
 private fun Deliveries(state: ScheduleState, refresh: () -> Unit, edit: (Delivery) -> Unit, original: (Delivery) -> Unit,
                        sendNow: (Delivery) -> Unit, remove: (Delivery) -> Unit) {
     val list = rememberLazyListState()
@@ -258,8 +266,7 @@ private fun Deliveries(state: ScheduleState, refresh: () -> Unit, edit: (Deliver
                 }
                 if (item.failed) Text(stringResource(R.string.failed_delivery), style = type.labelMedium, color = palette.error)
                 Box(Modifier.padding(vertical = 10.dp)) {
-                    MarkdownReview(item.content, item.rendered, widgets = item.kind == ScheduleKind.Messages,
-                        sourceToggle = item.rendered != null && item.content.isNotBlank())
+                    DeliveryReview(item, compact = true)
                 }
                 if (item.kind == ScheduleKind.Messages) {
                     TextButton({ sendNow(item) }, enabled = !state.busy) { Text(stringResource(R.string.send_now)) }

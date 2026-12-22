@@ -12,7 +12,7 @@ internal const val svgByteLimit = 128 * 1024
 /** Base64 image resources only. The still contains no animation nodes, even for infinite loops. */
 class SvgPreview internal constructor(val still: String, val animation: String?, val ratio: Float)
 
-internal fun svgPreview(bytes: ByteArray): SvgPreview {
+fun svgPreview(bytes: ByteArray): SvgPreview {
     require(bytes.size in 1..svgByteLimit)
     // Parse characters, never a URL or a byte stream whose encoding an XML declaration can change.
     val source = bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")

@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.net.URI
 import java.time.ZoneId
 
@@ -44,9 +46,25 @@ internal fun MessageText(body: MessageBody, organization: String, alerts: List<S
 @Composable
 internal fun MessageSummary(message: Message, lines: Int, modifier: Modifier = Modifier, from: String? = null,
                             color: Color = Color.Unspecified) {
-    val runs = message.widget?.summaryRuns() ?: message.body.previewRuns
-    val prefix = if (from != null && !message.body.action) stringResource(R.string.preview, from, "") else ""
-    SummaryText(runs, lines, modifier, prefix, color)
+    val prefix = if (from != null) stringResource(R.string.preview, from, "") else ""
+    val widget = message.widget
+    if (widget != null) {
+        SummaryText(widget.summaryRuns(), lines, modifier, prefix, color)
+    } else key(message.id, message.html, message.match, message.previewsHidden, message.action, message.sender) {
+        // Parsing cold HTML can outlast a fling. Never show a previous row's text while it runs.
+        val summary by produceState<Pair<Boolean, List<Run>>?>(null) {
+            value = withContext(Dispatchers.Default) {
+                val body = message.body
+                body.action to body.compactRuns
+            }
+        }
+        val ready = summary
+        if (ready == null) Spacer(modifier.height(20.dp))
+        else {
+            val (action, runs) = ready
+            SummaryText(runs, lines, modifier, if (action) "" else prefix, color)
+        }
+    }
 }
 
 /** Summaries share typography with a message, but their entire row remains one tap target. */
@@ -54,7 +72,7 @@ internal fun MessageSummary(message: Message, lines: Int, modifier: Modifier = M
 internal fun SummaryText(source: List<Run>, lines: Int, modifier: Modifier = Modifier, prefix: String = "",
                          color: Color = Color.Unspecified, query: String = "") {
     val theme = LocalEmojiStyle.current
-    val runs = remember(source, theme) { theme.runs(source) }
+    val runs = remember(source, lines, theme) { theme.runs(source.forSummaryLines(lines)) }
     val math = inlineMath(runs)
     val clock = LocalClock.current
     val zone = ZoneId.systemDefault()
@@ -70,8 +88,13 @@ internal fun SummaryText(source: List<Run>, lines: Int, modifier: Modifier = Mod
                     run.math != null -> append(equation)
                     else -> appendDisplay(run, index, theme, run.time?.atZone(zone)?.let(clock::global))
                 }
-                if (start < length) styleRun(run, start, colors)
+                if (start < length) {
+                    styleRun(run, start, colors)
+                    if (run.href != null || run.mention != null || run.group != null)
+                        addStyle(SpanStyle(color = colors.secondary), start, length)
+                }
             }
+            if (runs.isEmpty()) append("…")
             markMatches(query, colors)
         }
     }
@@ -110,7 +133,8 @@ private fun AnnotatedString.Builder.appendDisplay(run: Run, index: Int, theme: E
 }
 
 @Composable
-internal fun BodyBlocks(blocks: List<Block>, organization: String, alerts: List<String> = emptyList()) {
+internal fun BodyBlocks(blocks: List<Block>, organization: String, alerts: List<String> = emptyList(),
+                        savedImage: (@Composable (InlineImage) -> Unit)? = null) {
     // At large font sizes even a short inline formula may need its own scrollable row.
     val hasMath = remember(blocks) { blocks.any { it is Block.Paragraph && it.spans.any { span -> span.math != null } } }
     var width by remember { mutableIntStateOf(0) }
@@ -127,16 +151,16 @@ internal fun BodyBlocks(blocks: List<Block>, organization: String, alerts: List<
                 ParagraphText(block.spans, organization, alerts, style, width)
                 if (!LocalReadOnly.current) for (span in block.spans) span.image?.let { MessageImage(it, organization) }
             }
-            is Block.ImagePreview -> if (!LocalReadOnly.current) MessageImage(block.image, organization)
+            is Block.ImagePreview -> if (LocalReadOnly.current) savedImage?.invoke(block.image) else MessageImage(block.image, organization)
             is Block.LinkPreview -> if (!LocalReadOnly.current) LinkCard(block, organization)
             is Block.Item -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(block.marker, style = messageType.bodyLarge, color = palette.onSurfaceVariant)
-                BodyBlocks(block.body, organization, alerts)
+                BodyBlocks(block.body, organization, alerts, savedImage)
             }
             is Block.Quote -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.width(3.dp).fillMaxHeight().background(palette.outline, control))
                 CompositionLocalProvider(LocalContentColor provides palette.onSurfaceVariant) {
-                    BodyBlocks(block.body, organization, alerts)
+                    BodyBlocks(block.body, organization, alerts, savedImage)
                 }
             }
             is Block.Code -> CodeBlock(block)
@@ -152,7 +176,7 @@ internal fun BodyBlocks(blocks: List<Block>, organization: String, alerts: List<
                     }
                     if (open) {
                         HorizontalDivider(color = palette.outlineVariant)
-                        Box(Modifier.padding(12.dp)) { BodyBlocks(block.body, organization, alerts) }
+                        Box(Modifier.padding(12.dp)) { BodyBlocks(block.body, organization, alerts, savedImage) }
                     }
                 }
             }

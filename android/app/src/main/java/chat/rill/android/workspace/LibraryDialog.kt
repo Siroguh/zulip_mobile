@@ -144,7 +144,7 @@ private fun SavedRow(entry: SavedText, state: LibraryState, library: Library, ch
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
         Text(entry.label(), style = type.titleSmall, color = palette.onSurface)
         if (entry is SavedText.Draft) Text(timeLabel(entry.timestamp, true), style = type.labelSmall)
-        MarkdownReview(entry.text, destination = (entry as? SavedText.Draft)?.to ?: chat)
+        MarkdownSummary(entry.text, destination = (entry as? SavedText.Draft)?.to ?: chat)
         if (entry is SavedText.Draft && LocalSavedFeatures.current.serverDrafts) {
             TextButton({ library.changeDestination(entry) }, enabled = !state.busy && state.problem == null) {
                 Text(stringResource(R.string.change_destination))

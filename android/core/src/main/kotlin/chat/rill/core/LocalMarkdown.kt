@@ -5,7 +5,7 @@ import java.time.OffsetDateTime
 // Used only for immediate local display and the demo. Zulip's HTML replaces this on delivery.
 internal fun String.escaped() = replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 // Match code, links, mentions and math as units so their contents cannot close an outer style.
-private val token = Regex("""`([^`]+)`|<time:([^>]+)>|\[([^\]]*)]\(((?:https?://|/?user_uploads/|/?#narrow/)[^\s)]+)\)|\\([\\`*~])|(\*+)|(~{2,})|(?<![^\s'"({\[<])@(_?)(?:\*\*([^*|]+)(?:\|(\d+))?\*\*|\*([^*]+)\*)|(?<![^\s'"({/<])#\*\*([^*>]+)(?:>([^*]*?)(?:@([0-9]+))?)?\*\*|\$\$(.+?)\$\$""")
+private val token = Regex("""`([^`]+)`|<time:([^>]+)>|!?\[([^\]]*)]\(((?:https?://|/?user_uploads/|/?#narrow/)[^\s)]+)(?:\s+(?:"[^"]*"|'[^']*'))?\)|\\([\\`*~])|(\*+)|(~{2,})|(?<![^\s'"({\[<])@(_?)(?:\*\*([^*|]+)(?:\|(\d+))?\*\*|\*([^*]+)\*)|(?<![^\s'"({/<])#\*\*([^*>]+)(?:>([^*]*?)(?:@([0-9]+))?)?\*\*|\$\$(.+?)\$\$|(?<!\S)((?:https://[^/\s]+/|/)?user_uploads/\S+)""")
 
 private data class EmphasisOpening(val offset: Int, val marker: Char, var width: Int)
 
@@ -93,6 +93,12 @@ private fun inlineMarkdown(line: String, directory: Collection<UserGroup>, custo
             groups[5].isNotEmpty() -> append(groups[5])
             groups[6].isNotEmpty() || groups[7].isNotEmpty() -> emphasis(line, match, styles)
             groups[15].isNotEmpty() -> append(localMath(groups[15], display = false))
+            groups[16].isNotEmpty() -> {
+                // Preserve the entire bare address (including query and fragment) as
+                // text and target. The workspace validates the origin before preview.
+                val url = groups[16].escaped()
+                append("<a href=\"$url\">$url</a>")
+            }
             groups[12].isNotEmpty() -> {
                 val name = groups[12]
                 val topic = match.groups[13]?.value

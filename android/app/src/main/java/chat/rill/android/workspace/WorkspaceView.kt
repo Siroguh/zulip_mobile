@@ -82,7 +82,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, un
         LocalAccountKinds provides guests.value.accountKinds,
         LocalWebsite provides website,
         LocalPanelAccount provides choosePanelAccount,
-        LocalReviewImages provides state.previews.images,
+        LocalReviewImages provides state.canPreviewUploads(null), LocalReviewWorkspace provides state,
         LocalReviewRenderer provides remember(store, state.subscriptions, preferences.emoticons, emoji, linkifiers, state.permissionVersion) {
             { destination: Conversation? -> store.localRenderer(destination) }
         },
@@ -107,7 +107,12 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, un
             val account = session.accounts.firstOrNull()?.let { "${it.email} · ${it.id.origin.removePrefix("https://")}" }
                 ?: store.client.organization
             key(panel.anchor, panel.sharedText, panel.scheduled?.id, panel.serverDraft?.id) {
-                QuoteDialog(panel, store.quotes, state, store.client.me, account, store.schedule, store.library)
+                val from = panel.moving?.chat ?: panel.serverDraft?.to ?: (panel.scheduled?.target as? DeliveryTarget.Message)?.chat
+                // Selected excerpts are literal text; a displayed URL can differ from its target.
+                val images = panel.excerpt == null && state.canPreviewUploads(from) && state.canPreviewUploads(panel.destination)
+                CompositionLocalProvider(LocalReviewImages provides images) {
+                    QuoteDialog(panel, store.quotes, state, store.client.me, account, store.schedule, store.library)
+                }
             }
         }
     }

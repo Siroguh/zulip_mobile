@@ -9,6 +9,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,6 +29,8 @@ import chat.rill.android.account.isLocalClient
 import chat.rill.android.ui.*
 import chat.rill.core.*
 import chat.rill.server.OpenCode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversation, expanded: Boolean,
@@ -54,6 +57,8 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
     var connecting by remember { mutableStateOf(false) }
     var attempted by remember { mutableStateOf(false) }
     val busy = writing.saving
+    val images = LocalReviewImages.current && state.canPreviewUploads(chat)
+    val host = store.client.uploadHost
     val demo = LOCAL_WORKSPACES && isLocalClient(store.client)
     val preview = remember(link) { OpenCode.pairingOrigin(link) }
     LaunchedEffect(connecting, writing) {
@@ -102,18 +107,21 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
                                 writer.compose(chat, instruction)
                             }
                         }
+                        if (images && instruction.mayContainUpload()) key(store, writing.origin, chat.key) {
+                            WriterReview(instruction, host, images, input = true)
+                        }
                         writing.version?.let { Text(stringResource(R.string.writer_connected, it), style = type.bodyMedium) }
                     } else {
                         Text(request.label, style = type.titleSmall)
                         if (!here) Text(stringResource(R.string.writer_elsewhere))
                         else {
-                            LocalReading {
+                            key(store, request.id) {
                                 Surface(shape = control, color = palette.surfaceContainerHigh) {
                                     Box(Modifier.padding(12.dp)) {
-                                        MarkdownReview(request.instruction, widgets = false, sourceAction = writerSourceAction)
+                                        WriterReview(request.instruction, host, images)
                                     }
                                 }
-                                request.result?.let { MarkdownReview(it, sourceAction = writerSourceAction) }
+                                request.result?.let { WriterReview(it, host, images, answer = true) }
                             }
                             if (request.result == null && writing.issue == null) {
                                 LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -153,6 +161,47 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
             writer.disconnect()
         } },
         dismissButton = { WriterAction(R.drawable.ms_close, R.string.cancel) { deleting = false } })
+}
+
+private class WriterPreview(val body: MessageBody, val widget: MessageWidget?, val uploads: List<Attachment>)
+
+/** Keep generated Markdown, mentions, links and code inside the offline reader.
+ * Only a separate, user-selected canonical upload can reach workspace downloads. */
+@Composable
+private fun WriterReview(text: String, host: String, images: Boolean, input: Boolean = false, answer: Boolean = false) {
+    key(text, host) {
+        var source by remember { mutableStateOf(false) }
+        Column(Modifier.fillMaxWidth()) {
+            if (source) SelectionContainer { Text(text, style = messageType.bodyMedium, fontFamily = mono) }
+            else {
+                val preview by produceState<WriterPreview?>(null) {
+                    value = withContext(Dispatchers.Default) {
+                        val body = MessageBody(localMarkdown(text, imagePreviews = false))
+                        val widget = if (answer) widgetCommand(text) else null
+                        WriterPreview(body, widget, if (widget == null) body.reviewUploadChoices(host) else emptyList())
+                    }
+                }
+                preview?.let { ready ->
+                    if (!input) LocalReading {
+                        when {
+                            ready.widget != null -> WidgetCard(ready.widget)
+                            ready.body.blocks.isEmpty() -> Text(text, style = messageType.bodyMedium)
+                            else -> SelectionContainer { MessageText(ready.body, "") }
+                        }
+                    }
+                    if (images) for (file in ready.uploads) key(file) {
+                        var load by remember { mutableStateOf(false) }
+                        if (load) UploadPreview(file, InlineImage(file.url, "", null), host, fallback = true)
+                        else TextButton({ load = true }) {
+                            val name = file.name.filterNot { it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069' }
+                            Text(stringResource(R.string.writer_load_image, name, host))
+                        }
+                    }
+                }
+            }
+            if (!input) writerSourceAction(source) { source = !source }
+        }
+    }
 }
 
 @Composable

@@ -12,12 +12,23 @@ fun previewUpload(href: String, organization: String): Attachment? {
     return file.takeIf { it.isImage || it.name.endsWith(".svg", ignoreCase = true) }
 }
 
-/** A presentation copy for live rows only. Keep the server's text, gallery, print and
+/** A presentation copy for live rows. Keep the server's text, gallery, print and
  * offline representations independent of automatic original-image loading. */
 fun MessageBody.liveBlocks(organization: String): List<Block> =
     if (allowUploadPreviews) UploadPreviews(organization).section(blocks) else blocks
 
-private class UploadPreviews(val organization: String) {
+/** Only this filtered copy may opt a review into original downloads. A null result
+ * means render the original text with all media disabled, including embedded images. */
+fun MessageBody.uploadReviewBlocks(organization: String): List<Block>? =
+    if (allowUploadPreviews) UploadPreviews(organization, uploadsOnly = true).section(blocks) else null
+
+/** Local, untrusted text gets a separate list of explicit choices. Never expose a
+ * spoiler's files or pass any source, link, thumbnail or label to a download client. */
+fun MessageBody.reviewUploadChoices(organization: String): List<Attachment> =
+    uploadReviewBlocks(organization)?.visibleLinks {}.orEmpty().asSequence()
+        .mapNotNull { previewUpload(it, organization) }.distinctBy { it.url }.take(MESSAGE_IMAGE_LIMIT).toList()
+
+private class UploadPreviews(val organization: String, val uploadsOnly: Boolean = false) {
     private val shown = mutableSetOf<String>()
     private var remaining = MESSAGE_IMAGE_LIMIT
 
@@ -76,7 +87,7 @@ private class UploadPreviews(val organization: String) {
                 }
                 is Block.LinkPreview -> {
                     if (block.thumbnail.isBlank()) add(block)
-                    else if (remaining == 0) add(block.copy(thumbnail = ""))
+                    else if (uploadsOnly || remaining == 0) add(block.copy(thumbnail = ""))
                     else { remaining--; add(block) }
                 }
                 is Block.Table -> {
@@ -105,7 +116,7 @@ private class UploadPreviews(val organization: String) {
     }
 
     private fun linked(image: InlineImage?): InlineImage? {
-        if (remaining == 0 || image == null || image.src.isBlank()) return null
+        if (uploadsOnly || remaining == 0 || image == null || image.src.isBlank()) return null
         if (LinkedMedia.from(image, organization) == null && LinkedGif.from(image, organization) == null) return null
         remaining--
         return image

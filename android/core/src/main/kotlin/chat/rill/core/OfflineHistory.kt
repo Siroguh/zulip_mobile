@@ -215,7 +215,7 @@ class OfflineHistory internal constructor(private val client: ChatClient, privat
     private var selectedFiles: FileSelection? = null
     private var retainedFiles: Set<java.util.UUID>? = if (storage?.hasFiles == true) null else emptySet()
     val files: OfflineFiles get() = checkNotNull(storage).files
-    private val organization = client.webOrigin.removePrefix("https://")
+    val organization = client.uploadHost
     val transfers = OfflineTransfers(client, scope, state, now, { connected }) { next, payload ->
         writeSelection(requireNotNull(mutable.value.size), next, optimistic = payload == null, payload = payload)
     }

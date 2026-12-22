@@ -48,7 +48,8 @@ internal fun EditMessageDialog(view: Inspection, state: Workspace, store: Worksp
                 }
             } else {
                 Text(stringResource(R.string.edit_expired), style = type.bodySmall, color = palette.error)
-                MarkdownReview(text, sourceToggle = true)
+                MarkdownReview(text, sourceToggle = true, destination = message?.conversation,
+                    images = message?.let(state::canPreviewLinkedMedia) == true)
             }
             state.problem?.let { ProblemText(it) }
         } }, confirmButton = { TextButton(::save, enabled = canSave) { Text(stringResource(R.string.save)) } },

@@ -18,16 +18,52 @@ data class OfflineBlob(val id: UUID, val size: Int) {
 data class OfflineAttachment(val name: String, val fingerprint: String, val saved: OfflineBlob? = null,
                              internal val path: String? = null)
 
+private fun Attachment.fingerprint() = MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).toHexString()
+
+// The name can appear in the system's export picker. Disallow path components
+// and direction overrides that could disguise the extension.
+fun safeOfflineName(name: String) = name.isNotBlank() && name.length <= 255 && name != "." && name != ".." &&
+    name.none { it.isISOControl() || it == '/' || it == '\\' || it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069' }
+
 internal fun Message.offlineAttachments(organization: String): List<OfflineAttachment> {
     if (widget != null || match != null || !html.mayContainUpload()) return emptyList()
-    return body.uploads(organization)
-        .filter { it.url.length <= 2048 && it.name.length <= 255 }.take(16).map { file ->
-            val digest = MessageDigest.getInstance("SHA-256").digest(file.url.toByteArray()).toHexString()
-            OfflineAttachment(file.name, digest, path = file.url)
+    // The presentation pass also recognizes standalone paths split across styled runs.
+    // Only collect visible links; never use thumbnail metadata or walk into a spoiler.
+    return body.liveBlocks(organization).visibleLinks {}.asSequence()
+        .mapNotNull { uploadLink(it, organization) }.distinctBy { it.url }
+        .filter { it.url.length <= 2048 && safeOfflineName(it.name) }.take(16).map { file ->
+            OfflineAttachment(file.name, file.fingerprint(), path = file.url)
         }.toList()
 }
 
 val OfflineCopy.savedFiles get() = buildList { for (row in rows) row.files.mapNotNullTo(this) { it.saved } }
+
+/** A reader only has the current manifest and its account-bound blob store. Reopened
+ * records have no URL, so match the canonical original exactly, even across messages. */
+class OfflineMedia(val copy: OfflineCopy, private val files: OfflineFiles, val organization: String,
+                   private val now: () -> Long = { System.currentTimeMillis() / 1000 }) {
+    private val selected = copy.rows.flatMap { row -> row.files.filter { it.saved != null } }
+    val saved = selected.mapNotNull { it.saved }
+
+    fun available() = copy.available(now())
+
+    // Keep the labels of named links. The shared presentation pass places each
+    // distinct upload beside its link and applies the same image budget to spoilers.
+    fun markdown(text: String) = MessageBody(localMarkdown(text, imagePreviews = false)).liveBlocks(organization)
+
+    fun image(original: String): OfflineAttachment? {
+        if (!available()) return null
+        val target = previewUpload(original, organization) ?: return null
+        val fingerprint = target.fingerprint()
+        return selected.find { it.name == target.name && it.fingerprint == fingerprint }
+    }
+
+    suspend fun read(file: OfflineAttachment): ByteArray {
+        require(available() && file in selected)
+        val blob = requireNotNull(file.saved)
+        return files.read(blob).also { require(it.size == blob.size && available()) }
+    }
+}
 
 /** Reuse only a selection still attached to the same visible message, conversation and upload. */
 internal class FileSelection(copy: OfflineCopy) {

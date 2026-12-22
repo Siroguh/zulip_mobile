@@ -8,6 +8,7 @@ import chat.rill.core.OfflineSize
 import chat.rill.core.Person
 import chat.rill.core.ReadingPlace
 import chat.rill.core.Tab
+import chat.rill.core.safeOfflineName
 import org.json.JSONArray
 import java.util.UUID
 
@@ -52,7 +53,7 @@ internal object OfflineRecords {
                 require(ids.add(blob.id) && ids.size <= OfflineBlob.maxFiles && total <= OfflineBlob.maxTotal)
                 val name = item.getString(0)
                 val fingerprint = item.getString(1)
-                require(name.isNotBlank() && name.length <= 255 && name.none { it.isISOControl() || it == '/' || it == '\\' })
+                require(safeOfflineName(name))
                 require(fingerprint.matches(Regex("[0-9a-f]{64}")))
                 OfflineAttachment(name, fingerprint, blob)
             }

@@ -61,7 +61,7 @@ fun SignIn(session: Session, model: SessionModel) {
     if (reading && session.offline != null && !session.busy) {
         val account = session.accounts.firstOrNull() ?: return
         OfflineDialog(session.offline, session.offlineReplies, "${account.email} · ${account.id.origin.removePrefix("https://")}",
-            files = session.offlineFiles) { reading = false }
+            files = session.offlineFiles, organization = account.id.origin.removePrefix("https://")) { reading = false }
         return
     }
     val focus = LocalFocusManager.current

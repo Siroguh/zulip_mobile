@@ -13,6 +13,7 @@
     <string name="writer_test">Test connection</string>
     <string name="writer_connected">Connected · OpenCode %1$s</string>
     <string name="writer_prompt">Instruction</string>
+    <string name="writer_load_image">Load image %1$s from %2$s</string>
     <string name="writer_generate">Generate draft</string>
     <string name="writer_starting">Connecting to OpenCode…</string>
     <string name="writer_queued">OpenCode is writing…</string>

@@ -94,7 +94,7 @@ class OfflineRecordsTest {
     @Test fun `reject duplicate files unsafe names and selections above either budget`() {
         fun item(size: Int) = OfflineAttachment("file.txt", "c".repeat(64), OfflineBlob(UUID.randomUUID(), size))
         val file = item(2)
-        for (files in listOf(listOf(file, file), listOf(file.copy(name = "../test")), List(9) { item(1) },
+        for (files in listOf(listOf(file, file), listOf(file.copy(name = "../test")), listOf(file.copy(name = "fake\u202egif.svg")), List(9) { item(1) },
             List(5) { item(OfflineBlob.maxBytes) })) {
             val row = OfflineRow(12, topic.key, "title", "Sam", 4, "Download", true, files)
             val bytes = OfflineRecords.encode(OfflineCopy(10, listOf(row), mapOf(topic.key to topic)))

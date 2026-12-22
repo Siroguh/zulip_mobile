@@ -48,12 +48,24 @@ class LinkedMedia private constructor(val organization: String, val path: String
     }
 }
 
-/** Only live message rows opt in. Revealing a muted author's text doesn't opt into media. */
-fun Workspace.canPreviewLinkedMedia(message: Message): Boolean {
-    if (!mutesLoaded || !previews.images || message.id <= 0 || message.collapsed || message.previewsHidden ||
-        message.widget != null || message.sender.id in mutedUsers) return false
-    return when (val chat = message.conversation) {
+/** A snippet or a draft without a destination still needs the account's preview policy. */
+fun Workspace.canPreviewUploads(chat: Conversation?): Boolean {
+    if (!mutesLoaded || !previews.images) return false
+    return when (chat) {
+        null -> true
         is Conversation.Direct -> chat.people.none { it.id in mutedUsers }
         is Conversation.Thread -> chat.visibility(policies, subscriptions) != TopicVisibility.Muted
     }
+}
+
+/** Revealing a muted author's text doesn't opt into media. */
+fun Workspace.canPreviewLinkedMedia(message: Message) = message.id > 0 && !message.collapsed && !message.previewsHidden &&
+    message.widget == null && message.sender.id !in mutedUsers && canPreviewUploads(message.conversation)
+
+/** Forward and report dialogs keep snapshots. An edit, move or change of visibility
+ * must not keep an old file loading after it leaves the transcript. */
+fun Workspace.canPreviewReview(message: Message): Boolean {
+    val latest = transcriptMessage(message.id) ?: return false
+    return canPreviewLinkedMedia(message) && canPreviewLinkedMedia(latest) && latest.sender.id == message.sender.id &&
+        latest.html == message.html && latest.match?.content == message.match?.content && latest.conversation.key == message.conversation.key
 }

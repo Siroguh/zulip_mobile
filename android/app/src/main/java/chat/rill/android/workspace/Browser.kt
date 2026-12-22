@@ -171,8 +171,10 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                 }
             } }, confirmButton = { TextButton(close) { Text(stringResource(R.string.close)) } })
     } else if (participantsFor != null) LaunchedEffect(participantsFor) { participantsFor = null }
-    @Composable fun Options(chat: Conversation.Thread, anchor: Long?, menu: Boolean, show: (Boolean) -> Unit) {
+    @Composable fun Options(chat: Conversation.Thread, anchor: Long?, menu: Boolean, show: (Boolean) -> Unit,
+                            preview: (() -> Unit)? = null) {
         TopicOptions(chat, state, level, dispatch, anchor, menu, show) { close ->
+            PreviewItem(preview)
             if (recent && rows.any { it.latest.conversation.key == chat.key && it.participants.isNotEmpty() }) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.recent_participants)) }, onClick = { close(); participantsFor = chat.key })
             }
@@ -278,10 +280,11 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                 fun rows(rows: List<UnreadRow>, grouped: Boolean = false) {
                     items(rows, key = { it.chat.key }) { entry ->
                         val preview = previews[entry.last]?.takeIf { it.conversation.key == entry.chat.key && it.unread }
-                        ConversationRow(preview, true, me, availability = availability, count = entry,
+                        ConversationRow(preview, true, me, preview != null && state.canPreviewLinkedMedia(preview),
+                            availability = availability, count = entry,
                             modifier = rowKeys(entry.chat),
                             visibility = entry.chat.visibility(state.policies, state.subscriptions), grouped = grouped, mark = markChat(entry.chat),
-                            options = { chat, menu, show -> Options(chat, entry.last, menu, show) }) {
+                            options = { chat, menu, show, open -> Options(chat, entry.last, menu, show, open) }) {
                             dispatch(Action.OpenUnread(entry.chat.key))
                         }
                     }
@@ -377,11 +380,12 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
             } else {
                 items(rows, key = { it.latest.conversation.key }) { row ->
                     val match = row.match?.takeIf { it.message.id > 0 && !it.message.collapsed && it.message.conversation.key !in state.topicMoves }
-                    ConversationRow(row.latest, row.unread, me, availability = availability, count = row.count, visibility = row.visibility,
+                    ConversationRow(row.latest, row.unread, me, state.canPreviewLinkedMedia(match?.message ?: row.latest),
+                        availability = availability, count = row.count, visibility = row.visibility,
                         modifier = rowKeys(row.latest.conversation), match = match,
                         participants = row.participants, showParticipants = { participantsFor = row.latest.conversation.key },
                         mark = row.count?.let { markChat(it.chat) },
-                        options = { chat, menu, show -> Options(chat, row.latest.id.takeIf { it > 0 }, menu, show) }) {
+                        options = { chat, menu, show, open -> Options(chat, row.latest.id.takeIf { it > 0 }, menu, show, open) }) {
                         if (match != null) dispatch(Action.OpenMatch(state.visit, match)) else dispatch(Action.Open(row.latest.conversation))
                     }
                 }
@@ -491,14 +495,29 @@ private fun RowCounter(count: Int, mentions: Int, label: String, mark: (() -> Un
 }
 
 @Composable
-private fun ConversationRow(message: Message?, unread: Boolean, me: Person,
+private fun PreviewItem(open: (() -> Unit)?) {
+    if (open != null) DropdownMenuItem(text = { Text(stringResource(R.string.preview_message)) }, onClick = open)
+}
+
+@Composable
+private fun ConversationRow(message: Message?, unread: Boolean, me: Person, images: Boolean,
                             modifier: Modifier = Modifier, match: LocalMatch? = null,
                             participants: List<Person> = emptyList(), showParticipants: () -> Unit = {},
                             availability: AvailabilityState? = null, count: UnreadRow? = null,
                             visibility: TopicVisibility? = null, grouped: Boolean = false,
-                            mark: (() -> Unit)?, options: @Composable (Conversation.Thread, Boolean, (Boolean) -> Unit) -> Unit, onClick: () -> Unit) {
+                            mark: (() -> Unit)?, options: @Composable (Conversation.Thread, Boolean, (Boolean) -> Unit, (() -> Unit)?) -> Unit,
+                            onClick: () -> Unit) {
     val chat = count?.chat ?: requireNotNull(message).conversation
     var menu by remember(chat.key) { mutableStateOf(false) }
+    val muted = LocalMutedUsers.current
+    val target = (match?.message ?: message)?.takeUnless { it.collapsed || it.sender.id in muted || chat.mutedDirect(muted) }
+    var reviewing by remember(target) { mutableStateOf(false) }
+    if (reviewing && target != null) PreviewDialog({ reviewing = false }) { ReviewListedMessage(target, images) }
+    fun openPreview() {
+        menu = false
+        reviewing = true
+    }
+    val preview = if (target == null) null else ::openPreview
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         val label = stringResource(if (chat is Conversation.Thread) R.string.topic_actions else R.string.conversation_actions)
         ConversationSummary(Modifier.weight(1f).combinedClickable(onClick = onClick, onLongClickLabel = label,
@@ -506,11 +525,12 @@ private fun ConversationRow(message: Message?, unread: Boolean, me: Person,
             chat, message, unread, me, availability, count, visibility, grouped, match, participants)
         if (count != null) RowCounter(count.count, count.mentions,
             stringResource(R.string.mark_destination_read, destinationLabel(chat)), mark)
-        if (chat is Conversation.Thread) options(chat, menu) { menu = it }
+        if (chat is Conversation.Thread) options(chat, menu, { menu = it }, preview)
         else Box {
             Tool(R.drawable.ms_more_vert, label) { menu = true }
             DropdownMenu(menu, { menu = false }, containerColor = palette.surface) {
                 CopyLinkItem(Screen.Thread(chat), null) { menu = false }
+                PreviewItem(preview)
                 if (participants.isNotEmpty()) DropdownMenuItem(text = { Text(stringResource(R.string.recent_participants)) },
                     onClick = { menu = false; showParticipants() })
                 if (mark != null) DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_read)) }, onClick = { menu = false; mark() })

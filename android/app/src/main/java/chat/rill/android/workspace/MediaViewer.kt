@@ -159,7 +159,7 @@ private fun ColumnScope.Preview(downloads: Downloads, file: Attachment, original
 }
 
 @Composable
-private fun ColumnScope.ZoomableImage(picture: UploadImage, label: String) {
+internal fun ColumnScope.ZoomableImage(picture: UploadImage, label: String) {
     val image = picture.bitmap
     var zoom by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }

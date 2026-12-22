@@ -1,12 +1,9 @@
 package chat.rill.android.account
 
 import android.content.ContentResolver
-import android.graphics.ImageDecoder
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -15,24 +12,20 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
-import chat.rill.android.workspace.decodeImage
-import chat.rill.android.workspace.LocalThumbnails
-import chat.rill.android.workspace.MarkdownReview
 import chat.rill.core.*
-import java.nio.ByteBuffer
 import java.util.UUID
 import kotlinx.coroutines.*
 
 @Composable
-internal fun OfflineFileActions(copy: OfflineCopy, row: OfflineRow, saved: List<OfflineBlob>, files: OfflineFiles,
-                               history: OfflineHistory?) {
+internal fun OfflineFileActions(media: OfflineMedia, row: OfflineRow, history: OfflineHistory?) {
+    val copy = media.copy
+    val saved = media.saved
     val context = LocalContext.current
     val transfer = history?.transfers?.state?.collectAsStateWithLifecycle()?.value
     val state = history?.state?.collectAsStateWithLifecycle()?.value
@@ -49,7 +42,7 @@ internal fun OfflineFileActions(copy: OfflineCopy, row: OfflineRow, saved: List<
         if (blob == null && !connected) continue
         val active = transfer?.takeIf { it.message == row.id && it.fingerprint == file.fingerprint }
         HorizontalDivider(color = palette.outlineVariant)
-        if (blob != null) OfflineImage(copy, file, files) { opened = blob.id }
+        if (blob != null) OfflineImage(media, file) { opened = blob.id }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(file.name, Modifier.weight(1f), style = type.titleSmall)
             if (blob == null) {
@@ -66,7 +59,7 @@ internal fun OfflineFileActions(copy: OfflineCopy, row: OfflineRow, saved: List<
         if (active?.tooLarge == true) Text(stringResource(R.string.offline_file_large), color = palette.error)
         active?.problem?.let { ProblemText(it) }
         if (blob != null && opened == blob.id) key(blob.id) {
-            OfflineFileDialog(copy, file.name, blob, files, ready, remove = {
+            OfflineFileDialog(media, file, ready, remove = {
                 opened = null
                 history?.transfers?.change(copy, row, file)
             }, close = { opened = null })
@@ -75,35 +68,11 @@ internal fun OfflineFileActions(copy: OfflineCopy, row: OfflineRow, saved: List<
 }
 
 @Composable
-internal fun OfflineImage(copy: OfflineCopy, file: OfflineAttachment, files: OfflineFiles, open: (() -> Unit)? = null) {
-    val blob = file.saved ?: return
-    if (!Attachment(file.name, "").isImage) return
-    val cache = LocalThumbnails.current
-    val id = blob.id.toString()
-    var bitmap by remember(cache, id) { mutableStateOf(cache.get(id)) }
-    LaunchedEffect(cache, files, blob) {
-        if (bitmap != null) return@LaunchedEffect
-        try {
-            val bytes = files.read(blob)
-            require(bytes.size == blob.size && copy.available(System.currentTimeMillis() / 1000))
-            val image = decodeImage(ImageDecoder.createSource(ByteBuffer.wrap(bytes)), maxSide = 720)
-            ensureActive()
-            cache.put(id, image)
-            bitmap = image
-        } catch (_: Exception) { ensureActive() } // Open still provides details and recovery.
-    }
-    bitmap?.let { image ->
-        val action = if (open == null) Modifier else Modifier.clickable(onClickLabel = stringResource(R.string.open_image, file.name), onClick = open)
-        Image(image, file.name, Modifier.fillMaxWidth().heightIn(max = 200.dp).then(action))
-    }
-}
-
-@Composable
-private fun OfflineFileDialog(copy: OfflineCopy, name: String, blob: OfflineBlob, files: OfflineFiles,
-                              canRemove: Boolean, remove: () -> Unit, close: () -> Unit) {
+private fun OfflineFileDialog(media: OfflineMedia, file: OfflineAttachment, canRemove: Boolean,
+                              remove: () -> Unit, close: () -> Unit) {
+    val name = file.name
     var data by remember { mutableStateOf<ByteArray?>(null) }
     var failed by remember { mutableStateOf(false) }
-    var image by remember { mutableStateOf<ImageBitmap?>(null) }
     var text by remember { mutableStateOf<String?>(null) }
     var exporting by remember { mutableStateOf(false) }
     var result by remember { mutableIntStateOf(0) }
@@ -115,7 +84,7 @@ private fun OfflineFileDialog(copy: OfflineCopy, name: String, blob: OfflineBlob
             exporting = true
             result = try {
                 withContext(Dispatchers.IO) {
-                    require(uri.scheme == ContentResolver.SCHEME_CONTENT && copy.available(System.currentTimeMillis() / 1000))
+                    require(uri.scheme == ContentResolver.SCHEME_CONTENT && media.available())
                     requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
                 }
                 R.string.file_saved
@@ -123,14 +92,13 @@ private fun OfflineFileDialog(copy: OfflineCopy, name: String, blob: OfflineBlob
             exporting = false
         }
     }
-    LaunchedEffect(files, blob) {
+    LaunchedEffect(file) {
         val bytes = try {
-            files.read(blob).also { require(it.size == blob.size && copy.available(System.currentTimeMillis() / 1000)) }
+            media.read(file)
         } catch (_: Exception) { ensureActive(); failed = true; return@LaunchedEffect }
         data = bytes
         try {
-            if (Attachment(name, "").isImage) image = decodeImage(ImageDecoder.createSource(ByteBuffer.wrap(bytes)))
-            else if (bytes.size <= 64 * 1024 && name.substringAfterLast('.').lowercase() in setOf("txt", "md", "csv", "json", "log")) {
+            if (bytes.size <= 64 * 1024 && name.substringAfterLast('.').lowercase() in setOf("txt", "md", "csv", "json", "log")) {
                 text = bytes.decodeToString(throwOnInvalidSequence = true)
             }
         } catch (_: Exception) { ensureActive() } // The original can still be exported.
@@ -140,9 +108,9 @@ private fun OfflineFileDialog(copy: OfflineCopy, name: String, blob: OfflineBlob
         text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (failed) Text(stringResource(R.string.offline_file_failed), color = palette.error)
             else if (data == null || exporting) LinearProgressIndicator(Modifier.fillMaxWidth())
-            image?.let { Image(it, name, Modifier.fillMaxWidth().heightIn(max = 360.dp)) }
+            data?.let { OfflineImage(media, file, it) }
             text?.let {
-                if (name.endsWith(".md", ignoreCase = true)) MarkdownReview(it, widgets = false, sourceToggle = true)
+                if (name.endsWith(".md", ignoreCase = true)) OfflineMarkdown(media, it)
                 else SelectionContainer { Text(it, style = type.bodyMedium) }
             }
             if (data != null) {

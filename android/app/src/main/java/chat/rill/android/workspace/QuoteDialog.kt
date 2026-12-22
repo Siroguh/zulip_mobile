@@ -37,7 +37,9 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
     var channelFilter by remember { mutableStateOf("") }
     var peopleFilter by remember { mutableStateOf("") }
     var topic by remember(panel.channel) { mutableStateOf("") }
-    val visible = remember(state.messages, state.screen, state.mutedUsers, state.policies, state.subscriptions) { state.quotable() }
+    val visible = remember(state.messages, state.screen, state.mutesLoaded, state.mutedUsers, state.policies, state.subscriptions) {
+        if (state.mutesLoaded) state.quotable() else emptyList()
+    }
     val selected = panel.selected.map { it.id }.toSet()
     val changed = if (moving != null) !quotes.canMoveDraft || state.draft != moving.text
         else remember(visible, panel.selected) { !panel.matches(visible) }
@@ -108,6 +110,9 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                                     if (state.screen !is Screen.Thread) Text(destinationLabel(message.conversation), style = type.labelSmall)
                                     Text("${message.sender.displayName()} · ${timeLabel(message.timestamp, true)}", style = type.titleSmall)
                                     MessageSummary(message, 3)
+                                }
+                                if (!panel.busy) PreviewAction(message) {
+                                    ReviewListedMessage(message, state.canPreviewLinkedMedia(message))
                                 }
                             }
                             HorizontalDivider(color = palette.outlineVariant)
@@ -210,13 +215,17 @@ internal fun QuoteDialog(panel: QuotePanel, quotes: MessageQuotes, state: Worksp
                             it.conversation.key != panel.destination?.key }) item {
                         Text(stringResource(R.string.forward_private), style = type.titleSmall)
                     }
-                    items(panel.selected, key = Message::id) { row ->
+                    items(panel.selected, key = Message::id) { selectedMessage ->
+                        // The selection pins the text, but link visibility can change during review.
+                        val row = state.messages.messageById(selectedMessage.id) ?: return@items
                         HorizontalDivider(color = palette.outlineVariant)
-                        Text(destinationLabel(row.conversation), style = type.labelMedium)
-                        Text(row.sender.displayName(), style = type.titleSmall)
                         val excerpt = panel.excerpt
-                        if (excerpt == null) MessageReview(row)
-                        else MarkdownReview(excerpt.text, widgets = false)
+                        if (excerpt == null) ReviewListedMessage(row, state.canPreviewLinkedMedia(row))
+                        else {
+                            Text(destinationLabel(row.conversation), style = type.labelMedium)
+                            Text(row.sender.displayName(), style = type.titleSmall)
+                            MarkdownReview(excerpt.text, widgets = false, images = state.canPreviewLinkedMedia(row))
+                        }
                     }
                 }
             }

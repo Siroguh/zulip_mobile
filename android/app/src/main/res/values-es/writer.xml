@@ -12,6 +12,7 @@
     <string name="writer_test">Probar conexión</string>
     <string name="writer_connected">Conectado · OpenCode %1$s</string>
     <string name="writer_prompt">Instrucción</string>
+    <string name="writer_load_image">Cargar imagen %1$s de %2$s</string>
     <string name="writer_generate">Generar borrador</string>
     <string name="writer_starting">Conectando con OpenCode…</string>
     <string name="writer_queued">OpenCode está escribiendo…</string>

@@ -49,7 +49,7 @@ internal fun OnboardingDialog(panel: WelcomeEditor, store: Onboarding, organizat
                     TextButton(store::reload, enabled = !panel.busy) { Text(stringResource(R.string.welcome_reload)) }
                 }
                 when {
-                    preview != null -> MessageText(preview, organization)
+                    preview != null -> ReviewBody(preview, LocalConversationLinks.current.origin.removePrefix("https://"), images = true)
                     panel.reviewing -> {
                         Text(organization, style = type.titleMedium)
                         WelcomeSummary(panel.changes, showText = true)

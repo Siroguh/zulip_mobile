@@ -82,8 +82,12 @@ internal fun savedTime(seconds: Long) = DateFormat.getDateTimeInstance(DateForma
 
 @Composable
 internal fun OfflineDialog(copy: OfflineCopy, replies: OfflineReplies?, account: String, history: OfflineHistory? = null,
-                           files: OfflineFiles? = history?.files, close: () -> Unit) {
-    LocalReading { OfflineReader(copy, replies, account, history, files, close) }
+                           files: OfflineFiles? = history?.files, organization: String = history?.organization.orEmpty(),
+                           close: () -> Unit) {
+    key(files) {
+        val media = remember(copy, organization) { files?.let { OfflineMedia(copy, it, organization) } }
+        LocalReading { OfflineReader(copy, replies, account, history, media, close) }
+    }
 }
 
 @Composable
@@ -106,13 +110,13 @@ internal fun OfflineBody(row: OfflineRow, query: String = "") {
 
 @Composable
 private fun OfflineReader(copy: OfflineCopy, replies: OfflineReplies?, account: String, history: OfflineHistory?,
-                          files: OfflineFiles?, close: () -> Unit) {
+                          media: OfflineMedia?, close: () -> Unit) {
     var selected by remember { mutableStateOf<String?>(null) }
     var editing by remember(selected) { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var unreadOnly by remember { mutableStateOf(false) }
     var filesOnly by remember { mutableStateOf(false) }
-    val saved = remember(copy) { copy.savedFiles }
+    val saved = media?.saved.orEmpty()
     val hasFiles = saved.isNotEmpty()
     LaunchedEffect(hasFiles) { if (!hasFiles) filesOnly = false }
     val search = remember(copy) { OfflineSearch(copy) }
@@ -216,7 +220,7 @@ private fun OfflineReader(copy: OfflineCopy, replies: OfflineReplies?, account: 
                                     Text(if (row.unread) stringResource(R.string.offline_unread, savedTime(row.timestamp)) else savedTime(row.timestamp),
                                         style = type.bodySmall, color = palette.onSurfaceVariant)
                                     OfflineBody(row, query)
-                                    if (files != null && row.files.isNotEmpty()) OfflineFileActions(copy, row, saved, files, history)
+                                    if (media != null && row.files.isNotEmpty()) OfflineFileActions(media, row, history)
                                 }
                             }
                         }

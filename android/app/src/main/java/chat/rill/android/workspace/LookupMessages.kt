@@ -164,8 +164,9 @@ private fun LookupBody(message: Message, recent: Boolean, organization: String, 
     val label = name.takeUnless { message.action && message.widget == null && message.body.action && it == message.sender.name }
     SenderHeader(message, label, sender, Modifier.padding(vertical = 6.dp), showFlags = false)
     val widget = message.widget
-    if (recent) MessageSummary(message, 2, color = palette.onSurfaceVariant)
-    else if (widget != null) WidgetCard(widget)
+    if (recent) PreviewAction(message, summary = { MessageSummary(message, 2, color = palette.onSurfaceVariant) }) {
+        ReviewListedMessage(message, linkedMedia)
+    } else if (widget != null) WidgetCard(widget)
     else CompositionLocalProvider(LocalEditPreview provides true) {
         SelectionContainer { MessageText(message.body, organization, linkedMedia = linkedMedia) }
     }

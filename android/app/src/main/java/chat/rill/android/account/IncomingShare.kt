@@ -18,7 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.android.workspace.LocalReading
-import chat.rill.android.workspace.MarkdownReview
+import chat.rill.android.workspace.MarkdownSummary
 import chat.rill.android.workspace.document
 import chat.rill.android.workspace.label
 import chat.rill.android.workspace.openLabel
@@ -127,7 +127,7 @@ internal fun ShareAccount(session: Session, model: SessionModel) {
                     }
                 } else {
                     if (share.files.isNotEmpty()) Text(stringResource(R.string.share_files_count, share.files.size), style = type.titleSmall)
-                    if (!text.isNullOrEmpty()) LocalReading { MarkdownReview(text, lines = 4) }
+                    if (!text.isNullOrEmpty()) LocalReading { MarkdownSummary(text) }
                     Text(stringResource(R.string.share_choose_account), style = type.bodySmall, color = palette.onSurfaceVariant)
                 }
                 if (text != null && link != null) TextButton({ opening = !opening }, enabled = !session.busy) {

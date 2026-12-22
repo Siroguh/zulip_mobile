@@ -111,6 +111,10 @@ private fun DraftRow(draft: LocalDraft, state: Workspace, selected: Boolean?, ca
             if (selected == null && canOpen) Text(stringResource(R.string.open_draft), Modifier.padding(top = 8.dp),
                 style = type.labelLarge, color = palette.primary)
         }
+        if (draft.text.isNotBlank()) PreviewAction(draft) {
+            Text(destinationLabel(draft.chat), style = type.titleSmall)
+            MarkdownReview(draft.text, destination = draft.chat, sourceToggle = true)
+        }
         if (draft.sending) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         else if (selected == null) Tool(R.drawable.ms_close, stringResource(R.string.delete), delete)
     }
