@@ -62,6 +62,18 @@ class MathExpressionTest {
         assertEquals("\$\$\\mathbb{R}\$\$", Selection("", 0).pasteFormula(single, "R")!!.current.text)
     }
 
+    @Test fun `row gaps and stretchy delimiters survive simplified server presentation without intercepting arrows`() {
+        val table = "<mtable><mtr><mtd><mi>a</mi></mtd></mtr><mtr><mtd><mi>b</mi></mtd></mtr></mtable>"
+        val plain = """\begin{matrix}a\\b\end{matrix}"""
+        assertTrue(expression(table, plain, true).math!!.layout is MathNode.Matrix)
+        val spaced = """\begin{matrix}a\\[6pt]b\end{matrix}"""
+        assertEquals(MathExpression(spaced, true, null), expression(table, spaced, true).math)
+        val paired = """\left(\frac{x}{y}\right)"""
+        val row = "<mrow><mo>(</mo><mfrac><mi>x</mi><mi>y</mi></mfrac><mo>)</mo></mrow>"
+        assertEquals(MathExpression(paired, false, null), expression(row, paired).math)
+        assertNotNull(expression("<mo>→</mo>", "\\rightarrow").math!!.layout)
+    }
+
     @Test fun `local matrices retain their delimiters inside other expressions and keep exact source on fallback`() {
         fun math(source: String): MathExpression {
             val html = localMath(source, true)

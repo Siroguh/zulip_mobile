@@ -37,6 +37,7 @@ internal class ThumbnailCache {
         }?.value?.bitmap
     }
     fun diagram(key: String) = cache.get(key) as? Drawing
+    fun equation(key: String) = cache.get(key) as? Typeset
     fun put(key: String, bitmap: ImageBitmap) = put(key, CachedImage(bitmap))
     fun put(key: String, image: CachedImage) { cache.put(key, image) }
 }

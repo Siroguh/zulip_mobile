@@ -2,8 +2,8 @@ package chat.rill.core
 
 import org.jsoup.nodes.Element
 
-/** Render only the presentation tree. The annotation remains the selectable,
- * copyable source; neither TeX nor the hidden KaTeX HTML is executable input. */
+/** Native presentation when lossless, plus the selectable TeX for copying
+ * and optional local typesetting. Never retain the server's hidden HTML. */
 data class MathExpression(val source: String, val display: Boolean, val layout: MathNode?) {
     val markdown: String get() = if (display) {
         val longest = Regex("`+").findAll(source).maxOfOrNull { it.value.length } ?: 0
@@ -58,6 +58,10 @@ private fun equationLabels(source: String, numbered: List<Boolean>): List<String
     }
 }
 
+// KaTeX's MathML can omit explicit row gaps. The native layout also cannot
+// stretch arbitrary paired delimiters around a multi-level expression.
+private val needsTypesetting = Regex("""\\\\\s*\[|\\(?:left|right)(?![A-Za-z])""")
+
 internal fun Element.mathExpression(): MathExpression? {
     val math = selectFirst(".katex-mathml math") ?: children().singleOrNull { it.normalName() == "math" } ?: return null
     val semantics = math.children().singleOrNull()?.takeIf { it.normalName() == "semantics" } ?: return null
@@ -66,7 +70,8 @@ internal fun Element.mathExpression(): MathExpression? {
     val source = annotation.wholeText().takeIf { it.isNotBlank() } ?: return null
     val display = math.attr("display") == "block" || parent()?.hasClass("katex-display") == true
     val root = semantics.children().singleOrNull { it !== annotation }
-    val layout = if (root == null || source.length > 4096) null else MathReader(source, display).read(root)
+    val layout = if (root == null || source.length > 4096 || needsTypesetting.containsMatchIn(source)) null
+        else MathReader(source, display).read(root)
     return MathExpression(source, display, layout)
 }
 

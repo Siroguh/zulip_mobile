@@ -121,15 +121,7 @@ internal fun BodyBlocks(blocks: List<Block>, organization: String, alerts: List<
                     2 -> messageType.titleLarge
                     else -> messageType.titleMedium
                 }
-                var start = 0
-                for ((index, span) in block.spans.withIndex()) {
-                    val math = span.math ?: continue
-                    if (span.href != null || !math.needsRow(width, style.fontSize)) continue
-                    if (index > start) RichText(block.spans.subList(start, index), organization, alerts, style = style)
-                    DisplayMath(math)
-                    start = index + 1
-                }
-                if (start < block.spans.size) RichText(block.spans.subList(start, block.spans.size), organization, alerts, style = style)
+                ParagraphText(block.spans, organization, alerts, style, width)
                 if (!LocalReadOnly.current) for (span in block.spans) span.image?.let { MessageImage(it, organization) }
             }
             is Block.ImagePreview -> if (!LocalReadOnly.current) MessageImage(block.image, organization)
@@ -164,6 +156,26 @@ internal fun BodyBlocks(blocks: List<Block>, organization: String, alerts: List<
             Block.Rule -> HorizontalDivider(color = palette.outline)
         }
     }
+}
+
+@Composable
+private fun ParagraphText(spans: List<Run>, organization: String, alerts: List<String>, style: TextStyle, width: Int) {
+    var start = 0
+    var images = emptyMap<MathExpression, Typeset>()
+    for ((index, span) in spans.withIndex()) {
+        val math = span.math ?: continue
+        if (span.href != null) continue
+        val preview = rememberMathPreview(math)
+        if (!math.needsRow(width, style.fontSize, preview)) {
+            if (preview?.image != null) images = images + (math to preview.image)
+            continue
+        }
+        if (index > start) RichText(spans.subList(start, index), organization, alerts, style = style, images = images)
+        DisplayMath(math, preview)
+        start = index + 1
+        images = emptyMap()
+    }
+    if (start < spans.size) RichText(spans.subList(start, spans.size), organization, alerts, style = style, images = images)
 }
 
 @Composable
@@ -215,8 +227,12 @@ private fun MessageTable(table: Block.Table, organization: String, alerts: List<
                         TableAlignment.Right -> TextAlign.Right
                         TableAlignment.Default, null -> style.textAlign
                     }
-                    RichText(cell.spans, organization, alerts, Modifier.width(widths[col]).padding(10.dp),
-                        style = style.copy(textAlign = alignment))
+                    val modifier = Modifier.width(widths[col]).padding(10.dp)
+                    val aligned = style.copy(textAlign = alignment)
+                    if (cell.spans.any { it.math != null }) {
+                        val width = with(LocalDensity.current) { (widths[col] - 20.dp).roundToPx() }
+                        Column(modifier) { ParagraphText(cell.spans, organization, alerts, aligned, width) }
+                    } else RichText(cell.spans, organization, alerts, modifier, style = aligned)
                 }
             }
         }
@@ -224,7 +240,8 @@ private fun MessageTable(table: Block.Table, organization: String, alerts: List<
 }
 
 @Composable
-private fun RichText(runs: List<Run>, organization: String, alerts: List<String>, modifier: Modifier = Modifier, style: TextStyle) {
+private fun RichText(runs: List<Run>, organization: String, alerts: List<String>, modifier: Modifier = Modifier, style: TextStyle,
+                     images: Map<MathExpression, Typeset> = emptyMap()) {
     val theme = LocalEmojiStyle.current
     val spans = remember(runs, theme) { theme.runs(runs) }
     val catalog = LocalEmoji.current
@@ -237,7 +254,7 @@ private fun RichText(runs: List<Run>, organization: String, alerts: List<String>
         val bitmap = emojiImage(item)
         if (bitmap != null) inline["custom:${item.source}"] = inlineEmoji(bitmap)
     }
-    val math = inlineMath(spans)
+    val math = inlineMath(spans, images)
     for ((index, content) in math) inline["math:$index"] = content
     Text(styled(spans, organization, alerts, math.keys), modifier, style = style, inlineContent = inline)
 }

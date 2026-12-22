@@ -6330,6 +6330,23 @@ class ZulipTest {
         }
     }
 
+    @Test fun `complex KaTeX annotations and demo previews preserve exactly the same four formulas`() = runBlocking {
+        val markdown = javaClass.getResource("/math-katex.md")!!.readText().trimEnd()
+        fun equations(html: String) = MessageBody(html).blocks.filterIsInstance<Block.Paragraph>()
+            .flatMap { paragraph -> paragraph.spans.mapNotNull { it.math } }
+        val local = equations(localMarkdown(markdown))
+        assertEquals(listOf(false, true, true, true), local.map { it.display })
+        assertTrue(local.all { it.layout == null })
+        assertEquals(markdown, "Rotate ${local.first().markdown} by an angle:\n\n" + local.drop(1).joinToString("\n\n") { it.markdown })
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        assertEquals(local, equations(demo.render(markdown)))
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("math-katex"))
+            assertEquals(local, equations(client.render(markdown)))
+        }
+    }
+
     @Test fun `KaTeX and local matrix previews preserve signs scripts fractions and exact fenced source`() = runBlocking {
         val source = """A=\begin{bmatrix}1 & -2 \\ x_1 & \frac{3}{4}\end{bmatrix}"""
         val markdown = "```math\n$source\n```"

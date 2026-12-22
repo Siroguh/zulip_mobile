@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-bundled'; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'">
+<style>
+/* BUNDLED_CSS */
+html { color-scheme: only light; -webkit-text-size-adjust: none; color: black; background: white; }
+body { margin: 0; }
+#formula { width: max-content; white-space: nowrap; padding: 16px; transform-origin: top left; }
+#formula .katex { font-size: 64px; }
+#formula .katex-display { margin: 0; }
+#formula .katex-tag { position: static; margin-left: 1em; }
+</style>
+<script nonce="bundled">/* BUNDLED_KATEX */</script>
+<body>
+<script nonce="bundled">
+// Render into a detached DOM, never parse a message as markup. Only return
+// dimensions: the Android software canvas captures the actual typeset page.
+window.addEventListener('message', async event => {
+  const port = event.ports[0];
+  try {
+    const {source, display} = JSON.parse(event.data);
+    const formula = document.createElement('div');
+    formula.id = 'formula';
+    katex.render(source, formula, {
+      output: 'html', displayMode: display, throwOnError: true, trust: false,
+      strict: 'error', maxExpand: 400, maxSize: 8,
+    });
+    const nodes = formula.querySelectorAll('*');
+    if (!nodes.length || nodes.length > 3000 || [...nodes].some(node =>
+        !['span', 'svg', 'path', 'line'].includes(node.localName))) throw Error();
+    // An unattached WebView need not schedule animation frames. Explicitly load
+    // the bundled faces before forcing layout, including tall delimiter fonts.
+    await Promise.all([...document.fonts].map(face => face.load()));
+    document.body.appendChild(formula);
+    const {width, height} = formula.getBoundingClientRect();
+    if (!(width > 32 && height > 32 && width <= 12288 && height <= 4096)) throw Error();
+    const scale = Math.min(1, (innerWidth - 2) / width, (innerHeight - 2) / height);
+    if (!(scale > 0)) throw Error();
+    formula.style.transform = `scale(${scale})`;
+    const box = formula.getBoundingClientRect();
+    port.postMessage(JSON.stringify([box.width / innerWidth, box.height / innerWidth, width / 64, height / 64]));
+  } catch {
+    port.postMessage('');
+  } finally {
+    port.close();
+  }
+}, {once:true});
+</script>
