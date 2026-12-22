@@ -680,6 +680,8 @@ internal fun Api.eventChanges(me: Person) = flow {
                         changes.add(Change.Groups)
                     }
                     if (setting("plan_type") != null || setting("workplace_users_group") != null || setting(SPECTATOR_ACCESS) != null ||
+                        setting("create_public_stream_policy") != null || setting("create_private_stream_policy") != null ||
+                        setting("create_web_public_stream_policy") != null ||
                         OrganizationRule.entries.any { setting(it.field) != null }) changes.add(Change.OrganizationPermissions)
                     if (setting("video_chat_provider") != null || setting("jitsi_server_url") != null) changes.add(Change.CallSettingsChanged)
                     (setting("video_chat_provider") as? JsonPrimitive)?.let { calls.provider = it.intOrNull }

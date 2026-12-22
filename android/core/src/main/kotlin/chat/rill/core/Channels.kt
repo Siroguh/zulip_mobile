@@ -52,6 +52,10 @@ interface ChannelClient {
     suspend fun subscribeMany(channel: Channel, ids: Set<Long>, notify: Boolean?): Boolean?
     suspend fun unsubscribeMany(channel: Channel, ids: Set<Long>, notify: Boolean?): Boolean?
     suspend fun createChannel(input: NewChannel): Channel
+    suspend fun subscriptionCreationChoices(level: Int): ChannelChoices = throw ChatFailure(Problem.Forbidden)
+    /** Return null for a name collision. After beginWrite, failures have an uncertain outcome. */
+    suspend fun createViaSubscription(input: NewChannel, reviewed: ChannelChoices, beginWrite: () -> Unit): Subscription? =
+        throw ChatFailure(Problem.Forbidden)
     suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo)
     suspend fun channelEmail(id: Long, senderId: Long? = null): ChannelEmailAddress?
     suspend fun archivedChannels(): List<ChannelInfo>
@@ -88,7 +92,8 @@ sealed interface ChannelPanel {
                       val subscribers: SubscriberDirectory = SubscriberDirectory(),
                       val copied: Map<Long, MemberSource> = emptyMap(), val subscriberDraft: InitialSubscriberDraft? = null,
                       val grants: ChannelPermissionChoices? = null, val editingRules: Boolean = false,
-                      val changed: Boolean = false, val announcementChanged: Boolean = false, val submitting: Boolean = false) : ChannelPanel {
+                      val changed: Boolean = false, val announcementChanged: Boolean = false, val submitting: Boolean = false,
+                      val issue: CreationIssue? = null) : ChannelPanel {
         val directory get() = subscribers.candidates
         val picking get() = subscriberDraft != null
         val validRules get() = input.permissions.isEmpty() || grants?.valid(input) == true
@@ -263,6 +268,7 @@ class Channels(
             }
         }
         val before = pushSupported
+        val previousLevel = featureLevel
         val previousCode = code
         val tag = changes.filterIsInstance<Change.CodeDefault>().singleOrNull()
         val playgrounds = changes.filterIsInstance<Change.Playgrounds>().singleOrNull()
@@ -287,7 +293,10 @@ class Channels(
             else if (panel is ChannelPanel.Details || panel is ChannelPanel.Permissions || panel is ChannelPanel.Edit ||
                 panel is ChannelPanel.Loading && !panel.options) detailsChanged = true
         }
-        if (settings == null && !refresh && changes.none { it is Change.MutedUsers }) return
+        val legacyChange = featureLevel in subscriptionCreationLevels && (Change.AutomatedNoticesChanged in changes ||
+            Change.OrganizationPermissions in changes || Change.Disconnected in changes || Change.AccessDenied in changes)
+        val versionChanged = previousLevel != featureLevel && (previousLevel in subscriptionCreationLevels || featureLevel in subscriptionCreationLevels)
+        if (settings == null && !refresh && !legacyChange && !versionChanged && changes.none { it is Change.MutedUsers }) return
         if (mutable.value?.panel is ChannelPanel.Create) {
             if (writing) choicesChanged = true else loadChoices()
         }
@@ -561,25 +570,31 @@ class Channels(
         loadChoices()
     }
 
-    private suspend fun creationChoices() = policy?.resolve(client, pushSupported, retention)?.copy(code = code,
+    private suspend fun creationChoices() = if (featureLevel in subscriptionCreationLevels) {
+        if (emailDisconnected) throw ChatFailure(Problem.Network)
+        client.subscriptionCreationChoices(featureLevel)
+    } else policy?.resolve(client, pushSupported, retention)?.copy(code = code,
         permissionRules = featureLevel >= 417 && !groupSettings?.channelRules.isNullOrEmpty())
 
     private suspend fun permissionChoices() = client.channelPermissionChoices(featureLevel, groupSettings, muted())
 
     fun loadChoices() {
-        val panel = (mutable.value?.panel as? ChannelPanel.Create)?.checkAnnouncement(policy?.announcementChannel) ?: return
-        if (writing) return
+        val current = mutable.value?.panel as? ChannelPanel.Create ?: return
+        val legacy = featureLevel in subscriptionCreationLevels
+        val panel = if (legacy) current else current.checkAnnouncement(policy?.announcementChannel)
+        if (writing || panel.issue == CreationIssue.Unconfirmed) return
         picker.close()
         request?.cancel()
         mutable.value = ChannelState(panel.copy(choices = null, editingRules = false, grants = null))
-        if (policy == null) return
+        if (policy == null && !legacy) return
         run {
             val choices = creationChoices() ?: throw ChatFailure(Problem.Forbidden)
-            val initial = panel.input == NewChannel() && panel.choices == null
-            val input = if (initial && choices.access == listOf(ChannelAccess.Private)) panel.input.withAccess(ChannelAccess.Private) else panel.input
+            val checked = if (legacy) panel.checkAnnouncement(choices.announcementChannel) else panel
+            val initial = checked.input == NewChannel() && panel.choices == null
+            val input = if (initial && choices.access == listOf(ChannelAccess.Private)) checked.input.withAccess(ChannelAccess.Private) else checked.input
             val directory = if (panel.picking || input.subscribers.others.isNotEmpty()) client.channelCandidates() else SubscriberDirectory()
             val grants = if (input.permissions.isNotEmpty() && choices.permissionRules) permissionChoices() else null
-            panel.copy(input = input, choices = choices, subscribers = directory, grants = grants, editingRules = false,
+            checked.copy(input = input, choices = choices, subscribers = directory, grants = grants, editingRules = false,
                 changed = input.permissions.isNotEmpty() && grants != panel.grants)
         }
     }
@@ -598,7 +613,7 @@ class Channels(
 
     fun pickSubscribers() {
         val panel = mutable.value?.takeUnless { it.busy }?.panel as? ChannelPanel.Create ?: return
-        if (panel.picking || panel.editingRules || panel.input.access !in panel.choices?.access.orEmpty()) return
+        if (panel.picking || panel.editingRules || panel.choices?.viaSubscription == true || panel.input.access !in panel.choices?.access.orEmpty()) return
         val reuse = mutable.value?.problem == null && panel.directory.isNotEmpty() &&
             discovery?.subscriptions?.let { it === liveSubscriptions() } == true
         val editing = panel.copy(subscriberDraft = InitialSubscriberDraft(panel.input.subscribers, panel.copied))
@@ -648,9 +663,10 @@ class Channels(
 
     fun edit(input: NewChannel) {
         val panel = mutable.value?.takeUnless { it.busy }?.panel as? ChannelPanel.Create ?: return
-        if (panel.picking || input.subscribers != panel.input.subscribers) return
+        if (panel.picking || panel.issue == CreationIssue.Unconfirmed || input.subscribers != panel.input.subscribers) return
         if (input.permissions.isNotEmpty() && input.permissions != panel.input.permissions) return
-        mutable.value = ChannelState(panel.copy(input = input, announcementChanged = panel.announcementChanged && !input.announce))
+        mutable.value = ChannelState(panel.copy(input = input, announcementChanged = panel.announcementChanged && !input.announce,
+            issue = panel.issue.takeIf { input.name.trim().equals(panel.input.name.trim(), ignoreCase = true) }))
     }
 
     fun editChannel(input: ChannelInfo) {
@@ -834,7 +850,38 @@ class Channels(
         if (panel.copied.isNotEmpty() && reviewed == null) return
         val input = panel.input
         if (panel.picking || panel.editingRules || !panel.validRules || panel.choices?.valid(input) != true ||
-            !input.subscribers.valid(panel.directory, muted())) return
+            panel.issue != null || !input.subscribers.valid(panel.directory, muted())) return
+        if (panel.choices.viaSubscription) {
+            if (reviewed == null || panel.choices.subscriptionLevel != featureLevel || emailDisconnected) return
+            run {
+                val joined = try {
+                    client.createViaSubscription(input.copy(name = input.name.trim()), panel.choices) {
+                        writing = true
+                        discovery = null
+                        mutable.value = ChannelState(panel.copy(submitting = true), busy = true)
+                    }
+                } catch (e: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    if (writing) {
+                        // A join may have succeeded. Invalidate the cached membership list without
+                        // seeding a channel or changing the user's current conversation.
+                        permissionsChanged()
+                        return@run panel.copy(issue = CreationIssue.Unconfirmed)
+                    }
+                    if (e is ChatFailure && e.problem == Problem.Forbidden) choicesChanged = true
+                    throw e
+                }
+                currentCoroutineContext().ensureActive()
+                if (joined == null) {
+                    discovery = null
+                    return@run panel.copy(issue = CreationIssue.NameTaken)
+                }
+                optionsChanged(joined)
+                joinedChannel(joined.channel)
+                null
+            }
+            return
+        }
         val revision = memberRevision
         // Back can still cancel the checks. Block dismissal only once the creation request starts.
         run {

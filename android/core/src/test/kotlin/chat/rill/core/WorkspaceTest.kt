@@ -10384,6 +10384,74 @@ class WorkspaceTest {
         sync.cancel(); runCurrent()
     }
 
+    @Test fun `creation via subscription requires a current review and stops after an uncertain write`() = runTest {
+        val base = Client()
+        val choices = ChannelChoices(listOf(ChannelAccess.Private), false, false, 60, 1024, false, null, subscriptionLevel = 365)
+        var writes = 0
+        val client = object : ChatClient by base {
+            override suspend fun subscriptionCreationChoices(level: Int) = choices
+            override suspend fun createViaSubscription(input: NewChannel, reviewed: ChannelChoices, beginWrite: () -> Unit): Subscription? {
+                delay(10)
+                if (input.name == "Design") return null
+                beginWrite()
+                writes++
+                delay(10)
+                throw ChatFailure(Problem.Network)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val channels = store.channels
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Create
+        channels.apply(setOf(Change.Registered, Change.UserPolicy(365)))
+        channels.browse(); advanceUntilIdle(); channels.startCreation(); advanceUntilIdle()
+        assertTrue(panel().input.private)
+        channels.pickSubscribers(); assertFalse(panel().picking)
+        channels.edit(panel().input.copy(name = "Design"))
+        channels.create(); advanceUntilIdle(); assertNull(panel().issue)
+        channels.create(channels.state.value); advanceUntilIdle()
+        assertEquals(CreationIssue.NameTaken, panel().issue)
+        channels.edit(panel().input.copy(name = " Reports "))
+        val stale = channels.state.value!!
+        channels.edit(panel().input.copy(sharedHistory = true))
+        channels.create(stale); advanceUntilIdle(); assertEquals(0, writes)
+        val reviewed = channels.state.value!!
+        channels.create(reviewed); channels.create(reviewed); runCurrent()
+        channels.apply(setOf(Change.Groups)); advanceUntilIdle()
+        assertEquals(0, writes)
+        channels.create(channels.state.value); advanceUntilIdle()
+        assertEquals(CreationIssue.Unconfirmed, panel().issue)
+        channels.apply(setOf(Change.Registered, Change.UserPolicy(365)))
+        channels.create(channels.state.value); advanceUntilIdle()
+        assertEquals(1, writes); assertEquals(0, base.creations)
+        assertEquals(setOf(channel.id), store.state.value.subscriptions.keys)
+        assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+    }
+
+    @Test fun `subscription creation gates fields by version and opens only the verified subscription`() = runTest {
+        val choices = ChannelChoices(listOf(ChannelAccess.Organization), true, true, 60, 1024, false, null, subscriptionLevel = 404)
+        val input = NewChannel("Reports", topics = TopicPolicy.GeneralOnly)
+        assertFalse(choices.copy(subscriptionLevel = 403).valid(input))
+        assertTrue(choices.copy(subscriptionLevel = 392).valid(input.copy(topics = TopicPolicy.AllowEmpty)))
+        assertFalse(choices.copy(subscriptionLevel = 391).valid(input.copy(topics = TopicPolicy.AllowEmpty)))
+        assertFalse(choices.copy(subscriptionLevel = 388).valid(NewChannel("Reports", folder = 5)))
+        assertTrue(choices.copy(subscriptionLevel = 389).valid(NewChannel("Reports", folder = 5)))
+        val joined = Subscription(Channel(91, "Reports"), ChannelOptions(color = "#5599cc"), TopicPolicy.GeneralOnly)
+        val client = object : ChatClient by Client() {
+            override suspend fun subscriptionCreationChoices(level: Int) = choices
+            override suspend fun createViaSubscription(input: NewChannel, reviewed: ChannelChoices, beginWrite: () -> Unit): Subscription {
+                beginWrite()
+                return joined
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val channels = store.channels
+        channels.apply(setOf(Change.Registered, Change.UserPolicy(404)))
+        channels.browse(); advanceUntilIdle(); channels.startCreation(); advanceUntilIdle()
+        channels.edit(input); channels.create(channels.state.value); advanceUntilIdle()
+        assertEquals(joined, store.state.value.subscriptions[91])
+        assertEquals(Screen.Thread(Conversation.Thread(joined.channel, "")), store.state.value.screen)
+    }
+
     @Test fun `channel creation checks subscribers again and never opens a channel created for others`() = runTest {
         val client = Client()
         val maya = Person(2, "Maya")

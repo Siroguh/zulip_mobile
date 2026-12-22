@@ -15,7 +15,7 @@ internal val MessageRetention.wire get() = when (this) {
     is MessageRetention.Days -> count.toString()
 }
 
-private val TopicPolicy.wire get() = when (this) {
+internal val TopicPolicy.wire get() = when (this) {
     TopicPolicy.Inherit -> "inherit"
     TopicPolicy.AllowEmpty -> "allow_empty_topic"
     TopicPolicy.RequireName -> "disable_empty_topic"
@@ -186,6 +186,7 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
     }
 
     override suspend fun createChannel(input: NewChannel): Channel {
+        if (api.featureLevel in 1..416) throw ChatFailure(Problem.Forbidden)
         val fields = buildMap {
             put("name", input.name)
             put("description", input.description)
@@ -214,4 +215,9 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
         val result = api.form<CreatedChannel>("POST", "channels/create", fields)
         return Channel(result.id, input.name, input.private)
     }
+
+    override suspend fun subscriptionCreationChoices(level: Int) = api.subscriptionCreationChoices(me.id, level)
+
+    override suspend fun createViaSubscription(input: NewChannel, reviewed: ChannelChoices, beginWrite: () -> Unit) =
+        api.createViaSubscription(me.id, input, reviewed, beginWrite)
 }

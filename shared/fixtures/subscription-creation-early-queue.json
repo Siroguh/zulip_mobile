@@ -1,0 +1,9 @@
+{
+  "result":"success", "msg":"", "queue_id":"early-create", "last_event_id":-1,
+  "zulip_feature_level":254, "user_id":1, "realm_plan_type":1,
+  "max_stream_name_length":60, "max_stream_description_length":1024,
+  "can_create_public_streams":false, "can_create_private_streams":true,
+  "can_create_web_public_streams":true, "server_web_public_streams_enabled":true,
+  "realm_enable_spectator_access":true, "realm_user_groups":[],
+  "subscriptions":[], "unsubscribed":[], "never_subscribed":[]
+}

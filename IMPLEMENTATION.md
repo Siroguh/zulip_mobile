@@ -209,7 +209,7 @@
 - [x] Find invitations that are about to expire.
 - [x] Find custom emoji by creator.
 - [x] Open Zulip support, integration documentation and feedback options from Help.
-- [ ] Create channels on older servers that support creation through subscriptions.
+- [x] Create channels on older servers that support creation through subscriptions.
 - [x] Choose emoji appearance, emoticon conversion and whether reactions show names.
 - [x] Open external links in a browser or an in-app browser tab.
 - [x] Share rendered equations, diagrams, tables, polls and task lists and copy their source where available.

@@ -1,0 +1,8 @@
+{
+  "result":"success", "msg":"", "subscriptions":[{
+    "stream_id":91, "name":"Reports", "description":"A & B", "creator_id":1,
+    "invite_only":false, "history_public_to_subscribers":true, "is_web_public":true,
+    "is_archived":false, "topics_policy":"empty_topic_only", "folder_id":5,
+    "message_retention_days":7, "color":"#5599cc", "can_send_message_group":11
+  }]
+}

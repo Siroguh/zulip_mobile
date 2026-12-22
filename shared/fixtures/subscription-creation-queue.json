@@ -1,0 +1,17 @@
+{
+  "result":"success", "msg":"", "queue_id":"create-via-subscription", "last_event_id":-1,
+  "zulip_feature_level":416, "realm_plan_type":1, "realm_message_retention_days":30,
+  "max_stream_name_length":60, "max_stream_description_length":1024,
+  "realm_can_create_public_channel_group":9,
+  "realm_can_create_private_channel_group":{"direct_members":[1],"direct_subgroups":[]},
+  "realm_can_create_web_public_channel_group":11, "realm_can_set_topics_policy_group":9,
+  "server_web_public_streams_enabled":true, "realm_enable_spectator_access":true,
+  "realm_new_stream_announcements_stream_id":10,
+  "realm_user_groups":[
+    {"id":9,"name":"Editors","description":"","members":[],"direct_subgroup_ids":[11]},
+    {"id":11,"name":"Team","description":"","members":[1],"direct_subgroup_ids":[]}
+  ],
+  "subscriptions":[{"stream_id":10,"name":"News","is_archived":false}],
+  "unsubscribed":[{"stream_id":20,"name":"Old","is_archived":true}],
+  "never_subscribed":[{"stream_id":30,"name":"Garden","is_archived":false}]
+}

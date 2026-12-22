@@ -160,7 +160,11 @@
     <string name="large_audience">Se suscribirán %1$d cuentas. Revisa la lista antes de crear el canal.</string>
     <string name="channel_created">Canal creado</string>
     <string name="created_without_joining">Creaste #%1$s para los suscriptores seleccionados. No te has unido.</string>
-    <string name="channel_creation_unavailable">Para crear canales necesitas conectarte a un servidor de Zulip con nivel de funciones 417 o superior.</string>
+    <string name="channel_creation_unavailable">Para crear canales necesitas conectarte a un servidor de Zulip con nivel de funciones 254 o superior y obtener los permisos actuales.</string>
+    <string name="channel_subscription_note">Este servidor crea canales al suscribirte. Escribe la descripción en una sola línea. Si tienes permiso, podrás añadir suscriptores y editar los permisos después de crear el canal.</string>
+    <string name="channel_subscription_review">Solo se te suscribirá a ti. Rill comprueba primero el nombre. Si alguien crea un canal con el mismo nombre al mismo tiempo, podrías unirte a ese canal. Comprueba su privacidad antes de publicar.</string>
+    <string name="channel_name_taken">Ya hay un canal con este nombre. Elige otro nombre o vuelve a la lista de canales.</string>
+    <string name="channel_creation_unconfirmed">Rill no pudo confirmar la creación de #%1$s. Es posible que te hayas unido a un canal existente. Vuelve y revisa tus canales y su privacidad antes de intentarlo de nuevo.</string>
     <string name="cannot_create_channel">No tienes permiso para crear canales en esta organización.</string>
     <string name="choose_channel_access">Tus permisos han cambiado. Elige un tipo de canal disponible.</string>
     <string name="reset_channel_topics">Tus permisos han cambiado. Selecciona el valor de la organización para los temas.</string>

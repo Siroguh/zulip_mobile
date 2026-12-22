@@ -1,0 +1,7 @@
+{
+  "result":"success", "msg":"", "subscriptions":[{
+    "stream_id":91, "name":"Reports", "description":"A & B", "creator_id":1,
+    "invite_only":true, "history_public_to_subscribers":false, "is_web_public":false,
+    "message_retention_days":null, "color":"#5599cc", "stream_post_policy":1
+  }]
+}

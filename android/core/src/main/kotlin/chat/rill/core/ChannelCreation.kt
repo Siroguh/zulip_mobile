@@ -138,13 +138,29 @@ data class ChannelCreationPolicy(
     }
 }
 
+// creator_id first appears at 254. From 417 the dedicated endpoint rejects duplicate names.
+val subscriptionCreationLevels = 254..416
+
+enum class CreationIssue { NameTaken, Unconfirmed }
+
 data class ChannelChoices(val access: List<ChannelAccess>, val defaults: Boolean, val topics: Boolean,
                           val nameLimit: Int, val descriptionLimit: Int, val defaultPush: Boolean, val retention: RetentionPolicy?,
-                          val code: CodeSettings? = null, val permissionRules: Boolean = false, val announcementChannel: Long? = null) {
+                          val code: CodeSettings? = null, val permissionRules: Boolean = false, val announcementChannel: Long? = null,
+                          val subscriptionLevel: Int? = null) {
+    val viaSubscription get() = subscriptionLevel != null
+    val folders get() = subscriptionLevel == null || subscriptionLevel >= 389
+    val topicChoices get() = TopicPolicy.entries.filter { option ->
+        option == TopicPolicy.Inherit || topics && (subscriptionLevel == null || subscriptionLevel >= 392 &&
+            (option != TopicPolicy.GeneralOnly || subscriptionLevel >= 404))
+    }
+
     fun valid(input: NewChannel) = input.access in access && input.nameLength in 1..nameLimit &&
         input.descriptionLength <= descriptionLimit && (!input.defaultChannel || defaults && !input.private) &&
         (!input.announce || announcementChannel != null && !input.private) &&
-        (topics || input.topics == TopicPolicy.Inherit) && (!input.defaultPush || defaultPush) &&
+        (!viaSubscription || input.subscribers == InitialSubscribers() && input.name.none { it.isISOControl() } &&
+            input.description.none { it == '\n' || it == '\r' } &&
+            input.permissions.isEmpty() && !input.defaultPush && input.codeTag.isEmpty()) &&
+        (input.folder == null || folders && input.folder > 0) && input.topics in topicChoices && (!input.defaultPush || defaultPush) &&
         (retention != null || input.retention == MessageRetention.Inherit) && (input.codeTag.isEmpty() || code?.supports(input.codeTag) == true) &&
         (input.permissions.isEmpty() || permissionRules && !(input.private && !input.sharedHistory && ChannelRule.CreateTopic in input.permissions))
 }

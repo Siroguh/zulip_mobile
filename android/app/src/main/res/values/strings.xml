@@ -158,7 +158,11 @@
     <string name="large_audience">This will subscribe %1$d accounts. Check the list before creating the channel.</string>
     <string name="channel_created">Channel created</string>
     <string name="created_without_joining">You created #%1$s for the selected subscribers. You haven’t joined it.</string>
-    <string name="channel_creation_unavailable">Channel creation requires a connection to a Zulip server at feature level 417 or newer.</string>
+    <string name="channel_creation_unavailable">Channel creation requires a connection to a Zulip server at feature level 254 or newer and current permission settings.</string>
+    <string name="channel_subscription_note">This server creates channels by subscribing you. Use a single line for the description. You can add other subscribers and edit permissions after creation if you have access.</string>
+    <string name="channel_subscription_review">Only you will be subscribed. Rill checks the name first. If someone creates a channel with the same name at the same time, you may join theirs instead. Check its privacy before posting.</string>
+    <string name="channel_name_taken">A channel already uses this name. Choose another name or go back to browse channels.</string>
+    <string name="channel_creation_unconfirmed">Rill couldn’t confirm creation of #%1$s. You may have joined an existing channel. Go back and check your channels and their privacy before trying again.</string>
     <string name="cannot_create_channel">You don’t have permission to create channels in this organization.</string>
     <string name="choose_channel_access">Your permissions changed. Choose an available channel type.</string>
     <string name="reset_channel_topics">Your permissions changed. Select Organization default for topics.</string>

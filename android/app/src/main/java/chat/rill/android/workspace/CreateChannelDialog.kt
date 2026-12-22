@@ -20,11 +20,13 @@ import chat.rill.core.*
 internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState, channels: Channels, folders: List<ChannelFolder>) {
     val input = panel.input
     val choices = panel.choices
-    val enabled = !state.busy
+    val legacy = choices?.viaSubscription == true
+    val requiresReview = legacy || input.review
+    val enabled = !state.busy && panel.issue != CreationIssue.Unconfirmed
     val muted = LocalMutedUsers.current
     val selection = input.subscribers
     val valid = selection.valid(panel.directory, muted)
-    val ready = enabled && valid && panel.validRules && choices?.valid(input) == true && (input.folder == null || folders.any { it.id == input.folder })
+    val ready = enabled && panel.issue == null && valid && panel.validRules && choices?.valid(input) == true && (input.folder == null || folders.any { it.id == input.folder })
     var reviewed by remember(panel, valid) { mutableStateOf<ChannelState?>(null) }
     val review = reviewed != null
     var retention by remember(panel) { mutableStateOf(false) }
@@ -58,6 +60,12 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
         text = {
             if (review) LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { Text("#${input.name.trim()}", style = type.titleMedium) }
+                if (legacy) {
+                    item { Text(stringResource(R.string.channel_subscription_review)) }
+                    if (input.description.isNotEmpty()) item { Text(input.description) }
+                    item { Text(stringResource(input.topics.label)) }
+                    folders.find { it.id == input.folder }?.let { folder -> item { Text(folder.name) } }
+                }
                 item { Text(stringResource(input.access.label)) }
                 if (input.access == ChannelAccess.Web) item { Text(stringResource(R.string.confirm_web_access, input.name.trim())) }
                 if (input.private) item { Text(stringResource(if (input.sharedHistory) R.string.shared_history else R.string.no_history)) }
@@ -83,6 +91,10 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
             } else Column(Modifier.fillMaxWidth().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 state.problem?.let { ProblemText(it) }
+                if (panel.issue == CreationIssue.Unconfirmed) {
+                    Text(stringResource(R.string.channel_creation_unconfirmed, input.name.trim()), color = palette.error)
+                    return@Column
+                }
                 if (input.private && !input.sharedHistory && ChannelRule.CreateTopic in input.permissions)
                     Text(stringResource(R.string.channel_rule_protected_conflict), color = palette.error)
                 else if (panel.changed || !panel.validRules) Text(stringResource(R.string.channel_rule_changed), color = palette.error)
@@ -90,20 +102,22 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
                     if (enabled && state.problem == null) Text(stringResource(R.string.channel_creation_unavailable))
                 } else if (choices.access.isEmpty()) Text(stringResource(R.string.cannot_create_channel))
                 else {
+                    if (legacy) Text(stringResource(R.string.channel_subscription_note), style = type.bodySmall)
                     Field(input.name, { channels.edit(input.copy(name = it)) }, stringResource(R.string.channel_name), enabled = enabled)
+                    if (panel.issue == CreationIssue.NameTaken) Text(stringResource(R.string.channel_name_taken), color = palette.error)
                     if (input.nameLength > choices.nameLimit) LengthError(choices.nameLimit)
                     Field(input.description, { channels.edit(input.copy(description = it)) }, stringResource(R.string.channel_description),
-                        maxLines = 5, enabled = enabled)
+                        maxLines = if (legacy) 1 else 5, enabled = enabled)
                     if (input.descriptionLength > choices.descriptionLimit) LengthError(choices.descriptionLimit)
                     Text(stringResource(R.string.channel_description_tip), style = type.bodySmall)
                     DraftPreview(input.description, widgets = false, images = false)
-                    FolderPicker(folders, input.folder, enabled) { channels.edit(input.copy(folder = it)) }
+                    if (choices.folders) FolderPicker(folders, input.folder, enabled) { channels.edit(input.copy(folder = it)) }
                     if (input.folder != null && folders.none { it.id == input.folder })
                         Text(stringResource(R.string.choose_another_folder), color = palette.error, style = type.bodySmall)
                     SelectSetting(R.string.channel_access, input.access, choices.access, enabled,
                         { stringResource(it.label) }) { channels.edit(input.withAccess(it)) }
                     if (input.access !in choices.access) Text(stringResource(R.string.choose_channel_access), color = palette.error)
-                    ActionButton(stringResource(R.string.initial_subscribers, selection.count), enabled && input.access in choices.access, secondary = true,
+                    if (!legacy) ActionButton(stringResource(R.string.initial_subscribers, selection.count), enabled && input.access in choices.access, secondary = true,
                         onClick = channels::pickSubscribers)
                     if (!valid) Text(stringResource(R.string.subscribers_changed), color = palette.error)
                     else if (!selection.includeMe) Text(stringResource(R.string.without_me), style = type.bodySmall)
@@ -116,8 +130,7 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
                         }
                     }
                     if (choices.topics || input.topics != TopicPolicy.Inherit) {
-                        val modes = if (choices.topics) TopicPolicy.entries else listOf(TopicPolicy.Inherit)
-                        SelectSetting(R.string.channel_topics, input.topics, modes, enabled, { stringResource(it.label) }) {
+                        SelectSetting(R.string.channel_topics, input.topics, choices.topicChoices, enabled, { stringResource(it.label) }) {
                             channels.edit(input.copy(topics = it))
                         }
                         if (!choices.topics) Text(stringResource(R.string.reset_channel_topics), color = palette.error)
@@ -154,20 +167,21 @@ internal fun CreateChannelDialog(panel: ChannelPanel.Create, state: ChannelState
             }
         }, confirmButton = {
             val focus = LocalFocusManager.current
-            val needsReview = input.review && !review
-            if (choices == null && state.problem != null) TextButton(channels::loadChoices) { Text(stringResource(R.string.retry)) }
+            val needsReview = requiresReview && !review
+            if (panel.issue == CreationIssue.Unconfirmed) Unit
+            else if (choices == null && state.problem != null) TextButton(channels::loadChoices) { Text(stringResource(R.string.retry)) }
             else if (!choices?.access.isNullOrEmpty()) TextButton({
                 focus.clearFocus()
                 val current = channels.state.value?.takeIf { it == state }
                 if (needsReview) reviewed = current
                 else {
-                    val confirmed = if (input.review) reviewed else current
+                    val confirmed = if (requiresReview) reviewed else current
                     reviewed = null
                     if (confirmed != null) channels.create(confirmed)
                 }
             }, enabled = ready) { Text(stringResource(if (needsReview) R.string.review_channel else R.string.create_channel)) }
         }, dismissButton = {
-            TextButton(::back, enabled = !panel.submitting) { Text(stringResource(if (review) R.string.back else R.string.cancel)) }
+            TextButton(::back, enabled = !panel.submitting) { Text(stringResource(if (review || panel.issue == CreationIssue.Unconfirmed) R.string.back else R.string.cancel)) }
         })
 }
 
