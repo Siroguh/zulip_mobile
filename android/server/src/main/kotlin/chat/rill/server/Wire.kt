@@ -72,6 +72,7 @@ internal fun retention(days: Int?): MessageRetention? = when {
     @SerialName("topics_policy") val policy: String = "inherit",
     @SerialName("folder_id") val folder: Long? = null,
     @SerialName("pin_to_top") val pinned: Boolean = false,
+    @SerialName("is_recently_active") val recentlyActive: Boolean? = null,
     @SerialName("web_left_sidebar_topics_order") val topicOrder: Int? = null,
     @SerialName("is_muted") val muted: Boolean = false,
     val color: String = "",
@@ -114,7 +115,7 @@ internal fun retention(days: Int?): MessageRetention? = when {
         email?.let { put(ChannelAlert.Email, it) }
         wildcard?.let { put(ChannelAlert.Wildcard, it) }
     }, Setting.TopicOrder.entries.find { it.code == topicOrder }), topics, folder,
-        PostingRules(post?.permission(), createTopic?.permission(), legacyPost.takeIf { post == null }), codeTag.orEmpty())
+        PostingRules(post?.permission(), createTopic?.permission(), legacyPost.takeIf { post == null }), codeTag.orEmpty(), recentlyActive)
 }
 
 @Serializable internal data class Topics(val topics: List<Subject>)

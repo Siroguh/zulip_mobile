@@ -23,6 +23,7 @@ internal object FeedRecord {
             is FeedView.Direct -> data.put("view", "direct").put("query", view.query)
             is FeedView.Channels -> data.put("view", "channels").put("query", view.filter.query)
                 .put("folders", JSONArray(view.filter.foldedFolders))
+                .put("revealedInactive", JSONArray(view.filter.revealedInactive))
             is FeedView.Topics -> data.put("view", "topics").put("query", view.filter.query)
                 .put("topics", view.filter.view.name).put("status", view.filter.status.name)
             is FeedView.Inbox -> with(view.filter) {
@@ -44,9 +45,9 @@ internal object FeedRecord {
         val data = JSONObject(String(bytes, Charsets.UTF_8))
         require(data.getInt("version") == 1)
         fun id(name: String) = if (data.has(name)) data.getLong(name).also { require(it > 0) } else null
-        fun ids(name: String): Set<Long> {
+        fun ids(name: String, minimum: Long = 1): Set<Long> {
             val array = data.getJSONArray(name)
-            return buildSet { repeat(array.length()) { require(add(array.getLong(it).also { n -> require(n > 0) })) } }
+            return buildSet { repeat(array.length()) { require(add(array.getLong(it).also { n -> require(n >= minimum) })) } }
         }
         fun query() = data.getString("query")
         val at = ReadingPlace(Tab.valueOf(data.getString("tab")), id("channel"), id("message"))
@@ -60,7 +61,8 @@ internal object FeedRecord {
                     data.getBoolean("direct"), data.getBoolean("unread"), data.getBoolean("participated"), query()))
             }
             "direct" -> FeedView.Direct(query())
-            "channels" -> FeedView.Channels(ChannelFilter(query(), ids("folders")))
+            "channels" -> FeedView.Channels(ChannelFilter(query(), ids("folders"),
+                if (data.has("revealedInactive")) ids("revealedInactive", minimum = -1) else emptySet()))
             "topics" -> FeedView.Topics(TopicFilter(TopicView.valueOf(data.getString("topics")),
                 TopicStatus.valueOf(data.getString("status")), query()))
             "inbox" -> FeedView.Inbox(InboxFilter(RecentTopics.valueOf(data.getString("topics")), query(), ids("channels"), ids("folders")))

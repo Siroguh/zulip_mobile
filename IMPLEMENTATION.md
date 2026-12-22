@@ -76,7 +76,7 @@
 - [x] Find people in the current conversation and see which participants are subscribed to the channel.
 - [x] Suggest existing group conversations when choosing DM recipients or searching by participant.
 - [x] Address a new DM to a user group and review the recipients before sending.
-- [ ] Hide inactive channels and find them again by folder or search.
+- [x] Hide inactive channels and find them again by folder or search.
 - [ ] Discover channels by folder, activity or number of subscribers.
 - [x] Choose a channel color visually without entering a color code.
 - [ ] Copy subscribers from a channel or user group while creating a channel.

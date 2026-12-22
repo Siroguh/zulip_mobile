@@ -36,6 +36,8 @@ internal class DemoChannels(load: (String) -> String, private val accounts: Map<
     }.toMutableMap()
 
     private val preferences = joined.associate { it.id to it.subscription().options }.toMutableMap()
+    private val activity = joined.associate { it.id to it.recentlyActive }.toMutableMap()
+    fun posted(channel: Channel) { activity[channel.id] = true }
     fun rename(before: Person, person: Person) {
         members.values.forEach { if (it.remove(before)) it.add(person) }
         if (me == before) me = person
@@ -74,7 +76,7 @@ internal class DemoChannels(load: (String) -> String, private val accounts: Map<
         }
     }
     override suspend fun subscriptions() = catalog.values.filter { it.channel.id !in archived && me in members.getValue(it.channel.id) }
-        .map { Subscription(it.channel, options(it.channel.id), it.topics, it.folder, it.posting, it.codeTag.orEmpty()) }
+        .map { Subscription(it.channel, options(it.channel.id), it.topics, it.folder, it.posting, it.codeTag.orEmpty(), activity[it.channel.id]) }
     override suspend fun updateOptions(original: Subscription, options: ChannelOptions) {
         preferences[original.channel.id] = options
     }

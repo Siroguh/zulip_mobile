@@ -1357,6 +1357,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         val message = Message(id, me, to, now(), renderAt(text, to), unread, widget = widgetCommand(text), action = text.isActionMessage(),
             avatar = avatarPath)
         history = history + message
+        if (to is Conversation.Thread) directory.posted(to.channel)
         versions[id] = mutableListOf(Revision(me.id, message.timestamp, message.topic, text))
         if ("/user_uploads/" in message.html) userUpdates.tryEmit(setOf(Change.Uploads))
         participate(message, sent = true)

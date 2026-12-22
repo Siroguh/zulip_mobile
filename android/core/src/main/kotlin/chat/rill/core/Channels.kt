@@ -646,7 +646,8 @@ class Channels(
             }
             val fresh = latest()
             val values = defaults()
-            if (fresh != panel.original || panel.reset != null && panel.reset != values) {
+            // Posting a message changes sidebar activity without changing any reviewed option.
+            if (fresh != panel.original.copy(recentlyActive = fresh.recentlyActive) || panel.reset != null && panel.reset != values) {
                 optionsChanged(fresh)
                 return@run panel.review(fresh, values)
             }
@@ -655,12 +656,12 @@ class Channels(
                 client.updateOptions(fresh, panel.input)
             } catch (failure: ChatFailure) {
                 val after = try { latest() } catch (_: ChatFailure) { throw failure }
-                if (after == fresh) throw failure
+                if (after == fresh.copy(recentlyActive = after.recentlyActive)) throw failure
                 optionsChanged(after)
                 return@run if (after.options == panel.input) null else panel.review(after, defaults())
             }
             currentCoroutineContext().ensureActive()
-            optionsChanged(panel.original.copy(options = panel.input))
+            optionsChanged(fresh.copy(options = panel.input))
             null
         }
     }

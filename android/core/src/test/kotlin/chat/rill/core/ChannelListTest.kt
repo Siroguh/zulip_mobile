@@ -12,6 +12,52 @@ class ChannelListTest {
     private val help = Subscription(Channel(50, "Help"), folder = 1)
     private val ordered = Workspace(subscriptions = listOf(other, quiet, help, design, pin).associateBy { it.channel.id }).orderedSubscriptions
 
+    private fun policy(value: Setting.Policy, level: Int = 323) =
+        PreferenceState(mapOf(Preference.InactiveChannels to value), featureLevel = level)
+
+    @Test fun `automatic counts every subscription before filtering and only hides known inactive channels with complete reads`() {
+        val channels = (1L..20L).associateWith { id ->
+            Subscription(Channel(id, "channel $id"), ChannelOptions(pinned = id == 1L, muted = id == 2L),
+                recentlyActive = when (id) { 3L -> null; 4L -> true; else -> false })
+        }
+        val unread = UnreadRevision(listOf(10L)).row(Conversation.Thread(channels.getValue(2).channel, "muted"))
+        val state = Workspace(subscriptions = channels, unreads = Change.Unreads(listOf(unread)))
+        val auto = policy(Setting.Policy.Automatic)
+        val always = policy(Setting.Policy.Always)
+        assertEquals((5L..20L).toSet(), state.inactiveChannelIds(auto))
+        val smaller = state.copy(subscriptions = channels - 20L)
+        assertTrue(smaller.inactiveChannelIds(auto).isEmpty())
+        assertEquals((5L..19L).toSet(), smaller.inactiveChannelIds(always))
+        assertTrue(state.inactiveChannelIds(policy(Setting.Policy.Never)).isEmpty())
+        assertTrue(state.inactiveChannelIds(policy(Setting.Policy.Always, 322)).isEmpty())
+        assertTrue(state.inactiveChannelIds(PreferenceState(featureLevel = 530)).isEmpty())
+        assertTrue(state.copy(unreads = null).inactiveChannelIds(always).isEmpty())
+        assertTrue(state.copy(unreads = Change.Unreads(emptyList(), incomplete = true)).inactiveChannelIds(always).isEmpty())
+    }
+
+    @Test fun `inactive sections include otherwise empty folders and search bypasses them without changing disclosure`() {
+        val inactive = setOf(quiet.channel.id, help.channel.id, other.channel.id)
+        val list = ChannelList(ordered, active, grouped = true)
+        val groups = list.matching(" ", inactive).sections
+        assertEquals(active + null, groups.map { it.folder })
+        assertEquals(listOf(2, 1, 1), groups.map { it.size })
+        assertEquals(listOf(listOf(design), emptyList(), emptyList()), groups.map { it.rows })
+        assertEquals(listOf(quiet, help, other), groups.flatMap { it.inactive })
+        val filter = ChannelFilter(foldedFolders = setOf(1L)).toggleInactive(groups.first().inactiveKey(true))
+            .toggleInactive(groups.last().inactiveKey(true))
+        assertEquals(setOf(0L, 2L), filter.revealedInactive)
+        assertEquals(listOf(help), list.matching("community", inactive).sections.single().rows)
+        assertEquals(listOf(quiet), list.matching("ArCh", inactive).sections.single().rows)
+        assertEquals(listOf(design, quiet), list.matching("product", inactive).sections.single().rows)
+        assertTrue(list.matching("Alumni", inactive).empty)
+        val flat = ChannelList(ordered, active, grouped = false)
+        val section = flat.matching("", inactive).sections.single()
+        assertFalse(section.inactiveKey(false) in filter.revealedInactive)
+        assertEquals(ordered.filter { it.channel.id in inactive }, section.inactive)
+        assertEquals(listOf(design, quiet), flat.matching("product", inactive).sections.single().rows)
+        assertEquals(ChannelFilter(foldedFolders = setOf(1L)), filter.toggleInactive(2L).toggleInactive(0L))
+    }
+
     @Test fun `pins stay above server ordered folders and keep matching even with grouping off`() {
         val list = ChannelList(ordered, active, grouped = true)
         val all = list.matching("")

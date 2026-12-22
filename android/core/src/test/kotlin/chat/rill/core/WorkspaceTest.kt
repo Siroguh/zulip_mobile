@@ -12824,9 +12824,57 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `new activity survives reads and overlapping subscription refreshes without losing folder choices`() = runTest {
+        val source = Client()
+        val quiet = Subscription(channel, folder = 1, recentlyActive = false)
+        var fetches = 0
+        val client = object : ChatClient by source {
+            override suspend fun subscriptions(): List<Subscription> {
+                fetches++
+                delay(100)
+                return listOf(quiet)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        val always = Change.Preferences(mapOf(Preference.InactiveChannels to Setting.Policy.Always), featureLevel = 323)
+        val registered = setOf(Change.Registered, Change.Subscriptions(listOf(quiet)), Change.Unreads(emptyList()), always)
+        source.updates.emit(registered); advanceUntilIdle()
+        store.dispatch(Action.Select(Tab.Channels)); advanceUntilIdle()
+        fun hidden() = store.state.value.inactiveChannelIds(store.preferences.state.value)
+        assertEquals(setOf(channel.id), hidden())
+        val filter = ChannelFilter().toggleInactive(1)
+        store.dispatch(Action.FilterChannels(filter))
+        source.updates.emit(setOf(Change.Preferences(mapOf(Preference.InactiveChannels to Setting.Policy.Never)))); advanceUntilIdle()
+        assertTrue(hidden().isEmpty())
+        source.updates.emit(setOf(always)); advanceUntilIdle()
+        assertEquals(setOf(channel.id), hidden())
+        assertEquals(filter, store.state.value.channelFilter)
+        val before = fetches
+        store.dispatch(Action.Refresh); runCurrent()
+        val message = Message(201, client.me, first, 1000, "update", true)
+        source.updates.emit(setOf(Change.NewMessage, Change.MessageUpdates(listOf(MessageUpdate.New(message))),
+            Change.Unreads(listOf(UnreadRevision(listOf(201L)).row(first)))))
+        advanceUntilIdle()
+        source.updates.emit(setOf(Change.Unreads(emptyList()))); advanceUntilIdle()
+        assertTrue(hidden().isEmpty())
+        assertEquals(before + 1, fetches)
+        store.dispatch(Action.OpenChannel(channel)); advanceUntilIdle()
+        store.dispatch(Action.Back); advanceUntilIdle()
+        assertEquals(filter, store.state.value.channelFilter)
+        assertTrue(hidden().isEmpty())
+        source.updates.emit(registered); advanceUntilIdle()
+        assertEquals(setOf(channel.id), hidden())
+        assertEquals(filter, store.state.value.channelFilter)
+        source.updates.emit(setOf(Change.Subscriptions(emptyList()))); advanceUntilIdle()
+        assertTrue(store.state.value.orderedSubscriptions.isEmpty())
+        assertTrue(hidden().isEmpty())
+        sync.cancelAndJoin()
+    }
+
     @Test fun `channel search and folded folders survive navigation but stay local to the current Channels visit`() = runTest {
         val store = WorkspaceStore(Client(), this)
-        val filter = ChannelFilter("Design", setOf(1L, 3L))
+        val filter = ChannelFilter("Design", setOf(1L, 3L), setOf(0L, 2L))
         store.dispatch(Action.Select(Tab.Channels)); advanceUntilIdle()
         store.dispatch(Action.FilterChannels(filter))
         for (action in listOf(Action.SelectChannel(channel), Action.OpenFeed(channel))) {
@@ -12990,12 +13038,14 @@ class WorkspaceTest {
         assertEquals(original, panel().input)
         assertEquals(0, writes)
         reset()
+        saved = saved.copy(recentlyActive = true) // activity alone does not invalidate the reviewed settings
         channels.saveOptions()
         channels.saveOptions()
         advanceUntilIdle()
         assertEquals(1, writes)
         assertNull(channels.state.value)
         assertEquals(original.copy(muted = false), store.state.value.subscriptions[channel.id]?.options)
+        assertEquals(true, store.state.value.subscriptions[channel.id]?.recentlyActive)
         assertTrue(saved.options.differences(settings.state.value.channelDefaults).isEmpty())
         settings.apply(Change.Preferences(mapOf(Preference.ChannelEmail to Setting.Toggle(false), Preference.ChannelSound to Setting.Toggle(false))), false)
         assertEquals(listOf(ChannelAlert.Email), saved.options.differences(settings.state.value.channelDefaults))

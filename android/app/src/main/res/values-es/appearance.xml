@@ -25,6 +25,8 @@
     <string name="list_avatar">Mostrar foto y estado</string>
     <string name="user_list_left">Mostrar usuarios a la izquierda en ventanas estrechas</string>
     <string name="hide_inactive_channels">Ocultar canales inactivos</string>
+    <string name="inactive_channels">Canales inactivos</string>
+    <string name="inactive_channels_hint">También se aplica a Canales en Rill. El modo automático oculta los canales inactivos si perteneces a 20 o más. Los canales fijados y los que tienen mensajes sin leer siguen visibles.</string>
     <string name="right_click_actions">Abrir acciones del mensaje con el botón derecho</string>
     <string name="hide_ai">Ocultar funciones de IA</string>
 </resources>

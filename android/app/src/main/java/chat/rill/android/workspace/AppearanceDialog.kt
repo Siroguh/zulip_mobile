@@ -49,6 +49,10 @@ internal fun AppearanceDialog(state: PreferenceState, set: (Preference, Setting)
                 for ((preference, label) in webAppearance) if (state.available(preference)) key(preference) {
                     HorizontalDivider(color = palette.outlineVariant)
                     PreferenceControl(state, preference, state.values.getValue(preference), label, ready) { set(preference, it) }
+                    if (preference == Preference.InactiveChannels && state.featureLevel >= 323) {
+                        Text(stringResource(R.string.inactive_channels_hint), Modifier.padding(bottom = 8.dp),
+                            style = type.bodySmall, color = palette.onSurfaceVariant)
+                    }
                     if (state.failed == preference) state.problem?.let { ProblemText(it) }
                 }
             }

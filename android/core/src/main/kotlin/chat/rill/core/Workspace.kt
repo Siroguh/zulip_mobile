@@ -91,6 +91,7 @@ data class Workspace(
     val updating: Set<Long> = emptySet(),
     val starring: Boolean = false,
     val problem: Problem? = null,
+    val reactivatedChannels: Set<Long> = emptySet(),
 ) {
     val policies get() = topicSettings.policies
     internal fun withChannelPrivacy(): Workspace {
@@ -907,7 +908,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         channelsChanged()
         val id = info.channel.id
         val updated = Subscription(info.channel, current.subscriptions[id]?.options ?: ChannelOptions(), info.topics, info.folder,
-            info.posting, info.codeTag.orEmpty())
+            info.posting, info.codeTag.orEmpty(), current.subscriptions[id]?.recentlyActive)
         fun Screen.updatedChannel(): Screen = if (channelContext?.id != id) this else when (this) {
             is Screen.Thread -> copy(chat = (chat as Conversation.Thread).copy(channel = info.channel))
             is Screen.Timeline -> copy(channel = info.channel)
@@ -1585,9 +1586,11 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             val updates = changes.filterIsInstance<Change.MessageUpdates>().singleOrNull()?.items
             val arrivals = updates.orEmpty().filterIsInstance<MessageUpdate.New>()
             val revised = updates.orEmpty().hasRevisions()
+            if (Change.Registered in changes || Change.AccessDenied in changes) current = current.copy(reactivatedChannels = emptySet())
             // Delivery is independent of page loading. Release the next send before a
             // slow GET can let a dropped POST response restore an already accepted draft.
-            val confirmed = (arrivals + changes.filterIsInstance<Change.Delivered>().map { it.receipt }).filter {
+            val deliveries = arrivals + changes.filterIsInstance<Change.Delivered>().map { it.receipt }
+            val confirmed = deliveries.filter {
                 it.message.sender.id == client.me.id && outbox.confirm(it)
             }
             if (Change.Registered in changes || Change.AccessDenied in changes) pending.confirmedReads.clear()
@@ -1639,6 +1642,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 } else if (Change.Channels in changes || Change.Registered in changes) subscriptionsStale = true
                 if (directChanged || subscriptions != null || postingCheck != null || subscriptionsStale) postingCheck = PostingCheck(client)
             }
+            for (arrival in deliveries) noteChannelActivity(arrival.message.conversation)
             if (policy != null || postingChanged || changes.any { it is Change.UserPolicy }) {
                 val next = policy ?: if (Change.Registered in changes) MessagePolicy() else current.messageRules
                 val detail = current.inspection?.detail
@@ -1896,6 +1900,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             inspection = null, moving = null, moveReview = null, topicMoves = current.topicMoves, changing = current.changing, topicSettings = current.topicSettings,
             deletingTopic = current.deletingTopic,
             markingRange = current.markingRange, subscriptions = current.subscriptions, topicRules = current.topicRules,
+            reactivatedChannels = current.reactivatedChannels,
             canHideLinkPreviews = current.canHideLinkPreviews, previews = current.previews, uploadLimitMiB = current.uploadLimitMiB,
             messageRules = current.messageRules, permissionVersion = current.permissionVersion,
             recentFilter = if (restarting) next.recentFilter else current.recentFilter,
@@ -2151,6 +2156,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         return copy(messages = page.messages, more = before, newer = after, historyLimited = limited)
     }
 
+    // A subscription request can race a new message. Keep the activity for this queue
+    // separate from membership, including after the message is read or sent by us.
+    private fun noteChannelActivity(chat: Conversation) {
+        val id = (chat as? Conversation.Thread)?.channel?.id ?: return
+        if (current.subscriptions[id]?.recentlyActive == false && id !in current.reactivatedChannels)
+            current = current.copy(reactivatedChannels = current.reactivatedChannels + id)
+    }
+
     private fun reflectSend(key: String, sent: Long?) {
         if ((current.screen as? Screen.Thread)?.chat?.key != key) return publish()
         val draft = drafts[key]?.takeUnless { it.sending }
@@ -2217,6 +2230,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             ensureActive()
             if (!outbox.finish(attempt, null, sent)) return@launch // already delivered on the queue
+            noteChannelActivity(chat)
             reflectSend(chat.key, sent)
             if (attempt.queue != null && attempt.queue == echo?.echoQueue) delay(1000)
             if (!outbox.awaitingRow(attempt)) return@launch

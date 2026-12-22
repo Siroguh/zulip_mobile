@@ -3000,6 +3000,25 @@ class ZulipTest {
         }
     }
 
+    @Test fun `subscriptions distinguish inactive from unknown activity and demo posts reactivate channels`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("subscriptions"))
+            val rows = client.subscriptions().associateBy { it.channel.id }
+            assertNull(rows.getValue(10).recentlyActive)
+            assertEquals(true, rows.getValue(30).recentlyActive)
+            assertEquals(false, rows.getValue(40).recentlyActive)
+            assertTrue(rows.getValue(40).channel.private)
+            assertEquals(false, rows.getValue(60).recentlyActive)
+            assertEquals("/api/v1/users/me/subscriptions", server.takeRequest().url.encodedPath)
+        }
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        suspend fun support() = demo.subscriptions().single { it.channel.id == 60L }
+        assertEquals(false, support().recentlyActive)
+        demo.send(Conversation.Thread(support().channel, "Help"), "reply")
+        assertEquals(true, support().recentlyActive)
+    }
+
     @Test fun `channel preferences preserve inherited alerts and only submit changed properties`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
@@ -3021,6 +3040,7 @@ class ZulipTest {
             val initial = withTimeout(5_000) { client.changes().take(1).toList().single() }
             val subscription = initial.filterIsInstance<Change.Subscriptions>().single().items.single()
             assertTrue(subscription.options.pinned && subscription.options.muted)
+            assertEquals(false, subscription.recentlyActive)
             assertEquals(design.channel, subscription.channel)
             assertTrue("notification_settings_null" in server.takeRequest().body!!.utf8())
             server.takeRequest() // queue cleanup

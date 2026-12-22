@@ -14,7 +14,7 @@ class FeedRecordTest {
             FeedPlace(place, FeedView.Recent(RecentFilter())),
             FeedPlace(place, FeedView.Recent(RecentFilter(RecentTopics.Followed, RecentFolder(null), false, true, true, "azul")),
                 BrowserPosition(11, 3, "channel:10:a:b"), 225),
-            FeedPlace(ReadingPlace(Tab.Channels), FeedView.Channels(ChannelFilter("red", setOf(9L)))),
+            FeedPlace(ReadingPlace(Tab.Channels), FeedView.Channels(ChannelFilter("red", setOf(9L), setOf(-1L, 0L, 4L)))),
             FeedPlace(ReadingPlace(Tab.Channels, 14), FeedView.Topics(TopicFilter(TopicView.Standard, TopicStatus.Resolved, "✓"))),
             FeedPlace(ReadingPlace(Tab.Direct), FeedView.Direct("Andrea")),
             FeedPlace(place, FeedView.Inbox(InboxFilter(RecentTopics.All, "filtro", setOf(2L), setOf(3L)))),
@@ -29,6 +29,11 @@ class FeedRecordTest {
             assertEquals(record, FeedRecord.decode(requireNotNull(FeedRecord.encode(record))))
             assertFalse(record.toString().contains(query))
         }
+    }
+
+    @Test fun `older channel bookmarks start with inactive sections closed`() {
+        val old = """{"version":1,"tab":"Channels","view":"channels","query":"red","folders":[9],"window":75}"""
+        assertEquals(FeedView.Channels(ChannelFilter("red", setOf(9L))), FeedRecord.decode(old.toByteArray()).view)
     }
 
     @Test fun `ignore unknown versions invalid offsets and partial or oversized records`() {
