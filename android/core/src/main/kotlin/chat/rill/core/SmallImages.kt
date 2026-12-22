@@ -2,10 +2,76 @@ package chat.rill.core
 
 import kotlinx.coroutines.*
 
-/** One workspace's small decoded pictures. All access is on the UI dispatcher. */
-class SmallImages<T : Any> internal constructor(private val scope: CoroutineScope, private val load: suspend (String) -> T) {
-    private class Request<T>(val result: Deferred<T?>, var readers: Int = 0)
+/** UI dispatcher only. The workspace owns each transfer until the last reader leaves.
+ * Completed pictures belong to the caller's cache, never to a second results cache. */
+private class ImageRequests<T>(private val scope: CoroutineScope) {
+    private class Request<T>(val result: Deferred<Result<T>>, var readers: Int = 0)
     private val pending = mutableMapOf<String, Request<T>>()
+
+    suspend fun load(path: String, fetch: suspend () -> T): T {
+        currentCoroutineContext().ensureActive()
+        val request = pending.getOrPut(path) {
+            Request(scope.async(start = CoroutineStart.LAZY) {
+                try { Result.success(fetch()) } catch (e: Exception) {
+                    ensureActive()
+                    Result.failure(e)
+                }
+            })
+        }
+        request.readers++
+        try {
+            return request.result.await().getOrThrow()
+        } finally {
+            if (--request.readers == 0) {
+                pending.remove(path)
+                request.result.cancel()
+            }
+        }
+    }
+}
+
+/** One workspace's raster previews. Share the actual source path so that a failed
+ * thumbnail and a bare link can also join the same original download and decode. */
+class InlineImages<T : Any> internal constructor(scope: CoroutineScope, private val downloads: Downloads,
+        private val cached: (String) -> T?, private val store: (String, T) -> Unit,
+        private val decode: suspend (ByteArray, String) -> T) {
+    private val requests = ImageRequests<T>(scope)
+
+    private suspend fun load(path: String, fetch: suspend () -> T): T = requests.load(path) {
+        val image = fetch()
+        currentCoroutineContext().ensureActive()
+        store(path, image)
+        image
+    }
+
+    suspend fun image(file: Attachment, thumbnail: Thumbnail?, fallback: Boolean = true,
+                      acceptThumbnail: (T) -> Boolean = { true }): T {
+        require(file.isImage && previewUpload(file.url, "") == file && (thumbnail == null || thumbnail.file == file))
+        currentCoroutineContext().ensureActive()
+        if (thumbnail != null) {
+            val previous = cached(thumbnail.path)
+            if (previous == null && fallback) cached(file.url)?.let { return it }
+            try {
+                val image = previous ?: load(thumbnail.path) {
+                    downloads.thumbnail(thumbnail) { decode(it, thumbnail.path) }
+                }
+                if (!fallback || acceptThumbnail(image)) return image
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!fallback) throw e
+                currentCoroutineContext().ensureActive()
+            }
+        }
+        require(fallback)
+        return cached(file.url) ?: load(file.url) { downloads.inlineOriginal(file) { decode(it, file.url) } }
+    }
+}
+
+/** One workspace's small decoded pictures. All access is on the UI dispatcher. */
+class SmallImages<T : Any> internal constructor(scope: CoroutineScope, private val capacity: Int = 64,
+                                              private val load: suspend (String) -> T) {
+    private val requests = ImageRequests<T?>(scope)
     private val cache = LinkedHashMap<String, T>(64, 0.75f, true)
     private val failures = linkedMapOf<String, Long>()
 
@@ -15,30 +81,19 @@ class SmallImages<T : Any> internal constructor(private val scope: CoroutineScop
         cached(path)?.let { return it }
         // Scrolling past repeated messages should not retry a broken image on each row.
         failures[path]?.let { if (System.nanoTime() - it < 60_000_000_000L) return null }
-        val request = pending.getOrPut(path) {
-            Request(scope.async(start = CoroutineStart.LAZY) {
-                try {
-                    val image = load(path)
-                    ensureActive()
-                    cache[path] = image
-                    if (cache.size > 64) cache.remove(cache.keys.first())
-                    failures.remove(path)
-                    image
-                } catch (_: Exception) {
-                    ensureActive()
-                    failures[path] = System.nanoTime()
-                    if (failures.size > 64) failures.remove(failures.keys.first())
-                    null
-                }
-            })
-        }
-        request.readers++
-        try {
-            return request.result.await()
-        } finally {
-            if (--request.readers == 0) {
-                pending.remove(path)
-                request.result.cancel()
+        return requests.load(path) {
+            try {
+                val image = load(path)
+                currentCoroutineContext().ensureActive()
+                cache[path] = image
+                if (cache.size > capacity) cache.remove(cache.keys.first())
+                failures.remove(path)
+                image
+            } catch (_: Exception) {
+                currentCoroutineContext().ensureActive()
+                failures[path] = System.nanoTime()
+                if (failures.size > 64) failures.remove(failures.keys.first())
+                null
             }
         }
     }

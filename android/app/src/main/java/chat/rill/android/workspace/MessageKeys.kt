@@ -252,7 +252,7 @@ internal fun messageKeys(focus: MessageFocus, message: Message, client: ChatClie
             MessageKey.Profile -> dispatch(Action.ViewProfile(message.sender))
             MessageKey.Readers -> if (rules.receipts) inspect(Detail.Readers)
             MessageKey.History -> if (rules.canInspect(message, me, Detail.History)) inspect(Detail.History)
-            MessageKey.Image -> if (!message.collapsed && message.widget == null) message.body.images(client.organization).firstOrNull()?.let(downloads::open)
+            MessageKey.Image -> if (!message.collapsed && message.widget == null) message.body.images(client.uploadHost).firstOrNull()?.let(downloads::open)
             MessageKey.Link -> copy(message)
             MessageKey.Quote -> inspect(Detail.Quote)
             MessageKey.Forward -> if (!message.collapsed) dispatch(Action.SelectMessages(message.id, forward = true))

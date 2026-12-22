@@ -35,22 +35,33 @@ data class Run(
 )
 
 data class InlineImage(val original: String, val src: String, val ratio: Float?, val pending: Boolean = false,
-                       val animated: Boolean = false, val videoFrame: Boolean = false)
+                       val animated: Boolean = false, val videoFrame: Boolean = false, val knownStill: Boolean = false)
+
+internal const val MESSAGE_IMAGE_LIMIT = 6
 
 private fun Element.image(original: String): InlineImage {
     val dimensions = attr("data-original-dimensions")
     val width = dimensions.substringBefore('x').toIntOrNull() ?: 0
     val height = dimensions.substringAfter('x', "").toIntOrNull() ?: 0
     return InlineImage(original, attr("src"), if (width > 0 && height > 0) width.toFloat() / height else null,
-        pending = hasClass("image-loading-placeholder"), animated = attr("data-animated") == "true")
+        pending = hasClass("image-loading-placeholder"), animated = attr("data-animated") == "true",
+        knownStill = attr("data-animated") == "false")
 }
 
 class MessageBody(html: String, hidePreviews: Boolean = false, actionAuthor: Person? = null, hideImages: Boolean = false) {
+    // Search highlights can split a plain upload path across several text nodes.
+    internal val allowUploadPreviews = !hideImages && !hidePreviews &&
+        ("/user_uploads/" in html || "highlight" in html || '&' in html)
     val blocks: List<Block>
     val action: Boolean
     val hasLinkPreviews: Boolean
     init {
         val root = Jsoup.parseBodyFragment(html).body()
+        // Give legacy upload images the same visibility rules and limit as modern inline images.
+        if (allowUploadPreviews) for (image in root.select("img:not(.emoji):not(.inline-image)")) {
+            val link = image.closest("a[href]")?.attr("href") ?: image.attr("src")
+            if ("/user_uploads/" in link) image.addClass("inline-image")
+        }
         // Channel descriptions keep links to files, but don't display inline image previews.
         if (hideImages) {
             for (image in root.select("img.inline-image")) {
@@ -78,8 +89,11 @@ class MessageBody(html: String, hidePreviews: Boolean = false, actionAuthor: Per
         }
         // A single large Markdown message is one lazy-list item. Bound its decoded images while
         // keeping all originals accessible through their links and the gallery.
-        root.select(".message_inline_image img, .message_inline_ref img, .message_inline_video video, img.inline-image[data-original-src]")
-            .drop(6).forEach { it.removeAttr("src") }
+        root.select(".message_inline_image img, .message_inline_ref img, .message_inline_video video, img.inline-image")
+            .drop(MESSAGE_IMAGE_LIMIT).forEach {
+                if (it.hasClass("inline-image") && it.attr("data-original-src").isBlank()) it.attr("data-original-src", it.attr("src"))
+                it.removeAttr("src")
+            }
         root.select("img.emoji").drop(32).forEach { it.removeClass("emoji") }
         root.select(".katex").drop(32).forEach { it.attr("data-rill-plain", "") }
         root.select("[data-code-language=mermaid]").drop(2).forEach { it.attr("data-rill-defer", "") }
@@ -97,7 +111,9 @@ class MessageBody(html: String, hidePreviews: Boolean = false, actionAuthor: Per
 
 /** Only explicit links are returned. Visible images can supply thumbnail metadata
  * for a matching link. Never traverse the contents of a spoiler. */
-internal fun MessageBody.visibleLinks(image: (InlineImage) -> Unit = {}): Set<String> = buildSet {
+internal fun MessageBody.visibleLinks(image: (InlineImage) -> Unit = {}) = blocks.visibleLinks(image)
+
+internal fun List<Block>.visibleLinks(image: (InlineImage) -> Unit): Set<String> = buildSet {
     fun collect(spans: List<Run>) {
         for (span in spans) {
             span.href?.let { add(it) }
@@ -114,7 +130,7 @@ internal fun MessageBody.visibleLinks(image: (InlineImage) -> Unit = {}): Set<St
             else -> Unit
         }
     }
-    visit(blocks)
+    visit(this@visibleLinks)
 }
 
 // Search highlights can split the command across text runs. Only replace the
@@ -173,11 +189,16 @@ fun List<Block>.summaryRuns(showStructure: Boolean = false): List<Run> = buildLi
     visit(this@summaryRuns)
 }
 
+private fun Element.hidden() = hasClass("spoiler-content") || attr("aria-hidden") == "true" || hasAttr("hidden")
+private fun Element.visibleIn(parent: Element) = !hidden() && parents().takeWhile { it != parent }.none { it.hidden() }
+
 private fun blocks(parent: Element, depth: Int): List<Block> = buildList {
     if (depth > 16) return@buildList
     val pending = mutableListOf<Run>()
     val namedLinks by lazy {
-        parent.select("a[href]").filter { it.text().isNotBlank() }.mapTo(mutableSetOf()) { it.attr("href") }
+        parent.select("a[href]").filter { anchor ->
+            anchor.text().isNotBlank() && anchor.visibleIn(parent)
+        }.mapTo(mutableSetOf()) { it.attr("href") }
     }
     fun flush() {
         if (pending.any { it.text.isNotBlank() }) add(Block.Paragraph(pending.toList()))
@@ -191,13 +212,13 @@ private fun blocks(parent: Element, depth: Int): List<Block> = buildList {
         flush()
         val tag = node.normalName()
         when {
+            node.hidden() -> Unit
             node.hasClass("spoiler-block") -> {
                 val header = node.children().firstOrNull { it.hasClass("spoiler-header") }
                 val content = node.children().firstOrNull { it.hasClass("spoiler-content") }
                 add(Block.Spoiler(header?.let { blocks(it, depth + 1).summaryRuns().joinToString("") { run -> run.text } }.orEmpty(),
                     content?.let { blocks(it, depth + 1) }.orEmpty()))
             }
-            node.hasClass("spoiler-content") || node.attr("aria-hidden") == "true" -> Unit
             node.hasClass("codehilite") || tag == "pre" -> {
                 val code = node.codeBlock()
                 add(if (node.hasAttr("data-rill-defer")) code.copy(deferDiagram = true) else code)
@@ -210,7 +231,7 @@ private fun blocks(parent: Element, depth: Int): List<Block> = buildList {
             tag == "blockquote" -> add(Block.Quote(blocks(node, depth + 1)))
             tag == "ol" || tag == "ul" -> {
                 var index = node.attr("start").toIntOrNull() ?: 1
-                for (item in node.children().filter { it.normalName() == "li" }) {
+                for (item in node.children().filter { it.normalName() == "li" && !it.hidden() }) {
                     val marker = if (tag == "ol") "${index++}." else "•"
                     add(Block.Item(marker, blocks(item, depth + 1)))
                 }
@@ -218,22 +239,30 @@ private fun blocks(parent: Element, depth: Int): List<Block> = buildList {
             tag == "table" -> node.table()?.let { add(it) }
             node.hasClass("message_embed") || node.hasClass("embed-video") || node.hasClass("youtube-video") -> {
                 val anchor = node.selectFirst("a[href]") ?: continue
+                if (!anchor.visibleIn(node)) continue
                 val title = node.selectFirst(".message_embed_title")?.text() ?: anchor.attr("title")
                 val description = node.selectFirst(".message_embed_description")?.text().orEmpty()
                 val video = !node.hasClass("message_embed")
                 val thumbnail = if (video && node.hasClass("message_inline_image"))
-                    anchor.children().singleOrNull { it.normalName() == "img" }?.attr("src") else null
+                    anchor.children().singleOrNull { it.normalName() == "img" && !it.hidden() }?.attr("src") else null
                 add(Block.LinkPreview(anchor.attr("href"), title, description, video, thumbnail.orEmpty()))
             }
             node.hasClass("message_inline_image") || node.hasClass("message_inline_ref") -> {
                 // Zulip removes the paragraph when a bare media URL is the entire message.
-                val anchor = node.selectFirst("a[href]") ?: continue
+                val anchor = node.selectFirst("a[href]")
+                if (anchor == null) {
+                    // Legacy renderings can put the original image directly in the wrapper.
+                    val original = node.children().singleOrNull { it.normalName() == "img" } ?: continue
+                    inline(original, Run(), pending, 0)
+                    continue
+                }
+                if (!anchor.visibleIn(node) || anchor.children().singleOrNull()?.hidden() == true) continue
                 val href = anchor.attr("href")
                 val image = if (node.hasClass("message_inline_video")) {
                     // For external video Zulip supplies a proxied video source, not a poster image.
-                    anchor.children().singleOrNull { it.normalName() == "video" }?.attr("src")
+                    anchor.children().singleOrNull { it.normalName() == "video" && !it.hidden() }?.attr("src")
                         ?.takeIf { "/external_content/" in it }?.let { InlineImage(href, it, null, videoFrame = true) }
-                } else anchor.children().singleOrNull { it.normalName() == "img" }?.image(href)
+                } else anchor.children().singleOrNull { it.normalName() == "img" && !it.hidden() }?.image(href)
                 if (href !in namedLinks) {
                     val label = node.selectFirst("img[alt]")?.attr("alt").orEmpty().ifBlank { href.substringAfterLast('/').ifBlank { href } }
                     add(Block.Paragraph(listOf(Run(label, href = href, image = image))))
@@ -248,7 +277,6 @@ private fun blocks(parent: Element, depth: Int): List<Block> = buildList {
 private fun Element.table(): Block.Table? {
     val alignments = mutableListOf<TableAlignment>()
     val rows = mutableListOf<List<Cell>>()
-    fun Element.hidden() = hasClass("spoiler-content") || attr("aria-hidden") == "true"
     // Only visit this table's rows. A descendant table may be inside a hidden cell or spoiler.
     fun row(element: Element) {
         if (element.normalName() != "tr" || element.hidden()) return
@@ -305,12 +333,12 @@ private fun inline(node: Node, style: Run, output: MutableList<Run>, depth: Int)
         output.add(style.copy(text = if (output.lastOrNull()?.text == "\n") text.trimStart() else text))
         return
     }
-    if (node !is Element || node.hasClass("spoiler-content") || node.attr("aria-hidden") == "true") return
+    if (node !is Element || node.hidden()) return
     val tag = node.normalName()
     val next = when {
         tag == "br" -> return output.addRun(style, "\n")
         tag == "img" && node.hasClass("inline-image") -> {
-            val url = node.attr("data-original-src").ifBlank { node.attr("src") }
+            val url = style.href ?: node.attr("data-original-src").ifBlank { node.attr("src") }
             val label = node.attr("alt").ifBlank { url.substringAfterLast('/') }
             return output.addRun(style.copy(href = url, image = node.image(url)), label)
         }

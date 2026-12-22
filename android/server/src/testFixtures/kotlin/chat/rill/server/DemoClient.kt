@@ -709,9 +709,14 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         UnreadRevision(rows.map { it.id }, mentions).row(rows.last().conversation)
     }.sortedByDescending { it.last })
 
-    private var history = json.decodeFromString<Messages>(load("messages.json")).page(me).messages.let { messages ->
+    private val signal = Attachment("transmission.svg", "/user_uploads/1/demo/design/transmission.svg")
+    private var history = listOf("upload-links.json", "messages.json").flatMap {
+        json.decodeFromString<Messages>(load(it)).page(me).messages
+    }.let { messages ->
         val offset = now() - messages.last().timestamp - 120
-        messages.map { it.copy(timestamp = it.timestamp + offset) }
+        val example = Message(98, accounts.getValue(7).person(), Conversation.Thread(Channel(20, "design"), "Type scale"),
+            messages.first().timestamp - 60, """<p><a href="${signal.url}">${signal.name}</a></p>""", unread = false)
+        (listOf(example) + messages).map { it.copy(timestamp = it.timestamp + offset) }
     }
         set(value) {
             val previous = field.unreadIds()
@@ -722,7 +727,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             if (count != before) userUpdates.tryEmit(setOf(Change.StarCount(count)))
         }
     private var nextId = history.last().id + 1
-    private val versions = json.decodeFromString<Map<Long, String>>(load("demo-sources.json")).let { sources ->
+    private val versions = (json.decodeFromString<Map<Long, String>>(load("demo-sources.json")) + (98L to signal.markdown())).let { sources ->
         history.associateTo(mutableMapOf()) { message ->
             message.id to mutableListOf(Revision(message.sender.id, message.timestamp, message.topic, sources.getValue(message.id)))
         }
@@ -741,6 +746,10 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             uploads.add(OwnedFile(nextFileId++, attachment, requireNotNull(file.size), created, emptyList()))
         }
         val shared = history.find { it.id == 103L }?.timestamp ?: now()
+        // The bot's upload is downloadable, but does not belong in the demo user's My uploads.
+        documents[signal.url] = Upload(signal.name, "image/svg+xml", null) {
+            requireNotNull(javaClass.getResourceAsStream("/demo/${signal.name}"))
+        }
         for ((name, size) in listOf("inter.png" to 41294L, "mono.png" to 14371L)) {
             seed(Upload(name, "image/png", size) { requireNotNull(javaClass.getResourceAsStream("/demo/$name")) }, shared - 60)
         }
@@ -1382,7 +1391,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             "has" -> when (value) {
                 "reaction" -> message.reactions.isNotEmpty()
                 "attachment" -> message.html.contains("/user_uploads/")
-                "image" -> message.body.images(organization).isNotEmpty()
+                "image" -> message.body.images(uploadHost).isNotEmpty()
                 "link" -> message.html.contains("https://") || message.html.contains("/user_uploads/")
                 else -> false
             }

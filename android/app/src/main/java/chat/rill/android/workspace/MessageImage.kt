@@ -24,13 +24,18 @@ internal open class CachedImage(val bitmap: ImageBitmap) {
     open val bytes get() = bitmap.width * bitmap.height * 4
 }
 
-internal class ThumbnailCache {
+internal class ThumbnailCache(downloads: Downloads? = null) {
     private val cache = object : LruCache<String, CachedImage>(8 * 1024 * 1024) {
         override fun sizeOf(key: String, value: CachedImage) = value.bytes + key.length * 2
     }
     fun get(key: String) = cache.get(key)?.bitmap
     fun upload(key: String) = cache.get(key) as? UploadImage
+    // Read-only views have a cache for local drawings but no download client.
+    private val rasters = downloads?.inlineImages<UploadImage>(::upload, ::put) { bytes, _ -> decodeUpload(bytes, 720) }
+    suspend fun picture(file: Attachment, thumbnail: Thumbnail?, fallback: Boolean, playback: Boolean = false) =
+        checkNotNull(rasters).image(file, thumbnail, fallback) { !playback || it.animation != null }
     fun preview(file: Attachment): ImageBitmap? {
+        upload(file.url)?.let { return it.bitmap }
         val directory = "/user_uploads/thumbnail/${file.url.removePrefix("/user_uploads/")}"
         return cache.snapshot().entries.lastOrNull { (path, image) ->
             image is UploadImage && path.substringBeforeLast('/') == directory
@@ -44,24 +49,31 @@ internal class ThumbnailCache {
 
 internal val LocalThumbnails = staticCompositionLocalOf<ThumbnailCache> { error("No workspace") }
 internal val LocalPreviewSize = compositionLocalOf { PreviewSize.Normal }
-internal val LocalLinkedMedia = compositionLocalOf { false }
+// Only eligible live rows opt into original downloads. Drafts and composer previews
+// (null) keep their explicit thumbnail support. Ineligible rows (false) load neither.
+internal val LocalLinkedMedia = compositionLocalOf<Boolean?> { null }
 
 @Composable
 internal fun previewWidth(ratio: Float) = (144.dp * LocalPreviewSize.current.percent / 100 * ratio).coerceAtMost(560.dp)
 
 @Composable
-internal fun rememberThumbnail(thumbnail: Thumbnail): Pair<UploadImage?, Boolean> {
-    val downloads = LocalDownloads.current
+internal fun rememberThumbnail(thumbnail: Thumbnail): Pair<UploadImage?, Boolean> =
+    rememberPicture(thumbnail.file, thumbnail, fallback = false)
+
+@Composable
+private fun rememberPicture(file: Attachment, thumbnail: Thumbnail?, fallback: Boolean): Pair<UploadImage?, Boolean> {
     val cache = LocalThumbnails.current
-    var picture by remember(cache, thumbnail.path) { mutableStateOf(cache.upload(thumbnail.path)) }
-    var failed by remember(cache, thumbnail.path, thumbnail.pending) { mutableStateOf(false) }
-    val visible = !thumbnail.pending || LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
-    LaunchedEffect(cache, thumbnail.path, thumbnail.pending, visible) {
+    val path = thumbnail?.path ?: file.url
+    var picture by remember(cache, path, fallback) {
+        mutableStateOf(cache.upload(path) ?: if (fallback) cache.upload(file.url) else null)
+    }
+    var failed by remember(cache, path, thumbnail?.pending, fallback) { mutableStateOf(false) }
+    val visible = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
+    LaunchedEffect(cache, path, thumbnail?.pending, fallback, visible) {
         if (!visible || failed || picture != null) return@LaunchedEffect
         try {
-            val decoded = downloads.thumbnail(thumbnail) { bytes -> decodeUpload(bytes, 720) }
+            val decoded = cache.picture(file, thumbnail, fallback)
             ensureActive()
-            cache.put(thumbnail.path, decoded)
             picture = decoded
         } catch (_: Exception) {
             ensureActive()
@@ -73,32 +85,45 @@ internal fun rememberThumbnail(thumbnail: Thumbnail): Pair<UploadImage?, Boolean
 
 @Composable
 internal fun MessageImage(image: InlineImage, organization: String) {
+    val live = LocalLinkedMedia.current
+    if (live == false || LocalReadOnly.current) return
     val gif = remember(image, organization) { LinkedGif.from(image, organization) }
     if (gif != null) {
-        if (!gif.proxied || LocalLinkedMedia.current) GifPicture(gif)
+        if (!gif.proxied || live == true) GifPicture(gif)
         return
     }
-    if (LocalLinkedMedia.current) {
+    val file = remember(image.original, organization) { previewUpload(image.original, organization) }
+    if (file == null) {
+        if (live != true) return
         val media = remember(image, organization) { LinkedMedia.from(image, organization) }
-        if (media != null) return LinkedPicture(media)
+        if (media != null) LinkedPicture(media)
+        return
+    }
+    if (file.name.endsWith(".svg", ignoreCase = true)) {
+        if (live == true) SvgUploadPreview(file)
+        return
     }
     val downloads = LocalDownloads.current
     // History can arrive before registration publishes the organization's formats.
     val format = if (image.pending) downloads.pendingThumbnailFormat.collectAsStateWithLifecycle().value else null
-    val thumbnail = remember(image, organization, format) { Thumbnail.from(image, organization, format) } ?: return
+    val thumbnail = remember(image, organization, format) { Thumbnail.from(image, organization, format) }
+    if (thumbnail == null && live != true) return
     val animated = if (image.animated) downloads.animatedThumbnailFormat.collectAsStateWithLifecycle().value else null
     val variant = remember(image, organization, animated) { Thumbnail.animation(image, organization, animated) }
-    val (picture, failed) = rememberThumbnail(thumbnail)
-    val file = thumbnail.file
+    val unmarkedWebP = thumbnail?.webPOnDemand(image) == true
+    val motion = file.takeIf { live == true && thumbnail != null && !image.knownStill &&
+        (image.animated || file.name.endsWith(".gif", true) || unmarkedWebP) }
+    val (picture, failed) = rememberPicture(file, thumbnail, fallback = live == true)
     val open = stringResource(R.string.open_image, file.name)
-    val ratio = (image.ratio ?: 1.6f).coerceIn(1f, 3f)
+    val ratio = (image.ratio ?: picture?.bitmap?.let { it.width.toFloat() / it.height } ?: 1.6f).coerceIn(1f, 3f)
     Row(Modifier.widthIn(max = previewWidth(ratio) + 48.dp).fillMaxWidth()) {
         Box(Modifier.weight(1f).aspectRatio(ratio).clip(control)
             .background(palette.surfaceContainer).border(1.dp, palette.outlineVariant, control)
             .clickable(onClickLabel = open) { downloads.open(file) }, contentAlignment = Alignment.Center) {
             val ready = picture
             when {
-                ready != null -> UploadPicture(ready, file.name, Modifier.fillMaxSize(), variant, compact = true)
+                ready != null -> UploadPicture(ready, file.name, Modifier.fillMaxSize(), variant, compact = true,
+                    original = motion, onDemand = unmarkedWebP && ready.animation == null)
                 failed -> Text(open, Modifier.padding(12.dp), style = type.labelLarge, color = palette.secondary)
                 else -> CircularProgressIndicator(Modifier.size(24.dp))
             }

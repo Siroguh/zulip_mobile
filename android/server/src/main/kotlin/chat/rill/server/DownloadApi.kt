@@ -83,7 +83,7 @@ internal class DownloadApi(private val api: Api) : DownloadClient {
     }
 
     // Signed links are single-purpose. Never add the API Authorization header or cache the response.
-    private val files = api.http.newBuilder().cache(null).followRedirects(true).followSslRedirects(false)
+    private val files = api.publicHttp.newBuilder().followRedirects(true).followSslRedirects(false)
         .callTimeout(0, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
 
     override val pendingThumbnailFormat = api.pendingThumbnailFormat.asStateFlow()
@@ -98,7 +98,7 @@ internal class DownloadApi(private val api: Api) : DownloadClient {
 
     override suspend fun thumbnail(thumbnail: Thumbnail, output: OutputStream) {
         // Zulip serves thumbnails directly or redirects to signed storage. Drop credentials even
-        // for same-origin redirects, and never retry with the full-sized image automatically.
+        // for same-origin redirects. The caller decides whether to try the original separately.
         val call = api.thumbnailCall(thumbnail)
         val redirect = transfer(call, output) { _, _ -> } ?: return
         val origin = call.request().url

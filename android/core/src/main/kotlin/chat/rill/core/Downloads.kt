@@ -13,7 +13,8 @@ fun uploadLink(href: String, organization: String): Attachment? {
     val link = runCatching { URI(href.replace(" ", "%20")) }.getOrNull() ?: return null
     if (link.isOpaque || link.userInfo != null) return null
     if (link.isAbsolute || link.rawAuthority != null) {
-        if (!link.scheme.equals("https", true) || !link.rawAuthority.equals(organization, true)) return null
+        if (!link.scheme.equals("https", true) || link.host == null ||
+            !link.rawAuthority.removeSuffix(":443").equals(organization.removeSuffix(":443"), true)) return null
     }
     val path = link.rawPath ?: return null
     if (!path.startsWith("/user_uploads/") || path.contains("%2f", true)) return null
@@ -65,8 +66,12 @@ val Attachment.isVideo get() = name.substringAfterLast('.', "").lowercase() in v
 val Attachment.isAudio get() = name.substringAfterLast('.', "").lowercase() in audio
 const val playbackLimitMiB = 128
 
-/** Only an exact thumbnail of this upload may trigger an automatic authenticated request. */
+/** A thumbnail must belong to this exact upload. */
 class Thumbnail private constructor(val file: Attachment, val path: String, val pending: Boolean) {
+    /** The server may omit data-animated on older WebP uploads. The thumbnail's
+     * own extension says nothing about the format of the original. */
+    fun webPOnDemand(image: InlineImage) = !image.animated && !image.knownStill && file.name.endsWith(".webp", true)
+
     companion object {
         private val format = Regex("[a-zA-Z0-9_-]+\\.[a-zA-Z0-9]+")
 
@@ -80,7 +85,7 @@ class Thumbnail private constructor(val file: Attachment, val path: String, val 
         fun from(image: InlineImage, organization: String, pendingFormat: String? = null): Thumbnail? {
             // MessageBody removes src beyond the per-message preview budget, including spinners.
             if (image.src.isBlank()) return null
-            val file = uploadLink(image.original, organization)?.takeIf { it.isImage } ?: return null
+            val file = previewUpload(image.original, organization)?.takeIf { it.isImage } ?: return null
             val name = if (image.pending) pendingFormat ?: return null else image.src.substringAfterLast('/')
             if (!format.matches(name)) return null
             val path = "/user_uploads/thumbnail/${file.url.removePrefix("/user_uploads/")}/$name"
@@ -114,6 +119,7 @@ private fun MessageBody.media(organization: String, image: (InlineImage) -> Unit
     visibleLinks(image).mapNotNull { uploadLink(it, organization) }.filter { it.isImage || it.isVideo }
 
 private const val previewLimit = 8 * 1024 * 1024
+private const val inlineOriginalLimit = 4 * 1024 * 1024
 
 class PreviewLimitExceeded : Exception()
 
@@ -142,6 +148,23 @@ class Downloads(private val client: DownloadClient, private val scope: Coroutine
     private val thumbnails = Semaphore(2)
     val pendingThumbnailFormat get() = client.pendingThumbnailFormat
     val animatedThumbnailFormat get() = client.animatedThumbnailFormat
+
+    // Share transfers only within this workspace, with the same concurrency budget as thumbnails.
+    val svgPreviews = SmallImages(scope, capacity = 6) { path ->
+        require(path.length <= 4096 && path.startsWith("/user_uploads/"))
+        val upload = requireNotNull(uploadLink(path, ""))
+        require(upload.url == path && upload.name.endsWith(".svg", ignoreCase = true))
+        thumbnails.withPermit {
+            val output = PreviewBuffer(svgByteLimit)
+            withTimeout(15_000) {
+                client.download(path, output) { _, total ->
+                    ensureActive()
+                    if (total != null && total > svgByteLimit) throw PreviewLimitExceeded()
+                }
+            }
+            withContext(Dispatchers.Default) { svgPreview(output.toByteArray()) }
+        }
+    }
 
     suspend fun <T> linkedMedia(media: LinkedMedia, decode: suspend (ByteArray) -> T): T = thumbnails.withPermit {
         val bytes = client.linkedMedia(media)
@@ -174,6 +197,21 @@ class Downloads(private val client: DownloadClient, private val scope: Coroutine
             client.thumbnail(image, output)
             currentCoroutineContext().ensureActive()
             decode(output.toByteArray())
+        }
+    }
+
+    fun <T : Any> inlineImages(cached: (String) -> T? = { null }, store: (String, T) -> Unit = { _, _ -> },
+                               decode: suspend (ByteArray, String) -> T) = InlineImages(scope, this, cached, store, decode)
+
+    /** Hold a preview permit through decode. Only live rows may request the original. */
+    internal suspend fun <T : Any> inlineOriginal(file: Attachment, decode: suspend (ByteArray) -> T): T {
+        require(file.isImage && previewUpload(file.url, "") == file)
+        return thumbnails.withPermit {
+            val bytes = withContext(Dispatchers.IO) {
+                withTimeoutOrNull(25_000) { preview(file, inlineOriginalLimit) } ?: throw ChatFailure(Problem.Network)
+            }
+            currentCoroutineContext().ensureActive()
+            decode(bytes)
         }
     }
 
@@ -230,11 +268,13 @@ class Downloads(private val client: DownloadClient, private val scope: Coroutine
     }
 
     /** The caller's lifetime controls the request, including when switching between images. */
-    suspend fun preview(attachment: Attachment): ByteArray = withContext(Dispatchers.IO) {
-        val output = PreviewBuffer()
+    suspend fun preview(attachment: Attachment): ByteArray = preview(attachment, previewLimit)
+
+    private suspend fun preview(attachment: Attachment, limit: Int): ByteArray = withContext(Dispatchers.IO) {
+        val output = PreviewBuffer(limit)
         client.download(attachment.url, output) { _, total ->
             ensureActive()
-            if (total != null && total > previewLimit) throw PreviewLimitExceeded()
+            if (total != null && total > limit) throw PreviewLimitExceeded()
         }
         output.toByteArray()
     }

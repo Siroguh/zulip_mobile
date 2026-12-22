@@ -243,7 +243,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sta
             }
         }
     }
-    if (lookup != null && screen != null) LookupMessages(lookup, store.lookup, state, screen.chat, client.organization, statuses)
+    if (lookup != null && screen != null) LookupMessages(lookup, store.lookup, state, screen.chat, client.uploadHost, statuses)
     if (!hidden && !searching && state.jump == 0L && screen?.target != null && !state.loading && state.problem == null &&
         ids.displayIndex(target) < 0) {
         Text(stringResource(R.string.anchor_missing), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -531,7 +531,7 @@ private fun MessageRow(message: Message, sender: SenderDetails, client: ChatClie
                 val widget = message.widget
                 if (widget != null && local != null) WidgetCard(widget)
                 else if (widget != null) WidgetCard(widget, message, client.me, busy, dispatch)
-                else SelectableMessage(message, client.organization, alerts, local == null && !busy, dispatch, linkedMedia)
+                else SelectableMessage(message, client.uploadHost, alerts, local == null && !busy, dispatch, linkedMedia)
             }
             if (message.reactions.isNotEmpty()) Reactions(message, client.me, busy, names, dispatch)
         }

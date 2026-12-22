@@ -3425,7 +3425,7 @@ class ZulipTest {
         assertTrue(client.messages(muted).messages.any { it.conversation.key == thread.key })
         for (policy in listOf(TopicVisibility.Followed, TopicVisibility.Unmuted)) {
             client.visibility(thread, policy)
-            assertEquals(listOf("Type scale"), client.messages(muted).messages.map { it.conversation.title })
+            assertEquals(listOf("Type scale", "Motion", "Motion", "Type scale"), client.messages(muted).messages.map { it.conversation.title })
         }
     }
 
@@ -6147,7 +6147,8 @@ class ZulipTest {
         val hit = client.messages(Feed.Results(Search("mockups"))).messages.single()
         assertTrue((hit.body.blocks.first() as Block.Paragraph).spans.any { it.text == "mockups" && it.highlight })
         assertTrue(client.messages(Feed.Results(Search("Inbox layout"))).messages.all { it.topicMatches.single() == 0..11 })
-        assertTrue(client.messages(Feed.Results(Search("user_uploads"))).messages.isEmpty())
+        // Only the visible URL matches, never href or thumbnail markup.
+        assertEquals(100L, client.messages(Feed.Results(Search("user_uploads"))).messages.single().id)
         val stars = Feed.Results(Search("is:starred"))
         assertEquals(110L, client.messages(stars).messages.single().id)
         client.change(110, MessageChange.Star(false))
@@ -6267,6 +6268,70 @@ class ZulipTest {
             val shown = message.copy(previewsHidden = false).body
             assertEquals("Northside Coffee", (shown.blocks.last() as Block.LinkPreview).title)
             assertEquals(shown.preview, message.body.preview)
+        }
+    }
+
+    @Test fun `demo Motion topic shows the same upload previews in history, feeds and highlighted results`() = runBlocking {
+        val demo = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val members = json.decodeFromString<Members>(fixture("members")).members.associateBy { it.id }
+        val design = Channel(20, "design")
+        val motion = Conversation.Thread(design, "Motion")
+        assertTrue(Topic("Motion", 100) in demo.topics(design))
+        val state = Workspace(mutesLoaded = true)
+        fun files(row: Message): List<Attachment> {
+            assertTrue(state.canPreviewLinkedMedia(row))
+            assertFalse(state.copy(mutedUsers = setOf(row.sender.id)).canPreviewLinkedMedia(row))
+            return row.body.liveBlocks(demo.uploadHost).filterIsInstance<Block.ImagePreview>().map {
+                assertNull(Thumbnail.from(it.image, demo.uploadHost))
+                requireNotNull(previewUpload(it.image.original, demo.uploadHost))
+            }
+        }
+        val (sam, helper) = demo.messages(Feed.Chat(motion)).messages
+        assertEquals(AccountKind.Human, members.getValue(sam.sender.id).entry().accountKind)
+        assertEquals(AccountKind.Bot, members.getValue(helper.sender.id).entry().accountKind)
+        assertEquals(listOf("mono.png", "hello.gif"), files(sam).map { it.name })
+        val rocket = files(helper).single()
+        assertEquals("rocket.gif", rocket.name)
+        for (feed in listOf(Feed.Recent, Feed.ChannelHistory(design), Feed.Results(Search("rocket")))) {
+            val row = demo.messages(feed).messages.single { it.id == helper.id }
+            if (feed is Feed.Results) assertTrue(row.body.previewRuns.any { it.highlight })
+            assertEquals(listOf(rocket), files(row))
+        }
+        val images = Downloads(demo, this).inlineImages { data, path -> path to data }
+        for (file in files(sam) + rocket) {
+            val (path, bytes) = images.image(file, null)
+            assertEquals(file.url, path)
+            javax.imageio.ImageIO.createImageInputStream(bytes.inputStream()).use { input ->
+                val reader = javax.imageio.ImageIO.getImageReaders(input).next()
+                try {
+                    reader.input = input
+                    assertEquals(file.name.endsWith(".gif"), reader.getNumImages(true) > 1)
+                } finally { reader.dispose() }
+            }
+        }
+    }
+
+    @Test fun `an unavailable thumbnail falls back to GIF bytes despite generic storage content type`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            val file = "/user_uploads/1/demo/gifs/rocket.gif"
+            val path = "/user_uploads/thumbnail/1/demo/gifs/rocket.gif/840x560.webp"
+            val thumbnail = requireNotNull(Thumbnail.from(InlineImage(file, path, null), client.uploadHost))
+            val bytes = requireNotNull(javaClass.getResourceAsStream("/demo/rocket.gif")).use { it.readBytes() }
+            server.enqueue(MockResponse.Builder().code(404).build())
+            server.reply(fixture("file-access"))
+            server.enqueue(MockResponse.Builder().addHeader("Content-Type", "application/octet-stream")
+                .body(okio.Buffer().write(bytes)).build())
+            val images = Downloads(client, this).inlineImages { data, source -> source to data }
+            val (source, received) = images.image(thumbnail.file, thumbnail)
+            assertEquals(file, source)
+            assertArrayEquals(bytes, received)
+            for (endpoint in listOf(path, "/api/v1$file")) {
+                val request = server.takeRequest()
+                assertEquals(endpoint, request.url.encodedPath)
+                assertNotNull(request.headers["Authorization"])
+            }
+            assertNull(server.takeRequest().headers["Authorization"])
         }
     }
 
@@ -6494,6 +6559,22 @@ class ZulipTest {
         assertNotNull((body.blocks.first() as Block.Paragraph).spans.last().time)
         assertTrue(body.preview.endsWith("Details **plain** <div>"))
         assertFalse(body.preview.contains("Secret"))
+    }
+
+    @Test fun `bot transmission in Type scale is a downloadable animated SVG outside my uploads`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val topic = Conversation.Thread(Channel(20, "design"), "Type scale")
+        val row = client.messages(Feed.Chat(topic)).messages.single { it.sender.id == 7L }
+        val link = row.body.blocks.filterIsInstance<Block.Paragraph>().single().spans.single().href!!
+        val file = requireNotNull(uploadLink(link, client.organization))
+        assertEquals(file.markdown(), client.source(row.id))
+        assertFalse(client.files().files.any { it.attachment == file })
+        val preview = requireNotNull(Downloads(client, this).svgPreviews.image(file.url))
+        assertEquals(2f, preview.ratio, 0f)
+        assertNotNull(preview.animation)
+        val bytes = java.io.ByteArrayOutputStream()
+        client.download(file.url, bytes) { _, _ -> }
+        assertArrayEquals(javaClass.getResource("/demo/transmission.svg")!!.readBytes(), bytes.toByteArray())
     }
 
     @Test fun `demo links preserve filename and bytes until the upload is deleted`() = runBlocking {

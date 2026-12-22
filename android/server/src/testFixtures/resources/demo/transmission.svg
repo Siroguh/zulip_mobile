@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 180">
+  <title>Transmission from the relay to the receiver</title>
+  <defs>
+    <linearGradient id="beam" x1="0%" x2="100%">
+      <stop offset="0%" stop-color="#54e6ce"/>
+      <stop offset="100%" stop-color="#a59bff"/>
+    </linearGradient>
+  </defs>
+  <rect width="360" height="180" rx="10" fill="#101f37"/>
+  <path id="route" d="M58 90 C142 -24 218 204 302 90" stroke="url(#beam)" stroke-width="4" fill="none"/>
+  <circle r="7" fill="#fff" opacity="0">
+    <animateMotion dur="2.5s" repeatCount="indefinite"><mpath href="#route"/></animateMotion>
+    <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.12;0.88;1" dur="2.5s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="58" cy="90" r="18" fill="#54e6ce"/>
+  <path d="M58 61 A29 29 0 0 1 87 90 M58 119 A29 29 0 0 1 29 90" fill="none" stroke="#54e6ce" stroke-width="4" stroke-linecap="round">
+    <animateTransform attributeName="transform" type="rotate" from="0 58 90" to="360 58 90" dur="5s" repeatCount="indefinite"/>
+  </path>
+  <circle cx="302" cy="90" r="18" fill="#a59bff"/>
+  <circle cx="302" cy="90" r="27" stroke="#a59bff" fill="none" stroke-width="3">
+    <animate attributeName="r" values="20;44" dur="2.5s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="1;0" dur="2.5s" repeatCount="indefinite"/>
+  </circle>
+</svg>

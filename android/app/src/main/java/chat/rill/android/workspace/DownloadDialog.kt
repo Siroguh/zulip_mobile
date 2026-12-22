@@ -35,7 +35,7 @@ internal fun ShareAttachment(downloads: Downloads, file: Attachment, original: M
 @Composable
 internal fun DownloadDialog(store: WorkspaceStore, workspace: Workspace, demo: Boolean, lookup: LookupPage?, openMedia: (() -> Unit)?) {
     val downloads = store.downloads
-    val organization = store.client.organization
+    val organization = store.client.uploadHost
     val state by downloads.panel.collectAsStateWithLifecycle()
     val panel = state ?: return
     val context = LocalContext.current

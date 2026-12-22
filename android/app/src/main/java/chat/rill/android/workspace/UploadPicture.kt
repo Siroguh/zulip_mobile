@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import chat.rill.android.R
 import chat.rill.android.ui.*
+import chat.rill.core.Attachment
 import chat.rill.core.Thumbnail
 import java.nio.ByteBuffer
 import kotlinx.coroutines.*
@@ -39,28 +40,33 @@ internal suspend fun decodeUpload(bytes: ByteArray, maxSide: Int): UploadImage {
 
 @Composable
 internal fun BoxScope.UploadPicture(picture: UploadImage, label: String, modifier: Modifier, variant: Thumbnail? = null,
-                                    compact: Boolean = false) {
-    if (picture.animation == null && variant == null) return Image(picture.bitmap, label, modifier)
-    val downloads = LocalDownloads.current
+                                    compact: Boolean = false, original: Attachment? = null, onDemand: Boolean = false) {
+    if (picture.animation == null && variant == null && original == null) return Image(picture.bitmap, label, modifier)
     val cache = LocalThumbnails.current
-    val autoplay = LocalAutoplayImages.current
+    var still by remember(cache, picture, original) {
+        mutableStateOf(picture.animation == null && original != null && cache.upload(original.url)?.let { it.animation == null } == true)
+    }
+    if (still) return Image(picture.bitmap, label, modifier)
+    // A WebP extension alone doesn't tell us whether the original moves. Never
+    // probe it on scroll, even when automatic playback is enabled.
+    val autoplay = !onDemand && LocalAutoplayImages.current
     var playing by remember(picture, autoplay) { mutableStateOf(autoplay) }
-    var failed by remember(picture, variant) { mutableStateOf(false) }
+    var failed by remember(picture, variant, original) { mutableStateOf(false) }
     val active = LocalWindowInfo.current.isWindowFocused &&
         LocalLifecycleOwner.current.lifecycle.currentStateAsState().value == Lifecycle.State.RESUMED
     val motion = playing && active && !failed
-    var drawable by remember(picture, variant, motion) { mutableStateOf<AnimatedImageDrawable?>(null) }
-    if (motion) LaunchedEffect(picture, variant) {
+    var drawable by remember(picture, variant, original, motion) { mutableStateOf<AnimatedImageDrawable?>(null) }
+    if (motion) LaunchedEffect(picture, variant, original) {
         try {
             // Zulip can return a still by default, even for an animated upload.
             val frames = if (picture.animation != null) picture else {
-                val target = requireNotNull(variant)
-                cache.upload(target.path) ?: downloads.thumbnail(target) { decodeUpload(it, 720) }.also {
-                    ensureActive()
-                    if (it.animation != null) cache.put(target.path, it)
-                }
+                cache.picture(original ?: requireNotNull(variant).file, variant, fallback = original != null, playback = true)
             }
-            val bytes = requireNotNull(frames.animation)
+            val bytes = frames.animation
+            if (bytes == null) {
+                still = true
+                return@LaunchedEffect
+            }
             drawable = withContext(Dispatchers.IO) {
                 val source = ImageDecoder.createSource(ByteBuffer.wrap(bytes))
                 ImageDecoder.decodeDrawable(source) { decoder, _, _ ->

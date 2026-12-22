@@ -32,9 +32,12 @@ internal val LocalReadOnly = staticCompositionLocalOf { false }
 internal val LocalMessageQuery = compositionLocalOf { "" }
 
 @Composable
-internal fun MessageText(body: MessageBody, organization: String, alerts: List<String> = emptyList(), linkedMedia: Boolean = false) {
+internal fun MessageText(body: MessageBody, organization: String, alerts: List<String> = emptyList(), linkedMedia: Boolean? = null) {
+    val blocks = if (linkedMedia == true && !LocalReadOnly.current) remember(body, organization) {
+        body.liveBlocks(organization)
+    } else body.blocks
     CompositionLocalProvider(LocalLinkedMedia provides linkedMedia) {
-        key(body.blocks) { BodyBlocks(body.blocks, organization, alerts) }
+        key(blocks) { BodyBlocks(blocks, organization, alerts) }
     }
 }
 
@@ -191,7 +194,7 @@ private fun LinkCard(block: Block.LinkPreview, organization: String) {
             ShareFiles(emptyList(), R.string.share_web_link, block.href, R.string.share_web_link)
         }
         val title = block.title.ifBlank { block.href }
-        if (LocalLinkedMedia.current && block.video) {
+        if (LocalLinkedMedia.current == true && block.video) {
             remember(block, organization) { LinkedMedia.from(block, organization) }?.let { LinkedPicture(it) }
         }
         Text(styled(listOf(Run(title, href = block.href)), organization, emptyList()),

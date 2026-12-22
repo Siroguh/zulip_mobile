@@ -2,6 +2,10 @@
 
 ## High priority
 
+- [x] Preview named and bare links to uploaded images when Zulip omits a thumbnail or the thumbnail fails.
+- [x] Decode supported image uploads with generic MIME types and play animated GIFs and WebP files inline.
+- [x] Cache local previews per account, avoid duplicate requests and respect hidden content and media limits.
+- [x] Display self-contained SVG uploads safely with animation controls, zoom, download and sharing.
 - [x] Render complex LaTeX locally with KaTeX, including styled symbols, matrices, cases and aligned equations.
 - [x] Preserve the exact TeX source and share rendered equations when using the extended renderer.
 - [x] Resolve bot identities consistently across directory, profile and conversation updates before displaying presence.

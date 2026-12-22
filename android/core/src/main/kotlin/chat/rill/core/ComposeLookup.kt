@@ -63,7 +63,7 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
                                          private val caughtUp: (Feed) -> Boolean) {
     private val mutable = MutableStateFlow<LookupPage?>(null)
     val state = mutable.asStateFlow()
-    private val gallery = GalleryIndex(client.organization)
+    private val gallery = GalleryIndex(client.uploadHost)
     private var current: LookupPage?
         get() = mutable.value
         set(value) {
