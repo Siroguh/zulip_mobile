@@ -408,7 +408,8 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         checkUniqueName(bot.name)
         if (accounts.values.any { it.active && it.name == bot.name || it.email.equals(email, true) }) throw ChatFailure(Problem.Server)
         val id = accounts.keys.max() + 1
-        accounts[id] = User(id, bot.name, role = UserRole.Member.code, botFlag = true, owner = me.id, botType = bot.kind.code, email = email)
+        accounts[id] = User(id, bot.name, role = UserRole.Member.code, botFlag = true, owner = me.id, botType = bot.kind.code,
+            email = email, deliveryEmail = email)
         if (bot.kind == BotKind.Outgoing) webhooks[id] = WebhookService(bot.webhook, "demo-${java.util.UUID.randomUUID()}")
         userUpdates.emit(setOf(Change.People))
         return id
@@ -515,7 +516,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
                     is BotEdit.Address -> {
                         val email = "${change.username}-bot@${change.domain}"
                         if (accounts.values.any { it.id != id && it.email.equals(email, true) }) throw ChatFailure(Problem.Server)
-                        accounts[id] = user.copy(email = email)
+                        accounts[id] = user.copy(email = email, deliveryEmail = email)
                     }
                 }
             }

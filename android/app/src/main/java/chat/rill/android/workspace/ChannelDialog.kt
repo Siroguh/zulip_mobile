@@ -90,7 +90,8 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
             } }, dismissButton = { TextButton({ pushReview = false }) { Text(stringResource(R.string.cancel)) } })
         return
     }
-    var selected by remember(panel) { mutableStateOf<Person?>(null) }
+    val adding = (panel as? ChannelPanel.Members)?.takeIf { it.adding }
+    var selected by remember(adding?.details, adding?.people, adding?.canNotify) { mutableStateOf<Person?>(null) }
     val person = selected
     val title = when (panel) {
         is ChannelPanel.Loading -> "#${panel.channel.name}"
@@ -122,7 +123,7 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
         picker?.let {
             MemberPickerDialog(channels.picker, it, if (it.groups) R.string.from_group else R.string.from_channel,
                 stringResource(if (it.groups) R.string.subscribe_group_note else R.string.subscribe_channel_note, panel.details.info.channel.name),
-                R.string.review_changes, channels::reviewSubscribers, reviewing = panel.review != null)
+                R.string.review_changes, channels::reviewSubscribers, reviewing = panel.review != null, subscribers = panel.subscribers)
         }
         panel.review?.let {
             BatchReview(panel.details.info, it, enabled, channels)
@@ -277,10 +278,10 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
                         TextButton({ channels.browseMembers(false) }, enabled = enabled) { Text(stringResource(R.string.from_channel)) }
                         TextButton({ channels.browseMembers(true) }, enabled = enabled) { Text(stringResource(R.string.from_group)) }
                     }
-                    Field(query, search::search, stringResource(R.string.find_user), icon = R.drawable.ms_search) {
+                    Field(query, search::search, stringResource(R.string.find_subscriber), icon = R.drawable.ms_search) {
                         if (query.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { search.search("") }
                     }
-                    val results = remember(panel.people, query.trim(), selection != null, panel.removable) {
+                    val results = remember(panel.people, panel.subscribers, query.trim(), selection != null, panel.removable) {
                         val rows = panel.matching(query)
                         if (selection == null) rows else rows.filter { it.id in panel.removable }
                     }

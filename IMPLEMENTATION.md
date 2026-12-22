@@ -111,7 +111,7 @@
 - [x] Review and remove organization, channel and group permissions assigned to a role or user group.
 - [x] Filter the group directory by joined groups, roles and groups available to join.
 - [x] Filter imported accounts separately and sort people by role, visible email, user ID or last activity.
-- [ ] Search channel subscribers and initial invitees by visible email address.
+- [x] Search channel subscribers and initial invitees by visible email address.
 - [ ] Manage embedded bots and their service settings on servers that offer them.
 - [ ] Open plan management, upgrades and sponsorship requests for authorized accounts.
 - [ ] Show the expiry date of a Zulip Cloud demo organization and offer conversion to a permanent organization.

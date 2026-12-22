@@ -39,6 +39,17 @@ class ZulipTest {
         assertEquals(AccountKind.Bot, members.getValue(7).copy(role = 0, owner = null).entry().accountKind)
     }
 
+    @Test fun `directory delivery addresses never fall back to API aliases or placeholder users`() {
+        val members = json.decodeFromString<Members>(fixture("members")).members.associateBy { it.id }
+        val maya = members.getValue(2)
+        assertEquals("maya@example.org", maya.entry().deliveryEmail)
+        assertNull(members.getValue(6).entry().deliveryEmail)
+        assertNull(maya.copy(joined = "1970-01-01T00:00:00+00:00").entry().deliveryEmail)
+        assertNull(maya.copy(deliveryEmail = " ").entry().deliveryEmail)
+        assertEquals("build-bot@demo.example.org", members.getValue(7).entry().deliveryEmail)
+        assertNull(members.getValue(9).entry().deliveryEmail)
+    }
+
     @Test fun `storage requires a signed in bot and always sends an explicit single key even on delete`() = runBlocking {
         MockWebServer().use { server ->
             val human = server.login()
@@ -2162,6 +2173,18 @@ class ZulipTest {
         assertTrue(client.messages(Feed.Recent).messages.any { it.sender == updated.person })
         client.requestEmail("new@example.org")
         assertEquals(before.email, client.myAccount().email)
+    }
+
+    @Test fun `a delivery address update alongside a role change still invalidates subscriber permissions`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("preferences-queue"))
+            server.reply(fixture("preferences-events").replace("\"delivery_email\":null", "\"delivery_email\":null,\"role\":600"))
+            server.reply("""{"result":"success"}""")
+            val batch = withTimeout(5_000) { client.changes().take(2).toList().last() }
+            assertTrue(Change.People in batch)
+            assertTrue(Change.DeliveryEmails(mapOf(2L to null), otherPeopleChanges = true) in batch)
+        }
     }
 
     @Test fun `email visibility orders audiences by access rather than by their wire values`() = runBlocking {

@@ -85,10 +85,11 @@ sealed interface ChannelPanel {
         }
     }
     data class Create(val input: NewChannel = NewChannel(), val choices: ChannelChoices? = null,
-                      val directory: Map<Long, ChannelSubscriber> = emptyMap(),
+                      val subscribers: SubscriberDirectory = SubscriberDirectory(),
                       val copied: Map<Long, MemberSource> = emptyMap(), val subscriberDraft: InitialSubscriberDraft? = null,
                       val grants: ChannelPermissionChoices? = null, val editingRules: Boolean = false,
                       val changed: Boolean = false, val announcementChanged: Boolean = false, val submitting: Boolean = false) : ChannelPanel {
+        val directory get() = subscribers.candidates
         val picking get() = subscriberDraft != null
         val validRules get() = input.permissions.isEmpty() || grants?.valid(input) == true
         internal fun checkAnnouncement(destination: Long?): Create =
@@ -121,7 +122,7 @@ sealed interface ChannelPanel {
                            val saved: ChannelRule? = null) : ChannelPanel
     data class Archived(val items: List<ChannelInfo> = emptyList()) : ChannelPanel
     data class Members(val details: Details, val people: List<Person>, val adding: Boolean, val canNotify: Boolean,
-                       val candidates: Map<Long, ChannelSubscriber> = emptyMap(), val review: SubscriberBatch? = null,
+                       val subscribers: SubscriberDirectory = SubscriberDirectory(), val review: SubscriberBatch? = null,
                        val receipt: SubscriberReceipt? = null,
                        val removable: Map<Long, RemovalTarget> = emptyMap(), val selection: Set<Long>? = null,
                        val removal: SubscriberRemoval? = null, val refreshSubscribers: Boolean = false) : ChannelPanel {
@@ -130,7 +131,7 @@ sealed interface ChannelPanel {
             if (term.isEmpty()) return people
             val digits = term.removePrefix("#")
             val id = digits.toLongOrNull()?.takeIf { it.toString() == digits }
-            return people.filter { it.id == id || it.name.contains(term, true) }
+            return people.filter { it.id == id || it.name.contains(term, true) || subscribers.matches(it.id, term) }
         }
     }
     data class Options(val original: Subscription, val input: ChannelOptions = original.options,
@@ -158,6 +159,15 @@ sealed interface ChannelPanel {
 
 data class ChannelState(val panel: ChannelPanel, val busy: Boolean = false, val problem: Problem? = null)
 
+private fun ChannelState.withSubscriberEmails(updates: Map<Long, String?>?): ChannelState {
+    if (updates?.isEmpty() == true) return this
+    return when (panel) {
+        is ChannelPanel.Create -> copy(panel = panel.copy(subscribers = panel.subscribers.withEmails(updates)))
+        is ChannelPanel.Members -> copy(panel = panel.copy(subscribers = panel.subscribers.withEmails(updates)))
+        else -> this
+    }
+}
+
 class Channels(
     private val client: ChatClient,
     private val scope: CoroutineScope,
@@ -183,6 +193,9 @@ class Channels(
     private var userPolicy = Change.UserPolicy(0)
     val picker = MemberPicker(client, scope, muted)
     private var memberRevision = 0L
+    private var emailRevision = 0L
+    // Apply events received during a read or write to its result too. Null discards the old snapshot.
+    private var pendingEmails: Map<Long, String?>? = emptyMap()
     private val pushSupported get() = featureLevel >= 507
     private var codeDefault: String? = null
     private var sites = emptyList<Playground>()
@@ -201,6 +214,18 @@ class Channels(
 
     internal fun apply(changes: Set<Change>) {
         if (Change.Registered in changes) emailDisconnected = false
+        val emails = changes.filterIsInstance<Change.DeliveryEmails>().singleOrNull()
+        // An address-only update leaves IDs, roles and source membership untouched.
+        val membershipChanges = if (emails?.otherPeopleChanges == false) changes - Change.People else changes
+        val invalidateEmails = Change.Disconnected in changes || Change.AccessDenied in changes ||
+            Change.Registered in changes || Change.AccountChanged in changes || Change.People in membershipChanges
+        if (invalidateEmails || emails != null) {
+            emailRevision++
+            val updates = if (invalidateEmails || emailDisconnected) null else emails?.updates
+            val state = mutable.value
+            if (state?.busy == true) pendingEmails = if (updates == null) null else pendingEmails?.plus(updates)
+            mutable.value = state?.withSubscriberEmails(updates)
+        }
         if (Change.AccessDenied in changes || Change.Disconnected in changes) {
             emailDisconnected = true
             val state = mutable.value
@@ -225,7 +250,7 @@ class Channels(
         val level = users?.level
         if (emailDisconnected || changes.affectDirectory() || users != null || settings != null || changes.any { it is Change.MutedUsers })
             forgetEmail()
-        if (changes.affectDirectory() || Change.Disconnected in changes || Change.AccessDenied in changes || users != null || changes.any { it is Change.MutedUsers }) {
+        if (membershipChanges.affectDirectory() || Change.Disconnected in changes || Change.AccessDenied in changes || users != null || changes.any { it is Change.MutedUsers }) {
             memberRevision++
             picker.close()
             val state = mutable.value
@@ -253,7 +278,7 @@ class Channels(
         if (next != null || Change.Registered in changes) retention = next?.policy
         val update = changes.filterIsInstance<Change.ChannelCreation>().singleOrNull()
         if (update != null || Change.Registered in changes) policy = update?.policy
-        val refresh = next != null || update != null || before != pushSupported || Change.Registered in changes || Change.People in changes || Change.AccountChanged in changes ||
+        val refresh = next != null || update != null || before != pushSupported || Change.Registered in changes || Change.People in membershipChanges || Change.AccountChanged in changes ||
             previousCode != code || Change.Groups in changes
         if (refresh || grantsChanged || Change.Channels in changes || settings != null || changes.any { it is Change.Subscriptions || it is Change.MutedUsers }) {
             val panel = mutable.value?.panel
@@ -276,6 +301,7 @@ class Channels(
     private fun reset() {
         picker.close()
         request?.cancel()
+        pendingEmails = emptyMap()
         writing = false
         choicesChanged = false
         detailsChanged = false
@@ -306,6 +332,7 @@ class Channels(
         }
         if (panel is ChannelPanel.Create && panel.picking) {
             request?.cancel()
+            pendingEmails = emptyMap()
             mutable.value = ChannelState(panel.copy(subscriberDraft = null))
             if (panel.choices == null) loadChoices()
             return
@@ -370,6 +397,7 @@ class Channels(
     internal suspend fun openLinked(link: PanelLink.ChannelSettings, checkReady: () -> Unit) {
         val previous = mutable.value
         val revision = memberRevision
+        val visibility = emailRevision
         val id = link.id
         val panel = when (link.tab) {
             PanelLink.ChannelSettings.Tab.Permissions -> {
@@ -390,11 +418,12 @@ class Channels(
             }
         }
         currentCoroutineContext().ensureActive()
-        if (previous !== mutable.value || revision != memberRevision) throw ChatFailure(Problem.DirectoryChanged)
+        if (previous !== mutable.value || revision != memberRevision || panel is ChannelPanel.Members && visibility != emailRevision)
+            throw ChatFailure(Problem.DirectoryChanged)
         checkReady()
         close()
         linkedTab = link.tab
-        mutable.value = ChannelState(panel)
+        mutable.value = if (emailDisconnected) ChannelState(panel).withSubscriberEmails(null) else ChannelState(panel)
     }
 
     private suspend fun loadDetails(id: Long, joined: Boolean, linked: Boolean = false): ChannelPanel.Details {
@@ -548,9 +577,9 @@ class Channels(
             val choices = creationChoices() ?: throw ChatFailure(Problem.Forbidden)
             val initial = panel.input == NewChannel() && panel.choices == null
             val input = if (initial && choices.access == listOf(ChannelAccess.Private)) panel.input.withAccess(ChannelAccess.Private) else panel.input
-            val directory = if (panel.picking || input.subscribers.others.isNotEmpty()) client.channelCandidates() else emptyMap()
+            val directory = if (panel.picking || input.subscribers.others.isNotEmpty()) client.channelCandidates() else SubscriberDirectory()
             val grants = if (input.permissions.isNotEmpty() && choices.permissionRules) permissionChoices() else null
-            panel.copy(input = input, choices = choices, directory = directory, grants = grants, editingRules = false,
+            panel.copy(input = input, choices = choices, subscribers = directory, grants = grants, editingRules = false,
                 changed = input.permissions.isNotEmpty() && grants != panel.grants)
         }
     }
@@ -577,7 +606,7 @@ class Channels(
         // The parent browser is invalidated on membership and directory changes.
         // Creation always rechecks selected subscribers with a separate request.
         if (reuse) return
-        run { editing.copy(directory = client.channelCandidates()) }
+        run { editing.copy(subscribers = client.channelCandidates()) }
     }
 
     private fun pickingSubscribers(): ChannelPanel.Create? {
@@ -826,7 +855,7 @@ class Channels(
                 val directory = client.channelCandidates()
                 currentCoroutineContext().ensureActive()
                 if (choicesChanged) throw ChatFailure(Problem.Forbidden)
-                if (!input.subscribers.valid(directory, muted())) return@run panel.copy(directory = directory)
+                if (!input.subscribers.valid(directory.candidates, muted())) return@run panel.copy(subscribers = directory)
             }
             if (input.retention != MessageRetention.Inherit && (client.currentRole() != UserRole.Owner || choicesChanged ||
                 panel.choices.retention != retention)) throw ChatFailure(Problem.Forbidden)
@@ -834,7 +863,7 @@ class Channels(
             if (panel.copied.isNotEmpty() && memberRevision != revision) throw ChatFailure(Problem.DirectoryChanged)
             writing = true
             discovery = null
-            mutable.value = ChannelState(panel.copy(submitting = true), busy = true)
+            mutable.value = ChannelState(panel.copy(submitting = true), busy = true).withSubscriberEmails(pendingEmails)
             val created = client.createChannel(input.copy(name = input.name.trim()))
             currentCoroutineContext().ensureActive()
             if (!input.subscribers.includeMe) return@run ChannelPanel.Created(created)
@@ -849,15 +878,17 @@ class Channels(
     private suspend fun subscriberPanel(details: ChannelPanel.Details): ChannelPanel.Members {
         val id = details.info.channel.id
         val notify = canNotifySubscriber(featureLevel, false)
-        if (!details.joined || featureLevel < 9) return ChannelPanel.Members(details, client.subscribers(id).orderedPeople(), false, notify)
         val revision = memberRevision
         val ids = client.subscriberIds(id)
-        val users = client.subscriberAccounts(ids)
+        val users = if (ids.isEmpty()) emptyMap() else client.subscriberAccounts(ids)
         val people = ids.map { users[it]?.person ?: Person(it, "#$it") }.orderedPeople()
+        val directory = SubscriberDirectory(emails = users.values.subscriberEmails())
         // A failed permission lookup must not prevent browsing the subscriber list.
-        val removable = try { client.removalTargets(details.info, users, featureLevel, muted()) } catch (_: ChatFailure) { null }
+        val removable = if (!details.joined || featureLevel < 9) emptyMap() else try {
+            client.removalTargets(details.info, users, featureLevel, muted())
+        } catch (_: ChatFailure) { null }
         if (revision != memberRevision) throw ChatFailure(Problem.DirectoryChanged)
-        return ChannelPanel.Members(details, people, false, notify, removable = removable.orEmpty(), refreshSubscribers = removable == null)
+        return ChannelPanel.Members(details, people, false, notify, directory, removable = removable.orEmpty(), refreshSubscribers = removable == null)
     }
 
     fun members(adding: Boolean = false) {
@@ -870,16 +901,20 @@ class Channels(
         run {
             val id = details.info.channel.id
             if (!adding) return@run subscriberPanel(if (previous is ChannelPanel.Members) loadDetails(id, details.joined) else details)
-            var candidates = emptyMap<Long, ChannelSubscriber>()
             // Resolving existing subscribers to names would fetch the user directory twice.
+            val revision = memberRevision
             val subscribed = client.subscriberIds(id)
+            val directory: SubscriberDirectory
             val people = if (details.canAdd) {
-                val eligible = client.channelCandidates()
-                val hidden = muted()
-                candidates = eligible.filterKeys { it !in subscribed && it !in hidden }
-                candidates.values.map { it.person }
-            } else client.people().orderedPeople(subscribed, client.me.id)
-            ChannelPanel.Members(details, people, adding, canNotifySubscriber(featureLevel, adding), candidates)
+                directory = client.channelCandidates(exclude = subscribed + muted())
+                directory.candidates.values.map { it.person }
+            } else {
+                val users = client.organizationUsers().filter { it.active && it.person.id != client.me.id && it.person.id !in subscribed }
+                directory = SubscriberDirectory(emails = users.subscriberEmails())
+                users.map { it.person }.orderedPeople()
+            }
+            if (revision != memberRevision) throw ChatFailure(Problem.DirectoryChanged)
+            ChannelPanel.Members(details, people, adding, canNotifySubscriber(featureLevel, adding), directory)
         }
     }
 
@@ -917,7 +952,8 @@ class Channels(
                 after.map { known[it] ?: Person(it, "#$it") }.orderedPeople()
             }
             val remaining = if (after == null || revision != memberRevision) emptyMap() else panel.removable.filterKeys { it in after }
-            panel.copy(people = people, removable = remaining, selection = null, removal = null, receipt = receipt,
+            panel.copy(people = people, subscribers = panel.subscribers.without(receipt.confirmed),
+                removable = remaining, selection = null, removal = null, receipt = receipt,
                 refreshSubscribers = revision != memberRevision, canNotify = canNotifySubscriber(featureLevel, false))
         }
     }
@@ -935,7 +971,7 @@ class Channels(
         val panel = adding() ?: return
         val source = selection.source ?: return
         val rows = picker.selected(selection, ids) ?: return
-        val users = rows.map { panel.candidates[it.id]?.takeIf { row -> row.person == it } ?: return }
+        val users = rows.map { panel.subscribers.candidates[it.id]?.takeIf { row -> row.person == it } ?: return }
         val batch = SubscriberBatch(source, users, userPolicy)
         mutable.value = ChannelState(panel.copy(review = batch, receipt = null))
     }
@@ -949,7 +985,7 @@ class Channels(
             val receipt = client.subscribeBatch(panel.details.info, review, notify) {
                 revision == memberRevision && review.people.none { it.person.id in muted() }
             }
-            panel.copy(people = panel.people.filterNot { it.id in receipt.confirmed }, candidates = panel.candidates - receipt.confirmed,
+            panel.copy(people = panel.people.filterNot { it.id in receipt.confirmed }, subscribers = panel.subscribers.without(receipt.confirmed),
                 review = null, receipt = receipt, canNotify = canNotifySubscriber(featureLevel, true))
         }
     }
@@ -968,8 +1004,10 @@ class Channels(
         run(write = true) {
             client.subscribe(channel, joining, person, notify)
             currentCoroutineContext().ensureActive()
-            if (panel is ChannelPanel.Members) panel.copy(people = panel.people - requireNotNull(person), receipt = null)
-            else {
+            if (panel is ChannelPanel.Members) {
+                requireNotNull(person)
+                panel.copy(people = panel.people - person, subscribers = panel.subscribers.without(setOf(person.id)), receipt = null)
+            } else {
                 if (joining) optionsChanged(Subscription(channel, topics = details.info.topics, folder = details.info.folder,
                     posting = details.info.posting, codeTag = details.info.codeTag.orEmpty()))
                 if (joining) joinedChannel(channel) else removed(channel.id)
@@ -981,6 +1019,7 @@ class Channels(
     private fun run(write: Boolean = false, block: suspend () -> ChannelPanel?) {
         val state = mutable.value?.takeUnless { it.busy } ?: return
         val revision = memberRevision
+        pendingEmails = if (emailDisconnected) null else emptyMap()
         if (write) discovery = null
         writing = write
         mutable.value = state.copy(busy = true, problem = null)
@@ -988,30 +1027,38 @@ class Channels(
             try {
                 val next = block()
                 ensureActive()
-                mutable.value = next?.let { ChannelState(it) }
+                mutable.value = next?.let { ChannelState(it).withSubscriberEmails(pendingEmails) }
             } catch (e: Exception) {
                 ensureActive()
                 val failure = (e as? ChatFailure)?.problem ?: Problem.Server
-                if (failure == Problem.Credentials || failure == Problem.Forbidden || failure == Problem.MissingChannel) discovery = null
-                if (choicesChanged && state.panel is ChannelPanel.Create) {
+                if (failure == Problem.Credentials || failure == Problem.Forbidden || failure == Problem.MissingChannel) {
+                    discovery = null
+                    pendingEmails = null
+                }
+                val failed = state.copy(problem = failure).withSubscriberEmails(pendingEmails)
+                if (choicesChanged && failed.panel is ChannelPanel.Create) {
                     choicesChanged = false
                     writing = false
-                    val panel = state.panel.checkAnnouncement(policy?.announcementChannel).copy(choices = null)
+                    val panel = failed.panel.checkAnnouncement(policy?.announcementChannel).copy(choices = null)
                     mutable.value = ChannelState(panel, busy = true)
                     val choices = try { creationChoices() } catch (_: ChatFailure) { null }
                     ensureActive()
                     mutable.value = ChannelState(panel.copy(choices = choices, grants = null, editingRules = false), problem = failure)
-                } else if (state.panel is ChannelPanel.Members && state.panel.removal != null) {
-                    val panel = state.panel
+                        .withSubscriberEmails(pendingEmails)
+                } else if (failed.panel is ChannelPanel.Members && failed.panel.removal != null) {
+                    val panel = failed.panel
                     val stale = failure == Problem.DirectoryChanged || failure == Problem.Forbidden || failure == Problem.MissingChannel ||
                         failure == Problem.Credentials || revision != memberRevision
-                    mutable.value = ChannelState(panel.copy(removal = null, selection = panel.selection.takeUnless { stale },
-                        removable = if (stale) emptyMap() else panel.removable, refreshSubscribers = stale), problem = failure)
-                } else if (state.panel is ChannelPanel.Members && state.panel.review != null) {
-                    mutable.value = ChannelState(state.panel.copy(review = null), problem = failure)
-                } else mutable.value = state.copy(problem = failure)
+                    mutable.value = failed.copy(panel = panel.copy(removal = null, selection = panel.selection.takeUnless { stale },
+                        removable = if (stale) emptyMap() else panel.removable, refreshSubscribers = stale))
+                } else if (failed.panel is ChannelPanel.Members && failed.panel.review != null) {
+                    mutable.value = failed.copy(panel = failed.panel.copy(review = null))
+                } else mutable.value = failed
             } finally {
-                if (isActive) writing = false
+                if (isActive) {
+                    writing = false
+                    pendingEmails = emptyMap()
+                }
             }
         }
     }

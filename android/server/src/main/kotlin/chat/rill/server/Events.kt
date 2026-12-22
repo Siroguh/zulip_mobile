@@ -237,6 +237,21 @@ private fun List<Policy>.visibility() = mapNotNull { row ->
 
 @Serializable private data class Events(val events: List<JsonObject>)
 
+// Visibility changes can replace the API alias in a separate event for the same person.
+// Keep the usual directory invalidation for mixed batches, including role or access changes.
+private fun List<JsonObject>.otherPeopleChanges(updated: Set<Long>) = any { event ->
+    when (event.string("type")) {
+        "realm_bot", "custom_profile_fields" -> true
+        "realm_user" -> {
+            val user = event["person"] as? JsonObject ?: return@any true
+            val id = user.number("user_id") ?: return@any true
+            event.string("op") != "update" || id !in updated ||
+                user.keys.any { it != "user_id" && it != "email" && it != "delivery_email" }
+        }
+        else -> false
+    }
+}
+
 internal fun JsonObject.urlEmbed(): Change.UrlEmbed? {
     if (string("type") != "url_embed_data") return null
     fun text(field: String) = (get(field) as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content
@@ -607,9 +622,9 @@ internal fun Api.eventChanges(me: Person) = flow {
                 val emails = people.mapNotNull { user ->
                     if ("delivery_email" !in user) return@mapNotNull null
                     val id = user.number("user_id") ?: return@mapNotNull null
-                    id to user.string("delivery_email")
+                    id to (user["delivery_email"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content
                 }.toMap()
-                if (emails.isNotEmpty()) changes.add(Change.DeliveryEmails(emails))
+                if (emails.isNotEmpty()) changes.add(Change.DeliveryEmails(emails, batch.otherPeopleChanges(emails.keys)))
                 val before = groupSettings
                 val previousUserPolicy = userPolicy
                 val previousCreation = creation

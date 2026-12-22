@@ -37,7 +37,7 @@ internal suspend fun ChatClient.subscribeBatch(target: ChannelInfo, batch: Subsc
     if (!canSubscribeOthers(me.id, role, target, batch.policy, ::directory)) throw ChatFailure(Problem.Forbidden)
     val source = sourceIds(batch.source, if (batch.source is MemberSource.Group) directory() else null)
     if (!source.containsAll(ids)) throw ChatFailure(Problem.DirectoryChanged)
-    val rows = channelCandidates(ids)
+    val rows = channelCandidates(ids).candidates
     if (batch.people.any { rows[it.person.id] != it }) throw ChatFailure(Problem.DirectoryChanged)
     val members = subscriberIds(channel.id)
     if (me.id !in members || ids.any { it in members }) throw ChatFailure(Problem.DirectoryChanged)

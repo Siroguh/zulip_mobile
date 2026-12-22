@@ -31,7 +31,9 @@ internal data class User(
     fun entry() = OrganizationUser(person(), userRole(role, bot), active, owner, imported, if (bot) botType.botKind() else null,
         system || crossRealm, deleted, if (bot) userRole(role, false) else null, email.takeIf { bot }, avatar.takeIf { bot },
         botIdentityKnown = botFlag != null && !joined.isPlaceholderDate(),
-        deliveryEmail = deliveryEmail.takeIf { botFlag == false })
+        deliveryEmail = deliveryEmail?.takeUnless {
+            it.isBlank() || botFlag == null || joined.isPlaceholderDate() || deleted || system || crossRealm
+        })
 }
 
 // Older Zulip servers return synthetic guest-inaccessible users with the Unix epoch as date_joined.

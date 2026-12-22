@@ -40,11 +40,11 @@ data class MemberPickerState(
     val sources: List<MemberSource> = emptyList(), val source: MemberSource? = null, val groups: Boolean = false,
     val people: List<Person> = emptyList(), val loading: Boolean = false, val problem: Problem? = null,
 ) {
-    fun matching(query: String): List<Person> {
+    fun matching(query: String, subscribers: SubscriberDirectory? = null): List<Person> {
         val term = query.trim()
         if (term.isEmpty()) return people
         val id = term.removePrefix("#").toLongOrNull()
-        return people.filter { it.id == id || it.name.contains(term, true) }
+        return people.filter { it.id == id || it.name.contains(term, true) || subscribers?.matches(it.id, term) == true }
     }
 }
 

@@ -9833,7 +9833,9 @@ class WorkspaceTest {
         val client = object : ChatClient by source {
             override suspend fun subscribers(id: Long): List<Person> = error("resolved members before fetching the same users again")
             override suspend fun subscriberIds(id: Long) = members.also { ids++ }
-            override suspend fun people() = listOf(other, alex, source.me, sam).also { users++ }
+            override suspend fun organizationUsers() = listOf(other, alex, source.me, sam).map {
+                OrganizationUser(it, UserRole.Member, true, deliveryEmail = "person${it.id}@example.org")
+            }.also { users++ }
         }
         val channels = WorkspaceStore(client, this).channels
         channels.details(channel, joined = true); advanceUntilIdle()
@@ -9847,12 +9849,81 @@ class WorkspaceTest {
         assertEquals(listOf(sam, other), panel.matching(" saM "))
         assertEquals(sam, panel.matching(" #3 ").single())
         assertEquals(other, panel.matching("4").single())
+        assertEquals(sam, panel.matching(" PERSON3@exa ").single())
+        assertEquals(listOf(sam, other), panel.matching("@example.org"))
         assertTrue(panel.matching("#03").isEmpty()); assertTrue(panel.matching("#30").isEmpty())
         members = setOf(sam.id, source.me.id)
         val refreshed = open()
         assertEquals(listOf(alex, other), refreshed.people)
         assertTrue(refreshed.matching("#3").isEmpty())
         assertEquals(2, ids); assertEquals(2, users)
+    }
+
+    @Test fun `subscriber email changes beat a late directory and keep removal selections unless permissions may have changed`() = runTest {
+        val base = Client()
+        val sam = Person(2, "Sam")
+        val client = object : ChatClient by base {
+            override suspend fun subscriberIds(id: Long) = setOf(1L, 2L, 3L)
+            override suspend fun organizationUsersById(ids: Set<Long>): List<OrganizationUser> {
+                delay(20)
+                return listOf(OrganizationUser(me, UserRole.Administrator, true),
+                    OrganizationUser(sam, UserRole.Member, true, deliveryEmail = "old@example.org"))
+            }
+        }
+        val channels = WorkspaceStore(client, this).channels
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Members
+        fun address(value: String?, mixed: Boolean = false) = channels.apply(setOf(Change.People,
+            Change.DeliveryEmails(mapOf(2L to value, 3L to "missing@example.org"), otherPeopleChanges = mixed)))
+        channels.apply(setOf(Change.UserPolicy(530)))
+        channels.details(channel, true); advanceUntilIdle()
+        channels.members(); runCurrent(); address(null); advanceUntilIdle()
+        assertTrue(panel().matching("@example").isEmpty())
+        address("new@example.org")
+        assertEquals(sam, panel().matching(" NEW@ ").single())
+        channels.selectRemovals(panel(), setOf(2L))
+        address(null)
+        assertTrue(panel().matching("@example").isEmpty())
+        assertEquals(setOf(2L), panel().selection)
+        channels.reviewRemoval(panel()); assertEquals(sam, panel().removal!!.people.single().user.person)
+        address("later@example.org", mixed = true)
+        assertNull(panel().selection); assertNull(panel().removal); assertTrue(panel().refreshSubscribers)
+        assertTrue(panel().matching("@example").isEmpty())
+    }
+
+    @Test fun `initial subscriber and source searches share visible addresses without changing the selected identities`() = runTest {
+        val base = Client()
+        val sam = OrganizationUser(Person(2, "Sam"), UserRole.Member, true, deliveryEmail = "first@example.org")
+        val bot = OrganizationUser(Person(3, "Build"), UserRole.Bot, true, botEmail = "api@example.org")
+        var reads = 0
+        val client = object : ChatClient by base {
+            override suspend fun organizationUsers() = listOf(sam, bot, sam.copy(person = me)).also { reads++ }
+            override suspend fun subscriberIds(id: Long) = setOf(1L, 2L, 3L)
+        }
+        val own = GroupPermission(setOf(1L), emptySet())
+        val channels = WorkspaceStore(client, this).channels
+        channels.apply(setOf(Change.ChannelCreation(ChannelCreationPolicy(own, own, null, null, false, false, 60, 1024))))
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Create
+        fun matches(query: String) = panel().subscribers.matchingSubscribers(query, emptySet(), null)
+        channels.browse(); advanceUntilIdle(); channels.startCreation(); advanceUntilIdle()
+        channels.pickSubscribers(); advanceUntilIdle()
+        assertEquals(sam.person, matches("@EXAMPLE").single().person)
+        val choice = InitialSubscribers(others = matches("first@"))
+        channels.editSubscribers(choice)
+        channels.browseInitialSubscribers(false); advanceUntilIdle()
+        channels.picker.choose(channels.picker.state.value!!.sources.first()); advanceUntilIdle()
+        val picker = requireNotNull(channels.picker.state.value)
+        assertTrue(picker.matching("api@", panel().subscribers).isEmpty())
+        channels.apply(setOf(Change.People, Change.DeliveryEmails(mapOf(2L to null, 3L to "ci@example.org"))))
+        assertSame(picker, channels.picker.state.value)
+        assertTrue(matches("first@").isEmpty())
+        assertEquals(bot.person, picker.matching("CI@", panel().subscribers).single())
+        assertEquals(choice, panel().subscriberDraft!!.selection)
+        channels.includeInitialSubscribers(picker, setOf(3L))
+        val selected = panel().subscriberDraft!!.selection
+        assertTrue(selected.valid(panel().directory, emptySet()))
+        assertEquals(listOf(1L, 2L, 3L), selected.ids(1)); assertEquals(1, reads)
+        channels.apply(setOf(Change.Disconnected))
+        assertTrue(matches("@example").isEmpty())
     }
 
     @Test fun `subscriber removal keeps selections across filters and Back and reconciles exactly once after a lost response`() = runTest {
@@ -13634,6 +13705,7 @@ class WorkspaceTest {
         var profiles = 0
         val client = object : ChatClient by base {
             override suspend fun profile(id: Long): Profile { profiles++; return Profile(me) }
+            override suspend fun subscriberIds(id: Long): Set<Long> = throw ChatFailure(Problem.Forbidden)
             override suspend fun subscribers(id: Long): List<Person> = throw ChatFailure(Problem.Forbidden)
         }
         val store = WorkspaceStore(client, this)

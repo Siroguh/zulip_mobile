@@ -93,9 +93,13 @@ class UserIndexTest {
             override val values: Collection<ChannelSubscriber> get() = error("scanned the entire directory")
         }
         val selected = setOf(9000L, 10100L, 4L, 2L)
-        fun rows(term: String) = guarded.matchingSubscribers(term, setOf(4L), selected).map { it.person.id }
+        val directory = SubscriberDirectory(guarded, mapOf(2L to "sam+ux@example.org", 4L to "other@example.org",
+            9000L to null, 8L to "unselected@example.org"))
+        fun rows(term: String) = directory.matchingSubscribers(term, setOf(4L), selected).map { it.person.id }
         assertEquals(listOf(2L, 9000L), rows("sAm"))
         assertEquals(listOf(9000L), rows(" #9000 "))
         assertTrue(rows("4").isEmpty()); assertTrue(rows("#900").isEmpty())
+        assertEquals(listOf(2L), rows("  +UX@EXAM  "))
+        assertEquals(listOf(2L), rows("@example.org"))
     }
 }

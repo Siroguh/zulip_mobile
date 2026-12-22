@@ -40,20 +40,50 @@ internal suspend fun ChatClient.checkSubscriberSources(copied: Map<Long, MemberS
 
 private val subscriberOrder = compareBy<ChannelSubscriber, String>(String.CASE_INSENSITIVE_ORDER) { it.person.name }.thenBy { it.person.id }
 
-internal suspend fun ChatClient.channelCandidates(ids: Set<Long>? = null): Map<Long, ChannelSubscriber> {
-    val rows = if (ids != null && ids.size <= 100) organizationUsersById(ids) else organizationUsers()
-    val self = me.id
-    fun build() = rows.asSequence()
-        .filter { it.person.id != self && it.active && !it.deleted && !it.system && !it.imported && it.role != UserRole.Unknown }
-        .map { ChannelSubscriber(it.person, it.role) }.sortedWith(subscriberOrder).associateBy { it.person.id }
-    return if (rows.size < 512) build() else withContext(Dispatchers.Default) { build() }
+/** Search data stays out of selected identities, permission checks and channel creation requests. */
+data class SubscriberDirectory internal constructor(
+    val candidates: Map<Long, ChannelSubscriber> = emptyMap(),
+    private val emails: Map<Long, String?> = emptyMap(),
+) {
+    internal fun matches(id: Long, term: String) = emails[id]?.contains(term, ignoreCase = true) == true
+
+    internal fun withEmails(updates: Map<Long, String?>?): SubscriberDirectory {
+        if (emails.isEmpty() || updates?.isEmpty() == true) return this
+        if (updates == null) return copy(emails = emptyMap())
+        val changed = updates.filterKeys { it in emails }
+        return if (changed.isEmpty()) this else copy(emails = emails + changed)
+    }
+
+    internal fun without(ids: Set<Long>) = copy(candidates = candidates - ids, emails = emails - ids)
+
+    fun matchingSubscribers(query: String, muted: Set<Long>, selectedOnly: Set<Long>?): List<ChannelSubscriber> {
+        val term = query.trim()
+        val filter = term.removePrefix("#")
+        val id = filter.toLongOrNull()?.takeIf { it.toString() == filter }
+        val source = selectedOnly?.mapNotNull(candidates::get) ?: candidates.values
+        val rows = source.filter { (user, _) -> user.id !in muted && (filter.isEmpty() || user.id == id ||
+            user.name.contains(filter, true) || matches(user.id, term)) }
+        return if (selectedOnly == null) rows else rows.sortedWith(subscriberOrder)
+    }
+
+    override fun toString() = "SubscriberDirectory(${candidates.size} candidates)"
 }
 
-fun Map<Long, ChannelSubscriber>.matchingSubscribers(query: String, muted: Set<Long>, selectedOnly: Set<Long>?): List<ChannelSubscriber> {
-    val filter = query.trim().removePrefix("#")
-    val id = filter.toLongOrNull()?.takeIf { it.toString() == filter }
-    val source = selectedOnly?.mapNotNull(::get)?.sortedWith(subscriberOrder) ?: values
-    return source.filter { (user, _) -> user.id !in muted && (filter.isEmpty() || user.id == id || user.name.contains(filter, true)) }
+internal fun Collection<OrganizationUser>.subscriberEmails() = buildMap {
+    for (user in this@subscriberEmails) if (user.active && !user.deleted && !user.imported && user.botIdentityKnown)
+        put(user.person.id, user.deliveryEmail)
+}
+
+internal suspend fun ChatClient.channelCandidates(ids: Set<Long>? = null, exclude: Set<Long> = emptySet()): SubscriberDirectory {
+    val rows = if (ids != null && ids.size <= 100) organizationUsersById(ids) else organizationUsers()
+    val self = me.id
+    fun build(): SubscriberDirectory {
+        val eligible = rows.filter { it.person.id != self && it.person.id !in exclude && it.active && !it.deleted &&
+            !it.system && !it.imported && it.role != UserRole.Unknown }
+        val candidates = eligible.map { ChannelSubscriber(it.person, it.role) }.sortedWith(subscriberOrder).associateBy { it.person.id }
+        return SubscriberDirectory(candidates, eligible.subscriberEmails())
+    }
+    return if (rows.size < 512) build() else withContext(Dispatchers.Default) { build() }
 }
 
 data class NewChannel(

@@ -15,7 +15,8 @@ import chat.rill.core.*
 
 @Composable
 internal fun MemberPickerDialog(picker: MemberPicker, panel: MemberPickerState, title: Int, note: String,
-                                action: Int, accept: (MemberPickerState, Set<Long>) -> Unit, reviewing: Boolean = false) {
+                                action: Int, accept: (MemberPickerState, Set<Long>) -> Unit, reviewing: Boolean = false,
+                                subscribers: SubscriberDirectory? = null) {
     val source = panel.source
     val muted = LocalMutedUsers.current
     var filter by remember(picker) { mutableStateOf("") }
@@ -24,7 +25,7 @@ internal fun MemberPickerDialog(picker: MemberPicker, panel: MemberPickerState, 
     val list = remember(source, query.trim()) { LazyListState() }
     var selected by remember(panel, muted) { mutableStateOf(emptySet<Long>()) }
     if (reviewing) return
-    val people = remember(panel, query.trim(), muted) { panel.matching(query).filterNot { it.id in muted } }
+    val people = remember(panel, query.trim(), muted, subscribers) { panel.matching(query, subscribers).filterNot { it.id in muted } }
     val rows = remember(panel.sources, filter.trim()) { panel.sources.filter { it.name.contains(filter.trim(), true) } }
     AlertDialog(onDismissRequest = picker::back, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
@@ -52,7 +53,8 @@ internal fun MemberPickerDialog(picker: MemberPicker, panel: MemberPickerState, 
                 Text(note, style = type.bodySmall, color = palette.onSurfaceVariant)
                 if (panel.people.isEmpty()) Text(stringResource(R.string.no_new_members))
                 else {
-                    Field(query, { query = it }, stringResource(R.string.find_user), icon = R.drawable.ms_search) {
+                    val label = if (subscribers == null) R.string.find_user else R.string.find_subscriber
+                    Field(query, { query = it }, stringResource(label), icon = R.drawable.ms_search) {
                         if (query.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { query = "" }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {

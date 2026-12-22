@@ -9,7 +9,7 @@ data class OrganizationUser(
     val botKind: BotKind? = null, val system: Boolean = false, val deleted: Boolean = false,
     val botRole: UserRole? = null, val botEmail: String? = null, val botAvatar: String? = null,
     val botIdentityKnown: Boolean = role != UserRole.Unknown,
-    private val deliveryEmail: String? = null,
+    val deliveryEmail: String? = null,
 ) {
     val accountKind get() = when {
         role == UserRole.Bot -> AccountKind.Bot

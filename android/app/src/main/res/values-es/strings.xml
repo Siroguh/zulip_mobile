@@ -274,6 +274,7 @@
     <string name="confirm_leave">¿Salir de %1$s? Puede que necesites una invitación para volver.</string>
     <string name="subscribers">Suscriptores</string>
     <string name="add_subscribers">Añadir suscriptores</string>
+    <string name="find_subscriber">Nombre, ID o correo visible</string>
     <string name="add_subscriber">Suscribirse</string>
     <string name="remove_subscriber">Cancelar suscripción</string>
     <string name="add_to_channel">¿Suscribir a %1$s a #%2$s?</string>

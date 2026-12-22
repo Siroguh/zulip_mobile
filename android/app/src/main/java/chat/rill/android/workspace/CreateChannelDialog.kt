@@ -195,16 +195,16 @@ private fun InitialSubscribersDialog(panel: ChannelPanel.Create, state: ChannelS
     picker?.let {
         MemberPickerDialog(channels.picker, it, if (it.groups) R.string.from_group else R.string.from_channel,
             stringResource(if (it.groups) R.string.initial_from_group_note else R.string.initial_from_channel_note),
-            R.string.use_selection, channels::includeInitialSubscribers)
+            R.string.use_selection, channels::includeInitialSubscribers, subscribers = panel.subscribers)
         return
     }
     val muted = LocalMutedUsers.current
     val selected = remember(selection) { selection.others.associateBy { it.person.id } }
     val ready = !state.busy && state.problem == null && panel.input.access in panel.choices?.access.orEmpty()
-    val valid = selection.valid(panel.directory, muted)
+    val valid = remember(selection, panel.directory, muted) { selection.valid(panel.directory, muted) }
     val subset = selected.keys.takeIf { selectedOnly }
-    val rows = remember(panel.directory, subset, muted, query) {
-        panel.directory.matchingSubscribers(query, muted, subset)
+    val rows = remember(panel.subscribers, subset, muted, query.trim()) {
+        panel.subscribers.matchingSubscribers(query, muted, subset)
     }
     AlertDialog(onDismissRequest = channels::back, containerColor = palette.surface,
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
@@ -228,7 +228,7 @@ private fun InitialSubscribersDialog(panel: ChannelPanel.Create, state: ChannelS
                 TextButton({ channels.browseInitialSubscribers(false) }) { Text(stringResource(R.string.from_channel)) }
                 TextButton({ channels.browseInitialSubscribers(true) }) { Text(stringResource(R.string.from_group)) }
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Field(query, { query = it }, stringResource(R.string.find_user), Modifier.weight(1f), icon = R.drawable.ms_search)
+                    Field(query, { query = it }, stringResource(R.string.find_subscriber), Modifier.weight(1f), icon = R.drawable.ms_search)
                     if (query.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { query = "" }
                 }
                 Option(selectedOnly, R.string.selected_only, true) { selectedOnly = it }
