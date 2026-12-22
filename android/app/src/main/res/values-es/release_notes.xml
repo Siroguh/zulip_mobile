@@ -6,6 +6,11 @@
     <string name="zulip_version">Zulip %1$s</string>
     <string name="release_notes">Notas de la versión</string>
 
+    <string name="release_0110_uploads">Ve imágenes, GIF y archivos SVG sin recursos externos en mensajes de personas y bots, incluso cuando Zulip no genera una miniatura.</string>
+    <string name="release_0110_bots">Rill identifica a los bots en mensajes directos y perfiles. Solo muestra el estado de conexión cuando confirma que la cuenta pertenece a una persona.</string>
+    <string name="release_0110_math">Lee ecuaciones complejas, como matrices y funciones por tramos, con KaTeX en tu dispositivo. Toca una ecuación para ver su código LaTeX.</string>
+    <string name="release_0110_writer">Escribir con OpenCode ahora tiene un formulario compacto. Toca el avión de papel para generar un borrador. Mantén pulsado un icono para ver su nombre.</string>
+
     <string name="release_019_invitations">Encuentra invitaciones que caducan en las próximas 24 horas o en los próximos siete días, o muestra solo las que nunca caducan.</string>
     <string name="release_019_emoji">Filtra los emojis personalizados por creador y busca a quien los subió por nombre o ID de usuario.</string>
     <string name="release_019_help">Abre Ayuda desde Cuenta para contactar con el equipo de Zulip, consultar las guías de integraciones o enviar comentarios.</string>

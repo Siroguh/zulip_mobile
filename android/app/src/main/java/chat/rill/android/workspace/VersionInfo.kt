@@ -23,6 +23,8 @@ internal data class RillRelease(val version: String, val changes: List<Int>, @St
 
 // Newest first, including notes prepared before a version bump.
 private val releases = listOf(
+    RillRelease("0.1.10", listOf(R.string.release_0110_uploads, R.string.release_0110_bots, R.string.release_0110_math,
+        R.string.release_0110_writer)),
     RillRelease("0.1.9", listOf(R.string.release_019_invitations, R.string.release_019_emoji,
         R.string.release_019_help, R.string.release_019_channels)),
     RillRelease("0.1.8", listOf(R.string.release_018_about, R.string.release_018_account, R.string.release_018_groups,

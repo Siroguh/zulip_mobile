@@ -6,6 +6,11 @@
     <string name="zulip_version">Zulip %1$s</string>
     <string name="release_notes">Release notes</string>
 
+    <string name="release_0110_uploads">See uploaded images, GIFs and self-contained SVGs in messages from people and bots, even when Zulip has no thumbnail.</string>
+    <string name="release_0110_bots">Rill identifies bots in direct messages and profiles. Only confirmed human accounts show an online or offline status.</string>
+    <string name="release_0110_math">Read complex equations, including matrices and piecewise functions, with KaTeX on your device. Tap an equation for its LaTeX source.</string>
+    <string name="release_0110_writer">Write with OpenCode now has a compact form. Tap the paper plane to generate a draft. Long-press any icon for its label.</string>
+
     <string name="release_019_invitations">Find invitations that expire in the next 24 hours or seven days, or show only those that never expire.</string>
     <string name="release_019_emoji">Filter custom emoji by creator and search for a creator by name or user ID.</string>
     <string name="release_019_help">Open Help from Account for Zulip support, integration guides and feedback options.</string>
