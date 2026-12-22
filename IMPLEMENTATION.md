@@ -9,6 +9,7 @@
 - [x] Render complex LaTeX locally with KaTeX, including styled symbols, matrices, cases and aligned equations.
 - [x] Preserve the exact TeX source and share rendered equations when using the extended renderer.
 - [x] Resolve bot identities consistently across directory, profile and conversation updates before displaying presence.
+- [x] Verify identical rendering for bot, human and self-authored messages across history, live updates, feeds and search.
 - [x] Load missing conversations as they scroll into view in Inbox.
 - [x] Reuse downloaded history around the first unread message after checking its position with Zulip.
 - [x] Refresh changed search results without downloading the entire visible page again.
