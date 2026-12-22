@@ -6,6 +6,11 @@
     <string name="zulip_version">Zulip %1$s</string>
     <string name="release_notes">Notas de la versión</string>
 
+    <string name="release_019_invitations">Encuentra invitaciones que caducan en las próximas 24 horas o en los próximos siete días, o muestra solo las que nunca caducan.</string>
+    <string name="release_019_emoji">Filtra los emojis personalizados por creador y busca a quien los subió por nombre o ID de usuario.</string>
+    <string name="release_019_help">Abre Ayuda desde Cuenta para contactar con el equipo de Zulip, consultar las guías de integraciones o enviar comentarios.</string>
+    <string name="release_019_channels">Crea canales en servidores de Zulip con niveles de funcionalidad del 254 al 416. Revisa los ajustes antes de suscribirte y añade a otras personas después de crear el canal.</string>
+
     <string name="release_018_about">Abre «Acerca de Rill y Zulip» para consultar ambas versiones y leer las novedades.</string>
     <string name="release_018_account">Verifica tu identidad para exportar tu archivo zuliprc personal.</string>
     <string name="release_018_groups">Filtra el directorio para ver tus grupos, los roles o los grupos a los que puedes unirte. Revisa y retira los permisos de organización, canal y grupo asignados a un rol o grupo de usuarios.</string>

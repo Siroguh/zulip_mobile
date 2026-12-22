@@ -17,6 +17,10 @@ class VersionInfoTest {
         val after = rillReleases("0.1.8")
         assertEquals(planned.copy(heading = R.string.rill_installed), after.first())
         assertEquals(before.first().copy(heading = R.string.rill_version), after.single { it.version == "0.1.7" })
+        val latest = rillReleases("0.1.9")
+        assertEquals(listOf("0.1.9", "0.1.8", "0.1.7"), latest.map { it.version })
+        assertEquals(R.string.rill_installed, latest.first().heading)
+        assertTrue(latest.drop(1).all { it.heading == R.string.rill_version })
     }
 
     @Test fun `a missing or unlisted package version never picks a different release as installed`() {

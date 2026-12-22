@@ -6,6 +6,11 @@
     <string name="zulip_version">Zulip %1$s</string>
     <string name="release_notes">Release notes</string>
 
+    <string name="release_019_invitations">Find invitations that expire in the next 24 hours or seven days, or show only those that never expire.</string>
+    <string name="release_019_emoji">Filter custom emoji by creator and search for a creator by name or user ID.</string>
+    <string name="release_019_help">Open Help from Account for Zulip support, integration guides and feedback options.</string>
+    <string name="release_019_channels">Create channels on Zulip servers at feature levels 254–416. Review the settings before subscribing yourself, then add other people after creation.</string>
+
     <string name="release_018_about">Open About Rill and Zulip to check both versions and read release notes.</string>
     <string name="release_018_account">Verify your identity to export a personal zuliprc file.</string>
     <string name="release_018_groups">Filter the directory to see your groups, roles or groups you can join. Review and remove organization, channel and group permissions assigned to a role or user group.</string>
