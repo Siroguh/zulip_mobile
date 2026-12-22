@@ -1291,7 +1291,10 @@
     <string name="copy_dm_link">Copy link to conversation</string>
     <string name="opening_link">Opening link…</string>
     <string name="open_link">Open conversation</string>
-    <string name="invalid_conversation_link">Use a complete HTTPS link to a Zulip channel, topic, direct conversation, message, view or supported search.</string>
+    <string name="open_group_link">Open user group</string>
+    <string name="open_channel_settings_link">Open channel settings</string>
+    <string name="panel_choose_account">Choose an account to open this link.</string>
+    <string name="invalid_conversation_link">Use a complete HTTPS link to a Zulip channel, topic, direct conversation, message, view, supported search, profile, channel settings or user group.</string>
     <string name="link_choose_account">Choose an account to open this conversation.</string>
     <string name="link_no_account">None of your signed-in accounts match this organization and link.</string>
     <string name="link_sign_in">Sign in to %1$s to open the link.</string>

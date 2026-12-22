@@ -97,6 +97,18 @@ internal fun GroupsDialog(groups: UserGroups, me: Person, dispatch: (Action) -> 
                 } else if (selected == null || roster == null || matching == null) {
                     if (!state.loading) item { Text(stringResource(R.string.group_missing)) }
                 } else {
+                    if (state.link?.permissions == true && path.size == 1) item {
+                        val labels = permissionLabels(directory)
+                        val rules = GroupRule.entries.filter { selected.permission(it) != null }
+                        Text(stringResource(R.string.group_permissions), style = type.titleMedium)
+                        if (rules.isEmpty()) Text(stringResource(R.string.unavailable_choice), style = type.bodySmall)
+                        for (rule in rules) {
+                            Text(stringResource(rule.label), Modifier.padding(top = 8.dp), style = type.titleSmall)
+                            Text(labels(requireNotNull(selected.permission(rule)), false).ifBlank { stringResource(R.string.empty) },
+                                style = type.bodyMedium)
+                        }
+                        HorizontalDivider(Modifier.padding(vertical = 10.dp), color = palette.outlineVariant)
+                    }
                     item {
                         if (!selected.system && selected.description.isNotBlank()) Text(selected.description, style = type.bodyMedium)
                         if (selected.inactive) Text(stringResource(R.string.inactive_group), style = type.labelSmall)

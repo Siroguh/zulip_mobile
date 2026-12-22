@@ -109,7 +109,8 @@ class MainActivity : ComponentActivity() {
                             counts[account.id]?.let { !it.failed && (it.total?.count ?: 0) > 0 } == true
                         }
                         WorkspaceView(store, session, model.pause(session.demo), unreadElsewhere,
-                            { model.chooseAccounts(true) }, { if (model.session.value.workspace === store) model.signOut() }, model::signInAgain)
+                            { model.chooseAccounts(true) }, { if (model.session.value.workspace === store) model.signOut() }, model::signInAgain,
+                            model::choosePanelAccount)
                     }
                     if (session.choosing) AccountPicker(session, counts, { model.unreads.refresh(force = true) },
                         model::switchAccount, model::removeOther, model::addAccount) {

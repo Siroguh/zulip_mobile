@@ -157,6 +157,8 @@ class Channels(
         ?: codeDefault.orEmpty()
     private var detailsChanged = false
     private var returnToBrowse = false
+    private var linkedTab: PanelLink.ChannelSettings.Tab? = null
+    internal val linked get() = linkedTab != null
     // Keep only the parent list of this open dialog. Details and permission checks
     // always use current server data, even when Back can restore this list.
     private class Discovery(val subscriptions: Map<Long, Subscription>, val panel: ChannelPanel.Browse)
@@ -230,6 +232,7 @@ class Channels(
         choicesChanged = false
         detailsChanged = false
         returnToBrowse = false
+        linkedTab = null
         mutable.value = null
     }
 
@@ -252,6 +255,8 @@ class Channels(
             return
         }
         val browsing = returnToBrowse
+        if (panel is ChannelPanel.Members && !panel.adding && linkedTab == PanelLink.ChannelSettings.Tab.Subscribers ||
+            panel is ChannelPanel.Permissions && linkedTab == PanelLink.ChannelSettings.Tab.Permissions) return close()
         when (panel) {
             is ChannelPanel.Members -> details(panel.details.info.channel, panel.details.joined)
             is ChannelPanel.Edit -> details(panel.original.channel, panel.joined)
@@ -292,14 +297,61 @@ class Channels(
         run { loadDetails(channel.id, joined) }
     }
 
-    private suspend fun loadDetails(id: Long, joined: Boolean): ChannelPanel.Details {
+    internal fun checkLinkEditors() {
+        val state = mutable.value ?: return
+        val replaceable = when (val panel = state.panel) {
+            is ChannelPanel.Browse -> true
+            is ChannelPanel.Details -> panel.unsavedDescription == null
+            is ChannelPanel.Options -> panel.input == panel.original.options && panel.reset == null
+            is ChannelPanel.Members -> !panel.adding
+            is ChannelPanel.Permissions -> panel.access.editable.isEmpty()
+            else -> false
+        }
+        if (state.busy || !replaceable) throw ChatFailure(Problem.Forbidden)
+    }
+
+    /** A settings URL is not a request to join a channel or open its history. Resolve the
+     * exact tab before replacing the current panel, so a failed lookup leaves it intact. */
+    internal suspend fun openLinked(link: PanelLink.ChannelSettings, checkReady: () -> Unit) {
+        val previous = mutable.value
+        val revision = memberRevision
+        val id = link.id
+        val panel = when (link.tab) {
+            PanelLink.ChannelSettings.Tab.Permissions -> {
+                val access = loadPermissions(id)
+                if (access.rules.isEmpty() || !access.joined && access.options.actor in setOf(UserRole.Guest, UserRole.Unknown))
+                    throw ChatFailure(Problem.Forbidden)
+                ChannelPanel.Permissions(access)
+            }
+            PanelLink.ChannelSettings.Tab.Personal -> {
+                val subscription = client.subscriptions().singleOrNull { it.channel.id == id } ?: throw ChatFailure(Problem.Forbidden)
+                ChannelPanel.Options(subscription)
+            }
+            PanelLink.ChannelSettings.Tab.General, PanelLink.ChannelSettings.Tab.Subscribers -> {
+                val joined = client.subscriptions().any { it.channel.id == id }
+                val details = loadDetails(id, joined, linked = true)
+                if (link.tab == PanelLink.ChannelSettings.Tab.General) details
+                else ChannelPanel.Members(details, client.subscribers(id).orderedPeople(), false, canNotifySubscriber(featureLevel, false))
+            }
+        }
+        currentCoroutineContext().ensureActive()
+        if (previous !== mutable.value || revision != memberRevision) throw ChatFailure(Problem.DirectoryChanged)
+        checkReady()
+        close()
+        linkedTab = link.tab
+        mutable.value = ChannelState(panel)
+    }
+
+    private suspend fun loadDetails(id: Long, joined: Boolean, linked: Boolean = false): ChannelPanel.Details {
         do {
             detailsChanged = false
             val info = client.channelInfo(id)
+            if (info.channel.id != id) throw ChatFailure(Problem.Forbidden)
             val push = pushSupported && info.defaultPush != null
             val editable = info.retention != null && retention?.customizable == true
             val languages = code.takeIf { info.codeTag != null }
             val role = try { client.currentRole() } catch (_: ChatFailure) { UserRole.Unknown }
+            if (linked && !joined && (role == UserRole.Guest || role == UserRole.Unknown)) throw ChatFailure(Problem.Forbidden)
             val admin = role == UserRole.Owner || role == UserRole.Administrator
             var groups: GroupDirectory? = null
             suspend fun directory() = groups ?: GroupDirectory(try { client.groups().associateBy { it.id } }

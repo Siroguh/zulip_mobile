@@ -700,8 +700,45 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         openView(view)
     }
 
+    private suspend fun openLinkedPanel(link: PanelLink) {
+        skipStartup()
+        registeredWorkspace()
+        currentCoroutineContext().ensureActive()
+        fun checkReady() {
+            checkLinkEditors()
+            channels.checkLinkEditors()
+            if (link.id <= 0 || current.moving != null || !current.mutesLoaded || mutes.panel.value != null ||
+                groups.state.value.edit != null || groups.state.value.saving || groups.state.value.profile != null ||
+                profiles.state.value?.let { it.editor != null || it.picture } == true || profiles.subscriptions.state.value != null)
+                throw ChatFailure(Problem.Forbidden)
+        }
+        checkReady()
+        // A second explicit destination supersedes the first, including its pending reads.
+        // Keep ordinary group navigation intact when opening a member's profile.
+        fun replacePanels() {
+            if (link !is PanelLink.ChannelSettings && channels.linked) channels.close()
+            if (link !is PanelLink.Profile && profiles.state.value?.linkedId != null) profiles.close()
+            if (link !is PanelLink.Group && groups.state.value.link != null) groups.close()
+        }
+        when (link) {
+            is PanelLink.Profile -> {
+                if (link.id in current.mutedUsers) throw ChatFailure(Problem.Forbidden)
+                replacePanels()
+                profiles.open(link.id, linked = true)
+            }
+            is PanelLink.Group -> {
+                replacePanels()
+                groups.openLinked(link)
+            }
+            is PanelLink.ChannelSettings -> channels.openLinked(link) {
+                checkReady()
+                replacePanels()
+            }
+        }
+    }
+
     val links = ConversationLinks(client, scope, cache, { state.value }, { preferences.state.value.featureLevel }, ::registeredWorkspace,
-        ::openLinkedView, verifyExternal = { screen ->
+        ::openLinkedView, ::openLinkedPanel, verifyExternal = { screen ->
         val chat = (screen as? Screen.Thread)?.chat
         if (chat is Conversation.Direct) {
             // Account activation can finish before the first registration snapshot.
@@ -734,6 +771,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
         if (chat?.mutedDirect(ids) == true) calls.close()
         if (profiles.subscriptions.state.value?.person?.id in ids) profiles.subscriptions.close()
+        if (profiles.state.value?.linkedId in ids) profiles.close()
         if (ids != current.mutedUsers) {
             offlineHistory.mutesChanged(ids)
             draftSync.refresh()
@@ -1534,6 +1572,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             if (Change.AccessDenied in changes) {
                 dismissPreview()
+                links.cancel()
+                if (profiles.state.value?.linkedId != null) profiles.close()
+                if (channels.linked) channels.close()
                 canBookmark = false
                 bookmarks?.remember(null, immediate = true)
                 users.close()

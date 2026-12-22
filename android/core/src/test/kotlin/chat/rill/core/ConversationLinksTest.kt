@@ -8,6 +8,48 @@ class ConversationLinksTest {
     private val me = Person(3, "Alex")
     private fun parse(text: String) = conversationLink(text, origin)
 
+    @Test fun `profile channel settings and group links bind the organization not the target user`() {
+        val routes = mapOf(
+            "user/7" to PanelLink.Profile(7),
+            "channels/42" to PanelLink.ChannelSettings(42, PanelLink.ChannelSettings.Tab.General),
+            "channels/42/old.20name/general" to PanelLink.ChannelSettings(42, PanelLink.ChannelSettings.Tab.General),
+            "channels/42/old/personal" to PanelLink.ChannelSettings(42, PanelLink.ChannelSettings.Tab.Personal),
+            "streams/42/old/subscribers" to PanelLink.ChannelSettings(42, PanelLink.ChannelSettings.Tab.Subscribers),
+            "channels/42/R.C3.A9v.2F2/permissions" to PanelLink.ChannelSettings(42, PanelLink.ChannelSettings.Tab.Permissions),
+            "groups/32" to PanelLink.Group(32, false),
+            "groups/32/old%20name/general" to PanelLink.Group(32, false),
+            "groups/32/team/members" to PanelLink.Group(32, false),
+            "groups/32/team/permissions" to PanelLink.Group(32, true),
+        )
+        for ((hash, target) in routes) {
+            val link = ExternalConversation.parse("$origin/app/#$hash")!!
+            assertEquals(target, link.panel)
+            assertTrue(link.matches(WorkspaceId(origin, 1)))
+            assertTrue(link.matches(WorkspaceId(origin, 2)))
+            assertFalse(link.matches(WorkspaceId("https://chat.example.org", 1)))
+            assertFalse(link.matches(WorkspaceId("https://other.example.org:8443", 1)))
+            for (base in listOf("", "/", "/app/", "$origin/")) assertEquals(target, workspaceLink("$base#$hash", origin))
+            assertNull(parse("#$hash"))
+        }
+        assertEquals(PanelLink.Profile(7), workspaceLink("https://CHAT.example.org:443/#user/7", "https://chat.example.org"))
+    }
+
+    @Test fun `panel links never guess ids from names partial routes or normalized paths`() {
+        for (hash in listOf("user/", "user/0", "user/+3", "user/3-name", "user/3/", "user/%33", "user/9223372036854775808",
+            "groups/new", "groups/12x/old", "groups/4//permissions", "groups/4/team/personal", "groups/4/team/members/1", "groups/4/name?next=42",
+            "channels/1/name/members", "channels/2/old.0Aname", "channels/20/old/permissions/", "streams/1?next=2", "channels/20/.FF")) {
+            assertNull(hash, workspaceLink("#$hash", origin))
+            assertNull(hash, ExternalConversation.parse("$origin/#$hash"))
+        }
+        for (base in listOf("https://me@chat.example.org:8443/", "https://chat.example.org:/", "https://chat.example.org:99999/",
+            "http://chat.example.org:8443/", "//chat.example.org:8443/", "///", "/app/../", "$origin/app/../", "$origin/?next=x")) {
+            assertNull(base, ExternalConversation.parse("$base#user/1"))
+            assertNull(base, workspaceLink("$base#user/1", origin))
+        }
+        assertNull(workspaceLink("https://elsewhere.example.org:8443/#groups/12", origin))
+        assertNull(workspaceLink("https://chat.example.org/#channels/42", origin))
+    }
+
     @Test fun `external links select only the exact organization and included DM accounts`() {
         val link = ExternalConversation.parse("https://CHAT.example.org:8443/app/#narrow/dm/1,3-dm/near/87")!!
         assertEquals(origin, link.origin)

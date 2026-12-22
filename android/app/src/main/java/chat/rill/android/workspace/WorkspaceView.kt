@@ -44,7 +44,8 @@ internal val LocalWebsite = staticCompositionLocalOf<(String) -> Boolean> { erro
 
 @Composable
 fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, unreadElsewhere: Boolean,
-                  switchAccount: () -> Unit, signOut: () -> Unit, signInAgain: () -> Unit) {
+                  switchAccount: () -> Unit, signOut: () -> Unit, signInAgain: () -> Unit,
+                  choosePanelAccount: (ExternalConversation) -> Boolean) {
     var reconnect by remember(store) { mutableIntStateOf(0) }
     val credentials by store.account.keys.generation.collectAsStateWithLifecycle()
     LifecycleResumeEffect(store, reconnect, credentials) {
@@ -75,6 +76,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, un
     CompositionLocalProvider(LocalMutedUsers provides state.mutedUsers, LocalDownloads provides store.downloads,
         LocalGuestDirectory provides store.guests, LocalGuestLabels provides guestLabels,
         LocalWebsite provides website,
+        LocalPanelAccount provides choosePanelAccount,
         LocalReviewImages provides state.previews.images,
         LocalReviewRenderer provides remember(store, state.subscriptions, preferences.emoticons, emoji, linkifiers, state.permissionVersion) {
             { destination: Conversation? -> store.localRenderer(destination) }
@@ -357,16 +359,25 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             if (state.feed != null) {
                 searchIssue?.let { Text(stringResource(it.label), Modifier.padding(horizontal = 16.dp),
                     style = type.bodySmall, color = palette.error) }
-                val link = remember(value, client) {
-                    if ('#' in value) workspaceLink(value.trim(), client.webOrigin) else null
+                val chooseAccount = LocalPanelAccount.current
+                val link = remember(value, client, session.accounts) {
+                    if ('#' !in value) null else workspaceLink(value.trim(), client.webOrigin)
+                        ?: ExternalConversation.parse(value.trim())?.takeIf { target ->
+                            target.panel != null && session.accounts.any { target.matches(it.id) }
+                        }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (recent) filters()
-                    if (link != null) AssistChip(onClick = { updateFilter(null); store.links.open(link) },
+                    if (link != null) AssistChip(onClick = {
+                        updateFilter(null)
+                        if (link is ExternalConversation) chooseAccount(link) else store.links.open(link)
+                    },
                         label = { Text(stringResource(when (link) {
                             is ConversationLink.Results -> R.string.open_search_link
                             is ConversationLink.View -> R.string.open_view_link
+                            is PanelLink -> link.openLabel
+                            is ExternalConversation -> requireNotNull(link.panel).openLabel
                             else -> R.string.open_link
                         }), style = type.labelMedium) })
                     if (value.isNotBlank() && searchScope != null) AssistChip(onClick = { submit(value) },

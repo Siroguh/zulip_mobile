@@ -24,6 +24,13 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 internal val LocalConversationLinks = staticCompositionLocalOf<ConversationLinks> { error("No workspace") }
+internal val LocalPanelAccount = staticCompositionLocalOf<(ExternalConversation) -> Boolean> { { false } }
+
+internal val PanelLink.openLabel get() = when (this) {
+    is PanelLink.Profile -> R.string.view_profile
+    is PanelLink.Group -> R.string.open_group_link
+    is PanelLink.ChannelSettings -> R.string.open_channel_settings_link
+}
 
 @Composable
 internal fun rememberViewCopy(owner: Any): (SharedLink) -> Unit {
@@ -71,6 +78,8 @@ internal fun TopicUrlButton(urls: List<TopicUrl>) {
     Tool(R.drawable.ms_open_in_new, title) { open = true }
     if (!open) return
     val website = LocalWebsite.current
+    val links = LocalConversationLinks.current
+    val chooseAccount = LocalPanelAccount.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     var failed by remember { mutableStateOf<TopicUrl?>(null) }
@@ -88,7 +97,12 @@ internal fun TopicUrlButton(urls: List<TopicUrl>) {
                             Text(stringResource(R.string.copy_link))
                         }
                         TextButton({
-                            failed = if (website(item.url)) null else item
+                            val panel = workspaceLink(item.url, links.origin) as? PanelLink
+                            if (panel != null) {
+                                open = false
+                                links.open(panel)
+                            } else if (ExternalConversation.parse(item.url)?.let(chooseAccount) == true) open = false
+                            else failed = if (website(item.url)) null else item
                         }) { Text(stringResource(R.string.open_topic_url)) }
                     }
                 }

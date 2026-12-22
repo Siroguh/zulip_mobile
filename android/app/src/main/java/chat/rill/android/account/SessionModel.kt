@@ -124,6 +124,19 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
         if (pending.compareAndSet(share, null)) readingShare?.cancel()
     }
 
+    /** A link in a message can point to another signed-in organization. Never look up
+     * that organization's IDs in this workspace or switch accounts without a choice. */
+    internal fun choosePanelAccount(link: ExternalConversation): Boolean {
+        val state = mutable.value
+        if (link.panel == null || state.demo || state.accounts.none { link.matches(it.id) }) return false
+        if (!state.busy && !state.adding && !state.choosing && pending.value == null) {
+            openingAlert?.cancel()
+            state.workspace?.skipStartup()
+            pending.value = IncomingShare(viewing = true, conversation = link)
+        }
+        return true
+    }
+
     internal fun shareTo(share: IncomingShare, account: AccountLabel?, opening: Boolean) {
         val state = mutable.value
         if (state.busy || state.adding || state.choosing || pending.value !== share || state.workspace == null) return
@@ -440,6 +453,8 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 mutable.value.copy(busy = false, preview = null, problem = (e as? ChatFailure)?.problem ?: Problem.Storage)
             }
+            // This also covers a link received before sign-in or while adding its account.
+            if (pending.value != null) result.workspace?.skipStartup()
             mutable.value = result.copy(accounts = saved.mapNotNull { entry ->
                 entry.id?.let { AccountLabel(it, entry.account.email) }
             })

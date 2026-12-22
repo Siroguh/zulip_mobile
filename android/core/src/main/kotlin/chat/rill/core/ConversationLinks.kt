@@ -36,6 +36,42 @@ sealed interface ConversationLink {
     }
 }
 
+/** These web overlays identify an object by ID. A name in the URL may predate a rename. */
+sealed interface PanelLink : ConversationLink {
+    val id: Long
+    data class Profile(override val id: Long) : PanelLink
+    data class Group(override val id: Long, val permissions: Boolean) : PanelLink
+    data class ChannelSettings(override val id: Long, val tab: Tab) : PanelLink {
+        enum class Tab { General, Personal, Subscribers, Permissions }
+    }
+}
+
+private val panelFragments = setOf("user", "groups", "channels", "streams")
+
+private fun panelLink(hash: String): PanelLink? {
+    if ('?' in hash) return null
+    val parts = hash.split('/', limit = 5)
+    val id = parts.getOrNull(1)?.positiveId() ?: return null
+    if (parts.first() == "user") return if (parts.size == 2) PanelLink.Profile(id) else null
+    if (parts.size > 4 || parts.size >= 3 && parts[2].unescape().isNullOrBlank()) return null
+    val tab = parts.getOrNull(3) ?: "general"
+    return when (parts.first()) {
+        "groups" -> when (tab) {
+            "general", "members" -> PanelLink.Group(id, permissions = false)
+            "permissions" -> PanelLink.Group(id, permissions = true)
+            else -> null
+        }
+        "channels", "streams" -> PanelLink.ChannelSettings(id, when (tab) {
+            "general" -> PanelLink.ChannelSettings.Tab.General
+            "personal" -> PanelLink.ChannelSettings.Tab.Personal
+            "subscribers" -> PanelLink.ChannelSettings.Tab.Subscribers
+            "permissions" -> PanelLink.ChannelSettings.Tab.Permissions
+            else -> return null
+        })
+        else -> null
+    }
+}
+
 /** A Channels-tab selection has a configurable destination. Explicit topic and feed actions bypass it. */
 internal data class ChannelSelection(val channel: Channel, val unread: Boolean, val order: Setting.TopicOrder) : ConversationLink
 internal data class UnreadSelection(val row: UnreadRow) : ConversationLink
@@ -61,6 +97,7 @@ class ExternalConversation private constructor(val origin: String, internal val 
                                                private val userId: Long? = null) : ConversationLink {
     val search get() = (target as? ConversationLink.Results)?.query
     val view get() = (target as? ConversationLink.View)?.destination
+    val panel get() = target as? PanelLink
     fun matches(account: WorkspaceId): Boolean {
         if (!account.origin.equals(origin, ignoreCase = true) || userId != null && userId != account.userId) return false
         if (target is ConversationLink.Results) return target.includes(account.userId)
@@ -74,15 +111,19 @@ class ExternalConversation private constructor(val origin: String, internal val 
         fun parse(url: String): ExternalConversation? {
             if (url.length !in 1..8192) return null
             val uri = runCatching { URI(url) }.getOrNull() ?: return null
-            if (!uri.scheme.equals("https", true) || uri.host == null || uri.rawUserInfo != null ||
-                uri.rawPath !in setOf("/", "/app", "/app/") || uri.rawQuery != null || uri.rawAuthority.endsWith(':') ||
-                '%' in uri.rawAuthority || uri.port != -1 && uri.port !in 1..65535) return null
-            val origin = "https://${uri.host.lowercase()}" + if (uri.port == -1 || uri.port == 443) "" else ":${uri.port}"
+            val origin = uri.workspaceOrigin() ?: return null
             val fragment = uri.rawFragment ?: return null
             val target = workspaceLink("#$fragment", origin) ?: return null
             return ExternalConversation(origin, target)
         }
     }
+}
+
+private fun URI.workspaceOrigin(): String? {
+    if (!scheme.equals("https", true) || host == null || rawUserInfo != null ||
+        rawPath !in setOf("/", "/app", "/app/") || rawQuery != null || rawAuthority.endsWith(':') ||
+        '%' in rawAuthority || port != -1 && port !in 1..65535) return null
+    return "https://${host.lowercase()}" + if (port == -1 || port == 443) "" else ":$port"
 }
 
 private fun String.positiveId() = takeIf { all { it in '0'..'9' } }?.toLongOrNull()?.takeIf { it > 0 }
@@ -106,6 +147,15 @@ private fun fragment(href: String, origin: String): String? {
  * a broader result list, or follow a dynamic `with` filter across DM audiences. */
 fun workspaceLink(href: String, origin: String): ConversationLink? {
     if (href.length > 8192) return null
+    val hashPart = href.substringAfter('#', "")
+    if (hashPart.substringBefore('/') in panelFragments) {
+        // Check the original path before URI.resolve can normalize traversal or extra slashes.
+        val uri = runCatching { URI(href) }.getOrNull() ?: return null
+        if (uri.isAbsolute) {
+            if (!origin.equals(uri.workspaceOrigin(), true)) return null
+        } else if (href.substringBefore('#') !in setOf("", "/", "/app", "/app/", "app", "app/")) return null
+        return panelLink(hashPart)
+    }
     val hash = fragment(href, origin) ?: return null
     if ('/' !in hash) {
         val name = when (hash) {
@@ -195,6 +245,7 @@ class ConversationLinks internal constructor(private val client: ChatClient, pri
                         private val featureLevel: () -> Int,
                         private val awaitRegistration: suspend () -> Workspace,
                         private val openView: (BuiltInView) -> Unit,
+                        private val openPanel: suspend (PanelLink) -> Unit,
                         private val verifyExternal: suspend (Screen) -> Unit,
                         private val navigate: (screen: Screen, messageLink: Boolean, returnAnchor: Long?) -> Unit) {
     private val mutable = MutableStateFlow<LinkRequest?>(null)
@@ -280,6 +331,10 @@ class ConversationLinks internal constructor(private val client: ChatClient, pri
             awaitRegistration()
             currentCoroutineContext().ensureActive()
             openView(link.destination)
+            null
+        }
+        is PanelLink -> {
+            openPanel(link)
             null
         }
         is UnreadSelection -> {

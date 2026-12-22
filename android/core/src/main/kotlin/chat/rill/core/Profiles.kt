@@ -70,6 +70,7 @@ data class ProfileState(
     val editor: ProfileEditor? = null,
     val picture: Boolean = false,
     val conflict: Boolean = false,
+    val linkedId: Long? = null,
 )
 
 class Profiles(private val client: ChatClient, private val scope: CoroutineScope) {
@@ -139,7 +140,14 @@ class Profiles(private val client: ChatClient, private val scope: CoroutineScope
         } else close()
     }
 
-    fun open(id: Long) = load(ProfileState()) { ProfileState(client.profile(id)) }
+    fun open(id: Long, linked: Boolean = false) {
+        val initial = ProfileState(linkedId = id.takeIf { linked })
+        load(initial) {
+            val profile = client.profile(id)
+            if (profile.person.id != id) throw ChatFailure(Problem.Forbidden)
+            initial.copy(profile = profile)
+        }
+    }
     fun lookup(email: String) = load(ProfileState()) { ProfileState(client.profileByEmail(email.trim())) }
 
     fun channels() {

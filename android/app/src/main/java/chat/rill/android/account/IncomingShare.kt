@@ -21,6 +21,7 @@ import chat.rill.android.workspace.LocalReading
 import chat.rill.android.workspace.MarkdownReview
 import chat.rill.android.workspace.document
 import chat.rill.android.workspace.label
+import chat.rill.android.workspace.openLabel
 import chat.rill.android.workspace.requireFileGrants
 import chat.rill.core.ExternalConversation
 import chat.rill.core.MAX_UPLOAD_FILES
@@ -85,7 +86,9 @@ internal fun ShareAccount(session: Session, model: SessionModel) {
     val link = share.conversation
     val search = link?.search
     val view = link?.view
+    val panel = link?.panel
     val openLabel = when {
+        panel != null -> panel.openLabel
         view != null -> R.string.open_view_link
         search != null -> R.string.open_search_link
         else -> R.string.open_link
@@ -114,6 +117,7 @@ internal fun ShareAccount(session: Session, model: SessionModel) {
                     if (search != null) Text(search.text, style = type.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
                     Text(stringResource(when {
                         choices.isEmpty() -> R.string.link_no_account
+                        panel != null -> R.string.panel_choose_account
                         view != null -> R.string.view_choose_account
                         search != null -> R.string.search_choose_account
                         else -> R.string.link_choose_account

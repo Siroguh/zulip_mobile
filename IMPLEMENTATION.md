@@ -25,7 +25,7 @@
 - [x] Group Android notifications by conversation and clear individual alerts when messages are read or deleted.
 - [x] Reply or mark a conversation read from its Android notification.
 - [x] Let users choose whether unlocked notifications show the sender, destination and message preview.
-- [ ] Open shared profile, channel settings and user group links in the matching account.
+- [x] Open shared profile, channel settings and user group links in the matching account.
 - [ ] Label bots as “Bot” and omit online and offline indicators in direct message lists, conversation headers and other presence displays.
 - [x] Add Write with OpenCode as the last action in the message formatting toolbar.
 - [x] Sign in with an email and password, LDAP username, personal API key or browser SSO.

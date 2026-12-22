@@ -11868,6 +11868,169 @@ class WorkspaceTest {
         assertEquals("${links.origin}/#narrow/dm/1,2-dm", links.url(Screen.Thread(dm), 42))
     }
 
+    @Test fun `shared panels wait for the account and take priority over a saved position and home view`() = runTest {
+        val client = Client().apply { directory = listOf(me, Person(2, "Maya")) }
+        val place = FeedPlace(ReadingPlace(Tab.Channels, channel.id, 3), FeedView.Timeline, BrowserPosition(0, 9, first.key))
+        val store = WorkspaceStore(client, this, feedStorage = FeedStorage(place) {})
+        val queue = store.startRefreshing()
+        val link = ExternalConversation.parse("https://demo/#user/2")!!
+        store.links.open(link)
+        runCurrent()
+        assertSame(link, store.links.state.value?.link)
+        assertNull(store.profiles.state.value)
+        client.updates.emit(setOf(Change.Registered, Change.MutedUsers(emptySet()), Change.Subscriptions(client.subscriptions()),
+            Change.Preferences(mapOf(Preference.HomeView to Setting.Home.Inbox), featureLevel = 530)))
+        advanceUntilIdle()
+        assertEquals(2L, store.profiles.state.value?.profile?.person?.id)
+        store.profiles.back()
+        assertNull(store.profiles.state.value)
+        assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+        queue.cancelAndJoin()
+    }
+
+    @Test fun `settings links open the requested native tab by id and Back keeps the conversation draft`() = runTest {
+        val base = Client()
+        val client = object : ChatClient by base {
+            override suspend fun channelInfo(id: Long) = ChannelInfo(channel, post = GroupPermission(setOf(1), emptySet()))
+        }
+        val store = WorkspaceStore(client, this)
+        store.mutes.apply(emptySet())
+        store.channels.apply(setOf(Change.UserPolicy(530)))
+        store.dispatch(Action.Open(first))
+        store.dispatch(Action.Edit("unsent"))
+        advanceUntilIdle()
+        val visit = store.state.value.visit
+        for (tab in listOf("general", "subscribers", "personal", "permissions")) {
+            store.links.open(workspaceLink("/#channels/10/renamed/$tab", store.links.origin)!!)
+            advanceUntilIdle()
+            assertNull(store.links.state.value)
+            val panel = store.channels.state.value!!.panel
+            when (tab) {
+                "general" -> assertEquals(channel, (panel as ChannelPanel.Details).info.channel)
+                "subscribers" -> assertEquals(channel, (panel as ChannelPanel.Members).details.info.channel)
+                "personal" -> assertEquals(channel, (panel as ChannelPanel.Options).original.channel)
+                "permissions" -> assertEquals(channel, (panel as ChannelPanel.Permissions).access.info.channel)
+            }
+            store.channels.back()
+            assertNull(store.channels.state.value)
+            assertEquals(visit, store.state.value.visit)
+            assertEquals("unsent", store.state.value.draft)
+        }
+        base.groups = listOf(UserGroup(12, "Renamed", "", emptySet(), setOf(11)), UserGroup(11, "Old", "", setOf(1), emptySet()))
+        store.links.open(ExternalConversation.parse("https://demo/#groups/12/Old/permissions")!!)
+        advanceUntilIdle()
+        assertEquals("Renamed", store.groups.state.value.selected?.name)
+        assertTrue(store.groups.state.value.link!!.permissions)
+        assertNull(store.groups.state.value.edit)
+        store.groups.select(11)
+        store.groups.back()
+        assertEquals(12L, store.groups.state.value.selected?.id)
+        store.groups.back()
+        assertNull(store.groups.state.value.path)
+        assertEquals(visit, store.state.value.visit)
+        assertEquals("unsent", store.state.value.draft)
+        assertEquals(0, base.groupWrites)
+    }
+
+    @Test fun `new links supersede outstanding reads but never replace unsaved channel preferences`() = runTest {
+        val client = Client().apply {
+            directory = listOf(me, Person(2, "Maya"))
+            groups = listOf(UserGroup(11, "Team", "", emptySet(), emptySet()))
+        }
+        val store = WorkspaceStore(client, this)
+        store.mutes.apply(emptySet())
+        fun open(hash: String) {
+            store.links.open(ExternalConversation.parse("https://demo/#$hash")!!)
+            runCurrent()
+        }
+        open("user/2")
+        assertTrue(store.profiles.state.value!!.busy)
+        open("groups/11")
+        advanceUntilIdle()
+        assertNull(store.profiles.state.value)
+        assertEquals(11L, store.groups.state.value.selected?.id)
+        open("channels/10/design/personal")
+        assertNull(store.groups.state.value.path)
+        val change = ChannelOptions(pinned = true)
+        store.channels.editOptions(change)
+        open("user/1")
+        assertEquals(Problem.Forbidden, store.links.state.value?.problem)
+        assertEquals(change, (store.channels.state.value!!.panel as ChannelPanel.Options).input)
+        assertNull(store.profiles.state.value)
+    }
+
+    @Test fun `a late response cannot reopen a linked panel after mute Back or revoked access`() = runTest {
+        val base = Client().apply { directory = listOf(me, Person(2, "Maya")) }
+        val client = object : ChatClient by base {
+            override suspend fun channelInfo(id: Long): ChannelInfo {
+                withContext(NonCancellable) { delay(300) }
+                return ChannelInfo(channel)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val queue = store.startRefreshing()
+        runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.MutedUsers(emptySet())))
+        advanceUntilIdle()
+        store.links.open(PanelLink.Profile(2))
+        runCurrent()
+        store.mutes.apply(setOf(2))
+        advanceUntilIdle()
+        assertNull(store.profiles.state.value)
+        for (denied in listOf(false, true)) {
+            store.links.open(ExternalConversation.parse("https://demo/#channels/10")!!)
+            runCurrent()
+            assertNotNull(store.links.state.value)
+            if (denied) base.updates.emit(setOf(Change.Disconnected, Change.AccessDenied)) else store.links.cancel()
+            advanceUntilIdle()
+            assertNull(store.links.state.value)
+            assertNull(store.channels.state.value)
+        }
+        queue.cancelAndJoin()
+    }
+
+    @Test fun `inaccessible linked objects and mismatched responses cannot open another target`() = runTest {
+        val base = Client()
+        var profiles = 0
+        val client = object : ChatClient by base {
+            override suspend fun profile(id: Long): Profile { profiles++; return Profile(me) }
+            override suspend fun subscribers(id: Long): List<Person> = throw ChatFailure(Problem.Forbidden)
+        }
+        val store = WorkspaceStore(client, this)
+        store.mutes.apply(setOf(2))
+        fun open(url: String) {
+            store.links.open(ExternalConversation.parse(url)!!)
+            advanceUntilIdle()
+        }
+        for (url in listOf("https://elsewhere/#user/3", "https://demo:8443/#user/1", "https://demo/#user/2",
+            "https://demo/#channels/11/design/general", "https://demo/#channels/11/design/personal",
+            "https://demo/#channels/10/design/subscribers")) {
+            open(url)
+            assertEquals(url, Problem.Forbidden, store.links.state.value?.problem)
+            assertNull(store.channels.state.value)
+            assertNull(store.profiles.state.value)
+        }
+        assertEquals(0, profiles)
+        open("https://demo/#user/3")
+        assertNull(store.profiles.state.value?.profile)
+        assertEquals(Problem.Forbidden, store.profiles.state.value?.problem)
+        store.profiles.back()
+        val team = UserGroup(11, "team", "", emptySet(), emptySet())
+        for (rows in listOf(listOf(team.copy(id = 12)), listOf(team, team))) {
+            base.groups = rows
+            open("https://demo/#groups/11/team/members")
+            assertNull(store.groups.state.value.selected)
+            assertEquals(Problem.Forbidden, store.groups.state.value.problem)
+            store.groups.back()
+            assertNull(store.groups.state.value.path)
+        }
+        store.schedule.create(DeliveryTarget.Message(first), "work in progress")
+        open("https://demo/#user/1")
+        assertEquals(Problem.Forbidden, store.links.state.value?.problem)
+        assertEquals("work in progress", store.schedule.state.value?.editing?.content)
+        assertEquals(1, profiles)
+    }
+
     @Test fun `view links use native screens and panels and preserve the original draft`() = runTest {
         val store = WorkspaceStore(Client(), this)
         store.mutes.apply(emptySet())

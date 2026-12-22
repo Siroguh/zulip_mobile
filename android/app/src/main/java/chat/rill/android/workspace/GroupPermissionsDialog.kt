@@ -14,7 +14,7 @@ import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
 
-private val GroupRule.label get() = when (this) {
+internal val GroupRule.label get() = when (this) {
     GroupRule.Manage -> R.string.rule_manage
     GroupRule.Join -> R.string.rule_join
     GroupRule.Leave -> R.string.rule_leave

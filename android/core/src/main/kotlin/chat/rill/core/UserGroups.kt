@@ -100,6 +100,7 @@ data class GroupState(
     val settings: Change.GroupSettings? = null, val edit: GroupEdit? = null, val saving: Boolean = false,
     val profile: ProfileGroups? = null,
     val mentionAliases: Map<Long, List<String>>? = null,
+    val link: PanelLink.Group? = null,
 ) {
     val selected get() = path?.lastOrNull()?.let { directory?.groups?.get(it) }
     fun can(action: GroupAction, me: Long): Boolean {
@@ -314,8 +315,14 @@ class UserGroups internal constructor(private val client: ChatClient, private va
 
     fun open(id: Long? = null) {
         if (current.edit != null || current.saving) return
-        current = current.copy(path = listOfNotNull(id))
+        current = current.copy(path = listOfNotNull(id), link = null)
         browse()
+    }
+
+    internal fun openLinked(link: PanelLink.Group) {
+        // A mention lookup may contain a stale or partial directory. Ask as the chosen account.
+        current = GroupState(settings = current.settings, path = listOf(link.id), link = link)
+        load()
     }
 
     private fun browse() {
@@ -339,7 +346,7 @@ class UserGroups internal constructor(private val client: ChatClient, private va
             if (stale) load()
             return
         }
-        if (path.isEmpty()) close() else current = current.copy(path = path.dropLast(1))
+        if (path.isEmpty() || path.size == 1 && current.link != null) close() else current = current.copy(path = path.dropLast(1))
     }
 
     fun close() {
@@ -368,7 +375,7 @@ class UserGroups internal constructor(private val client: ChatClient, private va
         stale = false
         request?.cancel()
         val version = cache.directoryVersion
-        current = current.copy(loading = true, problem = null, mentionAliases = null)
+        current = current.copy(loading = true, problem = null, mentionAliases = null, directory = current.directory.takeIf { current.link == null })
         request = scope.launch {
             try {
                 val candidates = if (mentions) client.mentionPeople() else null
@@ -379,6 +386,10 @@ class UserGroups internal constructor(private val client: ChatClient, private va
                     current = current.copy(directory = GroupDirectory(emptyMap(), people), loading = false, problem = e.problem,
                         mentionAliases = candidates?.aliases)
                     return@launch
+                }
+                ensureActive()
+                current.link?.let { link ->
+                    if (groups.singleOrNull { it.id == link.id } == null) throw ChatFailure(Problem.Forbidden)
                 }
                 fun directory() = GroupDirectory(groups.associateBy { it.id }, people).also { if (!mentions) it.browser }
                 val data = if (groups.size < 512) directory() else withContext(Dispatchers.Default) { directory() }

@@ -231,6 +231,7 @@ private fun styled(spans: List<Run>, organization: String, alerts: List<String>,
     val groups = if (local) null else LocalUserGroups.current
     val downloads = if (local) null else LocalDownloads.current
     val conversations = if (local) null else LocalConversationLinks.current
+    val chooseAccount = LocalPanelAccount.current
     val website = if (local) null else LocalWebsite.current
     val context = LocalContext.current
     val editing = LocalEditPreview.current
@@ -238,7 +239,7 @@ private fun styled(spans: List<Run>, organization: String, alerts: List<String>,
     val clock = LocalClock.current
     val theme = LocalEmojiStyle.current
     val query = LocalMessageQuery.current
-    return remember(spans, organization, alerts, colors, profiles, groups, downloads, conversations, website, context, zone, clock, editing, theme, equations, query) {
+    return remember(spans, organization, alerts, colors, profiles, groups, downloads, conversations, chooseAccount, website, context, zone, clock, editing, theme, equations, query) {
         val links = TextLinkStyles(SpanStyle(color = colors.secondary))
         buildAnnotatedString {
             for ((index, run) in spans.withIndex()) {
@@ -258,7 +259,9 @@ private fun styled(spans: List<Run>, organization: String, alerts: List<String>,
                 if (conversations == null || profiles == null || groups == null || downloads == null || website == null) continue
                 // Navigating to another conversation or a profile would discard the open edit.
                 val destination = href?.let { workspaceLink(it, conversations.origin) }
-                if (editing && (id != null || group != null || destination != null)) {
+                val other = if (destination == null && href != null && '#' in href)
+                    ExternalConversation.parse(href)?.takeIf { it.panel != null } else null
+                if (editing && (id != null || group != null || destination != null || other != null)) {
                     addStyle(SpanStyle(color = colors.secondary), start, length)
                     continue
                 }
@@ -270,9 +273,10 @@ private fun styled(spans: List<Run>, organization: String, alerts: List<String>,
                     else {
                         val url = runCatching { URI("${conversations.origin}/").resolve(href) }.getOrNull() ?: continue
                         if (destination != null) addLink(LinkAnnotation.Clickable(href, links) { conversations.open(destination) }, start, length)
-                        else if (url.scheme in setOf("http", "https") && url.host != null && url.userInfo == null)
+                        else if (other != null || url.scheme in setOf("http", "https") && url.host != null && url.userInfo == null)
                             addLink(LinkAnnotation.Url(url.toString(), links) {
-                                if (!website(url.toString())) Toast.makeText(context, R.string.link_failed, Toast.LENGTH_SHORT).show()
+                                if (other?.let(chooseAccount) != true && !website(url.toString()))
+                                    Toast.makeText(context, R.string.link_failed, Toast.LENGTH_SHORT).show()
                             }, start, length)
                     }
                 }
