@@ -361,7 +361,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sta
     if (screen == null) return
     // Conversation search temporarily removes the field. Its selection belongs to this visit.
     val replyEditor = remember(state.visit) { mutableStateOf<TextFieldValue?>(null) }
-    if (searching) {
+    if (searching || lookup?.mediaChat != null) {
         // BasicTextField collapses the selection when disposed. Capture it before that callback.
         val saved = remember(replyEditor, state.draft) { replyEditor.value?.takeIf { it.text == state.draft }?.copy(composition = null) }
         SideEffect { replyEditor.value = saved }

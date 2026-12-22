@@ -1,0 +1,8 @@
+<resources>
+    <string name="conversation_media">Images and videos</string>
+    <string name="media_filter">Filter loaded files by name or sender</string>
+    <string name="media_empty">No visible images or videos in the messages checked.</string>
+    <string name="media_older">Check older attachments</string>
+    <string name="media_video">Video</string>
+    <string name="media_image">Image</string>
+</resources>

@@ -48,15 +48,8 @@ internal val LocalPreviewSize = compositionLocalOf { PreviewSize.Normal }
 private fun previewWidth(ratio: Float) = (144.dp * LocalPreviewSize.current.percent / 100 * ratio).coerceAtMost(560.dp)
 
 @Composable
-internal fun MessageImage(image: InlineImage, organization: String) {
-    val gif = remember(image, organization) { LinkedGif.from(image, organization) }
-    if (gif != null) return GifPicture(gif)
+internal fun rememberThumbnail(thumbnail: Thumbnail): Pair<UploadImage?, Boolean> {
     val downloads = LocalDownloads.current
-    // History can arrive before registration publishes the organization's formats.
-    val format = if (image.pending) downloads.pendingThumbnailFormat.collectAsStateWithLifecycle().value else null
-    val thumbnail = remember(image, organization, format) { Thumbnail.from(image, organization, format) } ?: return
-    val animated = if (image.animated) downloads.animatedThumbnailFormat.collectAsStateWithLifecycle().value else null
-    val variant = remember(image, organization, animated) { Thumbnail.animation(image, organization, animated) }
     val cache = LocalThumbnails.current
     var picture by remember(cache, thumbnail.path) { mutableStateOf(cache.upload(thumbnail.path)) }
     var failed by remember(cache, thumbnail.path, thumbnail.pending) { mutableStateOf(false) }
@@ -73,6 +66,20 @@ internal fun MessageImage(image: InlineImage, organization: String) {
             failed = true
         }
     }
+    return picture to failed
+}
+
+@Composable
+internal fun MessageImage(image: InlineImage, organization: String) {
+    val gif = remember(image, organization) { LinkedGif.from(image, organization) }
+    if (gif != null) return GifPicture(gif)
+    val downloads = LocalDownloads.current
+    // History can arrive before registration publishes the organization's formats.
+    val format = if (image.pending) downloads.pendingThumbnailFormat.collectAsStateWithLifecycle().value else null
+    val thumbnail = remember(image, organization, format) { Thumbnail.from(image, organization, format) } ?: return
+    val animated = if (image.animated) downloads.animatedThumbnailFormat.collectAsStateWithLifecycle().value else null
+    val variant = remember(image, organization, animated) { Thumbnail.animation(image, organization, animated) }
+    val (picture, failed) = rememberThumbnail(thumbnail)
     val file = thumbnail.file
     val open = stringResource(R.string.open_image, file.name)
     val ratio = (image.ratio ?: 1.6f).coerceIn(1f, 3f)

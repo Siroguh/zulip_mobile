@@ -45,7 +45,7 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                               preferences: PreferenceState, summaries: TopicSummaries, demo: Boolean, disconnected: Boolean,
                               setHomeCount: (Boolean) -> Unit, inbox: Inbox?,
                               check: suspend (TopicDeletion) -> MoveAccess?, participants: suspend (Conversation, Participants?) -> Participants,
-                              dispatch: (Action) -> Unit, startTopic: (() -> Unit)?) {
+                              dispatch: (Action) -> Unit, startTopic: (() -> Unit)?, openMedia: (() -> Unit)?) {
     val screen = state.screen
     val featureLevel = preferences.featureLevel
     val thread = (screen as? Screen.Thread)?.chat as? Conversation.Thread
@@ -124,6 +124,8 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                 })
             }
             val channel = (screen as? Screen.Topics)?.channel ?: thread?.channel
+            if (openMedia != null)
+                DropdownMenuItem(text = { Text(stringResource(R.string.conversation_media)) }, onClick = { menu = false; openMedia() })
             if (screen is Screen.Thread && state.mutesLoaded && screen.chat.key !in state.topicMoves)
                 DropdownMenuItem(text = { Text(stringResource(R.string.conversation_people)) }, onClick = { menu = false; people = true })
             if (thread != null && startTopic != null) DropdownMenuItem(text = { Text(stringResource(R.string.new_topic)) },

@@ -21,7 +21,12 @@ data class LookupPage(
     val problem: Problem? = null,
     internal val failedPosition: Position? = null,
     val returnTo: LookupPosition? = null,
+    val media: List<GalleryItem> = emptyList(),
 ) {
+    // Only the conversation gallery uses a scoped search in this read-only window.
+    val mediaChat = (feed as? Feed.Results)?.query?.scope
+    internal val liveFeed = mediaChat?.let(Feed::Chat) ?: feed
+
     private fun includes(chat: Conversation, state: Workspace) = !chat.mutedDirect(state.mutedUsers) && when (feed) {
         Feed.Recent -> chat.visibility(state.policies, state.subscriptions) != TopicVisibility.Muted
         is Feed.Chat -> chat.key == feed.conversation.key
@@ -30,6 +35,10 @@ data class LookupPage(
 
     fun visible(state: Workspace): List<Message> {
         if (!state.mutesLoaded) return emptyList()
+        mediaChat?.let { chat ->
+            if (state.mediaConversation()?.key != chat.key) return emptyList()
+            return messages.asReversed().filter { it.conversation.key == chat.key && it.sender.id !in state.mutedUsers }
+        }
         if (feed is Feed.Results && state.mutedUsers.isEmpty()) return messages.asReversed()
         val rows = if (feed is Feed.Chat) messages else messages.asReversed()
         val seen = if (feed == Feed.Recent) mutableSetOf<String>() else null
@@ -50,16 +59,64 @@ data class LookupPage(
 
 class ComposeLookup internal constructor(private val client: ChatClient, private val scope: CoroutineScope, private val topics: TopicLinks,
                                          private val workspace: () -> Workspace, private val level: () -> Int,
-                                         private val cache: WorkspaceCache, private val caughtUp: (Feed) -> Boolean) {
+                                         private val cache: WorkspaceCache, private val downloads: Downloads,
+                                         private val caughtUp: (Feed) -> Boolean) {
     private val mutable = MutableStateFlow<LookupPage?>(null)
     val state = mutable.asStateFlow()
-    private var current by mutable::value
+    private val gallery = GalleryIndex(client.organization)
+    private var current: LookupPage?
+        get() = mutable.value
+        set(value) {
+            val next = if (value?.mediaChat != null) value.copy(media = gallery.items(value.visible(workspace()))) else value
+            if (mutable.value?.mediaChat != null) {
+                if (next?.mediaChat == null) gallery.clear()
+                val panel = downloads.panel.value
+                if (panel != null && !panel.saving && next?.media.orEmpty().none { it.file == panel.attachment }) downloads.close()
+            }
+            mutable.value = next
+        }
     private var request: Job? = null
     private var results: LookupPage? = null
     private var refreshPending = false
     private val pending = mutableListOf<MessageUpdate>()
     internal var session = 0L
         private set
+
+    private fun mediaQuery(visit: Long): Search? {
+        if (current != null || cache.queue == null) return null
+        val state = workspace()
+        if (state.visit != visit || state.inspection != null || state.moving != null) return null
+        val chat = state.mediaConversation() ?: return null
+        return Search(SearchFilter.Attachment.syntax, chat).takeIf { it.issue(level()) == null }
+    }
+
+    fun canOpenMedia(visit: Long) = mediaQuery(visit) != null
+
+    fun openMedia(visit: Long) {
+        val query = mediaQuery(visit) ?: return
+        val state = workspace()
+        session++
+        val page = LookupPage(Feed.Results(query))
+        // A complete, current transcript already covers the entire search. An anchored
+        // window or a partial preview cannot prove that there are no newer uploads.
+        val feed = page.liveFeed
+        val complete = if (caughtUp(feed) && !state.loading && state.problem == null)
+            cache.forDisplay(feed, state, state.messages)?.takeIf { it.oldest && it.newest } else null
+        load(page, local = complete)
+    }
+
+    fun selectMedia(file: Attachment) {
+        val page = current ?: return
+        val chat = page.mediaChat ?: return
+        if (cache.queue == null || chat.key != workspace().mediaConversation()?.key || page.media.none { it.file == file }) return
+        if (downloads.panel.value == null) downloads.open(file) else downloads.switchMedia(file)
+    }
+
+    internal fun checkMedia() {
+        val page = current ?: return
+        val chat = page.mediaChat ?: return
+        if (workspace().mediaConversation()?.key != chat.key || cache.queue == null) close()
+    }
 
     fun open() {
         val state = workspace()
@@ -71,14 +128,14 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
     }
 
     fun search(query: Search) {
-        if (current == null || query.text.isBlank() || query.scope != null || query.issue(level()) != null) return
+        if (current == null || current?.mediaChat != null || query.text.isBlank() || query.scope != null || query.issue(level()) != null) return
         results = null
         load(LookupPage(Feed.Results(query), query.initialPosition() ?: Position.Latest))
     }
 
     fun read(message: Message, returnTo: LookupPosition? = null) {
         val page = current ?: return
-        if (!page.canOpen(message, workspace())) return
+        if (page.mediaChat != null || !page.canOpen(message, workspace())) return
         results = page.copy(anchor = message.id, returnTo = returnTo)
         browse(Feed.Chat(message.conversation), message.takeIf { page.feed is Feed.Results })
     }
@@ -110,7 +167,7 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
                 current = previous
                 if (previous.loading) refresh()
             }
-            current?.feed is Feed.Results -> open()
+            current?.feed is Feed.Results && current?.mediaChat == null -> open()
             else -> close()
         }
     }
@@ -149,12 +206,16 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
         val page = current ?: return
         val state = workspace()
         val owner = (state.screen as? Screen.Thread)?.chat ?: return close()
+        if (page.mediaChat != null) {
+            if (state.mediaConversation()?.key != page.mediaChat.key) close() else current = page
+            return
+        }
         if (owner.mutedDirect(state.mutedUsers)) return close()
         if ((page.feed as? Feed.Chat)?.conversation?.mutedDirect(state.mutedUsers) == true) return back()
     }
 
     private fun LookupPage.live(updates: List<MessageUpdate>, missing: () -> Unit = {}): LookupPage {
-        val rows = messages.updated(feed, updates, !newer, !more) { _, _ -> missing() }
+        val rows = messages.updated(liveFeed, updates, !newer, !more) { _, _ -> missing() }
         if (rows === messages) return this
         val next = copy(messages = rows, more = more && rows.isNotEmpty(), newer = newer && rows.isNotEmpty())
         val position = returnTo ?: return next
@@ -172,8 +233,9 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
         // Until an anchored page arrives we don't know whether its window reaches
         // the live tail. Position the list on the hit before showing newer arrivals.
         if (page.loading && page.position != Position.Latest && page.messages.isEmpty()) return
-        var incomplete = page.feed.needsDestination(updates)
-        current = page.live(updates) { incomplete = true }
+        var incomplete = page.liveFeed.needsDestination(updates)
+        val next = page.live(updates) { incomplete = true }
+        if (next !== page) current = next
         if (incomplete || current?.messages?.isEmpty() == true && (page.more || page.newer)) {
             if (page.loading) refreshPending = true else refresh()
         }
@@ -194,6 +256,28 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
             it == Change.People || it == Change.AccountChanged || it == Change.Groups || it is Change.Retention ||
             (it is Change.TopicMoves || it is Change.MessageLinks) && updates == null || it is Change.Linkifiers }
         val visibility = changes.any { it is Change.Visibility }
+        val media = page.mediaChat
+        if (media != null) {
+            if (Change.Disconnected in changes || Change.Registered in changes || cache.queue == null) return close()
+            if (page.problem == Problem.Credentials || page.problem == Problem.Forbidden || page.problem == Problem.MissingChannel) return
+            if (invalidate || updates == null && (Change.History in changes || Change.NewMessage in changes)) {
+                load(LookupPage(page.feed))
+                return
+            }
+            if (updates == null) return
+            // New rows and moves carry their destination. Apply them immediately, including
+            // to in-flight pages, without checking unrelated traffic against a search.
+            val relevant = updates.filter { update -> when (update) {
+                is MessageUpdate.New -> update.message.conversation.key == media.key && "/user_uploads/" in update.message.html
+                is MessageUpdate.React -> false
+                is MessageUpdate.Flags -> update.flag == MessageUpdate.Flag.Collapsed || update.flag == MessageUpdate.Flag.HidePreviews
+                else -> true
+            } }
+            if (relevant.isEmpty()) return
+            // An edit can add an upload to a message outside the attachment results.
+            if (relevant.none { it is MessageUpdate.Edit && it.move == null && it.html?.contains("/user_uploads/") == true &&
+                    page.messages.messageById(it.id) == null }) return receive(page, relevant)
+        }
         if (!invalidate && updates == null && !visibility && Change.History !in changes && Change.NewMessage !in changes) return
         // A search's membership and highlights are server-defined. Recent is filtered
         // locally, so it can also stay live behind an open conversation.
@@ -220,7 +304,7 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
             request = scope.launch {
                 val rows = try { search.updatedSearch(client, updates) } catch (_: ChatFailure) { null }
                 ensureActive()
-                if (rows == null || refreshPending) refresh()
+                if (rows == null || refreshPending || pending.isNotEmpty() || media != null && rows.any { it.conversation.key != media.key }) refresh()
                 else current = page.copy(messages = rows.withChannelPrivacy(workspace().subscriptions))
             }
             return
@@ -232,7 +316,7 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
         if (page.loading) refreshPending = true else refresh()
     }
 
-    private fun load(page: LookupPage, position: Position = page.position) {
+    private fun load(page: LookupPage, position: Position = page.position, local: Page? = null) {
         cancelRequest()
         val started = cache.revision
         current = page.copy(loading = true, problem = null, failedPosition = null)
@@ -241,17 +325,33 @@ class ComposeLookup internal constructor(private val client: ChatClient, private
             val newer = position is Position.After
             try {
                 val limit = if (older || newer) historyPageSize else page.messages.size.coerceIn(historyPageSize, 999)
-                val cached = if (caughtUp(page.feed)) cache.adjacent(page.feed, position, limit) else null
-                val response = cached ?: topics.load { client.messages(page.feed, position, limit) }
+                val chat = page.mediaChat
+                val response = when {
+                    local != null -> local
+                    chat != null -> client.messages(page.feed, position, limit)
+                    else -> {
+                        val cached = if (caughtUp(page.feed)) cache.adjacent(page.feed, position, limit) else null
+                        cached ?: topics.load { client.messages(page.feed, position, limit) }
+                    }
+                }
+                ensureActive()
                 val rows = response.messages.withChannelPrivacy(workspace().subscriptions)
+                if (chat != null) {
+                    if (rows.any { it.id <= 0 || it.conversation.key != chat.key || it.match != null })
+                        throw ChatFailure(Problem.Forbidden)
+                    if (position is Position.Before && rows.any { it.id >= position.id } ||
+                        (1 until rows.size).any { rows[it - 1].id >= rows[it].id }) throw ChatFailure(Problem.Server)
+                    gallery.prepare(rows, workspace().mutedUsers)
+                    if (cache.queue == null || workspace().mediaConversation()?.key != chat.key) return@launch close()
+                }
                 val messages = when {
                     older -> (rows + page.messages).distinctBy { it.id }
                     newer -> (page.messages + rows).distinctBy { it.id }
                     else -> rows
-                }.updated(page.feed, pending, if (older) !page.newer else response.newest, if (newer) !page.more else response.oldest) { _, _ ->
+                }.updated(page.liveFeed, pending, if (older) !page.newer else response.newest, if (newer) !page.more else response.oldest) { _, _ ->
                     refreshPending = true
                 }
-                if (page.feed.needsDestination(pending) || messages.isEmpty() && rows.isNotEmpty() && (!response.oldest || !response.newest))
+                if (page.liveFeed.needsDestination(pending) || messages.isEmpty() && rows.isNotEmpty() && (!response.oldest || !response.newest))
                     refreshPending = true
                 val anchor = when (position) {
                     is Position.Around -> position.id

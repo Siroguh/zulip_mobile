@@ -1,0 +1,8 @@
+<resources>
+    <string name="conversation_media">Imágenes y vídeos</string>
+    <string name="media_filter">Filtrar archivos cargados por nombre o remitente</string>
+    <string name="media_empty">No hay imágenes ni vídeos visibles en los mensajes revisados.</string>
+    <string name="media_older">Buscar en adjuntos anteriores</string>
+    <string name="media_video">Vídeo</string>
+    <string name="media_image">Imagen</string>
+</resources>

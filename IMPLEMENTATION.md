@@ -94,7 +94,7 @@
 - [x] Preserve left, center and right column alignment in rendered tables, offline copies and printouts.
 - [x] Rank frequently used emoji by the current account’s reactions.
 - [x] Add or remove multiple reactions without closing the emoji picker.
-- [ ] Find and open an image or video in a conversation without paging through each attachment.
+- [x] Find and open an image or video in a conversation without paging through each attachment.
 - [ ] Preview linked images and video thumbnails through the organization’s media proxy.
 - [x] Schedule messages and reminders for common times such as tomorrow morning in one tap.
 - [ ] Undo scheduling from the confirmation and restore the message to the composer.

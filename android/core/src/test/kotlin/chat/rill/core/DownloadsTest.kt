@@ -144,6 +144,34 @@ class DownloadsTest {
         assertTrue(error is IllegalArgumentException)
     }
 
+    @Test fun `overview only pairs visible uploads with their own thumbnail in the current topic and account`() {
+        val sender = Person(2, "Sam")
+        val chat = Conversation.Thread(Channel(10, "design"), "")
+        val path = "/user_uploads/1/a/photo.png"
+        val thumbnail = "/user_uploads/thumbnail/1/a/photo.png/840x560.webp"
+        val html = """<p><a href="https://office.example$path">photo</a>
+            <a href="/user_uploads/1/a/clip.mp4">video</a><a href="/user_uploads/1/a/notes.pdf">notes</a>
+            <a href="https://other.example/user_uploads/1/a/other.png">other</a></p>
+            <div class="message_inline_image"><a href="https://office.example$path"><img src="$thumbnail"></a></div>
+            <div class="spoiler-block"><div class="spoiler-content"><p><a href="/user_uploads/1/a/secret.jpg">hidden</a></p></div></div>"""
+        val photo = Message(10, sender, chat, 1, html, false)
+        val state = Workspace(screen = Screen.Thread(chat), mutesLoaded = true, mutedUsers = setOf(3))
+        val page = LookupPage(Feed.Results(Search("has:attachment", chat)), messages = listOf(photo,
+            photo.copy(id = 11, conversation = chat.copy(topic = "other")),
+            photo.copy(id = 12, conversation = chat.copy(channel = Channel(11, "other"))),
+            photo.copy(id = 13, sender = Person(3, "Muted")), photo.copy(id = 14, collapsed = true),
+            photo.copy(id = 15, widget = MessageWidget(WidgetKind.Poll, "Poll"))))
+        val index = GalleryIndex("office.example")
+        val items = index.items(page.visible(state))
+        assertEquals(listOf("photo.png", "clip.mp4"), items.map { it.file.name })
+        assertEquals(thumbnail, Thumbnail.from(requireNotNull(items.first().image), "office.example")?.path)
+        assertNull(items.last().image)
+        assertNull(index.items(listOf(photo.copy(previewsHidden = true))).first().image)
+        assertEquals(listOf("clip.mp4"), GalleryIndex("another.example").items(listOf(photo)).map { it.file.name })
+        assertTrue(page.visible(state.copy(mutesLoaded = false)).isEmpty())
+        assertTrue(page.visible(state.copy(topicSettings = TopicSettings().apply(listOf(chat.setting(TopicVisibility.Muted))))).isEmpty())
+    }
+
     @Test fun `gallery deduplicates visible upload links and excludes hidden media`() {
         val sender = Person(2, "Maya")
         val chat = Conversation.Thread(Channel(1, "design"), "Layout")

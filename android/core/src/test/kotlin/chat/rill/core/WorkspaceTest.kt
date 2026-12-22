@@ -14683,6 +14683,119 @@ class WorkspaceTest {
         job.cancel()
     }
 
+    @Test fun `conversation gallery pages past documents and retains the selected upload through arrivals`() = runTest {
+        val client = Client()
+        fun row(id: Long, name: String) = Message(id, Person(2, "Sam"), first, id,
+            """<p><a href="/user_uploads/1/a/$name">attachment</a></p>""", true)
+        val positions = mutableListOf<Position>()
+        var fail = true
+        client.pageFor = { feed, position ->
+            if (feed !is Feed.Results) Page(listOf(row(40, "notes.txt")), false) else {
+                assertEquals(listOf(Term("channel", "10"), Term("topic", first.topic), Term("has", "attachment")), feed.query.terms)
+                positions.add(position)
+                when (position) {
+                    Position.Latest -> Page(listOf(row(40, "notes.txt")), false)
+                    Position.Before(40) -> if (fail) {
+                        fail = false
+                        throw ChatFailure(Problem.Network)
+                    } else Page(listOf(row(20, "recording.mp4"), row(30, "plan.png")), false, newest = false)
+                    Position.Before(20) -> {
+                        delay(100)
+                        Page(listOf(row(10, "old.jpg"), row(12, "plan.png")), true, newest = false, historyLimited = true)
+                    }
+                    else -> error("unexpected gallery boundary")
+                }
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(client.subscriptions())))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); store.dispatch(Action.Edit("reply")); advanceUntilIdle()
+        val visit = store.state.value.visit
+        val lookup = store.lookup
+        suspend fun loaded() = requireNotNull(lookup.state.first { it?.loading == false })
+        lookup.openMedia(visit - 1)
+        assertNull(lookup.state.value)
+        lookup.openMedia(visit)
+        assertTrue(loaded().media.isEmpty())
+        assertTrue(loaded().more)
+        lookup.older(); lookup.older()
+        assertEquals(Problem.Network, loaded().problem)
+        lookup.retry()
+        val video = loaded().media.last().file
+        assertEquals("recording.mp4", video.name)
+        lookup.selectMedia(video)
+        assertEquals(video, store.downloads.panel.value?.attachment)
+        lookup.older(); runCurrent()
+        val events = listOf(MessageUpdate.New(row(41, "new.webp")), MessageUpdate.New(row(42, "other.png").copy(conversation = second)),
+            MessageUpdate.Flags(setOf(10), MessageUpdate.Flag.Collapsed, true))
+        client.updates.emit(setOf(Change.NewMessage, Change.MessageUpdates(events)))
+        assertEquals(listOf("new.webp", "plan.png", "recording.mp4"), loaded().media.map { it.file.name })
+        assertEquals(listOf(Position.Latest, Position.Before(40), Position.Before(40), Position.Before(20)), positions)
+        assertTrue(loaded().limited)
+        assertEquals(video, store.downloads.panel.value?.attachment)
+        store.downloads.close()
+        assertEquals(3, loaded().media.size)
+        lookup.selectMedia(video)
+        client.updates.emit(setOf(Change.History, Change.MessageUpdates(listOf(MessageUpdate.Delete(setOf(20)))))); runCurrent()
+        lookup.selectMedia(video)
+        assertNull(store.downloads.panel.value)
+        lookup.back()
+        assertNull(lookup.state.value)
+        assertEquals(visit, store.state.value.visit)
+        assertEquals("reply", store.state.value.draft)
+        assertTrue(client.read.isEmpty())
+        client.pageFor = { _, _ -> withContext(NonCancellable) { delay(100); Page(listOf(row(1, "late.png")), true) } }
+        lookup.openMedia(visit); runCurrent()
+        lookup.back(); advanceUntilIdle()
+        assertNull(lookup.state.value)
+        sync.cancel()
+    }
+
+    @Test fun `gallery checks every DM page and drops stale selections on edits mutes and access loss`() = runTest {
+        val client = Client()
+        val sam = Person(2, "Sam")
+        val group = Conversation.Direct.of(listOf(Person(3, "Lee"), client.me, sam), client.me)
+        val other = Conversation.Direct.of(listOf(sam), client.me)
+        val photo = Message(10, sam, group, 1, """<p><a href="/user_uploads/1/a/photo.png">photo</a></p>""", false)
+        var state = Workspace(screen = Screen.Thread(group), mutesLoaded = true, loading = false)
+        val cache = WorkspaceCache().apply { clear(true) }
+        val downloads = Downloads(client, this)
+        val lookup = ComposeLookup(client, this, TopicLinks(client.webOrigin), { state }, { 500 }, cache, downloads) { true }
+        client.pageFor = { feed, position ->
+            assertEquals(listOf(Term("dm", "2,3"), Term("has", "attachment")), (feed as Feed.Results).query.terms)
+            if (position == Position.Latest) Page(listOf(photo), false) else Page(listOf(photo.copy(id = 1, conversation = other)), true)
+        }
+        suspend fun loaded() = requireNotNull(lookup.state.first { it?.loading == false })
+        lookup.openMedia(state.visit)
+        val file = loaded().media.single().file
+        lookup.selectMedia(file)
+        lookup.older()
+        assertEquals(Problem.Forbidden, loaded().problem)
+        assertTrue(loaded().media.isEmpty())
+        assertNull(downloads.panel.value)
+        lookup.retry(); loaded()
+        lookup.selectMedia(file)
+        lookup.apply(setOf(Change.MessageUpdates(listOf(MessageUpdate.Edit(10, MessageFlags(photo), "<p>removed</p>")))))
+        assertNull(downloads.panel.value)
+        assertTrue(loaded().media.isEmpty())
+        lookup.close()
+        cache.rememberLatest(Feed.Chat(group), Page(listOf(photo), true), cache.revision)
+        client.pageFor = { _, _ -> error("complete live DM already cached") }
+        lookup.openMedia(state.visit); loaded()
+        lookup.selectMedia(file)
+        assertEquals(file, downloads.panel.value?.attachment)
+        state = state.copy(mutedUsers = setOf(sam.id)); lookup.checkAudience()
+        assertTrue(loaded().media.isEmpty())
+        assertNull(downloads.panel.value)
+        state = state.copy(mutedUsers = emptySet()); lookup.checkAudience()
+        lookup.selectMedia(file)
+        lookup.apply(setOf(Change.AccessDenied))
+        assertNull(downloads.panel.value)
+        assertNull(lookup.state.value)
+    }
+
     @Test fun `lookup shares live pages both ways and keeps Recent current while reading a DM`() = runTest {
         val client = Client()
         val sam = Person(2, "Sam")

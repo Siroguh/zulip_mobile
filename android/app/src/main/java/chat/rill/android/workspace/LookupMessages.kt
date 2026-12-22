@@ -28,6 +28,19 @@ import chat.rill.core.*
 internal fun LookupHeader(page: LookupPage, store: WorkspaceStore, state: Workspace, level: Int) {
     val lookup = store.lookup
     val feed = page.feed
+    val media = page.mediaChat
+    if (media != null) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Tool(R.drawable.ms_chevron_left, stringResource(R.string.back), lookup::close)
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.conversation_media), style = type.titleMedium)
+                Text(destinationLabel(media, labelBots = true), style = type.labelMedium, color = palette.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Tool(R.drawable.ms_refresh, stringResource(R.string.refresh), lookup::refresh)
+        }
+        return
+    }
     var search by remember(feed) { mutableStateOf<TextFieldValue?>(null) }
     var focused by remember(feed) { mutableStateOf(false) }
     val input = search
@@ -86,6 +99,7 @@ internal fun ColumnScope.LookupMessages(page: LookupPage, lookup: ComposeLookup,
             TextButton(lookup::retry) { Text(stringResource(R.string.retry)) }
         }
     }
+    if (page.mediaChat != null) return ConversationMediaGrid(page, lookup, organization, state.previews.images)
     val chat = page.feed is Feed.Chat
     val recent = page.feed == Feed.Recent
     val messages = remember(page.feed, page.messages, state.mutesLoaded, state.mutedUsers, state.subscriptions, state.policies) {

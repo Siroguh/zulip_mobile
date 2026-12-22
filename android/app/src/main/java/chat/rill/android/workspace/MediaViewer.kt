@@ -75,7 +75,8 @@ internal class MediaOriginal(private val downloads: Downloads, private val file:
 }
 
 @Composable
-internal fun MediaViewer(downloads: Downloads, file: Attachment, gallery: List<Attachment>, origin: String, save: () -> Unit) {
+internal fun MediaViewer(downloads: Downloads, file: Attachment, gallery: List<Attachment>, origin: String,
+                         browse: (() -> Unit)?, select: (Attachment) -> Unit, save: () -> Unit) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val original = remember(downloads, file) { MediaOriginal(downloads, file) }
@@ -96,19 +97,24 @@ internal fun MediaViewer(downloads: Downloads, file: Attachment, gallery: List<A
                 }
                 HorizontalDivider(color = palette.outlineVariant)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton({ scope.launch {
-                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(file.name, origin + file.url)))
-                    } }) { Text(stringResource(R.string.copy_link)) }
-                    Spacer(Modifier.weight(1f))
+                    Box(Modifier.weight(1f)) {
+                        TextButton({ scope.launch {
+                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(file.name, origin + file.url)))
+                        } }) { Text(stringResource(R.string.copy_link)) }
+                    }
+                    if (browse != null) Tool(R.drawable.ms_format_list_bulleted, stringResource(R.string.conversation_media)) {
+                        downloads.close()
+                        browse()
+                    }
                     if (index >= 0 && gallery.size > 1) {
                         if (index > 0) Tool(R.drawable.ms_chevron_left,
                             stringResource(if (gallery[index - 1].isImage) R.string.previous_image else R.string.previous_video)) {
-                            downloads.switchMedia(gallery[index - 1])
+                            select(gallery[index - 1])
                         } else Spacer(Modifier.width(48.dp))
                         Text("${index + 1} / ${gallery.size}", style = type.labelMedium)
                         if (index < gallery.lastIndex) Tool(R.drawable.ms_chevron_right,
                             stringResource(if (gallery[index + 1].isImage) R.string.next_image else R.string.next_video)) {
-                            downloads.switchMedia(gallery[index + 1])
+                            select(gallery[index + 1])
                         } else Spacer(Modifier.width(48.dp))
                     }
                 }

@@ -33,7 +33,9 @@ internal fun ShareAttachment(downloads: Downloads, file: Attachment, original: M
 }
 
 @Composable
-internal fun DownloadDialog(downloads: Downloads, uploads: MyUploads, workspace: Workspace, organization: String, demo: Boolean, lookup: LookupPage?) {
+internal fun DownloadDialog(store: WorkspaceStore, workspace: Workspace, demo: Boolean, lookup: LookupPage?, openMedia: (() -> Unit)?) {
+    val downloads = store.downloads
+    val organization = store.client.organization
     val state by downloads.panel.collectAsStateWithLifecycle()
     val panel = state ?: return
     val context = LocalContext.current
@@ -46,14 +48,20 @@ internal fun DownloadDialog(downloads: Downloads, uploads: MyUploads, workspace:
     }
     val file = panel.attachment
     if ((file.isImage || file.isVideo || file.isAudio) && !panel.saving && !panel.saved && panel.problem == null) {
-        val owned by uploads.state.collectAsStateWithLifecycle()
+        val owned by store.uploads.state.collectAsStateWithLifecycle()
+        val overview = lookup?.mediaChat != null
         val gallery = remember(owned, lookup, workspace.screen, workspace.messages, workspace.mutedUsers, workspace.policies,
             workspace.subscriptions, organization) {
             val list = owned
-            if (list == null) workspace.gallery(organization, lookup)
-            else list.view.rows(list.snapshot?.files.orEmpty()).map { it.attachment }.filter { it.isImage || it.isVideo }
+            when {
+                overview -> requireNotNull(lookup).media.map { it.file }
+                list == null -> workspace.gallery(organization, lookup)
+                else -> list.view.rows(list.snapshot?.files.orEmpty()).map { it.attachment }.filter { it.isImage || it.isVideo }
+            }
         }
-        MediaViewer(downloads, file, gallery, if (demo) "" else "https://$organization") {
+        val browse = openMedia.takeIf { owned == null && lookup == null && file in gallery }
+        MediaViewer(downloads, file, gallery, if (demo) "" else "https://$organization", browse,
+            if (overview) store.lookup::selectMedia else downloads::switchMedia) {
             picker.launch(panel.attachment.name)
         }
         return

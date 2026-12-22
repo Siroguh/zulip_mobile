@@ -243,6 +243,10 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     var expanded by remember(state.visit, state.jump) { mutableStateOf(false) }
     val lookup by store.lookup.state.collectAsStateWithLifecycle()
     val page = lookup.takeIf { screen is Screen.Thread && !filtering }
+    val openMedia: (() -> Unit)? = if (screen !is Screen.Thread || disconnected || !store.lookup.canOpenMedia(state.visit)) null else ({
+        updateFilter(null)
+        store.lookup.openMedia(state.visit)
+    })
     val focus = LocalFocusManager.current
     LaunchedEffect(page != null) {
         if (page != null) {
@@ -300,7 +304,8 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             if (screen is Screen.Thread || screen is Screen.Topics || screen is Screen.Timeline || screen is Screen.Results ||
                 screen is Screen.Home && screen.tab != Tab.Channels) {
                 ConversationMenu(state, store.channels, store.views, views, preferences, store.summaries, session.demo, disconnected,
-                    { store.preferences.set(Preference.HomeCount, Setting.Toggle(it)) }, inbox, store::topicAccess, store::participants, dispatch, startTopic)
+                    { store.preferences.set(Preference.HomeCount, Setting.Toggle(it)) }, inbox, store::topicAccess, store::participants,
+                    dispatch, startTopic, openMedia)
             }
             if ((screen is Screen.Topics || screen is Screen.Timeline) && startTopic != null) {
                 Tool(R.drawable.ms_edit_square, if (generalOnly) stringResource(R.string.open_empty_topic, LocalEmptyTopic.current)
@@ -476,7 +481,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     if (state.browsingDrafts) LocalDraftDialog(store, state, session.demo) { store.browseDrafts(false) }
     ScheduleDialog(store, state)
     UploadsDialog(store, state)
-    DownloadDialog(store.downloads, store.uploads, state, client.organization, session.demo, page)
+    DownloadDialog(store, state, session.demo, page, openMedia)
     AlertWordsDialog(store.alerts)
     EmojiManagement(store.emoji, client.me.id)
     if (views.open) ViewsDialog(views, store, counts, stars)

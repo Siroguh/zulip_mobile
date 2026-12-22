@@ -89,6 +89,18 @@ class Thumbnail private constructor(val file: Attachment, val path: String, val 
     }
 }
 
+/** The upload path identifies the selection even when the message order changes. */
+data class GalleryItem(val file: Attachment, val sender: Person, val timestamp: Long, val image: InlineImage?)
+
+internal fun Message.galleryFiles(organization: String): List<GalleryItem> {
+    if (collapsed || widget != null || !html.contains("/user_uploads/")) return emptyList()
+    val images = mutableMapOf<String, InlineImage>()
+    val files = body.media(organization) { image ->
+        if (image.src.isNotBlank()) uploadLink(image.original, organization)?.let { images[it.url] = image }
+    }
+    return files.map { GalleryItem(it, sender, timestamp, images[it.url].takeUnless { previewsHidden }) }
+}
+
 /** Do not include an unrevealed spoiler, collapsed message or muted sender in gallery navigation. */
 fun Workspace.gallery(organization: String, lookup: LookupPage? = null): List<Attachment> =
     (lookup?.visible(this) ?: transcriptMessages()).asSequence()
@@ -97,8 +109,8 @@ fun Workspace.gallery(organization: String, lookup: LookupPage? = null): List<At
 
 fun MessageBody.images(organization: String) = media(organization).filter(Attachment::isImage)
 
-private fun MessageBody.media(organization: String): List<Attachment> = visibleLinks().mapNotNull { uploadLink(it, organization) }
-    .filter { it.isImage || it.isVideo }
+private fun MessageBody.media(organization: String, image: (InlineImage) -> Unit = {}): List<Attachment> =
+    visibleLinks(image).mapNotNull { uploadLink(it, organization) }.filter { it.isImage || it.isVideo }
 
 private const val previewLimit = 8 * 1024 * 1024
 

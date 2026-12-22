@@ -272,6 +272,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private fun publish() {
         mutable.value = outbox.display(pending.display(current))
         conversationSearch.sync()
+        lookup.checkMedia()
     }
     private val history = ArrayDeque<Workspace>()
 
@@ -557,7 +558,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             val move = update.move ?: continue
             move.ids.forEach(missing::remove)
             val target = move.destination ?: continue
-            val secondary = (lookupPage?.feed as? Feed.Chat)?.includes(target) == true || previewRequest?.chat?.key == target.key
+            val secondary = (lookupPage?.liveFeed as? Feed.Chat)?.includes(target) == true || previewRequest?.chat?.key == target.key
             val open = feed is Feed.Chat && feed.includes(target) || feed is Feed.ChannelHistory && feed.includes(target) ||
                 current.isCombined && current.inHome(target) == true
             if (!open && !secondary) continue
@@ -766,7 +767,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         } else if (screen != current.screen) push(screen, pausedForLink = messageLink)
         else show(Workspace(screen = screen, pausedForLink = messageLink))
     }
-    val lookup = ComposeLookup(client, scope, links.topics, { current }, { preferences.state.value.featureLevel }, cache) {
+    val lookup = ComposeLookup(client, scope, links.topics, { current }, { preferences.state.value.featureLevel }, cache, downloads) {
         outbox.snapshot(it).isEmpty()
     }
     val mutes = UserMutes(client, scope) { ids ->

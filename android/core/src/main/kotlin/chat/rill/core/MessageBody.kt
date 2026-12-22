@@ -93,15 +93,22 @@ class MessageBody(html: String, hidePreviews: Boolean = false, actionAuthor: Per
     internal val cachedPreview get() = if (summaryRuns.isInitialized()) preview else null
 }
 
-/** Only explicit inline links, never previews or the contents of a spoiler. */
-internal fun MessageBody.visibleLinks(): Set<String> = buildSet {
-    fun collect(spans: List<Run>) { spans.mapNotNullTo(this) { it.href } }
+/** Only explicit links are returned. Visible images can supply thumbnail metadata
+ * for a matching link. Never traverse the contents of a spoiler. */
+internal fun MessageBody.visibleLinks(image: (InlineImage) -> Unit = {}): Set<String> = buildSet {
+    fun collect(spans: List<Run>) {
+        for (span in spans) {
+            span.href?.let { add(it) }
+            span.image?.let(image)
+        }
+    }
     fun visit(blocks: List<Block>) {
         for (block in blocks) when (block) {
             is Block.Paragraph -> collect(block.spans)
             is Block.Quote -> visit(block.body)
             is Block.Item -> visit(block.body)
             is Block.Table -> block.rows.forEach { row -> row.forEach { collect(it.spans) } }
+            is Block.ImagePreview -> image(block.image)
             else -> Unit
         }
     }
