@@ -127,7 +127,8 @@ data class MoveWindow(val first: Long?, val allowed: Long? = null, val total: Lo
 class MoveDeadline(val window: MoveWindow) : Exception()
 data class MoveStart(val id: Long, val timestamp: Long)
 data class MoveEditor(val move: Move, val channels: List<Channel> = emptyList(), val deadline: MoveWindow? = null,
-                      val start: MoveStart? = null, val finding: Boolean = false, val source: MessageMove? = null)
+                      val start: MoveStart? = null, val finding: Boolean = false, val source: MessageMove? = null,
+                      val impact: MoveImpact? = null)
 
 private val String.resolvedTopic get() = startsWith("✔ ")
 val Topic.resolved get() = name.resolvedTopic

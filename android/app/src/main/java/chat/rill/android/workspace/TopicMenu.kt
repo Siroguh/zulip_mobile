@@ -44,7 +44,8 @@ internal fun TopicIssue.label(rules: TopicRules) = when (this) {
 internal fun ConversationMenu(state: Workspace, channels: Channels, views: NavigationViews, viewState: ViewState,
                               preferences: PreferenceState, summaries: TopicSummaries, demo: Boolean, disconnected: Boolean,
                               setHomeCount: (Boolean) -> Unit, inbox: Inbox?,
-                              check: suspend (TopicDeletion) -> MoveAccess?, dispatch: (Action) -> Unit, startTopic: (() -> Unit)?) {
+                              check: suspend (TopicDeletion) -> MoveAccess?, participants: suspend (Conversation, Participants?) -> Participants,
+                              dispatch: (Action) -> Unit, startTopic: (() -> Unit)?) {
     val screen = state.screen
     val featureLevel = preferences.featureLevel
     val thread = (screen as? Screen.Thread)?.chat as? Conversation.Thread
@@ -54,6 +55,13 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
     var deleting by remember(screen, review) { mutableStateOf(false) }
     var jumping by remember(screen) { mutableStateOf(false) }
     var printing by remember(state.visit) { mutableStateOf(false) }
+    var people by remember(state.visit) { mutableStateOf(false) }
+    if (people && screen is Screen.Thread && state.mutesLoaded && screen.chat.key !in state.topicMoves) {
+        ParticipantDialog(screen.chat, state, participants, { people = false }) {
+            people = false
+            dispatch(Action.ViewProfile(it))
+        }
+    }
     val target = if (disconnected) null else state.summaryTarget(preferences)
     var summary by remember(target) { mutableStateOf(false) }
     var read by remember(state.visit, featureLevel) { mutableStateOf<Boolean?>(null) }
@@ -116,6 +124,8 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                 })
             }
             val channel = (screen as? Screen.Topics)?.channel ?: thread?.channel
+            if (screen is Screen.Thread && state.mutesLoaded && screen.chat.key !in state.topicMoves)
+                DropdownMenuItem(text = { Text(stringResource(R.string.conversation_people)) }, onClick = { menu = false; people = true })
             if (thread != null && startTopic != null) DropdownMenuItem(text = { Text(stringResource(R.string.new_topic)) },
                 onClick = { menu = false; startTopic() })
             if (menu && target != null) key(target) {
@@ -260,6 +270,10 @@ internal fun Option(value: Boolean, label: String, enabled: Boolean, change: (Bo
 
 @Composable
 internal fun MoveDialog(editor: MoveEditor, state: Workspace, check: suspend (Move) -> MoveOptions, dispatch: (Action) -> Unit) {
+    editor.impact?.let { impact ->
+        MoveImpactDialog(impact, state, dispatch)
+        return
+    }
     val move = editor.move
     val enabled = state.changing == null && !state.sending && !editor.finding
     val target = move.to
@@ -317,7 +331,7 @@ internal fun MoveDialog(editor: MoveEditor, state: Workspace, check: suspend (Mo
                 }
             }
             TopicField(target.topic, { edit(move.copy(to = target.copy(topic = it))) }, enabled = enabled)
-            if (options == null || editor.finding) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (options == null || editor.finding || state.changing != null) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (options?.isFailure == true) {
                 ProblemText((options.exceptionOrNull() as ChatFailure).problem)
                 TextButton({ retry++ }, enabled = enabled) { Text(stringResource(R.string.retry)) }

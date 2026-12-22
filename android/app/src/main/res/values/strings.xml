@@ -1424,6 +1424,17 @@
     <string name="mute_topic">Mute topic</string>
     <string name="unmute_topic">Unmute topic</string>
     <string name="reply_muted_topic">This topic is muted.</string>
+    <string name="conversation_people">Conversation participants</string>
+    <string name="person_joined">Subscribed</string>
+    <string name="person_not_joined">Not subscribed</string>
+    <string name="earlier_participants">Find earlier participants</string>
+    <string name="participant_limit">Some earlier messages could not be checked. Other participants may be missing.</string>
+    <string name="subscribers_unknown">The channel subscriber list is unavailable. Membership could not be checked.</string>
+    <string name="move_members_present">All senders checked are subscribed to the destination.</string>
+    <string name="move_members_missing">These senders are not subscribed to the destination:</string>
+    <string name="merge_title">Merge with an existing topic?</string>
+    <string name="merge_explanation">The destination already contains messages. The moved messages will appear alongside them in chronological order.</string>
+    <string name="merge_confirm">Merge messages</string>
     <string name="default_topic">Use channel default</string>
     <string name="followed">Followed</string>
     <string name="muted">Muted</string>

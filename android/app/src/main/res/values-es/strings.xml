@@ -1425,6 +1425,17 @@
     <string name="mute_topic">Silenciar tema</string>
     <string name="unmute_topic">Reactivar tema</string>
     <string name="reply_muted_topic">Este tema está silenciado.</string>
+    <string name="conversation_people">Participantes de la conversación</string>
+    <string name="person_joined">Con suscripción</string>
+    <string name="person_not_joined">Sin suscripción</string>
+    <string name="earlier_participants">Buscar participantes anteriores</string>
+    <string name="participant_limit">No se pudieron comprobar algunos mensajes anteriores. Es posible que falten participantes.</string>
+    <string name="subscribers_unknown">No se puede consultar la lista de suscriptores del canal para comprobar quién pertenece a él.</string>
+    <string name="move_members_present">Todos los autores comprobados tienen suscripción al canal de destino.</string>
+    <string name="move_members_missing">Estos autores no tienen suscripción al canal de destino:</string>
+    <string name="merge_title">¿Fusionar con un tema existente?</string>
+    <string name="merge_explanation">El tema de destino ya contiene mensajes. Los que muevas aparecerán junto a ellos en orden cronológico.</string>
+    <string name="merge_confirm">Fusionar mensajes</string>
     <string name="default_topic">Usar el valor del canal</string>
     <string name="followed">Seguido</string>
     <string name="muted">Silenciado</string>

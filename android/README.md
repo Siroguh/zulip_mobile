@@ -141,6 +141,8 @@ In **Inbox** and **Recent**, navigate rows with **J** and **K** or the down and 
 
 In **Recent**, a topic with several authors shows the latest participants under its title. Open the topic or DM menu → **Recent participants** for all senders in loaded history, most recent first. Tap a name to open the profile without entering the conversation. Muted senders are omitted.
 
+Inside a conversation, open **⋮ → Conversation participants**. Search by name or ID, tap a profile, or use **Find earlier participants** to check more topic history. When Zulip makes the channel subscriber list available, the list shows each sender’s subscription status.
+
 While scrolling a feed or search, the header identifies the conversation at the top. Conversations and feeds separate days in the device time zone. A conversation’s **First unread message** divider stays at the original boundary as you read. Conversation labels, days and the unread divider are accessibility headings.
 
 Search on Recent or Direct filters loaded conversations as you type. Recent matches channel and topic words in any order, DM participants, visible senders and message previews. Names and available previews match immediately. A progress bar appears while Rill checks any remaining previews on the device. Conversations stay in order of latest activity.
@@ -621,6 +623,8 @@ Organizations can disable read receipts and history, or limit history to moves. 
 The topic header menu offers resolve/reopen, rename and move according to your permissions. Moving a whole topic from its conversation follows the destination with your unsent text. If you already have a draft there, **Review other drafts in this conversation** lets you switch between them.
 
 On a channel message in a conversation, Channel feed, Combined feed or search, choose **Move messages** or press **M** with its sender focused. Review the original topic, select the range, destination and which topics should receive a notice, then confirm **Move**. The default is just that message. Larger ranges apply to the original topic, including messages outside the results. Moving from a feed or search refreshes that view in place. Drafts in other conversations stay put for review. The demo records moves in edit history without generating bot notices.
+
+If the destination topic already exists, **Merge messages** requires a separate confirmation, including when renaming or resolving a topic. For a different channel, review senders who are missing from its subscriber list. Rill checks up to ten pages of the chosen range, flags incomplete history or an unavailable subscriber list, and asks again if the review changes. Moving messages does not subscribe anyone.
 
 Resolution and moving messages are separate permissions. Rill checks organization and channel grants, including nested groups, before offering these actions. The move editor checks posting and topic creation in the destination and explains when only existing topics are allowed. For time-limited moves of a whole topic, Rill checks the oldest accessible message even when it’s outside the loaded page. Try a smaller range if older messages are past the deadline. On confirmation, Rill checks permissions and the original message location again.
 

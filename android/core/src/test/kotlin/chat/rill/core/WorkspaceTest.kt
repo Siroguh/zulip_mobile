@@ -15269,6 +15269,22 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `move audiences use the selected range and channel subscriber IDs across history pages`() = runTest {
+        val base = Client()
+        val other = Person(7, "Someone")
+        val row = Message(10, other, first, 101, "Hello", false)
+        base.pageFor = { _, position -> if (position == Position.Latest) Page(listOf(row, row.copy(id = 11, sender = base.me)), false)
+            else Page(listOf(row.copy(id = 9, sender = Person(8, "Earlier"))), true) }
+        val page = base.participants(first)
+        assertEquals(setOf(1L), page.subscribers); assertEquals(10L, page.before)
+        assertEquals(listOf(1L, 7L, 8L), base.participants(first, page).people.map { it.id })
+        val move = Move(10, first, second.copy(channel = Channel(11, "Target")), MoveRange.FromHere)
+        val options = MoveOptions(MoveAccess(true, true, true, true, true, true, null, null), 1, null, TopicPolicy.Inherit)
+        assertEquals(listOf(other), base.moveImpact(move, options, row)?.missing)
+        assertEquals(listOf(7L, 8L), base.moveImpact(move.copy(range = MoveRange.EntireTopic), options, row)?.missing?.map { it.id })
+        assertNull(base.moveImpact(move.copy(to = first.copy(topic = "INBOX")), options, row))
+    }
+
     @Test fun `whole moves check unpaged history and refuse lost grants or a moved anchor before writing`() = runTest {
         val base = Client().apply { linked = first }
         val allow = GroupPermission(setOf(1), emptySet())
@@ -15313,6 +15329,12 @@ class WorkspaceTest {
         base.linked = first
         store.dispatch(Action.ConfirmMove)
         advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        val impact = requireNotNull(store.state.value.moving?.impact)
+        assertTrue(impact.merge)
+        store.dispatch(Action.AcceptMove(impact.copy(move = move))); advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        store.dispatch(Action.AcceptMove(impact)); advanceUntilIdle()
         assertEquals(listOf(one), writes)
         sync.cancel()
     }
@@ -15444,6 +15466,9 @@ class WorkspaceTest {
         val previous = store.localDrafts.value.single { it.parked != null }
         assertEquals("previous", previous.text)
         store.dispatch(Action.ToggleResolved)
+        advanceUntilIdle()
+        assertEquals(Screen.Thread(first.toggleResolved()), store.state.value.screen)
+        store.dispatch(Action.AcceptMove(requireNotNull(store.state.value.moving?.impact)))
         advanceUntilIdle()
         assertEquals(Screen.Thread(first), store.state.value.screen)
         assertEquals("current", store.state.value.draft)

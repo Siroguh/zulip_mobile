@@ -15,8 +15,8 @@
 - [x] Show where each day starts and where unread messages begin in a conversation.
 - [-] Show sender avatars and status emoji in conversations, feeds and search results.
 - [ ] Sync composer drafts automatically when enabled and preserve conflicting local edits.
-- [ ] Warn before merging messages into an existing topic during a move or rename.
-- [ ] Show which participants are missing from the destination channel before moving messages.
+- [x] Warn before merging messages into an existing topic during a move or rename.
+- [x] Show which participants are missing from the destination channel before moving messages.
 - [x] Offer to unmute a muted topic when composing a reply.
 - [x] Paste formatted text, links, lists and code as Zulip Markdown with an option to undo the conversion.
 - [x] Quote or forward selected text directly from a rendered message.
@@ -71,7 +71,7 @@
 
 ## Medium priority
 
-- [ ] Find people in the current conversation and see which participants are subscribed to the channel.
+- [x] Find people in the current conversation and see which participants are subscribed to the channel.
 - [x] Suggest existing group conversations when choosing DM recipients or searching by participant.
 - [x] Address a new DM to a user group and review the recipients before sending.
 - [ ] Hide inactive channels and find them again by folder or search.
