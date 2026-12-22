@@ -55,6 +55,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, un
         val job = store.startRefreshing()
         store.writer?.visible(true)
         onPauseOrDispose {
+            store.cloudConversion?.disconnect()
             store.rememberPlace(immediate = true)
             store.writer?.visible(false)
             job.cancel()
@@ -438,6 +439,8 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         }
         if (page?.loading ?: (state.loading || state.markingRange || state.deletingTopic != null || !state.mutesLoaded)) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
         else HorizontalDivider(color = palette.outlineVariant)
+        if (!session.demo && !filtering && (screen is Screen.Home || screen is Screen.Results && screen.inbox || screen is Screen.Timeline && screen.combined))
+            store.cloudConversion?.let { CloudExpiryNotice(it, session) }
         if (disconnected) Text(stringResource(if (state.mutesLoaded) R.string.disconnected else R.string.waiting_for_settings), color = palette.onSurfaceVariant,
             style = type.bodySmall, modifier = Modifier.fillMaxWidth().background(palette.surfaceContainerHigh)
                 .padding(horizontal = 16.dp, vertical = 8.dp))
@@ -480,6 +483,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             close = { composing = null }, open = ::composeIn)
     }
     LibraryDialog(store, store.library, (screen as? Screen.Thread)?.chat, state.draft)
+    if (!session.demo) store.cloudConversion?.let { CloudConversionDialog(it, session, signOut) }
     if (state.browsingDrafts) LocalDraftDialog(store, state, session.demo) { store.browseDrafts(false) }
     ScheduleDialog(store, state)
     UploadsDialog(store, state)

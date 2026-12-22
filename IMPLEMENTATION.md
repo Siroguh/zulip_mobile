@@ -114,7 +114,7 @@
 - [x] Search channel subscribers and initial invitees by visible email address.
 - [x] Manage embedded bots and their service settings on servers that offer them.
 - [x] Open plan management, upgrades and sponsorship requests for authorized accounts.
-- [ ] Show the expiry date of a Zulip Cloud demo organization and offer conversion to a permanent organization.
+- [x] Show the expiry date of a Zulip Cloud demo organization and offer conversion to a permanent organization.
 - [ ] Show the installed Rill version and release notes alongside the Zulip server version.
 - [x] Translate Rill’s menus, dialogs and accessibility labels into Spanish.
 - [x] Support JWT authentication.

@@ -1,0 +1,17 @@
+<resources>
+    <string name="cloud_expiry">Demo organization · Automatic deletion: %1$s</string>
+    <string name="cloud_expired">The deletion deadline for this demo organization has passed: %1$s.</string>
+    <string name="cloud_add_email">To convert, add and confirm your email in Zulip on the web under Settings → Account.</string>
+    <string name="cloud_check_failed">Couldn’t check conversion access.</string>
+    <string name="cloud_convert">Convert</string>
+    <string name="cloud_convert_title">Make organization permanent</string>
+    <string name="cloud_subdomain">New subdomain</string>
+    <string name="cloud_label_rules">Choose a different name with 3–40 lowercase letters (a–z), digits or hyphens. Start and end with a letter or digit.</string>
+    <string name="cloud_new_address">New organization URL:\n%1$s</string>
+    <string name="cloud_taken">That address is unavailable. Choose another.</string>
+    <string name="cloud_review">Check address and review</string>
+    <string name="cloud_consequences">Zulip will keep messages and accounts, change the URL and sign everyone out on all devices. Everyone must sign in again at the new URL. Update API clients and integrations. Signing out of Rill removes this account’s local drafts and offline copy.</string>
+    <string name="cloud_unconfirmed">Rill couldn’t confirm the change to %1$s. Check the organization address with Zulip before trying again.</string>
+    <string name="cloud_permanent">Organization converted</string>
+    <string name="cloud_sign_in">Your organization is permanent. Sign out of this account in Rill, then sign in again at %1$s.</string>
+</resources>

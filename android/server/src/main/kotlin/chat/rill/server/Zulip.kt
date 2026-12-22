@@ -16,6 +16,8 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 class Account(val origin: String, val email: String, val key: String) {
+    // Opaque identity for reviews that must not survive credential replacement.
+    internal val signIn by lazy { java.util.UUID.randomUUID() }
     companion object {
         internal fun origin(address: String): String {
             val input = address.trim()
@@ -270,6 +272,7 @@ private class ZulipClient(
     bot: Boolean,
     override val myKind: AccountKind?,
 ) : ChatClient, EchoClient, MessageClient by MessageApi(api), ComposerClient by ComposerApi(api), DownloadClient by DownloadApi(api),
+    CloudConversionClient by CloudConversionApi(api, me.id),
     LibraryClient by LibraryApi(api, me), ScheduleClient by ScheduleApi(api, me), TopicClient by TopicApi(api),
     ChannelClient by ChannelApi(api, me), AvailabilityClient by AvailabilityApi(api), ProfileClient by ProfileApi(api), AccountClient by AccountApi(api, bot),
     GroupClient by GroupApi(api), ViewClient by ViewApi(api), FolderClient by FolderApi(api), EmojiClient by EmojiApi(api),

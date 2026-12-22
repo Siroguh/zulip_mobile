@@ -1,0 +1,15 @@
+{
+  "result": "success",
+  "msg": "",
+  "queue_id": "cloud-expiry",
+  "last_event_id": -1,
+  "zulip_feature_level": 530,
+  "realm_plan_type": 2,
+  "realm_name": "Quiet Meadow",
+  "realm_url": "https://fairly-quiet-meadow.zulipchat.com",
+  "realm_uri": "https://fairly-quiet-meadow.zulipchat.com",
+  "realm_uuid": "adfc473d-3223-485e-aed7-b0a2da2770ac",
+  "realm_date_created": 1800000000,
+  "server_timestamp": 1800000123.25,
+  "demo_organization_scheduled_deletion_date": 1802592000
+}

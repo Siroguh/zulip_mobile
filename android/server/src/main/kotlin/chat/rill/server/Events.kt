@@ -1,6 +1,7 @@
 package chat.rill.server
 
 import chat.rill.core.Change
+import chat.rill.core.CloudExpiryChanged
 import chat.rill.core.Announcement
 import chat.rill.core.MessageUpdate
 import chat.rill.core.OrganizationRule
@@ -68,6 +69,7 @@ internal suspend fun Api.releaseQueue(id: String) = withContext(NonCancellable) 
 
 @Serializable
 private class Registration(
+    val result: JsonElement? = null,
     @SerialName("queue_id") val queue: String,
     @SerialName("last_event_id") val cursor: Long,
     @SerialName("event_queue_longpoll_timeout_seconds") val timeout: Long = 90,
@@ -86,6 +88,12 @@ private class Registration(
     @SerialName("realm_digest_emails_enabled") val digest: Boolean = false,
     @SerialName("realm_message_content_allowed_in_email_notifications") val emailContent: Boolean = true,
     @SerialName("realm_plan_type") val plan: Int = 0,
+    @SerialName("demo_organization_scheduled_deletion_date") val deadline: JsonElement? = null,
+    @SerialName("realm_name") val realmName: JsonElement? = null,
+    @SerialName("realm_url") val realmUrl: JsonElement? = null,
+    @SerialName("realm_uri") val realmUri: JsonElement? = null,
+    @SerialName("realm_uuid") val realmUuid: JsonElement? = null,
+    @SerialName("realm_date_created") val realmCreated: JsonElement? = null,
     @SerialName("realm_message_retention_days") val retentionDays: Int? = 0,
     @SerialName("max_avatar_file_size_mib") val avatarLimit: Int? = null,
     @SerialName("max_file_upload_size_mib") val uploadLimit: Int? = null,
@@ -442,6 +450,8 @@ internal fun Api.eventChanges(me: Person) = flow {
         var registration: Registration? = null
         var expired = false
         try {
+            val signedIn = this@eventChanges.account
+            val started = System.nanoTime() / 1_000_000
             val queue = register()
             featureLevel = queue.level
             pendingThumbnailFormat.value = if (queue.level >= 479) queue.thumbnailFormats.preferredStill() else null
@@ -511,6 +521,10 @@ internal fun Api.eventChanges(me: Person) = flow {
                 size ?: PreviewSize.Normal)
             emit(buildSet {
                 add(Change.Registered)
+                if (queue.deadline != null && queue.result == JsonPrimitive("success") && signedIn === this@eventChanges.account) {
+                    cloudExpiry(signedIn, origin, me.id, started, queue.level, queue.plan, queue.timestamp,
+                        queue.deadline, queue.realmName, queue.realmUrl, queue.realmUri, queue.realmUuid, queue.realmCreated)?.let(::add)
+                }
                 queue.directHistory?.let { add(it.directHistory(me.id)) }
                 if (size != null || images != null || queue.serverImages != null) add(previews())
                 gifs(if (queue.level >= 453) queue.gifRating else queue.legacyRating)?.let { add(Change.Gifs(it)) }
@@ -649,6 +663,9 @@ internal fun Api.eventChanges(me: Person) = flow {
                         else -> null
                     }
                     messagePolicy = messagePolicy.updated(::setting)
+                    if (queue.deadline != null && (setting("demo_organization_scheduled_deletion_date") != null ||
+                        setting("url") != null || setting("uri") != null || setting("string_id") != null))
+                        changes.add(CloudExpiryChanged)
                     for (key in GuestSetting.entries) guestSetting(key, setting(key.field))
                     if (setting("name") != null || setting("description") != null || setting("org_type") != null || setting(DIRECTORY_CONSENT) != null ||
                         setting("plan_type") != null || setting("icon_source") != null || setting("logo_source") != null || setting("night_logo_source") != null ||

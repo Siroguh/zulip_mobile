@@ -609,6 +609,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val typing = Typing(client, scope)
     val availability = Availability(client, scope)
     val account = AccountDetails(client, scope, keyStorage)
+    val cloudConversion = (client as? CloudConversionClient)?.let { CloudConversion(it, WorkspaceId(client.webOrigin, client.me.id), scope) }
     val users = OrganizationUsers(client, scope, cache) { id, status -> availability.apply(setOf(Change.Statuses(mapOf(id to status)))) }
     val profiles = Profiles(client, scope, cache, users) { current.mutedUsers.takeIf { current.mutesLoaded } }
     val groups = UserGroups(client, scope, cache, ::channelPermissionsChanged) { current.mutedUsers }
@@ -1648,6 +1649,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 pushDevices.close()
                 organization.usage.close()
                 organization.deactivation.invalidate()
+                cloudConversion?.disconnect()
                 organization.reset.invalidate()
                 offlineHistory.disconnect()
                 typing.reset()
@@ -1655,6 +1657,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
         }.collect { batch ->
             if (generation != refreshGeneration) return@collect
+            cloudConversion?.apply(batch)
             val changes = resolveUpdates(batch)
             if (generation != refreshGeneration) return@collect
             cache.invalidate(changes)
