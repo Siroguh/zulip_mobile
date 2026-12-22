@@ -1394,6 +1394,13 @@
     <string name="select_drafts">Seleccionar borradores</string>
     <string name="select_all_drafts">Seleccionar todos los borradores</string>
     <string name="delete_selected_drafts">Eliminar selección · %1$d</string>
+    <string name="review_selected_drafts">Revisar selección · %1$d</string>
+    <string name="server_draft_identity">Borrador n.º %1$d · %2$s</string>
+    <string name="server_drafts_review">¿Eliminar los borradores del servidor seleccionados?</string>
+    <string name="server_drafts_warning">Estas copias se eliminarán de Zulip y de los demás dispositivos sincronizados. Se conservarán los borradores locales y la configuración de sincronización.</string>
+    <string name="server_drafts_removing">Eliminando borradores del servidor… Si cancelas, se detendrán las solicitudes pendientes. Las ya enviadas pueden completarse.</string>
+    <string name="server_drafts_removed">Borradores del servidor eliminados: %1$d de %2$d.</string>
+    <string name="server_drafts_partial">Eliminaciones confirmadas: %1$d de %2$d. Un borrador cambió o no se pudo verificar una solicitud. Revisa la lista antes de volver a seleccionar.</string>
     <string name="discard_drafts">¿Eliminar %1$d borradores locales?</string>
     <string name="parked_draft">Guardado por separado. Al abrirlo se conservará aquí tu borrador actual.</string>
     <string name="separate_draft">Guardado por separado</string>

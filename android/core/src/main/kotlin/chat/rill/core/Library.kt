@@ -67,6 +67,8 @@ data class LibraryState(
     val problem: Problem? = null,
     val target: SnippetTarget? = null,
     val destinationNotice: DraftDestinationNotice? = null,
+    val draftSelection: DraftSelection? = null,
+    val draftRemoval: DraftRemoval? = null,
 ) {
     fun filtered(query: String): List<SavedText> {
         if (kind != CollectionKind.Snippets || query.isBlank()) return entries
@@ -83,12 +85,14 @@ class Library internal constructor(
     private val cache: WorkspaceCache = WorkspaceCache(), private val draftsChanged: () -> Unit = {},
     private val openComposer: OpenSavedComposer? = null,
     private val destinations: MessageQuotes? = null,
+    private val prepareRemoval: suspend (SavedText.Draft) -> Boolean = { false },
     private val insert: (SavedText.Draft) -> Unit,
 ) {
     private val mutable = MutableStateFlow<LibraryState?>(null)
     val state = mutable.asStateFlow()
     private var request: Job? = null
     private var stale = false
+    private var draftRevision = 0L
     var composer: SavedComposer? = null
         private set
 
@@ -144,12 +148,17 @@ class Library internal constructor(
         val queue = cache.queue
         val entries = client.saved(state.kind)
         currentCoroutineContext().ensureActive()
+        val selection = if (state.kind == CollectionKind.Drafts) {
+            val rows = entries.byDraftId()
+            state.draftSelection?.takeIf { rows.isNotEmpty() && it.entries.matchDrafts(rows) }
+        } else null
         if (!stale && queue != null && queue === cache.queue && entries.size <= 1_000 &&
             entries.sumOf { it.text.length.toLong() } <= 1_000_000) cache.saved[state.kind] = entries
-        state.copy(entries = entries)
+        state.copy(entries = entries, draftSelection = selection)
     }
 
     internal fun apply(changes: Set<Change>) {
+        if (Change.Disconnected in changes || Change.Registered in changes || Change.AccessDenied in changes) cancelDraftSelection()
         val open = mutable.value?.kind
         val destinations = changes.affectDestinations()
         if (destinations) cache.saved.remove(CollectionKind.Drafts)
@@ -168,6 +177,7 @@ class Library internal constructor(
 
     internal fun invalidate() {
         val state = mutable.value ?: return
+        if (state.kind == CollectionKind.Drafts) draftRevision++
         cache.saved.remove(state.kind)
         if (!features().available(state.kind) && state.editing == null) return close()
         stale = true
@@ -183,6 +193,7 @@ class Library internal constructor(
     }
 
     fun edit(entry: SavedText) {
+        if (mutable.value?.draftSelection != null) return
         if (!features().editable(entry) || mutable.value?.busy == true || mutable.value?.let { it.kind != entry.kind } == true) return
         // Text edits must not bypass destination review, including a stale row after a move.
         val state = mutable.value
@@ -191,12 +202,17 @@ class Library internal constructor(
             if (source !is SavedText.Draft || source.copy(text = entry.text) != entry) return
         }
         if (entry is SavedText.Draft && entry != state?.editing) bind(entry)
-        mutable.value = (state ?: LibraryState(entry.kind)).copy(editing = entry, problem = null, destinationNotice = null)
+        mutable.value = (state ?: LibraryState(entry.kind)).copy(editing = entry, problem = null,
+            destinationNotice = null, draftRemoval = null)
     }
 
     fun back() {
         val state = mutable.value ?: return
         if (state.editing != null && state.busy || state.destinationNotice == DraftDestinationNotice.Saving) return
+        if (state.draftSelection != null && !state.busy) {
+            mutable.value = state.copy(draftSelection = null)
+            return
+        }
         if (state.editing != null && (state.entries.isNotEmpty() || stale)) {
             bind(null)
             mutable.value = state.copy(editing = null, problem = null)
@@ -206,14 +222,15 @@ class Library internal constructor(
 
     fun use(entry: SavedText.Draft) {
         val state = mutable.value ?: return
-        if (!features().serverDrafts || state.busy || state.editing != null || state.problem != null || entry !in state.entries) return
+        if (!features().serverDrafts || state.busy || state.editing != null || state.draftSelection != null ||
+            state.problem != null || entry !in state.entries) return
         close()
         insert(entry)
     }
 
     fun changeDestination(entry: SavedText.Draft) {
         val state = mutable.value ?: return
-        if (state.kind != CollectionKind.Drafts || state.busy || state.problem != null || state.editing != null ||
+        if (state.kind != CollectionKind.Drafts || state.busy || state.problem != null || state.editing != null || state.draftSelection != null ||
             entry.id == null || entry.id <= 0 || !features().serverDrafts || state.entries.singleOrNull { it.id == entry.id } != entry) return
         destinations?.chooseDraftDestination(entry)
     }
@@ -224,7 +241,7 @@ class Library internal constructor(
         val to = review.destination ?: return
         val state = mutable.value ?: return
         if (picker.state.value !== review || review.step != QuoteStep.Review || review.busy || review.sameDestination ||
-            state.kind != CollectionKind.Drafts || state.busy || state.editing != null) return
+            state.kind != CollectionKind.Drafts || state.busy || state.editing != null || state.draftSelection != null) return
         picker.close()
         val queue = cache.queue
         run(DraftDestinationNotice.Saving) { before ->
@@ -240,7 +257,7 @@ class Library internal constructor(
             draftsChanged()
             stale = true
             // A failed list refresh must not offer the old destination for editing or insertion.
-            before.copy(entries = emptyList(), destinationNotice = notice)
+            before.copy(entries = emptyList(), destinationNotice = notice, draftRemoval = null)
         }
     }
 
@@ -273,12 +290,52 @@ class Library internal constructor(
         state.copy(entries = listOf(saved) + state.entries.filterNot { it.id == id }, editing = null)
     }
 
-    fun remove(entry: SavedText) = run { state ->
-        if (entry !in state.entries) return@run state
-        cache.saved.remove(entry.kind)
-        client.delete(entry.kind, requireNotNull(entry.id))
-        if (entry is SavedText.Draft) draftsChanged()
-        state.copy(entries = state.entries.filterNot { it.id == entry.id })
+    internal fun cancelDraftSelection() {
+        if (mutable.value?.draftSelection != null) close()
+    }
+
+    fun selectDrafts(displayed: LibraryState, ids: Set<Long>) {
+        if (destinations?.state?.value?.serverDraft != null || mutable.value != displayed || displayed.kind != CollectionKind.Drafts || !features().serverDrafts ||
+            displayed.busy || displayed.problem != null || displayed.editing != null || displayed.entries.isEmpty()) return
+        val chosen = displayed.entries.byDraftId().filterKeys { it in ids }
+        if (chosen.size != ids.size) return
+        mutable.value = displayed.copy(draftSelection = DraftSelection(chosen), draftRemoval = null, destinationNotice = null)
+    }
+
+    fun removeDrafts(reviewed: DraftSelection) {
+        val panel = mutable.value ?: return
+        if (panel.draftSelection !== reviewed || reviewed.entries.isEmpty() || reviewed.deleting ||
+            panel.busy || panel.problem != null || !features().serverDrafts) return
+        val queue = cache.queue
+        cache.saved.remove(CollectionKind.Drafts)
+        mutable.value = panel.copy(draftSelection = DraftSelection(reviewed.entries, deleting = true))
+        run { state ->
+            val result = try {
+                client.removeReviewedDrafts(reviewed, { cache.queue === queue && features().serverDrafts },
+                    { draftRevision }, prepareRemoval)
+            } finally {
+                draftsChanged()
+            }
+            currentCoroutineContext().ensureActive()
+            stale = true // Resolve the latest destinations and include arrivals even after partial success.
+            val removed = reviewed.entries.keys.take(result.confirmed).toSet()
+            state.copy(entries = state.entries.filterNot { it.id in removed }, draftSelection = null, draftRemoval = result)
+        }
+    }
+
+    fun remove(entry: SavedText) {
+        val panel = mutable.value ?: return
+        if (panel.draftSelection != null || entry !in panel.entries) return
+        if (entry is SavedText.Draft) {
+            selectDrafts(panel, setOf(requireNotNull(entry.id)))
+            mutable.value?.draftSelection?.let(::removeDrafts)
+            return
+        }
+        run { state ->
+            cache.saved.remove(entry.kind)
+            client.delete(entry.kind, requireNotNull(entry.id))
+            state.copy(entries = state.entries.filterNot { it.id == entry.id })
+        }
     }
 
     private fun run(notice: DraftDestinationNotice? = null, block: suspend (LibraryState) -> LibraryState) {
@@ -295,7 +352,8 @@ class Library internal constructor(
                 refreshIfReady()
             } catch (e: Exception) {
                 ensureActive()
-                mutable.value = state.copy(target = mutable.value?.target, problem = (e as? ChatFailure)?.problem ?: Problem.Server)
+                mutable.value = state.copy(target = mutable.value?.target, draftSelection = null,
+                    problem = (e as? ChatFailure)?.problem ?: Problem.Server)
             }
         }
     }

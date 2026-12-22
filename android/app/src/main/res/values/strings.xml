@@ -1393,6 +1393,13 @@
     <string name="select_drafts">Select drafts</string>
     <string name="select_all_drafts">Select all drafts</string>
     <string name="delete_selected_drafts">Delete selected · %1$d</string>
+    <string name="review_selected_drafts">Review selection · %1$d</string>
+    <string name="server_draft_identity">Draft #%1$d · %2$s</string>
+    <string name="server_drafts_review">Delete selected server drafts?</string>
+    <string name="server_drafts_warning">These copies will be deleted from Zulip and other synced devices. Local drafts and your sync setting stay as they are.</string>
+    <string name="server_drafts_removing">Deleting server drafts… Cancelling stops the remaining requests. A deletion already sent may still finish.</string>
+    <string name="server_drafts_removed">Server drafts deleted: %1$d of %2$d.</string>
+    <string name="server_drafts_partial">Confirmed deletions: %1$d of %2$d. A draft changed or a request could not be verified. Check the list before selecting again.</string>
     <string name="discard_drafts">Delete %1$d local drafts?</string>
     <string name="parked_draft">Saved separately. Opening this keeps your current draft here.</string>
     <string name="separate_draft">Saved separately</string>

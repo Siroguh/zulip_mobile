@@ -49,6 +49,10 @@ internal fun LibraryDialog(store: WorkspaceStore, library: Library, chat: Conver
     var query by remember(state.kind) { mutableStateOf("") }
     val entries = remember(state.entries, query) { state.filtered(query) }
     val features = LocalSavedFeatures.current
+    state.draftSelection?.let { selection ->
+        DraftSelectionDialog(library, state, selection)
+        return
+    }
     var deleting by remember(state.kind, state.entries, state.busy) { mutableStateOf<SavedText?>(null) }
     val selected = deleting
     if (selected != null) {
@@ -105,6 +109,7 @@ internal fun LibraryDialog(store: WorkspaceStore, library: Library, chat: Conver
                         if (query.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { query = "" }
                     }
                     RefreshList(Modifier.fillMaxWidth().heightIn(max = 440.dp), rememberLazyListState(), state.busy, library::refresh) {
+                        if (!snippets) item { DraftSelectionActions(library, state) }
                         if (!state.busy && entries.isEmpty() && state.problem == null) item {
                             Text(stringResource(if (state.entries.isEmpty()) R.string.empty else R.string.no_matches))
                         }

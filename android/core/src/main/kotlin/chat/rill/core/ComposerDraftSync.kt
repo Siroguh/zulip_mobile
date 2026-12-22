@@ -38,6 +38,7 @@ internal class ComposerDraftSync(
     private val destinations = MutableStateFlow<Set<String>>(emptySet())
     val available = destinations.asStateFlow()
     private val consumed = mutableMapOf<UUID, LocalDraft>()
+    private var inFlight: SavedText.Draft? = null
 
     init {
         drafts.consumed = { draft ->
@@ -61,16 +62,27 @@ internal class ComposerDraftSync(
     }
     fun refresh() { revision.value++ }
 
+    suspend fun prepareRemoval(entry: SavedText.Draft): Boolean {
+        val active = inFlight
+        check(active == null || active.id != entry.id && (active.id != null || active.to?.key != entry.to?.key))
+        val persisted = drafts.keepMatchingReplyLocal(entry)
+        consumed.values.removeAll { it.sync?.id == entry.id }
+        return persisted
+    }
+
+    private fun selected(draft: LocalDraft) = library.state.value?.draftSelection?.includes(drafts.link(draft)?.id, draft.chat) == true
+
     private fun ready(queue: Connection) = connection.value === queue && preferences.value.syncComposer &&
-        library.state.value?.kind != CollectionKind.Drafts
+        library.state.value?.editing !is SavedText.Draft
 
     @OptIn(FlowPreview::class)
     suspend fun watch() {
         combine(connection, preferences, library.state) { queue, settings, panel ->
-            queue?.takeIf { settings.syncComposer && panel?.kind != CollectionKind.Drafts }
+            queue?.takeIf { settings.syncComposer && panel?.editing !is SavedText.Draft }
         }.distinctUntilChanged().collectLatest { queue ->
             if (queue == null) return@collectLatest
-            combine(drafts.state, revision, drafts.writer.failure) { rows, event, _ -> rows to event }
+            val selection = library.state.map { it?.draftSelection }.distinctUntilChanged()
+            combine(drafts.state, revision, drafts.writer.failure, selection) { rows, event, _, _ -> rows to event }
                 .debounce(1_000).collect { (rows, event) ->
                     if (ready(queue) && revision.value == event) reconcile(queue, event, rows)
                 }
@@ -105,16 +117,19 @@ internal class ComposerDraftSync(
         // Only a matching, unchanged server copy may be removed after clear, schedule or
         // confirmed delivery. A local-only discard or move never requests deletion.
         for ((token, draft) in consumed.toMap()) {
+            if (selected(draft)) continue
             val link = requireNotNull(draft.sync)
             val remote = snapshot.singleOrNull { it.id == link.id && it.to?.key == draft.chat.key }
             consumed.remove(token)
             if (remote != null && (remote.matches(link.base) || remote.matches(link.pending)) &&
                 drafts.state.value.none { drafts.link(it)?.id == remote.id }) {
                 try {
+                    inFlight = remote
                     client.delete(CollectionKind.Drafts, requireNotNull(remote.id))
                 } catch (_: Exception) {
                     currentCoroutineContext().ensureActive()
                 } finally {
+                    inFlight = null
                     invalidate()
                 }
                 return // Recheck the next mutation against a fresh snapshot.
@@ -123,7 +138,7 @@ internal class ComposerDraftSync(
 
         val parked = rows.filter { it.parked != null }.mapNotNullTo(mutableSetOf()) { drafts.link(it)?.id }
         for (draft in active) {
-            if (drafts[draft.key] !== draft || !eligible(draft)) continue
+            if (drafts[draft.key] !== draft || !eligible(draft) || selected(draft)) continue
             val link = requireNotNull(drafts.link(draft))
             val sameChat = byConversation[draft.chat.key].orEmpty()
             val pending = link.pending
@@ -155,15 +170,20 @@ internal class ComposerDraftSync(
                 }
                 draft.text == base?.text -> report(link, null)
                 else -> {
-                    save(queue, event, draft, link)
+                    val entry = SavedText.Draft(link.base?.id, draft.text, draft.chat, System.currentTimeMillis() / 1000)
+                    try {
+                        inFlight = entry
+                        save(queue, event, draft, link, entry)
+                    } finally {
+                        inFlight = null
+                    }
                     return
                 }
             }
         }
     }
 
-    private suspend fun save(queue: Connection, event: Long, draft: LocalDraft, link: DraftLink) {
-        val entry = SavedText.Draft(link.base?.id, draft.text, draft.chat, System.currentTimeMillis() / 1000)
+    private suspend fun save(queue: Connection, event: Long, draft: LocalDraft, link: DraftLink, entry: SavedText.Draft) {
         val writing = link.copy(pending = entry.version())
         val marked = drafts.updateLink(link, writing) ?: return
         try {
@@ -174,7 +194,7 @@ internal class ComposerDraftSync(
             drafts.updateLink(writing, link)
             throw e
         }
-        if (!ready(queue) || event != revision.value || drafts[draft.key] !== marked || !eligible(marked) || drafts.writer.failure.value) {
+        if (!ready(queue) || event != revision.value || drafts[draft.key] !== marked || !eligible(marked) || selected(marked) || drafts.writer.failure.value) {
             drafts.updateLink(writing, link)
             return
         }

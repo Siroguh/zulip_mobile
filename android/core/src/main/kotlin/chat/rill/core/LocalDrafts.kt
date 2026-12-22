@@ -80,6 +80,20 @@ internal class LocalDrafts(scope: CoroutineScope, storage: DraftStorage?) {
         publish()
     }
 
+    /** A matching reply waiting for its first POST may have been held back solely by
+     * this server copy. Keep it local until the next edit instead of recreating the copy. */
+    suspend fun keepMatchingReplyLocal(entry: SavedText.Draft): Boolean {
+        val draft = items[entry.to?.key] ?: return false
+        val link = link(draft) ?: return false
+        if (draft.sending || draft.retry != null || link.base != null || link.pending != null ||
+            draft.text.messageBody() != entry.text.messageBody()) return false
+        items[draft.key] = draft.copy(sync = null)
+        publish()
+        writer.flush()
+        if (writer.failure.value) throw ChatFailure(Problem.Storage)
+        return true
+    }
+
     /** A reply can be parked or edited again while its save is in flight. Attach the ID to
      * that exact composition, never to a replacement which happens to have the same audience. */
     fun updateLink(before: DraftLink, after: DraftLink, remoteText: String? = null): LocalDraft? {

@@ -101,7 +101,7 @@
 - [x] Change the channel, topic or DM recipients of a scheduled message without cancelling it.
 - [x] Use the full formatting and attachment tools when editing scheduled messages and server drafts.
 - [x] Change the destination of a server draft without creating a second copy.
-- [ ] Select and delete multiple server drafts without disabling draft synchronization.
+- [x] Select and delete multiple server drafts without disabling draft synchronization.
 - [ ] Open personal settings, organization settings, invitations and help from Zulip links.
 - [ ] Preview and choose a notification sound for each account on this phone.
 - [ ] Adjust message text size and line spacing in Rill.

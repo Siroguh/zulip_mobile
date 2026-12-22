@@ -1046,7 +1046,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
     }
     val library: Library = Library(client, scope, ::savedFeatures, cache, draftsChanged = { draftSync.refresh() },
-        openComposer = ::savedComposer, destinations = quotes) { entry ->
+        openComposer = ::savedComposer, destinations = quotes, prepareRemoval = { draftSync.prepareRemoval(it) }) { entry ->
         val to = entry.to
         if (to != null && preferences.state.value.syncComposer) {
             if (current.mutesLoaded && !to.mutedDirect(current.mutedUsers) && drafts.openServer(to, entry)) {
@@ -1584,6 +1584,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 cancelResume()
                 refreshAfterNotification = null
                 draftSync.connect(null)
+                library.cancelDraftSelection()
                 previewRequest?.job?.cancel()
                 cache.clear()
                 preferences.disconnect()
