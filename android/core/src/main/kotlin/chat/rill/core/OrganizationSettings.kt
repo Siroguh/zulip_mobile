@@ -136,6 +136,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
     val fields = ProfileFieldSettings(client, scope)
     val permissions = OrganizationPermissions(client, scope, groupsChanged, muted)
     val usage = UsageStatistics(client, scope) { mutable.value?.let { it.canViewUsage && !it.loading && !it.saving } == true }
+    val plans = PlanManagement(WorkspaceId(client.webOrigin, client.me.id), scope, client::planAccess)
     val deactivation = OrganizationDeactivation(client, scope, now) { open() }
     val reset = PreferenceReset(client, scope) { open() }
 
@@ -197,6 +198,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         joining.apply(changes)
         fields.apply(changes)
         permissions.apply(changes)
+        plans.apply(changes)
         if (changes.any { it == Change.AccountChanged || it == Change.Registered || it == Change.Disconnected || it == Change.AccessDenied }) usage.close()
         if (Change.AccountChanged in changes || Change.Registered in changes || Change.Disconnected in changes ||
             Change.AccessDenied in changes || Change.OrganizationProfileChanged in changes) deactivation.invalidate()
@@ -547,6 +549,7 @@ class OrganizationSettings(private val client: ChatClient, private val scope: Co
         deactivation.close()
         permissions.dismiss()
         usage.close()
+        plans.stop()
         onboarding.close()
         linkifiers.close()
         consents.close()

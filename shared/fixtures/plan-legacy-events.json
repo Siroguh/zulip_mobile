@@ -1,0 +1,7 @@
+{
+  "result": "success", "msg": "",
+  "events": [
+    {"id": 1, "type": "realm_user", "op": "update", "person": {"user_id": 1, "is_billing_admin": false}},
+    {"id": 2, "type": "realm", "op": "update", "property": "plan_type", "value": 3}
+  ]
+}

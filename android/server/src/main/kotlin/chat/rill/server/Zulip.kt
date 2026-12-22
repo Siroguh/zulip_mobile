@@ -289,6 +289,7 @@ private class ZulipClient(
     override suspend fun organizationUsers() = api.get<Members>("users").members.map(User::entry)
     override suspend fun organizationDefaults() = api.organizationDefaults()
     override suspend fun permissionCatalog() = api.permissionCatalog(me.id)
+    override suspend fun planAccess(level: Int) = api.planAccess(me.id, level)
     override suspend fun usageHistory(chart: UsageChart) = api.usageHistory(chart)
     override suspend fun deactivateOrganization(days: Int?) {
         require(days == null || days >= 0)

@@ -615,7 +615,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                     event["person"] as? JsonObject
                 }
                 val own = people.filter { it.number("user_id") == me.id }
-                if (own.any { "full_name" in it || "delivery_email" in it || "role" in it || "is_active" in it }) {
+                if (own.any { "full_name" in it || "delivery_email" in it || "role" in it || "is_active" in it || "is_billing_admin" in it }) {
                     changes.add(Change.AccountChanged)
                     own.asReversed().firstNotNullOfOrNull { it.string("full_name") }?.let { changes.add(Change.OwnName(it)) }
                 }

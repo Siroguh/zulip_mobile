@@ -265,6 +265,12 @@ Open **Account → Organization settings → Usage statistics** as a member, mod
 
 Rill loads each chart on demand and keeps it until you close statistics or lose access. Pull down or tap **Refresh** to reload the current chart. **Guests and storage** separately requests the visible directory and the organization’s reported upload usage. Zulip’s web chart endpoint is undocumented; servers without it may return an error.
 
+## Plans and billing
+
+Open **Account → Organization settings**. With billing access, choose **Plan management** on a self-hosted server, **Billing** on Zulip Cloud Standard or Plus, or **Plans and pricing** on Cloud Free. Check the HTTPS address and tap **Open in browser**. Sign in to the same account there to finish. Rill rechecks your account, permissions and plan before opening the page and refreshes when you return. It sends no API key or sign-in token to the browser. A self-hosted server may redirect to Zulip’s billing service or show setup instructions.
+
+From [feature level 363](https://zulip.com/api/register-queue), the organization’s **Manage plans and billing** permission includes direct and nested group membership. When Zulip confirms there’s no pending request, Cloud Free also offers **Upgrade to Zulip Cloud Standard** and, outside business organizations, **Request sponsorship** or **Request education pricing**. A pending request opens for review instead. On levels 237–362, owners and billing administrators can open the plan or billing page; the API doesn’t report pending requests. Demo organizations and sponsored Standard plans have no billing actions.
+
 ## Organization permissions
 
 Search for **Guest labels** or **Guest warning in direct messages** to review and change either organization-wide setting independently. The warning requires feature level 348 or later. Each review applies to one switch. Refresh to see changes made by another administrator.

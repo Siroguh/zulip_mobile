@@ -1,0 +1,4 @@
+{
+  "result": "success", "msg": "", "user_id": 1, "full_name": "Alex Miller",
+  "role": 400, "is_active": true, "is_bot": false, "is_billing_admin": true
+}

@@ -1,0 +1,14 @@
+<resources>
+    <string name="plan_free">Zulip Cloud Free</string>
+    <string name="plan_standard">Zulip Cloud Standard</string>
+    <string name="plan_plus">Zulip Cloud Plus</string>
+    <string name="plan_management">Gestionar el plan</string>
+    <string name="plan_pricing">Planes y precios</string>
+    <string name="plan_upgrade">Pasar a Zulip Cloud Standard</string>
+    <string name="plan_sponsorship">Solicitar patrocinio</string>
+    <string name="plan_education">Solicitar tarifas educativas</string>
+    <string name="plan_pending">Ver solicitud de patrocinio pendiente</string>
+    <string name="plan_check_failed">No se pudo comprobar el acceso a los planes y la facturación.</string>
+    <string name="plan_browser_note">Comprueba que has iniciado sesión con la misma cuenta en el navegador. Rill abre esta página sin enviar tus credenciales. Completa los cambios allí.</string>
+    <string name="plan_remote_note">Tu servidor puede compartir tu dirección de correo y los datos de la organización con el servicio de facturación de Zulip.</string>
+</resources>

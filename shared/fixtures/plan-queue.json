@@ -1,0 +1,12 @@
+{
+  "result": "success", "msg": "", "queue_id": "plans", "last_event_id": -1,
+  "zulip_feature_level": 530,
+  "realm_url": "https://office.example.org",
+  "realm_plan_type": 2, "realm_org_type": 20,
+  "realm_billing": {"has_pending_sponsorship_request": false},
+  "realm_can_manage_billing_group": {"direct_members": [3], "direct_subgroups": [40]},
+  "realm_user_groups": [
+    {"id": 40, "name": "Finance", "description": "", "members": [], "direct_subgroup_ids": [41]},
+    {"id": 41, "name": "Accounts", "description": "", "members": [1], "direct_subgroup_ids": []}
+  ]
+}

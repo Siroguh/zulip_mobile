@@ -30,16 +30,18 @@ internal val OrganizationRule.field get() = when (this) {
     OrganizationRule.Billing -> "can_manage_billing_group"
 }
 
+internal fun JsonElement?.permissionId() = (this as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it > 0 }
+
+internal fun JsonElement?.permissionIds(): Set<Long>? {
+    val list = this as? JsonArray ?: return null
+    return list.mapTo(mutableSetOf()) { it.permissionId() ?: return null }.takeIf { it.size == list.size }
+}
+
 // Never turn an incomplete previous value into a smaller audience for a conditional write.
 internal fun JsonElement?.grant(): GroupPermission? {
-    fun JsonElement.id() = (this as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it > 0 }
-    if (this is JsonPrimitive) return GroupPermission(emptySet(), setOf(id() ?: return null))
+    if (this is JsonPrimitive) return GroupPermission(emptySet(), setOf(permissionId() ?: return null))
     if (this !is JsonObject) return null
-    fun ids(name: String): Set<Long>? {
-        val list = this[name] as? JsonArray ?: return null
-        return list.mapTo(mutableSetOf()) { it.id() ?: return null }.takeIf { it.size == list.size }
-    }
-    return GroupPermission(ids("direct_members") ?: return null, ids("direct_subgroups") ?: return null)
+    return GroupPermission(this["direct_members"].permissionIds() ?: return null, this["direct_subgroups"].permissionIds() ?: return null)
 }
 
 internal const val WAITING_PERIOD = "waiting_period_threshold"

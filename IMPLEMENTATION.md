@@ -113,7 +113,7 @@
 - [x] Filter imported accounts separately and sort people by role, visible email, user ID or last activity.
 - [x] Search channel subscribers and initial invitees by visible email address.
 - [x] Manage embedded bots and their service settings on servers that offer them.
-- [ ] Open plan management, upgrades and sponsorship requests for authorized accounts.
+- [x] Open plan management, upgrades and sponsorship requests for authorized accounts.
 - [ ] Show the expiry date of a Zulip Cloud demo organization and offer conversion to a permanent organization.
 - [ ] Show the installed Rill version and release notes alongside the Zulip server version.
 - [x] Translate Rill’s menus, dialogs and accessibility labels into Spanish.

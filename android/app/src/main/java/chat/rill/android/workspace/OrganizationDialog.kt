@@ -173,6 +173,9 @@ internal fun OrganizationDialog(panel: OrganizationPanel, settings: Organization
             if (panel.canViewUsage) {
                 ActionButton(stringResource(R.string.usage_title), ready, secondary = true, onClick = settings::openUsage)
             }
+            if (!demo && !session.busy && ready && panel.problem == null && panel.level >= PlanAccess.MIN_LEVEL) {
+                PlanActions(settings.plans, panel.level, panel.revision)
+            }
             if (policy != null) {
                 RetentionRow(policy.organization, policy, panel.canChangeRetention, ready) { editing = true }
                 Text(stringResource(R.string.organization_retention_scope), style = type.bodySmall)
