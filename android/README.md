@@ -674,6 +674,10 @@ Use **Select messages** to quote several loaded messages from one conversation o
 
 Choose **Message tools → Insert emoji**, **Add reaction**, or **Set status → Choose emoji**. Browse categories, search by name or alias (try “thumbs up”), or paste a glyph to find it. Tap a category again to return to All. The composer inserts Unicode characters or `:name:` for custom emoji at the current selection. Reactions you’ve added have an outline; tap again to remove one. If a newer server recognizes a name missing from the picker, use **Try :name: by name** in reaction search.
 
+In **All**, **Frequently used** shows up to six emoji from your confirmed reactions on this account. Each message counts once per emoji. Ties favor newer messages. Reopen the picker after adding or removing a reaction to see the new order. With no matches, **Add reaction** shows the usual **Quick reactions**. Search and individual categories keep their usual order.
+
+Rill uses loaded messages and live updates without extra history requests. It keeps only message IDs and emoji types and codes in memory for up to 256 messages with 16 reactions each. The list rebuilds after a restart. Inactive custom emoji drop out, even if a new image uses the same name.
+
 **Custom emoji** shows the organization’s active emoji. Messages and reactions keep the original image when a name is reused. Images use a still frame where available, with `:name:` as a text fallback. Deactivated emoji stay visible in history.
 
 In a conversation, type a colon and part of an emoji name (such as `:app` or `:thumbs_up`). Tap a suggestion to complete the token at the cursor. Close the list to keep typing, or finish the shortcode yourself with a second colon. The demo also renders complete Unicode names and aliases like `:love:` and `:+1:` in ordinary text. Active custom emoji take precedence for matching shortcodes.

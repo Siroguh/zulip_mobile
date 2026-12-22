@@ -88,6 +88,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, un
         LocalAutoplayImages provides (device.options?.autoplayImages == true),
         LocalPreviewSize provides state.previews.size,
         LocalEmoji provides emoji,
+        LocalEmojiFrequency provides store.emojiFrequency,
         LocalPlaygrounds provides store.playgrounds,
         LocalEmojiStyle provides rememberEmojiStyle(preferences.emojiSet),
         LocalSavedFeatures provides preferences.savedFeatures,

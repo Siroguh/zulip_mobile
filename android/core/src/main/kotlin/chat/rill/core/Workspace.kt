@@ -468,6 +468,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     val updated = pending.changes.apply(snapshot, feed, position)
                     if (pending.changes.incomplete) return@launch
                     val page = updated.copy(messages = updated.messages.withChannelPrivacy(current.subscriptions))
+                    emojiFrequency.record(page.messages)
                     if (position == Position.FirstUnread) cache.rememberUnread(chat, page, current, revision)
                     else cache.rememberPreview(chat, page, revision)
                 } catch (e: CancellationException) {
@@ -501,6 +502,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
 
     private fun updateCache(updates: List<MessageUpdate>) {
+        emojiFrequency.receive(updates)
         restartChanges?.receive(updates)
         previewRequest?.changes?.receive(updates)
         val revised = updates.hasRevisions()
@@ -638,6 +640,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val reports = Reports(client, scope)
     val alerts = AlertWords(client, scope) { cache.queue }
     val emoji = EmojiManager(client, scope)
+    val emojiFrequency = EmojiFrequency(client.me.id)
     val downloads = Downloads(client, scope)
     val uploads = MyUploads(client, scope, cache) { chat, id, view ->
         if (!current.mutesLoaded || chat.mutedDirect(current.mutedUsers)) throw ChatFailure(Problem.Forbidden)
@@ -852,6 +855,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         if (result.state.screen !is Screen.Home) history.addLast(Workspace())
         show(result.state, page, restarting = true)
         if (page != null) {
+            emojiFrequency.record(page.messages)
             if ((current.screen as? Screen.Results)?.inbox == true) resolveInboxNames()
             if (current.feed is Feed.Results && changes.updates.isNotEmpty()) load(silent = true, reconcile = true)
             links.topics.load { page }
@@ -1582,6 +1586,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 launching.value = null
             }
             if (Change.AccessDenied in changes) {
+                emojiFrequency.clear()
                 dismissPreview()
                 links.cancel()
                 profiles.close()
@@ -2016,6 +2021,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                                 val added = changed.filter { current.messages.messageById(it.id) == null }
                                 if (added.isNotEmpty()) links.topics.load { Page(added, false) }
                                 val rows = requireNotNull(writes).apply(page, feed, Position.Latest).messages
+                                if (added.isNotEmpty()) emojiFrequency.record(added.mapNotNull { rows.messageById(it.id) })
                                 current = current.withRevisions(rows.withChannelPrivacy(current.subscriptions))
                                 stopInvalidEdit()
                                 return@launch
@@ -2060,6 +2066,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                             return@launch
                         }
                         val page = received.copy(messages = received.messages.withChannelPrivacy(current.subscriptions))
+                        if (cached == null) emojiFrequency.record(page.messages)
                         if (position == Position.Latest && page.newest) outbox.reconcile(receipts, page)
                         receive?.invoke(page)
                         val jump = searchPosition != null || position is Position.Date || position == Position.FirstUnread ||
@@ -2129,6 +2136,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     outbox.clearDelivered()
                 }
                 if (e is ChatFailure && (e.problem == Problem.Credentials || feed == Feed.Recent && e.problem == Problem.Forbidden)) {
+                    emojiFrequency.clear()
                     dismissPreview()
                     canBookmark = false
                     bookmarks?.remember(null, immediate = true)
@@ -2742,7 +2750,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 val queue = liveQueue
                 client.change(id, change)
                 ensureActive()
-                if (change == MessageChange.Delete) clearAlerts(AlertRemoval(setOf(id)))
+                if (change == MessageChange.Delete) {
+                    emojiFrequency.forget(id)
+                    clearAlerts(AlertRemoval(setOf(id)))
+                }
                 val stars = pending.confirmedStars(id, current.starCount)
                 val live = content != null && queue != null && queue === liveQueue
                 val preview = content != null && pending.awaiting(content)

@@ -3293,6 +3293,80 @@ class WorkspaceTest {
         assertNull(availability.editor.value)
     }
 
+    @Test fun `a late history page cannot restore a removed frequent emoji`() = runTest {
+        val source = Client()
+        val heart = Emoji("heart", "2764")
+        val index = EmojiIndex.topics()
+        source.pageFor = { _, _ ->
+            delay(100)
+            Page(listOf(Message(2, source.me, first, 0, "", false, reactions = listOf(Reaction(heart, 1)))), true)
+        }
+        val store = WorkspaceStore(source, this)
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        assertEquals(heart, store.emojiFrequency.choices(index).single().emoji)
+        store.dispatch(Action.Refresh); runCurrent()
+        store.dispatch(Action.ChangeMessage(2, MessageChange.React(heart, false))); runCurrent()
+        assertTrue(store.emojiFrequency.choices(index).isEmpty())
+        advanceUntilIdle()
+        assertTrue(store.emojiFrequency.choices(index).isEmpty())
+    }
+
+    @Test fun `frequent emoji follow server confirmations and ordered events within one account only`() = runTest {
+        val source = Client()
+        val heart = Emoji("heart", "2764")
+        val rocket = Emoji("rocket", "1f680")
+        val index = EmojiIndex.topics()
+        var reject = true
+        val client = object : ChatClient by source {
+            override suspend fun change(id: Long, change: MessageChange) {
+                delay(100)
+                if (reject) throw ChatFailure(Problem.Network)
+            }
+        }
+        val accounts = Workspaces(this)
+        val store = accounts.open("one", client)
+        val other = accounts.open("two", Client())
+        val sync = store.startRefreshing()
+        runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel)))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        val before = source.fetches
+        fun ranked() = store.emojiFrequency.choices(index).map { it.emoji }
+        fun react(add: Boolean) = store.dispatch(Action.ChangeMessage(2, MessageChange.React(heart, add)))
+        suspend fun events(vararg changes: MessageUpdate) {
+            source.updates.emit(setOf(Change.History, Change.MessageUpdates(changes.toList())))
+            runCurrent()
+        }
+        react(true)
+        assertTrue(ranked().isEmpty())
+        advanceUntilIdle()
+        assertTrue(ranked().isEmpty())
+        reject = false
+        react(true); advanceUntilIdle()
+        assertEquals(listOf(heart), ranked())
+        val echo = MessageUpdate.React(2, Reaction(heart, 1), true)
+        events(echo, echo, MessageUpdate.React(3, Reaction(rocket, 1), true))
+        assertEquals(listOf(rocket, heart), ranked())
+        assertTrue(other.emojiFrequency.choices(index).isEmpty())
+        reject = true
+        react(false); advanceUntilIdle()
+        assertEquals(listOf(rocket, heart), ranked())
+        reject = false
+        react(false)
+        events(echo.copy(add = false), echo)
+        advanceUntilIdle()
+        assertEquals(listOf(rocket, heart), ranked())
+        react(false); advanceUntilIdle()
+        assertEquals(listOf(rocket), ranked())
+        assertEquals(before, source.fetches)
+        sync.cancelAndJoin()
+        accounts.remove(WorkspaceId("one", client.me.id))
+        assertTrue(accounts.open("one", client).emojiFrequency.choices(index).isEmpty())
+        accounts.remove(WorkspaceId("one", client.me.id))
+        accounts.remove(WorkspaceId("two", client.me.id))
+    }
+
     @Test fun `rejected actions roll back only local fields across navigation and live updates`() = runTest {
         val source = Client()
         var reject = true

@@ -21,6 +21,8 @@ import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
 
+internal val LocalEmojiFrequency = staticCompositionLocalOf<EmojiFrequency?> { null }
+
 private val EmojiCategory.label get() = when (this) {
     EmojiCategory.Custom -> R.string.custom_emoji
     EmojiCategory.Smileys -> R.string.emoji_smileys
@@ -72,11 +74,14 @@ internal fun EmojiPicker(close: () -> Unit, selected: Set<Pair<String, String>> 
     val index = emojiIndex(topic)
     val plain = LocalEmojiStyle.current.plain
     val matches = remember(index, query, filter) { index?.search(query, filter).orEmpty() }
-    val quick = remember(index) {
+    // Keep targets in place while the picker is open, even when a reaction is confirmed.
+    val frequency = LocalEmojiFrequency.current
+    val frequent = remember(index, frequency) { if (index == null) emptyList() else frequency?.choices(index).orEmpty() }
+    val quick = if (frequent.isEmpty() && reactByName != null) remember(index) {
         listOf("+1", "heart", "tada", "joy", "eyes", "check").mapNotNull { name ->
             index?.choices?.find { it.category != EmojiCategory.Custom && it.emoji.name == name }
         }
-    }
+    } else emptyList()
     Dialog(close) {
         Surface(shape = MaterialTheme.shapes.large, color = palette.surface) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -113,14 +118,18 @@ internal fun EmojiPicker(close: () -> Unit, selected: Set<Pair<String, String>> 
                                         Text(stringResource(title), Modifier.padding(vertical = 8.dp).semantics { heading() },
                                             style = type.labelMedium, color = palette.onSurfaceVariant)
                                     }
-                                    items(rows, span = { GridItemSpan(if (named || plain) maxLineSpan else 1) }) { row ->
-                                        EmojiCell(row, named || plain, row.emoji.key in selected, reactByName != null) { choose(row) }
+                                    fun showName(row: EmojiChoice) = named || plain || row.category == EmojiCategory.Custom
+                                    items(rows, span = { GridItemSpan(if (showName(it)) maxLineSpan else 1) }) { row ->
+                                        EmojiCell(row, showName(row), row.emoji.key in selected, reactByName != null) { choose(row) }
                                     }
                                 }
                                 if (query.isNotBlank()) section(null, matches, true) else {
-                                    if (reactByName != null && filter == null) section(R.string.quick_emoji, quick, false)
+                                    if (filter == null) {
+                                        if (frequent.isNotEmpty()) section(R.string.frequent_emoji, frequent, false)
+                                        else if (reactByName != null) section(R.string.quick_emoji, quick, false)
+                                    }
                                     for ((kind, rows) in sections) {
-                                        section(if (filter == null) kind.label else null, rows, kind == EmojiCategory.Custom)
+                                        section(if (filter == null) kind.label else null, rows, false)
                                     }
                                 }
                             }

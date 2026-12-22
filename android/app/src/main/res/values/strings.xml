@@ -1018,6 +1018,7 @@
     <string name="search_emoji">Search emoji</string>
     <string name="all_emoji">All</string>
     <string name="quick_emoji">Quick reactions</string>
+    <string name="frequent_emoji">Frequently used</string>
     <string name="emoji_smileys">Smileys and emotion</string>
     <string name="emoji_people">People and body</string>
     <string name="emoji_animals">Animals and nature</string>
