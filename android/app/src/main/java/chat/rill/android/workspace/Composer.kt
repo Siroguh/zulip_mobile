@@ -18,6 +18,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -251,10 +252,10 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
             field.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp)
                 .semantics { contentDescription = hint }.sendKeys(preferences.enterSends) { if (allowed && !busy) submit() },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            textStyle = type.bodyLarge.copy(color = palette.onSurface), cursorBrush = SolidColor(palette.primary),
+            textStyle = messageType.bodyLarge.copy(color = palette.onSurface), cursorBrush = SolidColor(palette.primary),
         ) { inner ->
             Box(Modifier.fillMaxSize()) {
-                if (text.isEmpty()) Text(hint, style = type.bodyLarge, color = palette.onSurfaceVariant)
+                if (text.isEmpty()) Text(hint, style = messageType.bodyLarge, color = palette.onSurfaceVariant)
                 inner()
             }
         }
@@ -332,12 +333,12 @@ internal fun ColumnScope.MessageInput(state: Workspace, store: WorkspaceStore, p
             Spacer(Modifier.width(8.dp))
         } else if (saved != null) {
             Field(value, ::input, stringResource(R.string.saved_content), field.weight(1f),
-                KeyboardOptions.Default, maxLines = 9, enabled = !busy) {}
+                KeyboardOptions.Default, maxLines = 9, enabled = !busy, textStyle = messageType.bodyLarge) {}
         } else if (view == null) {
             MessageField(value, busy, allowed, preferences.enterSends, field.weight(1f), ::input, submit)
         } else {
             Field(value, ::input, stringResource(R.string.message), field.weight(1f).sendKeys(preferences.enterSends, submit),
-                KeyboardOptions.Default, maxLines = 9, enabled = !busy) {}
+                KeyboardOptions.Default, maxLines = 9, enabled = !busy, textStyle = messageType.bodyLarge) {}
         }
     }
 }
@@ -499,10 +500,14 @@ private fun LinkSuggestion(value: TextFieldValue, shortcuts: LinkShortcuts, repl
 @Composable
 private fun MessageField(value: TextFieldValue, sending: Boolean, allowed: Boolean, enterSends: Boolean?, modifier: Modifier, change: (TextFieldValue) -> Unit, send: () -> Unit) {
     val ready = allowed && value.text.isNotBlank() && !sending
+    val style = messageType.bodyLarge
+    // Keep room for the conversation and keyboard. One line would switch Field to single-line input.
+    val lineHeight = with(LocalDensity.current) { style.fontSize.toDp() * style.lineHeight.value }
+    val lines = (144.dp / lineHeight).toInt().coerceIn(2, 6)
     Field(value, change, stringResource(R.string.message),
         modifier.sendKeys(enterSends) { if (ready) send() }
             .padding(start = 2.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
-        keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), maxLines = 6) {
+        keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), maxLines = lines, textStyle = style) {
         SendButton(ready, sending, send)
     }
 }

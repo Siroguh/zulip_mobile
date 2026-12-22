@@ -46,7 +46,7 @@ internal fun MarkdownReview(text: String, rendered: String? = null, lines: Int? 
     val pictures = !local && images && lines == null && LocalReviewImages.current
     var source by remember(text) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
-        if (source) SelectionContainer { Text(text, style = type.bodyMedium, fontFamily = mono) }
+        if (source) SelectionContainer { Text(text, style = messageType.bodyMedium, fontFamily = mono) }
         else key(text, rendered, widgets, pictures, snapshot, destination) {
             val preview by produceState<Pair<MessageBody, MessageWidget?>?>(null) {
                 val render = if (rendered.isNullOrBlank()) snapshot?.invoke(destination) else null
@@ -66,7 +66,7 @@ internal fun MarkdownReview(text: String, rendered: String? = null, lines: Int? 
                         body.blocks.summaryRuns(showStructure = rendered.isNullOrBlank())
                     }, lines)
                     widget != null -> WidgetCard(widget)
-                    body.blocks.isEmpty() -> Text(text, style = type.bodyMedium)
+                    body.blocks.isEmpty() -> Text(text, style = messageType.bodyMedium)
                     else -> CompositionLocalProvider(LocalEditPreview provides true) {
                         SelectionContainer { MessageText(body, organization) }
                     }

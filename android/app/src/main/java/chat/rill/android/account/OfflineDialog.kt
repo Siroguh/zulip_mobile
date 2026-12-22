@@ -97,7 +97,7 @@ internal fun OfflineBody(row: OfflineRow, query: String = "") {
     val widget = row.widget
     when {
         widget != null -> WidgetCard(widget)
-        row.blocks.isEmpty() -> SelectionContainer { Text(highlight(row.text, query), style = type.bodyLarge) }
+        row.blocks.isEmpty() -> SelectionContainer { Text(highlight(row.text, query), style = messageType.bodyLarge) }
         else -> CompositionLocalProvider(LocalMessageQuery provides query) {
             SelectionContainer { key(row.blocks) { BodyBlocks(row.blocks, "") } }
         }
@@ -304,7 +304,8 @@ private fun OfflineEditor(text: String, replies: OfflineReplies, onEdit: (String
     LaunchedEffect(Unit) { focus.requestFocus() }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Field(text, onEdit, stringResource(R.string.offline_reply), Modifier.focusRequester(focus), maxLines = 6)
+        Field(text, onEdit, stringResource(R.string.offline_reply), Modifier.focusRequester(focus), maxLines = 6,
+            textStyle = messageType.bodyLarge)
         DraftPreview(text)
         Text(stringResource(R.string.offline_draft_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
         if (failed) {

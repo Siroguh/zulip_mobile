@@ -97,5 +97,5 @@ private fun RevisionText(text: String, ranges: List<IntRange>, removed: Boolean)
         append(text)
         ranges.forEach { addStyle(style, it.first, it.last + 1) }
     } }
-    SelectionContainer { Text(marked, style = type.bodyMedium) }
+    SelectionContainer { Text(marked, style = messageType.bodyMedium) }
 }

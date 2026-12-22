@@ -52,7 +52,7 @@ internal fun WidgetCard(widget: MessageWidget, message: Message? = null, me: Per
             }, enabled = !busy) { Text(stringResource(widget.kind.editLabel), style = type.labelMedium) }
             ShareWidget(widget)
         }
-        if (widget.title.isNotBlank()) Text(widget.title, Modifier.padding(bottom = 10.dp), style = type.titleMedium)
+        if (widget.title.isNotBlank()) Text(widget.title, Modifier.padding(bottom = 10.dp), style = messageType.titleMedium)
         val scale = widget.voteScale
         if (!widget.poll && widget.items.isNotEmpty()) {
             Text(stringResource(R.string.tasks_completed, widget.completed, widget.items.size),
@@ -70,8 +70,8 @@ internal fun WidgetCard(widget: MessageWidget, message: Message? = null, me: Per
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!widget.poll || interactive) Checkbox(checked, onCheckedChange = null, enabled = !busy)
                     Column {
-                        Text(item.label, style = type.bodyLarge, textDecoration = if (item.completed) TextDecoration.LineThrough else null)
-                        if (item.description.isNotBlank()) Text(item.description, style = type.bodyMedium, color = palette.onSurfaceVariant)
+                        Text(item.label, style = messageType.bodyLarge, textDecoration = if (item.completed) TextDecoration.LineThrough else null)
+                        if (item.description.isNotBlank()) Text(item.description, style = messageType.bodyMedium, color = palette.onSurfaceVariant)
                     }
                 }
                 if (widget.poll && message != null) TextButton({ dispatch(Action.Inspect(message.id, Detail.Voters, item.key)) },
@@ -113,8 +113,10 @@ internal fun WidgetEditor(view: Inspection, widget: MessageWidget?, me: Person, 
     AlertDialog(onDismissRequest = ::close, containerColor = palette.surface,
         title = { Text(stringResource(if (rename) kind.editLabel else kind.addLabel), style = type.titleLarge) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Field(value, { value = it }, stringResource(if (rename) kind.titleLabel else kind.itemLabel), enabled = !busy)
-            if (!rename && !original.poll) Field(description, { description = it }, stringResource(R.string.task_description), enabled = !busy)
+            Field(value, { value = it }, stringResource(if (rename) kind.titleLabel else kind.itemLabel),
+                enabled = !busy, textStyle = messageType.bodyLarge)
+            if (!rename && !original.poll) Field(description, { description = it }, stringResource(R.string.task_description),
+                enabled = !busy, textStyle = messageType.bodyLarge)
             if (duplicate) Text(stringResource(R.string.duplicate_item), color = palette.error)
             if (conflict) Text(stringResource(R.string.widget_changed), color = palette.error)
             state.problem?.let { ProblemText(it) }

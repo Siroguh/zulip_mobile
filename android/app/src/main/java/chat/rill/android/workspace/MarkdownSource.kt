@@ -37,7 +37,7 @@ internal fun MarkdownSource(view: Inspection, text: String, canQuote: Boolean, c
         text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.markdown_select_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
             BasicTextField(value, Modifier.fillMaxWidth().heightIn(min = 48.dp), readOnly = true,
-                textStyle = type.bodyMedium.copy(fontFamily = mono, color = palette.onSurface))
+                textStyle = messageType.bodyMedium.copy(fontFamily = mono, color = palette.onSurface))
             HorizontalDivider(color = palette.outlineVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton({

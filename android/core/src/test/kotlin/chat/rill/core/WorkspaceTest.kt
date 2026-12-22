@@ -20430,6 +20430,60 @@ class WorkspaceTest {
         assertNull(store.state.value.feedAnchor)
     }
 
+    @Test fun `device message typography restores each supported percentage independently`() {
+        assertEquals(MessageTypography(100, 100), MessageTypography.restore(null, null))
+        assertEquals(MessageTypography(100, 125), MessageTypography.restore(-1, 125))
+        assertEquals(MessageTypography(150, 100), MessageTypography.restore(150, 150))
+        for (size in MessageTypography.sizes) for (spacing in MessageTypography.spacings) {
+            assertEquals(MessageTypography(size, spacing), MessageTypography.restore(size, spacing))
+        }
+    }
+
+    @Test fun `message typography previews, rolls back, restarts and resets independently of web appearance`() = runTest {
+        val original = ReadingOptions(Setting.Read.Never, Landing.Unread, Setting.Theme.Dark, autoplayImages = true)
+        val disk = object : ReadPolicyStorage {
+            var value = original
+            var fail = false
+            override suspend fun load() = value
+            override suspend fun save(options: ReadingOptions) {
+                if (fail) error("unavailable")
+                value = options
+            }
+        }
+        val reading = DeviceReading(this, disk)
+        val store = WorkspaceStore(Client(), this, reading)
+        val web = mapOf(Preference.WebFont to Setting.FontSize(12), Preference.WebSpacing to Setting.LineSpacing(158))
+        store.preferences.apply(Change.Preferences(web), false)
+        advanceUntilIdle()
+        assertEquals(MessageTypography(), reading.state.value.options?.messageTypography)
+
+        val larger = MessageTypography(size = 125)
+        reading.messageTypography(larger)
+        assertEquals(larger, reading.state.value.options?.messageTypography)
+        advanceUntilIdle()
+        val adjusted = larger.copy(spacing = 90)
+        disk.fail = true
+        reading.messageTypography(adjusted)
+        assertEquals(adjusted, reading.state.value.options?.messageTypography)
+        advanceUntilIdle()
+        assertEquals(Problem.Storage, reading.state.value.problem)
+        assertEquals(larger, reading.state.value.options?.messageTypography)
+
+        disk.fail = false
+        reading.messageTypography(adjusted)
+        advanceUntilIdle()
+        assertEquals(web, store.preferences.state.value.values)
+        store.preferences.apply(Change.Preferences(mapOf(Preference.WebFont to Setting.FontSize(20))), false)
+        reading.inAppBrowser(true)
+        advanceUntilIdle()
+        val restored = DeviceReading(this, disk)
+        advanceUntilIdle()
+        assertEquals(original.copy(messageTypography = adjusted, inAppBrowser = true), restored.state.value.options)
+        restored.messageTypography(MessageTypography())
+        advanceUntilIdle()
+        assertEquals(original.copy(inAppBrowser = true), disk.value)
+    }
+
     @Test fun `uploaded image autoplay is opt in and independent of web animation preferences`() = runTest {
         val disk = object : ReadPolicyStorage {
             var value = ReadingOptions(inAppBrowser = true)

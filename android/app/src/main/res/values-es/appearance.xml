@@ -5,6 +5,13 @@
     <string name="follow_system">Usar el del sistema</string>
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Oscuro</string>
+    <string name="message_text_size">Tamaño de letra de los mensajes</string>
+    <string name="message_line_spacing">Interlineado de los mensajes</string>
+    <string name="message_text_preview">Vista previa del mensaje</string>
+    <string name="message_text_values">Tamaño de letra: %1$d %%, interlineado: %2$d %%</string>
+    <string name="message_text_sample">¡Hasta mañana!\nLlevaré los bocetos.</string>
+    <string name="message_text_hint">Rill usa el tamaño de letra de Android. Estos ajustes se aplican a todas las cuentas de este dispositivo.</string>
+    <string name="message_text_reset">Restablecer el tamaño y el interlineado de los mensajes</string>
     <string name="web_font_size">Tamaño de letra</string>
     <string name="font_px">%1$d px</string>
     <string name="font_default">%1$d px · Predeterminado</string>

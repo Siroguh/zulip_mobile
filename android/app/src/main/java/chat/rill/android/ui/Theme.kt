@@ -3,12 +3,18 @@ package chat.rill.android.ui
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import chat.rill.android.R
+import chat.rill.core.MessageTypography
 
 // Adapted from OpenCode Mobile's BrandPalette, OpenCodeShapes and OpenCodeTypography.
 private val light = lightColorScheme(
@@ -59,10 +65,30 @@ val palette @Composable get() = MaterialTheme.colorScheme
 val type @Composable get() = MaterialTheme.typography
 val control @Composable get() = MaterialTheme.shapes.medium
 
+private val LocalMessageType = compositionLocalOf { messageStyles(MessageTypography()) }
+internal val messageType @Composable get() = LocalMessageType.current
+
+private fun messageStyles(options: MessageTypography): Typography {
+    // Keep font sizes in sp. Relative leading follows Android's non-linear font scaling, even for headings.
+    val lines = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.Both, LineHeightStyle.Mode.PerLine)
+    fun TextStyle.adjust() = copy(
+        fontSize = (fontSize.value * options.size / 100).sp,
+        lineHeight = (lineHeight.value / fontSize.value * options.spacing / 100).em,
+        lineHeightStyle = lines,
+    )
+    return with(typography) {
+        copy(bodyLarge = bodyLarge.adjust(), bodyMedium = bodyMedium.adjust(), titleSmall = titleSmall.adjust(),
+            titleMedium = titleMedium.adjust(), titleLarge = titleLarge.adjust(), headlineMedium = headlineMedium.adjust())
+    }
+}
+
 @Composable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-fun RillTheme(useDark: Boolean, content: @Composable () -> Unit) {
+fun RillTheme(useDark: Boolean, messages: MessageTypography? = null, content: @Composable () -> Unit) {
+    val styles = remember(messages) { messageStyles(messages ?: MessageTypography()) }
     MaterialExpressiveTheme(colorScheme = if (useDark) dark else light, typography = typography, shapes = shapes) {
-        Surface(color = palette.surface) { ProvideTextStyle(type.bodyLarge, content) }
+        CompositionLocalProvider(LocalMessageType provides styles) {
+            Surface(color = palette.surface) { ProvideTextStyle(type.bodyLarge, content) }
+        }
     }
 }

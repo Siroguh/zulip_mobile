@@ -1,5 +1,6 @@
 package chat.rill.android.workspace
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -7,6 +8,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
@@ -36,6 +41,7 @@ internal fun AppearanceDialog(state: PreferenceState, set: (Preference, Setting)
             Text(stringResource(R.string.read_device), style = type.titleMedium, color = palette.onSurface)
             device.options?.let {
                 SelectSetting(R.string.color_theme, it.theme, Setting.Theme.entries, ready, { theme -> theme.description() }, reading::theme)
+                MessageTextSettings(it.messageTypography, ready, reading::messageTypography)
                 Option(it.autoplayImages, R.string.autoplay_images, ready, reading::autoplayImages)
                 Text(stringResource(R.string.autoplay_images_hint), style = type.bodySmall, color = palette.onSurfaceVariant)
             }
@@ -57,4 +63,33 @@ internal fun AppearanceDialog(state: PreferenceState, set: (Preference, Setting)
                 }
             }
         } }, confirmButton = { TextButton(close, enabled = ready) { Text(stringResource(R.string.close)) } })
+}
+
+@Composable
+private fun MessageTextSettings(value: MessageTypography, enabled: Boolean, change: (MessageTypography) -> Unit) {
+    val percent: @Composable (Int) -> String = {
+        stringResource(if (it == 100) R.string.spacing_default else R.string.spacing_percent, it)
+    }
+    HorizontalDivider(color = palette.outlineVariant)
+    SelectSetting(R.string.message_text_size, value.size, MessageTypography.sizes, enabled, percent) {
+        change(value.copy(size = it))
+    }
+    SelectSetting(R.string.message_line_spacing, value.spacing, MessageTypography.spacings, enabled, percent) {
+        change(value.copy(spacing = it))
+    }
+    val description = stringResource(R.string.message_text_values, value.size, value.spacing)
+    Column(Modifier.fillMaxWidth().border(1.dp, palette.outlineVariant, control).padding(12.dp)
+        .semantics(mergeDescendants = true) {
+            liveRegion = LiveRegionMode.Polite
+            stateDescription = description
+        }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.message_text_preview), style = type.labelMedium, color = palette.onSurfaceVariant)
+        Text(stringResource(R.string.message_text_sample), style = messageType.bodyLarge, color = palette.onSurface)
+    }
+    Text(stringResource(R.string.message_text_hint), Modifier.padding(top = 8.dp),
+        style = type.bodySmall, color = palette.onSurfaceVariant)
+    TextButton({ change(MessageTypography()) }, enabled = enabled && value != MessageTypography()) {
+        Text(stringResource(R.string.message_text_reset))
+    }
+    HorizontalDivider(color = palette.outlineVariant)
 }

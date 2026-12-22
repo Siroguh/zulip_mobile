@@ -9,7 +9,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontStyle
@@ -70,7 +72,7 @@ internal fun SummaryText(source: List<Run>, lines: Int, modifier: Modifier = Mod
             markMatches(query, colors)
         }
     }
-    Text(text, modifier, color = color, style = type.bodyMedium, maxLines = lines, overflow = TextOverflow.Ellipsis,
+    Text(text, modifier, color = color, style = messageType.bodyMedium, maxLines = lines, overflow = TextOverflow.Ellipsis,
         inlineContent = unicodeImages(runs) + math.mapKeys { "math:${it.key}" })
 }
 
@@ -106,19 +108,23 @@ private fun AnnotatedString.Builder.appendDisplay(run: Run, index: Int, theme: E
 
 @Composable
 internal fun BodyBlocks(blocks: List<Block>, organization: String, alerts: List<String> = emptyList()) {
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    // At large font sizes even a short inline formula may need its own scrollable row.
+    val hasMath = remember(blocks) { blocks.any { it is Block.Paragraph && it.spans.any { span -> span.math != null } } }
+    var width by remember { mutableIntStateOf(0) }
+    val viewport = if (hasMath) Modifier.fillMaxWidth().onSizeChanged { width = it.width } else Modifier
+    Column(viewport, verticalArrangement = Arrangement.spacedBy(7.dp)) {
         for (block in blocks) when (block) {
             is Block.Paragraph -> {
                 val style = when (block.heading) {
-                    0 -> type.bodyLarge
-                    1 -> type.headlineMedium
-                    2 -> type.titleLarge
-                    else -> type.titleMedium
+                    0 -> messageType.bodyLarge
+                    1 -> messageType.headlineMedium
+                    2 -> messageType.titleLarge
+                    else -> messageType.titleMedium
                 }
                 var start = 0
                 for ((index, span) in block.spans.withIndex()) {
                     val math = span.math ?: continue
-                    if (span.href != null || !math.needsRow()) continue
+                    if (span.href != null || !math.needsRow(width, style.fontSize)) continue
                     if (index > start) RichText(block.spans.subList(start, index), organization, alerts, style = style)
                     DisplayMath(math)
                     start = index + 1
@@ -129,7 +135,7 @@ internal fun BodyBlocks(blocks: List<Block>, organization: String, alerts: List<
             is Block.ImagePreview -> if (!LocalReadOnly.current) MessageImage(block.image, organization)
             is Block.LinkPreview -> if (!LocalReadOnly.current) LinkCard(block, organization)
             is Block.Item -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(block.marker, style = type.bodyLarge, color = palette.onSurfaceVariant)
+                Text(block.marker, style = messageType.bodyLarge, color = palette.onSurfaceVariant)
                 BodyBlocks(block.body, organization, alerts)
             }
             is Block.Quote -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -146,7 +152,7 @@ internal fun BodyBlocks(blocks: List<Block>, organization: String, alerts: List<
                     val action = stringResource(if (open) R.string.hide_spoiler else R.string.show_spoiler)
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = action) { open = !open }
                         .padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(block.header.ifBlank { stringResource(R.string.spoiler) }, Modifier.weight(1f), style = type.titleSmall)
+                        Text(block.header.ifBlank { stringResource(R.string.spoiler) }, Modifier.weight(1f), style = messageType.titleSmall)
                         Symbol(if (open) R.drawable.ms_arrow_upward else R.drawable.ms_chevron_right, color = palette.onSurfaceVariant)
                     }
                     if (open) {
@@ -177,19 +183,21 @@ private fun LinkCard(block: Block.LinkPreview, organization: String) {
             remember(block, organization) { LinkedMedia.from(block, organization) }?.let { LinkedPicture(it) }
         }
         Text(styled(listOf(Run(title, href = block.href)), organization, emptyList()),
-            style = type.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        if (block.description.isNotBlank()) Text(block.description, style = type.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            style = messageType.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        if (block.description.isNotBlank()) Text(block.description, style = messageType.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
 private fun MessageTable(table: Block.Table, organization: String, alerts: List<String>) {
-    val widths = remember(table) {
+    val font = messageType.bodyMedium.fontSize
+    val scale = with(LocalDensity.current) { font.toDp().value } / type.bodyMedium.fontSize.value
+    val widths = remember(table, scale) {
         val columns = IntArray(table.rows.maxOf { it.size })
         for (row in table.rows) row.forEachIndexed { index, cell ->
             columns[index] = maxOf(columns[index], cell.spans.sumOf { it.text.length })
         }
-        columns.map { (it * 8 + 28).coerceIn(80, 224).dp }
+        columns.map { (it * 8 + 28).coerceIn(80, 224).dp * scale }
     }
     Row(Modifier.fillMaxWidth().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.table), Modifier.weight(1f), style = type.labelMedium, color = palette.onSurfaceVariant)
@@ -200,7 +208,7 @@ private fun MessageTable(table: Block.Table, organization: String, alerts: List<
             if (index > 0) HorizontalDivider(color = palette.outlineVariant, modifier = Modifier.width(widths.fold(0.dp) { a, b -> a + b }))
             Row {
                 row.forEachIndexed { col, cell ->
-                    val style = if (cell.header) type.titleSmall else type.bodyMedium
+                    val style = if (cell.header) messageType.titleSmall else messageType.bodyMedium
                     val alignment = when (table.alignments.getOrNull(col)) {
                         TableAlignment.Left -> TextAlign.Left
                         TableAlignment.Center -> TextAlign.Center

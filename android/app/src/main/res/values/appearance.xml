@@ -5,6 +5,13 @@
     <string name="follow_system">Follow system</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="message_text_size">Message text size</string>
+    <string name="message_line_spacing">Message line spacing</string>
+    <string name="message_text_preview">Message preview</string>
+    <string name="message_text_values">Text size %1$d%%, line spacing %2$d%%</string>
+    <string name="message_text_sample">See you tomorrow!\nI’ll bring the sketches.</string>
+    <string name="message_text_hint">Rill uses your Android font size. These adjustments apply to all accounts on this device.</string>
+    <string name="message_text_reset">Reset message text size and spacing</string>
     <string name="web_font_size">Font size</string>
     <string name="font_px">%1$d px</string>
     <string name="font_default">%1$d px · Default</string>

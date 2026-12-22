@@ -69,7 +69,7 @@ internal fun CodeBlock(block: Block.Code) {
         val source = @Composable {
             val viewport = if (wrap) Modifier else Modifier.horizontalScroll(rememberScrollState())
             Text(text, viewport.padding(12.dp), softWrap = wrap, color = colors.onSurface, fontFamily = mono,
-                style = type.bodyMedium.copy(textDirection = TextDirection.Ltr))
+                style = messageType.bodyMedium.copy(textDirection = TextDirection.Ltr))
         }
         if (diagram) Diagram(block, rendered, source) else source()
     }

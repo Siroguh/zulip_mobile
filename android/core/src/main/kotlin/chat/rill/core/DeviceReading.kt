@@ -13,9 +13,22 @@ enum class Landing(val code: Int) {
     }
 }
 
+/** Percentages of Rill's type scale, independent of the web client's pixel sizes and line heights. */
+data class MessageTypography(val size: Int = 100, val spacing: Int = 100) {
+    init { require(size in sizes && spacing in spacings) }
+
+    companion object {
+        val sizes = listOf(90, 100, 110, 125, 150)
+        val spacings = listOf(90, 100, 110, 125)
+
+        fun restore(size: Int?, spacing: Int?) = MessageTypography(
+            sizes.find { it == size } ?: 100, spacings.find { it == spacing } ?: 100)
+    }
+}
+
 data class ReadingOptions(val policy: Setting.Read = Setting.Read.Always, val landing: Landing = Landing.Newest,
                           val theme: Setting.Theme = Setting.Theme.System, val inAppBrowser: Boolean = false,
-                          val autoplayImages: Boolean = false)
+                          val autoplayImages: Boolean = false, val messageTypography: MessageTypography = MessageTypography())
 
 interface ReadPolicyStorage {
     suspend fun load(): ReadingOptions
@@ -46,6 +59,7 @@ class DeviceReading(private val scope: CoroutineScope, private val storage: Read
     fun theme(theme: Setting.Theme) = save { copy(theme = theme) }
     fun inAppBrowser(enabled: Boolean) = save { copy(inAppBrowser = enabled) }
     fun autoplayImages(enabled: Boolean) = save { copy(autoplayImages = enabled) }
+    fun messageTypography(value: MessageTypography) = save { copy(messageTypography = value) }
 
     private fun save(change: ReadingOptions.() -> ReadingOptions) {
         val current = mutable.value

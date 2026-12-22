@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import chat.rill.core.ReadPolicyStorage
 import chat.rill.core.Landing
+import chat.rill.core.MessageTypography
 import chat.rill.core.ReadingOptions
 import chat.rill.core.Setting
 import kotlinx.coroutines.flow.first
@@ -18,6 +19,8 @@ internal class DevicePreferences(private val context: Context) : ReadPolicyStora
     private val read = intPreferencesKey("read_on_scroll")
     private val landing = intPreferencesKey("feed_landing")
     private val theme = intPreferencesKey("color_theme")
+    private val messageSize = intPreferencesKey("message_size_percent")
+    private val messageSpacing = intPreferencesKey("message_spacing_percent")
     private val inAppBrowser = booleanPreferencesKey("in_app_browser")
     private val autoplayImages = booleanPreferencesKey("autoplay_images")
 
@@ -45,7 +48,8 @@ internal class DevicePreferences(private val context: Context) : ReadPolicyStora
         return ReadingOptions(Setting.Read.entries.find { it.code == code } ?: Setting.Read.Never,
             Landing.entries.find { it.code == values[landing] } ?: Landing.Newest,
             Setting.Theme.entries.find { it.code == values[theme] } ?: Setting.Theme.System,
-            inAppBrowser = values[inAppBrowser] == true, autoplayImages = values[autoplayImages] == true)
+            inAppBrowser = values[inAppBrowser] == true, autoplayImages = values[autoplayImages] == true,
+            messageTypography = MessageTypography.restore(values[messageSize], values[messageSpacing]))
     }
 
     override suspend fun save(options: ReadingOptions) {
@@ -53,6 +57,8 @@ internal class DevicePreferences(private val context: Context) : ReadPolicyStora
             it[read] = options.policy.code
             it[landing] = options.landing.code
             it[theme] = options.theme.code
+            it[messageSize] = options.messageTypography.size
+            it[messageSpacing] = options.messageTypography.spacing
             it[inAppBrowser] = options.inAppBrowser
             it[autoplayImages] = options.autoplayImages
         }

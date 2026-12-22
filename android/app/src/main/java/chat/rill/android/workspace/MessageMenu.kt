@@ -211,7 +211,7 @@ internal fun InspectionDialog(view: Inspection, state: Workspace, dispatch: (Act
             when (val info = view.info) {
                 null -> CircularProgressIndicator(Modifier.size(24.dp).align(Alignment.CenterHorizontally))
                 is MessageInfo.Widget, is MessageInfo.History, is MessageInfo.Readers -> Unit
-                is MessageInfo.Source -> SelectionContainer { Text(info.text, style = type.bodyMedium, fontFamily = mono) }
+                is MessageInfo.Source -> SelectionContainer { Text(info.text, style = messageType.bodyMedium, fontFamily = mono) }
             }
             state.problem?.let { ProblemText(it) }
         } },

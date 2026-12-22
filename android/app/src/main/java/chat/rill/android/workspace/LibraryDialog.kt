@@ -92,7 +92,7 @@ internal fun LibraryDialog(store: WorkspaceStore, library: Library, chat: Conver
                             if (editing.titleLength > SNIPPET_TITLE_LIMIT) LengthError(SNIPPET_TITLE_LIMIT)
                             else MessageCounter(editing.titleLength, SNIPPET_TITLE_LIMIT)
                             Field(editing.text, { library.edit(editing.copy(text = it)) }, stringResource(R.string.saved_content),
-                                maxLines = 10, enabled = !state.busy)
+                                maxLines = 10, enabled = !state.busy, textStyle = messageType.bodyLarge)
                             MessageCounter(editing.contentLength, features.messageLimit)
                             DraftPreview(editing.text, destination = chat)
                         } else if (editing is SavedText.Draft) {

@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
                 val bars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
                 window.insetsController?.setSystemBarsAppearance(if (dark) 0 else bars, bars)
             }
-            RillTheme(dark) {
+            RillTheme(dark, device.options?.messageTypography) {
                 Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
                     val store = session.workspace
                     if (session.preview != null) LaunchScreen(requireNotNull(session.preview), session.accounts.first(), session.offlineFiles, model::dismissPreview)

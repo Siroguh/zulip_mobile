@@ -28,7 +28,7 @@ internal fun WidgetComposer(kind: WidgetKind, close: () -> Unit, insert: (String
     AlertDialog(onDismissRequest = close, containerColor = palette.surface,
         title = { Text(stringResource(kind.createLabel), style = type.titleLarge) },
         text = { Column(Modifier.fillMaxWidth().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Field(title, { title = it }, stringResource(kind.titleLabel))
+            Field(title, { title = it }, stringResource(kind.titleLabel), textStyle = messageType.bodyLarge)
             rows.forEachIndexed { index, row -> key(row) {
                 var item by row
                 HorizontalDivider(color = palette.outlineVariant)
@@ -42,9 +42,11 @@ internal fun WidgetComposer(kind: WidgetKind, close: () -> Unit, insert: (String
                     }
                     Tool(R.drawable.ms_close, stringResource(R.string.item_remove, index + 1)) { rows.removeAt(index) }
                 }
-                Field(item.label, { item = item.copy(label = it) }, stringResource(kind.itemLabel) + " ${index + 1}")
+                Field(item.label, { item = item.copy(label = it) }, stringResource(kind.itemLabel) + " ${index + 1}",
+                    textStyle = messageType.bodyLarge)
                 if (kind == WidgetKind.Tasks) {
-                    Field(item.description, { item = item.copy(description = it) }, stringResource(R.string.task_description))
+                    Field(item.description, { item = item.copy(description = it) }, stringResource(R.string.task_description),
+                        textStyle = messageType.bodyLarge)
                     if (": " in item.label.trim()) Text(stringResource(R.string.task_separator), color = palette.error)
                 }
             } }

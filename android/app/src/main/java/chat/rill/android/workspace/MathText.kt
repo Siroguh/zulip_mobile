@@ -18,9 +18,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.MathExpression
@@ -32,7 +32,12 @@ private fun MathLayout.fitsInline(math: MathExpression) = width in .01f..10f && 
     '\n' !in math.source && '\r' !in math.source
 
 @Composable
-internal fun MathExpression.needsRow(): Boolean = display || remember(this) { layout?.layout()?.fitsInline(this) == false }
+internal fun MathExpression.needsRow(widthPx: Int, fontSize: TextUnit): Boolean {
+    if (display) return true
+    val formula = remember(this) { layout?.layout() } ?: return false
+    val em = with(LocalDensity.current) { fontSize.toPx() }
+    return !formula.fitsInline(this) || widthPx > 0 && formula.width * em > widthPx
+}
 
 @Composable
 internal fun inlineMath(spans: List<Run>): Map<Int, InlineTextContent> {
@@ -54,7 +59,7 @@ internal fun inlineMath(spans: List<Run>): Map<Int, InlineTextContent> {
 @Composable
 private fun equationLayout(math: MathExpression): MathLayout? {
     val layout = remember(math) { math.layout?.layout() }
-    val em = with(LocalDensity.current) { 20.sp.toPx() }
+    val em = with(LocalDensity.current) { messageType.headlineMedium.fontSize.toPx() }
     return layout?.takeIf { it.width * em in 1f..12000f && it.height * em in 1f..4000f }
 }
 
@@ -62,13 +67,13 @@ private fun equationLayout(math: MathExpression): MathLayout? {
 private fun Equation(math: MathExpression, modifier: Modifier, layout: MathLayout?) {
     val color = LocalContentColor.current.toArgb()
     val density = LocalDensity.current
-    val em = with(density) { 20.sp.toPx() }
+    val em = with(density) { messageType.headlineMedium.fontSize.toPx() }
     var viewport by remember { mutableIntStateOf(0) }
     Column(modifier.onSizeChanged { viewport = it.width }.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp)
         .semantics { contentDescription = math.source }, horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(9.dp)) {
         if (layout == null) {
-            Text(math.source, style = type.bodyMedium, fontFamily = mono)
+            Text(math.source, style = messageType.bodyMedium, fontFamily = mono)
         } else {
             val rows = remember(layout, viewport, em) { requireNotNull(math.layout).lines(layout, viewport / em) }
             for (line in rows) {
@@ -120,7 +125,7 @@ internal fun MathSource(math: MathExpression, close: () -> Unit) {
         } },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (layout != null) Equation(math, Modifier.fillMaxWidth(), layout)
-            SelectionContainer { Text(math.source, fontFamily = mono, style = type.bodyMedium) }
+            SelectionContainer { Text(math.source, fontFamily = mono, style = messageType.bodyMedium) }
             if (failed) Text(stringResource(R.string.copy_error), color = palette.error, style = type.bodySmall)
             ActionButton(stringResource(R.string.copy_for_zulip)) { copy(math.markdown) }
             ActionButton(stringResource(R.string.copy_latex), secondary = true) { copy(math.source) }

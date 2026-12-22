@@ -104,7 +104,7 @@
 - [x] Select and delete multiple server drafts without disabling draft synchronization.
 - [x] Open personal settings, organization settings, invitations and help from Zulip links.
 - [x] Preview and choose a notification sound for each account on this phone.
-- [ ] Adjust message text size and line spacing in Rill.
+- [x] Adjust message text size and line spacing in Rill.
 - [ ] Browse web-public channels and topics as a spectator before signing in.
 - [ ] Show the organization icon and description beside its name before sign-in.
 - [ ] Export a personal zuliprc file after verifying the account holder’s identity.

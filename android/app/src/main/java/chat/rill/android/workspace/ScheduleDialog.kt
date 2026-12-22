@@ -75,7 +75,7 @@ private fun DeliveryEditor(item: Delivery, busy: Boolean, store: WorkspaceStore,
         if (!reminder || features.notes) {
             if (!busy) (item.target as? DeliveryTarget.Message)?.let { AudienceNotice(store, workspace, it.chat, item.content) }
             if (reminder) Field(item.content, { edit(item.copy(content = it)) }, stringResource(R.string.reminder_note),
-                maxLines = 6, enabled = !busy)
+                maxLines = 6, enabled = !busy, textStyle = messageType.bodyLarge)
             else composer?.let { SavedMessageInput(store, it, busy) }
             if (!reminder) MessageCounter(item.content.messageLength(), features.messageLimit)
             else features.noteLimit?.let { limit ->
