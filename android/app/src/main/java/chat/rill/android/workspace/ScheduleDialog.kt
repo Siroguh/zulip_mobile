@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -14,14 +15,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.*
 import java.time.*
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 internal val ScheduleKind.label get() = when (this) {
     ScheduleKind.Messages -> R.string.scheduled_messages
@@ -35,10 +37,16 @@ private fun Delivery.label() = when (val to = target) {
 }
 
 @Composable
-private fun DeliveryEditor(item: Delivery, busy: Boolean, store: WorkspaceStore, workspace: Workspace, edit: (Delivery) -> Unit) {
+private fun DeliveryEditor(item: Delivery, busy: Boolean, store: WorkspaceStore, workspace: Workspace, now: ZonedDateTime, edit: (Delivery) -> Unit) {
     val context = LocalContext.current
-    val instant = Instant.ofEpochSecond(item.at).atZone(ZoneId.systemDefault())
+    val instant = Instant.ofEpochSecond(item.at).atZone(now.zone)
     val clock = LocalClock.current
+    var adjusted by remember(item.id, item.target) { mutableStateOf(false) }
+    fun custom(local: LocalDateTime) {
+        val selected = ZonedDateTime.ofLocal(local, instant.zone, instant.offset)
+        adjusted = selected.toLocalDateTime() != local
+        edit(item.copy(at = selected.toEpochSecond()))
+    }
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(item.label(), style = type.titleSmall, color = palette.onSurface)
         val reminder = item.target is DeliveryTarget.Reminder
@@ -65,21 +73,39 @@ private fun DeliveryEditor(item: Delivery, busy: Boolean, store: WorkspaceStore,
             OutlinedButton({
                 DatePickerDialog(context, { _, year, month, day ->
                     val date = LocalDate.of(year, month + 1, day)
-                    edit(item.copy(at = date.atTime(instant.toLocalTime()).atZone(instant.zone).toEpochSecond()))
+                    custom(date.atTime(instant.toLocalTime()))
                 }, instant.year, instant.monthValue - 1, instant.dayOfMonth).show()
-            }, shape = control, enabled = !busy) {
-                Text(instant.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)), style = type.labelMedium)
+            }, Modifier.heightIn(min = 48.dp), shape = control, enabled = !busy) {
+                Text(clock.day(instant.toLocalDate()), style = type.labelMedium)
             }
             OutlinedButton({
                 TimePickerDialog(context, { _, hour, minute ->
-                    edit(item.copy(at = instant.with(LocalTime.of(hour, minute)).toEpochSecond()))
+                    custom(instant.toLocalDate().atTime(hour, minute))
                 }, instant.hour, instant.minute, clock.use24).show()
-            }, shape = control, enabled = !busy) {
+            }, Modifier.heightIn(min = 48.dp), shape = control, enabled = !busy) {
                 Text(clock.time.format(instant), style = type.labelMedium)
             }
         }
-        Text(instant.zone.id, style = type.labelSmall)
-        if (item.at <= Instant.now().epochSecond) Text(stringResource(R.string.future_time), style = type.bodySmall, color = palette.error)
+        Text("${instant.zone.id} · UTC${instant.offset.id.removeSuffix("Z")}", style = type.labelSmall)
+        val warning = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+        if (adjusted) Text(stringResource(R.string.schedule_clock_change, clock.global(instant)), warning, style = type.bodySmall, color = palette.error)
+        if (item.at <= now.toEpochSecond()) Text(stringResource(R.string.future_time), warning, style = type.bodySmall, color = palette.error)
+        val suggestions = remember(now) { scheduleSuggestions(now) }
+        Column(Modifier.selectableGroup()) {
+            for ((preset, time) in suggestions) key(time) {
+                val label = stringResource(when (preset) {
+                    SchedulePreset.ThisMorning -> R.string.schedule_this_morning
+                    SchedulePreset.ThisAfternoon -> R.string.schedule_this_afternoon
+                    SchedulePreset.TomorrowMorning -> R.string.schedule_tomorrow_morning
+                    SchedulePreset.TomorrowAfternoon -> R.string.schedule_tomorrow_afternoon
+                    SchedulePreset.MondayMorning -> R.string.schedule_monday_morning
+                })
+                RuleChoice("$label\n${clock.global(time)}", item.at == time.toEpochSecond(), !busy) {
+                    adjusted = false
+                    edit(item.copy(at = time.toEpochSecond()))
+                }
+            }
+        }
     }
 }
 
@@ -90,6 +116,7 @@ internal fun ScheduleDialog(store: WorkspaceStore, workspace: Workspace) {
     val state = current ?: return
     val features = LocalSavedFeatures.current
     val editing = state.editing
+    val now = if (editing == null) ZonedDateTime.now() else currentMinute().atZone(ZoneId.systemDefault())
     val chat = (editing?.target as? DeliveryTarget.Message)?.chat
     val issue = workspace.topicIssue(chat)
     val posting = workspace.postingIssue(chat)
@@ -151,13 +178,13 @@ internal fun ScheduleDialog(store: WorkspaceStore, workspace: Workspace) {
             (posting ?: state.posting)?.let { PostingNotice(it) }
             if (moved) Text(stringResource(R.string.moved_schedule), color = palette.error, style = type.bodySmall)
             when {
-                confirmed != null -> Text("${confirmed.label()}\n${timeLabel(confirmed.at, true)}")
-                editing != null -> DeliveryEditor(editing, state.busy, store, workspace, schedule::edit)
+                confirmed != null -> Text("${confirmed.label()}\n${LocalClock.current.exact(confirmed.at)}")
+                editing != null -> DeliveryEditor(editing, state.busy, store, workspace, now, schedule::edit)
                 else -> Deliveries(state, schedule::refresh, schedule::edit, schedule::original, { reclaiming = it }) { deleting = it }
             }
         } }, confirmButton = {
             when {
-                editing != null -> TextButton(schedule::save, enabled = features.canSchedule(editing) && issue == null && posting == null && !moved && !state.busy && editing.at > Instant.now().epochSecond &&
+                editing != null -> TextButton(schedule::save, enabled = features.canSchedule(editing) && issue == null && posting == null && !moved && !state.busy && editing.at > now.toEpochSecond() &&
                     (editing.kind == ScheduleKind.Reminders || editing.content.isNotBlank())) {
                     Text(stringResource(if (editing.id == null) R.string.schedule else R.string.save))
                 }

@@ -96,7 +96,7 @@
 - [x] Add or remove multiple reactions without closing the emoji picker.
 - [ ] Find and open an image or video in a conversation without paging through each attachment.
 - [ ] Preview linked images and video thumbnails through the organization’s media proxy.
-- [ ] Schedule messages and reminders for common times such as tomorrow morning in one tap.
+- [x] Schedule messages and reminders for common times such as tomorrow morning in one tap.
 - [ ] Undo scheduling from the confirmation and restore the message to the composer.
 - [ ] Change the channel, topic or DM recipients of a scheduled message without cancelling it.
 - [ ] Use the full formatting and attachment tools when editing scheduled messages and server drafts.

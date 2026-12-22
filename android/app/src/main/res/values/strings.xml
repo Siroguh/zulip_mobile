@@ -1425,6 +1425,12 @@
     <string name="original_unavailable">Couldn’t open the original message.</string>
     <string name="hide_source">Hide Markdown</string>
     <string name="schedule">Schedule</string>
+    <string name="schedule_this_morning">This morning</string>
+    <string name="schedule_this_afternoon">This afternoon</string>
+    <string name="schedule_tomorrow_morning">Tomorrow morning</string>
+    <string name="schedule_tomorrow_afternoon">Tomorrow afternoon</string>
+    <string name="schedule_monday_morning">Monday morning</string>
+    <string name="schedule_clock_change">The clock jumps forward past that time. Review the adjusted time: %1$s.</string>
     <string name="scheduled">Scheduled</string>
     <string name="edit_scheduled">Edit scheduled message</string>
     <string name="cancel_delivery">Cancel this delivery?</string>

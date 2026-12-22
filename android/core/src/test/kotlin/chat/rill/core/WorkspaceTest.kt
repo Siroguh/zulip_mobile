@@ -9,6 +9,7 @@ import org.junit.Test
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneId
+import java.time.ZonedDateTime
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class WorkspaceTest {
@@ -16587,6 +16588,46 @@ class WorkspaceTest {
         assertNull(saved.single().unconfirmedSchedule)
         assertEquals("Check me", restored.state.value.draft)
         assertEquals(1, attempts)
+        assertEquals(0, client.sends)
+    }
+
+    @Test fun `a suggested time only edits the delivery and expires even while checking posting permission`() = runTest {
+        val now = ZonedDateTime.parse("2025-03-29T22:00+01:00[Europe/Madrid]")
+        val at = scheduleSuggestions(now).getValue(SchedulePreset.TomorrowMorning).toEpochSecond()
+        var clock = now.toEpochSecond()
+        val client = Client()
+        val schedule = Schedule(client, this, { SavedFeatures(415) }, BroadcastChecks(client, this) { Workspace() },
+            WorkspaceCache(), now = { clock }, postingIssue = { clock = at; null }, reclaim = { null },
+            navigate = { _, _ -> error("Unexpected navigation") }, submitted = { _, _ -> error("Unexpected draft removal") })
+        schedule.create(DeliveryTarget.Reminder(109), "Review")
+        val reminder = schedule.state.value!!.editing!!.copy(at = at)
+        schedule.edit(reminder)
+        advanceUntilIdle()
+        assertEquals(0, client.scheduled)
+        assertEquals(reminder, schedule.state.value!!.editing)
+        schedule.save()
+        advanceUntilIdle()
+        assertEquals(reminder.copy(id = 15), schedule.state.value!!.confirmed)
+        assertEquals(1, client.scheduled)
+
+        val message = Delivery(DeliveryTarget.Message(first), "Later", at + 60, id = 15)
+        client.deliveries = listOf(message)
+        schedule.open(ScheduleKind.Messages)
+        advanceUntilIdle()
+        schedule.edit(message)
+        schedule.edit(message.copy(at = at))
+        assertEquals(listOf(message), schedule.state.value!!.items)
+        schedule.save()
+        advanceUntilIdle()
+        assertEquals(message.copy(at = at), schedule.state.value!!.editing)
+        assertFalse(schedule.state.value!!.busy)
+        assertEquals(1, client.scheduled)
+        val custom = message.copy(at = at + 120)
+        schedule.edit(custom)
+        schedule.save()
+        advanceUntilIdle()
+        assertEquals(listOf(custom), schedule.state.value!!.items)
+        assertEquals(2, client.scheduled)
         assertEquals(0, client.sends)
     }
 

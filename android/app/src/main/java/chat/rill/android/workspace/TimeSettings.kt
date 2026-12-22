@@ -71,7 +71,7 @@ internal fun timeLabel(timestamp: Long, full: Boolean = false) =
     LocalClock.current.label(Instant.ofEpochSecond(timestamp).atZone(ZoneId.systemDefault()), full)
 
 @Composable
-private fun currentMinute(): Instant {
+internal fun currentMinute(): Instant {
     val context = LocalContext.current
     var now by remember { mutableStateOf(Instant.now()) }
     LifecycleResumeEffect(context) {

@@ -2,8 +2,35 @@ package chat.rill.core
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.ZonedDateTime
+import java.time.temporal.TemporalAdjusters
 
 enum class ScheduleKind { Messages, Reminders }
+
+enum class SchedulePreset { ThisMorning, ThisAfternoon, TomorrowMorning, TomorrowAfternoon, MondayMorning }
+
+/** Match Zulip's suggested times and five-minute margin. Custom deliveries can be sooner. */
+fun scheduleSuggestions(now: ZonedDateTime): Map<SchedulePreset, ZonedDateTime> = buildMap {
+    val today = now.toLocalDate()
+    val tomorrow = today.plusDays(1)
+    val cutoff = now.plusMinutes(5)
+    fun suggest(preset: SchedulePreset, date: LocalDate, hour: Int) {
+        val local = date.atTime(hour, 0)
+        // Never silently move a preset into another hour or day across a clock change.
+        val offset = now.zone.rules.getValidOffsets(local).singleOrNull() ?: return
+        val time = ZonedDateTime.ofStrict(local, offset, now.zone)
+        if (time.isAfter(cutoff)) put(preset, time)
+    }
+    suggest(SchedulePreset.ThisMorning, today, 9)
+    suggest(SchedulePreset.ThisAfternoon, today, 16)
+    suggest(SchedulePreset.TomorrowMorning, tomorrow, 9)
+    suggest(SchedulePreset.TomorrowAfternoon, tomorrow, 16)
+    if (today.dayOfWeek == DayOfWeek.FRIDAY || today.dayOfWeek == DayOfWeek.SATURDAY) {
+        suggest(SchedulePreset.MondayMorning, today.with(TemporalAdjusters.next(DayOfWeek.MONDAY)), 9)
+    }
+}
 
 sealed interface DeliveryTarget {
     data class Message(val chat: Conversation) : DeliveryTarget
@@ -191,6 +218,7 @@ class Schedule internal constructor(
                 if (reviewed && version != broadcasts.permissionVersion) return@run state.copy(posting = PostingIssue.Retry)
                 if (issue != null || !canSend(item.target.chat) || !features().canSchedule(item)) return@run state.copy(posting = issue)
             }
+            if (item.at <= now()) return@run state // Posting checks may have outlasted the selected time.
             val before = revision
             cache.pending.remove(item.kind)
             val receipt = client.schedule(item)

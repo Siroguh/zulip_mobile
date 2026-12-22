@@ -1426,6 +1426,12 @@
     <string name="original_unavailable">No se pudo abrir el mensaje original.</string>
     <string name="hide_source">Ocultar Markdown</string>
     <string name="schedule">Programar</string>
+    <string name="schedule_this_morning">Esta mañana</string>
+    <string name="schedule_this_afternoon">Esta tarde</string>
+    <string name="schedule_tomorrow_morning">Mañana por la mañana</string>
+    <string name="schedule_tomorrow_afternoon">Mañana por la tarde</string>
+    <string name="schedule_monday_morning">El lunes por la mañana</string>
+    <string name="schedule_clock_change">Al adelantar el reloj se omite esa hora. Revisa la nueva fecha y hora: %1$s.</string>
     <string name="scheduled">Programado</string>
     <string name="edit_scheduled">Editar mensaje programado</string>
     <string name="cancel_delivery">¿Cancelar este envío?</string>
