@@ -3171,6 +3171,47 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `a preset replaces both status fields locally and only an explicit save submits the edited pair`() = runTest {
+        val writes = mutableListOf<UserStatus>()
+        val client = object : ChatClient by Client() {
+            override suspend fun setStatus(status: UserStatus) {
+                writes.add(status)
+                if (writes.size == 1) throw ChatFailure(Problem.Network)
+            }
+        }
+        val availability = Availability(client, this)
+        val original = UserStatus("Back soon", Emoji("calendar", "42", "realm_emoji"))
+        val meeting = UserStatus("En una reunión", Emoji("calendar", "1f4c5"))
+        availability.apply(setOf(Change.Statuses(mapOf(client.me.id to original))))
+        availability.open()
+        availability.change(meeting)
+        assertEquals(meeting, availability.editor.value?.input)
+        availability.close()
+        availability.open()
+        assertEquals(original, availability.editor.value?.input)
+        availability.change(meeting)
+        val edited = meeting.copy(text = "En una reunión hasta las 12")
+        availability.change(edited)
+        runCurrent()
+        assertTrue(writes.isEmpty())
+        availability.save()
+        availability.change(UserStatus())
+        availability.close()
+        availability.save()
+        assertEquals(StatusEditor(edited, saving = true), availability.editor.value)
+        runCurrent()
+        assertEquals(listOf(edited), writes)
+        assertEquals(StatusEditor(edited, problem = Problem.Network), availability.editor.value)
+        assertEquals(original, availability.state.value.statuses[client.me.id])
+        val revised = edited.copy(emoji = Emoji("headphones", "1f3a7"))
+        availability.change(revised)
+        availability.save()
+        runCurrent()
+        assertEquals(listOf(edited, revised), writes)
+        assertEquals(revised, availability.state.value.statuses[client.me.id])
+        assertNull(availability.editor.value)
+    }
+
     @Test fun `status editing preserves local input on remote updates and failed saves and counts code points`() = runTest {
         val client = Client()
         val availability = Availability(client, this)

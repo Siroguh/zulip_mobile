@@ -608,6 +608,14 @@
     <string name="offline">Offline</string>
     <string name="set_status">Set status</string>
     <string name="status_text">What’s your status?</string>
+    <string name="status_presets">Preset statuses</string>
+    <string name="status_busy">Busy</string>
+    <string name="status_meeting">In a meeting</string>
+    <string name="status_commuting">Commuting</string>
+    <string name="status_sick">Out sick</string>
+    <string name="status_vacation">Vacationing</string>
+    <string name="status_remote">Working remotely</string>
+    <string name="status_office">At the office</string>
     <string name="user_status_text">Status message</string>
     <string name="status_conflict">This status changed elsewhere. Reopen it to review the latest version before editing.</string>
     <string name="status_emoji">Status emoji</string>

@@ -609,6 +609,14 @@
     <string name="offline">Sin conexión</string>
     <string name="set_status">Definir estado</string>
     <string name="status_text">¿Cuál es tu estado?</string>
+    <string name="status_presets">Estados predefinidos</string>
+    <string name="status_busy">Con mucho trabajo</string>
+    <string name="status_meeting">En una reunión</string>
+    <string name="status_commuting">En camino</string>
+    <string name="status_sick">De baja por enfermedad</string>
+    <string name="status_vacation">De vacaciones</string>
+    <string name="status_remote">Trabajando a distancia</string>
+    <string name="status_office">En la oficina</string>
     <string name="user_status_text">Mensaje de estado</string>
     <string name="status_conflict">Tu estado ha cambiado. Vuelve a abrirlo para revisar la última versión antes de editarlo.</string>
     <string name="status_emoji">Emoji de estado</string>

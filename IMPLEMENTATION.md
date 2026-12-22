@@ -88,7 +88,7 @@
 - [x] Show user IDs, imported account status, bot type and bot owner on profiles.
 - [ ] Show last active times on profiles when presence data is available.
 - [ ] Open user management directly from a profile with the appropriate permissions.
-- [ ] Offer preset statuses with matching emoji.
+- [x] Offer preset statuses with matching emoji.
 - [ ] Suggest updating the profile time zone when it differs from the device and suggestions are enabled.
 - [x] Convert pasted spreadsheet cells into a Markdown table.
 - [ ] Preserve left, center and right column alignment in rendered tables, offline copies and printouts.
