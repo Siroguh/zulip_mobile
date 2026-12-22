@@ -456,7 +456,7 @@ class WorkspaceTest {
         override suspend fun subscribeMany(channel: Channel, ids: Set<Long>, notify: Boolean?): Boolean? = error("Unexpected bulk subscription")
         override suspend fun unsubscribeMany(channel: Channel, ids: Set<Long>, notify: Boolean?): Boolean? = error("Unexpected bulk removal")
         override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) = Unit
-        override suspend fun channelEmail(id: Long) = "demo@example.org"
+        override suspend fun channelEmail(id: Long, senderId: Long?) = ChannelEmailAddress.parse("demo.show-sender@example.invalid")
         override suspend fun archivedChannels() = emptyList<ChannelInfo>()
         override suspend fun archive(id: Long, archived: Boolean) = Unit
         var creations = 0
@@ -11945,6 +11945,140 @@ class WorkspaceTest {
         assertEquals("Keep this reply", store.state.value.draft)
         store.dispatch(Action.Back)
         assertEquals(Screen.Topics(renamed), store.state.value.screen)
+    }
+
+    @Test fun `channel email tags preserve the gateway prefix token and domain and only replace trailing options`() {
+        val base = ChannelEmailAddress.parse("inbox+show-sender.Opaque_42+show-sender.include-footer.prefer-text@mx.include-quotes.test")
+        assertFalse(base.toString().contains("Opaque"))
+        assertEquals("inbox+show-sender.Opaque_42.show-sender@mx.include-quotes.test", base.format(ChannelEmailOptions()))
+        assertEquals("inbox+show-sender.Opaque_42@mx.include-quotes.test", base.format(ChannelEmailOptions(showSender = false)))
+        val all = ChannelEmailOptions(includeFooter = true, includeQuotes = true, preferHtml = true)
+        val expected = "inbox+show-sender.Opaque_42.show-sender.include-footer.include-quotes.prefer-html@mx.include-quotes.test"
+        assertEquals(expected, base.format(all))
+        assertEquals(expected, ChannelEmailAddress.parse(expected).format(all))
+        for (invalid in listOf("", "token", "@example.org", "token@@example.org", "a..b@example.org", "a@.test",
+                "foo@example.org\r\nBcc: other", "<token@example.org>", "a b@example.org", "token@bad domain")) {
+            assertEquals(Problem.Server, (runCatching { ChannelEmailAddress.parse(invalid) }.exceptionOrNull() as? ChatFailure)?.problem)
+        }
+    }
+
+    @Test fun `channel email limits senders resets on selection and rechecks ownership and the exact address before copy`() = runTest {
+        val base = Client()
+        val bot = OrganizationUser(Person(7, "Build"), UserRole.Bot, true, botOwner = base.me.id)
+        var owned = bot
+        var token = "first"
+        val calls = mutableListOf<Long?>()
+        val target = ChannelInfo(channel, post = GroupPermission(setOf(base.me.id), emptySet()), createTopic = GroupPermission(emptySet(), emptySet()))
+        val client = object : ChatClient by base {
+            override suspend fun channelInfo(id: Long) = target
+            override suspend fun subscriptions() = listOf(Subscription(channel, posting = target.posting))
+            override suspend fun organizationUsers() = listOf(owned, bot.copy(person = Person(8, "Other"), botOwner = 2),
+                bot.copy(person = Person(9, "Inactive"), active = false), bot.copy(person = Person(10, "System"), system = true),
+                bot.copy(person = Person(11, "Stub"), imported = true), bot.copy(person = Person(12, "Deleted"), deleted = true))
+            override suspend fun channelEmail(id: Long, senderId: Long?): ChannelEmailAddress {
+                calls.add(senderId)
+                return ChannelEmailAddress.parse("$token-${senderId ?: "gateway"}.show-sender@example.invalid")
+            }
+        }
+        val channels = WorkspaceStore(client, this).channels
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Email
+        channels.apply(setOf(Change.Registered, Change.UserPolicy(335)))
+        channels.details(channel, true); advanceUntilIdle()
+        channels.email(); advanceUntilIdle()
+        assertEquals(listOf(base.me, bot.person), panel().senders)
+        assertEquals("first-gateway.show-sender@example.invalid", panel().address)
+        assertFalse(channels.state.value.toString().contains("first-gateway"))
+        val options = ChannelEmailOptions(showSender = false, includeQuotes = true, preferHtml = true)
+        channels.editEmail(panel(), null, options)
+        assertEquals("first-gateway.include-quotes.prefer-html@example.invalid", panel().address)
+        val gateway = panel()
+        channels.editEmail(gateway, Person(8, "Other"), options)
+        assertSame(gateway, panel())
+        channels.editEmail(gateway, base.me, options)
+        assertNull(panel().address)
+        channels.generateEmail(gateway) { fail("stale selection") }
+        channels.generateEmail(panel()); advanceUntilIdle()
+        assertEquals("first-1.include-quotes.prefer-html@example.invalid", panel().address)
+        channels.editEmail(panel(), bot.person, options)
+        channels.generateEmail(panel()); advanceUntilIdle()
+        assertEquals(listOf(null, 1L, 7L), calls)
+        var copied: String? = null
+        token = "second"
+        channels.generateEmail(panel()) { copied = it }; advanceUntilIdle()
+        assertNull(copied); assertTrue(panel().changed)
+        channels.generateEmail(panel()) { copied = it }; advanceUntilIdle()
+        assertTrue(panel().copied); assertEquals("second-7.include-quotes.prefer-html@example.invalid", copied)
+        owned = bot.copy(botOwner = 2)
+        channels.generateEmail(panel()) { fail("no longer owned") }; advanceUntilIdle()
+        assertEquals(5, calls.size); assertTrue(panel().changed); assertNull(panel().address); assertNull(panel().sender)
+        channels.editEmail(panel(), null, ChannelEmailOptions())
+        channels.generateEmail(panel()); advanceUntilIdle()
+        assertEquals("second-gateway.show-sender@example.invalid", panel().address)
+        channels.back(); advanceUntilIdle()
+        assertTrue(channels.state.value!!.panel is ChannelPanel.Details)
+    }
+
+    @Test fun `channel email rejects missing access and cancels late results on revocation and background`() = runTest {
+        val base = Client()
+        val groups = listOf(UserGroup(11, "Team", "", emptySet(), setOf(12)), UserGroup(12, "Leads", "", setOf(1), emptySet()))
+        base.groups = groups
+        var target = ChannelInfo(channel, legacyPost = 1)
+        var subscribed = true
+        var configured = false
+        var calls = 0
+        val client = object : ChatClient by base {
+            override suspend fun channelInfo(id: Long) = target
+            override suspend fun subscriptions() = if (subscribed) listOf(Subscription(channel, posting = target.posting)) else emptyList()
+            override suspend fun channelEmail(id: Long, senderId: Long?): ChannelEmailAddress? {
+                calls++
+                withContext(NonCancellable) { delay(10) }
+                return if (configured) ChannelEmailAddress.parse("demo.show-sender@example.invalid") else null
+            }
+        }
+        val channels = WorkspaceStore(client, this).channels
+        fun details() = channels.state.value!!.panel as ChannelPanel.Details
+        fun panel() = channels.state.value!!.panel as ChannelPanel.Email
+        fun open(level: Int, joined: Boolean = true) {
+            channels.apply(setOf(Change.Registered, Change.UserPolicy(level)))
+            channels.details(channel, joined); advanceUntilIdle()
+        }
+        open(225); assertFalse(details().canEmail)
+        open(226, false); assertFalse(details().canEmail)
+        open(226); channels.email(); advanceUntilIdle()
+        assertTrue(panel().unavailable); assertNull(panel().address)
+        configured = true
+        channels.generateEmail(panel()); advanceUntilIdle()
+        assertTrue(panel().senders.isEmpty()); assertNotNull(panel().address)
+        open(530); assertFalse(details().canEmail)
+        target = ChannelInfo(channel, post = GroupPermission(emptySet(), setOf(11)))
+        open(530); assertTrue(details().canEmail)
+        base.groups = emptyList()
+        channels.email(); advanceUntilIdle()
+        assertEquals(Problem.Forbidden, channels.state.value!!.problem); assertNull(panel().address)
+        base.groups = groups
+        subscribed = false
+        channels.generateEmail(panel()); advanceUntilIdle()
+        assertEquals(Problem.DirectoryChanged, channels.state.value!!.problem); assertEquals(2, calls)
+        subscribed = true
+        for (change in listOf(Change.People, Change.Groups, Change.Channels, Change.AccountChanged, Change.Disconnected,
+                Change.AccessDenied, Change.Registered, Change.Subscriptions(emptyList()))) {
+            open(530); channels.email(); runCurrent()
+            assertTrue(channels.state.value!!.busy)
+            channels.apply(setOf(change)); advanceUntilIdle()
+            assertNull(channels.state.value)
+        }
+        open(530); channels.email(); advanceUntilIdle()
+        assertNotNull(panel().address)
+        base.groups = emptyList()
+        channels.generateEmail(panel()) { fail("posting permission revoked") }; advanceUntilIdle()
+        assertEquals(Problem.Forbidden, channels.state.value!!.problem)
+        assertNull(panel().address)
+        base.groups = groups
+        channels.generateEmail(panel()); advanceUntilIdle()
+        val reviewed = panel()
+        channels.generateEmail(reviewed) { fail("backgrounded") }; runCurrent()
+        channels.forgetEmail(); advanceUntilIdle()
+        assertNull(channels.state.value)
     }
 
     @Test fun `channel code defaults follow nested grants and reject changed inheritance before a single reconciled write`() = runTest {

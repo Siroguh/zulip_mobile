@@ -103,7 +103,13 @@ internal class DemoChannels(load: (String) -> String, private val accounts: Map<
     fun checkActive(id: Long) {
         if (id in archived) throw ChatFailure(Problem.Forbidden)
     }
-    override suspend fun channelEmail(id: Long) = "channel-$id@example.org"
+    override suspend fun channelEmail(id: Long, senderId: Long?): ChannelEmailAddress {
+        checkActive(id)
+        if (!subscribed(id) || senderId != null && senderId != me.id && accounts[senderId]?.let {
+                it.active && it.bot && it.owner == me.id && !it.system && !it.crossRealm && !it.deleted && !it.imported
+            } != true) throw ChatFailure(Problem.Forbidden)
+        return ChannelEmailAddress.parse("channel-$id.demo-${senderId ?: "gateway"}.show-sender@example.invalid")
+    }
     private fun renderDescription(text: String) = localMarkdown(text) { name, topic ->
         linked(name)?.let { channel ->
             if (topic == null) channel.fragment() else Conversation.Thread(channel, topic).fragment(me)

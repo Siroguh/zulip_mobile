@@ -12,9 +12,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
@@ -37,6 +42,7 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
     val state = current ?: return
     val panel = state.panel
     val enabled = !state.busy
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { channels.forgetEmail() }
     // Keep discovery in place behind details, creation and the archived list.
     val browseQuery = remember(channels) { mutableStateOf("") }
     var filters by remember(channels) { mutableStateOf(DiscoveryFilter()) }
@@ -141,17 +147,14 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
         return
     }
     AlertDialog(onDismissRequest = channels::back, containerColor = palette.surface,
+        properties = DialogProperties(securePolicy = if (panel is ChannelPanel.Email) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit),
         title = { Text(title, style = type.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.problem?.let { ProblemText(it) }
             when (panel) {
                 is ChannelPanel.Loading, is ChannelPanel.Edit, is ChannelPanel.Permissions -> Unit
-                is ChannelPanel.Email -> {
-                    Text("#${panel.details.info.channel.name}", style = type.titleSmall)
-                    SelectionContainer { Text(panel.address, style = type.bodyMedium) }
-                    Text(stringResource(R.string.channel_email_note), style = type.bodySmall)
-                }
+                is ChannelPanel.Email -> ChannelEmailSettings(panel, channels, me.id, enabled, state.problem != null)
                 is ChannelPanel.Options -> {
                     if (panel.changed) Text(stringResource(R.string.channel_options_changed), style = type.bodySmall, color = palette.error)
                     ChannelPreferences(panel, preferences, alertsOnly, enabled, channels::editOptions, channels::resetNotifications)
@@ -194,8 +197,8 @@ internal fun ChannelDialog(channels: Channels, me: Person, organization: String,
                     if (ChannelRule.entries.any { info.permission(it) != null }) {
                         ActionButton(stringResource(R.string.channel_permissions), enabled, secondary = true, onClick = channels::permissions)
                     }
-                    if (panel.joined) {
-                        ActionButton(stringResource(R.string.channel_email), enabled, secondary = true, onClick = channels::email)
+                    if (panel.canEmail) {
+                        ActionButton(stringResource(R.string.channel_email), enabled && state.problem == null, secondary = true, onClick = channels::email)
                     }
                     if (panel.administer && (panel.joined || preferences.featureLevel >= 349)) {
                         ActionButton(stringResource(R.string.edit_channel), enabled, secondary = true) { channels.editChannel(info) }
@@ -386,6 +389,50 @@ private fun RemovalReview(info: ChannelInfo, review: SubscriberRemoval, enabled:
                 Text(stringResource(R.string.batch_unsubscribe, review.people.size), color = palette.error)
             }
         }, dismissButton = { TextButton(channels::back, enabled = enabled) { Text(stringResource(R.string.back)) } })
+}
+
+@Composable
+private fun ChannelEmailSettings(panel: ChannelPanel.Email, channels: Channels, me: Long, enabled: Boolean, failed: Boolean) {
+    val clipboard = LocalClipboard.current
+    val options = panel.options
+    fun update(next: ChannelEmailOptions) = channels.editEmail(panel, panel.sender, next)
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("#${panel.details.info.channel.name}", style = type.titleSmall)
+        if (failed || panel.unavailable) {
+            if (panel.unavailable) Text(stringResource(R.string.channel_email_unavailable))
+            ActionButton(stringResource(R.string.retry), enabled) { channels.generateEmail(panel) }
+            return@Column
+        }
+        if (!enabled && panel.senders.isEmpty() && panel.base == null) return@Column
+        Text(stringResource(R.string.channel_email_note), style = type.bodySmall)
+        Text(stringResource(R.string.channel_email_sender), style = type.titleSmall)
+        RuleChoice(stringResource(R.string.channel_email_gateway), panel.sender == null, enabled && panel.senders.isNotEmpty()) {
+            channels.editEmail(panel, null, options)
+        }
+        for (person in panel.senders) {
+            val label = if (person.id == me) stringResource(R.string.you) else stringResource(R.string.user_identity, person.name, person.id)
+            RuleChoice(label, panel.sender == person, enabled) { channels.editEmail(panel, person, options) }
+        }
+        HorizontalDivider(color = palette.outlineVariant)
+        Option(options.showSender, R.string.channel_email_from, enabled) { update(options.copy(showSender = it)) }
+        Option(options.includeFooter, R.string.channel_email_footer, enabled) { update(options.copy(includeFooter = it)) }
+        Option(options.includeQuotes, R.string.channel_email_quotes, enabled) { update(options.copy(includeQuotes = it)) }
+        Option(options.preferHtml, R.string.channel_email_html, enabled) { update(options.copy(preferHtml = it)) }
+        TextButton({ channels.editEmail(panel, null, ChannelEmailOptions()) },
+            enabled = enabled && (panel.sender != null || options != ChannelEmailOptions())) {
+            Text(stringResource(R.string.channel_email_reset))
+        }
+        if (panel.changed) Text(stringResource(R.string.channel_email_changed), color = palette.error)
+        val address = panel.address
+        if (address == null) {
+            ActionButton(stringResource(R.string.channel_email_generate), enabled) { channels.generateEmail(panel) }
+        } else {
+            Text(address, style = type.bodyMedium.copy(fontFamily = mono))
+            ActionButton(stringResource(if (panel.copied) R.string.channel_email_copied else R.string.channel_email_copy), enabled) {
+                channels.generateEmail(panel) { clipboard.copySensitive(it) }
+            }
+        }
+    }
 }
 
 @Composable

@@ -4268,9 +4268,6 @@ class ZulipTest {
             server.reply("""{"result":"success","ignored_parameters_unsupported":["topics_policy"]}""")
             assertTrue(runCatching { client.editChannel(info, info.copy(topics = TopicPolicy.GeneralOnly)) }.isFailure)
             server.takeRequest()
-            server.reply(fixture("channel-email"))
-            assertEquals("research.demo@example.org", client.channelEmail(70))
-            assertEquals("/api/v1/streams/70/email_address", server.takeRequest().url.encodedPath)
             server.reply("""{"result":"success"}""")
             client.archive(70, true)
             assertEquals("DELETE", server.takeRequest().method)
@@ -4284,6 +4281,58 @@ class ZulipTest {
             assertEquals("/api/v1/streams/90", restore.url.encodedPath)
             assertEquals("is_archived=false", restore.body!!.utf8())
         }
+    }
+
+    @Test fun `channel email gates sender id and rejects ignored parameters malformed replies and unavailable gateways`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.registerLevel(client, 225)
+            val before = server.requestCount
+            assertEquals(Problem.Forbidden, (runCatching { client.channelEmail(70) }.exceptionOrNull() as? ChatFailure)?.problem)
+            assertEquals(before, server.requestCount)
+            server.registerLevel(client, 226)
+            server.reply(fixture("channel-email"))
+            assertEquals("research.demo@example.org", client.channelEmail(70)!!.format(ChannelEmailOptions(showSender = false)))
+            val gateway = server.takeRequest()
+            assertEquals("GET", gateway.method)
+            assertEquals("/api/v1/streams/70/email_address", gateway.url.encodedPath)
+            assertNull(gateway.url.query)
+            server.registerLevel(client, 334)
+            val legacy = server.requestCount
+            assertEquals(Problem.Forbidden, (runCatching { client.channelEmail(70, 1) }.exceptionOrNull() as? ChatFailure)?.problem)
+            assertEquals(legacy, server.requestCount)
+            server.registerLevel(client, 335)
+            server.reply(fixture("channel-email-sender"))
+            val address = client.channelEmail(70, 7)!!
+            assertEquals("inbox+research.demo7.show-sender.include-footer@example.invalid",
+                address.format(ChannelEmailOptions(includeFooter = true)))
+            val selected = server.takeRequest()
+            assertEquals("GET", selected.method)
+            assertEquals("/api/v1/streams/70/email_address", selected.url.encodedPath)
+            assertEquals("sender_id=7", selected.url.query)
+            server.reply("""{"result":"success","email":""}""")
+            assertNull(client.channelEmail(70))
+            server.takeRequest()
+            for (reply in listOf("""{"result":"success","email":"demo@example.invalid","ignored_parameters_unsupported":["sender_id"]}""",
+                    """{"result":"error","email":"demo@example.invalid"}""", """{"result":"success","email":false}""",
+                    """{"result":"success","email":"bad address"}""")) {
+                server.reply(reply)
+                assertEquals(Problem.Server, (runCatching { client.channelEmail(70, 1) }.exceptionOrNull() as? ChatFailure)?.problem)
+                assertEquals("sender_id=1", server.takeRequest().url.query)
+            }
+        }
+    }
+
+    @Test fun `demo channel email distinguishes senders and blocks unowned bots read only and archived channels`() = runBlocking {
+        val client = DemoClient(load = { fixture(it.removeSuffix(".json")) })
+        val addresses = listOf(null, client.me.id, 7L).map { client.channelEmail(20, it).format(ChannelEmailOptions()) }
+        assertEquals(3, addresses.distinct().size)
+        assertTrue(addresses.all { it.endsWith(".show-sender@example.invalid") })
+        assertTrue(runCatching { client.channelEmail(20, 2) }.exceptionOrNull() is ChatFailure)
+        assertTrue(runCatching { client.channelEmail(20, 9) }.exceptionOrNull() is ChatFailure)
+        assertTrue(runCatching { client.channelEmail(40) }.exceptionOrNull() is ChatFailure)
+        client.archive(20, true)
+        assertTrue(runCatching { client.channelEmail(20) }.exceptionOrNull() is ChatFailure)
     }
 
     @Test fun `subscriptions preserve modern mixed posting grants and the demo enforces replies only`() = runBlocking {

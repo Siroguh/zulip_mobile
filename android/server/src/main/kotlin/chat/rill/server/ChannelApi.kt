@@ -8,7 +8,6 @@ import kotlinx.serialization.json.*
 @Serializable internal data class StreamDetails(val stream: Stream)
 @Serializable private data class Subscribers(val subscribers: List<Long>)
 @Serializable private data class CreatedChannel(val id: Long)
-@Serializable private data class ChannelEmail(val email: String)
 
 internal val MessageRetention.wire get() = when (this) {
     MessageRetention.Inherit -> json.encodeToString("realm_default")
@@ -85,7 +84,16 @@ internal class ChannelApi(private val api: Api, private val me: Person) : Channe
         else update(id, mapOf("is_archived" to "false"))
     }
 
-    override suspend fun channelEmail(id: Long) = api.get<ChannelEmail>("streams/$id/email_address").email
+    override suspend fun channelEmail(id: Long, senderId: Long?): ChannelEmailAddress? {
+        if (id <= 0 || api.featureLevel < 226 || senderId != null && (senderId <= 0 || api.featureLevel < 335))
+            throw ChatFailure(Problem.Forbidden)
+        val fields = if (senderId == null) emptyMap() else mapOf("sender_id" to senderId.toString())
+        val response = api.get<JsonObject>("streams/$id/email_address", fields)
+        response.requireApplied()
+        val email = (response["email"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw ChatFailure(Problem.Server)
+        // An unconfigured EMAIL_GATEWAY_PATTERN produces a successful response with an empty address.
+        return if (email.isEmpty()) null else ChannelEmailAddress.parse(email)
+    }
 
     override suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo) {
         require(original.channel.id == updated.channel.id)

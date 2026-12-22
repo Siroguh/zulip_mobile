@@ -1080,6 +1080,13 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         else if (next != current) visibility(chat, next)
     }
 
+    override suspend fun channelEmail(id: Long, senderId: Long?): ChannelEmailAddress {
+        val grant = channelInfo(id).post ?: throw ChatFailure(Problem.Forbidden)
+        if (accounts[me.id]?.active != true || !GroupDirectory(groups.associateBy { it.id }, emptyList()).allows(grant, me.id))
+            throw ChatFailure(Problem.Forbidden)
+        return directory.channelEmail(id, senderId)
+    }
+
     override suspend fun archive(id: Long, archived: Boolean) {
         directory.archive(id, archived)
         val before = notices

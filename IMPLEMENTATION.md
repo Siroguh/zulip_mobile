@@ -81,7 +81,7 @@
 - [x] Choose a channel color visually without entering a color code.
 - [x] Copy subscribers from a channel or user group while creating a channel.
 - [x] Select several subscribers for removal and review who will lose access.
-- [-] Configure the channel email sender, sender details, footers, quoted replies and HTML conversion.
+- [x] Configure the channel email sender, sender details, footers, quoted replies and HTML conversion.
 - [x] Choose a date and combine or remove search filters without typing search syntax.
 - [x] Copy and share a link to a user’s profile.
 - [ ] Open links, external accounts and referenced people from custom profile fields.

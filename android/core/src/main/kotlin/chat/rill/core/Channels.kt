@@ -53,7 +53,7 @@ interface ChannelClient {
     suspend fun unsubscribeMany(channel: Channel, ids: Set<Long>, notify: Boolean?): Boolean?
     suspend fun createChannel(input: NewChannel): Channel
     suspend fun editChannel(original: ChannelInfo, updated: ChannelInfo)
-    suspend fun channelEmail(id: Long): String
+    suspend fun channelEmail(id: Long, senderId: Long? = null): ChannelEmailAddress?
     suspend fun archivedChannels(): List<ChannelInfo>
     suspend fun archive(id: Long, archived: Boolean)
 }
@@ -102,7 +102,7 @@ sealed interface ChannelPanel {
                        val canSetCode: Boolean = false, val codeChanged: Boolean = false,
                        val administer: Boolean = false, val changed: Boolean = false,
                         val unsavedDescription: String? = null, val editing: ChannelEditPolicy = ChannelEditPolicy(),
-                        val canAdd: Boolean = false) : ChannelPanel
+                        val canAdd: Boolean = false, val canEmail: Boolean = false) : ChannelPanel
     data class Edit(val original: ChannelInfo, val input: ChannelInfo = original,
                     val nameLimit: Int? = null, val descriptionLimit: Int? = null, val joined: Boolean = true,
                     val editing: ChannelEditPolicy = ChannelEditPolicy(), val namedTopics: Boolean = false) : ChannelPanel {
@@ -112,7 +112,11 @@ sealed interface ChannelPanel {
         val valid get() = input.channel.name.isNotBlank() && original != trimmed && !nameTooLong && !descriptionTooLong &&
             editing.allows(original, input) && !(namedTopics && input.topics == TopicPolicy.GeneralOnly)
     }
-    data class Email(val details: Details, val address: String) : ChannelPanel
+    data class Email(val details: Details, val senders: List<Person> = emptyList(), val sender: Person? = null,
+                     val options: ChannelEmailOptions = ChannelEmailOptions(), val base: ChannelEmailAddress? = null,
+                     val unavailable: Boolean = false, val changed: Boolean = false, val copied: Boolean = false) : ChannelPanel {
+        val address get() = base?.format(options)
+    }
     class Permissions(val access: ChannelPermissions, val changed: Boolean = false,
                            val saved: ChannelRule? = null) : ChannelPanel
     data class Archived(val items: List<ChannelInfo> = emptyList()) : ChannelPanel
@@ -175,6 +179,7 @@ class Channels(
     private var retention: RetentionPolicy? = null
     private var choicesChanged = false
     private var featureLevel = 0
+    private var emailDisconnected = false
     private var userPolicy = Change.UserPolicy(0)
     val picker = MemberPicker(client, scope, muted)
     private var memberRevision = 0L
@@ -195,7 +200,11 @@ class Channels(
     private var groupSettings: Change.GroupSettings? = null
 
     internal fun apply(changes: Set<Change>) {
+        if (Change.Registered in changes) emailDisconnected = false
         if (Change.AccessDenied in changes || Change.Disconnected in changes) {
+            emailDisconnected = true
+            val state = mutable.value
+            if (state?.panel is ChannelPanel.Details) mutable.value = state.copy(panel = state.panel.copy(canEmail = false))
             discovery = null
             if (mutable.value?.panel is ChannelPanel.Browse) {
                 request?.cancel()
@@ -208,9 +217,14 @@ class Channels(
         val settings = changes.filterIsInstance<Change.GroupSettings>().singleOrNull()
         if (settings != null || Change.Registered in changes) groupSettings = settings
         val users = changes.filterIsInstance<Change.UserPolicy>().singleOrNull()
-        val grantsChanged = users != null && users.addSubscribers != userPolicy.addSubscribers
+        // Only joined channels derive an email grant from the server version. Keep an
+        // unjoined channel's details available when its metadata editing rules change.
+        val grantsChanged = users != null && (users.addSubscribers != userPolicy.addSubscribers ||
+            users.level != featureLevel && (mutable.value?.panel as? ChannelPanel.Details)?.joined != false)
         if (users != null || Change.Registered in changes) userPolicy = users ?: Change.UserPolicy(0)
         val level = users?.level
+        if (emailDisconnected || changes.affectDirectory() || users != null || settings != null || changes.any { it is Change.MutedUsers })
+            forgetEmail()
         if (changes.affectDirectory() || Change.Disconnected in changes || Change.AccessDenied in changes || users != null || changes.any { it is Change.MutedUsers }) {
             memberRevision++
             picker.close()
@@ -395,17 +409,21 @@ class Channels(
             if (linked && !joined && (role == UserRole.Guest || role == UserRole.Unknown)) throw ChatFailure(Problem.Forbidden)
             val admin = role == UserRole.Owner || role == UserRole.Administrator
             var groups: GroupDirectory? = null
-            suspend fun directory() = groups ?: GroupDirectory(try { client.groups().associateBy { it.id } }
-                catch (_: ChatFailure) { emptyMap() }, emptyList()).also { groups = it }
+            suspend fun directory() = groups ?: try { client.channelDirectory(role) }
+                catch (_: ChatFailure) { GroupDirectory(emptyMap(), emptyList()) }.also { groups = it }
             val grant = info.permissions.administer
             val administer = admin || (role == UserRole.Member || role == UserRole.Moderator) && grant != null &&
                 (client.me.id in grant.users || grant.groups.isNotEmpty() && directory().allows(grant, client.me.id))
             val editing = if (administer && joined) client.channelEditPolicy(info, policy, role, featureLevel, ::directory)
                 else ChannelEditPolicy()
             val canAdd = joined && featureLevel >= 9 && canSubscribeOthers(client.me.id, role, info, userPolicy, ::directory)
+            val email = joined && !emailDisconnected && liveSubscriptions()?.containsKey(id) != false &&
+                try { client.canEmailChannel(info, featureLevel, role, ::directory) }
+                catch (_: ChatFailure) { false }
             currentCoroutineContext().ensureActive()
             if (!detailsChanged) return ChannelPanel.Details(info, joined, push && admin, retention, editable && role == UserRole.Owner,
-                code = languages, canSetCode = languages != null && administer, administer = administer, editing = editing, canAdd = canAdd)
+                code = languages, canSetCode = languages != null && administer, administer = administer, editing = editing, canAdd = canAdd,
+                canEmail = email && !emailDisconnected)
         } while (true)
     }
 
@@ -658,8 +676,46 @@ class Channels(
     }
 
     fun email() {
-        val details = mutable.value?.panel as? ChannelPanel.Details ?: return
-        run { ChannelPanel.Email(details, client.channelEmail(details.info.channel.id)) }
+        val details = mutable.value?.takeUnless { it.busy || it.problem != null }?.panel as? ChannelPanel.Details ?: return
+        if (!details.canEmail || emailDisconnected) return
+        val panel = ChannelPanel.Email(details)
+        mutable.value = ChannelState(panel)
+        generateEmail(panel)
+    }
+
+    fun forgetEmail() {
+        if (mutable.value?.panel is ChannelPanel.Email) close()
+    }
+
+    fun editEmail(panel: ChannelPanel.Email, sender: Person?, options: ChannelEmailOptions) {
+        if (mutable.value?.panel !== panel || mutable.value?.busy == true || panel.unavailable ||
+            sender != null && sender !in panel.senders) return
+        mutable.value = ChannelState(panel.copy(sender = sender, options = options,
+            base = panel.base.takeIf { sender == panel.sender }, changed = false, copied = false))
+    }
+
+    fun generateEmail(panel: ChannelPanel.Email, copy: (suspend (String) -> Unit)? = null) {
+        if (mutable.value?.panel !== panel || mutable.value?.busy == true || emailDisconnected ||
+            !panel.details.canEmail || copy != null && panel.base == null) return
+        // Clear the previous address before any suspension, including a failed copy recheck.
+        val pending = panel.copy(base = null, unavailable = false, changed = false, copied = false)
+        mutable.value = ChannelState(pending)
+        run {
+            val info = panel.details.info
+            val senders = client.channelEmailSenders(info, featureLevel, muted())
+            currentCoroutineContext().ensureActive()
+            if (panel.sender != null && panel.sender !in senders)
+                return@run pending.copy(senders = senders, sender = null, changed = true)
+            val base = client.channelEmail(info.channel.id, panel.sender?.id)
+            currentCoroutineContext().ensureActive()
+            if (base == null) return@run pending.copy(senders = emptyList(), sender = null, unavailable = true)
+            val next = pending.copy(senders = senders, base = base)
+            if (copy == null) return@run next
+            val address = base.format(panel.options)
+            if (address != panel.address) return@run next.copy(changed = true)
+            copy(address)
+            next.copy(copied = true)
+        }
     }
 
     fun archived() {
